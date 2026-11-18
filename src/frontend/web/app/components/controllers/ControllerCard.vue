@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { controllerPath, machinePath } from '~/utils/entityLinks'
+import { canOpenCommandDialog } from '~/utils/agentCommandAccess'
 import { agentStatusLabel, agentLifecycleSummary } from '~/utils/agentLifecycle'
 import type { IndustrialController } from '~/types/domain'
 import { Monitor, Activity, HardDrive, Cpu, Terminal, ChevronRight, MapPin, Lock, Eye } from 'lucide-vue-next'
@@ -13,12 +15,15 @@ import { RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
  * this card only: the hub sends one per agent report and updates the controller in place, and with
  * the cards inlined in ControllerGrid's v-for each report re-rendered the whole grid.
  */
-defineProps<{
+const props = defineProps<{
   pc: IndustrialController
   selected?: boolean
   canManageEndpoints?: boolean
   canExecuteRemote?: boolean
 }>()
+
+// The command dialog queues configuration updates (endpoint configuration) and file checks (remote execution).
+const canQueueCommand = computed(() => canOpenCommandDialog(props))
 
 const emit = defineEmits<{
   (e: 'select', controller: IndustrialController): void
@@ -162,14 +167,15 @@ const emit = defineEmits<{
     <!-- Action Footer -->
     <div class="pt-3 border-t border-border flex items-center justify-between gap-2">
       <div class="flex items-center gap-2">
-        <RbacTooltip :disabled="!canExecuteRemote" :tooltip="RBAC_TOOLTIPS.REMOTE_EXECUTION">
+        <RbacTooltip :disabled="canQueueCommand" :tooltip="RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT">
           <button
             type="button"
-            :disabled="!canExecuteRemote"
-            @click.stop="canExecuteRemote && emit('queue-command', pc)"
+            :disabled="!canQueueCommand"
+            data-testid="controller-card-queue-command"
+            @click.stop="canQueueCommand && emit('queue-command', pc)"
             class="px-2.5 py-1.5 rounded-lg bg-card hover:bg-accent border border-border text-xs font-medium text-foreground transition-colors disabled:opacity-50 disabled:pointer-events-none flex items-center gap-1.5 cursor-pointer"
           >
-            <Lock v-if="!canExecuteRemote" class="w-3.5 h-3.5 text-amber-500" />
+            <Lock v-if="!canQueueCommand" class="w-3.5 h-3.5 text-amber-500" />
             <Terminal v-else class="w-3.5 h-3.5 text-muted-foreground" />
             <span>Queue Command</span>
           </button>

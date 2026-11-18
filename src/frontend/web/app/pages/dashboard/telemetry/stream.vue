@@ -27,6 +27,8 @@ import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
 import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { meanOf } from '~/utils/chartScale'
+import { canOpenCommandDialog } from '~/utils/agentCommandAccess'
+import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -34,6 +36,8 @@ definePageMeta({
 
 const { controllers, isLoading, fetchControllers } = useControllers()
 const { enableDebugFeatures } = useFeatureFlags()
+// The command dialog queues configuration updates (endpoint configuration) and file checks (remote execution).
+const { canManageEndpoints, canExecuteRemote } = useRbacPermission()
 // Diagnostic snapshot capture, payload view, history and export are debug features: dev builds only
 // (`__HEIMDALL_DEV__`), shown there with HEIMDALL_ENABLE_DEBUG. A production build drops the panel and its chunk.
 const DiagnosticSnapshotPanel = __HEIMDALL_DEV__
@@ -336,8 +340,10 @@ onMounted(async () => {
           <!-- RBAC Gated Controls -->
           <div class="flex items-center gap-2">
             <RbacButton
-              capability="canExecuteRemote"
+              :has-permission="canOpenCommandDialog({ canManageEndpoints, canExecuteRemote })"
+              :tooltip="RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT"
               size="sm"
+              data-testid="stream-queue-command"
               @click="commandModalOpen = true"
               class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs h-8 px-3 border-0"
             >
