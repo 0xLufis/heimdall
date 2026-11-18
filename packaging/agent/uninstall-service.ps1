@@ -30,3 +30,10 @@ if ($service) {
 } else {
     Write-Host "Service '$ServiceName' was not found on this system." -ForegroundColor Yellow
 }
+
+# The Event Log source install-service.ps1 registered (entries already written stay in the Application log).
+$EventLogSource = "Heimdall Agent"
+if ([System.Diagnostics.EventLog]::SourceExists($EventLogSource)) {
+    Write-Host "Removing Event Log source '$EventLogSource'..."
+    [System.Diagnostics.EventLog]::DeleteEventSource($EventLogSource)
+}

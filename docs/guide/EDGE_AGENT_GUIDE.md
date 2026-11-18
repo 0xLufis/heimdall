@@ -73,6 +73,7 @@ mode 0600, owned by `heimdall-agent`), because the file holds credentials.
 The service `HeimdallAgent` runs as LocalSystem, starts automatically, and restarts on failure after 5 s,
 10 s and 60 s (`sc failureflag 1` also covers the agent's own supervised restart, exit code 75). The
 configuration lives in `%ProgramData%\Heimdall\agent.json`, state in `%ProgramData%\Heimdall\state`.
+The script also registers the Event Log source `Heimdall Agent` in the Application log (section 8).
 Re-running the script upgrades in place (it stops the service first and keeps the configuration). On
 devices with the Unified Write Filter, the script runs `Set-HeimdallUwfExclusions.ps1`; restart once for
 the exclusions to take effect.
@@ -83,7 +84,8 @@ the exclusions to take effect.
 WiX v4 CLI (Windows only; the version defaults to `FileVersion` in `Directory.Build.props`, and a newer MSI upgrades
 an installed one only when its first three version parts are higher). `msiexec /i HeimdallAgent.msi /quiet` installs
 the same service as the script: `C:\Program Files\Heimdall\Agent`, LocalSystem, automatic start, the same recovery
-actions (also after the agent's supervised restart) and the same permissions on `%ProgramData%\Heimdall`. The MSI
+actions (also after the agent's supervised restart), the same permissions on `%ProgramData%\Heimdall` and the same
+Event Log source. The MSI
 takes no configuration properties: deploy `agent.json` to `%ProgramData%\Heimdall` and the service environment
 (section 4) with your MDM, then restart the service. It adds no UWF exclusions: on write-filtered devices run the
 installed `C:\Program Files\Heimdall\Agent\Set-HeimdallUwfExclusions.ps1` once, elevated, and restart. The MSI
@@ -177,8 +179,17 @@ Back these up and exclude them from write filters; losing `spool.key` makes the 
 - **In the web app**: the client panel shows the lifecycle timeline, PLC driver health (state, last read /
   publish, error counts, last error) and crash reports. No crash reports although the agent restarted after a
   crash: check `BackendUrl` (the agent log warns with the URL it could not reach).
-- **On the controller**: `GET /api/status`; the log is in the systemd journal on Linux
-  (`journalctl -u heimdall-agent`, e.g. `-f` to follow, `--since today`; the agent writes no log file) and in the
-  Windows Application event log on Windows. An unreachable broker logs one warning and a
-  reminder every 10 minutes.
+- **On the controller**: `GET /api/status`. The agent writes no log file; its log goes to the operating system's log
+  (and to the console when started by hand):
+  - **Linux (systemd)**: the journal, with each entry's priority (the agent writes in the systemd format):
+    `journalctl -u heimdall-agent` (`-f` to follow, `--since today`), `journalctl -u heimdall-agent -p warning` for
+    warnings and errors only. The journal holds every level from `Information` up (`Logging:LogLevel`, section 4 of
+    the [Configuration Reference](CONFIGURATION_REFERENCE.md#4-edge-agent-srcagentappagentdaemon)).
+  - **Windows (service)**: Event Viewer → *Windows Logs* → *Application*, source **Heimdall Agent**: warnings and
+    errors (`Logging:EventLog:LogLevel`). Each entry names its category (the agent component) in its text, and its
+    event ID is fixed per category, so *Filter Current Log* by source and event ID shows one component. From
+    PowerShell: `Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Heimdall Agent'} -MaxEvents 50`.
+    `install-service.ps1` and the MSI register the source; an agent started by hand logs to the console only.
+
+  An unreachable broker logs one warning and a reminder every 10 minutes.
 - Common problems and fixes are in [Troubleshooting](TROUBLESHOOTING.md#edge-agents).

@@ -175,6 +175,13 @@ a certificate listed itself is accepted whatever host it names). The connection 
 | `HEIMDALL_TERMINAL_TOKEN`, `HEIMDALL_WEB_URL`, `HEIMDALL_STATION_ID` | — | Kiosk browser plugin fallbacks for `token`, `baseUrl`, `stationId` (same variables as the tray script). The token is read only with capability `secret:terminal-token`, and from the agent's own environment: set it machine-wide and restart the `HeimdallAgent` service (the tray hands the window over without a token of its own; a token only in the logged-on operator's environment is not used). |
 | `HEIMDALL_TEST_CHROME` | — | Tests only: browser executable for `KioskBrowserRealChromeTests`. |
 
+Logging (`appsettings.json` next to the binary, or environment variables such as `Logging__EventLog__LogLevel__Default`):
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `Logging:LogLevel:Default` (and per category) | `Information` | Console, and the systemd journal under systemd (systemd format: `journalctl -u heimdall-agent -p warning` filters by priority). |
+| `Logging:EventLog:LogLevel:Default` (and per category) | `Warning` | Windows service only: the Application event log, source `Heimdall Agent` (registered by `install-service.ps1` and the MSI). The global `Logging:LogLevel` does not lower it. Event IDs: the call's own, else a fixed ID per category (1000-60999). Interactive runs write no Event Log entries. |
+
 `Environment` in `agent.json` (default `Production`; `Staging`, `Development` and `Test` are the other values, and
 anything else is treated as `Production` and reported under `diagnostics.configuration.issues`) is the agent's own
 security environment, separate from `DOTNET_ENVIRONMENT`. Outside `Production` the agent relaxes:

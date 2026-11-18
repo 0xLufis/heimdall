@@ -95,6 +95,14 @@ if (Test-Path $DefaultConfig) {
     }
 }
 
+# Event Log source of the agent's log (Warning and above, Application log): registered here because the service
+# account may not create one. Re-running the script keeps an existing registration.
+$EventLogSource = "Heimdall Agent"
+if (-not [System.Diagnostics.EventLog]::SourceExists($EventLogSource)) {
+    Write-Host "Registering Event Log source '$EventLogSource' in the Application log..."
+    [System.Diagnostics.EventLog]::CreateEventSource($EventLogSource, "Application")
+}
+
 # Create Windows Service
 Write-Host "Creating Windows Service '$ServiceName'..."
 New-Service -Name $ServiceName `

@@ -50,6 +50,10 @@ else if (System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.R
 {
     builder.Host.UseSystemd();
 }
+// Logs to the OS log next to the console: the Application event log as a Windows service (source "Heimdall Agent",
+// Warning and above, Logging:EventLog:LogLevel), journal priorities under systemd (journalctl -p warning).
+App.Agent.Daemon.Infrastructure.Logging.AgentOsLogging.Configure(
+    builder.Logging, App.Agent.Daemon.Infrastructure.Logging.AgentLogHost.Detect());
 
 // Local HTTP API: loopback only unless AGENT_URLS says otherwise (containers and test VMs that
 // publish the port set it explicitly). Writes require the local API key in any case.

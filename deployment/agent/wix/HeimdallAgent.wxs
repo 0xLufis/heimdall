@@ -56,6 +56,16 @@
                             Wait="yes" />
           </Component>
 
+          <!-- Event Log source of the agent's log in the Application log (src/agent/.../AgentOsLogging.cs), registered
+               as install-service.ps1 does with EventLog.CreateEventSource: LocalSystem could create it on first write,
+               another service account could not. Removed on uninstall with this component. -->
+          <Component Id="AgentEventLogSource" Guid="2D3F6A1B-7C84-4E59-9A0B-5C6D7E8F9A01">
+            <RegistryKey Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\Heimdall Agent">
+              <RegistryValue Name="EventMessageFile" Type="expandable"
+                             Value="%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\EventLogMessages.dll" KeyPath="yes" />
+            </RegistryKey>
+          </Component>
+
           <Component Id="UwfExclusionScript" Guid="9C0E3F96-5CA4-4A67-AFD2-220794619EC3">
             <File Id="SetHeimdallUwfExclusions" Source="infra\windows\oem\Set-HeimdallUwfExclusions.ps1" KeyPath="yes" />
           </Component>
@@ -79,6 +89,7 @@
 
     <Feature Id="MainFeature" Title="Heimdall Edge Agent" Level="1">
       <ComponentRef Id="AgentExecutable" />
+      <ComponentRef Id="AgentEventLogSource" />
       <ComponentRef Id="UwfExclusionScript" />
       <ComponentRef Id="AgentDataFolder" />
     </Feature>
