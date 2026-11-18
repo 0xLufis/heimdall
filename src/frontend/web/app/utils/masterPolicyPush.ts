@@ -12,8 +12,25 @@ export interface MasterPolicyPushBody {
   allOrganizations?: true
 }
 
+/**
+ * The master policy's keys that are agent settings (`AgentConfig`, any case). The agent refuses a SET_MASTER_POLICY that
+ * names anything else, as a whole ("... are not settings of this agent version; nothing was changed"), and a template
+ * stored before settings were removed (egress limit, delta evaluation algorithm, deadband) still holds them.
+ */
+export const MASTER_POLICY_AGENT_SETTINGS = [
+  'configSchemaVersion', 'enforceHardwareBinding', 'spoolEncryptionMode', 'telemetryPayloadEncryption', 'allowRemoteExecution',
+  'piiScrubberStrictLevel', 'maxSpoolDiskMb', 'maxMemoryMb', 'heartbeatIntervalSeconds'
+] as const
+
+/** The policy with only its agent settings (see {@link MASTER_POLICY_AGENT_SETTINGS}). */
+export function masterPolicyAgentSettings(policy: unknown): Record<string, unknown> {
+  if (!policy || typeof policy !== 'object' || Array.isArray(policy)) return {}
+  const known = new Set<string>(MASTER_POLICY_AGENT_SETTINGS.map(k => k.toLowerCase()))
+  return Object.fromEntries(Object.entries(policy as Record<string, unknown>).filter(([key]) => known.has(key.toLowerCase())))
+}
+
 export function masterPolicyPushBody(policy: unknown, scope: MasterPolicyPushScope): MasterPolicyPushBody {
-  const policyJson = JSON.stringify(policy ?? {})
+  const policyJson = JSON.stringify(masterPolicyAgentSettings(policy))
   if (scope.kind === 'all-organizations') return { policyJson, allOrganizations: true }
   if (scope.kind === 'organization' && scope.organizationId.trim()) return { policyJson, organizationId: scope.organizationId.trim() }
   return { policyJson }

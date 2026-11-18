@@ -73,9 +73,6 @@ const masterPolicy = ref({
   telemetryPayloadEncryption: false,
   allowRemoteExecution: true,
   piiScrubberStrictLevel: 'Strict',
-  maxNetworkEgressBytesPerSec: 1048576,
-  deltaEvaluationAlgorithm: 'xxHash64',
-  deadbandTolerancePercentage: 1.0,
   maxSpoolDiskMb: 500,
   maxMemoryMb: 512,
   heartbeatIntervalSeconds: 10,
@@ -891,18 +888,6 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
               <label class="text-xs font-semibold text-muted-foreground">Offline Spool Disk Limit (MB)</label>
               <Input v-model.number="masterPolicy.maxSpoolDiskMb" type="number" min="50" max="50000" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
               <p class="text-2xs text-muted-foreground mt-1">Maximum local offline storage for buffered telemetry (default: 500MB)</p>
-            </div>
-
-            <div>
-              <label class="text-xs font-semibold text-muted-foreground">Egress Bandwidth Cap (Bytes/Sec)</label>
-              <Input v-model.number="masterPolicy.maxNetworkEgressBytesPerSec" type="number" min="65536" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
-              <p class="text-2xs text-muted-foreground mt-1">Token bucket rate limit per IPC client (1048576 = 1 MB/s)</p>
-            </div>
-
-            <div>
-              <label class="text-xs font-semibold text-muted-foreground">Deadband Delta Tolerance (%)</label>
-              <Input v-model.number="masterPolicy.deadbandTolerancePercentage" type="number" step="0.1" min="0" max="50" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
-              <p class="text-2xs text-muted-foreground mt-1">Suppresses telemetry transmission if drift is below threshold</p>
             </div>
           </div>
         </CardContent>

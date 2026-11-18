@@ -130,6 +130,12 @@ describe('the telemetry configuration page', () => {
     expect(dispatches()[1]!.config).toMatchObject({ BackendUrl: 'https://heimdall.plant.example:5001', PiiScrubberStrictLevel: 'Strict', AllowRemoteExecution: false })
   })
 
+  it('offers no delta evaluation algorithm: it is not an agent setting (follow-up configure-page-settings)', { timeout: 30000 }, async () => {
+    const wrapper = await page('system_admin')
+    expect(wrapper.text()).not.toMatch(/Delta Evaluation/)
+    expect(wrapper.find('[aria-label="Delta Evaluation Algorithm"]').exists()).toBe(false)
+  })
+
   it('does not push settings the agent would reject', { timeout: 30000 }, async () => {
     const wrapper = await page('engineer')
     await wrapper.get('[data-testid="fleet-setting-maxSpoolDiskMb"]').setValue('0')

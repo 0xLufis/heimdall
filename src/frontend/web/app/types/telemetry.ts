@@ -117,9 +117,6 @@ export interface FleetAgentPolicy {
   allowRemoteExecution: boolean
   allowUnsignedCommands: boolean
   piiScrubberStrictLevel: 'Strict' | 'Standard' | 'Disabled'
-  maxNetworkEgressBytesPerSec: number
-  deltaEvaluationAlgorithm: 'xxHash64' | 'SHA256' | 'None'
-  deadbandTolerancePercentage: number
   maxSpoolDiskMb: number
   heartbeatIntervalSeconds: number
   assignedTemplateId?: string

@@ -43,7 +43,6 @@ MARKERS: list[tuple[str, str]] = [
     # Debug features (same build flag as the dev features).
     ("Diagnostic Snapshot Payload", "diagnostic snapshot payload view (components/debug/DiagnosticSnapshotPanel.vue)"),
     ("Historical Diagnostic Snapshots", "diagnostic snapshot history (components/debug/DiagnosticSnapshotPanel.vue)"),
-    ("Stream all raw packets", "raw-stream delta option (pages/dashboard/telemetry/configure.vue)"),
     ("Rule Preview Sandbox", "alert-rule sandbox (components/debug/AlertRuleSandbox.vue)"),
     ("Simulate Role Privileges", "persona switcher submenu (components/debug/PersonaSwitcherSubmenu.vue)"),
     ("Simulate Role Persona:", "delegations persona bar (components/debug/PersonaSimulatorBar.vue)"),

@@ -38,7 +38,6 @@ import { Label } from '@/components/ui/label'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
 import { useControllers } from '~/composables/useControllers'
 import { useTelemetryTemplates } from '~/composables/useTelemetryTemplates'
-import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import { useAuthSession } from '~/composables/useAuthSession'
 import type { FleetAgentPolicy, OuTagRecipeRule } from '~/types/telemetry'
 import {
@@ -57,15 +56,9 @@ definePageMeta({
 
 const { controllers, fetchControllers } = useControllers()
 const { allTemplates, fetchTemplates } = useTelemetryTemplates()
-const { enableDebugFeatures } = useFeatureFlags()
 // Only system administrators may change an agent's trust and transport anchors remotely (backend
 // AgentConfigUpdatePolicy): the policy's security settings are theirs to see and to push.
 const { canAdministerSystem } = useAuthSession()
-// Debug features exist only in dev builds (`__HEIMDALL_DEV__`): a production build has no raw-stream option.
-const rawStreamOption = __HEIMDALL_DEV__
-  ? { value: 'None', label: 'None (Stream all raw packets - Debug)' }
-  : null
-
 const isSavingPolicy = ref(false)
 const saveSuccess = ref(false)
 const dispatchingHostId = ref<string | null>(null)
@@ -138,9 +131,6 @@ const fleetPolicy = ref<FleetAgentPolicy>({
   allowRemoteExecution: true,
   allowUnsignedCommands: false,
   piiScrubberStrictLevel: 'Strict',
-  maxNetworkEgressBytesPerSec: 1048576,
-  deltaEvaluationAlgorithm: 'xxHash64',
-  deadbandTolerancePercentage: 1.0,
   maxSpoolDiskMb: 500,
   heartbeatIntervalSeconds: 10,
   assignedTemplateId: 'standard-factory-baseline',
@@ -810,21 +800,6 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
             />
             <p v-if="fleetSettingProblems[field]" class="text-2xs text-destructive" :data-testid="`fleet-setting-problem-${field}`">{{ fleetSettingProblems[field] }}</p>
             <p v-else class="text-2xs text-muted-foreground">{{ setting.description }}</p>
-          </div>
-
-          <!-- Delta Evaluation -->
-          <div class="space-y-1.5">
-            <Label class="text-xs font-medium text-muted-foreground">Delta Evaluation Algorithm</Label>
-            <NativeSelect
-              v-model="fleetPolicy.deltaEvaluationAlgorithm"
-              aria-label="Delta Evaluation Algorithm"
-              size="md"
-              block
-            >
-              <option value="xxHash64">xxHash64 (Sub-millisecond Industrial)</option>
-              <option value="SHA256">SHA-256 (Cryptographic Integrity)</option>
-              <option v-if="rawStreamOption && enableDebugFeatures" :value="rawStreamOption.value">{{ rawStreamOption.label }}</option>
-            </NativeSelect>
           </div>
 
           <!-- Default Template -->

@@ -66,9 +66,6 @@ describe('Agent Supervisor, Recipe Watcher & Terminal Kiosk', () => {
         telemetryPayloadEncryption: false,
         allowRemoteExecution: true,
         piiScrubberStrictLevel: 'Strict',
-        maxNetworkEgressBytesPerSec: 1048576,
-        deltaEvaluationAlgorithm: 'xxHash64',
-        deadbandTolerancePercentage: 1.0,
         maxSpoolDiskMb: 500,
         maxMemoryMb: 512,
         heartbeatIntervalSeconds: 10
@@ -76,8 +73,6 @@ describe('Agent Supervisor, Recipe Watcher & Terminal Kiosk', () => {
       expect(masterPolicy.heartbeatIntervalSeconds).toBe(10)
       expect(masterPolicy.maxMemoryMb).toBe(512)
       expect(masterPolicy.maxSpoolDiskMb).toBe(500)
-      expect(masterPolicy.maxNetworkEgressBytesPerSec).toBe(1048576)
-      expect(masterPolicy.deadbandTolerancePercentage).toBe(1.0)
     })
 
     it('heartbeat cadence input validates range 1-300 seconds', () => {

@@ -14,7 +14,7 @@ import machineServiceLogsHandler from '~~/server/api/machines/[id]/service-logs.
 import { mergeTicketComments, backendCommentContent } from '~~/server/utils/ticketCommentsBackend'
 import { findCachedTicket, resetTicketsStore, SYSTEM_TICKET_SCOPE } from '~~/server/utils/ticketsStore'
 import { serverSlaFromFleetSummary, withServerSla } from '~/utils/ticketSla'
-import { masterPolicyPushBody, describeMasterPolicyPush } from '~/utils/masterPolicyPush'
+import { MASTER_POLICY_AGENT_SETTINGS, masterPolicyPushBody, describeMasterPolicyPush } from '~/utils/masterPolicyPush'
 
 const ID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
 const ORIGINAL_ENV = { ...process.env }
@@ -139,9 +139,39 @@ describe('ticket SLA figures come from the backend', () => {
   })
 })
 
+describe('master policy push: agent settings only (follow-up configure-page-settings)', () => {
+  it('leaves out what the agent does not have, so it does not refuse the whole policy', () => {
+    // A template stored before the egress limit, the delta evaluation algorithm and the deadband left the agent.
+    const stored = {
+      configSchemaVersion: '1.0.0', enforceHardwareBinding: true, spoolEncryptionMode: 'AES_256_GCM', telemetryPayloadEncryption: false,
+      allowRemoteExecution: true, piiScrubberStrictLevel: 'Strict', maxNetworkEgressBytesPerSec: 1048576, deltaEvaluationAlgorithm: 'xxHash64',
+      deadbandTolerancePercentage: 1.0, maxSpoolDiskMb: 500, maxMemoryMb: 512, heartbeatIntervalSeconds: 10
+    }
+    const sent = JSON.parse(masterPolicyPushBody(stored, { kind: 'active-organization' }).policyJson)
+    for (const removed of ['maxNetworkEgressBytesPerSec', 'deltaEvaluationAlgorithm', 'deadbandTolerancePercentage']) expect(sent).not.toHaveProperty(removed)
+    expect(sent).toMatchObject({ maxSpoolDiskMb: 500, maxMemoryMb: 512, heartbeatIntervalSeconds: 10, allowRemoteExecution: true })
+    expect(masterPolicyPushBody(null, { kind: 'active-organization' })).toEqual({ policyJson: '{}' })
+  })
+
+  it('names only settings the agent has (AgentConfig), which refuses any other key', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const agentConfig = readFileSync(resolve(__dirname, '../../../src/agent/App.Agent.Daemon/ConfigurationService.cs'), 'utf-8')
+    const properties = new Set([...agentConfig.matchAll(/public [\w<>?,. ]+ (\w+) \{ get; set; \}/g)].map(m => m[1]!.toLowerCase()))
+    for (const key of MASTER_POLICY_AGENT_SETTINGS) expect(properties.has(key.toLowerCase()), key).toBe(true)
+  })
+
+  it('the settings page offers none of the removed settings any more', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const page = readFileSync(resolve(__dirname, '../../../src/frontend/web/app/pages/dashboard/admin/system-settings.vue'), 'utf-8')
+    expect(page).not.toMatch(/maxNetworkEgressBytesPerSec|deadbandTolerancePercentage|deltaEvaluationAlgorithm/)
+  })
+})
+
 describe('master policy push scope', () => {
   it('targets the active organisation unless every organisation is chosen explicitly', () => {
-    expect(masterPolicyPushBody({ a: 1 }, { kind: 'active-organization' })).toEqual({ policyJson: '{"a":1}' })
+    expect(masterPolicyPushBody({ maxMemoryMb: 512 }, { kind: 'active-organization' })).toEqual({ policyJson: '{"maxMemoryMb":512}' })
     expect(masterPolicyPushBody({}, { kind: 'organization', organizationId: ' org-b ' })).toEqual({ policyJson: '{}', organizationId: 'org-b' })
     expect(masterPolicyPushBody({}, { kind: 'all-organizations' })).toEqual({ policyJson: '{}', allOrganizations: true })
     expect(describeMasterPolicyPush({ dispatchedCount: 3, skippedCount: 1 }, { kind: 'active-organization' })).toBe('Master policy saved and queued for 3 edge agents of the active organisation (1 without machine identifier skipped).')
