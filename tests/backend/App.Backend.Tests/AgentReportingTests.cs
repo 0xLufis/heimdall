@@ -202,6 +202,39 @@ public class AgentReportingTests
         Assert.Equal(ErrorCode.UnsafeCommandDetected, result.ErrorCode);
     }
 
+    [Fact]
+    public void LinuxSoftwareInventory_IsThePackageManagersList_NeverAPlaceholder()
+    {
+        // dpkg-query / rpm print "name<TAB>version", pacman "name version".
+        Assert.Equal(new[] { "libc6 (v2.39-0ubuntu8)", "openssl (v3.0.13-0ubuntu3)" },
+            SystemInfoService.ParsePackageList("openssl\t3.0.13-0ubuntu3\nlibc6\t2.39-0ubuntu8\n\nopenssl\t3.0.13-0ubuntu3\n", '\t'));
+        Assert.Equal(new[] { "acl (v2.4.0-1)", "glibc (v2.42+r9-1)" }, SystemInfoService.ParsePackageList("glibc 2.42+r9-1\nacl 2.4.0-1\n", ' '));
+
+        var calls = new List<string>();
+        string? Run(string command, string arguments, TimeSpan timeout)
+        {
+            calls.Add($"{command} {arguments}");
+            return command == "dpkg-query" ? "bash\t5.2.21-2ubuntu4\n" : null;
+        }
+        Assert.Equal(new[] { "bash (v5.2.21-2ubuntu4)" }, SystemInfoService.ReadLinuxPackages(Run, path => path is "/usr/bin/dpkg-query" or "/usr/bin/dpkg"));
+        Assert.Equal("dpkg-query -W -f=${Package}\\t${Version}\\n", Assert.Single(calls));
+
+        // No package manager, or one that does not answer in time: no data, not "dpkg-based system".
+        Assert.Empty(SystemInfoService.ReadLinuxPackages(Run, _ => false));
+        Assert.Empty(SystemInfoService.ReadLinuxPackages((_, _, _) => null, path => path == "/usr/bin/rpm"));
+
+        // On this Linux host, the real package manager answers.
+        if (OperatingSystem.IsLinux() && new[] { "/usr/bin/dpkg-query", "/usr/bin/rpm", "/usr/bin/pacman" }.Any(File.Exists))
+        {
+            var installed = SystemInfoService.ReadLinuxPackages(App.Agent.Daemon.Lifecycle.OsShutdownEvidenceProvider.RunCommand, File.Exists);
+            Assert.NotEmpty(installed);
+            Assert.All(installed, p => Assert.Contains(" (v", p));
+        }
+
+        // The demo seeding of fake "installed software" registry entries is gone from the agent.
+        Assert.Null(typeof(SystemInfoService).GetMethod("EnsureIndustrialSoftwareRegistryKeys"));
+    }
+
     [Theory]
     [InlineData("EXECUTE_DIAGNOSTIC")]
     [InlineData("SHELL_EXEC")]

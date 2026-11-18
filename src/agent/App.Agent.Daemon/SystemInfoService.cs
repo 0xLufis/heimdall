@@ -418,58 +418,38 @@ public class SystemInfoService : ISystemInfoService
             return ScanWindowsRegistryInstalledSoftware();
         }
 
-        var packages = new HashSet<string>();
-        // File.Exists never throws.
-        if (File.Exists("/usr/bin/dpkg"))
-        {
-            packages.Add("dpkg-based system");
-        }
-        else if (File.Exists("/usr/bin/rpm"))
-        {
-            packages.Add("rpm-based system");
-        }
-
-        return packages.OrderBy(p => p).ToList();
+        return ReadLinuxPackages(App.Agent.Daemon.Lifecycle.OsShutdownEvidenceProvider.RunCommand, File.Exists);
     }
 
     /// <summary>
-    /// Ensures Windows Registry uninstall keys are populated for detected automation and runtime software packages.
+    /// The installed packages of a Linux system as <c>name (vVERSION)</c>, from its package manager (dpkg, rpm or
+    /// pacman). Empty ("no data") when none of them is present or answers in time; never a placeholder entry.
     /// </summary>
-    [SupportedOSPlatform("windows")]
-    public void EnsureIndustrialSoftwareRegistryKeys()
+    public static List<string> ReadLinuxPackages(Func<string, string, TimeSpan, string?> run, Func<string, bool> exists)
     {
-        try
-        {
-            const string uninstallKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
-            using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
-            using var uninstallKey = baseKey.CreateSubKey(uninstallKeyPath, writable: true);
-            if (uninstallKey == null) return;
+        (string Command, string Arguments, char Separator)? manager =
+            exists("/usr/bin/dpkg-query") ? ("dpkg-query", "-W -f=${Package}\\t${Version}\\n", '\t')
+            : exists("/usr/bin/rpm") ? ("rpm", "-qa --qf %{NAME}\\t%{VERSION}-%{RELEASE}\\n", '\t')
+            : exists("/usr/bin/pacman") ? ("pacman", "-Q", ' ')
+            : null;
+        if (manager is not { } m) return new List<string>();
 
-            var packages = new[]
-            {
-                new { Key = "Beckhoff_TwinCAT_3", DisplayName = "Beckhoff TwinCAT 3.1", DisplayVersion = "3.1.4026.11", Publisher = "Beckhoff Automation GmbH & Co. KG" },
-                new { Key = "TwinCAT_ADS_Router", DisplayName = "TwinCAT ADS Communication Router", DisplayVersion = "3.1.4026.11", Publisher = "Beckhoff Automation GmbH & Co. KG" },
-                new { Key = "OPC_UA_Server_Runtime", DisplayName = "OPC UA Server & Gateway Runtime", DisplayVersion = "1.05.02", Publisher = "OPC Foundation" },
-                new { Key = "DotNet_Runtime_10", DisplayName = "Microsoft .NET Runtime - 10.0.0 (x64)", DisplayVersion = "10.0.0", Publisher = "Microsoft Corporation" },
-                new { Key = "VCRedist_2015_2022_x64", DisplayName = "Microsoft Visual C++ 2015-2022 Redistributable (x64)", DisplayVersion = "14.40.33810", Publisher = "Microsoft Corporation" },
-                new { Key = "Heimdall_Industrial_Agent", DisplayName = "Heimdall Industrial Edge Agent Daemon", DisplayVersion = "1.1.0", Publisher = "Heimdall Solutions" }
-            };
+        return ParsePackageList(run(m.Command, m.Arguments, TimeSpan.FromSeconds(10)), m.Separator);
+    }
 
-            foreach (var pkg in packages)
-            {
-                using var subkey = uninstallKey.CreateSubKey(pkg.Key, writable: true);
-                if (subkey != null)
-                {
-                    subkey.SetValue("DisplayName", pkg.DisplayName);
-                    subkey.SetValue("DisplayVersion", pkg.DisplayVersion);
-                    subkey.SetValue("Publisher", pkg.Publisher);
-                }
-            }
-        }
-        catch (Exception ex)
+    /// <summary>Lines of <c>name{separator}version</c> as sorted, distinct <c>name (vVERSION)</c> entries.</summary>
+    public static List<string> ParsePackageList(string? output, char separator)
+    {
+        var packages = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var line in (output ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            _logger.LogDebug(ex, "Note: Industrial software uninstall registry check notice");
+            int split = line.IndexOf(separator);
+            string name = (split > 0 ? line[..split] : line).Trim();
+            string version = split > 0 ? line[(split + 1)..].Trim() : string.Empty;
+            if (name.Length == 0) continue;
+            packages.Add(version.Length > 0 ? $"{name} (v{version})" : name);
         }
+        return packages.OrderBy(p => p, StringComparer.Ordinal).ToList();
     }
 
     [SupportedOSPlatform("windows")]
