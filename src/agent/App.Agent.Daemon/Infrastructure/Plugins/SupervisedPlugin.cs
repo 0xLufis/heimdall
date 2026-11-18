@@ -326,7 +326,7 @@ public sealed class SupervisedPlugin : IAsyncDisposable
                 error = ex;
             }
 
-            runCts.Cancel();
+            await runCts.CancelAsync().ConfigureAwait(false);
             try
             {
                 await healthTask.ConfigureAwait(false);
@@ -464,7 +464,7 @@ public sealed class SupervisedPlugin : IAsyncDisposable
                 {
                     _logger.LogWarning("Plugin '{PluginId}' failed {Failures} health checks in a row ({Detail}); restarting it.", PluginId, failures, health.Detail);
                     hung.Value = true;
-                    runCts.Cancel();
+                    await runCts.CancelAsync().ConfigureAwait(false);
                     return;
                 }
             }
@@ -478,7 +478,13 @@ public sealed class SupervisedPlugin : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await StopAsync().ConfigureAwait(false);
-        _supervisorCts?.Dispose();
+        lock (_gate)
+        {
+            // A supervision that outlived the stop (still Stopping) keeps its token source: its loop still observes it.
+            if (_loop is { IsCompleted: false }) return;
+            _supervisorCts?.Dispose();
+            _supervisorCts = null;
+        }
     }
 
     private sealed class StrongBox

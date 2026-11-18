@@ -152,6 +152,7 @@ public sealed class PluginHost : BackgroundService, IPluginHost
                 if (!entry.Supervisor.IsActive)
                 {
                     lock (_gate) _entries.Remove(id);
+                    await entry.Supervisor.DisposeAsync().ConfigureAwait(false);
                 }
             }
 
@@ -185,6 +186,7 @@ public sealed class PluginHost : BackgroundService, IPluginHost
                             {
                                 if (_entries.TryGetValue(id, out var current) && ReferenceEquals(current, entry)) _entries.Remove(id);
                             }
+                            await entry.Supervisor.DisposeAsync().ConfigureAwait(false);
                         }
                     }
                     continue;
@@ -211,7 +213,8 @@ public sealed class PluginHost : BackgroundService, IPluginHost
                         }
                         continue;
                     }
-                    entry = CreateEntry(descriptor, fingerprint);
+                    await entry.Supervisor.DisposeAsync().ConfigureAwait(false);
+                    entry = await CreateEntryAsync(descriptor, fingerprint).ConfigureAwait(false);
                     bool autoStart = descriptor.Manifest.Service?.AutoStart ?? true;
                     if ((wasActive || (hadFailed && autoStart)) && !operatorStopped) entry.Supervisor.Start();
                     continue;
@@ -219,7 +222,7 @@ public sealed class PluginHost : BackgroundService, IPluginHost
 
                 if (entry == null)
                 {
-                    entry = CreateEntry(descriptor, fingerprint);
+                    entry = await CreateEntryAsync(descriptor, fingerprint).ConfigureAwait(false);
                     bool autoStart = descriptor.Manifest.Service?.AutoStart ?? true;
                     if (autoStart && !operatorStopped)
                     {
@@ -235,15 +238,24 @@ public sealed class PluginHost : BackgroundService, IPluginHost
         }
     }
 
-    private Entry CreateEntry(PluginDescriptor descriptor, string fingerprint)
+    /// <summary>A supervisor for the plugin, owned by its entry: disposed when the entry is dropped (uninstalled, blocked, replaced).</summary>
+    private async Task<Entry> CreateEntryAsync(PluginDescriptor descriptor, string fingerprint)
     {
         string id = descriptor.Manifest.PluginId;
         var options = SupervisorOptionsFor(descriptor);
         var logger = _loggerFactory.CreateLogger($"Plugin.{id}");
-        var supervisor = new SupervisedPlugin(id, () => CreateRuntime(id), options, logger, _time);
-        var entry = new Entry(supervisor, fingerprint);
-        lock (_gate) _entries[id] = entry;
-        return entry;
+        SupervisedPlugin? supervisor = new SupervisedPlugin(id, () => CreateRuntime(id), options, logger, _time);
+        try
+        {
+            var entry = new Entry(supervisor, fingerprint);
+            lock (_gate) _entries[id] = entry;
+            supervisor = null;   // the entry owns it now
+            return entry;
+        }
+        finally
+        {
+            if (supervisor != null) await supervisor.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>Called by the supervisor for every start: always uses the current catalogue entry and settings.</summary>
