@@ -50,6 +50,13 @@ const blankForm = (): Form => ({
   defaultProjectKey: '', defaultIssueType: 'Task', settingsJson: '', autoCloseTickets: true, pollIntervalSeconds: 300, webhooksEnabled: false
 })
 
+// In the script rather than inline: vue-tsc 3 mangles a "//" inside a template expression (it emits "/*" and a
+// stray "*/"), which ends the narrowing of `form` for the rest of the form block.
+const BASE_URL_PLACEHOLDER: Record<Form['provider'], string> = {
+  jira: 'https://your-site.atlassian.net',
+  generic: 'https://api.example.com'
+}
+
 const connections = ref<TaskTrackerConnection[]>([])
 const loading = ref(false)
 const loadError = ref<string | null>(null)
@@ -250,7 +257,7 @@ function when(value: string | null) {
           </label>
           <label class="space-y-1">
             <span class="text-muted-foreground">Base URL</span>
-            <Input v-model="form.baseUrl" class="h-8 text-xs" :placeholder="form.provider === 'jira' ? 'https://your-site.atlassian.net' : 'https://api.example.com'" />
+            <Input v-model="form.baseUrl" class="h-8 text-xs" :placeholder="BASE_URL_PLACEHOLDER[form.provider]" />
           </label>
           <template v-if="form.provider === 'jira'">
             <div class="space-y-1">

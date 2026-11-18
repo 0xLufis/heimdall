@@ -15,7 +15,8 @@ export type PendingReason = 'None' | 'Parts' | 'ExternalOk' | 'Action' | 'SignOf
 
 export type EscalationHandoverState = 'None' | 'Notification' | 'HandOff' | 'ParallelWork' | 'HandedOffToField'
 
-export type TicketOriginatorType = 'MachineAutomatic' | 'ScheduledMaintenance' | 'ManualUser'
+/** Who raised a ticket. `TerminalKiosk`: a kiosk ticket (POST /api/v1/terminal/tickets), stored as that string. */
+export type TicketOriginatorType = 'MachineAutomatic' | 'ScheduledMaintenance' | 'ManualUser' | 'TerminalKiosk'
 
 export type TicketIssueType = 'Transient' | 'Maintenance' | 'Improvement' | 'Other'
 

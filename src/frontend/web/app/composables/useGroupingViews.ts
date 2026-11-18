@@ -101,7 +101,9 @@ export function useGroupingViews() {
       'Member removed', 'Could not remove the member')
 
   const dedicate = (machineGroupId: string, targetType: DedicationTargetType, targetId: string, targetName?: string) =>
-    run(() => $fetch('/api/dedications/machine-group', { method: 'POST', body: { machineGroupId, targetType, targetId, targetName } }),
+    // true once added (callers only test it). Returning the untyped $fetch result instead made TypeScript compare Nitro's
+    // response types of every route ("excessive stack depth").
+    run(() => $fetch('/api/dedications/machine-group', { method: 'POST', body: { machineGroupId, targetType, targetId, targetName } }).then(() => true),
       'Dedication added', 'Could not add the dedication')
 
   const undedicate = (machineGroupId: string, targetType: DedicationTargetType, targetId: string) =>

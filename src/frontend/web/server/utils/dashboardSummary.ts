@@ -1,4 +1,5 @@
-import type { MaintenanceTicket } from '../../app/types/maintenance'
+// The BFF's ticket store shape: the summary is built from the tickets loadTicketsForCaller returns.
+import type { MaintenanceTicket } from './ticketsStore'
 import type { DashboardController, DashboardControllerSummary, DashboardStationRow, DashboardTicketRow, DashboardTicketSummary, DashboardTrendDay } from '../../app/types/dashboard'
 import { DEFAULT_TIME_ZONE, dayKeyIn, lastDayKeys } from '../../shared/timeZones'
 

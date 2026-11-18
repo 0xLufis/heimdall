@@ -27,7 +27,7 @@ definePageMeta({ layout: 'shadcn-dashboard' })
  * shows each version's differences and restores one as a new version.
  */
 const route = useRoute()
-const organizationQuery = computed<Record<string, string>>(() =>
+const organizationQuery = computed<Record<string, string>>((): Record<string, string> =>
   typeof route.query.organizationId === 'string' && route.query.organizationId ? { organizationId: route.query.organizationId } : {})
 
 const response = ref<MatrixResponse | null>(null)
