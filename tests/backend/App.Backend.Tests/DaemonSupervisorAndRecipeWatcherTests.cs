@@ -145,6 +145,25 @@ public class DaemonSupervisorAndRecipeWatcherTests : IDisposable
     }
 
     [Fact]
+    public async Task RecipeWatcher_WithoutAnIdentity_NeverNamesTheHostName()
+    {
+        // Package Y3 (recipe-identity): ProcessChangeAsync fell back to Environment.MachineName.
+        var events = new System.Collections.Concurrent.ConcurrentQueue<RecipeChangedEvent>();
+        var watcher = new RecipeWatcherService(new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig()),
+            NullLogger<RecipeWatcherService>.Instance, systemInfoService: null,
+            sink: e => { events.Enqueue(e); return Task.CompletedTask; }, quietPeriod: TimeSpan.FromMilliseconds(50));
+        string path = Path.Combine(_testSandboxDir, "O4711.nc");
+        await File.WriteAllTextAsync(path, "G21 G90\nM30\n");
+        watcher.QueueChange(path, "Created");
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (events.IsEmpty && DateTime.UtcNow < deadline) await Task.Delay(20);
+
+        var changed = Assert.Single(events);
+        Assert.Equal(string.Empty, changed.MachineIdentifier);
+        Assert.NotEqual(Environment.MachineName, changed.MachineIdentifier);
+    }
+
+    [Fact]
     public async Task RecipeWatcher_HashesAFileOnceItsWritesHaveSettled_NotHalfWritten()
     {
         var (watcher, events) = RecordingWatcher(TimeSpan.FromMilliseconds(400));

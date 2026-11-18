@@ -30,6 +30,7 @@ public sealed class RecipeEventOutboxTests : IDisposable
         public Func<string, HttpStatusCode?>? StatusFor { get; set; }
         public TimeSpan? RetryAfter { get; set; }
         public List<string> Accepted { get; } = new();
+        public List<string?> Identifiers { get; } = new();
         public int Requests;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -37,7 +38,9 @@ public sealed class RecipeEventOutboxTests : IDisposable
             Interlocked.Increment(ref Requests);
             if (Down) throw new HttpRequestException("Connection refused (backend.plant.example:5001)");
             string body = await request.Content!.ReadAsStringAsync(cancellationToken);
-            string file = JsonDocument.Parse(body).RootElement.GetProperty("fileName").GetString()!;
+            var root = JsonDocument.Parse(body).RootElement;
+            string file = root.GetProperty("fileName").GetString()!;
+            lock (Identifiers) Identifiers.Add(root.GetProperty("machineIdentifier").GetString());
             var status = StatusFor?.Invoke(file) ?? Status;
             if ((int)status is >= 200 and < 300) lock (Accepted) Accepted.Add(file);
             var response = new HttpResponseMessage(status);
@@ -61,12 +64,60 @@ public sealed class RecipeEventOutboxTests : IDisposable
     private string OutboxDir => Path.Combine(_dir, "recipe-outbox");
 
     private RecipeEventOutbox Outbox(Backend backend, ILogger<RecipeEventOutbox>? logger = null, int maxRecords = RecipeEventOutbox.DefaultMaxRecords,
-        long maxBytes = RecipeEventOutbox.DefaultMaxBytes, string mode = "AES_256_GCM") =>
+        long maxBytes = RecipeEventOutbox.DefaultMaxBytes, string mode = "AES_256_GCM",
+        App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? identity = null) =>
         new(OutboxDir,
             new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig { BackendUrl = "http://backend.plant.example:5001", SpoolEncryptionMode = mode }),
             new SpoolPayloadProtector(Path.Combine(_dir, "spool.key")),
             logger ?? NullLogger<RecipeEventOutbox>.Instance,
-            httpClient: new HttpClient(backend), maxRecords: maxRecords, maxBytes: maxBytes);
+            httpClient: new HttpClient(backend), maxRecords: maxRecords, maxBytes: maxBytes, identity: identity);
+
+    private sealed class Identity(string? id) : App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity
+    {
+        public string? Id { get; set; } = id;
+        public string MachineIdentifier => Id ?? throw new InvalidOperationException("identity not resolved");
+        public string Source => "test";
+        public string ResolveMacAddress(IEnumerable<App.Agent.Daemon.Infrastructure.Identity.NetworkAdapterInfo>? adapters = null) => string.Empty;
+    }
+
+    [Fact]
+    public async Task Events_AreSentUnderTheAgentsIdentityAtSendTime_NeverTheHostName()
+    {
+        // Package Y3 (recipe-identity): the watcher put Environment.MachineName in the event when it had no identity,
+        // and the outbox sent what it had stored.
+        var backend = new Backend();
+        var identity = new Identity(null);
+        using var outbox = Outbox(backend, identity: identity);
+        var hostNamed = Event("op10.json");
+        hostNamed.MachineIdentifier = Environment.MachineName; // stored by an older agent
+        var empty = Event("op20.json");
+        empty.MachineIdentifier = string.Empty;               // the watcher had no identity
+        Assert.True(outbox.Enqueue(hostNamed));
+        Assert.True(outbox.Enqueue(empty));
+
+        // No identity yet: nothing goes out under a host name; the events wait, in order.
+        Assert.Equal(0, await outbox.DeliverPendingAsync());
+        Assert.Equal(0, backend.Requests);
+        Assert.Equal(2, outbox.PendingEvents);
+
+        identity.Id = "4C4C4544-0042-3510-8051-B4C04F4B4E32";
+        Assert.Equal(2, await outbox.DeliverPendingAsync());
+        Assert.Equal(new[] { "op10.json", "op20.json" }, backend.Accepted);
+        Assert.All(backend.Identifiers, id => Assert.Equal("4C4C4544-0042-3510-8051-B4C04F4B4E32", id));
+    }
+
+    [Fact]
+    public async Task WithoutAnIdentityService_AHostNamedEventIsNotSent()
+    {
+        var backend = new Backend();
+        using var outbox = Outbox(backend);
+        var hostNamed = Event("op10.json");
+        hostNamed.MachineIdentifier = Environment.MachineName;
+        Assert.True(outbox.Enqueue(hostNamed));
+        Assert.Equal(0, await outbox.DeliverPendingAsync());
+        Assert.Equal(0, backend.Requests);
+        Assert.Equal(1, outbox.PendingEvents);
+    }
 
     private static RecipeChangedEvent Event(string name) => new()
     {

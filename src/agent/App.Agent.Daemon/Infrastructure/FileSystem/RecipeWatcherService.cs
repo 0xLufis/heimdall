@@ -202,7 +202,8 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
         if (SensitivePathFilter.IsExcluded(e.FullPath)) return;
         lock (_pending) _pending.Remove(e.FullPath);
         _checksumCache.TryRemove(e.FullPath, out var previousHash);
-        string machineId = _systemInfoService?.GetSystemInfo()?.MachineIdentifier ?? Environment.MachineName;
+        // Never the host name (not an identity, SECURITY_AND_COMPLIANCE 3.4): the outbox stamps the agent's identity at send time.
+        string machineId = _systemInfoService?.GetSystemInfo()?.MachineIdentifier ?? string.Empty;
 
         _ = PublishAsync(new RecipeChangedEvent
         {
@@ -287,7 +288,8 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
         }
 
         _checksumCache[fullPath] = newHash;
-        string machineId = _systemInfoService?.GetSystemInfo()?.MachineIdentifier ?? Environment.MachineName;
+        // Never the host name (not an identity, SECURITY_AND_COMPLIANCE 3.4): the outbox stamps the agent's identity at send time.
+        string machineId = _systemInfoService?.GetSystemInfo()?.MachineIdentifier ?? string.Empty;
 
         await PublishAsync(new RecipeChangedEvent
         {

@@ -201,7 +201,8 @@ builder.Services.AddSingleton(sp => new App.Agent.Daemon.Infrastructure.FileSyst
     sp.GetRequiredService<ConfigurationService>(),
     sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Spooling.ISpoolPayloadProtector>(),
     sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<App.Agent.Daemon.Infrastructure.FileSystem.RecipeEventOutbox>>(),
-    recoveryJournal));
+    recoveryJournal,
+    identity: sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity>()));
 builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.FileSystem.RecipeEventOutbox>());
 builder.Services.AddSingleton(sp => new App.Agent.Daemon.Infrastructure.FileSystem.RecipeWatcherService(
     sp.GetRequiredService<ConfigurationService>(),

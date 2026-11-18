@@ -21,6 +21,8 @@ using Microsoft.Extensions.Logging;
 /// beyond that the oldest are dropped and counted (<see cref="DroppedEvents"/>). An event the backend can never take
 /// (400, 413, 415, 422) is set aside to <c>corrupt/</c> instead of blocking the queue. Delivery failures are warnings
 /// once per series and then once per <see cref="RepeatedFailureLog.DefaultReminderInterval"/>.
+/// Each event is sent under the agent's machine identity at send time, never the host name (an older agent stored
+/// that when it had no identity); without an identity the events wait in the queue.
 /// </summary>
 public sealed class RecipeEventOutbox : BackgroundService
 {
@@ -37,6 +39,7 @@ public sealed class RecipeEventOutbox : BackgroundService
     private readonly ConfigurationService _config;
     private readonly ISpoolPayloadProtector _protector;
     private readonly ILogger _logger;
+    private readonly App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? _identity;
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
     private readonly TimeProvider _clock;
@@ -60,8 +63,10 @@ public sealed class RecipeEventOutbox : BackgroundService
         HttpClient? httpClient = null,
         TimeProvider? clock = null,
         int maxRecords = DefaultMaxRecords,
-        long maxBytes = DefaultMaxBytes)
+        long maxBytes = DefaultMaxBytes,
+        App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? identity = null)
     {
+        _identity = identity;
         _queue = new DurableRecordQueue(directory, "recipe_", "recipe outbox", logger, journal);
         _config = config;
         _protector = protector;
@@ -180,11 +185,38 @@ public sealed class RecipeEventOutbox : BackgroundService
                     _queue.SetAside(file, record.Defect, record.Detail);
                     continue;
                 }
-                if (!_protector.TryUnprotect(record.Payload!, out var json, out var decryptError))
+                if (!_protector.TryUnprotect(record.Payload!, out var stored, out var decryptError))
                 {
                     _queue.SetAside(file, FileDefect.Invalid, decryptError);
                     continue;
                 }
+                RecipeChangedEvent? changeEvent;
+                try
+                {
+                    changeEvent = JsonSerializer.Deserialize<RecipeChangedEvent>(stored, Json);
+                }
+                catch (JsonException ex)
+                {
+                    changeEvent = null;
+                    decryptError = ex.Message;
+                }
+                if (changeEvent == null)
+                {
+                    _queue.SetAside(file, FileDefect.Invalid, decryptError ?? "not a recipe change event");
+                    continue;
+                }
+                if (SendingIdentity(changeEvent) is not { } machineIdentifier)
+                {
+                    // Kept in order until the agent has an identity; a host name would name no device (or the wrong one).
+                    Failed(null);
+                    if (_deliveryFailures.Fail(out _, out _))
+                    {
+                        _logger.LogWarning("Recipe change events wait in the outbox: the agent has no machine identity to send them under ({Pending} event(s)).", _queue.Count);
+                    }
+                    break;
+                }
+                changeEvent.MachineIdentifier = machineIdentifier;
+                string json = JsonSerializer.Serialize(changeEvent, Json);
 
                 int status;
                 TimeSpan? retryAfter = null;
@@ -251,6 +283,29 @@ public sealed class RecipeEventOutbox : BackgroundService
         {
             _deliverGate.Release();
         }
+    }
+
+    /// <summary>
+    /// The identifier to send <paramref name="changeEvent"/> under: the agent's identity now; without an identity service,
+    /// the stored one unless it is empty or the host name. Null when there is none.
+    /// </summary>
+    private string? SendingIdentity(RecipeChangedEvent changeEvent)
+    {
+        if (_identity != null)
+        {
+            try
+            {
+                return _identity.MachineIdentifier is { Length: > 0 } id && !string.IsNullOrWhiteSpace(id) ? id.Trim() : null;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                _logger.LogDebug(ex, "The machine identity is not available for recipe change events.");
+                return null;
+            }
+        }
+        string storedId = changeEvent.MachineIdentifier?.Trim() ?? string.Empty;
+        if (storedId.Length == 0 || string.Equals(storedId, Environment.MachineName, StringComparison.OrdinalIgnoreCase)) return null;
+        return storedId;
     }
 
     private void Failed(TimeSpan? retryAfter)
