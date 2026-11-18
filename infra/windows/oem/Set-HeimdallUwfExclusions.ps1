@@ -8,7 +8,7 @@
     its command replay-protection nonces and every telemetry record spooled while the backend was unreachable.
 
     Does nothing when UWF is not present (no uwfmgr.exe or no UWF_Filter WMI class). Otherwise adds file exclusions for
-      * the configuration directory   (agent.json, master.seed)
+      * the configuration directory   (agent.json, agent.json.bak)
       * the state directory           (identity.json, session.json, crash.json, recovery-notices.json, outbox\,
                                        spool.key, local-api.key, extension-api.key, command-nonces.json, plugins\)
       * the spool directory           (telemetry spool records, corrupt\, crash_dumps\)

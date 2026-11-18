@@ -125,7 +125,7 @@ header `X-Heimdall-Local-Key` with `HEIMDALL_LOCAL_API_KEY` or the generated `<s
 
 | File | Purpose |
 |---|---|
-| `agent.json`, `master.seed` | configuration and the machine identity seed |
+| `agent.json` (and the agent's backup `agent.json.bak`) | configuration |
 | `state/identity.json`, `state/session.json`, `state/crash.json` | identity, session markers used to classify the previous run, last crash |
 | `state/local-api.key`, `state/spool.key` | local API key, spool data key (DPAPI-wrapped on Windows, 0600 on Linux) |
 | `state/command-nonces.json` | replay protection for signed commands |

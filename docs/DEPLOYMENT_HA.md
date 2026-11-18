@@ -93,7 +93,7 @@ Files that must persist (`AgentPaths`, Windows defaults):
 
 | Location | Files |
 | :--- | :--- |
-| Configuration `%ProgramData%\Heimdall` | `agent.json`, `master.seed` |
+| Configuration `%ProgramData%\Heimdall` | `agent.json`, `agent.json.bak` (the agent's backup copy) |
 | State `%ProgramData%\Heimdall\state` (`HEIMDALL_STATE_DIR`) | `identity.json`, `session.json`, `crash.json`, `recovery-notices.json`, `outbox\` (lifecycle reports), `spool.key` (spool data key, DPAPI machine scope), `local-api.key` (local HTTP API key), `extension-api.key` (extension API key, generated when none is configured), `command-nonces.json` (accepted command nonces), `plugins\` (installed plugins and their data) |
 | Spool `<install dir>\telemetry_spool` (`HEIMDALL_SPOOL_DIR`) | spooled records, `corrupt\`, `crash_dumps\` |
 | DPAPI machine keys `%SystemRoot%\System32\Microsoft\Protect\S-1-5-18` | Windows rotates them; a key created in the overlay is lost and `spool.key` can no longer be unwrapped |

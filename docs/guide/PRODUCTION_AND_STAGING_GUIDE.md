@@ -111,8 +111,6 @@ For bare-metal, systemd, or containerized Linux server installations, Heimdall f
 │       ├── heimdall.env                      # Production / Staging environment file (chmod 0600)
 │       ├── backend.env                       # Read by heimdall-backend.service (EnvironmentFile)
 │       ├── agent.env                         # Industrial edge agent daemon environment
-│       ├── agent.json                        # Agent configuration (local API or signed UPDATE_CONFIG)
-│       ├── master.seed                       # Agent HKDF machine-binding seed (0600, backup master.seed.bak)
 │       ├── certs/                            # Cryptographic keys and TLS certificates (0700)
 │       │   ├── ca.crt                        # Internal Certificate Authority certificate
 │       │   ├── server.crt                    # Server public TLS certificate
@@ -126,6 +124,8 @@ For bare-metal, systemd, or containerized Linux server installations, Heimdall f
 │   │   │   ├── redis_data/                   # Redis AOF (Append-Only File) storage
 │   │   │   └── uploads/                      # Reserved for ticket attachments & CAD blueprints (not written yet)
 │   │   └── heimdall-agent/                   # Packaged edge agent (agent.env sets HEIMDALL_STATE_DIR / _SPOOL_DIR)
+│   │       ├── config/agent.json             # Agent configuration (0600; the unit sets HEIMDALL_CONFIG_DIR; the agent
+│   │       │                                 # rewrites it on signed UPDATE_CONFIG and local API writes)
 │   │       ├── state/                        # identity.json, session.json, crash.json, outbox/ (lifecycle reports)
 │   │       └── spool/                        # Telemetry spool, one checksummed file per record; crash_dumps/
 │   │                                         # Unset: state /var/lib/heimdall, spool <install dir>/telemetry_spool,

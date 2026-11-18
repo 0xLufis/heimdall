@@ -11,7 +11,7 @@ What a Heimdall installation must back up, how, and how to restore it. Settings 
 | **PostgreSQL** (one database, schemas `backend` and `auth`) | everything durable: plant model, tickets, inventory and its usage ledger, telemetry minute history, alerts, users, sessions, MFA enrollments, organisations, PKI (CA certificates **and their private keys**), trust store, plugins, uploaded files (attachments, 3D models), automation key hashes, audit records | **yes**, the primary backup |
 | **Secrets** (environment / secret store) | `HEIMDALL_ENCRYPTION_KEY`, `HEIMDALL_MASTER_PRIVATE_KEY`, `BETTER_AUTH_SECRET`, `HEIMDALL_AGENT_KEY`, `HEIMDALL_BFF_SERVICE_KEY`, `COPIA_WEBHOOK_SECRET` | **yes**, separately from the database |
 | **Redis** | cache, cache namespaces, shared station freshness | no: rebuilt automatically after a restart |
-| **Edge agents** (per controller) | `agent.json`, `master.seed`, the state directory (identity, `local-api.key`, `spool.key`, `command-nonces.json`, OPC UA PKI) and the spool | per controller, see section 5 |
+| **Edge agents** (per controller) | `agent.json`, the state directory (identity, `local-api.key`, `spool.key`, `command-nonces.json`, OPC UA PKI) and the spool | per controller, see section 5 |
 
 **The encryption key is part of the database backup.** Columns such as the Heimdall CA private keys, the
 software licence keys and MFA secrets are AES-256-GCM encrypted with keys derived from
@@ -86,9 +86,12 @@ docker rm -f heimdall-restore-test
 
 - **Configuration** (`agent.json`, `agent.env`) is ordinary configuration management; keep it in your
   deployment tooling.
-- **Identity** (`master.seed`, `state/identity.json`) ties the controller to its client PC record. A
-  reinstalled controller without them registers as a new client PC; restore them to keep its history,
-  station bindings and certificates.
+- **Identity** (`state/identity.json`) records the machine identifier that ties the controller to its
+  client PC record. The identifier is read from the hardware or the OS (SMBIOS UUID, Windows `MachineGuid`,
+  `/etc/machine-id`) whenever one of them answers, so it survives a reinstall on the same board; the file
+  matters when none answers (the identifier was generated) or a source is temporarily unreadable. A
+  controller that comes back under another identifier registers as a new client PC, without the old one's
+  history, station bindings and certificates.
 - **Keys**: losing `state/spool.key` makes the spool unreadable (the data is lost, the agent continues);
   losing `state/local-api.key` only means a new key is generated; `state/command-nonces.json` is replay
   protection and can be lost safely.
