@@ -414,7 +414,6 @@ public static partial class PlcDriverConfigValidator
         if (readMode == null) error("Ads.ReadMode", $"'{Printable(options.ReadMode)}' is not one of {string.Join(", ", AdsReadModes)}");
         else options.ReadMode = readMode;
         if (options.TimeoutMs is < 100 or > 60_000) error("Ads.TimeoutMs", $"{options.TimeoutMs} is outside 100..60000");
-        if (options.RouterTcpPort is < 1 or > 65535) error("Ads.RouterTcpPort", $"{options.RouterTcpPort} is outside 1..65535");
 
         if (routerMode == "Embedded" && driver.Enabled)
         {

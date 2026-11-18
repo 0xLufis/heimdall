@@ -183,7 +183,8 @@ public sealed class AdsDriverOptions
     /// <c>System</c> (default): use the AMS router of the host (TwinCAT XAR / ADS router service on
     /// Windows). <c>Embedded</c>: start Beckhoff's managed TCP router in the agent (Linux, hosts without
     /// TwinCAT); needs <see cref="LocalAmsNetId"/> and <see cref="RemoteHost"/>, and the PLC needs a
-    /// static route back to this host.
+    /// static route back to this host. The embedded router uses the AMS/TCP port 48898 (there is no
+    /// setting for it: the agent's own ADS clients reach it there too).
     /// </summary>
     public string RouterMode { get; set; } = "System";
 
@@ -192,9 +193,6 @@ public sealed class AdsDriverOptions
 
     /// <summary>Embedded router: IP address or host name of the PLC.</summary>
     public string? RemoteHost { get; set; }
-
-    /// <summary>Embedded router: local TCP port of the router (default 48898).</summary>
-    public int RouterTcpPort { get; set; } = 48898;
 
     /// <summary>Timeout of one ADS request in milliseconds.</summary>
     public int TimeoutMs { get; set; } = 5_000;

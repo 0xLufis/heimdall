@@ -15,8 +15,8 @@ using TwinCAT.Ads.TcpRouter;
 /// <summary>
 /// Beckhoff's managed AMS/TCP router (<c>Beckhoff.TwinCAT.Ads.TcpRouter</c>) inside the agent, for
 /// hosts without a TwinCAT router (Linux, Windows without TwinCAT XAR). Started on first use by an ADS
-/// driver with <c>RouterMode = Embedded</c>; it listens on TCP <c>RouterTcpPort</c> (48898) for the
-/// PLCs and on the loopback router port for the agent's ADS clients, so it cannot run next to a
+/// driver with <c>RouterMode = Embedded</c>; it listens on the AMS/TCP port 48898 for the PLCs and the
+/// agent's ADS clients (there is no setting for the port), so it cannot run next to a
 /// TwinCAT router or the dev ADS simulation server (both use 48898). One local AMS Net ID per agent:
 /// every embedded driver must configure the same <c>LocalAmsNetId</c>. The PLC needs a static route
 /// back to this Net ID and the host's IP address (TwinCAT XAE: Routes / Add Route, or

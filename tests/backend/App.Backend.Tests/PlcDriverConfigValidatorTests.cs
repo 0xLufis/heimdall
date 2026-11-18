@@ -190,6 +190,23 @@ public sealed class PlcDriverConfigValidatorTests
     }
 
     [Fact]
+    public void AdsRouterTcpPort_IsNoSettingAnyMore_AndAConfigurationThatHasItStillLoads()
+    {
+        // It never reached the embedded router (always 48898); it is neither offered nor written any more.
+        Assert.DoesNotContain("RouterTcpPort", System.Text.Json.JsonSerializer.Serialize(new AdsDriverOptions()), StringComparison.Ordinal);
+
+        var json = """
+            { "PlcDrivers": [ { "Name": "cx-1", "Kind": "Ads", "Endpoint": "5.80.201.44.1.1:851",
+              "Ads": { "RouterMode": "Embedded", "LocalAmsNetId": "10.0.0.20.1.1", "RemoteHost": "10.0.0.9", "RouterTcpPort": 48899 },
+              "Points": [ { "Field": "TemperatureC", "Address": "MAIN.fTemp" } ] } ] }
+            """;
+        var config = AgentConfigStore.TryParse(System.Text.Encoding.UTF8.GetBytes(json), out _, out var detail);
+        Assert.True(config != null, detail);
+        Assert.Empty(Errors(config!));
+        Assert.Equal("Embedded", config!.PlcDrivers[0].Ads!.RouterMode);
+    }
+
+    [Fact]
     public void EmbeddedAdsDrivers_MustShareTheLocalNetId()
     {
         var first = Ads("cx-1");
