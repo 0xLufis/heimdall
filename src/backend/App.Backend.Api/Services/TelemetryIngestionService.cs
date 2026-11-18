@@ -872,7 +872,9 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     /// station the block was attributed to (null when it carries no station telemetry or no unique
     /// station is bound), so the change gate can attribute later unchanged copies of the block.
     /// The sample's time is never later than <paramref name="receivedAt"/>; fields the block's
-    /// <paramref name="source"/> reported before and now leaves out (bad quality) become no data.
+    /// <paramref name="source"/> reported before and now leaves out (bad quality) become no data, and a
+    /// cleared production field is broadcast (StationTelemetryReceived) even when the block has no
+    /// production field left, so open pages clear it at once.
     /// </summary>
     private async Task<Guid?> PublishStationTelemetryAsync(AppDbContext db, ClientPc pc, AdsPlcMemoryBlock block, DateTimeOffset receivedAt, string source)
     {
@@ -910,6 +912,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         // controllers bound to one station could otherwise overwrite each other's fields.
         var stationLock = StationSnapshotLocks[(machine.Id.GetHashCode() & int.MaxValue) % StationSnapshotLocks.Length];
         StationTelemetrySnapshot snapshot;
+        List<string> cleared;
         await stationLock.WaitAsync();
         try
         {
@@ -927,7 +930,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             }
             snapshot.MachineId = machine.Id;
             snapshot.OrganizationId = machine.OrganizationId;
-            var cleared = snapshot.MergeFrom(sample, source, receivedAt);
+            cleared = snapshot.MergeFrom(sample, source, receivedAt);
             if (cleared.Count > 0)
             {
                 _logger.LogDebug("Station {Machine}: {Source} no longer reports {Fields} (bad quality); shown as no data",
@@ -974,7 +977,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                         Timestamp = sampleTime.ToUnixTimeMilliseconds()
                     });
                 }
-                if (sample.HasProduction)
+                // The merged snapshot: also when this block lost its last production field, or open pages keep it until reload.
+                if (sample.HasProduction || cleared.Exists(StationTelemetrySnapshot.IsProductionField))
                 {
                     await clients.StationTelemetryReceived(stationId, new StationTelemetryBroadcastDto
                     {

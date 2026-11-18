@@ -783,11 +783,14 @@ events for entities without an organization go to `platform-admins` only.
 | `InventoryUpdated`, `TelemetryReceived` | IPC system info (`InventoryUpdated` only when the report changed inventory-relevant data; `TelemetryReceived` with every report) | MQTT system-info ingestion |
 | `InventoryUpdated` | `source`, `hostname`, `macAddress`, `itemIds` (`Guid[]` or null) | Inventory controller: `InventoryCreated` (create, serialize), `InventoryChanged` (edit, stock movement, lifecycle), `InventoryDeleted` with the changed item ids and empty host fields; `InventoryImported` (machine import) and agent reports send no ids. Clients refetch their registry window when a loaded row, the row set or an unnamed change is involved, else only the counts. |
 | `PlcMemoryReceived` | PLC block summary | MQTT ADS ingestion |
-| `StationOscillationReceived` | `stationId`, `StationOscillationBroadcastDto` | ADS block with dynamics fields (vibration, rpm, power, temperature, cycle time, frequency) |
-| `StationTelemetryReceived` | `stationId`, `StationTelemetryBroadcastDto` | ADS block with production fields (merged snapshot values) |
+| `StationOscillationReceived` | `stationId`, `StationOscillationBroadcastDto` | ADS block with dynamics fields (vibration, rpm, power, temperature, cycle time, frequency): that block's values |
+| `StationTelemetryReceived` | `stationId`, `StationTelemetryBroadcastDto` | ADS block with production fields, or one whose last production field its PLC stopped reporting (merged snapshot values) |
 
-Station payloads carry `stationId` (machine id), `handle` (floor-plan handle) and only reported values; unreported
-fields are `null` and clients keep their previous value. `timestamp` is Unix epoch milliseconds of the PLC sample.
+Station payloads carry `stationId` (machine id), `handle` (floor-plan handle) and the values; a field without a value
+is `null`, never a default. `StationTelemetryReceived` is the station's merged snapshot, so a `null` there is no data
+now (never reported, or its PLC source stopped reporting it) and clients clear the value. `StationOscillationReceived`
+is one block's values, so its `null`s also stand for other sources' quantities: clients clear a quantity on `null`
+only for a sample of the block that last reported it. `timestamp` is Unix epoch milliseconds of the PLC sample.
 Ingested station metrics are also fed to Lua `TelemetryChange` scripts (`ILuaAutomationService.EvaluateTelemetryChangeAsync`).
 
 ---

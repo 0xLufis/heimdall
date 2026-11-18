@@ -19,8 +19,10 @@ public class TelemetryBroadcastDto
 
 /// <summary>
 /// Live machine dynamics for one station, published on SignalR <c>StationOscillationReceived</c>
-/// to the station's organization group whenever a PLC telemetry block for that station is ingested.
-/// Every measurement is nullable: a field the PLC did not report is null, never a default.
+/// to the station's organization group whenever a PLC telemetry block with dynamics for that station is ingested.
+/// The values of that one block: a quantity the block does not carry is null, never a default. That is another
+/// source's quantity, or a point of this block whose quality turned bad (the agent leaves it out), so clients clear a
+/// value on null only for a sample of the block that last reported it.
 /// </summary>
 public class StationOscillationBroadcastDto
 {
@@ -42,7 +44,9 @@ public class StationOscillationBroadcastDto
 /// <summary>
 /// Station production KPI update published on SignalR <c>StationTelemetryReceived</c>.
 /// Carries only telemetry-derived values; ticket/SLA counts come from the REST endpoint.
-/// Null means "not reported"; clients keep their previous value for null fields.
+/// Built from the station's merged snapshot (every PLC source's latest values), so a null field is no data now: never
+/// reported, or its PLC source stopped reporting it (bad quality). Clients clear the value; a field this DTO does not
+/// carry (dynamics, line, ticket counts) keeps theirs.
 /// </summary>
 public class StationTelemetryBroadcastDto
 {
@@ -74,7 +78,7 @@ public sealed record AgentLifecycleBroadcastDto
     public System.Guid ClientPcId { get; init; }
     public string MachineIdentifier { get; init; } = string.Empty;
     public string? Hostname { get; init; }
-    /// <summary>Reported phase: started, online, stopping, connection_lost.</summary>
+    /// <summary>Reported phase: started, online, stopping, connection_lost, recovered.</summary>
     public string Phase { get; init; } = string.Empty;
     /// <summary>Folded state after the report: online, stopped, offline (unchanged for a late last will).</summary>
     public string? State { get; init; }

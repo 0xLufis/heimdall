@@ -28,10 +28,10 @@ public class StationTelemetryClockAndQualityTests
         }
     }
 
-    private static TelemetryIngestionService Ingestion(TestDbContextFactory factory, ICacheService cache, IStationTelemetrySink? sink = null) =>
+    private static TelemetryIngestionService Ingestion(TestDbContextFactory factory, ICacheService cache, IStationTelemetrySink? sink = null, TestHubContext? hub = null) =>
         new(NullLogger<TelemetryIngestionService>.Instance, new FakeControllerRepository(), factory,
             new StationTelemetryAndTenantRealtimeTests.TestHostEnvironment(), new ConfigurationBuilder().Build(),
-            new TestHubContext(), cache, stationSinks: sink == null ? null : new[] { sink });
+            hub ?? new TestHubContext(), cache, stationSinks: sink == null ? null : new[] { sink });
 
     [Fact]
     public void BlockDataTime_IsNeverLaterThanItsArrival()
@@ -119,6 +119,72 @@ public class StationTelemetryClockAndQualityTests
 
         // The sensor recovers.
         Assert.Equal(61.5, (await Ingest(temperatureGood: true, Arrival.AddSeconds(10))).TemperatureC);
+    }
+
+    [Fact]
+    public async Task ProductionFieldABlockStopsReporting_IsBroadcastAsNoData_AlsoWithoutProductionLeft()
+    {
+        // Follow-up live-null-merge: the KPI broadcast went out only for a block with a production field, so once the
+        // block's last one turned bad, open pages kept the old count until they reloaded.
+        var (factory, machine, _) = await StationTelemetryAndTenantRealtimeTests.SeedStationAsync("org-a");
+        var cache = new FakeMemoryCacheService();
+        var hub = new TestHubContext();
+        var client = hub.TestClients.TestClient;
+        async Task Ingest(bool partsGood, double rpm, DateTimeOffset at)
+        {
+            var values = new Dictionary<string, PlcPointSample>
+            {
+                ["SpindleRpm"] = new("SpindleRpm", rpm, true, at),
+                ["TemperatureC"] = new("TemperatureC", 61.5, true, at),
+                ["PartsProduced"] = new("PartsProduced", 1234u, partsGood, at)
+            };
+            Assert.True(await Ingestion(factory, cache, hub: hub).ProcessPlcMemoryAsync("IPC-20", PlcMemoryBlockBuilder.Build(Driver(), values)!, receivedAt: at));
+        }
+
+        await Ingest(partsGood: true, rpm: 1480, Arrival);
+        Assert.Equal(1234, Assert.Single(client.StationKpis).Kpi.TotalPartsProduced);
+
+        // The counter's point turns bad: the block carries dynamics only. The merged snapshot is still broadcast, with
+        // the count as no data, next to the block's dynamics.
+        await Ingest(partsGood: false, rpm: 1490, Arrival.AddSeconds(5));
+        Assert.Equal(2, client.StationKpis.Count);
+        var (stationId, kpi) = client.StationKpis[^1];
+        Assert.Equal(machine.Id.ToString(), stationId);
+        Assert.Null(kpi.TotalPartsProduced);
+        Assert.Equal(1490, client.StationOscillations[^1].Data.SpindleRpm);
+        Assert.Null((await cache.GetAsync<StationTelemetrySnapshot>(StationTelemetryStore.Key(machine.Id)))!.TotalPartsProduced);
+
+        // Nothing left to clear: a block without production fields sends no KPI broadcast, as before.
+        await Ingest(partsGood: false, rpm: 1500, Arrival.AddSeconds(10));
+        Assert.Equal(2, client.StationKpis.Count);
+        Assert.Equal(1500, client.StationOscillations[^1].Data.SpindleRpm);
+    }
+
+    [Fact]
+    public void ProductionFields_AreTheOnesHasProductionCounts()
+    {
+        foreach (var field in new StationTelemetrySnapshot
+                 {
+                     VibrationMmS = 1, SpindleRpm = 1, CycleTimeMs = 1, PowerKw = 1, TemperatureC = 1, FrequencyHz = 1
+                 }.ReportedFields())
+        {
+            Assert.False(StationTelemetrySnapshot.IsProductionField(field), field);
+        }
+        var production = new StationTelemetrySnapshot
+        {
+            Availability = 1, Performance = 1, Quality = 1, Oee = 1, PartsPerHour = 1, TargetPartsPerHour = 1, CycleTimeSeconds = 1,
+            TargetCycleTimeSeconds = 1, TotalPartsProduced = 1, ScrapParts = 1, TotalMachineHours = 1, OperationalStatus = "RUNNING"
+        };
+        Assert.All(production.ReportedFields(), field => Assert.True(StationTelemetrySnapshot.IsProductionField(field), field));
+        Assert.Equal(12, production.ReportedFields().Count);
+        // Each production field on its own makes a snapshot "with production".
+        foreach (var field in production.ReportedFields())
+        {
+            var only = new StationTelemetrySnapshot();
+            only.MergeFrom(production);
+            foreach (var other in production.ReportedFields().Where(f => f != field)) only.Clear(other);
+            Assert.True(only.HasProduction, field);
+        }
     }
 
     [Fact]

@@ -83,6 +83,11 @@ public class StationTelemetrySnapshot
         TargetCycleTimeSeconds.HasValue || TotalPartsProduced.HasValue || ScrapParts.HasValue ||
         TotalMachineHours.HasValue || OperationalStatus != null;
 
+    /// <summary>True for a production field (one <see cref="HasProduction"/> counts), by property name.</summary>
+    public static bool IsProductionField(string field) => field is nameof(Availability) or nameof(Performance) or nameof(Quality)
+        or nameof(Oee) or nameof(PartsPerHour) or nameof(TargetPartsPerHour) or nameof(CycleTimeSeconds) or nameof(TargetCycleTimeSeconds)
+        or nameof(TotalPartsProduced) or nameof(ScrapParts) or nameof(TotalMachineHours) or nameof(OperationalStatus);
+
     /// <summary>The measurement fields that hold a value, by property name.</summary>
     public List<string> ReportedFields()
     {
