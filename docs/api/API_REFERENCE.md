@@ -191,7 +191,7 @@ came back within 5 minutes of the backend's, ...), `take` 1-500, `before` (UTC t
   for other MQTT agent events; older rows have nulls.
 
 #### `POST /api/v1/ClientPc`
-Registers a client PC (`EndpointConfigManagement`; a tenant caller's PC belongs to its organisation). The machine
+Registers a client PC (`EndpointConfigManagement`; a tenant caller's PC belongs to its organisation, a platform administrator's to the `organizationId` it names, else to none). This is the only way to give a controller an organisation: register it under its machine identifier before its agent's first report, which otherwise creates an organisation-less PC that no endpoint can move into an organisation. The machine
 identifier is trimmed and unique across organisations (agent reports are matched and commands signed by it): `409`
 (`DuplicateEntity`) when another client PC, of any organisation, holds it or the MAC address. `ipAddress` must be an IPv4
 or IPv6 address and `hostname` a host name or an IP address (`400` otherwise): the remote-desktop gateway relays to them.

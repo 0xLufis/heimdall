@@ -89,6 +89,16 @@ the exclusions to take effect.
 The controller appears under `/dashboard/clients` after its first report. Bind it to its station(s) in the
 station panel so PLC values reach the station's live view.
 
+**Organisation.** The agent sends no organisation. An agent that reports in without being registered creates a
+client PC without an organisation: a shared row that every organisation sees, which tenants cannot change and
+platform administrators can. Nothing assigns it to an organisation later: there is no agent setting for it (an
+earlier `HEIMDALL_ORGANIZATION_ID` was never read) and no API (`PUT /api/v1/ClientPc/{id}` has no organisation
+field). For a controller that belongs to an organisation, register it before its first report under its machine
+identifier (shown by `GET /api/status` on the controller): `POST /api/v1/ClientPc` as an endpoint manager of that
+organisation, as a platform administrator naming `organizationId`, or an Active Directory host import by that
+organisation. The agent's reports then match that row. An auto-registered PC can only be deleted (with its history)
+while its agent is stopped and registered again that way.
+
 ## 5. Configure PLC drivers
 
 PLC drivers are entries of `PlcDrivers` in `agent.json`; `packaging/agent/plc-drivers.example.json` has one

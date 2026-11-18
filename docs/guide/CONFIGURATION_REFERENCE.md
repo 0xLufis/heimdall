@@ -66,7 +66,7 @@ release images, which ignore `HEIMDALL_ENABLE_DEBUG`.
 | `MQTT_MAX_PACKET_SIZE` (`Mqtt:MaxPacketSizeBytes`) | `4194304` (4 MiB) | Largest MQTT packet the embedded broker reads; a client announcing more is disconnected before the packet is buffered. |
 | `Telemetry:QuarantineRetentionDays` | `14` | Retention of `malformed_telemetry_quarantine` records (hourly sweep); stored payloads are capped at 64 KiB. |
 | `Ingestion:AutoRegistration:MaxPerMinute` | `30` | Client PCs created per minute for devices that report without being registered (organisation-less); `0` disables automatic registration. |
-| `Ingestion:AutoRegistration:MaxUnassigned` | `500` | Organisation-less client PCs that may exist; beyond it unknown devices are refused (logged) until some are assigned or deleted. |
+| `Ingestion:AutoRegistration:MaxUnassigned` | `500` | Organisation-less client PCs that may exist; beyond it unknown devices are refused (logged) until some are deleted (no API assigns an existing client PC to an organisation; `docs/guide/EDGE_AGENT_GUIDE.md` section 4). |
 | `Telemetry:HistoryRetentionDays` | `30` | Retention of the per-minute station history (`station_telemetry_minutes`). |
 | `Telemetry:PlcMemory:KeepAliveSeconds` | `10` | An unchanged PLC block is still forwarded this often. |
 | `Analytics:Freshness:*`, `Analytics:TelemetryStaleSeconds` | 3 missed samples, 3 s .. 5 min | Station staleness rule (`StationFreshness.cs`). |
@@ -161,7 +161,6 @@ a certificate listed itself is accepted whatever host it names). Environment var
 | `HEIMDALL_CONFIG_DIR` | `%ProgramData%\Heimdall` / `/etc/heimdall` (the Linux package's unit sets `/var/lib/heimdall-agent/config`) | Directory of `agent.json` and its `.bak`; the agent must be able to write it (it rewrites `agent.json` on `UPDATE_CONFIG`, trust bundles, plugin settings and local API changes). When it differs from the default and holds no configuration yet, the `agent.json` at the default location is adopted once (copied). |
 | `HEIMDALL_STATE_DIR` | `%ProgramData%\Heimdall\state` / `/var/lib/heimdall` | Identity, session markers, crash records, `local-api.key`, `spool.key`, `command-nonces.json`, OPC UA PKI. Back it up; exclude it from write filters (`Set-HeimdallUwfExclusions.ps1`). |
 | `HEIMDALL_SPOOL_DIR` | `<install dir>/telemetry_spool` (writable fallbacks) | Offline spool (AES-256-GCM encrypted unless `SpoolEncryptionMode: Plaintext`). |
-| `HEIMDALL_ORGANIZATION_ID` | — | Organisation hint for registration. |
 | `HEIMDALL_ENABLE_DEV`, `HEIMDALL_ENABLE_DEBUG` | `false` | **Dev builds only** (section 0). Dev features (ADS / OPC UA simulation servers, ADS toggle) and debug features (`GET /api/diagnostics/dump`, the `DIAGNOSTIC_DUMP` command, live OPC UA node values in `/api/status`); dev features stay off in the Production environment. |
 | `HEIMDALL_EXTENSION_KEY` | generated `<state>/extension-api.key` | Key of the local extension API, required of every caller (`X-Extension-Key` / Bearer), loopback ones too; `ExtensionApiKey` in `agent.json` takes precedence. Passed to process plugins that declare `localapi`. |
 | `HEIMDALL_TERMINAL_TOKEN`, `HEIMDALL_WEB_URL`, `HEIMDALL_STATION_ID` | — | Kiosk browser plugin fallbacks for `token`, `baseUrl`, `stationId` (same variables as the tray script). The token is read only with capability `secret:terminal-token`. |
@@ -183,7 +182,6 @@ Without a bundle the operating system's trust store decides.
 `AllowUnconfinedPlugins` (default `false`; `agent.json` only, a remote update cannot turn it on): run process plugins whose declared OS confinement this host cannot apply (Linux agent not running as root, Windows plugins that need more than a Job object) and plugins that declare `Confinement.Level: none`. Without it such plugins are not installed or started. A development agent that runs as an ordinary user needs it to run process plugins.
 
 | `HEIMDALL_CUSTOM_DRIVER_GROUPS` | — | Extra hardware driver grouping patterns for inventory. |
-| `HEIMDALL_PRESERVE_USER_HOME_PATHS` | `false` | Keep user profile paths in scrubbed process data. |
 | `DOTNET_ENVIRONMENT` | `Production` | Agent environment (`Development` relaxes OPC UA security checks and, in dev builds, enables dev features). |
 
 ## 5. Fleet simulator (`simulators/fleet`)
