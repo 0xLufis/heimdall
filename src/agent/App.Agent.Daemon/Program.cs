@@ -5,7 +5,6 @@ using App.Agent.Daemon.Infrastructure.Opc;
 #endif
 using App.Agent.Daemon.Reporting;
 using App.Agent.Daemon.Reporting.Triggers;
-using DotNetEnv;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,8 +14,12 @@ using App.Agent.Daemon.Configuration;
 using App.Agent.Daemon.LocalApi;
 using Microsoft.Extensions.Logging;
 
-// Load .env file
-Env.Load();
+#if HEIMDALL_DEV
+// Development only: a .env file in the working directory. Release builds take their environment from the
+// service manager (systemd EnvironmentFile=/etc/heimdall/agent.env, the Windows service environment), never
+// from a file anything with write access to the working directory could drop.
+DotNetEnv.Env.Load();
+#endif
 
 // Resilience bootstrap, before anything else can fail: file layout, process identity, the crash
 // recorder (so an unhandled exception during start-up is still recorded durably) and the recorder of

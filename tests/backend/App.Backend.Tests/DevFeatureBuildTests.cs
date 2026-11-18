@@ -134,6 +134,15 @@ public class DevFeatureBuildTests
             Assert.True(debugRoutes.Count == 0, "Debug routes in a release build: " + string.Join(", ", debugRoutes));
     }
 
+    [Fact]
+    public void Agent_LoadsADotEnvFile_OnlyInDevBuilds()
+    {
+        // Env.Load() was the agent's only use of DotNetEnv: a release build no longer references it, so it cannot
+        // read a .env from its working directory (/var/lib/heimdall-agent under systemd).
+        bool referencesDotNetEnv = Agent.GetReferencedAssemblies().Any(a => a.Name == "DotNetEnv");
+        Assert.Equal(ExpectDevFeatures, referencesDotNetEnv);
+    }
+
     [Theory]
     [InlineData("Development")]
     [InlineData("Production")]
