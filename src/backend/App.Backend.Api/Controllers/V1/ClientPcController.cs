@@ -362,16 +362,27 @@ public partial class ClientPcController : ControllerBase
 
     /// <summary>
     /// Remote access links of one controller, resolved from the controller's own data
-    /// (<c>system_metadata.RemoteAccess</c>). <c>vnc</c> is null when no endpoint is linked.
+    /// (<c>system_metadata.RemoteAccess</c>). <c>vnc</c> is null when no endpoint is linked. The dashboard and the BFF's
+    /// remote-desktop gateway open sessions from this answer (as the caller), so a PC without an organisation answers
+    /// 403 unless the caller has <c>SystemAdministration</c> (<see cref="App.Backend.Api.Security.OrganizationlessClientPcControl"/>).
     /// </summary>
     /// <param name="id">Unique identifier of the client PC.</param>
+    /// <param name="authorization">Checks <c>SystemAdministration</c> for a PC without an organisation.</param>
     [HttpGet("{id}/remote-access")]
-    public async Task<ActionResult<App.Contracts.Inventory.ControllerRemoteAccessDto>> GetRemoteAccess(Guid id)
+    public async Task<ActionResult<App.Contracts.Inventory.ControllerRemoteAccessDto>> GetRemoteAccess(Guid id,
+        [FromServices] IAuthorizationService? authorization = null)
     {
         var pc = await _repository.GetByIdAsync(id);
         if (pc == null) return NotFound();
+        if (!await App.Backend.Api.Security.OrganizationlessClientPcControl.MayControlAsync(User, authorization, pc.OrganizationId))
+        {
+            return OrganizationlessRefusal();
+        }
         return Ok(ToRemoteAccessDto(pc));
     }
+
+    private ObjectResult OrganizationlessRefusal() => StatusCode(StatusCodes.Status403Forbidden,
+        new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.AccessDenied, App.Backend.Api.Security.OrganizationlessClientPcControl.RefusalMessage, null));
 
     /// <summary>
     /// Links a VNC (noVNC / websockify) endpoint to a controller. Same organisation rule as <see cref="UpdateClientPc"/>
@@ -446,13 +457,22 @@ public partial class ClientPcController : ControllerBase
     }
 
     /// <summary>
-    /// Captures a point-in-time diagnostic snapshot of an industrial controller's state.
+    /// Captures a point-in-time diagnostic snapshot of an industrial controller's state (and queues
+    /// <c>TRIGGER_DIAGNOSTIC_SNAPSHOT</c> for its agent): 403 for a PC without an organisation unless the caller has
+    /// <c>SystemAdministration</c>.
     /// </summary>
     /// <param name="id">Unique identifier of the target client PC.</param>
+    /// <param name="authorization">Checks <c>SystemAdministration</c> for a PC without an organisation.</param>
     [HttpPost("{id}/snapshot")]
     [Authorize(Policy = "EndpointConfigManagement")]
-    public async Task<ActionResult<App.Backend.Api.Dtos.DiagnosticSnapshotDetailDto>> CaptureDiagnosticSnapshot(Guid id)
+    public async Task<ActionResult<App.Backend.Api.Dtos.DiagnosticSnapshotDetailDto>> CaptureDiagnosticSnapshot(Guid id,
+        [FromServices] IAuthorizationService? authorization = null)
     {
+        if (await _repository.GetByIdAsync(id) is { } target
+            && !await App.Backend.Api.Security.OrganizationlessClientPcControl.MayControlAsync(User, authorization, target.OrganizationId))
+        {
+            return OrganizationlessRefusal();
+        }
         try
         {
             string userId = User.Identity?.Name ?? "system";

@@ -78,6 +78,11 @@ describe('gateway authorization and target', () => {
     await expect(authorizeRemoteDesktop(h, PC)).rejects.toMatchObject({ status: 404, message: expect.stringContaining('No VNC endpoint') })
   })
 
+  it('refuses a session the backend refuses to the caller (a controller without an organisation, not a system administrator)', async () => {
+    remoteAccess = Object.assign(new Error('forbidden'), { response: { status: 403 } })
+    await expect(authorizeRemoteDesktop(new Headers(), PC)).rejects.toMatchObject({ status: 403, message: expect.stringContaining('system administrators only') })
+  })
+
   it('limits targets to the allowlisted networks when one is configured', async () => {
     process.env.HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS = '10.99.0.0/16, vnc-gw.plant.local'
     await expect(authorizeRemoteDesktop(new Headers(), PC)).rejects.toMatchObject({ status: 403 })

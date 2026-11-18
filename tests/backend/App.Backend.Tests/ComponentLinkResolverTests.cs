@@ -123,8 +123,8 @@ public class ComponentLinkResolverTests
     public async Task RemoteAccessEndpoints_ResolvePerController()
     {
         var repo = new FakeControllerRepository();
-        var linked = new ClientPc { Id = Guid.NewGuid(), Name = "IPC-A", Hostname = "ipc-a", MacAddress = "02:00:00:00:00:01" };
-        var unlinked = new ClientPc { Id = Guid.NewGuid(), Name = "IPC-B", Hostname = "ipc-b", MacAddress = "02:00:00:00:00:02" };
+        var linked = new ClientPc { Id = Guid.NewGuid(), Name = "IPC-A", Hostname = "ipc-a", MacAddress = "02:00:00:00:00:01", OrganizationId = "org-a" };
+        var unlinked = new ClientPc { Id = Guid.NewGuid(), Name = "IPC-B", Hostname = "ipc-b", MacAddress = "02:00:00:00:00:02", OrganizationId = "org-a" };
         repo.Items.AddRange(new[] { linked, unlinked });
         var controller = new ClientPcController(repo, NullLogger<ClientPcController>.Instance);
 

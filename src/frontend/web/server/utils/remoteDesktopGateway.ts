@@ -277,7 +277,10 @@ export async function authorizeRemoteDesktop(headers: Headers, controllerId: str
   } catch (caught) {
     const err = asFetchError(caught)
     const status = err?.response?.status ?? err?.statusCode
-    if (status === 401 || status === 403 || status === 404) throw new GatewayRefusal(status === 401 ? 401 : 404, 'Controller not found.')
+    // 403: the caller sees the controller but may not open a session to it (a controller without an organisation:
+    // system administrators only, backend OrganizationlessClientPcControl).
+    if (status === 403) throw new GatewayRefusal(403, 'Remote sessions to this controller are not allowed for you (a controller without an organisation: system administrators only).')
+    if (status === 401 || status === 404) throw new GatewayRefusal(status === 401 ? 401 : 404, 'Controller not found.')
     throw new GatewayRefusal(502, 'The Heimdall backend is unavailable.')
   }
   const targetUrl = gatewayTargetUrl(access?.vnc)

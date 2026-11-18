@@ -110,9 +110,9 @@ public class SecurityReviewTenantIsolationTests
         Assert.Single(await ownerBridge.GetComponentPartHistoryAsync(foreignComponent.Id));
     }
 
-    private static Microsoft.AspNetCore.Http.HttpContextAccessor RequestScopedTo(string? scope)
+    private static Microsoft.AspNetCore.Http.HttpContextAccessor RequestScopedTo(string? scope, string role = HeimdallRoles.Operator)
     {
-        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext { User = TestSupport.Caller(scope, "u-caller", HeimdallRoles.Operator) };
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext { User = TestSupport.Caller(scope, "u-caller", role) };
         http.Items[App.Backend.Api.Security.TenantScopeMiddleware.ScopeItemKey] = scope ?? App.Backend.Api.Security.TenantScopeMiddleware.UnscopedCacheScope;
         return new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http };
     }
@@ -261,7 +261,11 @@ public class SecurityReviewTenantIsolationTests
             Assert.Equal(db.QueuedAgentCommands.Select(c => c.Id).ToArray(), machinePush.ToArray());
         }
 
-        Assert.NotNull(await Service(null).PushPluginToAgentAsync("p", sharedPc.Id));
+        // Platform scope alone is not enough for a PC without an organisation (the plant director): system administrators only.
+        Assert.Null(await new App.Backend.Api.Services.Plugins.PluginService(scopeFactory, NullLogger<App.Backend.Api.Services.Plugins.PluginService>.Instance, signer,
+            httpContextAccessor: RequestScopedTo(null, HeimdallRoles.PlantDirector)).PushPluginToAgentAsync("p", sharedPc.Id));
+        Assert.NotNull(await new App.Backend.Api.Services.Plugins.PluginService(scopeFactory, NullLogger<App.Backend.Api.Services.Plugins.PluginService>.Instance, signer,
+            httpContextAccessor: RequestScopedTo(null, HeimdallRoles.SystemAdmin)).PushPluginToAgentAsync("p", sharedPc.Id));
     }
 
     [Fact]
@@ -413,8 +417,9 @@ public class SecurityReviewTenantIsolationTests
         await using (var tenant = Scoped(factory, "org-a"))
         {
             var controller = Controller(tenant, "org-a");
-            // Readable (shared row), but neither renamed, re-pointed, cleared nor deleted by a tenant.
-            Assert.IsType<OkObjectResult>((await controller.GetRemoteAccess(shared.Id)).Result);
+            // Readable (shared row), but neither renamed, re-pointed, cleared nor deleted by a tenant; and no remote
+            // session to it (the remote-access answer the gateway relays from is refused).
+            Assert.Equal(403, Assert.IsType<ObjectResult>((await controller.GetRemoteAccess(shared.Id)).Result).StatusCode);
             await Assert.ThrowsAsync<TenantWriteDeniedException>(() => controller.UpdateClientPc(shared.Id, new App.Backend.Api.Dtos.ClientPcUpdateDto { Name = "mine" }));
             await Assert.ThrowsAsync<TenantWriteDeniedException>(() => controller.SetVncEndpoint(shared.Id, rogueVnc));
             await Assert.ThrowsAsync<TenantWriteDeniedException>(() => controller.ClearVncEndpoint(shared.Id));

@@ -246,7 +246,8 @@ public class AgentCommandController : ControllerBase
     /// <summary>
     /// Signs and queues a command for <paramref name="clientPcId"/>: 503 without a signing key, 404 when
     /// the client PC does not exist or belongs to another organization than the caller's (platform
-    /// administrators: any), 409 when it never reported a machine identifier to bind the envelope to.
+    /// administrators: any), 403 for a PC without an organisation unless the caller has <c>SystemAdministration</c>
+    /// (<see cref="OrganizationlessClientPcControl"/>), 409 when it never reported a machine identifier to bind the envelope to.
     /// </summary>
     private async Task<IActionResult> QueueAsync(Guid clientPcId, string type, string payload)
     {
@@ -258,6 +259,12 @@ public class AgentCommandController : ControllerBase
         if (clientPc == null || (scope != null && clientPc.OrganizationId != scope))
         {
             return NotFound(new ApiError(ErrorCode.ClientPcNotFound, $"Client PC {clientPcId} was not found."));
+        }
+        if (!await OrganizationlessClientPcControl.MayControlAsync(User, _authorization, clientPc.OrganizationId))
+        {
+            _logger.LogWarning("Refused {Type} for client PC {ClientPcId} without an organisation: {User} is not a system administrator",
+                type, clientPcId, User?.Identity?.Name ?? "unknown");
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied, OrganizationlessClientPcControl.RefusalMessage));
         }
         if (string.IsNullOrWhiteSpace(clientPc.MachineIdentifier))
         {

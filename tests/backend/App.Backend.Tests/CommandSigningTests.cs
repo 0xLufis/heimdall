@@ -92,7 +92,8 @@ public class CommandSigningTests
 
     private const string MachineId = "HMD-MACHINE-1";
 
-    private static async Task<Guid> SeedPcAsync(TestDbContextFactory factory, string? machineIdentifier = MachineId, string? organizationId = null)
+    // PCs of an organisation: one without needs a system administrator for every command (OrganizationlessClientPcControlTests).
+    private static async Task<Guid> SeedPcAsync(TestDbContextFactory factory, string? machineIdentifier = MachineId, string? organizationId = "org-t")
     {
         var id = Guid.NewGuid();
         await using var db = factory.CreateDbContext();

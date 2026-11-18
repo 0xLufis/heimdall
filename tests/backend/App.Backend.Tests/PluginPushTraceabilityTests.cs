@@ -33,7 +33,7 @@ public class PluginPushTraceabilityTests
     {
         var factory = TestSupport.NewFactory("plugin-push-trace");
         await using var db = factory.CreateDbContext();
-        var pc = new ClientPc { Id = Guid.NewGuid(), Name = "ipc", Hostname = "ipc-1", MacAddress = "02:00:00:00:00:21", MachineIdentifier = "HMD-PUSH-1" };
+        var pc = new ClientPc { Id = Guid.NewGuid(), Name = "ipc", Hostname = "ipc-1", MacAddress = "02:00:00:00:00:21", MachineIdentifier = "HMD-PUSH-1", OrganizationId = "org-a" };
         db.ClientPcs.Add(pc);
         await db.SaveChangesAsync();
         var service = new PluginService(db, NullLogger<PluginService>.Instance);
@@ -75,8 +75,8 @@ public class PluginPushTraceabilityTests
     {
         var factory = TestSupport.NewFactory("plugin-push-trace-machine");
         await using var db = factory.CreateDbContext();
-        var reachable = new ClientPc { Id = Guid.NewGuid(), Name = "a", Hostname = "a", MacAddress = "02:00:00:00:00:31", MachineIdentifier = "HMD-M-1" };
-        var silent = new ClientPc { Id = Guid.NewGuid(), Name = "b", Hostname = "b", MacAddress = "02:00:00:00:00:32", MachineIdentifier = "" };
+        var reachable = new ClientPc { Id = Guid.NewGuid(), Name = "a", Hostname = "a", MacAddress = "02:00:00:00:00:31", MachineIdentifier = "HMD-M-1", OrganizationId = "org-a" };
+        var silent = new ClientPc { Id = Guid.NewGuid(), Name = "b", Hostname = "b", MacAddress = "02:00:00:00:00:32", MachineIdentifier = "", OrganizationId = "org-a" };
         var machine = new Machine { Id = Guid.NewGuid(), Name = "ST-1", Controllers = { reachable, silent } };
         db.Machines.Add(machine);
         await db.SaveChangesAsync();

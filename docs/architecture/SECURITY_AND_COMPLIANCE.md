@@ -507,6 +507,14 @@ OT network.
   the host the request was sent to (`Host` / `X-Forwarded-Host`), else 403. The session cookie alone is not enough,
   because a browser sends it with a WebSocket handshake from any page of the same site (cross-site WebSocket
   hijacking).
+* **Controllers without an organisation (fail closed).** An auto-registered, unassigned controller may belong to any
+  organisation, so only `SystemAdministration` opens remote sessions to it or runs commands on it
+  (`OrganizationlessClientPcControl`): `GET /api/v1/ClientPc/{id}/remote-access` answers 403 to everyone else, so neither
+  the dashboard's direct view nor this gateway (403 on the upgrade, and the next minute's re-authorization closes an open
+  relay) connects; agent commands (`AgentCommand`, 403), diagnostic snapshots (403) and plugin pushes (refused) to it
+  are refused the same way. Tenants are refused, and so are platform-wide roles without system administration (the
+  plant director). A system administrator assigns the controller to its organisation
+  (`PUT /api/v1/ClientPc/{id}/organization`), after which the organisation's own rules apply.
 * **Who.** A signed-in session with `RemoteExecution`; refusals are HTTP 401 / 403 / 404 on the upgrade. The
   rule holds for the whole session, not only at connection time: every minute the open relay is authorized again
   with the session it was opened with (read from the database, not refreshed by the check), and a revoked or

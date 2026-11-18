@@ -356,6 +356,14 @@ public class PluginService : IPluginService
             // also shows shared (organisation-less) PCs to tenants, which may belong to any organisation: platform only.
             var callerScope = db.CurrentOrganizationId;
             if (clientPc == null || (callerScope != null && clientPc.OrganizationId != callerScope)) return null;
+            // A PC without an organisation may belong to any organisation: only system administrators install code on it.
+            var caller = _httpContextAccessor?.HttpContext;
+            if (!await App.Backend.Api.Security.OrganizationlessClientPcControl.MayControlAsync(caller?.User,
+                    caller?.RequestServices?.GetService<Microsoft.AspNetCore.Authorization.IAuthorizationService>(), clientPc.OrganizationId))
+            {
+                _logger.LogWarning("Not queuing INSTALL_PLUGIN {PluginId} for client PC {ClientPcId}: it has no organisation and the caller is not a system administrator.", pluginId, clientPcId);
+                return null;
+            }
             // An organisation's plugin goes only to that organisation's PCs, whoever pushes it; platform plugins anywhere.
             if (loaded.OrganizationId != null && clientPc.OrganizationId != loaded.OrganizationId)
             {
