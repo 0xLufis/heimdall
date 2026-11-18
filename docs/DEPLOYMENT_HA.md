@@ -86,7 +86,7 @@ readinessProbe:
 Windows IoT Enterprise / LTSC kiosks and line PCs often run the Unified Write Filter: every write goes to an overlay
 that is discarded at restart. The agent's files must survive restarts, so they are excluded from the filter (or placed
 on an unfiltered volume with `HEIMDALL_STATE_DIR` / `HEIMDALL_SPOOL_DIR`). Without the exclusions every restart gives
-the agent a new identity and local API key, loses unsent telemetry, makes records spooled before the restart
+the agent a new identity, local API key and extension API key, loses unsent telemetry, makes records spooled before the restart
 unreadable (new `spool.key`) and forgets the nonces of accepted commands (replay protection only within one session).
 
 Files that must persist (`AgentPaths`, Windows defaults):
@@ -94,7 +94,7 @@ Files that must persist (`AgentPaths`, Windows defaults):
 | Location | Files |
 | :--- | :--- |
 | Configuration `%ProgramData%\Heimdall` | `agent.json`, `master.seed` |
-| State `%ProgramData%\Heimdall\state` (`HEIMDALL_STATE_DIR`) | `identity.json`, `session.json`, `crash.json`, `recovery-notices.json`, `outbox\` (lifecycle reports), `spool.key` (spool data key, DPAPI machine scope), `local-api.key` (local HTTP API key), `command-nonces.json` (accepted command nonces) |
+| State `%ProgramData%\Heimdall\state` (`HEIMDALL_STATE_DIR`) | `identity.json`, `session.json`, `crash.json`, `recovery-notices.json`, `outbox\` (lifecycle reports), `spool.key` (spool data key, DPAPI machine scope), `local-api.key` (local HTTP API key), `extension-api.key` (extension API key, generated when none is configured), `command-nonces.json` (accepted command nonces), `plugins\` (installed plugins and their data) |
 | Spool `<install dir>\telemetry_spool` (`HEIMDALL_SPOOL_DIR`) | spooled records, `corrupt\`, `crash_dumps\` |
 | DPAPI machine keys `%SystemRoot%\System32\Microsoft\Protect\S-1-5-18` | Windows rotates them; a key created in the overlay is lost and `spool.key` can no longer be unwrapped |
 | Registry `HKLM\SECURITY\Policy\Secrets\$MACHINE.ACC` (domain members) | machine account password (AD sign-in, certificate auto-enrolment) |

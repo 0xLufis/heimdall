@@ -10,7 +10,7 @@
     Does nothing when UWF is not present (no uwfmgr.exe or no UWF_Filter WMI class). Otherwise adds file exclusions for
       * the configuration directory   (agent.json, master.seed)
       * the state directory           (identity.json, session.json, crash.json, recovery-notices.json, outbox\,
-                                       spool.key, local-api.key, command-nonces.json)
+                                       spool.key, local-api.key, extension-api.key, command-nonces.json, plugins\)
       * the spool directory           (telemetry spool records, corrupt\, crash_dumps\)
       * the machine DPAPI master keys (%SystemRoot%\System32\Microsoft\Protect\S-1-5-18; spool.key is DPAPI-wrapped
                                        with machine scope and Windows rotates these keys, so a key created in the
