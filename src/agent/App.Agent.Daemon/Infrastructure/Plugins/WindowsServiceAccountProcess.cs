@@ -32,9 +32,15 @@ public static class WindowsServiceAccountProcess
     /// <summary>Well-known SID of NT AUTHORITY\LOCAL SERVICE.</summary>
     public static readonly SecurityIdentifier LocalServiceSid = new(WellKnownSidType.LocalServiceSid, null);
 
-    /// <summary>Gives LocalService modify rights on <paramref name="directory"/> (inherited), e.g. the browser profile.</summary>
-    public static void GrantLocalServiceModify(string directory)
+    /// <summary>
+    /// Gives LocalService modify rights on <paramref name="directory"/> (inherited), e.g. the browser profile, but only
+    /// inside <paramref name="root"/> (the plugin's data directory): the agent, running as LocalSystem, never opens up
+    /// a directory elsewhere (review plugins-05). The grant stays on the directory.
+    /// </summary>
+    public static void GrantLocalServiceModify(string directory, string root)
     {
+        if (!App.Contracts.Sanitization.PathSanitizer.IsWithinRoot(directory, root))
+            throw new InvalidOperationException($"LocalService rights are granted only inside '{root}', not on '{directory}'.");
         var info = new DirectoryInfo(directory);
         var security = info.GetAccessControl();
         security.AddAccessRule(new FileSystemAccessRule(LocalServiceSid, FileSystemRights.Modify,

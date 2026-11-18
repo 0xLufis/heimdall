@@ -23,6 +23,19 @@ public class WindowsServiceAccountProcessTests
     public void CommandLine_QuotesLikeCommandLineToArgvW(string[] arguments, string expected) =>
         Assert.Equal(expected, WindowsServiceAccountProcess.BuildCommandLine("C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", arguments));
 
+    [Theory]
+    [InlineData("/opt/heimdall/agent")]                                          // the agent's binaries
+    [InlineData("/var/lib/heimdall/plugins/heimdall.kiosk-browser/data/../../..")] // out of the data directory again
+    [InlineData("/var/lib/heimdall/plugins/heimdall.kiosk-browser/database")]      // a sibling with the same prefix
+    public void LocalServiceRights_AreGrantedOnlyInsideTheDataDirectory(string directory)
+    {
+        // Review plugins-05: the agent (LocalSystem) granted LocalService Modify on whatever userDataDir named. The
+        // check comes before any ACL call, so it holds (and is testable) on every platform.
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            WindowsServiceAccountProcess.GrantLocalServiceModify(directory, "/var/lib/heimdall/plugins/heimdall.kiosk-browser/data"));
+        Assert.Contains("only inside", error.Message);
+    }
+
     [Fact]
     public void RunAsLocalService_IsOnByDefault_AndCanBeTurnedOff()
     {

@@ -182,7 +182,7 @@ public sealed class KioskBrowserPlugin : IBuiltInPlugin
                     ["token"] = Str("Workstation token (?token=); default: HEIMDALL_TERMINAL_TOKEN. Never logged or returned.", secret: true),
                     ["browserPath"] = Str("Browser executable: one of the standard Edge, Chrome or Chromium locations (any other path is refused); default: the first installed of Edge, Chrome, Chromium."),
                     ["browser"] = Str("Preferred browser family when browserPath is not set.", nameof(BrowserPreference.Auto), Enum.GetNames<BrowserPreference>()),
-                    ["userDataDir"] = Str("Dedicated browser profile directory; default: <state>/plugins/heimdall.kiosk-browser/data/browser-profile."),
+                    ["userDataDir"] = Str("Dedicated browser profile directory inside the plugin's data directory (<state>/plugins/heimdall.kiosk-browser/data; anything else is refused); default: its browser-profile subdirectory."),
                     ["devToolsPort"] = Int("Loopback DevTools port (0 = chosen by the browser; agent-launched only).", KioskBrowserOptions.DefaultDevToolsPort, 0, 65535),
                     ["windowWidth"] = Int("Window width (App: 420, Headless: 1920)."),
                     ["windowHeight"] = Int("Window height (App: 700, Headless: 1080)."),

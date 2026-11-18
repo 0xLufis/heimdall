@@ -89,9 +89,15 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
                       ?? throw new InvalidOperationException(KioskBrowserPlugin.MissingBrowserMessage(_locator, _options));
         _browser = browser;
 
+        // The agent creates the profile directory and, for a LocalService browser, opens it up to LocalService; the
+        // setting can come from a remote PLUGIN_CONTROL configure. So only inside the plugin's data directory
+        // (review plugins-05), checked before anything is created or changed.
+        string userDataDir = UserDataDir;
+        if (!_context.MayWrite(userDataDir))
+            throw new InvalidOperationException($"userDataDir '{userDataDir}' is outside the plugin's data directory ({_context.DataDirectory}); the agent creates a browser profile only inside it.");
+
         await CloseStaleInstanceAsync(stoppingToken).ConfigureAwait(false);
 
-        string userDataDir = UserDataDir;
         Directory.CreateDirectory(userDataDir);
         string activePortFile = Path.Combine(userDataDir, "DevToolsActivePort");
         if (_options.DevToolsPort == 0) TryDelete(activePortFile);
@@ -120,7 +126,7 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
         IPluginProcess process;
         if (asLocalService)
         {
-            if (OperatingSystem.IsWindows()) WindowsServiceAccountProcess.GrantLocalServiceModify(userDataDir);
+            if (OperatingSystem.IsWindows()) WindowsServiceAccountProcess.GrantLocalServiceModify(userDataDir, _context.DataDirectory);
             startInfo.RedirectStandardOutput = false;
             startInfo.RedirectStandardError = false;
             startInfo.WorkingDirectory = userDataDir; // the plugin data directory may not be readable by LocalService

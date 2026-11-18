@@ -349,7 +349,7 @@ under the packaged unit (`agent.TODO.md`).
 | `token` | `HEIMDALL_TERMINAL_TOKEN` | Workstation token (secret) |
 | `overlay` | App: true, else false | `?overlay=1` |
 | `browserPath`, `browser` | auto, `Auto` | One of the standard browser locations (step 1; any other path is refused) / preferred family (`Edge`, `Chrome`, `Chromium`) |
-| `userDataDir` | plugin data dir | Dedicated profile |
+| `userDataDir` | plugin data dir | Dedicated profile; must lie inside `<state>/plugins/heimdall.kiosk-browser/data` (the agent creates it and, for a LocalService browser, grants LocalService modify rights on it), anything else is refused |
 | `devToolsPort` | 9230 | Loopback DevTools port (0 = automatic, agent-launched only) |
 | `windowWidth`, `windowHeight`, `windowX`, `windowY`, `dock`, `topmost` | per mode | App window geometry |
 | `visibleLaunch` | `Auto` | `Auto`, `Agent`, `Tray` |

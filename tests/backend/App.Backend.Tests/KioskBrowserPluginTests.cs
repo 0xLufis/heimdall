@@ -506,6 +506,34 @@ public class KioskBrowserPluginTests : IDisposable
     }
 
     [Fact]
+    public async Task UserDataDir_OutsideThePluginDataDirectory_IsRefused_BeforeAnythingIsCreated()
+    {
+        // Review plugins-05: a remote configure could name any directory; the agent created it and, as LocalSystem,
+        // granted LocalService Modify on it (e.g. on the agent's own binaries).
+        string dataDirectory = Path.Combine(_root, "plugins", "heimdall.kiosk-browser", "data");
+        foreach (string outside in new[] { Path.Combine(_root, "elsewhere", "profile"), Path.Combine(dataDirectory, "..", "..", "escape"), "relative-profile" })
+        {
+            var rig = CreateRig(KioskConfig().Also(c => c["userDataDir"] = outside));
+            await rig.Host.ReconcileAsync();
+            await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError?.Contains("outside the plugin's data directory") == true, because: outside);
+            Assert.Empty(rig.Launcher.Started);
+            Assert.False(Directory.Exists(Path.Combine(_root, "elsewhere")));
+            Assert.False(Directory.Exists(Path.Combine(_root, "plugins", "escape")));
+            Assert.False(Directory.Exists(Path.GetFullPath("relative-profile")));
+            await rig.Host.StopAllAsync();
+        }
+
+        string inside = Path.Combine(dataDirectory, "custom-profile");
+        var ok = CreateRig(KioskConfig().Also(c => c["userDataDir"] = inside));
+        await ok.Host.ReconcileAsync();
+        await WaitUntilAsync(() => ok.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Health == PluginHealthState.Healthy, because: "profile inside the data directory");
+        Assert.Contains("--user-data-dir=" + inside, ok.Launcher.Last!.StartInfo.ArgumentList);
+        Assert.True(Directory.Exists(inside));
+        ok.Cdp.OnClose = () => ok.Launcher.Last!.Exit(0);
+        await ok.Host.StopAllAsync();
+    }
+
+    [Fact]
     public void Manifest_DeclaresWhatTheKioskNeeds_AndIsAllowedByTheDefaultPolicy()
     {
         var plugin = new KioskBrowserPlugin(new BrowserLocator(_ => false, _ => null, false), new FakeSessionProbe());
