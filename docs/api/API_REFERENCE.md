@@ -1161,7 +1161,7 @@ sequenceDiagram
 
 ---
 
-## 6. Edge Extension REST API & Plugin Management
+## 6. Edge Extension REST API & Plugin Packages
 
 ### 6.1 Edge Extension REST API (Local Daemon Interface)
 Hosted on the edge compute node (default port `5180` or daemon internal loopback) for external hardware/software integrations. Requires `X-Extension-Key: <token>` or `Authorization: Bearer <token>` of every caller, loopback ones included (`401` otherwise): `ExtensionApiKey` in agent.json, else `HEIMDALL_EXTENSION_KEY`, else the key the agent generates on its first start in `<state>/extension-api.key` (readable by the service account only). Plugins with the `localapi` capability receive it as `HEIMDALL_EXTENSION_KEY`.
@@ -1237,33 +1237,22 @@ Queues an operational alarm or event for the backend, forwarded on the device's 
 Triggers an immediate MQTT publish of buffered telemetry, registered components, and events to the central backend.
 * **Response `200 OK`**: `{"success": true, "flushedRecords": 42}`
 
-### 6.2 Plugin Management Endpoints (`/api/v1/plugins`)
+### 6.2 Plugin packages (`/api/v1/plugin`)
+
+Plugins are registered, listed, pushed and deleted through the backend's `/api/v1/plugin` endpoints (section 1.11,
+policy `PluginManagement`). The backend never downloads a package and never signs one on its own: an engineer signs the
+package hash with their user certificate (`scripts/sign-plugin.sh` or `Sign-HeimdallPlugin.ps1`) and registers it with
+`POST /api/v1/plugin/signed { packageBase64, signature }`; the backend checks the signature, the certificate chain and
+the certificate-to-user mapping, countersigns with its server certificate and stores the bundle. A push
+(`POST /api/v1/plugin/{id}/push/agent/{clientPcId}` or `.../push/machine/{machineId}`) queues a signed
+`INSTALL_PLUGIN` with that bundle, and the agent verifies both signatures again before it installs it
+(`architecture/SECURITY_AND_COMPLIANCE.md` section 11, `architecture/AGENT_PLUGINS.md`). An unsigned
+`POST /api/v1/plugin` exists only in dev builds.
 
 Registered packages are persisted in `plugin_packages` (one row per plugin id, re-registering replaces it): the full
 bundle sent with `INSTALL_PLUGIN` (manifest, files, user signature, server countersignature) as JSON plus its SHA-256.
 They survive backend restarts and are shared by every backend instance; a row whose JSON no longer matches the hash is
 refused (not listed for push, logged as an error).
-
-#### `POST /api/v1/plugins/install`
-Installs and signs a plugin package bundle for edge distribution. Validates and signs manifest files using the master RSA-2048 signing authority.
-* **Request Body**:
-```json
-{
-  "pluginId": "beckhoff-ads-advanced",
-  "version": "1.2.0",
-  "packageUrl": "https://artifacts.heimdall.internal/plugins/beckhoff-ads-advanced-1.2.0.tar.gz"
-}
-```
-* **Response `200 OK`**:
-```json
-{
-  "pluginId": "beckhoff-ads-advanced",
-  "version": "1.2.0",
-  "payloadHash": "3f79...8b21",
-  "signature": "MEUCIQD...==",
-  "status": "SignedAndQueued"
-}
-```
 
 ---
 
