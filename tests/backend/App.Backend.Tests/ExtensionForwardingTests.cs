@@ -231,7 +231,7 @@ public class ExtensionForwardingTests : IDisposable
     public async Task PluginsWithLocalApi_ReceiveTheGeneratedKey_OthersDoNot()
     {
         var key = ExtensionApiKey.Resolve(_ => null, Path.Combine(_root, "state", ExtensionApiKey.KeyFileName));
-        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") });
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") }.Trusting());
         var sandbox = TestPlugins.UnconfinedSandbox(config);
         var manager = new PluginManager(config, sandbox, new ExtensionRegistry(config, NullLogger<ExtensionRegistry>.Instance), NullLogger<PluginManager>.Instance, agentVersion: "2.0.0");
         var launcher = new FakeProcessLauncher();
@@ -245,7 +245,7 @@ public class ExtensionForwardingTests : IDisposable
                 PluginId = id, Version = "1.0.0", Entrypoint = "run.sh", ManifestSchemaVersion = 2, Kind = PluginKinds.Service,
                 Capabilities = new List<string> { capability }, Confinement = new PluginConfinementOptions { Level = "none" }
             };
-            Assert.True((await manager.InstallPluginAsync(new PluginPackageBundle { Manifest = manifest, Files = new() { ["run.sh"] = "sleep 100" } })).Success);
+            Assert.True((await manager.InstallPluginAsync(TestPluginSigning.Sign(new PluginPackageBundle { Manifest = manifest, Files = new() { ["run.sh"] = "sleep 100" } }))).Success);
         }
         await host.ReconcileAsync();
         await PluginTestDoubles.WaitUntilAsync(() => launcher.Started.Count == 2);

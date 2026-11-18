@@ -232,6 +232,7 @@ public class PluginSigningAndSandboxTests : IDisposable
 
         var result = await pluginManager.InstallPluginAsync(bundle);
 
+#if HEIMDALL_DEV
         Assert.True(result.Success);
         Assert.True(result.IsSandboxed);
         Assert.Equal(ErrorCode.None, result.ErrorCode);
@@ -239,6 +240,12 @@ public class PluginSigningAndSandboxTests : IDisposable
         var installed = pluginManager.GetInstalledPlugins();
         Assert.Single(installed);
         Assert.False(installed[0].IsSigned);
+#else
+        // Plugin dev mode exists only in dev builds (review plugins-02).
+        Assert.False(result.Success);
+        Assert.Equal(ErrorCode.PluginSignatureInvalid, result.ErrorCode);
+        Assert.Empty(pluginManager.GetInstalledPlugins());
+#endif
     }
 
     [Fact]
@@ -294,7 +301,7 @@ public class PluginSigningAndSandboxTests : IDisposable
         var sandboxService = TestPlugins.UnconfinedSandbox(configService);
         var bundle = new PluginPackageBundle
         {
-            Manifest = new PluginManifest { PluginId = "escape", Name = "Escape", Version = "1.0.0", Entrypoint = entrypoint, IsSigned = false },
+            Manifest = new PluginManifest { PluginId = "escape", Name = "Escape", Version = "1.0.0", Entrypoint = entrypoint, IsSigned = true },
             Files = new Dictionary<string, string> { ["main.sh"] = "echo hi" }
         };
 

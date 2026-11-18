@@ -161,7 +161,9 @@ public class AgentConfig
     public string Environment { get; set; } = "Production";
 
     /// <summary>
-    /// Allows loading unsigned third-party plugins in development environments.
+    /// Development builds only, outside the Production environment: install, load and run plugins without the double
+    /// signature (plugin dev mode, which the Development and Test environments have without this switch). Release builds
+    /// and the Production environment ignore it. A remote configuration update cannot turn it on.
     /// </summary>
     public bool AllowUnsignedPlugins { get; set; } = false;
 

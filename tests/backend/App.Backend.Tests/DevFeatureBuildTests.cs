@@ -43,6 +43,8 @@ public class DevFeatureBuildTests
         { "agent", "App.Agent.Daemon.LocalApi.DebugDiagnosticsApi" },
         // AllowUnsignedCommands: accepting unsigned commands without a ServerPublicKey.
         { "agent", "App.Agent.Daemon.CommandHandling.UnsignedCommandsDevBypass" },
+        // Plugin dev mode: installing, loading and running plugins without the double signature.
+        { "agent", "App.Agent.Daemon.Infrastructure.Plugins.PluginDevMode" },
     };
 
     /// <summary>Dev-only controller actions (Controller.Action).</summary>
@@ -154,6 +156,45 @@ public class DevFeatureBuildTests
 
         var unsigned = new App.Shared.Protos.ServerCommand { Type = "UPDATE_CONFIG", Payload = "{\"ServerPublicKey\":\"attacker\"}" };
         Assert.Equal(ExpectDevFeatures && environment != "Production", authenticator.Authenticate(unsigned).Accepted);
+    }
+
+    [Theory]
+    [InlineData("Development", false, true)]
+    [InlineData("Test", false, true)]
+    [InlineData("Staging", false, false)]
+    [InlineData("Staging", true, true)]
+    [InlineData("Production", false, false)]
+    [InlineData("Production", true, false)]
+    public async Task UnsignedPlugins_AreInstalledOnlyByDevBuilds_InDevelopmentTestOrWithTheLocalSwitch(string environment, bool allowUnsigned, bool devBuildInstalls)
+    {
+        // Review plugins-02: every environment but Production was plugin dev mode (Staging included), in every build.
+        var config = new App.Agent.Daemon.AgentConfig
+        {
+            Environment = environment, AllowUnsignedPlugins = allowUnsigned, AllowUnconfinedPlugins = true,
+            SandboxesDirectory = Path.Combine(Path.GetTempPath(), "heimdall_devmode_" + Guid.NewGuid().ToString("N"))
+        };
+        var configService = new App.Agent.Daemon.ConfigurationService(Microsoft.Extensions.Logging.Abstractions.NullLogger<App.Agent.Daemon.ConfigurationService>.Instance, config);
+        var sandbox = new App.Agent.Daemon.Infrastructure.Plugins.PluginSandboxService(configService, Microsoft.Extensions.Logging.Abstractions.NullLogger<App.Agent.Daemon.Infrastructure.Plugins.PluginSandboxService>.Instance);
+        var manager = new App.Agent.Daemon.Infrastructure.Plugins.PluginManager(configService, sandbox,
+            new App.Agent.Daemon.Extensions.ExtensionRegistry(configService, Microsoft.Extensions.Logging.Abstractions.NullLogger<App.Agent.Daemon.Extensions.ExtensionRegistry>.Instance),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<App.Agent.Daemon.Infrastructure.Plugins.PluginManager>.Instance);
+        var unsigned = new App.Contracts.Plugins.PluginPackageBundle
+        {
+            Manifest = new App.Contracts.Plugins.PluginManifest { PluginId = "unsigned", Name = "Unsigned", Version = "1.0.0", Entrypoint = "main.py" },
+            Files = new Dictionary<string, string> { ["main.py"] = "print('x')" }
+        };
+
+        var result = await manager.InstallPluginAsync(unsigned);
+        var executed = await sandbox.ExecuteSandboxedAsync(unsigned);
+
+        bool expected = ExpectDevFeatures && devBuildInstalls;
+        Assert.Equal(expected, result.Success);
+        if (!expected) Assert.Equal(App.Contracts.Errors.ErrorCode.PluginSignatureInvalid, result.ErrorCode);
+        // The sandbox refuses an unsigned plugin outside dev mode on its own as well.
+        if (!expected) Assert.Equal(App.Contracts.Errors.ErrorCode.PluginSignatureInvalid, executed.ErrorCode);
+        Assert.Equal(allowUnsigned && !(ExpectDevFeatures && environment != "Production"),
+            App.Agent.Daemon.Infrastructure.Plugins.PluginManager.UnsignedPluginsIgnoredBecause(config) != null);
+        TestDirectory.TryDelete(config.SandboxesDirectory);
     }
 
     [Fact]

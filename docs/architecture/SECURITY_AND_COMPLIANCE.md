@@ -532,8 +532,10 @@ sequenceDiagram
 - **Server certificate**: issued by the Heimdall CA on first use (`urn:heimdall:machine:heimdall-server`, key
   encrypted in `client_certificates`); agents require that URI on the countersigner.
 - **Agent**: `PluginManager.VerifyDoubleSignature` checks both chains against `AgentConfig.TrustedCaCertificatesPem`
-  (from `GET /api/v1/certificatemanagement/trust-bundle`). Unsigned or single-signed plugins are rejected unless
-  `Environment` is not `Production` or `AllowUnsignedPlugins` is set (dev mode, sandboxed).
+  (from `GET /api/v1/certificatemanagement/trust-bundle`). Unsigned or single-signed plugins are rejected outside
+  plugin dev mode, which exists only in dev builds (`PluginDevMode`, section 3.5): there it applies in the Development
+  and Test environments, or with the local `AllowUnsignedPlugins` switch in any environment but Production (installed
+  as sandboxed). Release builds, Production and Staging always require both signatures.
   Revocation is checked by the backend at upload time; agents do not check CRLs.
 - **Dev only**: `POST /api/v1/plugin` (no user signature) exists only in dev builds (section 3.5) and answers 403 there unless `HEIMDALL_ENABLE_DEV=true` or Development.
 - **Distribution**: agents do not fetch the bundle themselves. It reaches them as a signed configuration change

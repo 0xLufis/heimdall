@@ -210,9 +210,14 @@ public class PluginDoubleSigningTests : IDisposable
         using var otherRoot = PkiTrustAndMappingTests.MakeCa("CN=Some Other Root");
         Assert.False((await Agent(otherRoot.ExportCertificatePem()).InstallPluginAsync(bundle)).Success);
 
-        // Dev mode still installs an unsigned plugin into the sandbox.
+        // Dev mode (dev builds, Development / Test) still installs an unsigned plugin into the sandbox; Staging does not.
         var dev = await Agent(null, environment: "Development").InstallPluginAsync(bundle with { UserSignature = null, ServerSignature = null });
+#if HEIMDALL_DEV
         Assert.True(dev.Success);
+#else
+        Assert.False(dev.Success);
+#endif
+        Assert.False((await Agent(null, environment: "Staging").InstallPluginAsync(bundle with { UserSignature = null, ServerSignature = null })).Success);
     }
 
     [Fact]

@@ -29,6 +29,13 @@ public class PluginSandboxService : IPluginSandboxService
         _confiner = new PluginConfiner(() => _configService.Config.AllowUnconfinedPlugins, confinementHost, fileOwnership);
     }
 
+    private bool UnsignedPluginsMayRun =>
+#if HEIMDALL_DEV
+        PluginDevMode.IsActive(_configService.Config);
+#else
+        false;
+#endif
+
     public PluginConfinement Confine(PluginManifest manifest, ProcessStartInfo startInfo, string sandboxDir, string? dataDirectory) =>
         _confiner.Confine(manifest, startInfo, sandboxDir, dataDirectory);
 
@@ -252,18 +259,17 @@ public class PluginSandboxService : IPluginSandboxService
         var manifest = bundle.Manifest;
         string safePluginId = PluginIds.Shown(manifest.PluginId);
 
-        // Security check: strictly disallow unsigned plugins in Production
-        string env = _configService.Config.Environment;
-        bool isProd = string.Equals(env, "Production", StringComparison.OrdinalIgnoreCase);
-        if (!manifest.IsSigned && isProd && !_configService.Config.AllowUnsignedPlugins)
+        // An unsigned plugin runs only in plugin dev mode: dev builds, Development / Test or the local switch, never
+        // Production (review plugins-02: every environment but Production used to run them, Staging included).
+        if (!manifest.IsSigned && !UnsignedPluginsMayRun)
         {
-            _logger.LogWarning("Security violation: Rejected unsigned plugin '{PluginId}' in Production mode.", safePluginId);
+            _logger.LogWarning("Security violation: Rejected unsigned plugin '{PluginId}' outside plugin dev mode.", safePluginId);
             return new PluginExecutionResult(
                 Success: false,
                 PluginId: safePluginId,
                 ExitCode: -1,
                 StandardOutput: string.Empty,
-                StandardError: "Security violation: Unsigned plugins are strictly prohibited in Production mode.",
+                StandardError: "Security violation: unsigned plugins run only in plugin dev mode (a development build in the Development or Test environment).",
                 IsSandboxed: false,
                 ErrorCode: ErrorCode.PluginSignatureInvalid);
         }

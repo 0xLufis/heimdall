@@ -432,15 +432,15 @@ public class PluginConfinementTests : IDisposable
     [Fact]
     public async Task Agent_DoesNotInstallOrRunAPlugin_ItCannotConfine_UntilThePolicyAllowsIt()
     {
-        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") });
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") }.Trusting());
         // A host that cannot confine (not root), whatever machine the test runs on.
         var sandbox = new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance, LinuxUser);
         var manager = new PluginManager(config, sandbox, new ExtensionRegistry(config, NullLogger<ExtensionRegistry>.Instance), NullLogger<PluginManager>.Instance);
-        var bundle = new PluginPackageBundle
+        var bundle = TestPluginSigning.Sign(new PluginPackageBundle
         {
-            Manifest = new PluginManifest { PluginId = "probe", Name = "probe", Version = "1.0.0", Entrypoint = "main.py", RuntimeType = "Python" },
+            Manifest = new PluginManifest { PluginId = "probe", Name = "probe", Version = "1.0.0", Entrypoint = "main.py", RuntimeType = "Python", IsSigned = true },
             Files = new Dictionary<string, string> { ["main.py"] = "print('ran')" }
-        };
+        });
 
         var refused = await manager.InstallPluginAsync(bundle);
         Assert.False(refused.Success);
@@ -450,7 +450,7 @@ public class PluginConfinementTests : IDisposable
         Assert.Equal((false, ErrorCode.PluginExecutionDenied, false), (direct.Success, direct.ErrorCode, direct.IsSandboxed));
         Assert.Contains("needs the agent to run as root", direct.StandardError);
 
-        var unconfined = bundle with { Manifest = bundle.Manifest with { Confinement = new PluginConfinementOptions { Level = "none" } } };
+        var unconfined = TestPluginSigning.Sign(bundle with { Manifest = bundle.Manifest with { Confinement = new PluginConfinementOptions { Level = "none" } } });
         Assert.Contains("declares confinement 'none'", (await manager.InstallPluginAsync(unconfined)).Message);
 
         config.Config.AllowUnconfinedPlugins = true;

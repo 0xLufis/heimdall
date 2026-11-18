@@ -146,8 +146,8 @@ public static class AgentConfigValidator
         string? canonicalEnvironment = Canonical(Environments, config.Environment);
         if (canonicalEnvironment == null)
         {
-            // Anything that is not "Production" relaxes the plugin signature policy, so an unreadable
-            // value must fail towards Production.
+            // Development and Test relax the plugin signature policy in dev builds (PluginDevMode), and
+            // other switches depend on Production, so an unreadable value must fail towards Production.
             string problem = $"'{Printable(config.Environment)}' is not one of {string.Join(", ", Environments)}";
             if (repair)
             {

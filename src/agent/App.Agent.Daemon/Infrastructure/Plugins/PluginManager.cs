@@ -49,6 +49,8 @@ public class PluginManager : IPluginManager
         _builtIns = (builtInPlugins ?? Array.Empty<IBuiltInPlugin>())
             .ToDictionary(p => p.Manifest.PluginId, StringComparer.OrdinalIgnoreCase);
         _agentVersion = PluginVersion.TryParse(agentVersion ?? Lifecycle.AgentSession.CurrentAgentVersion(), out var v) ? v : new PluginVersion(1, 0, 0, null);
+        if (UnsignedPluginsIgnoredBecause(_configService.Config) is { } ignored)
+            _logger.LogWarning("AllowUnsignedPlugins is set but ignored ({Reason}): only double-signed plugins are installed and loaded.", ignored);
         LoadInstalled();
     }
 
@@ -61,13 +63,35 @@ public class PluginManager : IPluginManager
         : RuntimeInformation.IsOSPlatform(OSPlatform.Linux) ? "Linux"
         : RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "MacOS" : "Unknown";
 
+    /// <summary>
+    /// Plugin dev mode (unsigned, single-signed or legacy-signed plugins are installed, loaded and run): dev builds only,
+    /// in the Development and Test environments or with the local <c>AllowUnsignedPlugins</c> switch, never in
+    /// Production (<c>PluginDevMode</c>). Release builds always require the double signature (review plugins-02:
+    /// every environment but Production used to be dev mode, Staging included).
+    /// </summary>
     private bool IsDevMode
     {
         get
         {
-            var config = _configService.Config;
-            return !string.Equals(config.Environment, "Production", StringComparison.OrdinalIgnoreCase) || config.AllowUnsignedPlugins;
+#if HEIMDALL_DEV
+            return PluginDevMode.IsActive(_configService.Config);
+#else
+            return false;
+#endif
         }
+    }
+
+    /// <summary>Why a set <c>AllowUnsignedPlugins</c> has no effect in this build and environment, or null.</summary>
+    public static string? UnsignedPluginsIgnoredBecause(AgentConfig config)
+    {
+        if (!config.AllowUnsignedPlugins) return null;
+#if HEIMDALL_DEV
+        return string.Equals(config.Environment?.Trim(), "Production", StringComparison.OrdinalIgnoreCase)
+            ? "it is refused in the Production environment"
+            : null;
+#else
+        return "release builds do not contain plugin dev mode";
+#endif
     }
 
     // ---------------------------------------------------------------- signatures

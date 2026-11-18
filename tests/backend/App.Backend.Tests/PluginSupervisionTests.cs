@@ -177,7 +177,7 @@ public class PluginSupervisionTests : IDisposable
 
     private (PluginHost Host, PluginManager Manager, InMemoryConfigService Config) Host(params IBuiltInPlugin[] builtIns)
     {
-        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") });
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") }.Trusting());
         var sandbox = TestPlugins.UnconfinedSandbox(config);
         var manager = new PluginManager(config, sandbox, new ExtensionRegistry(config, NullLogger<ExtensionRegistry>.Instance),
             NullLogger<PluginManager>.Instance, builtInPlugins: builtIns, agentVersion: "2.0.0");
@@ -354,7 +354,7 @@ public class PluginSupervisionTests : IDisposable
             Capabilities = new() { "network" },
             ConfigurationSchema = new PluginConfigurationSchema { Properties = new(StringComparer.OrdinalIgnoreCase) { ["target"] = new PluginConfigurationProperty { Type = "string" } } }
         };
-        var bundle = new PluginPackageBundle { Manifest = manifest, Files = new Dictionary<string, string> { ["run.sh"] = "sleep 1000" } };
+        var bundle = TestPluginSigning.Sign(new PluginPackageBundle { Manifest = manifest, Files = new Dictionary<string, string> { ["run.sh"] = "sleep 1000" } });
         Assert.True((await manager.InstallPluginAsync(bundle)).Success);
         Assert.True((await manager.ConfigureAsync("collector", null, new JsonObject { ["target"] = "10.0.0.5" })).Success);
 

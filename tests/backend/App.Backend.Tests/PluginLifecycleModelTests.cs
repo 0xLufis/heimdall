@@ -28,13 +28,17 @@ public class PluginLifecycleModelTests : IDisposable
 
     private PluginManager Manager(InMemoryConfigService? config = null, IPluginStore? store = null, IEnumerable<IBuiltInPlugin>? builtIns = null, string agentVersion = "2.0.0")
     {
-        config ??= new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sandboxes") });
+        config ??= new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sandboxes") }.Trusting());
         return new PluginManager(config, TestPlugins.UnconfinedSandbox(config),
             new ExtensionRegistry(config, NullLogger<ExtensionRegistry>.Instance), NullLogger<PluginManager>.Instance,
             store, builtIns, agentVersion);
     }
 
-    private static PluginPackageBundle Bundle(string id = "probe", string version = "1.0.0", Action<PluginManifest>? _ = null, PluginManifest? manifest = null) => new()
+    /// <summary>A double-signed bundle (TestPluginSigning): plugin dev mode exists only in dev builds.</summary>
+    private static PluginPackageBundle Bundle(string id = "probe", string version = "1.0.0", Action<PluginManifest>? _ = null, PluginManifest? manifest = null) =>
+        TestPluginSigning.Sign(UnsignedBundle(id, version, manifest));
+
+    private static PluginPackageBundle UnsignedBundle(string id = "probe", string version = "1.0.0", PluginManifest? manifest = null) => new()
     {
         Manifest = manifest ?? new PluginManifest { PluginId = id, Name = id, Version = version, Entrypoint = "main.py", RuntimeType = "Python" },
         Files = new Dictionary<string, string> { ["main.py"] = $"print('{version}')" }
@@ -73,7 +77,7 @@ public class PluginLifecycleModelTests : IDisposable
         var result = await manager.InstallPluginAsync(Bundle());
 
         Assert.True(result.Success, result.Message);
-        Assert.True(result.IsSandboxed);
+        Assert.False(result.IsSandboxed);
         var descriptor = Assert.Single(manager.GetCatalog());
         Assert.Equal(PluginKinds.Command, descriptor.Manifest.Kind);
         Assert.Null(manager.GetBlockingReason(descriptor));
@@ -175,7 +179,7 @@ public class PluginLifecycleModelTests : IDisposable
     [Fact]
     public async Task Install_RefusesCapabilitiesOutsideThePolicy_PlcWriteNeedsExplicitOptIn()
     {
-        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = _root });
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = _root }.Trusting());
         var manager = Manager(config);
         var writer = new PluginManifest { PluginId = "writer", Entrypoint = "main.py", ManifestSchemaVersion = 2, Capabilities = new() { "plc.read", "plc.write" } };
 
@@ -191,7 +195,7 @@ public class PluginLifecycleModelTests : IDisposable
     [Fact]
     public async Task NarrowedPolicy_BlocksAnInstalledPlugin_AndExecutionIsDenied()
     {
-        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = _root });
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = _root }.Trusting());
         var manager = Manager(config);
         var net = new PluginManifest { PluginId = "net", Entrypoint = "main.py", ManifestSchemaVersion = 2, Capabilities = new() { "network" } };
         Assert.True((await manager.InstallPluginAsync(Bundle(manifest: net))).Success);
@@ -208,7 +212,7 @@ public class PluginLifecycleModelTests : IDisposable
     [Fact]
     public async Task DisabledPlugin_IsNotExecuted_AndServicePluginsAreNotExecutable()
     {
-        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = _root });
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = _root }.Trusting());
         var manager = Manager(config);
         Assert.True((await manager.InstallPluginAsync(Bundle("cmd"))).Success);
         Assert.True((await manager.ConfigureAsync("cmd", enabled: false, configuration: null)).Success);
@@ -319,7 +323,7 @@ public class PluginLifecycleModelTests : IDisposable
     public async Task FileStore_PersistsAcrossRestarts_KeepsTwoVersions_AndUninstallRemovesThem()
     {
         string storeDir = Path.Combine(_root, "plugins");
-        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") });
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") }.Trusting());
         var first = Manager(config, new FilePluginStore(storeDir));
         foreach (var version in new[] { "1.0.0", "1.1.0", "1.2.0" })
             Assert.True((await first.InstallPluginAsync(Bundle("probe", version))).Success);
@@ -346,10 +350,18 @@ public class PluginLifecycleModelTests : IDisposable
     {
         string storeDir = Path.Combine(_root, "plugins");
         var dev = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = _root });
-        Assert.True((await Manager(dev, new FilePluginStore(storeDir)).InstallPluginAsync(Bundle())).Success);
+        var installed = await Manager(dev, new FilePluginStore(storeDir)).InstallPluginAsync(UnsignedBundle());
+#if HEIMDALL_DEV
+        Assert.True(installed.Success, installed.Message);   // plugin dev mode: dev builds, Development / Test
+#else
+        Assert.False(installed.Success);                      // release builds have no plugin dev mode
+        new FilePluginStore(storeDir).Save(new StoredPlugin("probe", UnsignedBundle(), null, DateTimeOffset.UtcNow));
+#endif
 
         var prod = new InMemoryConfigService(new AgentConfig { Environment = "Production", SandboxesDirectory = _root });
         Assert.Null(Manager(prod, new FilePluginStore(storeDir)).Find("probe"));
+        var staging = new InMemoryConfigService(new AgentConfig { Environment = "Staging", SandboxesDirectory = _root });
+        Assert.Null(Manager(staging, new FilePluginStore(storeDir)).Find("probe"));   // review plugins-02: Staging is not dev mode
     }
 
     // ---------------------------------------------------------------- configuration
