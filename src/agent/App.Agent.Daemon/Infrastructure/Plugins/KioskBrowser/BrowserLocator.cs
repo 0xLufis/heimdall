@@ -19,13 +19,18 @@ public sealed record BrowserInfo(string Path, BrowserKind Kind);
 public interface IBrowserLocator
 {
     /// <summary>
-    /// The configured <paramref name="explicitPath"/> when it exists, otherwise the first installed browser in
-    /// the order Edge, Chrome, Chromium (or the preferred family first). Null when none is found.
+    /// The configured <paramref name="explicitPath"/> when it is one of the <see cref="Candidates"/> (a standard
+    /// install location) and exists, otherwise the first installed browser in the order Edge, Chrome, Chromium (or
+    /// the preferred family first). Null when none is found, and when <paramref name="explicitPath"/> names any other
+    /// file: a remote PLUGIN_CONTROL configure can set it, so it only chooses between the known browsers.
     /// </summary>
     BrowserInfo? Locate(string? explicitPath, BrowserPreference preference);
 
     /// <summary>Paths probed (for the error message when nothing is found).</summary>
     IReadOnlyList<string> Candidates(BrowserPreference preference);
+
+    /// <summary>Whether <paramref name="path"/> is one of the standard browser locations (installed or not).</summary>
+    bool IsKnownLocation(string path);
 }
 
 public sealed class BrowserLocator : IBrowserLocator
@@ -49,8 +54,8 @@ public sealed class BrowserLocator : IBrowserLocator
     {
         if (!string.IsNullOrWhiteSpace(explicitPath))
         {
-            string path = explicitPath.Trim().Trim('"');
-            return _fileExists(path) ? new BrowserInfo(path, KindOf(path)) : null;
+            // Never any other file (review sweep-09): the kind comes from the location, not from the file name.
+            return FindCandidate(explicitPath) is { } known && _fileExists(known.Path) ? new BrowserInfo(known.Path, known.Kind) : null;
         }
 
         foreach (var (path, kind) in OrderedCandidates(preference))
@@ -61,6 +66,26 @@ public sealed class BrowserLocator : IBrowserLocator
     }
 
     public IReadOnlyList<string> Candidates(BrowserPreference preference) => OrderedCandidates(preference).Select(c => c.Path).ToList();
+
+    public bool IsKnownLocation(string path) => FindCandidate(path) != null;
+
+    /// <summary>The candidate <paramref name="path"/> names: same text (Windows: any case, '/' or '\'), no normalisation of '..'.</summary>
+    private (string Path, BrowserKind Kind)? FindCandidate(string path)
+    {
+        string wanted = Normalize(path);
+        var comparison = _isWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var candidate in OrderedCandidates(BrowserPreference.Auto))
+        {
+            if (string.Equals(Normalize(candidate.Path), wanted, comparison)) return candidate;
+        }
+        return null;
+    }
+
+    private string Normalize(string path)
+    {
+        string trimmed = path.Trim().Trim('"').Trim();
+        return _isWindows ? trimmed.Replace('/', '\\') : trimmed;
+    }
 
     public static BrowserKind KindOf(string path)
     {

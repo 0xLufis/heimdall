@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -55,13 +56,13 @@ public class KioskBrowserRealChromeTests : IDisposable
                 ["baseUrl"] = site.BaseUrl,
                 ["stationId"] = "OP10",
                 ["token"] = "real-token-42",
-                ["browserPath"] = Environment.GetEnvironmentVariable(ChromeFactAttribute.EnvironmentVariable),
                 ["devToolsPort"] = devToolsPort,
                 ["noSandbox"] = true
             }
         };
         var session = new FakeSessionProbe();
-        var plugin = new KioskBrowserPlugin(new BrowserLocator(), session);
+        // The executable under test, wherever it is (browserPath only selects standard locations).
+        var plugin = new KioskBrowserPlugin(new FixedBrowserLocator(Environment.GetEnvironmentVariable(ChromeFactAttribute.EnvironmentVariable)!), session);
         var sandbox = TestPlugins.UnconfinedSandbox(config);
         var manager = new PluginManager(config, sandbox, new ExtensionRegistry(config, NullLogger<ExtensionRegistry>.Instance),
             NullLogger<PluginManager>.Instance, builtInPlugins: new IBuiltInPlugin[] { plugin }, agentVersion: "2.0.0");
@@ -104,6 +105,13 @@ public class KioskBrowserRealChromeTests : IDisposable
         {
             await host.StopAllAsync();
         }
+    }
+
+    private sealed class FixedBrowserLocator(string path) : IBrowserLocator
+    {
+        public BrowserInfo? Locate(string? explicitPath, BrowserPreference preference) => new(path, BrowserLocator.KindOf(path));
+        public IReadOnlyList<string> Candidates(BrowserPreference preference) => new[] { path };
+        public bool IsKnownLocation(string candidate) => candidate == path;
     }
 
     private static bool IsAlive(int pid)

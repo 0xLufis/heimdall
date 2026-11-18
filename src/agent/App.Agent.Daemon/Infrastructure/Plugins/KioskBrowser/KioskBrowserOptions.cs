@@ -74,13 +74,32 @@ public sealed record KioskBrowserOptions
     public bool RunAsLocalService { get; init; } = true;
     public IReadOnlyList<string> ExtraArguments { get; init; } = Array.Empty<string>();
 
-    /// <summary>Flags the plugin sets itself; extra arguments may not override them.</summary>
-    private static readonly string[] ReservedFlags =
+    /// <summary>
+    /// The only switches <c>extraArguments</c> may add, with whether they take a value (review sweep-09). The
+    /// configuration can come from a remote PLUGIN_CONTROL configure, and Chromium has switches that start other
+    /// programs (<c>--renderer-cmd-prefix</c>, <c>--gpu-launcher</c>), load code, name files, redirect traffic or
+    /// weaken its security, so a deny-list cannot hold: only display, language and kiosk switches are allowed.
+    /// </summary>
+    private static readonly Dictionary<string, bool> AllowedExtraArguments = new(StringComparer.Ordinal)
     {
-        "--user-data-dir", "--remote-debugging-port", "--remote-debugging-address", "--remote-debugging-pipe",
-        "--remote-allow-origins", "--headless", "--kiosk", "--app", "--load-extension", "--disable-web-security",
-        "--no-sandbox", "--proxy-server", "--proxy-pac-url", "--host-resolver-rules"
+        ["--accept-lang"] = true,
+        ["--autoplay-policy"] = true,
+        ["--disable-gpu"] = false,
+        ["--disable-notifications"] = false,
+        ["--disable-smooth-scrolling"] = false,
+        ["--force-dark-mode"] = false,
+        ["--force-device-scale-factor"] = true,
+        ["--hide-scrollbars"] = false,
+        ["--kiosk-printing"] = false,
+        ["--lang"] = true,
+        ["--mute-audio"] = false,
+        ["--start-fullscreen"] = false,
+        ["--start-maximized"] = false
     };
+
+    /// <summary>Values of allowed switches: letters, digits and <c>. , _ -</c> (no paths, quotes, spaces or backslashes).</summary>
+    private static readonly System.Text.RegularExpressions.Regex ExtraArgumentValue =
+        new("^[A-Za-z0-9._,-]{1,64}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>Effective window size for the mode (App overlay 420 x 700, Headless 1920 x 1080, Kiosk: screen).</summary>
     public (int Width, int Height) EffectiveWindowSize => Mode switch
@@ -124,11 +143,20 @@ public sealed record KioskBrowserOptions
             : new List<string>();
         foreach (var argument in extra)
         {
-            string flag = argument.Split('=', 2)[0].ToLowerInvariant();
             if (!argument.StartsWith("--", StringComparison.Ordinal) || argument.Any(char.IsControl))
+            {
                 problems.Add($"extraArguments entry '{argument}' is not a --flag.");
-            else if (ReservedFlags.Contains(flag))
-                problems.Add($"extraArguments may not set {flag} (managed by the agent).");
+                continue;
+            }
+            string[] parts = argument.Split('=', 2);
+            // Lower-cased: Chromium on Windows reads switch names in any case.
+            string flag = parts[0].ToLowerInvariant();
+            if (!AllowedExtraArguments.TryGetValue(flag, out bool takesValue))
+                problems.Add($"extraArguments may not set {flag} (allowed: {string.Join(", ", AllowedExtraArguments.Keys)}).");
+            else if (takesValue != (parts.Length == 2))
+                problems.Add(takesValue ? $"extraArguments entry '{argument}' needs a value ({flag}=...)." : $"extraArguments entry '{argument}' takes no value.");
+            else if (takesValue && !ExtraArgumentValue.IsMatch(parts[1]))
+                problems.Add($"extraArguments entry '{argument}': the value may hold only letters, digits and . , _ - (at most 64).");
         }
 
         int port = Int("devToolsPort") ?? DefaultDevToolsPort;

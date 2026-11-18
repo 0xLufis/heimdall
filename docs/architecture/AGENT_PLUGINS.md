@@ -290,10 +290,13 @@ opened would be invisible. Therefore:
 
 ### Launch, control, supervision
 
-1. Locate the browser: `browserPath`, else Edge, Chrome, Chromium in their standard locations
+1. Locate the browser: Edge, Chrome, Chromium in their standard locations
    (Windows: Program Files (x86) / Program Files / LocalAppData; Linux: `/usr/bin/microsoft-edge*`,
    `/opt/microsoft/msedge/msedge`, `/usr/bin/google-chrome*`, `/opt/google/chrome/chrome`, `/usr/bin/chromium*`,
-   `/snap/bin/chromium`, then `PATH`); `browser` picks the preferred family.
+   `/snap/bin/chromium`, then `microsoft-edge` / `google-chrome` / `chromium*` on `PATH`); `browser` picks the
+   preferred family. `browserPath` selects one of exactly these locations: any other path is refused (a remote
+   `PLUGIN_CONTROL configure` can set it, and the agent must not start a program of the sender's choice). On
+   Linux a browser elsewhere can be linked as `/usr/local/bin/chromium`.
 2. Close a stale instance still answering on the DevTools port (orphan from a crashed agent).
 3. Start with a dedicated profile (`userDataDir`, default `<state>/plugins/heimdall.kiosk-browser/data/browser-profile`),
    `--remote-debugging-port=<devToolsPort>` (default 9230, loopback; 0 = the browser chooses and writes
@@ -342,14 +345,14 @@ under the packaged unit (`agent.TODO.md`).
 | `stationId` | `HEIMDALL_STATION_ID` | Machine id or custom identifier |
 | `token` | `HEIMDALL_TERMINAL_TOKEN` | Workstation token (secret) |
 | `overlay` | App: true, else false | `?overlay=1` |
-| `browserPath`, `browser` | auto, `Auto` | Executable / preferred family (`Edge`, `Chrome`, `Chromium`) |
+| `browserPath`, `browser` | auto, `Auto` | One of the standard browser locations (step 1; any other path is refused) / preferred family (`Edge`, `Chrome`, `Chromium`) |
 | `userDataDir` | plugin data dir | Dedicated profile |
 | `devToolsPort` | 9230 | Loopback DevTools port (0 = automatic, agent-launched only) |
 | `windowWidth`, `windowHeight`, `windowX`, `windowY`, `dock`, `topmost` | per mode | App window geometry |
 | `visibleLaunch` | `Auto` | `Auto`, `Agent`, `Tray` |
 | `trayAutoLaunch` | true | Tray opens / re-opens the window |
 | `noSandbox` | false | `--no-sandbox` (added automatically when running as root on Linux) |
-| `extraArguments` | none | Additional `--flags`; flags the plugin manages (profile, DevTools, headless/kiosk/app, sandbox, proxy, extensions, web security) are refused |
+| `extraArguments` | none | Additional switches from a fixed list: `--disable-gpu`, `--force-device-scale-factor=<n>`, `--lang=<tag>`, `--accept-lang=<tags>`, `--autoplay-policy=<policy>`, `--kiosk-printing`, `--start-maximized`, `--start-fullscreen`, `--disable-notifications`, `--disable-smooth-scrolling`, `--force-dark-mode`, `--hide-scrollbars`, `--mute-audio` (values: letters, digits, `. , _ -`). Anything else is refused: Chromium has switches that start other programs or load code |
 
 Example (enable the headless kiosk on a client PC):
 

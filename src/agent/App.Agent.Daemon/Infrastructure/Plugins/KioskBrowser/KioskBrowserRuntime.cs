@@ -86,9 +86,7 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
         }
 
         var browser = _locator.Locate(_options.BrowserPath, _options.Browser)
-                      ?? throw new InvalidOperationException(_options.BrowserPath != null
-                          ? $"Browser '{_options.BrowserPath}' (browserPath) does not exist."
-                          : $"No Chromium-family browser found (Edge, Chrome, Chromium; looked at {string.Join(", ", _locator.Candidates(_options.Browser))}). Install one or set browserPath.");
+                      ?? throw new InvalidOperationException(KioskBrowserPlugin.MissingBrowserMessage(_locator, _options));
         _browser = browser;
 
         await CloseStaleInstanceAsync(stoppingToken).ConfigureAwait(false);

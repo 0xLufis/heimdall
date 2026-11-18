@@ -70,7 +70,7 @@ public sealed class KioskBrowserPlugin : IBuiltInPlugin
         var options = KioskBrowserOptions.Parse(configuration, _getEnvironmentVariable, problems);
         string? token = options.Token ?? environmentToken;
         var browser = _locator.Locate(options.BrowserPath, options.Browser);
-        if (browser == null && options.BrowserPath != null) problems.Add($"browserPath '{options.BrowserPath}' does not exist on this host (the tray may still find its own browser).");
+        if (browser == null && options.BrowserPath != null) problems.Add(MissingBrowserMessage(_locator, options));
 
         // A token the agent holds never goes into the tray's browser command line (any local process can read
         // command lines): the tray opens the terminal URL without it and the agent navigates that window to the
@@ -106,6 +106,17 @@ public sealed class KioskBrowserPlugin : IBuiltInPlugin
             Topmost = options.Mode == KioskMode.App && options.Overlay && options.Topmost,
             Problems = problems
         };
+    }
+
+    /// <summary>Why <see cref="IBrowserLocator.Locate"/> found no browser for these options.</summary>
+    internal static string MissingBrowserMessage(IBrowserLocator locator, KioskBrowserOptions options)
+    {
+        string candidates = string.Join(", ", locator.Candidates(options.Browser));
+        if (options.BrowserPath == null)
+            return $"No Chromium-family browser found (Edge, Chrome, Chromium; looked at {candidates}). Install one or set browserPath.";
+        return locator.IsKnownLocation(options.BrowserPath)
+            ? $"Browser '{options.BrowserPath}' (browserPath) is not installed."
+            : $"browserPath '{options.BrowserPath}' is not a standard Edge, Chrome or Chromium location ({candidates}); the agent starts no other program.";
     }
 
     private static PluginManifest CreateManifest()
@@ -169,7 +180,7 @@ public sealed class KioskBrowserPlugin : IBuiltInPlugin
                     ["stationId"] = Str("Machine id or custom identifier of the station (default: HEIMDALL_STATION_ID)."),
                     ["overlay"] = Bool("Compact overlay layout (?overlay=1); default on in App mode, off otherwise."),
                     ["token"] = Str("Workstation token (?token=); default: HEIMDALL_TERMINAL_TOKEN. Never logged or returned.", secret: true),
-                    ["browserPath"] = Str("Browser executable; default: Edge, Chrome, then Chromium in their standard locations."),
+                    ["browserPath"] = Str("Browser executable: one of the standard Edge, Chrome or Chromium locations (any other path is refused); default: the first installed of Edge, Chrome, Chromium."),
                     ["browser"] = Str("Preferred browser family when browserPath is not set.", nameof(BrowserPreference.Auto), Enum.GetNames<BrowserPreference>()),
                     ["userDataDir"] = Str("Dedicated browser profile directory; default: <state>/plugins/heimdall.kiosk-browser/data/browser-profile."),
                     ["devToolsPort"] = Int("Loopback DevTools port (0 = chosen by the browser; agent-launched only).", KioskBrowserOptions.DefaultDevToolsPort, 0, 65535),
@@ -184,7 +195,7 @@ public sealed class KioskBrowserPlugin : IBuiltInPlugin
                     ["trayAutoLaunch"] = Bool("The tray runner opens the window at logon and re-opens it when it is gone.", true),
                     ["noSandbox"] = Bool("Pass --no-sandbox (Linux, only when the browser must run as root).", false),
                     ["runAsLocalService"] = Bool("Windows, agent running as LocalSystem, Headless mode: start the browser as LocalService (Chromium browsers do not start as LocalSystem).", true),
-                    ["extraArguments"] = new PluginConfigurationProperty { Type = "array", Description = "Additional --flags (agent-managed flags are refused)." }
+                    ["extraArguments"] = new PluginConfigurationProperty { Type = "array", Description = "Additional browser switches from a fixed list (display, language, kiosk printing: --disable-gpu, --force-device-scale-factor=1.25, --lang=de ...); anything else is refused." }
                 }
             }
         };

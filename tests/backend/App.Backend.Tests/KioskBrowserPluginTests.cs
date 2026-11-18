@@ -140,7 +140,7 @@ public class KioskBrowserPluginTests : IDisposable
         Assert.Contains(problems, p => p.Contains("--remote-allow-origins"));
         Assert.Contains(problems, p => p.Contains("--user-data-dir"));
         Assert.Contains(problems, p => p.Contains("'plain'"));
-        Assert.DoesNotContain(problems, p => p.Contains("force-device-scale-factor"));
+        Assert.Equal(6, problems.Count); // mode, baseUrl, stationId and three of the four arguments: --force-device-scale-factor=1.5 is fine
     }
 
     [Fact]
@@ -173,7 +173,73 @@ public class KioskBrowserPluginTests : IDisposable
         Assert.Equal(@"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", locator.Candidates(BrowserPreference.Auto)[0]);
         Assert.Null(locator.Locate(@"D:\Portable\chrome.exe", BrowserPreference.Auto));
         installed.Add(@"D:\Portable\chrome.exe");
-        Assert.Equal(BrowserKind.Chrome, locator.Locate("\"D:\\Portable\\chrome.exe\"", BrowserPreference.Edge)!.Kind);
+        Assert.Null(locator.Locate(@"D:\Portable\chrome.exe", BrowserPreference.Auto)); // installed, but not a standard location
+        Assert.Equal(BrowserKind.Chrome, locator.Locate("\"C:\\Users\\op\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe\"", BrowserPreference.Edge)!.Kind);
+    }
+
+    [Fact]
+    public void Locator_StartsAConfiguredPath_OnlyAtAStandardBrowserLocation()
+    {
+        // Review sweep-09: browserPath can come from a remote PLUGIN_CONTROL configure, so any existing file used to be
+        // started (as LocalService, the agent or, through the launch spec, the operator).
+        var env = new Dictionary<string, string> { ["ProgramFiles(x86)"] = @"C:\Program Files (x86)", ["ProgramFiles"] = @"C:\Program Files", ["LOCALAPPDATA"] = @"C:\Windows\system32\config\systemprofile\AppData\Local" };
+        var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", @"C:\Users\Public\msedge.exe", @"C:\Windows\System32\cmd.exe"
+        };
+        var windows = new BrowserLocator(installed.Contains, name => env.GetValueOrDefault(name), isWindows: true);
+        foreach (string other in new[] { @"C:\Users\Public\msedge.exe", @"C:\Windows\System32\cmd.exe", @"C:\Program Files (x86)\Microsoft\Edge\Application\..\..\..\..\Users\Public\msedge.exe" })
+        {
+            Assert.Null(windows.Locate(other, BrowserPreference.Auto));
+            Assert.False(windows.IsKnownLocation(other));
+        }
+        // The standard location in another spelling still counts, with the location's own path and kind.
+        Assert.Equal(new BrowserInfo(@"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", BrowserKind.Edge),
+            windows.Locate("c:/program files (x86)/microsoft/edge/application/MSEDGE.EXE", BrowserPreference.Chrome));
+        Assert.True(windows.IsKnownLocation(@"C:\Program Files\Google\Chrome\Application\chrome.exe")); // known, not installed
+        Assert.Null(windows.Locate(@"C:\Program Files\Google\Chrome\Application\chrome.exe", BrowserPreference.Auto));
+
+        var linux = new BrowserLocator(path => path is "/tmp/chrome" or "/usr/bin/chromium" or "/usr/local/bin/chromium", name => name == "PATH" ? "/usr/local/bin:/usr/bin" : null, isWindows: false);
+        Assert.Null(linux.Locate("/tmp/chrome", BrowserPreference.Auto));
+        Assert.Equal(new BrowserInfo("/usr/local/bin/chromium", BrowserKind.Chromium), linux.Locate("/usr/local/bin/chromium", BrowserPreference.Edge)); // on PATH
+        Assert.Equal(new BrowserInfo("/usr/bin/chromium", BrowserKind.Chromium), linux.Locate(" /usr/bin/chromium ", BrowserPreference.Edge));
+    }
+
+    [Theory]
+    [InlineData("--renderer-cmd-prefix=C:\\Users\\Public\\x.exe")]   // starts a program before every renderer
+    [InlineData("--gpu-launcher=calc.exe")]
+    [InlineData("--utility-cmd-prefix=x")]
+    [InlineData("--browser-subprocess-path=C:\\x.exe")]
+    [InlineData("--Renderer-Cmd-Prefix=x")]                           // Chromium on Windows reads switch names in any case
+    [InlineData("--load-extension=C:\\evil")]
+    [InlineData("--remote-debugging-port=1")]
+    [InlineData("--remote-allow-origins=*")]
+    [InlineData("--ignore-certificate-errors")]
+    [InlineData("--disable-web-security")]
+    [InlineData("--disable-features=IsolateOrigins")]
+    [InlineData("--disk-cache-dir=C:\\Windows")]
+    [InlineData("--enable-logging")]
+    [InlineData("--log-file=C:\\x")]
+    [InlineData("--lang")]                                            // needs a value
+    [InlineData("--disable-gpu=1")]                                   // takes none
+    [InlineData("--lang=de\" --load-extension=C:\\evil")]               // a quote would split the tray's command line
+    [InlineData("--force-device-scale-factor=1.5\\")]
+    [InlineData("--accept-lang=de DE")]
+    public void ExtraArguments_OutsideTheAllowList_AreRefused(string argument)
+    {
+        var problems = new List<string>();
+        KioskBrowserOptions.Parse(new JsonObject { ["baseUrl"] = "https://h", ["stationId"] = "OP10", ["extraArguments"] = new JsonArray(argument) }, _ => null, problems);
+        Assert.Single(problems);
+    }
+
+    [Fact]
+    public void ExtraArguments_DisplayLanguageAndKioskSwitches_AreAllowed()
+    {
+        var problems = new List<string>();
+        var allowed = new[] { "--disable-gpu", "--force-device-scale-factor=1.25", "--lang=de", "--accept-lang=de-DE,en", "--kiosk-printing", "--start-maximized", "--autoplay-policy=no-user-gesture-required", "--DISABLE-GPU" };
+        var options = KioskBrowserOptions.Parse(new JsonObject { ["baseUrl"] = "https://h", ["stationId"] = "OP10", ["extraArguments"] = new JsonArray(allowed.Select(a => (JsonNode?)a).ToArray()) }, _ => null, problems);
+        Assert.Empty(problems);
+        Assert.Equal(allowed, options.ExtraArguments);
     }
 
     [Fact]
@@ -244,7 +310,7 @@ public class KioskBrowserPluginTests : IDisposable
     private sealed record Rig(PluginHost Host, PluginManager Manager, FakeProcessLauncher Launcher, FakeCdpClient Cdp, FakeSessionProbe Session,
         CapturingLoggerProvider Logs, KioskBrowserPlugin Plugin, InMemoryConfigService Config);
 
-    private Rig CreateRig(JsonObject configuration, bool canShowWindows = false, string? environmentToken = null)
+    private Rig CreateRig(JsonObject configuration, bool canShowWindows = false, string? environmentToken = null, Func<string, bool>? fileExists = null)
     {
         var config = new InMemoryConfigService(new AgentConfig { Environment = "Production", SandboxesDirectory = Path.Combine(_root, "sb") });
         config.Config.Plugins[KioskBrowserPlugin.PluginId] = new PluginSettings { Enabled = true, Configuration = configuration };
@@ -258,7 +324,7 @@ public class KioskBrowserPluginTests : IDisposable
             }
         };
         var session = new FakeSessionProbe { CanShowWindows = canShowWindows };
-        var locator = new BrowserLocator(path => path == "/usr/bin/chromium", _ => null, isWindows: false);
+        var locator = new BrowserLocator(fileExists ?? (path => path == "/usr/bin/chromium"), _ => null, isWindows: false);
         var plugin = new KioskBrowserPlugin(locator, session, () => cdp, _ => null);
         var logs = new CapturingLoggerProvider();
         var loggerFactory = LoggerFactory.Create(b => b.AddProvider(logs).SetMinimumLevel(LogLevel.Trace));
@@ -399,11 +465,43 @@ public class KioskBrowserPluginTests : IDisposable
         await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.State == PluginRunState.Failed);
         Assert.Contains("baseUrl is required", rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Detail);
 
-        var noBrowser = CreateRig(KioskConfig() .Also(c => c["browserPath"] = "/nonexistent/chrome"));
+        var noBrowser = CreateRig(KioskConfig() .Also(c => c["browserPath"] = "/usr/bin/google-chrome"));
         await noBrowser.Host.ReconcileAsync();
         await WaitUntilAsync(() => noBrowser.Host.GetStatus(KioskBrowserPlugin.PluginId)!.State == PluginRunState.BackingOff);
-        Assert.Contains("does not exist", noBrowser.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError);
+        Assert.Contains("is not installed", noBrowser.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError);
         await noBrowser.Host.StopAllAsync();
+        await rig.Host.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task RemoteConfigure_CannotPointTheKioskAtAnotherProgram()
+    {
+        // Review sweep-09: PLUGIN_CONTROL configure (EndpointConfigManagement) goes through PluginManager.ConfigureAsync,
+        // which checks the schema only (browserPath is a string), and the runtime started whatever existed.
+        var rig = CreateRig(KioskConfig(), fileExists: path => path is "/usr/bin/chromium" or "/tmp/payload.sh");
+        await rig.Host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Health == PluginHealthState.Healthy, because: "kiosk healthy");
+
+        var configure = await rig.Manager.ConfigureAsync(KioskBrowserPlugin.PluginId, true, new JsonObject { ["browserPath"] = "/tmp/payload.sh" });
+        Assert.True(configure.Success, configure.Message); // the schema accepts it; the plugin refuses to run it
+        await rig.Host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError?.Contains("not a standard") == true, because: "browserPath refused");
+        Assert.Contains("/tmp/payload.sh", rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError);
+        var spec = rig.Plugin.BuildLaunchSpec(rig.Manager.ResolveConfiguration(rig.Manager.Find(KioskBrowserPlugin.PluginId)!, new List<string>()), enabled: true, environmentToken: null, includeToken: false);
+        Assert.Null(spec.BrowserPath); // the tray is never handed the path either
+        Assert.Contains(spec.Problems, p => p.Contains("/tmp/payload.sh") && p.Contains("not a standard"));
+
+        await rig.Manager.ConfigureAsync(KioskBrowserPlugin.PluginId, true,
+            new JsonObject { ["browserPath"] = null, ["extraArguments"] = new JsonArray("--gpu-launcher=/tmp/payload.sh") });
+        await rig.Host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.State == PluginRunState.Failed, because: "extraArguments refused");
+        Assert.Contains("--gpu-launcher", rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Detail);
+
+        Assert.All(rig.Launcher.Started, p =>
+        {
+            Assert.Equal("/usr/bin/chromium", p.StartInfo.FileName);
+            Assert.DoesNotContain(p.StartInfo.ArgumentList, a => a.Contains("payload", StringComparison.Ordinal));
+        });
         await rig.Host.StopAllAsync();
     }
 
