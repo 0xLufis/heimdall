@@ -266,15 +266,8 @@ public class WindowsDockerAndIndustrialOtTests
     [Fact]
     public void WindowsDockerfileAndSetupPs1_ContainTwinCatAndOpcSubsystems()
     {
-        // Find repo root dynamically
-        string dir = AppContext.BaseDirectory;
-        while (!string.IsNullOrEmpty(dir) && !Directory.Exists(Path.Combine(dir, "infra", "windows")))
-        {
-            var parent = Directory.GetParent(dir);
-            if (parent == null) break;
-            dir = parent.FullName;
-        }
-        string repoRoot = dir;
+        // From the source tree, not the test output directory (which may lie outside the repository).
+        string repoRoot = TestRepository.Root;
         string dockerfilePath = Path.Combine(repoRoot, "infra", "windows", "Dockerfile");
         string setupPs1Path = Path.Combine(repoRoot, "infra", "windows", "oem", "setup.ps1");
         string trayPs1Path = Path.Combine(repoRoot, "infra", "windows", "tray", "HeimdallTrayRunner.ps1");

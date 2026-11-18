@@ -19,11 +19,8 @@ public class SimulatorStationBlockContractTests
 
     private static Fixture LoadFixture()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "Heimdall.sln"))) dir = dir.Parent;
-        Assert.True(dir != null, "Repository root (Heimdall.sln) not found above the test output directory.");
-
-        var path = Path.Combine(dir!.FullName, "tests", "fixtures", "simulator", "station_blocks.json");
+        // From the source tree, not the test output directory (which may lie outside the repository).
+        var path = TestRepository.PathOf("tests", "fixtures", "simulator", "station_blocks.json");
         Assert.True(File.Exists(path), $"Missing {path}. Generate it with: venv/bin/python simulators/fleet/contract_fixture.py --write");
 
         var fixture = JsonSerializer.Deserialize<Fixture>(File.ReadAllText(path), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });

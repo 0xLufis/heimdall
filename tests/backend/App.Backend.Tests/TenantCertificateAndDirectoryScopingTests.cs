@@ -173,10 +173,9 @@ public class TenantCertificateAndDirectoryScopingTests
     public void PlantDatasetFixture_IsFoundFromTheProjectDirectory()
     {
         // dotnet watch runs the backend with src/backend/App.Backend.Api as working directory.
-        var repoRoot = new DirectoryInfo(AppContext.BaseDirectory);
-        while (repoRoot != null && !File.Exists(Path.Combine(repoRoot.FullName, "fixtures", "enterprise_plant_dataset.json")))
-            repoRoot = repoRoot.Parent;
-        if (repoRoot == null) return; // build output outside the repository (artifacts path): nothing to find
+        // From the source tree: a build with an artifacts path outside the repository used to skip this silently.
+        var repoRoot = new DirectoryInfo(TestRepository.Root);
+        Assert.True(File.Exists(Path.Combine(repoRoot.FullName, "fixtures", "enterprise_plant_dataset.json")));
 
         var previous = System.IO.Directory.GetCurrentDirectory();
         try

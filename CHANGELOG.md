@@ -845,6 +845,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Orphaned Bytecode Caches**: Purged unversioned root and seed `__pycache__` directories.
 
 ### Tests
+- **The backend suite finds the repository from its sources, also with an artifacts path outside it** (follow-up repo-locating-tests): `SimulatorStationBlockContractTests` (2) and `WindowsDockerAndIndustrialOtTests.WindowsDockerfileAndSetupPs1_ContainTwinCatAndOpcSubsystems` searched upwards from the test output directory, so they failed whenever the build output lay outside the repository (`--artifacts-path`), and two more tests (`KestrelBindingsTests.ProductionCompose_AsksForThePortItMaps`, `TenantCertificateAndDirectoryScopingTests.PlantDatasetFixture_IsFoundFromTheProjectDirectory`) silently checked nothing then. They use the shared `TestRepository` helper (the source file's path, like the tests' own `RepoRoot` helpers), so the whole suite passes with an out-of-tree artifacts path.
 - **Backend .NET Test Suite**: Expanded to **208 passing tests** (up from 162/165) with xUnit, in-memory SQLite, and WebApplicationFactory integration tests.
 - **Frontend Vitest Test Suite**: Expanded to **298 passing unit tests across 39 test files** (up from 275/37 suites).
 - **Python Fleet Suite**: 9/9 unit tests passing (`test_mock_cmi_runner.py`, `test_simulated_pc_integration.py`).

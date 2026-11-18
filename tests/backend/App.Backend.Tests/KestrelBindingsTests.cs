@@ -41,10 +41,8 @@ public class KestrelBindingsTests
     [Fact]
     public void ProductionCompose_AsksForThePortItMaps()
     {
-        var root = AppContext.BaseDirectory;
-        while (root != null && !File.Exists(Path.Combine(root, "docker-compose.prod.yml"))) root = Path.GetDirectoryName(root);
-        if (root == null) return; // built outside the repository (out-of-tree artifacts path)
-        var compose = File.ReadAllText(Path.Combine(root, "docker-compose.prod.yml"));
+        // From the source tree: a build with an artifacts path outside the repository used to skip this silently.
+        var compose = File.ReadAllText(TestRepository.PathOf("docker-compose.prod.yml"));
         Assert.Contains("ASPNETCORE_URLS=http://+:5001", compose);
         Assert.Contains("${BACKEND_HTTP_PORT:-5001}:5001", compose);
         Assert.Contains("BACKEND_API_URL=http://backend:5001", compose);
