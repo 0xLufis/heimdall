@@ -525,7 +525,7 @@ async function dispatchConfigToHost(controller: any, silent: boolean = false): P
       id: `log-${Date.now()}-${Math.random()}`,
       hostname: controller.hostname,
       time: new Date().toLocaleTimeString(),
-      // Agents do not acknowledge: queued is all that is known here.
+      // Queued is all that is known here: the agent's outcome shows in the client PC's command list.
       status: 'Queued',
       settings: summary
     })

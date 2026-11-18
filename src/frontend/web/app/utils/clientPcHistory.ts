@@ -8,9 +8,11 @@
  * retention is cut: the returned `from` says where the history starts, and `retentionDays` (newer
  * backends) how many days of reports are kept, so the part before it is "not kept", not a gap.
  *
- * Commands: agents do not acknowledge commands, so the states are `queued`, `delivered` and `failed`
- * (`result: "expired"`: never delivered); a command queued before delivery times were recorded is
- * `delivered` without a time. `createdBy` is null for commands the backend queued itself.
+ * Commands: `queued`, then `delivered` (handed to the agent), then the outcome the agent reports for it:
+ * `completed` (`result`: the agent's message) or `failed` (`result`: its reason). `failed` with
+ * `result: "expired"` was never delivered. Commands of agents that do not report outcomes stay
+ * `delivered`; a command queued before delivery times were recorded is `delivered` without a time.
+ * `createdBy` is null for commands the backend queued itself.
  */
 import type { StatusTone } from '~/components/common/StatusBadge.vue'
 import { bucketSizeWord } from '~/utils/trendSeries'
@@ -139,27 +141,33 @@ export interface AgentCommandItem {
   summary: string
 }
 
-/** Filters the list offers. No "completed": agents do not acknowledge commands, so nothing ever is. */
+/** Filters the list offers (the backend filters by the same states). */
 export const COMMAND_FILTERS = [
   { value: 'all', label: 'All' },
   { value: 'queued', label: 'Queued' },
   { value: 'delivered', label: 'Delivered' },
+  { value: 'completed', label: 'Completed' },
   { value: 'failed', label: 'Failed' }
 ] as const
 
 export type CommandFilter = typeof COMMAND_FILTERS[number]['value']
 
-/** The state of a command in words. `failed` with `result: "expired"` was never delivered. */
-export function commandState(command: Pick<AgentCommandItem, 'status' | 'result'>): { label: string; tone: StatusTone } {
+/**
+ * The state of a command in words. `failed` with `result: "expired"` was never delivered; any other
+ * `failed` is a failure the agent reported, with its reason. `detail`: what the agent said about a
+ * command it completed (empty otherwise).
+ */
+export function commandState(command: Pick<AgentCommandItem, 'status' | 'result'>): { label: string; tone: StatusTone; detail: string } {
+  const result = typeof command.result === 'string' ? command.result.trim() : ''
   switch (command.status) {
-    case 'queued': return { label: 'Queued', tone: 'info' }
-    case 'delivered': return { label: 'Delivered', tone: 'ok' }
-    case 'completed': return { label: 'Completed', tone: 'ok' }
+    case 'queued': return { label: 'Queued', tone: 'info', detail: '' }
+    case 'delivered': return { label: 'Delivered', tone: 'ok', detail: '' }
+    case 'completed': return { label: 'Completed', tone: 'ok', detail: result }
     case 'failed':
       return command.result === 'expired'
-        ? { label: 'Expired, not delivered', tone: 'bad' }
-        : { label: command.result ? `Failed: ${command.result}` : 'Failed', tone: 'bad' }
-    default: return { label: String(command.status || 'Unknown'), tone: 'neutral' }
+        ? { label: 'Expired, not delivered', tone: 'bad', detail: '' }
+        : { label: result ? `Failed: ${result}` : 'Failed', tone: 'bad', detail: '' }
+    default: return { label: String(command.status || 'Unknown'), tone: 'neutral', detail: '' }
   }
 }
 

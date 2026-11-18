@@ -95,12 +95,17 @@ describe('client PC history helpers', () => {
     for (const bad of [0, -1, null, undefined, Number.NaN]) expect(retentionStart({ to: iso(to), retentionDays: bad as any })).toBeNull()
   })
 
-  it('words command states as agents produce them: queued, delivered, expired', () => {
-    expect(COMMAND_FILTERS.map(f => f.value)).toEqual(['all', 'queued', 'delivered', 'failed'])
-    expect(commandState({ status: 'queued', result: null })).toEqual({ label: 'Queued', tone: 'info' })
+  it('words command states as the backend lists them: queued, delivered, the agent\'s outcome, expired (follow-up plugin-push-failed)', () => {
+    expect(COMMAND_FILTERS.map(f => f.value)).toEqual(['all', 'queued', 'delivered', 'completed', 'failed'])
+    expect(commandState({ status: 'queued', result: null })).toEqual({ label: 'Queued', tone: 'info', detail: '' })
     expect(commandState({ status: 'delivered', result: null }).label).toBe('Delivered')
-    expect(commandState({ status: 'failed', result: 'expired' })).toEqual({ label: 'Expired, not delivered', tone: 'bad' })
+    expect(commandState({ status: 'failed', result: 'expired' })).toEqual({ label: 'Expired, not delivered', tone: 'bad', detail: '' })
+    // Any other failed result is the agent's own reason, not an expiry.
     expect(commandState({ status: 'failed', result: 'rejected' }).label).toBe('Failed: rejected')
+    expect(commandState({ status: 'failed', result: '' })).toEqual({ label: 'Failed', tone: 'bad', detail: '' })
+    expect(commandState({ status: 'failed', result: null }).label).toBe('Failed')
+    expect(commandState({ status: 'completed', result: ' Configuration updated ' })).toEqual({ label: 'Completed', tone: 'ok', detail: 'Configuration updated' })
+    expect(commandState({ status: 'completed', result: null }).detail).toBe('')
     expect(commandActor({ createdBy: null })).toBe('system')
     expect(commandActor({ createdBy: 'Eva' })).toBe('Eva')
     expect(commandTypeLabel('UPDATE_CONFIG')).toBe('Update config')
@@ -150,7 +155,10 @@ describe('client PC page: history and commands', () => {
       { id: 'c1', type: 'UPDATE_CONFIG', status: 'delivered', createdAt: '2026-11-16T08:00:00Z', createdBy: 'Eva Engineer', deliveredAt: '2026-11-16T08:00:20Z', completedAt: null, result: null, summary: 'Update 3 configuration values' },
       { id: 'c2', type: 'FILE_CHECK', status: 'queued', createdAt: '2026-11-16T07:00:00Z', createdBy: null, deliveredAt: null, completedAt: null, result: null, summary: 'Check file C:\\\\TwinCAT\\\\boot.tmc' },
       { id: 'c3', type: 'PLUGIN_CONTROL', status: 'failed', createdAt: '2026-11-15T07:00:00Z', createdBy: 'Eva Engineer', deliveredAt: null, completedAt: null, result: 'expired', summary: 'Restart plugin kiosk-browser' },
-      { id: 'c4', type: 'UPDATE_CONFIG', status: 'delivered', createdAt: '2026-10-01T07:00:00Z', createdBy: 'Eva Engineer', deliveredAt: null, completedAt: null, result: null, summary: 'Update 1 configuration value' }
+      { id: 'c4', type: 'UPDATE_CONFIG', status: 'delivered', createdAt: '2026-10-01T07:00:00Z', createdBy: 'Eva Engineer', deliveredAt: null, completedAt: null, result: null, summary: 'Update 1 configuration value' },
+      // Outcomes the agent reported (sweep-06): the result is the agent's message or reason.
+      { id: 'c5', type: 'UPDATE_CONFIG', status: 'completed', createdAt: '2026-11-14T07:00:00Z', createdBy: 'Eva Engineer', deliveredAt: '2026-11-14T07:00:10Z', completedAt: null, result: 'Configuration updated: 2 values', summary: 'Update 2 configuration values' },
+      { id: 'c6', type: 'PLUGIN_CONTROL', status: 'failed', createdAt: '2026-11-13T07:00:00Z', createdBy: 'Eva Engineer', deliveredAt: '2026-11-13T07:00:05Z', completedAt: null, result: 'Signature verification failed: issued in the future', summary: 'Restart plugin kiosk-browser' }
     ] })
     fetchMock = vi.fn((url: string, options?: any) => {
       if (url === '/api/proxy/ClientPc') return Promise.resolve([controller])
@@ -248,15 +256,19 @@ describe('client PC page: history and commands', () => {
     expect(commandCalls()[0]![1].query).toEqual({ status: 'all', limit: 50 })
     const section = wrapper.get('[data-testid="controller-commands"]')
     const rows = section.findAll('tr[data-row-key]')
-    expect(rows.map(r => r.attributes('data-row-key'))).toEqual(['c2', 'c1', 'c3', 'c4'])
+    expect(rows.map(r => r.attributes('data-row-key'))).toEqual(['c2', 'c1', 'c3', 'c5', 'c6', 'c4'])
     expect(rows[0]!.text()).toMatch(/Check file.*FILE_CHECK.*Queued.*by system/s)
     expect(rows[1]!.text()).toMatch(/Update 3 configuration values.*Delivered.*by Eva Engineer/s)
     expect(rows[2]!.text()).toContain('Expired, not delivered')
+    // The agent's outcomes: completed with its message, failed with its reason (not "expired").
+    expect(rows[3]!.text()).toMatch(/Completed.*Configuration updated: 2 values/s)
+    expect(rows[4]!.text()).toContain('Failed: Signature verification failed: issued in the future')
+    expect(rows[4]!.text()).not.toMatch(/Expired/)
     // Delivered before delivery times were recorded: the state without a time.
-    expect(rows[3]!.text()).toMatch(/Delivered.*time not recorded/s)
-    // No "completed" anywhere: agents do not acknowledge commands.
-    expect(section.get('[data-testid="controller-command-filter"]').findAll('button').map(b => b.text())).toEqual(['All', 'Queued', 'Delivered', 'Failed'])
-    expect(section.text()).not.toMatch(/Completed/)
+    expect(rows[5]!.text()).toMatch(/Delivered.*time not recorded/s)
+    // Agents report outcomes, so the list filters by them too.
+    expect(section.get('[data-testid="controller-command-filter"]').findAll('button').map(b => b.text())).toEqual(['All', 'Queued', 'Delivered', 'Completed', 'Failed'])
+    expect(section.text()).not.toMatch(/does not confirm/)
     // The table sits above the stored events.
     const html = wrapper.html()
     expect(html.indexOf('data-testid="controller-commands"')).toBeLessThan(html.indexOf('Agent events'))

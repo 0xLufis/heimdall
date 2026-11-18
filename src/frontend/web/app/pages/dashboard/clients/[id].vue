@@ -675,7 +675,7 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
             v-if="commandsState !== 'missing'"
             title="Commands"
             :count="commandsState === 'available' ? commandRows.length : null"
-            description="Signed commands queued for this agent, queued ones first (latest 50). The agent picks a command up with its next contact; it does not confirm that it ran it."
+            description="Signed commands queued for this agent, queued ones first (latest 50). The agent picks a command up with its next contact and then reports whether it ran it; commands of an agent too old to report that stay Delivered."
             flush
             data-testid="controller-commands"
           >
@@ -698,7 +698,10 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
                 <span class="font-medium text-foreground [overflow-wrap:anywhere]">{{ row.summary || commandTypeLabel(row.type) }}</span>
                 <span class="block font-mono text-xs text-muted-foreground">{{ row.type }}</span>
               </template>
-              <template #cell-status="{ row }"><StatusBadge plain :tone="commandState(row).tone" :label="commandState(row).label" /></template>
+              <template #cell-status="{ row }">
+                <StatusBadge plain :tone="commandState(row).tone" :label="commandState(row).label" />
+                <span v-if="commandState(row).detail" class="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{{ commandState(row).detail }}</span>
+              </template>
               <template #cell-createdAt="{ row }">
                 <span class="tabular-nums">{{ formatDateTime(row.createdAt) }}</span>
                 <span class="block text-xs text-muted-foreground">by {{ commandActor(row) }}</span>

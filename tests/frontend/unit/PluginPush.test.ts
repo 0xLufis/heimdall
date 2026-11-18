@@ -4,15 +4,15 @@ import path from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 import {
-  agentConfirmation, assessPushTarget, commandOfPush, deliveryOf, hostFamily, pushedCommandId, type AgentCommandRow, type PushTarget
+  agentConfirmation, agentOutcomeDetail, agentOutcomeMessage, assessPushTarget, commandOfPush, deliveryOf, hostFamily, pushedCommandId, type AgentCommandRow, type PushTarget
 } from '~/utils/pluginPush'
 import type { PluginManifest, ReportedPlugin } from '~/utils/agentPlugins'
 
 /**
  * Pushing a registered plugin to agents from /dashboard/plugins: which targets are warned about
  * (an agent that cannot apply the declared confinement refuses the plugin), and the words of the
- * result. The server queues a command and the agent fetches it; agents do not acknowledge, so
- * "installed" is only ever said from the agent's own `plugin:<id>` report.
+ * result. The server queues a command, the agent fetches it and reports the command's outcome (run, or
+ * failed with its reason); "installed" is only ever said from the agent's own `plugin:<id>` report.
  */
 vi.mock('vue-sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }))
 vi.mock('~/components/ui/dialog', () => {
@@ -111,11 +111,32 @@ describe('the result of a push, in words that are true', () => {
     for (const answer of [{ message: 'queued' }, { commandId: '' }, { commandId: null }, { commandId: 7 }, null, undefined, 'queued']) expect(pushedCommandId(answer)).toBeNull()
   })
 
-  it('maps the command list to queued, delivered or expired, never to installed', () => {
+  it('maps the command list to queued, delivered, the agent\'s outcome or expired, never to installed', () => {
     expect(deliveryOf(null)).toBe('queued')
     expect(deliveryOf(command())).toBe('queued')
     expect(deliveryOf(command({ status: 'delivered' }))).toBe('delivered')
-    expect(deliveryOf(command({ status: 'failed' }))).toBe('expired')
+    expect(deliveryOf(command({ status: 'completed', result: 'Plugin acme.gauge 1.2.0 installed' }))).toBe('completed')
+    // "expired" only for the command the agent never fetched.
+    expect(deliveryOf(command({ status: 'failed', result: 'expired' }))).toBe('expired')
+  })
+
+  it('shows a failure the agent reported as a failure with its reason, not as expired (follow-up plugin-push-failed)', () => {
+    const reason = 'Signature verification failed: the command was issued in the future'
+    const failed = command({ status: 'failed', result: reason, deliveredAt: '2026-11-16T12:00:30Z' })
+    expect(deliveryOf(failed)).toBe('failed')
+    expect(agentOutcomeMessage(failed)).toBe(reason)
+    expect(agentOutcomeDetail(failed)).toBe(`The agent's reason: ${reason}.`)
+    // A failure without a reason, or without a result at all, is still not an expiry.
+    expect(deliveryOf(command({ status: 'failed', result: '' }))).toBe('failed')
+    expect(deliveryOf(command({ status: 'failed', result: null }))).toBe('failed')
+    expect(agentOutcomeDetail(command({ status: 'failed', result: '' }))).toBe('The agent gave no reason.')
+    // The agent's message for a run; nothing to add for the other states.
+    expect(agentOutcomeDetail(command({ status: 'completed', result: 'Installed.' }))).toBe('The agent said: Installed.')
+    expect(agentOutcomeDetail(command({ status: 'completed', result: '' }))).toBe('')
+    expect(agentOutcomeDetail(command({ status: 'failed', result: 'expired' }))).toBe('')
+    expect(agentOutcomeMessage(command({ status: 'failed', result: 'expired' }))).toBe('')
+    expect(agentOutcomeDetail(command({ status: 'delivered' }))).toBe('')
+    expect(agentOutcomeDetail(null)).toBe('')
   })
 
   it('says installed only when the agent reports the pushed version, and not for a report that predates the push', () => {
@@ -199,6 +220,7 @@ describe('PluginPushDialog', () => {
     const ok = wrapper.get('[data-testid="plugin-push-result-pc-1"]')
     expect(ok.attributes('data-delivery')).toBe('delivered')
     expect(ok.text()).toMatch(/Delivered/)
+    expect(ok.text()).toMatch(/has not reported the outcome yet/)
     expect(ok.text()).toMatch(/does not say it is installed/)
     expect(ok.text()).toMatch(/has not reported this plugin/)
     expect(ok.get('a').attributes('href')).toBe('/dashboard/clients/pc-1?tab=software')
@@ -219,6 +241,59 @@ describe('PluginPushDialog', () => {
     await wrapper.get('[data-testid="plugin-push-refresh"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="plugin-push-result-pc-1"]').text()).toMatch(/Agent reports 1\.2\.0 installed/)
+  })
+})
+
+describe('PluginPushDialog when the agent reports the outcome (follow-up plugin-push-failed)', () => {
+  const fetchMock = vi.fn()
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  const pushTo = async (listed: () => AgentCommandRow[]) => {
+    fleet.controllers = ref([target()])
+    fleet.fetchControllers = vi.fn(async () => {})
+    fetchMock.mockReset()
+    fetchMock.mockImplementation(async (url: string, opts?: any) => {
+      if (opts?.method === 'POST') return { message: 'queued', commandId: 'c-install' }
+      if (url.includes('/commands')) return { items: listed() }
+      throw new Error(`unexpected ${url}`)
+    })
+    vi.stubGlobal('$fetch', fetchMock)
+    const wrapper = mount(PluginPushDialog, { props: { open: false, plugin: plugin() }, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    await wrapper.get('[data-testid="plugin-push-select-shown"]').trigger('click')
+    await wrapper.get('[data-testid="plugin-push-next"]').trigger('click')
+    await wrapper.get('[data-testid="plugin-push-confirm-button"]').trigger('click')
+    await flushPromises()
+    return wrapper
+  }
+  const row = (over: Partial<AgentCommandRow>): AgentCommandRow => ({ id: 'c-install', type: 'INSTALL_PLUGIN', status: 'delivered', createdAt: new Date().toISOString(), createdBy: 'Sally Vance', deliveredAt: new Date().toISOString(), ...over })
+
+  it('a failure the agent reported shows as failed with the agent\'s reason, not as expired', async () => {
+    const wrapper = await pushTo(() => [row({ status: 'failed', result: 'Signature verification failed: the command was issued in the future' })])
+    const result = wrapper.get('[data-testid="plugin-push-result-pc-1"]')
+    expect(result.attributes('data-delivery')).toBe('failed')
+    expect(result.text()).toMatch(/Failed/)
+    expect(result.text()).toContain("The agent's reason: Signature verification failed: the command was issued in the future.")
+    expect(result.text()).not.toMatch(/expired/i)
+    expect(wrapper.get('[data-testid="plugin-push-summary"]').text()).toMatch(/^1 failed/)
+  })
+
+  it('a command the agent never fetched still shows as expired, and a run as run by the agent', async () => {
+    const expired = await pushTo(() => [row({ status: 'failed', result: 'expired', deliveredAt: null })])
+    const expiredRow = expired.get('[data-testid="plugin-push-result-pc-1"]')
+    expect(expiredRow.attributes('data-delivery')).toBe('expired')
+    expect(expiredRow.text()).toMatch(/did not fetch the command before it expired/)
+    expect(expired.get('[data-testid="plugin-push-summary"]').text()).toMatch(/^1 expired/)
+
+    const run = await pushTo(() => [row({ status: 'completed', result: 'Plugin acme.gauge 1.2.0 installed' })])
+    const runRow = run.get('[data-testid="plugin-push-result-pc-1"]')
+    expect(runRow.attributes('data-delivery')).toBe('completed')
+    expect(runRow.text()).toMatch(/Run by the agent/)
+    expect(runRow.text()).toContain('The agent said: Plugin acme.gauge 1.2.0 installed.')
+    // Running the command is not "installed": that still waits for the agent's plugin report.
+    expect(runRow.text()).toMatch(/has not reported this plugin/)
+    expect(run.get('[data-testid="plugin-push-summary"]').text()).toMatch(/^1 run by the agent/)
   })
 })
 

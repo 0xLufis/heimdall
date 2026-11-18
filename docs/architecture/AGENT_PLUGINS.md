@@ -293,8 +293,10 @@ the queued command (the same id as in `GET api/v1/AgentCommand/{clientPcId}`, wh
 | Shown | Meaning |
 |---|---|
 | Queued | The server stored a signed `INSTALL_PLUGIN` command; the agent has not fetched it yet (an offline agent gets it with its next report). |
-| Delivered | The agent fetched the command (`GET api/v1/AgentCommand/{clientPcId}`). Agents do not acknowledge commands, so this does not say the plugin is installed. |
-| Expired | The command expired before the agent fetched it. |
+| Delivered | The agent fetched the command (`GET api/v1/AgentCommand/{clientPcId}`) and has not reported its outcome yet (an agent too old to report outcomes never does). This does not say the plugin is installed. |
+| Run by the agent | The agent reported that it ran the install command (status `completed`), with its message. |
+| Failed | The agent reported that the install command failed or was rejected (status `failed`), with its reason, e.g. a signature or clock rejection. |
+| Expired | The command expired before the agent fetched it (status `failed`, result `expired`). |
 | Not queued | The server refused (no signing key: 503; unknown plugin or a client PC that never reported a machine identifier: 404), with its reason. |
 | Agent reports *version* installed | The agent's own report (`plugin:<id>`) shows the pushed version, and did not before the push. Only this says "installed". |
 | Agent refused it | The agent reports the pushed version with a confinement refusal. |

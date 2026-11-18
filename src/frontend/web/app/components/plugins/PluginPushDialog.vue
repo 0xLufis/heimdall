@@ -5,9 +5,11 @@
  *     each agent already reports for this plugin, and whether it can apply the declared confinement.
  *  2. Confirm: what is about to be queued, and the targets that will refuse or run it unconfined.
  *  3. Result per target, in the words that are true: "queued" (the server stored a signed
- *     INSTALL_PLUGIN command), "delivered" (the agent fetched it). Agents do not acknowledge
- *     commands, so "installed" appears only when the agent's own report (`plugin:<id>`) shows the
- *     pushed version. Each target links to its client PC page, Software tab (Plugins). The push
+ *     INSTALL_PLUGIN command), "delivered" (the agent fetched it), then the outcome the agent
+ *     reported for the command: "run by the agent", or "failed" with the agent's reason ("expired"
+ *     only for a command the agent never fetched). "Installed" appears only when the agent's own
+ *     report (`plugin:<id>`) shows the pushed version. Each target links to its client PC page,
+ *     Software tab (Plugins). The push
  *     answers the id of the command it queued; the row follows that command (and shows who queued
  *     it). Only a backend without the id is matched by time instead, and the row says so.
  *
@@ -28,7 +30,7 @@ import { fetchErrorMessage } from '~/utils/fetchError'
 import { formatDateTime } from '~/utils/dateFormat'
 import { confinementLevelInfo, effectiveConfinementLevel, pluginRunState, reportedPlugins, type PluginManifest, type ReportedPlugin } from '~/utils/agentPlugins'
 import {
-  CONFINEMENT_OUTLOOK_INFO, PUSH_DELIVERY_INFO, agentConfirmation, assessPushTarget, commandOfPush, deliveryOf, pushTargetName, pushedCommandId,
+  CONFINEMENT_OUTLOOK_INFO, PUSH_DELIVERY_INFO, agentConfirmation, agentOutcomeDetail, assessPushTarget, commandOfPush, deliveryOf, pushTargetName, pushedCommandId,
   type AgentCommandRow, type PluginPushResponse, type PushDelivery, type PushTarget, type PushTargetAssessment
 } from '~/utils/pluginPush'
 
@@ -123,6 +125,8 @@ const summary = computed(() => {
   const parts = [
     count('queued') ? `${count('queued')} queued` : '',
     count('delivered') ? `${count('delivered')} delivered` : '',
+    count('completed') ? `${count('completed')} run by the agent` : '',
+    count('failed') ? `${count('failed')} failed` : '',
     count('expired') ? `${count('expired')} expired` : '',
     count('not-queued') ? `${count('not-queued')} not queued` : ''
   ].filter(Boolean)
@@ -151,7 +155,7 @@ async function push() {
   await refreshResults()
 }
 
-/** Re-reads each queued target's command list (queued / delivered / expired) and what the agents report. */
+/** Re-reads each queued target's command list (queued / delivered / the agent's outcome / expired) and what the agents report. */
 async function refreshResults() {
   refreshing.value = true
   try {
@@ -294,7 +298,7 @@ function commandLine(r: PushResult): string {
             {{ offline.length }} {{ offline.length === 1 ? 'is' : 'are' }} not online ({{ offline.map(r => r.name).join(', ') }}): the command waits in the queue until the agent reports again.
           </p>
           <p class="text-muted-foreground">
-            For the others, whether the agent can confine the plugin is decided on the agent. You will see "queued" and then "delivered" here; agents do not acknowledge commands, so "installed" shows only once the agent reports the plugin itself.
+            For the others, whether the agent can confine the plugin is decided on the agent. You will see "queued", "delivered" and then the outcome the agent reports for the command, with its reason when it failed; "installed" shows only once the agent reports the plugin itself.
           </p>
         </div>
 
@@ -323,6 +327,7 @@ function commandLine(r: PushResult): string {
                 <template v-else>
                   {{ PUSH_DELIVERY_INFO[r.delivery].meaning }}
                   <template v-if="r.delivery === 'delivered' && r.command?.deliveredAt">{{ ` Delivered ${formatDateTime(r.command.deliveredAt, true)}.` }}</template>
+                  <template v-if="agentOutcomeDetail(r.command)">{{ ` ${agentOutcomeDetail(r.command)}` }}</template>
                   <template v-if="confirmationOf(r)">{{ ` ${confirmationOf(r)!.detail}` }}</template>
                   <template v-else-if="r.delivery !== 'sending'">{{ ' The agent has not reported this plugin.' }}</template>
                 </template>

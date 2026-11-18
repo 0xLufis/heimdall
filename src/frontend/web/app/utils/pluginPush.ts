@@ -2,9 +2,10 @@
  * Pushing a registered plugin to agents (`POST /api/v1/plugin/{id}/push/agent/{clientPcId}`).
  *
  * What the server does: it queues a signed INSTALL_PLUGIN command for the client PC. The agent
- * receives it with its next system report ("delivered"). Agents do not acknowledge commands, so a
- * delivered command says nothing about the installation: only the plugin status the agent reports
- * afterwards (inventory component `plugin:<id>`) does. The words here keep those three apart.
+ * receives it with its next system report ("delivered") and then reports the command's outcome: the
+ * command list shows it `completed` (the agent ran the install) or `failed` with the agent's reason.
+ * Agents older than that report stay "delivered". Only the plugin status the agent reports afterwards
+ * (inventory component `plugin:<id>`) says what is installed. The words here keep those apart.
  *
  * Whether an agent can apply the confinement a plugin declares is decided on the agent
  * (docs/architecture/AGENT_PLUGINS.md, "Fail closed"). From what the server knows the UI can only
@@ -148,21 +149,51 @@ export function commandOfPush(commands: readonly AgentCommandRow[] | null | unde
 
 /**
  * `sending` while the request runs; `not-queued` when the server refused (the reason is kept);
- * `queued` / `delivered` / `expired` from the command list.
+ * `queued` / `delivered` from the command list, then the outcome the agent reported: `completed` (it ran
+ * the install command) or `failed` (its reason is the row's `result`). `expired` is only a command the
+ * agent never fetched (`failed` with `result: "expired"`), not a failure the agent reported.
  */
-export type PushDelivery = 'sending' | 'not-queued' | 'queued' | 'delivered' | 'expired'
+export type PushDelivery = 'sending' | 'not-queued' | 'queued' | 'delivered' | 'completed' | 'failed' | 'expired'
+
+/** The command list's `result` of a command that expired before the agent fetched it. */
+export const EXPIRED_COMMAND_RESULT = 'expired'
 
 export function deliveryOf(command: AgentCommandRow | null): PushDelivery {
   if (!command) return 'queued'
-  if (command.status === 'failed') return 'expired'
-  return command.status === 'delivered' || command.status === 'completed' ? 'delivered' : 'queued'
+  switch (command.status) {
+    case 'failed': return command.result === EXPIRED_COMMAND_RESULT ? 'expired' : 'failed'
+    case 'completed': return 'completed'
+    case 'delivered': return 'delivered'
+    default: return 'queued'
+  }
+}
+
+/** What the agent said when it reported the outcome (its reason for a failure); empty when it said nothing. */
+export function agentOutcomeMessage(command: AgentCommandRow | null): string {
+  const delivery = deliveryOf(command)
+  if (delivery !== 'completed' && delivery !== 'failed') return ''
+  return typeof command?.result === 'string' ? command.result.trim() : ''
+}
+
+const asSentence = (text: string): string => /[.!?]$/.test(text) ? text : `${text}.`
+
+/** The sentence a result row adds about the agent's outcome: its reason for a failure, its message for a run. */
+export function agentOutcomeDetail(command: AgentCommandRow | null): string {
+  const message = agentOutcomeMessage(command)
+  switch (deliveryOf(command)) {
+    case 'failed': return message ? `The agent's reason: ${asSentence(message)}` : 'The agent gave no reason.'
+    case 'completed': return message ? `The agent said: ${asSentence(message)}` : ''
+    default: return ''
+  }
 }
 
 export const PUSH_DELIVERY_INFO: Record<PushDelivery, { label: string; tone: StatusTone; meaning: string }> = {
   sending: { label: 'Sending…', tone: 'neutral', meaning: '' },
   'not-queued': { label: 'Not queued', tone: 'bad', meaning: 'The server did not queue the command.' },
   queued: { label: 'Queued', tone: 'info', meaning: 'Waiting for the agent\'s next report.' },
-  delivered: { label: 'Delivered', tone: 'info', meaning: 'Handed to the agent. Agents do not acknowledge commands: this does not say it is installed.' },
+  delivered: { label: 'Delivered', tone: 'info', meaning: 'Handed to the agent, which has not reported the outcome yet (an older agent never does): this does not say it is installed.' },
+  completed: { label: 'Run by the agent', tone: 'ok', meaning: 'The agent reported that it ran the install command.' },
+  failed: { label: 'Failed', tone: 'bad', meaning: 'The agent reported that the install command failed.' },
   expired: { label: 'Expired', tone: 'bad', meaning: 'The agent did not fetch the command before it expired.' }
 }
 
