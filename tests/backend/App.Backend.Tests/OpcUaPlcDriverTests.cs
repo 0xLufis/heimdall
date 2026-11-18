@@ -139,6 +139,103 @@ public sealed class OpcUaPlcDriverTests : IDisposable
         Assert.False(configuration.SecurityConfiguration.AutoAcceptUntrustedCertificates);
     }
 
+    /// <summary>A CA and a server certificate it issued for <paramref name="host"/> (as a plant PKI would).</summary>
+    private static (X509Certificate2 Ca, X509Certificate2 Server) IssueServerCertificate(string caName, string host)
+    {
+        using var caKey = System.Security.Cryptography.RSA.Create(2048);
+        var caRequest = new CertificateRequest($"CN={caName}", caKey, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        caRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        caRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        caRequest.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(caRequest.PublicKey, false));
+        var ca = caRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(2));
+
+        using var serverKey = System.Security.Cryptography.RSA.Create(2048);
+        var request = new CertificateRequest($"CN=PLC {host}", serverKey, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddUri(new Uri($"urn:{host}:PlcServer"));
+        names.AddDnsName(host);
+        request.CertificateExtensions.Add(names.Build());
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation |
+            X509KeyUsageFlags.KeyEncipherment | X509KeyUsageFlags.DataEncipherment, true));
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
+            new System.Security.Cryptography.OidCollection { new("1.3.6.1.5.5.7.3.1"), new("1.3.6.1.5.5.7.3.2") }, false));
+        request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(ca, true, false));
+        var server = request.Create(ca, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddYears(1), Guid.NewGuid().ToByteArray()[..8]);
+        return (ca, server);
+    }
+
+    private static ConfiguredEndpoint SecureEndpoint(string url) => new(null, new EndpointDescription
+    {
+        EndpointUrl = url,
+        SecurityPolicyUri = SecurityPolicies.Basic256Sha256,
+        SecurityMode = MessageSecurityMode.SignAndEncrypt,
+        Server = new ApplicationDescription { ApplicationUri = "urn:plc:PlcServer" }
+    });
+
+    [Fact]
+    public async Task ServerCertificateFromATrustedCa_MustNameTheEndpointHost_UnlessItIsPinnedItself()
+    {
+        var (ca, server) = IssueServerCertificate("Plant CA", "plc-a.plant.local");
+        using var _ = ca;
+        using var __ = server;
+        var application = new OpcUaClientApplication(_stateDir, NullLoggerFactory.Instance);
+        var chain = new X509Certificate2Collection { server };
+
+        // Trusted through its CA: valid for the host it names, refused for another one (a certificate of
+        // the same CA for another machine must not pass as this PLC).
+        var configuration = await application.CreateConfigurationAsync(
+            OpcConfig("opc.tcp://plc-a.plant.local:4840", "Basic256Sha256", "SignAndEncrypt", ca.ExportCertificatePem()), null, CancellationToken.None);
+        await configuration.CertificateValidator.ValidateAsync(chain, SecureEndpoint("opc.tcp://plc-a.plant.local:4840"), CancellationToken.None);
+        var refused = await Assert.ThrowsAsync<ServiceResultException>(() =>
+            configuration.CertificateValidator.ValidateAsync(chain, SecureEndpoint("opc.tcp://plc-b.plant.local:4840"), CancellationToken.None));
+        Assert.Equal(Opc.Ua.StatusCodes.BadCertificateHostNameInvalid, refused.StatusCode);
+
+        // Pinned (this exact, self-signed certificate is listed for the driver): the host name adds nothing.
+        using var selfSigned = SelfSignedServerCertificate("plc-a.plant.local");
+        var pinned = await application.CreateConfigurationAsync(
+            OpcConfig("opc.tcp://10.0.0.5:4840", "Basic256Sha256", "SignAndEncrypt", selfSigned.ExportCertificatePem()), null, CancellationToken.None);
+        await pinned.CertificateValidator.ValidateAsync(new X509Certificate2Collection { selfSigned }, SecureEndpoint("opc.tcp://10.0.0.5:4840"), CancellationToken.None);
+    }
+
+    private static X509Certificate2 SelfSignedServerCertificate(string host)
+    {
+        using var key = System.Security.Cryptography.RSA.Create(2048);
+        var request = new CertificateRequest($"CN=PLC {host}", key, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddUri(new Uri($"urn:{host}:PlcServer"));
+        names.AddDnsName(host);
+        request.CertificateExtensions.Add(names.Build());
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation |
+            X509KeyUsageFlags.KeyEncipherment | X509KeyUsageFlags.DataEncipherment | X509KeyUsageFlags.KeyCertSign, true));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+    }
+
+    [Fact]
+    public async Task AgentCaBundle_VouchesForOpcUaServers_OnlyWhenTheDriverOptsIn()
+    {
+        var (ca, server) = IssueServerCertificate("Enterprise CA", "plc-a.plant.local");
+        using var _ = ca;
+        using var __ = server;
+        var application = new OpcUaClientApplication(_stateDir, NullLoggerFactory.Instance);
+        var config = OpcConfig("opc.tcp://plc-a.plant.local:4840", "Basic256Sha256", "SignAndEncrypt");
+        string agentBundle = ca.ExportCertificatePem();
+        var chain = new X509Certificate2Collection { server };
+        var trusted = Path.Combine(application.TrustedStorePath(config.Name), "certs");
+
+        var configuration = await application.CreateConfigurationAsync(config, agentBundle, CancellationToken.None);
+        Assert.Empty(Directory.GetFiles(trusted));
+        await Assert.ThrowsAsync<ServiceResultException>(() =>
+            configuration.CertificateValidator.ValidateAsync(chain, SecureEndpoint("opc.tcp://plc-a.plant.local:4840"), CancellationToken.None));
+
+        config.OpcUa!.TrustAgentCaCertificates = true;
+        configuration = await application.CreateConfigurationAsync(config, agentBundle, CancellationToken.None);
+        Assert.Equal(new[] { $"{ca.Thumbprint}.der" }, Directory.GetFiles(trusted).Select(Path.GetFileName));
+        await configuration.CertificateValidator.ValidateAsync(chain, SecureEndpoint("opc.tcp://plc-a.plant.local:4840"), CancellationToken.None);
+    }
+
     [Fact]
     public void TrustStores_OfDriversWhoseNamesDifferOnlyInDots_AreSeparate()
     {

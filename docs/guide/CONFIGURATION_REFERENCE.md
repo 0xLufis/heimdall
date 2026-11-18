@@ -142,7 +142,12 @@ only together with a valid key. Metric: counter `heimdall.rate_limit.rejections`
 
 Most agent settings live in `agent.json` (`%ProgramData%\Heimdall\agent.json` on Windows,
 `/etc/heimdall/agent.json` in the Linux package); PLC drivers in its `PlcDrivers` section
-(example: `packaging/agent/plc-drivers.example.json`). Environment variables:
+(example: `packaging/agent/plc-drivers.example.json`; every setting in
+`docs/architecture/EDGE_AGENT_AND_PROTOCOLS.md` section 7). An OPC UA driver trusts the server
+certificates and CAs of its own `OpcUa.TrustedServerCertificatesPem`; `OpcUa.TrustAgentCaCertificates`
+(default `false`) adds the agent's `TrustedCaCertificatesPem` to that driver's trust list. A
+CA-issued server certificate must name the host of the driver's `Endpoint` (with `Sign` / `SignAndEncrypt`;
+a certificate listed itself is accepted whatever host it names). Environment variables:
 
 | Variable | Default | Purpose |
 |---|---|---|

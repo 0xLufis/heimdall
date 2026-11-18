@@ -46,7 +46,11 @@ public sealed class OpcUaPlcDriver : PlcDriverBase
             : new UserIdentity(options.UserName, System.Text.Encoding.UTF8.GetBytes(options.Password ?? string.Empty));
 
         var factory = new DefaultSessionFactory(_application.Telemetry);
-        var session = await factory.CreateAsync(configuration, endpoint, false, false,
+        // checkDomain: with Sign / SignAndEncrypt the server certificate must name the endpoint host
+        // (OpcUaClientApplication waives it only for a certificate pinned in TrustedServerCertificatesPem).
+        // Security None authenticates no server at all, so there is nothing to check.
+        bool checkDomain = endpoint.Description.SecurityMode != MessageSecurityMode.None;
+        var session = await factory.CreateAsync(configuration, endpoint, updateBeforeConnect: false, checkDomain,
             $"Heimdall {Config.Name}", (uint)options.SessionTimeoutMs, identity, null, cancellationToken).ConfigureAwait(false);
         _session = session;
 

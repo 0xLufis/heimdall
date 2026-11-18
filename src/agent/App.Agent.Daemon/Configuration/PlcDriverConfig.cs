@@ -138,11 +138,20 @@ public sealed class OpcUaDriverOptions
     public string? Password { get; set; }
 
     /// <summary>
-    /// PEM certificates (server certificates or their CAs) trusted for this server, in addition to the
-    /// agent's <c>TrustedCaCertificatesPem</c>. Without a match the session is refused and the server
-    /// certificate is copied to <c>&lt;state dir&gt;/opcua/pki/rejected</c> for review.
+    /// PEM certificates (server certificates or their CAs) trusted for this server (the agent's
+    /// <c>TrustedCaCertificatesPem</c> only with <see cref="TrustAgentCaCertificates"/>). Without a match the
+    /// session is refused and the server certificate is copied to <c>&lt;state dir&gt;/opcua/pki/rejected</c>
+    /// for review. A certificate issued by a listed CA must name the endpoint host; a server certificate
+    /// listed itself is accepted whatever host names it carries.
     /// </summary>
     public string? TrustedServerCertificatesPem { get; set; }
+
+    /// <summary>
+    /// Also trust server certificates issued by a CA of the agent's <c>TrustedCaCertificatesPem</c> (default
+    /// false). That bundle is the agent's general trust (e.g. the plant CA for the backend's broker); an
+    /// enterprise CA in it would otherwise vouch for any certificate it issued as this PLC's server.
+    /// </summary>
+    public bool TrustAgentCaCertificates { get; set; }
 
     /// <summary>Subscription publishing interval in milliseconds (default: the driver's publish interval).</summary>
     public int? PublishingIntervalMs { get; set; }

@@ -22,11 +22,14 @@ using global::Opc.Ua.Configuration;
 /// first use, SHA-256; renewed by the stack when it expires). The server must trust it for Sign /
 /// SignAndEncrypt: copy <c>own/certs/*.der</c> into the server's trusted store.</item>
 /// <item><c>trusted/&lt;driver&gt;/</c>: rewritten from the configuration at every connect: the
-/// agent's <c>TrustedCaCertificatesPem</c> and the driver's <c>TrustedServerCertificatesPem</c>. A
-/// server certificate that is neither listed nor issued by a listed CA is refused.</item>
+/// driver's <c>TrustedServerCertificatesPem</c> and, only with <c>TrustAgentCaCertificates</c>, the
+/// agent's <c>TrustedCaCertificatesPem</c>. A server certificate that is neither listed nor issued by a
+/// listed CA is refused.</item>
 /// <item><c>rejected/</c>: server certificates that were refused, for an operator to review.</item>
 /// </list>
-/// Untrusted server certificates are never accepted automatically.
+/// Untrusted server certificates are never accepted automatically. The session's domain check
+/// (the certificate must name the endpoint host) is waived only for a certificate listed itself in
+/// <c>TrustedServerCertificatesPem</c>: for that exact certificate the host name adds nothing.
 /// </summary>
 public sealed class OpcUaClientApplication
 {
@@ -61,7 +64,10 @@ public sealed class OpcUaClientApplication
     public async Task<ApplicationConfiguration> CreateConfigurationAsync(PlcDriverConfig driver, string? trustedCaPem, CancellationToken cancellationToken)
     {
         var options = driver.OpcUa ?? new OpcUaDriverOptions();
-        WriteTrustList(driver.Name, trustedCaPem, options.TrustedServerCertificatesPem);
+        // The agent-wide bundle (e.g. the plant's enterprise CA, trusted for the backend broker) vouches for
+        // PLC servers only when the operator says so for this driver.
+        WriteTrustList(driver.Name, options.TrustAgentCaCertificates ? trustedCaPem : null, options.TrustedServerCertificatesPem);
+        var pinned = Thumbprints(options.TrustedServerCertificatesPem);
 
         string host = Environment.MachineName;
         var configuration = new ApplicationConfiguration(_telemetry)
@@ -135,13 +141,47 @@ public sealed class OpcUaClientApplication
 
         configuration.CertificateValidator.CertificateValidation += (_, e) =>
         {
-            // Never accept: log why, the stack puts the certificate into the rejected store.
+            if (e.Error?.StatusCode.Code == StatusCodes.BadCertificateHostNameInvalid)
+            {
+                if (e.Certificate != null && pinned.Contains(e.Certificate.Thumbprint))
+                {
+                    // Trusted as this exact certificate, not through a CA: the host name adds nothing.
+                    e.Accept = true;
+                    return;
+                }
+                _logger.LogWarning("OPC UA driver {Driver}: server certificate {Subject} ({Thumbprint}) does not name the endpoint host of {Endpoint}. " +
+                    "Use a host name or IP address from the certificate in the Endpoint, or list this certificate itself in TrustedServerCertificatesPem.",
+                    driver.Name, e.Certificate?.Subject, e.Certificate?.Thumbprint, driver.Endpoint);
+                e.Accept = false;
+                return;
+            }
+            // Never accept anything else: log why, the stack puts the certificate into the rejected store.
             _logger.LogWarning("OPC UA driver {Driver}: server certificate {Subject} ({Thumbprint}) refused: {Status}. " +
                 "Add it (or its CA) to TrustedServerCertificatesPem to trust it; a copy is in {Rejected}.",
                 driver.Name, e.Certificate?.Subject, e.Certificate?.Thumbprint, e.Error?.StatusCode, RejectedStorePath);
             e.Accept = false;
         };
         return configuration;
+    }
+
+    /// <summary>The thumbprints of the certificates in a PEM bundle (none when it is empty or unreadable).</summary>
+    private HashSet<string> Thumbprints(string? pem)
+    {
+        var thumbprints = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(pem)) return thumbprints;
+        try
+        {
+            foreach (var certificate in CertificateChainValidator.ParsePemBundle(pem))
+            {
+                thumbprints.Add(certificate.Thumbprint);
+                certificate.Dispose();
+            }
+        }
+        catch (System.Security.Cryptography.CryptographicException ex)
+        {
+            _logger.LogDebug(ex, "A trusted certificate bundle could not be parsed");
+        }
+        return thumbprints;
     }
 
     /// <summary>Rewrites the driver's trusted store from the configured PEM bundles (configuration is the source of truth).</summary>
