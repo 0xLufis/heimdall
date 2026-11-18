@@ -169,6 +169,24 @@ public sealed class OpcUaPlcDriverTests : IDisposable
         Assert.Contains("not monitored: not created", driver.GetHealth().LastError);
     }
 
+    [Fact]
+    public void ResolvePoints_LeavesOutAPointWhoseNamespaceTheServerDoesNotKnow_AndMarksItBad()
+    {
+        var config = OpcConfig("opc.tcp://127.0.0.1:1", "None", "None");
+        config.Points.Add(new PlcPointConfig { Field = "Typo", Address = "nsu=http://microsoft.com/Opc/OpcPlx/;s=StepUp" });
+        var driver = new OpcUaPlcDriver(config, new OpcUaClientApplication(_stateDir, NullLoggerFactory.Instance), null, NullLogger.Instance);
+        var table = new NamespaceTable();
+        table.Append(PlcNamespace);
+
+        var resolved = driver.ResolvePoints(table);
+
+        Assert.Equal(new[] { "PartsProduced", "MachineRunning", "TemperatureC" }, resolved.Select(r => r.Point.Field));
+        Assert.Equal(new NodeId("StepUp", 1), resolved[0].NodeId);
+        Assert.False(driver.Values["Typo"].IsGood);
+        Assert.Contains("unknown to the server", driver.GetHealth().LastError);
+        Assert.Contains("Typo", driver.GetHealth().LastError);
+    }
+
     // --- Real server (opc-plc) ------------------------------------------------------------------
 
     private static string ServerUrl => Environment.GetEnvironmentVariable(OpcUaFactAttribute.EnvironmentVariable)!;
@@ -255,6 +273,26 @@ public sealed class OpcUaPlcDriverTests : IDisposable
             await PlcTestWait.UntilAsync(() => driver.GetHealth().LastError?.Contains("DoesNotExist") == true, TimeSpan.FromSeconds(10), "the node error");
             Assert.False(driver.Values.TryGetValue("Missing", out var missing) && missing.IsGood);
             Assert.Equal(QualityCode.QualityUncertain, PlcMemoryBlockBuilder.Build(driver.Config, driver.Values)!.Quality);
+        }
+        finally
+        {
+            await StopAsync(driver, cts, run);
+        }
+    }
+
+    [OpcUaFact]
+    public async Task RealServer_PointWithAnUnknownNamespace_DoesNotStopTheOthers()
+    {
+        var config = OpcConfig(ServerUrl, "None", "None");
+        config.Points.Add(new PlcPointConfig { Field = "Typo", Address = "nsu=urn:vendor:typo;s=Line1.Speed" });
+        var (driver, cts, run) = await StartAsync(config);
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(30), () => $"the other values ({driver.GetHealth().LastError})");
+            Assert.False(driver.Values["Typo"].IsGood);
+            Assert.Contains("urn:vendor:typo", driver.GetHealth().LastError);
+            Assert.True(driver.GetHealth().Connected);
+            Assert.Equal(0, driver.GetHealth().ReconnectCount);
         }
         finally
         {

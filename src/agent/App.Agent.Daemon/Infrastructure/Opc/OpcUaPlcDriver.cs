@@ -61,9 +61,12 @@ public sealed class OpcUaPlcDriver : PlcDriverBase
         };
         MarkConnected();
 
-        var points = Config.Points.Select(p => (Point: p, NodeId: ParseNodeId(p.Address, session.NamespaceUris))).ToList();
-        await ReadAllAsync(session, points, cancellationToken).ConfigureAwait(false);
-        await SubscribeAsync(session, points, cancellationToken).ConfigureAwait(false);
+        var points = ResolvePoints(session.NamespaceUris);
+        if (points.Count > 0)
+        {
+            await ReadAllAsync(session, points, cancellationToken).ConfigureAwait(false);
+            await SubscribeAsync(session, points, cancellationToken).ConfigureAwait(false);
+        }
 
         using var registration = cancellationToken.Register(() => lost.TrySetCanceled(cancellationToken));
         await lost.Task.ConfigureAwait(false);
@@ -164,6 +167,31 @@ public sealed class OpcUaPlcDriver : PlcDriverBase
                 : throw new ArgumentException($"'{text}' needs the server's namespace table");
         }
         return NodeId.Parse(text);
+    }
+
+    /// <summary>
+    /// The node id of every point, resolved against the server's namespace table. A point whose node id
+    /// cannot be resolved (an <c>nsu=</c> namespace the server does not know: a typo, or a namespace a
+    /// firmware update removed) is marked bad and recorded as an error, and is left out of the read and
+    /// the subscription, so the other points keep flowing instead of the whole session failing.
+    /// </summary>
+    public List<(PlcPointConfig Point, NodeId NodeId)> ResolvePoints(NamespaceTable? namespaces)
+    {
+        var resolved = new List<(PlcPointConfig Point, NodeId NodeId)>(Config.Points.Count);
+        foreach (var point in Config.Points)
+        {
+            try
+            {
+                resolved.Add((point, ParseNodeId(point.Address, namespaces)));
+            }
+            catch (Exception ex) when (ex is ArgumentException or FormatException or ServiceResultException)
+            {
+                StoreValue(point, null, false);
+                RecordError($"node {point.Address} ({point.Field}): {ex.Message}");
+                Logger.LogWarning("OPC UA driver {Driver}: node {Node} ({Field}) cannot be resolved: {Error}", Config.Name, point.Address, point.Field, ex.Message);
+            }
+        }
+        return resolved;
     }
 
     private async Task ReadAllAsync(ISession session, List<(PlcPointConfig Point, NodeId NodeId)> points, CancellationToken cancellationToken)
