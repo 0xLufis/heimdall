@@ -262,6 +262,7 @@ public sealed class OpcUaPubSubDecoder
         {
             var dataSet = dataSetMessage?.DataSet;
             if (dataSet?.Fields == null) continue;
+            bool variantFields = dataSetMessage!.FieldContentMask == DataSetFieldContentMask.None;
             var fields = new List<PubSubFieldValue>(dataSet.Fields.Length);
             for (int i = 0; i < dataSet.Fields.Length; i++)
             {
@@ -270,6 +271,7 @@ public sealed class OpcUaPubSubDecoder
                 string? name = field.FieldMetaData?.Name ?? (_metaData?.Fields != null && i < _metaData.Fields.Count ? _metaData.Fields[i].Name : null);
                 if (name == null) continue;
                 var value = field.Value ?? new DataValue(StatusCodes.BadNoData);
+                if (variantFields) value = UnwrapVariantField(value, field.FieldMetaData?.BuiltInType);
                 bool good = StatusCode.IsGood(value.StatusCode) && value.Value != null;
                 DateTimeOffset? sourceTimestamp = value.SourceTimestamp > DateTime.MinValue
                     ? new DateTimeOffset(DateTime.SpecifyKind(value.SourceTimestamp, DateTimeKind.Utc))
@@ -282,6 +284,23 @@ public sealed class OpcUaPubSubDecoder
             result.Add(new PubSubDataSet(publisherId, dataSetMessage.DataSetWriterId, dataSetMessage.SequenceNumber, modulus, timestamp, fields));
         }
         return result;
+    }
+
+    /// <summary>
+    /// Variant field encoding (OPC UA Part 14) carries a Bad field as a Variant holding its StatusCode and
+    /// an Uncertain one as a Variant holding a DataValue (value, status, timestamps). Both are unwrapped so
+    /// neither is taken for a good value. A StatusCode is the value itself only in a field whose declared
+    /// built-in type is StatusCode.
+    /// </summary>
+    public static DataValue UnwrapVariantField(DataValue value, byte? builtInType)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value.Value switch
+        {
+            DataValue inner => inner,
+            StatusCode status when builtInType != (byte)BuiltInType.StatusCode => new DataValue(status) { SourceTimestamp = value.SourceTimestamp },
+            _ => value
+        };
     }
 
     private bool PublisherMatches(string? publisherId) =>

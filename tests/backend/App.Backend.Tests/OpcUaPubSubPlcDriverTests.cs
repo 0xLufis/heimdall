@@ -369,6 +369,37 @@ public sealed class OpcUaPubSubPlcDriverTests
         await run;
     }
 
+    [Theory]
+    [InlineData("Json")]
+    [InlineData("Uadp")]
+    public void VariantFieldEncoding_ABadField_IsBad_NotTheTextOfItsStatus(string encoding)
+    {
+        using var publisher = new OpcUaPubSubTestPublisher(encoding == "Json" ? JsonProfile : MqttUadpProfile, "mqtt://localhost:1883", 42, "t");
+        publisher.WriteStatus("TemperatureC", Opc.Ua.StatusCodes.BadCommunicationError);
+
+        var result = Decoder(Config(encoding)).Decode(publisher.EncodeData());
+
+        Assert.Equal(PubSubMessageOutcome.Data, result.Outcome);
+        var fields = Assert.Single(result.DataSets).Fields.ToDictionary(f => f.Name);
+        Assert.True(fields["SpindleRpm"].IsGood);
+        Assert.True(fields["PartsProduced"].IsGood);
+        Assert.False(fields["TemperatureC"].IsGood); // a StatusCode-typed Variant: the field's status, not a value
+        Assert.Null(fields["TemperatureC"].Value);
+    }
+
+    [Fact]
+    public void VariantField_HoldingAStatusCode_IsTheValue_OnlyInAStatusCodeField()
+    {
+        var bad = new DataValue(new Variant(new StatusCode(Opc.Ua.StatusCodes.BadSensorFailure)));
+        Assert.Equal(Opc.Ua.StatusCodes.BadSensorFailure, OpcUaPubSubDecoder.UnwrapVariantField(bad, (byte)BuiltInType.Double).StatusCode.Code);
+        Assert.Null(OpcUaPubSubDecoder.UnwrapVariantField(bad, (byte)BuiltInType.Variant).Value);
+        Assert.Same(bad, OpcUaPubSubDecoder.UnwrapVariantField(bad, (byte)BuiltInType.StatusCode));
+        var uncertain = new DataValue(new Variant(new DataValue(new Variant(1.5), Opc.Ua.StatusCodes.UncertainInitialValue)));
+        Assert.Equal(Opc.Ua.StatusCodes.UncertainInitialValue, OpcUaPubSubDecoder.UnwrapVariantField(uncertain, null).StatusCode.Code);
+        var good = new DataValue(new Variant(1.5));
+        Assert.Same(good, OpcUaPubSubDecoder.UnwrapVariantField(good, (byte)BuiltInType.Double));
+    }
+
     [Fact]
     public async Task SequenceTracking_StaysBounded_WhateverPublisherIdsTheMessagesCarry()
     {

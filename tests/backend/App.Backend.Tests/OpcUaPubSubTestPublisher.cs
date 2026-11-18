@@ -70,6 +70,10 @@ internal sealed class OpcUaPubSubTestPublisher : IDisposable
     public void Write(string field, object value) =>
         Application.DataStore.WritePublishedDataItem(new NodeId(field, DataNamespace), Attributes.Value, new DataValue(new Variant(value)));
 
+    /// <summary>A field whose source reports a bad status (and no value).</summary>
+    public void WriteStatus(string field, StatusCode status) =>
+        Application.DataStore.WritePublishedDataItem(new NodeId(field, DataNamespace), Attributes.Value, new DataValue(status));
+
     /// <summary>The NetworkMessages of one publishing cycle (DataSetMetaData first when it changed), encoded.</summary>
     public List<(byte[] Payload, bool IsMetaData)> Encode()
     {
