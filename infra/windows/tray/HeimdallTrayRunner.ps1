@@ -1,7 +1,9 @@
 # ==============================================================================
 # Heimdall Industrial Edge Agent Taskbar System Tray Runner
 # Runs as an interactive taskbar notification tray icon in Windows environments.
-# Provides quick access to Web Dashboard, instant telemetry triggers, ADS status, and restart controls.
+# Shows what the agent reports about itself (GET /api/status, refreshed every 15 s) and gives quick access to the
+# agent's web dashboard, an immediate telemetry report, the station terminal and, on dev builds that run the ADS
+# simulation, its RUN / STOP toggle.
 # Keep this file ASCII: Windows PowerShell 5.1 reads a script without BOM in the ANSI code page (cp1252),
 # where the UTF-8 bytes of emoji include 0x93/0x94 (curly quotes) that end PowerShell strings early.
 # ==============================================================================
@@ -14,8 +16,8 @@ Add-Type -AssemblyName System.Drawing
 # every launch-spec request timed out, so the tray never opened the terminal window).
 $agentUrl = "http://127.0.0.1:5998"
 
-# Key for the agent's state-changing routes (trigger report, ADS toggle): HEIMDALL_LOCAL_API_KEY, else
-# the key file the agent generates in its state directory (readable by elevated administrators only).
+# Key for the agent's state-changing routes (trigger report, ADS toggle, terminal reload): HEIMDALL_LOCAL_API_KEY,
+# else the key file the agent generates in its state directory (readable by elevated administrators only).
 function Get-LocalApiHeaders {
     $key = $env:HEIMDALL_LOCAL_API_KEY
     if (-not $key) {
@@ -26,9 +28,79 @@ function Get-LocalApiHeaders {
     return @{}
 }
 
+# Nothing authenticates the agent to the tray: while the agent is stopped any local user could listen on its port.
+# The launch spec (it decides which browser this tray starts as the operator) is used, and the local API key is
+# sent, only when every listener on that port is the HeimdallAgent service (same check in Start-HeimdallTerminal.ps1).
+function Test-AgentListener([string]$Url, [string]$ServiceName) {
+    try {
+        $port = ([uri]$Url).Port
+        $service = Get-CimInstance -ClassName Win32_Service -Filter "Name='$ServiceName'" -ErrorAction Stop
+        if (-not $service -or -not $service.ProcessId) { return $false }
+        $owners = @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction Stop | Select-Object -ExpandProperty OwningProcess -Unique)
+        return ($owners.Count -gt 0 -and @($owners | Where-Object { $_ -ne $service.ProcessId }).Count -eq 0)
+    } catch {
+        return $false
+    }
+}
+
+# Calls one of the agent's state-changing routes with the local API key. The key goes only to the HeimdallAgent
+# service: whoever listens on the agent's port while it is stopped would otherwise collect it.
+function Invoke-AgentAction([string]$Path, [int]$TimeoutSec) {
+    if (-not (Test-AgentListener $agentUrl "HeimdallAgent")) {
+        throw "the agent's port is not held by the HeimdallAgent service, so the local API key was not sent"
+    }
+    return Invoke-RestMethod -Uri "$agentUrl$Path" -Method Post -Headers (Get-LocalApiHeaders) -TimeoutSec $TimeoutSec
+}
+
+# What the agent reports about itself (GET /api/status needs no key); $null when it does not answer.
+function Get-AgentStatus {
+    try { return Invoke-RestMethod -Uri "$agentUrl/api/status" -TimeoutSec 2 } catch { return $null }
+}
+
+# The status as lines of text, taken only from what the agent reported: short lines for the tooltip, long ones for
+# the balloon and the summary. The ADS line appears only while the agent runs the dev build's ADS simulation.
+function Get-AgentStatusLines($Status, [switch]$Long) {
+    if (-not $Status) { return @("Agent not reachable") }
+    $lines = @()
+    $mqttUp = [bool]($Status.mqtt -and $Status.mqtt.isConnected)
+    if ($Long) {
+        $mqttState = "not connected"
+        if ($mqttUp) { $mqttState = "connected" }
+        $lines += "MQTT broker $($Status.mqtt.brokerHost):$($Status.mqtt.brokerPort): $mqttState"
+    } elseif ($mqttUp) {
+        $lines += "MQTT connected"
+    } else {
+        $lines += "MQTT offline"
+    }
+    $drivers = @($Status.plcDrivers | Where-Object { $_ })
+    if ($drivers.Count -gt 0) {
+        $connected = @($drivers | Where-Object { $_.connected }).Count
+        if ($Long) { $lines += "PLC drivers connected: $connected of $($drivers.Count)" } else { $lines += "PLC $connected/$($drivers.Count) connected" }
+    }
+    if ($Status.ads) {
+        if ($Long) { $lines += "ADS simulation (dev build): $($Status.ads.state)" } else { $lines += "ADS sim $($Status.ads.state)" }
+    }
+    return $lines
+}
+
+# NotifyIcon.Text takes at most 63 characters on .NET Framework (Windows PowerShell 5.1); longer text throws.
+function Set-TrayText([string]$Text) {
+    if ($Text.Length -gt 63) { $Text = $Text.Substring(0, 60) + "..." }
+    $notifyIcon.Text = $Text
+}
+
+# Refreshes the tooltip and the menu from the agent's status; returns the status ($null: not reachable).
+function Update-AgentStatus {
+    $status = Get-AgentStatus
+    Set-TrayText ("Heimdall Agent`n" + ((Get-AgentStatusLines $status) -join "`n"))
+    # POST /api/ads/toggle exists only in dev builds running the ADS simulation (404 / 403 otherwise).
+    $itemAds.Visible = [bool]($status -and $status.ads)
+    return $status
+}
+
 # 1. Create Notification Tray Icon
 $notifyIcon = New-Object System.Windows.Forms.NotifyIcon
-$notifyIcon.Text = "Heimdall Industrial Edge Agent`nADS: 48898 RUN | OPC: Connected"
+Set-TrayText "Heimdall Agent"
 $notifyIcon.Visible = $true
 
 # Generate a clean Shield icon using System.Drawing
@@ -58,35 +130,37 @@ $contextMenu.Items.Add("-") | Out-Null
 $itemTrigger = $contextMenu.Items.Add("Trigger Immediate Telemetry Report")
 $itemTrigger.add_Click({
     try {
-        $res = Invoke-RestMethod -Uri "$agentUrl/api/trigger-report" -Method Post -Headers (Get-LocalApiHeaders) -TimeoutSec 3
+        Invoke-AgentAction "/api/trigger-report" 3 | Out-Null
         $notifyIcon.ShowBalloonTip(3000, "Heimdall Telemetry", "Immediate report requested; the agent sends it to the backend over MQTT.", [System.Windows.Forms.ToolTipIcon]::Info)
     } catch {
-        $notifyIcon.ShowBalloonTip(3000, "Heimdall Telemetry", "Notice: Backend unreachable or agent offline: $_", [System.Windows.Forms.ToolTipIcon]::Warning)
+        $notifyIcon.ShowBalloonTip(3000, "Heimdall Telemetry", "The report could not be requested: $_", [System.Windows.Forms.ToolTipIcon]::Warning)
     }
 })
 
-# Item: Toggle ADS State
+# Item: Toggle the simulated ADS state. Dev builds with the ADS simulation only: hidden until /api/status reports it.
 $itemAds = $contextMenu.Items.Add("Toggle TwinCAT ADS State (RUN / STOP)")
+$itemAds.Visible = $false
 $itemAds.add_Click({
     try {
-        $res = Invoke-RestMethod -Uri "$agentUrl/api/ads/toggle" -Method Post -Headers (Get-LocalApiHeaders) -TimeoutSec 3
+        $res = Invoke-AgentAction "/api/ads/toggle" 3
         $stateName = if ($res.state -eq 5) { "RUN" } else { "STOP" }
-        $notifyIcon.ShowBalloonTip(3000, "TwinCAT ADS Runtime", "Simulated ADS state changed to $stateName", [System.Windows.Forms.ToolTipIcon]::Info)
+        $notifyIcon.ShowBalloonTip(3000, "TwinCAT ADS Simulation", "Simulated ADS state changed to $stateName", [System.Windows.Forms.ToolTipIcon]::Info)
     } catch {
-        $notifyIcon.ShowBalloonTip(3000, "TwinCAT ADS Runtime", "Failed to communicate with agent ADS server: $_", [System.Windows.Forms.ToolTipIcon]::Warning)
+        $notifyIcon.ShowBalloonTip(3000, "TwinCAT ADS Simulation", "The simulated ADS state could not be changed: $_", [System.Windows.Forms.ToolTipIcon]::Warning)
     }
+    Update-AgentStatus | Out-Null
 })
 
 # Item: Show Status
 $itemStatus = $contextMenu.Items.Add("View Agent Status Summary")
 $itemStatus.add_Click({
-    try {
-        $status = Invoke-RestMethod -Uri "$agentUrl/api/status" -TimeoutSec 3
-        $msg = "Host: $($status.hostname)`nADS: $($status.ads.state) ($($status.ads.amsNetId))`nOPC: $($status.opc.endpointUrl)`nTotal Reports: $($status.triggers.totalReports)"
-        [System.Windows.Forms.MessageBox]::Show($msg, "Heimdall Agent Status", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
-    } catch {
-        [System.Windows.Forms.MessageBox]::Show("Agent daemon not responding on $agentUrl.", "Error", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
+    $status = Update-AgentStatus
+    if (-not $status) {
+        [System.Windows.Forms.MessageBox]::Show("Agent not reachable on $agentUrl.", "Heimdall Agent Status", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
+        return
     }
+    $lines = @("Host: $($status.hostname)", "Build: $($status.buildFlavor)") + @(Get-AgentStatusLines $status -Long) + @("Reports triggered since start: $($status.triggers.totalReports)")
+    [System.Windows.Forms.MessageBox]::Show(($lines -join "`n"), "Heimdall Agent Status", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information) | Out-Null
 })
 
 $contextMenu.Items.Add("-") | Out-Null
@@ -99,22 +173,7 @@ $contextMenu.Items.Add("-") | Out-Null
 # HEIMDALL_STATION_ID (machine id) and, where used, HEIMDALL_TERMINAL_TOKEN / HEIMDALL_WEB_URL.
 $terminalLauncher = Join-Path $PSScriptRoot "Start-HeimdallTerminal.ps1"
 
-# The launch spec decides which browser this tray starts as the operator, and nothing authenticates the agent to
-# the tray: while the agent is stopped any local user could listen on its port. The spec is used only when every
-# listener on that port is the HeimdallAgent service (same check in Start-HeimdallTerminal.ps1), and the request
-# carries no local API key: the launch spec needs none.
-function Test-AgentListener([string]$Url, [string]$ServiceName) {
-    try {
-        $port = ([uri]$Url).Port
-        $service = Get-CimInstance -ClassName Win32_Service -Filter "Name='$ServiceName'" -ErrorAction Stop
-        if (-not $service -or -not $service.ProcessId) { return $false }
-        $owners = @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction Stop | Select-Object -ExpandProperty OwningProcess -Unique)
-        return ($owners.Count -gt 0 -and @($owners | Where-Object { $_ -ne $service.ProcessId }).Count -eq 0)
-    } catch {
-        return $false
-    }
-}
-
+# The launch spec request carries no local API key: the launch spec needs none.
 function Get-KioskLaunchSpec {
     try { $spec = Invoke-RestMethod -Uri "$agentUrl/api/kiosk/launch-spec" -TimeoutSec 2 } catch { return $null }
     if (-not (Test-AgentListener $agentUrl "HeimdallAgent")) { return $null }
@@ -147,10 +206,10 @@ $itemTerminal.add_Click({
 $itemReload = $contextMenu.Items.Add("Reload Station Terminal")
 $itemReload.add_Click({
     try {
-        Invoke-RestMethod -Uri "$agentUrl/api/plugins/heimdall.kiosk-browser/actions/reload" -Method Post -Headers (Get-LocalApiHeaders) -TimeoutSec 5 | Out-Null
+        Invoke-AgentAction "/api/plugins/heimdall.kiosk-browser/actions/reload" 5 | Out-Null
         $notifyIcon.ShowBalloonTip(2000, "Heimdall Terminal", "Terminal reloaded.", [System.Windows.Forms.ToolTipIcon]::Info)
     } catch {
-        $notifyIcon.ShowBalloonTip(3000, "Heimdall Terminal", "Reload failed (kiosk browser not running, or no local API key): $_", [System.Windows.Forms.ToolTipIcon]::Warning)
+        $notifyIcon.ShowBalloonTip(3000, "Heimdall Terminal", "Reload failed (kiosk browser not running, no local API key, or the port not held by the agent service): $_", [System.Windows.Forms.ToolTipIcon]::Warning)
     }
 })
 
@@ -175,12 +234,19 @@ $kioskTimer.add_Tick({
 })
 $kioskTimer.Start()
 
+# Keeps the tooltip and the ADS toggle in step with the agent's status.
+$statusTimer = New-Object System.Windows.Forms.Timer
+$statusTimer.Interval = 15000
+$statusTimer.add_Tick({ Update-AgentStatus | Out-Null })
+$statusTimer.Start()
+
 $contextMenu.Items.Add("-") | Out-Null
 
 # Item: Exit Tray Icon
 $itemExit = $contextMenu.Items.Add("Exit Tray Icon")
 $itemExit.add_Click({
     $kioskTimer.Stop()
+    $statusTimer.Stop()
     $notifyIcon.Visible = $false
     $notifyIcon.Dispose()
     [System.Windows.Forms.Application]::Exit()
@@ -193,8 +259,13 @@ $notifyIcon.add_DoubleClick({
     Start-Process "$agentUrl/"
 })
 
-# Display initial balloon
-$notifyIcon.ShowBalloonTip(4000, "Heimdall Industrial Edge Agent", "Agent running with Beckhoff TwinCAT ADS simulation & OPC client active.", [System.Windows.Forms.ToolTipIcon]::Info)
+# Initial balloon: what the agent reports now, or that it does not answer.
+$startStatus = Update-AgentStatus
+if ($startStatus) {
+    $notifyIcon.ShowBalloonTip(4000, "Heimdall Industrial Edge Agent", ("Agent running. " + ((Get-AgentStatusLines $startStatus -Long) -join "; ") + "."), [System.Windows.Forms.ToolTipIcon]::Info)
+} else {
+    $notifyIcon.ShowBalloonTip(4000, "Heimdall Industrial Edge Agent", "The agent does not answer on $agentUrl (stopped, or still starting).", [System.Windows.Forms.ToolTipIcon]::Warning)
+}
 
 # Run application message loop
 [System.Windows.Forms.Application]::Run()

@@ -245,6 +245,77 @@ public class KioskTrayScriptTests
         return arguments;
     }
 
+    // ---------------------------------------------------------------- the runner's status and the local API key (review docs-12)
+
+    [Fact]
+    public void Runner_TooltipAndBalloon_ComeFromTheAgentStatus()
+    {
+        // The tooltip was the fixed text "ADS: 48898 RUN | OPC: Connected" and the start-up balloon always announced an
+        // ADS simulation and an OPC client: also on release agents, which have neither, and while the agent was stopped.
+        string code = Code(Runner);
+        foreach (string invented in new[] { "48898 RUN", "OPC: Connected", "simulation & OPC client active" })
+            Assert.DoesNotContain(invented, code, StringComparison.Ordinal);
+
+        // One place sets the tooltip, within the 63 characters .NET Framework accepts.
+        Assert.Single(Regex.Matches(code, @"\$notifyIcon\.Text\s*="));
+        string setText = Function(code, "Set-TrayText");
+        Assert.Contains("if ($Text.Length -gt 63) { $Text = $Text.Substring(0, 60) + \"...\" }", setText);
+        Assert.Contains("$notifyIcon.Text = $Text", setText);
+
+        // The status comes from GET /api/status, which needs no key; "Agent not reachable" when it does not answer.
+        string getStatus = Function(code, "Get-AgentStatus");
+        Assert.Contains("Invoke-RestMethod -Uri \"$agentUrl/api/status\" -TimeoutSec 2", getStatus);
+        Assert.Contains("catch { return $null }", getStatus);
+        Assert.DoesNotContain("-Headers", getStatus);
+        Assert.Contains("if (-not $Status) { return @(\"Agent not reachable\") }", Function(code, "Get-AgentStatusLines"));
+
+        string update = Function(code, "Update-AgentStatus");
+        Assert.Contains("$status = Get-AgentStatus", update);
+        Assert.Contains("Set-TrayText (\"Heimdall Agent`n\" + ((Get-AgentStatusLines $status) -join \"`n\"))", update);
+
+        // Refreshed on a timer; the start-up balloon says what the status says, or that the agent does not answer.
+        Assert.Contains("$statusTimer.add_Tick({ Update-AgentStatus | Out-Null })", code);
+        Assert.Contains("$statusTimer.Start()", code);
+        int start = code.IndexOf("$startStatus = Update-AgentStatus", StringComparison.Ordinal);
+        Assert.True(start > 0);
+        string startUp = code[start..];
+        Assert.Contains("(Get-AgentStatusLines $startStatus -Long)", startUp);
+        Assert.Contains("The agent does not answer on $agentUrl", startUp);
+    }
+
+    [Fact]
+    public void Runner_ShowsTheAdsToggle_OnlyWhileTheStatusReportsTheSimulation()
+    {
+        // POST /api/ads/toggle exists only in dev builds running the ADS simulation; /api/status then has an "ads" section.
+        string code = Code(Runner);
+        Assert.Contains("$itemAds.Visible = $false", code);
+        Assert.Contains("$itemAds.Visible = [bool]($status -and $status.ads)", Function(code, "Update-AgentStatus"));
+        Assert.Contains("if ($Status.ads) {", Function(code, "Get-AgentStatusLines"));
+        Assert.DoesNotContain("Restart Agent Service", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Runner_SendsTheLocalApiKey_OnlyToTheAgentService()
+    {
+        // Trigger report, ADS toggle and terminal reload sent X-Heimdall-Local-Key to whatever listened on
+        // 127.0.0.1:5998 (review tray-runner-key-gate): while the agent is stopped any local user could listen there.
+        string code = Code(Runner);
+        string action = Function(code, "Invoke-AgentAction");
+        int check = action.IndexOf("if (-not (Test-AgentListener $agentUrl \"HeimdallAgent\")) {", StringComparison.Ordinal);
+        int key = action.IndexOf("Get-LocalApiHeaders", StringComparison.Ordinal);
+        Assert.True(check >= 0 && key > check, "the listener is checked before the key is read and sent");
+        Assert.Contains("throw", action[check..key], StringComparison.Ordinal);
+
+        // The key is read and sent nowhere else.
+        string elsewhere = code.Replace(action, string.Empty, StringComparison.Ordinal)
+            .Replace(Function(code, "Get-LocalApiHeaders"), string.Empty, StringComparison.Ordinal);
+        Assert.DoesNotContain("Get-LocalApiHeaders", elsewhere, StringComparison.Ordinal);
+        Assert.DoesNotContain("-Headers", elsewhere, StringComparison.Ordinal);
+        Assert.DoesNotContain("Local-Key", elsewhere, StringComparison.Ordinal);
+        foreach (string route in new[] { "/api/trigger-report", "/api/ads/toggle", "/api/plugins/heimdall.kiosk-browser/actions/reload" })
+            Assert.Contains($"Invoke-AgentAction \"{route}\"", code, StringComparison.Ordinal);
+    }
+
     // ---------------------------------------------------------------- Windows PowerShell 5.1
 
     [Theory]

@@ -75,12 +75,12 @@ After repeated abnormal ends (two or more in a row) the collectors additionally 
 ### 1.2 Polling Loop & Drift Compensation
 The background worker evaluates its report triggers every 10 seconds with $\pm 1$ s jitter to avoid cyclical lockstep with other nodes:
 $$T_{\text{cycle}} = 10\,\text{s} + \text{Uniform}(-1\,\text{s}, +1\,\text{s})$$
-A report is sent only when a trigger fires (section 11); the heartbeat trigger fires at least every 60 seconds. On-demand requests (`POST /api/trigger-report`, tray icon) are picked up at the next cycle.
+A report is sent only when a trigger fires (section 11); the heartbeat trigger fires at least every 60 seconds. An on-demand request (`POST /api/trigger-report`, tray icon) wakes the loop at once; one that arrives while a report is being sent is kept for the next one.
 
 ### 1.3 Local Diagnostic Web API
 The daemon hosts an HTTP listener on port 5998 (`LocalApi/LocalApiEndpoints.cs`). It binds to `AGENT_URLS`, which defaults to `http://127.0.0.1:5998` (loopback only); containers and the Windows test VM set `http://0.0.0.0:5998` explicitly, and the agent logs a warning at start-up when it listens on a non-loopback address.
 
-Routes that change state or dump diagnostics require the **local API key** in the `X-Heimdall-Local-Key` header (401 otherwise; a custom header also stops cross-site browser requests). The key is `HEIMDALL_LOCAL_API_KEY` when set; otherwise the agent generates 256 random bits on first start and keeps them in `<state dir>/local-api.key`, readable only by the service account (mode 0600 on Linux; SYSTEM, Administrators and the service account on Windows, inheritance removed). The dashboard asks for the key and keeps it in `sessionStorage`; the tray icon reads the variable or the file.
+Routes that change state or dump diagnostics require the **local API key** in the `X-Heimdall-Local-Key` header (401 otherwise; a custom header also stops cross-site browser requests). The key is `HEIMDALL_LOCAL_API_KEY` when set; otherwise the agent generates 256 random bits on first start and keeps them in `<state dir>/local-api.key`, readable only by the service account (mode 0600 on Linux; SYSTEM, Administrators and the service account on Windows, inheritance removed). The dashboard asks for the key and keeps it in `sessionStorage`; the tray icon reads the variable or the file and sends it only while the `HeimdallAgent` service alone listens on the port (section 12).
 
 * `GET /`: Agent web dashboard (section 12). Open.
 * `GET /api/status`: Host, build flavour (`buildFlavor`: `dev` / `release`), ADS simulation (dev builds with dev features; `null` otherwise), PLC driver health (`plcDrivers`, section 7.6), trigger engine, MQTT, spool and lifecycle state. Open.
@@ -535,14 +535,27 @@ To eliminate redundant bandwidth usage across industrial OT networks, the worker
 
 * **Taskbar Tray Runner (`HeimdallTrayRunner.ps1`)**:
   * Lives in the Windows system tray notification area with a Heimdall shield icon.
-  * Real-time tooltip: `Heimdall Industrial Edge Agent | ADS: 48898 RUN | OPC: Connected`.
+  * Tooltip from the agent's own status (`GET /api/status`, read at start and every 15 s): MQTT connected or offline,
+    `PLC n/m connected` when PLC drivers are configured, and the ADS simulation state on dev builds that run it;
+    "Agent not reachable" when the agent does not answer. The balloon at logon says the same, or that the agent does
+    not answer.
   * Context Menu:
-    * *Open Agent Web Dashboard* (launches `http://localhost:5998`)
-    * *Trigger Immediate Telemetry Report* (dispatches instant telemetry with balloon confirmation)
-    * *Toggle TwinCAT ADS State* (RUN / STOP)
-    * Both send the local API key (`HEIMDALL_LOCAL_API_KEY`, else `%ProgramData%\Heimdall\state\local-api.key`; section 1.3).
-    * *View Agent Status Summary*
-    * *Restart Agent Service*
+    * *Open Agent Web Dashboard* (launches `http://127.0.0.1:5998`)
+    * *Trigger Immediate Telemetry Report* (asks the agent for a report at once, with balloon confirmation)
+    * *Toggle TwinCAT ADS State* (RUN / STOP of the simulated ADS server): shown only while `/api/status` reports the
+      simulation, i.e. on dev builds with dev features on; release builds have neither the simulation nor
+      `POST /api/ads/toggle`.
+    * *View Agent Status Summary* (host, build flavour, MQTT broker, PLC drivers, ADS simulation if any, reports
+      triggered since start)
+    * *Open Station Terminal* / *Reload Station Terminal* (the kiosk browser plugin, `docs/architecture/AGENT_PLUGINS.md`
+      section 6)
+    * The trigger, the ADS toggle and the reload send the local API key (`HEIMDALL_LOCAL_API_KEY`, else
+      `%ProgramData%\Heimdall\state\local-api.key`, readable by elevated administrators only; section 1.3), and only
+      while every listener on the agent's port is the `HeimdallAgent` service (`Test-AgentListener`, the same check as
+      for the kiosk launch spec). Otherwise the key is not sent and the balloon says why: an agent started in a
+      console, or another process on the port, never receives it.
+    * There is no item to restart the agent: restart the `HeimdallAgent` service as an administrator (Services
+      console or `Restart-Service HeimdallAgent`).
 * **Modernized Web Dashboard (`http://localhost:5998`)**:
   * Industrial dark-theme interface matching Heimdall design language.
   * Live status cards: Host Environment, TwinCAT ADS Simulation, PLC Drivers (state, points, errors per configured driver), and Trigger Engine.
