@@ -172,6 +172,17 @@ Plugin settings in `agent.json` (details: `docs/architecture/AGENT_PLUGINS.md`):
 process, secret:terminal-token`; a remote update cannot widen it), `PluginRestartBackoffSeconds` (2),
 `PluginRestartBackoffMaxSeconds` (300), `PluginMaxConsecutiveFailures` (0 = never give up).
 
+`Environment` in `agent.json` (default `Production`; `Staging`, `Development` and `Test` are the other values, and
+anything else is treated as `Production` and reported under `diagnostics.configuration.issues`) is the agent's own
+security environment, separate from `DOTNET_ENVIRONMENT`. Outside `Production` the agent relaxes:
+- OPC UA drivers may use security policy `None`, and OPC UA PubSub drivers an unsecured `opc.udp://` or `mqtt://`
+  transport, without `AllowUnsecured: true` (in `Production` such a driver is refused without it);
+- plugin dev mode: unsigned, single-signed or legacy-signed plugin bundles are installed and run (sandboxed) in
+  every environment other than `Production`, and with `AllowUnsignedPlugins` also in `Production`
+  (`docs/architecture/AGENT_PLUGINS.md`);
+- in dev builds only, `AllowUnsignedCommands` takes effect (release builds ignore it in every environment).
+A signed remote configuration update cannot move an agent out of `Production`; change it locally in `agent.json`.
+
 MQTT broker TLS (`MqttUseTls` / `MQTT_USE_TLS`): the broker's certificate must match the host name and be issued by a
 Heimdall CA of `TrustedCaCertificatesPem` (the backend's bundle marks them with `Heimdall-Trust-Source` lines; a bundle
 without the marks accepts any of its CAs and the agent logs a warning until the backend's bundle is pushed), or, with
@@ -182,7 +193,7 @@ Without a bundle the operating system's trust store decides.
 `AllowUnconfinedPlugins` (default `false`; `agent.json` only, a remote update cannot turn it on): run process plugins whose declared OS confinement this host cannot apply (Linux agent not running as root, Windows plugins that need more than a Job object) and plugins that declare `Confinement.Level: none`. Without it such plugins are not installed or started. A development agent that runs as an ordinary user needs it to run process plugins.
 
 | `HEIMDALL_CUSTOM_DRIVER_GROUPS` | — | Extra hardware driver grouping patterns for inventory. |
-| `DOTNET_ENVIRONMENT` | `Production` | Agent environment (`Development` relaxes OPC UA security checks and, in dev builds, enables dev features). |
+| `DOTNET_ENVIRONMENT` | `Production` (also when unset; the packaged Linux unit sets it) | The agent host's environment (`ASPNETCORE_ENVIRONMENT` wins when both are set). It gates only the dev features of dev builds: `Development` turns them on unless `HEIMDALL_ENABLE_DEV` says otherwise, `Production` refuses them. It relaxes no security check: OPC UA, PubSub, plugin and command rules follow `Environment` in `agent.json` (below). |
 
 ## 5. Fleet simulator (`simulators/fleet`)
 

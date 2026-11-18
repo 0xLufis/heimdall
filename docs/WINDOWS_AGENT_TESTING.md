@@ -145,8 +145,8 @@ OPC UA `HEL`/`ACK` listener (port 4840); neither is a driver target. To exercise
 * **OPC UA**: run the OPC PLC simulation server on the host
   (`docker run -d --rm --name opcplc -p 50000:50000 mcr.microsoft.com/iotedge/opc-plc:2.15.13 --pn=50000 --autoaccept --unsecuretransport`)
   and point a driver at `opc.tcp://<host IP>:50000` with `SecurityPolicy`/`SecurityMode` `None`
-  (the VM's `HEIMDALL_ENABLE_DEV` environment is not Production; in Production `AllowUnsecured: true`
-  is required) and node ids such as `nsu=http://microsoft.com/Opc/OpcPlc/;s=StepUp`. For
+  (the VM's `agent.json` says `"Environment": "Development"`, written by `setup.ps1` and `tools/launch_agent_win.py`;
+  `DOTNET_ENVIRONMENT` does not count for this, and in `Production` `AllowUnsecured: true` is required) and node ids such as `nsu=http://microsoft.com/Opc/OpcPlc/;s=StepUp`. For
   `Basic256Sha256`, copy the refused server certificate from
   `%ProgramData%\Heimdall\state\opcua\pki\rejected\certs` into `TrustedServerCertificatesPem`.
 * **Modbus TCP**: any Modbus TCP simulator reachable from the VM (for example `pymodbus` on the host).
