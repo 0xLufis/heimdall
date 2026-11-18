@@ -15,7 +15,7 @@ The Heimdall Agent runs as a continuous background daemon on edge compute hardwa
 │  ┌──────────────────────────┐   ┌─────────────────────────────────────────┐  │
 │  │ Collectors               │   │ Worker loop: 0-3 s start delay, then    │  │
 │  │ SystemInfoService (OS,   │   │ every 10 s +/- 1 s                      │  │
-│  │ hardware, drives, procs) │   │ TelemetryTriggerEngine: heartbeat 60 s, │  │
+│  │ HW, disks, SW, drivers)  │   │ TelemetryTriggerEngine: heartbeat 60 s, │  │
 │  │ ADS: simulated PLC server│──►│ thresholds, ADS state change, on demand │  │
 │  │ (dev features only)      │   │ -> selective slices (HW / SW only when  │  │
 │  │ PlcDriverHost: OPC UA,   │   │    a trigger asks for them)             │  │
@@ -26,10 +26,10 @@ The Heimdall Agent runs as a continuous background daemon on edge compute hardwa
 │  ┌──────────────────────────┐   ┌─────────────────────────────────────────┐  │
 │  │ LocalTelemetrySpooler    │   │ SystemInfoReporter                      │  │
 │  │ DurableRecordQueue:      │   │ contributors (HW, SW, drives, drivers,  ├─┐│
-│  │ one plaintext file per   │   │ extensions, industrial OT), sanity      │ ││
-│  │ record, atomic write,    │   │ filter, size limit -> SystemInfoRequest │ ││
-│  │ SHA-256 envelope, FIFO,  │   │ (protobuf, QoS 1 via MqttAgentClient)   │ ││
-│  │ disk quota; damaged      │◄──│ publish failed: spool the report        │ ││
+│  │ one AES-256-GCM file per │   │ extensions, industrial OT), sanity      │ ││
+│  │ record (default), atomic │   │ filter, size limit -> SystemInfoRequest │ ││
+│  │ write, SHA-256 envelope, │   │ (protobuf, QoS 1 via MqttAgentClient)   │ ││
+│  │ FIFO, quota; damaged     │◄──│ publish failed: spool the report        │ ││
 │  │ records go to corrupt/   │──►│ next publish succeeds: drain the spool  │ ││
 │  └──────────────────────────┘   └─────────────────────────────────────────┘ ││
 │                                                                             ││
@@ -50,13 +50,6 @@ The Heimdall Agent runs as a continuous background daemon on edge compute hardwa
 │  │ then config, file check, │   │ last will on the events topic,          │  │
 │  │ diagnostics, plugins     │   │ subscribed to the commands topic        │  │
 │  └──────────────────────────┘   └────────────────────┬────────────────────┘  │
-│                                                      │                       │
-│  ┌────────────────────────────────────────────┐      │                       │
-│  │ Runtime/ library, unit-tested, not yet in  │      │                       │
-│  │ the send path: MultiRecipeRuntimeMerger,   │      │                       │
-│  │ DeadbandEvaluator (xxHash64),              │      │                       │
-│  │ PriorityBandwidthThrottler (gzip)          │      │                       │
-│  └────────────────────────────────────────────┘      │                       │
 │                                                      │                       │
 └──────────────────────────────────────────────────────┼───────────────────────┘
                    MQTT 5 over TCP, protobuf payloads  │
