@@ -167,6 +167,11 @@ export interface IndustrialController {
   agentLifecycle?: AgentLifecycleInfo
   /** Lifecycle timeline (last report of each phase, plus live reports), newest first (`utils/agentLifecycle.ts`). */
   agentLifecycleTimeline?: import('~/utils/agentLifecycle').AgentLifecycleTimelineEntry[]
+  /**
+   * How far the agent's clock is off the backend's, in seconds (positive: behind), from its latest live report;
+   * null when the backend has none since it started (`utils/agentClock.ts`).
+   */
+  agentClockOffsetSeconds?: number | null
 }
 
 export interface BaseInventoryItem {

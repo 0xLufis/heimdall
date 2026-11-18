@@ -2,6 +2,7 @@ import { ref, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import type { IndustrialController } from '~/types/domain'
 import { getMaintenanceService } from '~/services/maintenance'
 import { applyAgentLifecycleEvent, lifecycleFromSystemMetadata, lifecycleTimelineFromSystemMetadata } from '~/utils/agentLifecycle'
+import { agentClockOffset } from '~/utils/agentClock'
 import { applyTelemetryBroadcast, keepNewerLiveFields } from '~/utils/controllerTelemetry'
 import { asFetchError } from '~/utils/fetchError'
 import { reconcileById } from '~/utils/reconcileById'
@@ -66,6 +67,8 @@ export const useControllers = (options: UseControllersOptions = {}) => {
         adOuPath: c.adOuPath || c.AdOuPath || c.systemMetadata?.AdOuPath || '',
         agentLifecycle: lifecycleFromSystemMetadata(c.systemMetadata),
         agentLifecycleTimeline: lifecycleTimelineFromSystemMetadata(c.systemMetadata),
+        // Null when the backend has had no live report of the PC since it started: no clock warning then.
+        agentClockOffsetSeconds: agentClockOffset(c.agentClockOffsetSeconds),
         ouTags: c.ouTags || c.OuTags || (typeof c.ouTagsJson === 'string' ? (() => { try { return JSON.parse(c.ouTagsJson) } catch { return {} } })() : (c.ouTagsJson || {})),
         telemetry: {
           cpuUsagePercent: c.resourceAverages?.cpuUsageAverage,

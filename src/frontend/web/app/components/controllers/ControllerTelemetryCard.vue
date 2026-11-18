@@ -23,6 +23,7 @@ import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import AgentLifecycleTimeline from '~/components/controllers/AgentLifecycleTimeline.vue'
+import AgentClockWarning from '~/components/controllers/AgentClockWarning.vue'
 import PlcDriverHealthPanel from '~/components/controllers/PlcDriverHealthPanel.vue'
 
 const props = defineProps<{
@@ -369,6 +370,8 @@ const getStatusColor = (status?: string) => {
         </Button>
       </div>
     </div>
+
+    <AgentClockWarning :offset-seconds="controller.agentClockOffsetSeconds" />
 
     <!-- Spatial CAD / DXF Tag Link Banner -->
     <div class="p-3 bg-muted/30 border border-border rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">

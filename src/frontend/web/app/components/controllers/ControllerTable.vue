@@ -12,6 +12,7 @@ import { useIntervalFn } from '@vueuse/core'
 import { Eye, Send } from 'lucide-vue-next'
 import DataTable, { type DataTableColumn } from '~/components/common/DataTable.vue'
 import StatusBadge from '~/components/common/StatusBadge.vue'
+import AgentClockWarning from '~/components/controllers/AgentClockWarning.vue'
 import type { IndustrialController } from '~/types/domain'
 import { controllerPath, machinePath } from '~/utils/entityLinks'
 import { controllerState } from '~/utils/stationStatus'
@@ -76,7 +77,10 @@ const columns: DataTableColumn<IndustrialController>[] = [
           </NuxtLink>
         </span>
       </template>
-      <template #cell-state="{ row }"><StatusBadge plain :tone="controllerState(row.lastOnline, now).tone" :label="controllerState(row.lastOnline, now).label" /></template>
+      <template #cell-state="{ row }">
+        <StatusBadge plain :tone="controllerState(row.lastOnline, now).tone" :label="controllerState(row.lastOnline, now).label" />
+        <div class="whitespace-nowrap"><AgentClockWarning compact :offset-seconds="row.agentClockOffsetSeconds" /></div>
+      </template>
       <template #cell-lastOnline="{ row }"><span class="text-muted-foreground">{{ relativeTimeLabel(row.lastOnline, now) }}</span></template>
       <template #cell-ipAddress="{ row }">{{ row.ipAddress || '—' }}</template>
       <template #cell-macAddress="{ row }">{{ row.macAddress || '—' }}</template>

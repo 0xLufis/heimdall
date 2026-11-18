@@ -121,6 +121,7 @@ describe('client PC page: history and commands', () => {
   let fetchMock: ReturnType<typeof vi.fn>
   let metricsAnswer: (query: Record<string, string>) => Promise<any>
   let commandsAnswer: (query: Record<string, string>) => Promise<any>
+  let eventsAnswer: () => Promise<any>
   let controller: Record<string, any>
 
   const NuxtLink = defineComponent({ name: 'NuxtLink', props: ['to'], setup: (_p, { slots }) => () => h('a', slots.default?.()) })
@@ -160,11 +161,12 @@ describe('client PC page: history and commands', () => {
       { id: 'c5', type: 'UPDATE_CONFIG', status: 'completed', createdAt: '2026-11-14T07:00:00Z', createdBy: 'Eva Engineer', deliveredAt: '2026-11-14T07:00:10Z', completedAt: null, result: 'Configuration updated: 2 values', summary: 'Update 2 configuration values' },
       { id: 'c6', type: 'PLUGIN_CONTROL', status: 'failed', createdAt: '2026-11-13T07:00:00Z', createdBy: 'Eva Engineer', deliveredAt: '2026-11-13T07:00:05Z', completedAt: null, result: 'Signature verification failed: issued in the future', summary: 'Restart plugin kiosk-browser' }
     ] })
+    eventsAnswer = () => Promise.resolve([{ id: 'e-1', source: 'AgentLifecycle', level: 'Info', message: 'Agent started', timestamp: '2026-11-16T05:09:39Z' }])
     fetchMock = vi.fn((url: string, options?: any) => {
       if (url === '/api/proxy/ClientPc') return Promise.resolve([controller])
       if (String(url).endsWith('/metrics')) return metricsAnswer(options?.query ?? {})
       if (String(url).endsWith('/commands')) return commandsAnswer(options?.query ?? {})
-      if (String(url).includes('/agent-events')) return Promise.resolve([{ id: 'e-1', source: 'AgentLifecycle', level: 'Info', message: 'Agent started', timestamp: '2026-11-16T05:09:39Z' }])
+      if (String(url).includes('/agent-events')) return eventsAnswer()
       return Promise.resolve([])
     })
     vi.stubGlobal('$fetch', fetchMock)
@@ -273,6 +275,26 @@ describe('client PC page: history and commands', () => {
     const html = wrapper.html()
     expect(html.indexOf('data-testid="controller-commands"')).toBeLessThan(html.indexOf('Agent events'))
     expect(wrapper.text()).toContain('Agent started')
+  })
+
+  it('warns when the agent clock is beyond the command tolerance, and names clock and command events (follow-up agent-clock-ui)', async () => {
+    controller.agentClockOffsetSeconds = -(7 * 3600 + 59 * 60)
+    eventsAnswer = () => Promise.resolve([
+      { id: 'e-3', source: 'AgentCommand', level: 'Warning', message: 'UPDATE_CONFIG rejected: the command expired at 2026-11-16T05:00:00Z', timestamp: '2026-11-16T05:11:00Z' },
+      { id: 'e-2', source: 'AgentClock', level: 'Warning', message: "The agent's clock is 7 h 59 min ahead of the backend's (tolerance 5 min)", timestamp: '2026-11-16T05:10:00Z' }
+    ])
+    const wrapper = await page(`/dashboard/clients/${CTRL}?tab=commands`)
+    expect(wrapper.get('[data-testid="agent-clock-skew"]').text()).toMatch(/Clock 7 h 59 min ahead.*rejects signed commands.*until its clock is synchronised/s)
+    const text = wrapper.text()
+    expect(text).toMatch(/Command outcome.*Clock offset/s)
+    expect(text).not.toMatch(/Agent Clock|Agent Command/)
+  })
+
+  it('no clock warning without a reading or within the tolerance', async () => {
+    controller.agentClockOffsetSeconds = null
+    expect((await page()).find('[data-testid="agent-clock-skew"]').exists()).toBe(false)
+    controller.agentClockOffsetSeconds = 12
+    expect((await page()).find('[data-testid="agent-clock-skew"]').exists()).toBe(false)
   })
 
   it('the state filter asks the server', async () => {

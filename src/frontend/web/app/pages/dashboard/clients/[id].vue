@@ -30,6 +30,7 @@ import RbacTooltip from '~/components/common/RbacTooltip.vue'
 import SkeletonPage from '~/components/skeletons/SkeletonPage.vue'
 import TimeSeriesChart from '~/components/charts/TimeSeriesChart.vue'
 import AgentLifecycleTimeline from '~/components/controllers/AgentLifecycleTimeline.vue'
+import AgentClockWarning from '~/components/controllers/AgentClockWarning.vue'
 import PlcDriverHealthPanel from '~/components/controllers/PlcDriverHealthPanel.vue'
 import ControllerCommandModal from '~/components/controllers/ControllerCommandModal.vue'
 import RemoteQuickViewModal from '~/components/controllers/RemoteQuickViewModal.vue'
@@ -47,6 +48,7 @@ import { useOrganizationNames } from '~/composables/useOrganizationNames'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import { resolveControllerSelection } from '~/utils/deepLinkQueries'
 import { mergeTimelines } from '~/utils/agentLifecycle'
+import { agentEventSourceLabel } from '~/utils/agentEvents'
 import { controllerState } from '~/utils/stationStatus'
 import { formatDateTime, relativeTimeLabel } from '~/utils/dateFormat'
 import { asFetchError } from '~/utils/fetchError'
@@ -313,8 +315,8 @@ async function loadEvents() {
 const eventEntries = computed<TimelineEntry[]>(() => events.value.map(e => ({
   id: e.id,
   at: e.timestamp,
-  title: e.message || humanize(e.source || 'Event'),
-  kind: humanize(e.source || ''),
+  title: e.message || agentEventSourceLabel(e.source) || 'Event',
+  kind: agentEventSourceLabel(e.source),
   tone: /error|critical|fatal/i.test(e.level || '') ? 'bad' : /warn/i.test(e.level || '') ? 'warn' : 'neutral'
 })))
 
@@ -520,6 +522,8 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
           <PageTabs v-model="tab" :tabs="tabs" aria-label="Controller sections" id-prefix="controller" />
         </template>
       </PageHeader>
+
+      <AgentClockWarning :offset-seconds="controller.agentClockOffsetSeconds" />
 
       <DetailLayout>
         <!-- Overview -->

@@ -5,6 +5,7 @@ import type { IndustrialController } from '~/types/domain'
 import { Monitor, Activity, HardDrive, Cpu, Terminal, ChevronRight, MapPin, Lock, Eye } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import RbacTooltip from '~/components/common/RbacTooltip.vue'
+import AgentClockWarning from '~/components/controllers/AgentClockWarning.vue'
 import { RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 
 /**
@@ -55,6 +56,7 @@ const emit = defineEmits<{
               ></span>
             </h4>
             <p class="text-xs font-mono text-muted-foreground">{{ pc.macAddress || 'No MAC' }}</p>
+            <AgentClockWarning compact :offset-seconds="pc.agentClockOffsetSeconds" class="mt-0.5" />
           </div>
         </div>
 
