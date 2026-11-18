@@ -131,6 +131,24 @@ describe('useTelemetryStream', () => {
     expect(stream.spindleRpmBuffer.value.length).toBe(2)
   })
 
+  it('a sample naming its source clears exactly that source\'s values, also when it lost all of them (package Y3)', () => {
+    const stream = useTelemetryStream({ target: 'station-1' })
+    stream.handleEvent(block('station-1', { vibrationMmS: 1.4, spindleRpm: 2950, source: 'ipc:spindle' } as any))
+    stream.handleEvent(block('station-1', { temperatureC: 41, source: 'ipc:probe' } as any))
+    // The spindle block lost every dynamics point (or went stale): the backend sends an all-null sample naming it.
+    // Nothing in it overlaps what the block reported, so the old rule could not attribute it and kept 2950 rpm.
+    stream.handleEvent(block('station-1', { source: 'ipc:spindle' } as any))
+    expect(stream.latestValues.value).toMatchObject({ vibrationMmS: null, spindleRpm: null, spindleTempC: 41 })
+    expect(stream.clearedMetrics.value).toEqual(['vibrationMmS', 'spindleRpm'])
+    // The probe's source goes stale as well.
+    stream.handleEvent(block('station-1', { source: 'ipc:probe' } as any))
+    expect(stream.latestValues.value.spindleTempC).toBeNull()
+    // A source that shares quantities with the other one by chance does not clear them.
+    stream.handleEvent(block('station-1', { vibrationMmS: 1.5, source: 'ipc:spindle' } as any))
+    stream.handleEvent(block('station-1', { vibrationMmS: null, temperatureC: 40, source: 'ipc:probe' } as any))
+    expect(stream.latestValues.value).toMatchObject({ vibrationMmS: 1.5, spindleTempC: 40 })
+  })
+
   it('a field the sample does not carry, and a seeded value no live block reported, are kept', () => {
     const stream = useTelemetryStream({ target: 'station-1' })
     stream.seed({ vibrationMmS: 1.1, temperatureC: 40, operationalStatus: 'IDLE', lastTelemetryAt: '2026-11-10T11:00:00Z' })

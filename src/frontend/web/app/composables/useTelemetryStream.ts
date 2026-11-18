@@ -19,8 +19,11 @@ import type { MaintenanceEvent } from '~/types/maintenance'
  *   the station reports none now (`UNKNOWN`).
  * - `StationOscillationReceived` is one PLC block's values, with null for every quantity that block
  *   does not have (another source's as well as a point of this block whose quality turned bad). So a
- *   null clears a quantity only when the sample comes from the block that last reported it,
- *   recognised by the other quantities it carries; a field the payload does not carry keeps its value.
+ *   null clears a quantity only when the sample comes from the block that last reported it: its
+ *   `source` (the block identity) is the one that reported the quantity. An all-null sample is the
+ *   backend saying that source reports no dynamics any more (lost them, or went stale). Without a
+ *   `source` (an older backend) the block is recognised by the other quantities it carries. A field
+ *   the payload does not carry keeps its value.
  *   `clearedMetrics` lists what was cleared this way, so a merge with an older snapshot (the kiosk)
  *   does not show the old reading again.
  */
@@ -112,6 +115,8 @@ export function useTelemetryStream(options: TelemetryStreamOptions = {}) {
   const clearedMetrics = ref<StreamMetric[]>([])
   /** For each metric with a live value: the metrics its sample carried, i.e. the PLC block it came from. */
   let reportedWith: Partial<Record<StreamMetric, readonly StreamMetric[]>> = {}
+  /** For each metric with a live value: the PLC source (`source` of its sample) that reported it. */
+  let reportedBy: Partial<Record<StreamMetric, string>> = {}
 
   // Ring buffers (zero allocation per sample); wrapped in shallowRef so a target switch can swap them.
   const buffers: Record<StreamMetric, ShallowRef<CircularBuffer>> = {
@@ -137,6 +142,7 @@ export function useTelemetryStream(options: TelemetryStreamOptions = {}) {
     latestPlcState.value = 'OFFLINE'
     clearedMetrics.value = []
     reportedWith = {}
+    reportedBy = {}
     lastHeartbeat.value = null
     sampleCount.value = 0
   }
@@ -166,17 +172,23 @@ export function useTelemetryStream(options: TelemetryStreamOptions = {}) {
     if (!raw || typeof raw !== 'object') return false
     const r = raw as Record<string, unknown>
     const next = { ...latestValues.value }
+    const source = typeof r.source === 'string' ? r.source : ''
     const carried = STREAM_METRICS.filter(metric => finite(r[SOURCE_FIELD[metric]]) !== null)
     const cleared = new Set(clearedMetrics.value)
     let any = false
+    let anyCleared = false
     for (const metric of STREAM_METRICS) {
       const value = finite(r[SOURCE_FIELD[metric]])
       if (value === null) {
         const block = reportedWith[metric]
-        if (pushToBuffers && r[SOURCE_FIELD[metric]] === null && next[metric] !== null && block && carried.some(other => block.includes(other))) {
+        const by = reportedBy[metric]
+        const sameBlock = source && by ? by === source : !!block && carried.some(other => block.includes(other))
+        if (pushToBuffers && r[SOURCE_FIELD[metric]] === null && next[metric] !== null && sameBlock) {
           next[metric] = null
           delete reportedWith[metric]
+          delete reportedBy[metric]
           cleared.add(metric)
+          anyCleared = true
         }
         continue
       }
@@ -186,14 +198,19 @@ export function useTelemetryStream(options: TelemetryStreamOptions = {}) {
       if (pushToBuffers) {
         buffers[metric].value.push(value)
         reportedWith[metric] = carried
+        if (source) reportedBy[metric] = source
+        else delete reportedBy[metric]
       } else {
         delete reportedWith[metric]
+        delete reportedBy[metric]
       }
     }
-    if (any) {
+    if (any || anyCleared) {
       latestValues.value = next
       const nextCleared = STREAM_METRICS.filter(m => cleared.has(m))
       if (nextCleared.join() !== clearedMetrics.value.join()) clearedMetrics.value = nextCleared
+    }
+    if (any) {
       // Live samples are timed by arrival (freshness must not depend on PLC clock skew);
       // a seeded snapshot carries the time it was last reported.
       lastHeartbeat.value = pushToBuffers ? new Date() : new Date(sampleTime(r.lastTelemetryAt ?? r.timestamp))

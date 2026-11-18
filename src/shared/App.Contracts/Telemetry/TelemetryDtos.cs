@@ -22,7 +22,8 @@ public class TelemetryBroadcastDto
 /// to the station's organization group whenever a PLC telemetry block with dynamics for that station is ingested.
 /// The values of that one block: a quantity the block does not carry is null, never a default. That is another
 /// source's quantity, or a point of this block whose quality turned bad (the agent leaves it out), so clients clear a
-/// value on null only for a sample of the block that last reported it.
+/// value on null only for a sample of the <see cref="Source"/> that last reported it. A sample with every quantity null
+/// says the source reports no dynamics any more: its block lost them, or the source went stale (it stopped reporting).
 /// </summary>
 public class StationOscillationBroadcastDto
 {
@@ -30,6 +31,11 @@ public class StationOscillationBroadcastDto
     public string StationId { get; set; } = string.Empty;
     /// <summary>Floor-plan handle (DXF handle, else custom identifier) the plant map keys stations by.</summary>
     public string Handle { get; set; } = string.Empty;
+    /// <summary>
+    /// The PLC block the values come from (opaque, stable per block: agent, controller address and symbol). A null in
+    /// this sample clears a quantity only when this source reported it last.
+    /// </summary>
+    public string Source { get; set; } = string.Empty;
     public double? VibrationMmS { get; set; }
     public double? SpindleRpm { get; set; }
     public double? CycleTimeMs { get; set; }

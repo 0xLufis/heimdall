@@ -196,6 +196,31 @@ describe('Station Telemetry & Plant Map Overlay Suite', () => {
         expect(c).toMatchObject({ vibrationMmS: 1.3, spindleRpm: 3010, temperatureC: 61.5 })
       })
 
+      it('a sample naming its source clears exactly that source\'s quantities, also an all-null one (package Y3)', () => {
+        const a = normalizeStationOscillation({ ...block({ vibrationMmS: 1.2, spindleRpm: 3000 }), source: 'ipc:spindle' }, 'S-PLC15')!
+        const b = normalizeStationOscillation({ ...block({ temperatureC: 61.5, spindleRpm: 2990 }), source: 'ipc:probe' }, 'S-PLC15', a)!
+        // The spindle block lost all its dynamics: it carries nothing the old overlap rule could match.
+        const c = normalizeStationOscillation({ ...block({}), source: 'ipc:spindle' }, 'S-PLC15', b)!
+        // spindleRpm was last reported by the probe's block, so it stays.
+        expect(c).toMatchObject({ vibrationMmS: null, spindleRpm: 2990, temperatureC: 61.5 })
+        expect(c.history).toEqual([1.2])
+        const d = normalizeStationOscillation({ ...block({}), source: 'ipc:probe' }, 'S-PLC15', c)!
+        expect(d).toMatchObject({ vibrationMmS: null, spindleRpm: null, temperatureC: null })
+      })
+
+      it('the live store clears a stale source\'s quantity in the sample and in the station record', async () => {
+        fetchMock.mockResolvedValueOnce([{ ...backendKpiDto('Y3-OP778'), temperatureC: 61.5 }])
+        const { fetchStationKpis, getStationKpi, getStationOscillation } = useStationTelemetry()
+        await fetchStationKpis()
+        const send = (values: Record<string, number>) => handleStationTelemetryEvent({
+          type: 'StationOscillationReceived', stationName: 'Y3-OP778', summary: { ...block(values), stationId: 'Y3-OP778', handle: 'Y3-OP778', source: 'ipc:a' }, timestamp: ''
+        } as any)
+        send({ vibrationMmS: 1.2, temperatureC: 61.5 })
+        send({})
+        expect(getStationOscillation('Y3-OP778')).toMatchObject({ vibrationMmS: null, temperatureC: null })
+        expect(getStationKpi('Y3-OP778')!.temperatureC).toBeNull()
+      })
+
       it('a quantity the payload does not carry at all keeps its value; a first sample still needs vibration', () => {
         const a = normalizeStationOscillation({ stationId: 'S-PLC15', vibrationMmS: 1.2, temperatureC: 61.5, timestamp: 1 }, 'S-PLC15')!
         expect(normalizeStationOscillation({ stationId: 'S-PLC15', vibrationMmS: 1.3, timestamp: 2 }, 'S-PLC15', a)!.temperatureC).toBe(61.5)

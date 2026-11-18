@@ -85,6 +85,11 @@ export interface StationOscillationData {
    * quantity only when it comes from that same block (see {@link normalizeStationOscillation}).
    */
   reportedWith?: Partial<Record<OscillationQuantity, readonly OscillationQuantity[]>>
+  /**
+   * For each quantity with a value: the PLC source (`StationOscillationBroadcastDto.source`, the block identity) that
+   * reported it. A later sample of that source with the quantity null clears it; the sample of another source does not.
+   */
+  reportedBy?: Partial<Record<OscillationQuantity, string>>
 }
 
 export const OSCILLATION_HISTORY_LIMIT = 24
@@ -182,9 +187,12 @@ export function normalizeStationKpi(raw: unknown, previous?: StationTelemetryKpi
  * `StationOscillationReceived` carries the values of one PLC block, with null for every quantity that block
  * does not have: another source's quantities as well as a point of this block whose quality turned bad (the
  * agent leaves it out). So a null clears a quantity (no data) only when the sample comes from the block that
- * last reported it, recognised by the other quantities it carries; a sample of another block leaves it alone.
- * A quantity the payload does not carry at all keeps its value. A station's first sample needs a vibration
- * reading, as before.
+ * last reported it: the sample's `source` (the block identity) is the one that reported the quantity. A sample
+ * with every quantity null is how the backend says a source reports no dynamics any more (its block lost them,
+ * or it went stale), so it clears exactly that source's quantities. A sample without a `source` (an older
+ * backend) is matched by the other quantities it carries instead. A sample of another block leaves the quantity
+ * alone, and a quantity the payload does not carry at all keeps its value. A station's first sample needs a
+ * vibration reading, as before.
  */
 export function normalizeStationOscillation(
   raw: unknown,
@@ -197,22 +205,27 @@ export function normalizeStationOscillation(
   const reading = (q: OscillationQuantity): number | null => toNumber(r[q], null)
   if (!p && reading('vibrationMmS') === null) return null
 
+  const source = toText(r.source, '')
   const carried = OSCILLATION_QUANTITIES.filter(q => reading(q) !== null)
   const values = {} as Record<OscillationQuantity, number | null>
   const reportedWith: Partial<Record<OscillationQuantity, readonly OscillationQuantity[]>> = {}
+  const reportedBy: Partial<Record<OscillationQuantity, string>> = {}
   for (const q of OSCILLATION_QUANTITIES) {
     const value = reading(q)
     if (value !== null) {
       values[q] = value
       reportedWith[q] = carried
+      if (source) reportedBy[q] = source
       continue
     }
     const kept = p?.[q] ?? null
     const block = p?.reportedWith?.[q]
-    const sameBlock = !!block && carried.some(other => block.includes(other))
+    const by = p?.reportedBy?.[q]
+    const sameBlock = source && by ? by === source : !!block && carried.some(other => block.includes(other))
     if (kept !== null && !(r[q] === null && sameBlock)) {
       values[q] = kept
       if (block) reportedWith[q] = block
+      if (by) reportedBy[q] = by
     } else {
       values[q] = null
     }
@@ -225,7 +238,8 @@ export function normalizeStationOscillation(
     ...values,
     timestamp: toEpochMs(r.timestamp),
     history: vibration !== null ? [...(p?.history ?? []), vibration].slice(-OSCILLATION_HISTORY_LIMIT) : (p?.history ?? []),
-    reportedWith
+    reportedWith,
+    reportedBy
   }
 }
 

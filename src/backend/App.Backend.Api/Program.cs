@@ -398,6 +398,8 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Backend.Api.Se
 builder.Services.AddSingleton<SharedStationFreshness>();
 builder.Services.AddSingleton<IStationFreshnessView>(sp => sp.GetRequiredService<SharedStationFreshness>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SharedStationFreshness>());
+// PLC sources that stopped reporting: their station fields become no data (Telemetry:Station:SourceStale*), swept every 5 s.
+builder.Services.AddHostedService<StationSourceExpiryService>();
 
 // Station telemetry history: per-minute aggregates in PostgreSQL (Telemetry:HistoryRetentionDays), the trend source.
 builder.Services.AddSingleton<App.Backend.Api.Services.TelemetryHistory.TelemetryHistoryRecorder>();

@@ -140,6 +140,46 @@ public class StationTelemetrySnapshot
         }
     }
 
+    /// <summary>True for a dynamics field (one <see cref="HasDynamics"/> counts), by property name.</summary>
+    public static bool IsDynamicsField(string field) => field is nameof(VibrationMmS) or nameof(SpindleRpm) or nameof(CycleTimeMs)
+        or nameof(PowerKw) or nameof(TemperatureC) or nameof(FrequencyHz);
+
+    /// <summary>
+    /// Forgets PLC source <paramref name="source"/>: the fields it reported become no data unless another source still
+    /// reports them. Used when the source's block no longer carries any station field. Returns what the source
+    /// reported and what became no data; null for a source this snapshot does not know.
+    /// </summary>
+    public ExpiredStationSource? RemoveSource(string source)
+    {
+        if (Sources == null || !Sources.Remove(source, out var removed)) return null;
+        var reportedElsewhere = Sources.Values.SelectMany(s => s.Fields).ToHashSet(StringComparer.Ordinal);
+        var cleared = removed.Fields.Where(f => !reportedElsewhere.Contains(f)).ToList();
+        foreach (var field in cleared) Clear(field);
+        return new ExpiredStationSource(source, removed.Fields, cleared);
+    }
+
+    /// <summary>
+    /// Removes every source not heard from within its <see cref="StationSourceStaleness.StaleAfter"/> window at
+    /// <paramref name="now"/>. Their fields become no data unless a source that is still fresh reports them. Returns each
+    /// expired source with the fields it reported and the fields that became no data.
+    /// </summary>
+    public List<ExpiredStationSource> ExpireStaleSources(DateTimeOffset now, StationSourceStaleness staleness)
+    {
+        var result = new List<ExpiredStationSource>();
+        if (Sources == null || Sources.Count == 0) return result;
+        var stale = Sources.Where(s => now - s.Value.At > staleness.StaleAfter(s.Value.IntervalSeconds)).ToList();
+        // All stale sources go first, so one stale source never keeps another's field.
+        foreach (var (source, _) in stale) Sources.Remove(source);
+        var reportedElsewhere = Sources.Values.SelectMany(s => s.Fields).ToHashSet(StringComparer.Ordinal);
+        foreach (var (source, state) in stale.OrderBy(s => s.Value.At))
+        {
+            var cleared = state.Fields.Where(f => !reportedElsewhere.Contains(f)).ToList();
+            foreach (var field in cleared) Clear(field);
+            result.Add(new ExpiredStationSource(source, state.Fields, cleared));
+        }
+        return result;
+    }
+
     /// <summary>
     /// Merges a block's <paramref name="sample"/>: every non-null field is copied over this snapshot, and, when the block's
     /// <paramref name="source"/> is known, the fields that source reported before and now leaves out are cleared (see
@@ -154,6 +194,7 @@ public class StationTelemetrySnapshot
             var reported = sample.ReportedFields();
             Sources ??= new Dictionary<string, StationTelemetrySource>(StringComparer.Ordinal);
             foreach (var expired in Sources.Where(s => s.Key != source && at - s.Value.At > SourceExpiry).Select(s => s.Key).ToList()) Sources.Remove(expired);
+            double? interval = null;
             if (Sources.TryGetValue(source, out var previous))
             {
                 var reportedElsewhere = Sources.Where(s => s.Key != source).SelectMany(s => s.Value.Fields).ToHashSet(StringComparer.Ordinal);
@@ -162,8 +203,10 @@ public class StationTelemetrySnapshot
                     Clear(field);
                     cleared.Add(field);
                 }
+                var gap = at - previous.At;
+                interval = gap > TimeSpan.Zero && gap <= SourceExpiry ? gap.TotalSeconds : previous.IntervalSeconds;
             }
-            Sources[source] = new StationTelemetrySource { Fields = reported, At = at };
+            Sources[source] = new StationTelemetrySource { Fields = reported, At = at, IntervalSeconds = interval };
         }
 
         VibrationMmS = sample.VibrationMmS ?? VibrationMmS;
@@ -195,7 +238,12 @@ public sealed class StationTelemetrySource
     public List<string> Fields { get; set; } = new();
     /// <summary>Arrival of that block.</summary>
     public DateTimeOffset At { get; set; }
+    /// <summary>Gap between the source's last two blocks here (seconds); null until a second block arrived.</summary>
+    public double? IntervalSeconds { get; set; }
 }
+
+/// <summary>A PLC source <see cref="StationTelemetrySnapshot.ExpireStaleSources"/> removed: what it reported and what became no data.</summary>
+public sealed record ExpiredStationSource(string Source, IReadOnlyList<string> Fields, IReadOnlyList<string> Cleared);
 
 /// <summary>Cache addressing for <see cref="StationTelemetrySnapshot"/>.</summary>
 public static class StationTelemetryStore

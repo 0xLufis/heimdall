@@ -41,6 +41,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     private readonly IReadOnlyList<IStationTelemetrySink> _stationSinks;
     private readonly UnassignedClientPcGate _autoRegistration;
     private readonly ClientPcMetrics.IClientPcMetricsSink? _clientPcMetrics;
+    private readonly StationSourceRegistry _sourceRegistry;
 
     public TelemetryIngestionService(
         ILogger<TelemetryIngestionService> logger,
@@ -54,9 +55,11 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         IStationFreshnessTracker? freshness = null,
         IEnumerable<IStationTelemetrySink>? stationSinks = null,
         UnassignedClientPcGate? autoRegistration = null,
-        ClientPcMetrics.IClientPcMetricsSink? clientPcMetrics = null)
+        ClientPcMetrics.IClientPcMetricsSink? clientPcMetrics = null,
+        StationSourceRegistry? sourceRegistry = null)
     {
         _clientPcMetrics = clientPcMetrics;
+        _sourceRegistry = sourceRegistry ?? StationSourceRegistry.Shared;
         _logger = logger;
         _repository = repository;
         _dbContextFactory = dbContextFactory;
@@ -531,7 +534,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 }
             }
 
-            var stationId = await PublishStationTelemetryAsync(db, pc, memoryBlock, now, PlcMemoryChangeGate.Source(machineIdentifier, memoryBlock));
+            var stationId = await PublishStationTelemetryAsync(db, pc, memoryBlock, now, PlcMemoryChangeGate.Source(machineIdentifier, memoryBlock), previous?.StationId);
             if (stationId is { } station) _freshness.RecordArrival(station, now);
 
             await WritePlcGateStateAsync(gateKey, new PlcMemoryGateState
@@ -859,10 +862,6 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         }
     }
 
-    /// <summary>Striped per-station locks for the snapshot read-merge-write (this process only).</summary>
-    private static readonly SemaphoreSlim[] StationSnapshotLocks =
-        Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
-
     /// <summary>
     /// Station telemetry path: PLC block with station fields → merged snapshot in the distributed
     /// cache (read by GET /api/v1/analytics/station-kpis) → SignalR StationOscillationReceived /
@@ -873,21 +872,27 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     /// station is bound), so the change gate can attribute later unchanged copies of the block.
     /// The sample's time is never later than <paramref name="receivedAt"/>; fields the block's
     /// <paramref name="source"/> reported before and now leaves out (bad quality) become no data, and a
-    /// cleared production field is broadcast (StationTelemetryReceived) even when the block has no
-    /// production field left, so open pages clear it at once.
+    /// cleared field is broadcast even when the block has none of its kind left, so open pages clear it at once.
+    /// A block of <paramref name="previousStation"/> that carries no station field any more removes its source
+    /// from that station (<see cref="ClearSourceAsync"/>).
     /// </summary>
-    private async Task<Guid?> PublishStationTelemetryAsync(AppDbContext db, ClientPc pc, AdsPlcMemoryBlock block, DateTimeOffset receivedAt, string source)
+    private async Task<Guid?> PublishStationTelemetryAsync(AppDbContext db, ClientPc pc, AdsPlcMemoryBlock block, DateTimeOffset receivedAt, string source,
+        Guid? previousStation = null)
     {
         StationTelemetrySnapshot? sample;
         List<(string Metric, double Value)> metrics;
         try
         {
             sample = StationTelemetryExtractor.Extract(block, out metrics, receivedAt);
-            if (sample == null) return null;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to extract station telemetry from {Symbol}", block.SymbolName);
+            return null;
+        }
+        if (sample == null)
+        {
+            if (previousStation is { } station) await ClearSourceAsync(db, station, source, receivedAt);
             return null;
         }
 
@@ -907,27 +912,16 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             return null;
         }
 
-        var handle = StationHandle(machine);
+        var identity = Identity(machine);
         // Read-merge-write of the shared snapshot. MQTT ingestion runs devices in parallel, so two
         // controllers bound to one station could otherwise overwrite each other's fields.
-        var stationLock = StationSnapshotLocks[(machine.Id.GetHashCode() & int.MaxValue) % StationSnapshotLocks.Length];
+        var stationLock = StationSnapshotLocks.For(machine.Id);
         StationTelemetrySnapshot snapshot;
         List<string> cleared;
         await stationLock.WaitAsync();
         try
         {
-            snapshot = new StationTelemetrySnapshot { MachineId = machine.Id };
-            if (_cache != null)
-            {
-                try
-                {
-                    snapshot = await _cache.GetAsync<StationTelemetrySnapshot>(StationTelemetryStore.Key(machine.Id)) ?? snapshot;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to read station telemetry snapshot for {Machine}", machine.Id);
-                }
-            }
+            snapshot = await ReadSnapshotAsync(machine.Id) ?? new StationTelemetrySnapshot { MachineId = machine.Id };
             snapshot.MachineId = machine.Id;
             snapshot.OrganizationId = machine.OrganizationId;
             cleared = snapshot.MergeFrom(sample, source, receivedAt);
@@ -936,69 +930,27 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 _logger.LogDebug("Station {Machine}: {Source} no longer reports {Fields} (bad quality); shown as no data",
                     machine.Id, block.SymbolName, string.Join(", ", cleared));
             }
-
-            if (_cache != null)
-            {
-                try
-                {
-                    await _cache.SetAsync(StationTelemetryStore.Key(machine.Id), snapshot, StationTelemetryStore.Retention);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to store station telemetry snapshot for {Machine}", machine.Id);
-                }
-            }
+            await WriteSnapshotAsync(snapshot);
         }
         finally
         {
             stationLock.Release();
         }
+        _sourceRegistry.Track(identity);
 
         if (_hubContext != null)
         {
             try
             {
                 var clients = MaintenanceHubGroups.ForStation(_hubContext.Clients, machine.OrganizationId, machine.Id);
-                var stationId = machine.Id.ToString();
-                var sampleTime = sample.LastTelemetryAt ?? DateTimeOffset.UtcNow;
-                if (sample.HasDynamics)
+                // Also when this block lost its last dynamics or production field, or open pages keep it until reload.
+                if (sample.HasDynamics || cleared.Exists(StationTelemetrySnapshot.IsDynamicsField))
                 {
-                    await clients.StationOscillationReceived(stationId, new StationOscillationBroadcastDto
-                    {
-                        StationId = stationId,
-                        Handle = handle,
-                        VibrationMmS = sample.VibrationMmS,
-                        SpindleRpm = sample.SpindleRpm,
-                        CycleTimeMs = sample.CycleTimeMs,
-                        PowerKw = sample.PowerKw,
-                        TemperatureC = sample.TemperatureC,
-                        FrequencyHz = sample.FrequencyHz,
-                        OperationalStatus = sample.OperationalStatus,
-                        Timestamp = sampleTime.ToUnixTimeMilliseconds()
-                    });
+                    await StationTelemetryBroadcasts.OscillationAsync(clients, identity, sample, source, sample.LastTelemetryAt ?? DateTimeOffset.UtcNow);
                 }
-                // The merged snapshot: also when this block lost its last production field, or open pages keep it until reload.
                 if (sample.HasProduction || cleared.Exists(StationTelemetrySnapshot.IsProductionField))
                 {
-                    await clients.StationTelemetryReceived(stationId, new StationTelemetryBroadcastDto
-                    {
-                        StationId = stationId,
-                        Handle = handle,
-                        Name = machine.DisplayName ?? machine.Name,
-                        Oee = snapshot.EffectiveOee,
-                        Availability = snapshot.Availability,
-                        Performance = snapshot.Performance,
-                        Quality = snapshot.EffectiveQuality,
-                        Yield = snapshot.Yield,
-                        PartsPerHour = snapshot.PartsPerHour,
-                        TargetPartsPerHour = snapshot.TargetPartsPerHour,
-                        CycleTimeSeconds = snapshot.EffectiveCycleTimeSeconds,
-                        TargetCycleTimeSeconds = snapshot.TargetCycleTimeSeconds,
-                        TotalPartsProduced = snapshot.TotalPartsProduced,
-                        ScrapParts = snapshot.ScrapParts,
-                        OperationalStatus = snapshot.OperationalStatus,
-                        LastTelemetryAt = snapshot.LastTelemetryAt
-                    });
+                    await StationTelemetryBroadcasts.KpiAsync(clients, identity, snapshot);
                 }
             }
             catch (Exception ex)
@@ -1010,6 +962,73 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         await DispatchStationMetricsAsync(new StationTelemetrySample(machine.Id, machine.OrganizationId, metrics,
             sample.LastTelemetryAt ?? DateTimeOffset.UtcNow, snapshot));
         return machine.Id;
+    }
+
+    /// <summary>
+    /// A block that carried station fields for <paramref name="stationId"/> now carries none (every point bad, or the fields
+    /// removed): its <paramref name="source"/>'s fields become no data (unless another source reports them) and the clear is
+    /// broadcast. Failure-isolated.
+    /// </summary>
+    private async Task ClearSourceAsync(AppDbContext db, Guid stationId, string source, DateTimeOffset receivedAt)
+    {
+        if (_cache == null) return;
+        try
+        {
+            var machine = await db.Machines.FirstOrDefaultAsync(m => m.Id == stationId);
+            if (machine == null) return;
+            StationTelemetrySnapshot? snapshot;
+            ExpiredStationSource? removed;
+            var stationLock = StationSnapshotLocks.For(stationId);
+            await stationLock.WaitAsync();
+            try
+            {
+                snapshot = await ReadSnapshotAsync(stationId);
+                removed = snapshot?.RemoveSource(source);
+                if (snapshot == null || removed == null) return;
+                await WriteSnapshotAsync(snapshot);
+            }
+            finally
+            {
+                stationLock.Release();
+            }
+            _logger.LogDebug("Station {Machine}: {Source} reports no station field any more; {Fields} shown as no data",
+                stationId, source, string.Join(", ", removed.Cleared));
+            if (_hubContext != null) await StationTelemetryBroadcasts.SourceGoneAsync(_hubContext, Identity(machine), snapshot, removed, receivedAt);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to clear the station fields of {Source} for {Machine}", source, stationId);
+        }
+    }
+
+    private static StationIdentity Identity(Machine machine) =>
+        new(machine.Id, machine.OrganizationId, StationHandle(machine), machine.DisplayName ?? machine.Name);
+
+    private async Task<StationTelemetrySnapshot?> ReadSnapshotAsync(Guid machineId)
+    {
+        if (_cache == null) return null;
+        try
+        {
+            return await _cache.GetAsync<StationTelemetrySnapshot>(StationTelemetryStore.Key(machineId));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to read station telemetry snapshot for {Machine}", machineId);
+            return null;
+        }
+    }
+
+    private async Task WriteSnapshotAsync(StationTelemetrySnapshot snapshot)
+    {
+        if (_cache == null) return;
+        try
+        {
+            await _cache.SetAsync(StationTelemetryStore.Key(snapshot.MachineId), snapshot, StationTelemetryStore.Retention);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to store station telemetry snapshot for {Machine}", snapshot.MachineId);
+        }
     }
 
     /// <summary>

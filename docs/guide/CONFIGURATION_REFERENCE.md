@@ -69,6 +69,8 @@ release images, which ignore `HEIMDALL_ENABLE_DEBUG`.
 | `Ingestion:AutoRegistration:MaxUnassigned` | `500` | Organisation-less client PCs that may exist; beyond it unknown devices are refused (logged) until some are deleted (no API assigns an existing client PC to an organisation; `docs/guide/EDGE_AGENT_GUIDE.md` section 4). |
 | `Telemetry:HistoryRetentionDays` | `30` | Retention of the per-minute station history (`station_telemetry_minutes`). |
 | `Telemetry:PlcMemory:KeepAliveSeconds` | `10` | An unchanged PLC block is still forwarded this often. |
+| `Telemetry:Station:SourceStaleMissedReports` | `3` | A PLC source's station fields become no data after this many of its report intervals without a block (at least as many keep-alives; 60 s before its interval is known; at most 1 h). |
+| `Telemetry:Station:SourceStaleSeconds` | unset | One fixed staleness window (seconds) for every PLC source instead. |
 | `Analytics:Freshness:*`, `Analytics:TelemetryStaleSeconds` | 3 missed samples, 3 s .. 5 min | Station staleness rule (`StationFreshness.cs`). |
 | `Lua:Scheduling:Enabled` | `true` | This instance runs scheduled Lua scripts (`LuaScheduleRunner`). Several instances may all run it: a due occurrence is claimed by exactly one (optimistic lease on `lua_script_schedules.version`). Run now and the endpoints work either way. |
 | `Lua:Scheduling:TickSeconds` | `15` | Scheduling round interval. |
