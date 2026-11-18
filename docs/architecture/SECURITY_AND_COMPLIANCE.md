@@ -155,6 +155,13 @@ The agent's local HTTP API (port 5998, `docs/architecture/EDGE_AGENT_AND_PROTOCO
 A missing secret never opens a path in any environment other than Development and Test (the backend logs each at start-up, `StartupSecurityPosture`):
 * **`HEIMDALL_AGENT_KEY` unset**: the embedded MQTT broker refuses every client (`NotAuthorized`) and ingestion rejects reports. With a key, clients must present it (constant-time comparison); only Development / Test also accept an empty password or `heimdall-dev-agent-key` (`AgentKeyPolicy`, also used by MQTT ingestion and the agent HTTP endpoints).
 * **MQTT topic ACL** (every environment): an agent connection is bound to the machine identifier in its user name (`heimdall_agent:{machineIdentifier}`) and may publish only that device's `system_info` / `plc_memory` / `telemetry` / `events` (last will included) and subscribe only to its own `commands`; the backend's ingestion client uses a per-process secret, not the agent key. Agents without an identity in the user name are refused unless `MQTT_REQUIRE_AGENT_IDENTITY=false` (upgrade window, no device isolation for those agents). Details and the ACL for an external broker: `EDGE_AGENT_AND_PROTOCOLS.md` section 1.4.
+* **MQTT broker identity** (agents with `MqttUseTls`): the broker certificate must match the host name and, in this
+  order, be or chain to a certificate of `MqttTrustedBrokerCertificatesPem` (a pin for a broker whose certificate an
+  enterprise or public CA issued), else be issued by the Heimdall CA for server authentication (marked in the trust
+  bundle, section 11), else, while the bundle has no marks, chain to any CA of `TrustedCaCertificatesPem` (logged as
+  not pinned; the trust bundle push switches the agent to the pinned check), else the operating system's store
+  decides. Together with the issuance rule of section 9 no tenant can pose as every agent's broker and collect the
+  fleet-wide agent key.
 * **Device identity**: agent reports are matched to client PCs by machine identifier only; a MAC address already held by a PC with another machine identifier makes the report fail, host names are never matched (also not for crash reports, which are refused when no client PC has their identifier and so never stored without one), and queued commands reach only the device whose machine identifier they name (`EDGE_AGENT_AND_PROTOCOLS.md` section 1.4). The identifier inside a payload must be the topic's device (mismatches are quarantined), and client PCs for unknown devices are created only within a per-minute and a total limit (`Ingestion:AutoRegistration`).
 * **MQTT resource bounds**: the embedded broker closes a connection whose packet announces more than `MQTT_MAX_PACKET_SIZE` (default 4 MiB) before buffering it; ingestion lanes drop non-coalescable messages beyond twice the lane capacity or 256 MiB pending in total; quarantined payloads are capped at 64 KiB and expire after 14 days (`EDGE_AGENT_AND_PROTOCOLS.md` section 1.4).
 * **`COPIA_WEBHOOK_SECRET` unset**: `POST /api/v1/Copia/webhook` answers 503. With a secret, `X-Copia-Signature-256` is required (401 when missing or wrong; a missing header used to skip verification).
@@ -299,6 +306,10 @@ The platform aligns with the **VDA Information Security Assessment (VDA ISA 6.0)
    * `AgentCrash` (backend, from crash reports, section 3.4): `Critical` "Agent crashed (exit code N): reason" on the PC
      whose machine identifier the report names.
    * `DiagnosticSnapshot` (backend): `Information` when a user captures a diagnostic snapshot of the PC.
+   * `Extension.<source>` (agent, events topic): events that plugins with `localapi` and local integrations post to
+     the agent's extension API, forwarded with the level the caller chose (`Info`, `Warning`, `High` or `Critical`).
+     The source prefix keeps them apart from the agent's own sources (an extension cannot post as `AgentCommand` or
+     `AgentLifecycle`), but a `Critical` row of this source says only what the extension claims.
 3. **Dead-Letter Quarantine (`backend.malformed_telemetry_quarantine`)**:
    Corrupted, oversized, or unparseable telemetry payloads (and payloads claiming another device than their topic) are routed into quarantine with the source machine identifier, channel, parse error explanation and at most 64 KiB of the raw payload (Base64) for forensic analysis.
 4. **Retention Policy**: Heimdall deletes no audit log and no agent event by age; agent events are deleted with their client PC. Automotive auditing guidelines expect at least 12 months: keep the rows (and database backups) that long, and protect them as section 6, ISA 5.1 describes. Quarantine records are deleted after `Telemetry:QuarantineRetentionDays` (default 14 days): the table is fed by whatever reaches the broker.
@@ -386,6 +397,13 @@ or from AD CS auto-enrolment with the same conventions:
 - users: SAN `otherName` UPN (1.3.6.1.4.1.311.20.2.3) and/or `rfc822Name` e-mail; EKU clientAuth + codeSigning;
 - computers: SAN `dNSName` = hostname (or FQDN) and URI `urn:heimdall:machine:<machine identifier>`; EKU clientAuth + serverAuth.
   `heimdall-server` is reserved for the server's own countersigning certificate.
+
+A tenant IT administrator gets a computer certificate only for one of the organisation's own client PCs: its host
+name (or an FQDN whose first label it is) and / or its machine identifier, with the common name one of those. Platform
+host names are never issued to a tenant (400): `HEIMDALL_PLATFORM_HOSTNAMES`, the `HEIMDALL_PKI_PUBLIC_URL` host and a
+non-loopback `MQTT_BROKER_HOST` / `Mqtt:BrokerHost`, so no tenant can pose as the broker or the backend with a
+Heimdall certificate. Platform administrators are not restricted (they issue the broker's certificate); OU
+auto-enrolment skips client PCs a tenant may not enrol.
 
 Without a CSR the generated key is returned once as PKCS#12 and not stored.
 
@@ -560,13 +578,22 @@ sequenceDiagram
   `algorithm` (`RSA-PKCS1-SHA256` or `ECDSA-SHA256`; DER or P1363), `packageSha256`, `certificateChainPem`
   (signer first, root left out), `signature` (Base64), `signedAt`.
 - **Server certificate**: issued by the Heimdall CA on first use (`urn:heimdall:machine:heimdall-server`, key
-  encrypted in `client_certificates`); agents require that URI on the countersigner.
+  encrypted in `client_certificates`); agents require that URI on the countersigner and an issuer the trust bundle
+  marks as the Heimdall CA. The backend's bundle (`GET certificatemanagement/trust-bundle`, the pushes) writes a
+  `Heimdall-Trust-Source: <source>` line before each certificate (RFC 7468 explanatory text that other PEM readers
+  skip); `heimdall-self-signed` and `heimdall-subordinate` mark Heimdall's CA, so a `heimdall-server` certificate an AD
+  or imported CA issued is not accepted as the countersigner.
 - **Agent**: `PluginManager.VerifyDoubleSignature` checks both chains against `AgentConfig.TrustedCaCertificatesPem`
-  (from `GET /api/v1/certificatemanagement/trust-bundle`). Unsigned or single-signed plugins are rejected outside
+  (from `GET /api/v1/certificatemanagement/trust-bundle`) and takes manifest and files from the signed package, at
+  install and at every load of a stored bundle. A bundle without the `Heimdall-Trust-Source` marks (written by hand or
+  before them) makes the agent refuse new plugins with a reason that says to push the bundle; plugins installed earlier
+  keep loading, with a warning, until the marked bundle arrives. Unsigned or single-signed plugins are rejected outside
   plugin dev mode, which exists only in dev builds (`PluginDevMode`, section 3.5): there it applies in the Development
   and Test environments, or with the local `AllowUnsignedPlugins` switch in any environment but Production (installed
-  as sandboxed). Release builds, Production and Staging always require both signatures.
-  Revocation is checked by the backend at upload time; agents do not check CRLs.
+  as sandboxed). Release builds and every Production agent require both signatures, and so does a Staging agent of a
+  dev build without the switch. The legacy single signature (the command key over the payload hash, checked against
+  `ServerPublicKey`) counts only in dev mode. Revocation is checked by the backend at upload time; agents do not check
+  CRLs.
 - **Dev only**: `POST /api/v1/plugin` (no user signature) exists only in dev builds (section 3.5) and answers 403 there unless `HEIMDALL_ENABLE_DEV=true` or Development.
 - **Distribution** (section 9): agents do not fetch the bundle themselves. It reaches them as a signed configuration
   change that sets only `TrustedCaCertificatesPem` (`SET_MASTER_POLICY`; the agent merges named properties onto its
@@ -578,6 +605,8 @@ sequenceDiagram
     `POST /api/v1/certificatemanagement/trust-bundle/push`, `ItAdministration`): tenant IT administrators push to their
     own organisation's agents, platform administrators to a chosen organisation or all;
   - per agent from the Clients page command dialog (`UPDATE_CONFIG`; *Load Heimdall bundle* fills the editor from
-    `GET /api/pki/trust-bundle`): endpoint managers may send exactly the backend's current bundle, any other value of
-    `TrustedCaCertificatesPem` needs `SystemAdministration`.
+    `GET /api/pki/trust-bundle`): endpoint managers may send exactly the backend's current bundle (the same
+    certificates with the same `Heimdall-Trust-Source` marks), any other value of `TrustedCaCertificatesPem` needs
+    `SystemAdministration`: a bundle that passes another CA off as Heimdall's, or drops the marks, changes what the
+    agent accepts as its plugin countersigner and its broker.
 
