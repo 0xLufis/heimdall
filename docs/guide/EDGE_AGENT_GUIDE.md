@@ -145,7 +145,9 @@ not yet been run against a real TwinCAT runtime, and PubSub UDP multicast not on
 ## 6. Local API and dashboard
 
 `http://127.0.0.1:5998` serves the agent dashboard and `GET /api/status` (identity, broker state, PLC driver
-health, lifecycle). It listens on loopback unless `AGENT_URLS` says otherwise. State-changing routes
+health, lifecycle). It listens on loopback unless `AGENT_URLS` says otherwise, and answers only requests addressed
+to an IP address, `localhost`, the machine's own name or a host name of `AGENT_URLS` (400 otherwise, against DNS
+rebinding): list other DNS names that reach a widened binding in `AGENT_ALLOWED_HOSTS`. State-changing routes
 (`POST /api/config`, `/api/trigger-report`, `/api/ads/toggle`) and `GET /api/diagnostics/dump` need the
 header `X-Heimdall-Local-Key` with `HEIMDALL_LOCAL_API_KEY` or the generated `<state>/local-api.key`
 (readable by the service account and administrators only). Secrets are redacted from every response.

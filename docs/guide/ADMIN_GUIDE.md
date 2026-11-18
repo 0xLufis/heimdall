@@ -209,7 +209,12 @@ operators use without personal sign-in. It authenticates as its workstation, in 
 
 Either way the kiosk reaches only the stations bound to that workstation, and the BFF calls the backend
 with `HEIMDALL_BFF_SERVICE_KEY`. On the Windows HMI, `Start-HeimdallTerminal.ps1` opens the terminal as
-a chromeless always-on-top window; the tray icon has a menu entry for it (WINDOWS_AGENT_TESTING §7).
+a chromeless always-on-top window; the tray icon has a menu entry for it (WINDOWS_AGENT_TESTING §7). When the
+agent's kiosk browser plugin runs in Kiosk or App mode, the tray opens the window the agent describes only while the
+agent runs as the Windows service `HeimdallAgent` (`Start-HeimdallTerminal.ps1 -AgentServiceName` for another name),
+and starts only Edge or Chrome from Program Files. Give the workstation token to the agent, not to the operator's
+session: the plugin's `token` setting, or `HEIMDALL_TERMINAL_TOKEN` as a machine variable followed by a restart of
+the service.
 
 **Rate limits for kiosks.** The backend counts kiosk calls per workstation when the call names one, and
 otherwise per client address, which it only knows from the `X-Forwarded-For` the BFF adds. For that the
