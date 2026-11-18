@@ -202,6 +202,21 @@ public class AgentReportingTests
         Assert.Equal(ErrorCode.UnsafeCommandDetected, result.ErrorCode);
     }
 
+    [Theory]
+    [InlineData("EXECUTE_DIAGNOSTIC")]
+    [InlineData("SHELL_EXEC")]
+    public async Task DiagnosticCommand_SaysItIsNotImplemented_InsteadOfReportingARun(string type)
+    {
+        var handler = new CommandHandler(new TestConfigService(), new TestFileSystemScanner(), NullLogger<CommandHandler>.Instance);
+
+        var result = await handler.HandleCommandAsync(new ServerCommand { Type = type, Payload = "ipconfig" });
+
+        // It used to answer "Diagnostic command executed" without running anything.
+        Assert.False(result.Success);
+        Assert.Contains("not implemented", result.Message);
+        Assert.Contains("nothing was run", result.Message);
+    }
+
     [Fact]
     public async Task CommandHandler_RejectsUnsignedCommands()
     {

@@ -233,8 +233,9 @@ public class CommandHandler : ICommandHandler
             return new CommandExecutionResult(false, $"Command validation failed: {errorCode}", errorCode);
         }
 
-        _logger.LogInformation("Authorized diagnostic command accepted for execution: {Command}", command.Payload);
-        return new CommandExecutionResult(true, "Diagnostic command executed", ErrorCode.None);
+        // There is no diagnostic runner: say so instead of reporting a run that did not happen.
+        _logger.LogWarning("{Type} command not executed: remote diagnostic execution is not implemented by this agent.", command.Type);
+        return new CommandExecutionResult(false, "Remote diagnostic execution is not implemented by this agent; nothing was run", ErrorCode.InvalidInput);
     }
 
     private async Task<CommandExecutionResult> HandleInstallPluginAsync(ServerCommand command)

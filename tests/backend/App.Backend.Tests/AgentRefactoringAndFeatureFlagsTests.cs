@@ -194,8 +194,10 @@ public class AgentRefactoringAndFeatureFlagsTests
 
         var debugResult = await debugHandler.HandleCommandAsync(dumpCommand);
 #if HEIMDALL_DEV
-        Assert.True(debugResult.Success);
-        Assert.Equal(ErrorCode.None, debugResult.ErrorCode);
+        // Past the gate, but the agent has no diagnostic runner: it says so instead of reporting a run.
+        Assert.False(debugResult.Success);
+        Assert.Equal(ErrorCode.InvalidInput, debugResult.ErrorCode);
+        Assert.Contains("not implemented", debugResult.Message);
 #else
         // A release build has no diagnostic dumps, whatever the flags say.
         Assert.False(debugResult.Success);
