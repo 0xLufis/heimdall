@@ -164,7 +164,7 @@ a certificate listed itself is accepted whatever host it names). The connection 
 | `AGENT_ALLOWED_HOSTS` | — | Further host names (comma- or semicolon-separated) the local API answers to. It answers only requests whose `Host` is an IP address, `localhost`, the machine's name or a host name of `AGENT_URLS` (400 otherwise), so a web page cannot read it through DNS rebinding; list the DNS names you use to reach a widened binding (`http://0.0.0.0:5998`). |
 | `HEIMDALL_LOCAL_API_KEY` | generated `<state>/local-api.key` | `X-Heimdall-Local-Key` required for local API writes and the diagnostic dump (dev builds). |
 | `HEIMDALL_EXTENSION_KEY` | generated `<state>/extension-api.key` | Key of the local extension API, required of every caller (`X-Extension-Key` / Bearer), loopback ones too; `ExtensionApiKey` in `agent.json` takes precedence. Passed to process plugins that declare `localapi`. |
-| `HEIMDALL_MASTER_PUBLIC_KEY` | — | Not a command-trust setting: commands are verified only against `ServerPublicKey` in `agent.json`, and an agent without it rejects every command. Read only by the plugin dev-mode check of legacy single-signed manifests, as the key to fall back to when `ServerPublicKey` is empty (`docs/architecture/AGENT_PLUGINS.md`). |
+| `HEIMDALL_MASTER_PUBLIC_KEY` | — | Not a command-trust setting: commands are verified only against `ServerPublicKey` in `agent.json`, and an agent without it rejects every command. Read only by the plugin dev-mode check of legacy single-signed manifests (dev builds only), as the key to fall back to when `ServerPublicKey` is empty (`docs/architecture/EDGE_AGENT_AND_PROTOCOLS.md` section 8). |
 | `HEIMDALL_CONFIG_DIR` | `%ProgramData%\Heimdall` / `/etc/heimdall` (the Linux package's unit sets `/var/lib/heimdall-agent/config`) | Directory of `agent.json` and its `.bak`; the agent must be able to write it (it rewrites `agent.json` on `UPDATE_CONFIG`, trust bundles, plugin settings and local API changes). When it differs from the default and holds no configuration yet, the `agent.json` at the default location is adopted once (copied). |
 | `HEIMDALL_STATE_DIR` | `%ProgramData%\Heimdall\state` / `/var/lib/heimdall` | Identity, session markers, crash records, `local-api.key`, `spool.key`, `command-nonces.json`, OPC UA PKI. Back it up; exclude it from write filters (`Set-HeimdallUwfExclusions.ps1`). |
 | `HEIMDALL_SPOOL_DIR` | `<install dir>/telemetry_spool` (writable fallbacks) | Offline spool (AES-256-GCM encrypted unless `SpoolEncryptionMode: Plaintext`). |
@@ -180,9 +180,10 @@ anything else is treated as `Production` and reported under `diagnostics.configu
 security environment, separate from `DOTNET_ENVIRONMENT`. Outside `Production` the agent relaxes:
 - OPC UA drivers may use security policy `None`, and OPC UA PubSub drivers an unsecured `opc.udp://` or `mqtt://`
   transport, without `AllowUnsecured: true` (in `Production` such a driver is refused without it);
-- plugin dev mode: unsigned, single-signed or legacy-signed plugin bundles are installed and run (sandboxed) in
-  every environment other than `Production`, and with `AllowUnsignedPlugins` also in `Production`
-  (`docs/architecture/AGENT_PLUGINS.md`);
+- in dev builds only, plugin dev mode (unsigned, single-signed or legacy-signed plugin bundles installed and run as
+  sandboxed): in `Development` and `Test`, and in `Staging` with the local `AllowUnsignedPlugins` switch (default
+  `false`; `agent.json` only, a remote update cannot turn it on). Release builds have no dev mode and ignore the
+  switch, as `Production` does (logged at start); `docs/architecture/EDGE_AGENT_AND_PROTOCOLS.md` section 8.2;
 - in dev builds only, `AllowUnsignedCommands` takes effect (release builds ignore it in every environment).
 
 A signed remote configuration update cannot move an agent out of `Production`; change it locally in `agent.json`.
@@ -203,7 +204,11 @@ without the marks accepts any of its CAs and the agent logs a warning until the 
 be or chain to one of those certificates instead: for a broker whose certificate an enterprise or public CA issued.
 Without a bundle the operating system's trust store decides.
 
-`AllowUnconfinedPlugins` (default `false`; `agent.json` only, a remote update cannot turn it on): run process plugins whose declared OS confinement this host cannot apply (Linux agent not running as root, Windows plugins that need more than a Job object) and plugins that declare `Confinement.Level: none`. Without it such plugins are not installed or started. A development agent that runs as an ordinary user needs it to run process plugins.
+`AllowUnconfinedPlugins` (default `false`; `agent.json` only, a remote update cannot turn it on): run process plugins whose declared OS confinement this host cannot apply (Linux agent not running as root, Windows plugins that need more than a Job object) and plugins that declare `Confinement.Level: none`. Without it such plugins are not installed or started. A development agent that runs as an ordinary user needs it to run process plugins. On Linux only an agent running as
+root confines plugins (as the system account `heimdall-plugin`, which `install-service.sh` and the Arch package's
+`sysusers.d` entry create; without it confinement is refused): the tarball install runs the agent as `heimdall-agent`
+and refuses confined plugins unless this switch runs them unconfined; the Arch package's root unit
+(`deployment/agent/heimdall-agent.service`) confines them.
 
 ## 5. Fleet simulator (`simulators/fleet`)
 
