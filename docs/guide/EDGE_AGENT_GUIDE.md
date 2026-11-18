@@ -15,7 +15,9 @@ behaviour verified on a real service is in [WINDOWS_AGENT_TESTING](../WINDOWS_AG
   the signature, target and validity window.
 - Spools data while the broker is unreachable (encrypted at rest) and drains it afterwards.
 
-Everything goes over MQTT 5 to the broker embedded in the backend (`:1883`, or `:8883` with TLS).
+Reports, PLC values, lifecycle events, command results and the commands themselves go over MQTT 5 to the
+broker embedded in the backend (`:1883`, or `:8883` with TLS). Crash reports and recipe change events go over
+HTTP to the backend's API at `BackendUrl` (section 4), so the controller needs that port as well.
 
 ## 2. Build the package
 
@@ -73,6 +75,7 @@ the exclusions to take effect.
 | Setting | Where | Value |
 |---|---|---|
 | Broker | `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT` (Linux: `agent.env`; Windows: service environment) or the host of `BackendUrl` in `agent.json` | the backend host, 1883 |
+| Backend HTTP API | `BackendUrl` in `agent.json`; `BACKEND_URL` (or `Backend__Url`) in the agent's environment fills it in while `agent.json` still has the built-in default | the backend's HTTP address as the controller reaches it, e.g. `http://heimdall.plant.example:5001` (the port the backend's `ASPNETCORE_URLS` / reverse proxy serves). **Required for crash reports and recipe change events** (`POST /api/v1/DiagnosticSnapshot/crash-telemetry` and `recipe-changed`, with the agent key); the default `http://localhost:5001` works only with the backend on the controller itself. Open this port from the controller next to the broker port. Failures are logged as warnings that name the URL; crash reports wait and are sent again, recipe change events are lost. |
 | Agent key | `HEIMDALL_AGENT_KEY` | the backend's `HEIMDALL_AGENT_KEY`; the agent connects as `heimdall_agent:{machineIdentifier}` and the broker restricts it to its own topics (agents older than 2026-11-13 are refused unless the backend sets `MQTT_REQUIRE_AGENT_IDENTITY=false`) |
 | TLS to the broker | `MQTT_USE_TLS=true` or `MqttUseTls: true` | validated against `TrustedCaCertificatesPem` (else the OS trust store); default port 8883 |
 | Client certificate (optional, needs a TLS endpoint on the broker) | `AuthType: HeimdallCert` or `UserCert` in `agent.json` | `ClientCertificatePath`: a PKCS #12 file (`ClientCertificatePassword`) or a PEM certificate with its key in the same file or in `ClientCertificateKeyPath`. `UserCert` on Windows without a path: the certificate in `LocalMachine\My` with `ClientCertificateThumbprint`, else the newest one with the client-authentication usage issued by a CA of `TrustedCaCertificatesPem`. Without a usable certificate and private key the agent does not connect and logs why. |
@@ -137,7 +140,8 @@ Back these up and exclude them from write filters; losing `spool.key` makes the 
 ## 8. Health and troubleshooting
 
 - **In the web app**: the client panel shows the lifecycle timeline, PLC driver health (state, last read /
-  publish, error counts, last error) and crash reports.
+  publish, error counts, last error) and crash reports. No crash reports although the agent restarted after a
+  crash: check `BackendUrl` (the agent log warns with the URL it could not reach).
 - **On the controller**: `GET /api/status`; logs in `/var/log/heimdall-agent` or the Windows Application log
   (an unreachable broker logs one warning and a reminder every 10 minutes).
 - Common problems and fixes are in [Troubleshooting](TROUBLESHOOTING.md#edge-agents).

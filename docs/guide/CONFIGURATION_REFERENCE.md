@@ -152,6 +152,7 @@ a certificate listed itself is accepted whatever host it names). Environment var
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `BACKEND_URL`, `Backend__Url` | — | The backend's HTTP API for the agent (`BackendUrl` in `agent.json`, default `http://localhost:5001`). **Required for crash reports and recipe change events**, which the agent POSTs there with the agent key (`/api/v1/DiagnosticSnapshot/crash-telemetry`, `recipe-changed`), not over MQTT: set the address and port the controller reaches the backend's HTTP listener on (5001 in the compose files) and open that port. The variable (`Backend__Url` wins over `BACKEND_URL`) fills in `BackendUrl` only while `agent.json` still carries the default; a value in `agent.json` wins. Also the broker host when `MQTT_BROKER_HOST` is unset. |
 | `AGENT_URLS` | `http://127.0.0.1:5998` | Local API / dashboard listen address. Non-loopback bindings are logged. |
 | `AGENT_ALLOWED_HOSTS` | — | Further host names (comma- or semicolon-separated) the local API answers to. It answers only requests whose `Host` is an IP address, `localhost`, the machine's name or a host name of `AGENT_URLS` (400 otherwise), so a web page cannot read it through DNS rebinding; list the DNS names you use to reach a widened binding (`http://0.0.0.0:5998`). |
 | `HEIMDALL_LOCAL_API_KEY` | generated `<state>/local-api.key` | `X-Heimdall-Local-Key` required for local API writes and the diagnostic dump (dev builds). |

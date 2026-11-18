@@ -13,6 +13,7 @@ using App.Agent.Daemon;
 using App.Agent.Daemon.Infrastructure.FileSystem;
 using App.Agent.Daemon.Infrastructure.Supervisor;
 using App.Agent.Daemon.Interfaces;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -283,6 +284,61 @@ public class DaemonSupervisorAndRecipeWatcherTests : IDisposable
         {
             await watcher.StopAsync(CancellationToken.None);
         }
+    }
+
+    private sealed class RecordingLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (Entries) Entries.Add((logLevel, formatter(state, exception)));
+        }
+    }
+
+    /// <summary>Answers each request with the next scripted outcome: a status code, or null to fail like an unreachable host.</summary>
+    private sealed class ScriptedBackend(params HttpStatusCode?[] outcomes) : HttpMessageHandler
+    {
+        private int _next;
+        public List<string> Urls { get; } = new();
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Urls.Add(request.RequestUri!.ToString());
+            var outcome = outcomes[_next++];
+            if (outcome == null) throw new HttpRequestException("Connection refused (backend.plant.example:5001)");
+            return Task.FromResult(new HttpResponseMessage(outcome.Value));
+        }
+    }
+
+    /// <summary>
+    /// Review finding docs-15: recipe change events go over HTTP to BackendUrl, and every delivery failure was logged
+    /// at Debug only (a refusal not at all), so an agent set up for MQTT alone lost them without a trace.
+    /// </summary>
+    [Fact]
+    public async Task RecipeEvents_ThatDoNotReachTheBackend_AreWarned_OncePerSeries()
+    {
+        var backend = new ScriptedBackend(null, null, HttpStatusCode.OK, HttpStatusCode.Unauthorized);
+        var logger = new RecordingLogger<RecipeWatcherService>();
+        var config = new AgentConfig { BackendUrl = "http://backend.plant.example:5001/", RecipeWatchDirectories = new() };
+        using var http = new HttpClient(backend);
+        using var watcher = new RecipeWatcherService(new ConfigurationService(NullLogger<ConfigurationService>.Instance, config), logger,
+            new MockSystemInfoService(), httpClient: http);
+        var changed = new RecipeChangedEvent { MachineIdentifier = "TEST-LINE1-OP10", FileName = "laser_weld.json", ChecksumSha256 = Sha256Hex("x") };
+
+        await watcher.DispatchRecipeChangeEventAsync(changed); // unreachable: warning
+        await watcher.DispatchRecipeChangeEventAsync(changed); // still unreachable: no second warning
+        await watcher.DispatchRecipeChangeEventAsync(changed); // delivered: recovery logged
+        await watcher.DispatchRecipeChangeEventAsync(changed); // refused (401): a new series, a new warning
+
+        const string url = "http://backend.plant.example:5001/api/v1/DiagnosticSnapshot/recipe-changed";
+        Assert.All(backend.Urls, u => Assert.Equal(url, u));
+        var warnings = logger.Entries.Where(e => e.Level == LogLevel.Warning).Select(e => e.Message).ToList();
+        Assert.Equal(2, warnings.Count);
+        Assert.Contains(url, warnings[0], StringComparison.Ordinal);
+        Assert.Contains("not over MQTT", warnings[0], StringComparison.Ordinal);
+        Assert.Contains("401", warnings[1], StringComparison.Ordinal);
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Information && e.Message.Contains("reach the backend again", StringComparison.Ordinal));
     }
 
     [Fact]
