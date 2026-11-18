@@ -10,7 +10,6 @@ using App.Agent.Daemon;
 using App.Agent.Daemon.Configuration;
 using App.Agent.Daemon.Infrastructure.Identity;
 using App.Agent.Daemon.Infrastructure.Persistence;
-using App.Agent.Daemon.Infrastructure.Security;
 using App.Agent.Daemon.Infrastructure.Spooling;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -752,39 +751,6 @@ public class AgentDurablePersistenceTests : IDisposable
         Assert.Equal("0A:00:27:00:00:11", identity.ResolveMacAddress(new[] { vpn }));
     }
 
-    // ---------------------------------------------------------------- master seed
-
-    [Fact]
-    public void SecureStorage_SeedIsValidated_RestoredFromBackup_AndRegenerationIsReported()
-    {
-        string seedPath = Path.Combine(_root, "master.seed");
-        byte[] secret = Encoding.UTF8.GetBytes("{\"dbPassword\":\"SuperIndustrialSecret99!\"}");
-
-        var created = new CrossPlatformSecureStorage(seedPath);
-        Assert.Equal(CrossPlatformSecureStorage.SeedOrigin.Created, created.MasterSeedOrigin);
-        Assert.True(File.Exists(seedPath + ".bak"));
-        byte[] encrypted = created.Encrypt(secret);
-
-        Assert.Equal(CrossPlatformSecureStorage.SeedOrigin.Loaded, new CrossPlatformSecureStorage(seedPath).MasterSeedOrigin);
-
-        foreach (var damaged in new[] { Array.Empty<byte>(), new byte[32], new byte[] { 1, 2, 3 } })
-        {
-            File.WriteAllBytes(seedPath, damaged);
-            var journal = new RecoveryJournal();
-            var restored = new CrossPlatformSecureStorage(seedPath, journal);
-            Assert.Equal(CrossPlatformSecureStorage.SeedOrigin.RestoredFromBackup, restored.MasterSeedOrigin);
-            Assert.Equal(secret, restored.Decrypt(encrypted)); // same key: nothing was lost
-            Assert.Equal("Warning", Assert.Single(journal.Pending).Severity);
-        }
-
-        File.WriteAllBytes(seedPath, new byte[32]);
-        File.WriteAllBytes(seedPath + ".bak", Array.Empty<byte>());
-        var lostJournal = new RecoveryJournal();
-        var regenerated = new CrossPlatformSecureStorage(seedPath, lostJournal);
-        Assert.Equal(CrossPlatformSecureStorage.SeedOrigin.RegeneratedAfterCorruption, regenerated.MasterSeedOrigin);
-        Assert.Equal("Critical", Assert.Single(lostJournal.Pending).Severity);
-        Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() => regenerated.Decrypt(encrypted));
-    }
 }
 
 /// <summary>Client-side sanity checks run before a report is published or spooled.</summary>

@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 /// <summary>
 /// The single definition of where the agent keeps its files.
 /// <list type="bullet">
-/// <item><b>Configuration</b> (<c>agent.json</c>, <c>master.seed</c>): <c>HEIMDALL_CONFIG_DIR</c> when set (the packaged
+/// <item><b>Configuration</b> (<c>agent.json</c> and its backup): <c>HEIMDALL_CONFIG_DIR</c> when set (the packaged
 /// Linux service sets <c>/var/lib/heimdall-agent/config</c>: the agent rewrites <c>agent.json</c> at runtime, and its unit
 /// may not write <c>/etc</c>), otherwise <c>%ProgramData%\Heimdall</c> on Windows, <c>/etc/heimdall</c> on Linux, the install
 /// directory when neither can be created (unchanged from earlier versions). When <c>HEIMDALL_CONFIG_DIR</c> moves the
@@ -56,7 +56,6 @@ public sealed class AgentPaths
     public string? InstalledConfigFile { get; }
 
     public string ConfigFile => Path.Combine(ConfigDirectory, ConfigFileName);
-    public string MasterSeedFile => Path.Combine(ConfigDirectory, "master.seed");
     public string IdentityFile => Path.Combine(StateDirectory, "identity.json");
     public string SessionMarkerFile => Path.Combine(StateDirectory, "session.json");
     public string CrashRecordFile => Path.Combine(StateDirectory, "crash.json");

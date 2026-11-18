@@ -134,26 +134,15 @@ public class EncryptedStringConverter : ValueConverter<string, string>
 
 ## 3. Edge Cryptographic Key Management & Storage
 
-Edge daemons must persist configuration locally (such as API tokens, backend endpoints, and custom thresholds) without leaving credentials in plaintext on disk:
+The agent's secrets are the agent key (`HEIMDALL_AGENT_KEY`), the local API key, the extension API key, PLC and broker passwords, the client-certificate password and plugin secret settings. They are **not encrypted at rest**: they are protected by file permissions, so anyone with administrative rights on the machine (or its disk) can read them.
 
-### 3.1 Windows Deployments (DPAPI)
-On Windows IoT hosts, the daemon uses Windows Data Protection API (DPAPI) under `DataProtectionScope.LocalMachine`, augmented with application-specific secondary entropy:
-```csharp
-byte[] entropy = Encoding.UTF8.GetBytes("Heimdall.OT.Agent.Entropy.v1");
-byte[] ciphertext = ProtectedData.Protect(plaintextBytes, entropy, DataProtectionScope.LocalMachine);
-```
+### 3.1 Configuration and environment files
+* **`agent.json`** (and `agent.json.bak`): readable and writable by the service account only. The agent writes both with mode 0600 on Linux and with an explicit ACL for SYSTEM, Administrators and the service account on Windows (inheritance removed), and tightens an existing file when it loads it (`AgentConfigStore`, `RestrictedFile`). The Linux package installs it as `/var/lib/heimdall-agent/config/agent.json`, owned by `heimdall-agent`, mode 0600; `install-service.ps1` restricts `%ProgramData%\Heimdall` (configuration and state) to SYSTEM and Administrators.
+* **`agent.env`** (Linux, `/etc/heimdall/agent.env`): root-owned, mode 0600, read by systemd before it starts the service as `heimdall-agent`; the service cannot change it. On Windows the service environment lives in the service's registry key (administrators only).
+* **`GET /api/config`** and the plugin API return the configuration with secrets masked (by name, and plugin settings by their schema, section 3.3).
 
-### 3.2 Linux Deployments (HKDF Machine Binding Envelope)
-On Linux systems lacking DPAPI, the daemon uses AES-256-GCM with a key derived via **HKDF-SHA256** combining two distinct factors:
-$$\text{IKM} = \text{MachineIdentifier} \mathbin{\Vert} \text{LocalMasterSeed}$$
-
-1. **`MachineIdentifier`**: Immutable hardware UUID read from `/etc/machine-id` (or `/var/lib/dbus/machine-id`).
-2. **`LocalMasterSeed`**: A 32-byte cryptographically secure random value stored in `/etc/heimdall/master.seed` with strict POSIX file permissions:
-   ```bash
-   chmod 0600 /etc/heimdall/master.seed
-   chown root:root /etc/heimdall/master.seed
-   ```
-This envelope scheme ensures that even if a disk image or configuration file is copied to another machine, it cannot be decrypted without the source machine's hardware identity.
+### 3.2 Key files in the state directory
+`local-api.key` and `spool.key` are written with `RestrictedFile` (0600 on Linux; on Windows the explicit SYSTEM / Administrators / service-account ACL, applied before the content is written); `spool.key` is in addition DPAPI-protected (`LocalMachine`) on Windows. Earlier versions of this document described a DPAPI / HKDF "machine binding envelope" (`CrossPlatformSecureStorage`, `master.seed`) for configuration secrets: that code was never used by the agent and has been removed.
 
 ### 3.2a Spool Encryption at Rest
 Offline telemetry spool records are encrypted with AES-256-GCM (`SpoolEncryptionMode` `AES_256_GCM` / `DPAPI`; `Plaintext` disables it). The data key lives in `<state dir>/spool.key`, DPAPI-protected (`LocalMachine`, application entropy) with an administrators-only ACL on Windows and mode 0600 on Linux; details in `docs/architecture/EDGE_AGENT_AND_PROTOCOLS.md` section 6.
@@ -254,11 +243,8 @@ Files matching any of the following patterns are skipped during inventory scans:
 * Cryptographic private keys: `id_rsa`, `id_ed25519`, `id_ecdsa`, `*.pem`, `*.key`
 * Operating system hives & dumps: `sam`, `security`, `system`, `pagefile.sys`, `hiberfil.sys`, `swapfile.sys`
 
-### 5.3 Process Secret Scrubber (`ProcessSecretScrubber`)
-Command-line arguments of running processes are sanitized prior to telemetry packaging:
-* **Password & Token Parameters**: Any argument matching `--password`, `--token`, `--secret`, `--apikey`, or `connectionstring` has its value replaced with `[REDACTED]`.
-* **JSON Web Tokens (JWT)**: Base64-encoded three-segment bearer tokens (`eyJ...`) are replaced with `[REDACTED_JWT]`.
-* **User Home Paths**: File paths containing user account directories (e.g., `C:\Users\jdoe\` or `/home/jdoe/`) are replaced with `[USER_ACCOUNT]`.
+### 5.3 Process data
+The agent does not collect the command lines of running processes, so there is nothing of them to scrub (an earlier, unused `ProcessSecretScrubber` was removed).
 
 ---
 
