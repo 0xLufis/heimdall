@@ -89,7 +89,15 @@ internal sealed class PlcTestClock : TimeProvider
     private long _monotonicOffset; // TimestampFrequency ticks
     private long _wallOffset;      // TimeSpan ticks
 
-    public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + TimeSpan.FromTicks(Interlocked.Read(ref _wallOffset));
+    /// <summary>Added to the wall clock after every read: a negative step makes it run backwards (the monotonic clock does not).</summary>
+    public TimeSpan WallStepPerRead { get; set; }
+
+    public override DateTimeOffset GetUtcNow()
+    {
+        long step = WallStepPerRead.Ticks;
+        long offset = step == 0 ? Interlocked.Read(ref _wallOffset) : Interlocked.Add(ref _wallOffset, step) - step;
+        return base.GetUtcNow() + TimeSpan.FromTicks(offset);
+    }
 
     public override long GetTimestamp() => base.GetTimestamp() + Interlocked.Read(ref _monotonicOffset);
 

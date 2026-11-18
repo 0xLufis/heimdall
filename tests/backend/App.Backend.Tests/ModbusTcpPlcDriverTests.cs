@@ -165,6 +165,30 @@ public sealed class ModbusTcpPlcDriverTests
     }
 
     [Fact]
+    public async Task Driver_KeepsPolling_WhileTheWallClockRunsBackwards()
+    {
+        int port = FreePort();
+        using var server = StartServer(port, unit: 1);
+        var clock = new PlcTestClock { WallStepPerRead = TimeSpan.FromSeconds(-1) }; // every value stored moves it back
+        var driver = new ModbusTcpPlcDriver(ModbusConfig(port, unit: 1), NullLogger.Instance, clock);
+        using var cts = new CancellationTokenSource();
+        var run = Task.Run(() => driver.RunAsync(cts.Token));
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 9, TimeSpan.FromSeconds(10), "all points");
+            // The poll wait is measured on the monotonic clock: the next 50 ms poll sees the change.
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(server.GetHoldingRegisterBuffer(1)[..2], 1500);
+            await PlcTestWait.UntilAsync(() => Equals(driver.Values["SpindleRpm"].Value, (ushort)1500), TimeSpan.FromSeconds(3), "the next poll");
+        }
+        finally
+        {
+            cts.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(10));
+            server.Stop();
+        }
+    }
+
+    [Fact]
     public async Task Driver_ExceptionResponse_MarksOnlyThatRequestBad()
     {
         int port = FreePort();

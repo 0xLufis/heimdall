@@ -18,7 +18,8 @@ using Microsoft.Extensions.Logging;
 /// no simulation fallback) and publishes each driver's latest good values every
 /// <c>PublishIntervalMs</c> as an <c>AdsPlcMemoryBlock</c> on <c>heimdall/devices/{id}/plc_memory</c>
 /// (QoS 0, only while the MQTT connection is up: these are live values, not spooled). A changed
-/// driver configuration restarts the drivers.
+/// driver configuration restarts the drivers. Publishing and configuration checks are scheduled on the
+/// monotonic clock (<see cref="TimeProvider.GetTimestamp"/>), so a wall-clock step does not pause them.
 /// </summary>
 public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
 {
@@ -31,6 +32,7 @@ public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
     private readonly IMachineIdentity _identity;
     private readonly ILogger<PlcDriverHost> _logger;
     private readonly TimeProvider _time;
+    private readonly long _origin;
     private readonly object _sync = new();
     private List<RunningDriver> _running = new();
     private string _signature = string.Empty;
@@ -49,7 +51,11 @@ public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
         _identity = identity;
         _logger = logger;
         _time = timeProvider ?? TimeProvider.System;
+        _origin = _time.GetTimestamp();
     }
+
+    /// <summary>Monotonic time since the host was created; schedules never follow wall-clock steps.</summary>
+    private TimeSpan Now => _time.GetElapsedTime(_origin);
 
     public IReadOnlyList<IPlcDriver> Drivers
     {
@@ -60,20 +66,21 @@ public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var nextConfigCheck = DateTimeOffset.MinValue;
+        var nextConfigCheck = TimeSpan.MinValue;
         try
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                var now = _time.GetUtcNow();
+                var now = Now;
                 if (now >= nextConfigCheck)
                 {
                     await ApplyConfigurationAsync(stoppingToken).ConfigureAwait(false);
                     nextConfigCheck = now + ConfigCheckInterval;
                 }
 
-                var next = await PublishDueAsync(stoppingToken).ConfigureAwait(false);
-                var wait = Min(next, nextConfigCheck) - _time.GetUtcNow();
+                var untilPublish = await PublishDueAsync(stoppingToken).ConfigureAwait(false);
+                var untilConfigCheck = nextConfigCheck - Now;
+                var wait = untilPublish < untilConfigCheck ? untilPublish : untilConfigCheck;
                 if (wait < TimeSpan.FromMilliseconds(20)) wait = TimeSpan.FromMilliseconds(20);
                 await Task.Delay(wait, _time, stoppingToken).ConfigureAwait(false);
             }
@@ -124,13 +131,13 @@ public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
         lock (_sync) _running = started;
     }
 
-    /// <summary>Publishes every driver whose interval elapsed; returns when the next one is due.</summary>
-    public async Task<DateTimeOffset> PublishDueAsync(CancellationToken cancellationToken)
+    /// <summary>Publishes every driver whose interval elapsed (monotonic time); returns how long until the next one is due.</summary>
+    public async Task<TimeSpan> PublishDueAsync(CancellationToken cancellationToken)
     {
         List<RunningDriver> running;
         lock (_sync) running = _running;
 
-        var now = _time.GetUtcNow();
+        var now = Now;
         var next = now + ConfigCheckInterval;
         foreach (var entry in running)
         {
@@ -140,9 +147,9 @@ public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
                 entry.NextPublish = now + interval;
                 await PublishAsync(entry.Driver, cancellationToken).ConfigureAwait(false);
             }
-            next = Min(next, entry.NextPublish);
+            if (entry.NextPublish < next) next = entry.NextPublish;
         }
-        return next;
+        return next - Now;
     }
 
     private async Task PublishAsync(IPlcDriver driver, CancellationToken cancellationToken)
@@ -193,8 +200,6 @@ public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
         }
     }
 
-    private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;
-
     private sealed class RunningDriver
     {
         public RunningDriver(IPlcDriver driver, CancellationTokenSource cancellation, Task task)
@@ -207,6 +212,7 @@ public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
         public IPlcDriver Driver { get; }
         public CancellationTokenSource Cancellation { get; }
         public Task Task { get; }
-        public DateTimeOffset NextPublish { get; set; } = DateTimeOffset.MinValue;
+        /// <summary>When the next publish is due, on the host's monotonic clock (<c>MinValue</c>: at once).</summary>
+        public TimeSpan NextPublish { get; set; } = TimeSpan.MinValue;
     }
 }

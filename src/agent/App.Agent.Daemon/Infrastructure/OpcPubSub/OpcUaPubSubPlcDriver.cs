@@ -32,6 +32,7 @@ public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
     private readonly object _messageLock = new();
     private long _messages, _dataSets, _metaData, _filtered, _decodeErrors, _secured, _awaiting, _gaps;
     private DateTimeOffset? _lastMessageAt, _lastDataSetAt;
+    private long _lastDataSetTimestamp; // monotonic, for the message timeout (wall-clock steps do not count)
     private bool _stale;
 
     public OpcUaPubSubPlcDriver(PlcDriverConfig config, ITelemetryContext telemetry, string? agentTrustedCaPem, ILogger logger,
@@ -100,6 +101,7 @@ public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
                 case PubSubMessageOutcome.Data:
                     _dataSets += result.DataSets.Count;
                     _lastDataSetAt = now;
+                    _lastDataSetTimestamp = Time.GetTimestamp();
                     _stale = false;
                     foreach (var dataSet in result.DataSets) TrackSequence(dataSet);
                     break;
@@ -156,7 +158,7 @@ public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
     private async Task WatchMessageTimeoutAsync(CancellationToken cancellationToken)
     {
         var timeout = TimeSpan.FromMilliseconds(Math.Max(1_000, Options.MessageTimeoutMs));
-        var started = Time.GetUtcNow();
+        long started = Time.GetTimestamp();
         var period = TimeSpan.FromMilliseconds(Math.Clamp(timeout.TotalMilliseconds / 4, 250, 5_000));
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -165,14 +167,18 @@ public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
         }
     }
 
-    /// <summary>Marks the values bad once no DataSetMessage arrived for the message timeout.</summary>
-    internal void CheckMessageTimeout(DateTimeOffset sessionStarted, TimeSpan timeout)
+    /// <summary>
+    /// Marks the values bad once no DataSetMessage arrived for the message timeout, measured on the
+    /// monotonic clock from the session start (<paramref name="sessionStarted"/>, a
+    /// <see cref="TimeProvider.GetTimestamp"/>) or the last DataSetMessage.
+    /// </summary>
+    internal void CheckMessageTimeout(long sessionStarted, TimeSpan timeout)
     {
         bool markBad = false;
         lock (_messageLock)
         {
-            var last = _lastDataSetAt is { } at && at > sessionStarted ? at : sessionStarted;
-            if (!_stale && Time.GetUtcNow() - last >= timeout)
+            long last = _lastDataSetTimestamp > sessionStarted ? _lastDataSetTimestamp : sessionStarted;
+            if (!_stale && Time.GetElapsedTime(last) >= timeout)
             {
                 _stale = true;
                 markBad = true;

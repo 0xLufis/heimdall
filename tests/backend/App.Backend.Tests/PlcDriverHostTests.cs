@@ -228,14 +228,61 @@ public sealed class PlcDriverHostTests : IDisposable
         }
     }
 
-    private (PlcDriverHost Host, ConfigurationService Config, ScriptedFactory Factory, RecordingMqttClient Mqtt) CreateHost(params PlcDriverConfig[] drivers)
+    private (PlcDriverHost Host, ConfigurationService Config, ScriptedFactory Factory, RecordingMqttClient Mqtt) CreateHost(params PlcDriverConfig[] drivers) =>
+        CreateHost(null, drivers);
+
+    private (PlcDriverHost Host, ConfigurationService Config, ScriptedFactory Factory, RecordingMqttClient Mqtt) CreateHost(TimeProvider? clock, params PlcDriverConfig[] drivers)
     {
         var config = new AgentConfig { PlcDrivers = drivers.ToList() };
         var service = new ConfigurationService(NullLogger<ConfigurationService>.Instance, config,
             App.Agent.Daemon.Infrastructure.Persistence.AgentPaths.ForRoot(_root));
         var factory = new ScriptedFactory();
         var mqtt = new RecordingMqttClient();
-        return (new PlcDriverHost(service, factory, mqtt, new StubIdentity(), NullLogger<PlcDriverHost>.Instance), service, factory, mqtt);
+        return (new PlcDriverHost(service, factory, mqtt, new StubIdentity(), NullLogger<PlcDriverHost>.Instance, clock), service, factory, mqtt);
+    }
+
+    [Fact]
+    public async Task Host_KeepsPublishing_WhenTheWallClockStepsBack()
+    {
+        var clock = new PlcTestClock();
+        var line1 = Config("line1");
+        line1.PublishIntervalMs = 60_000;
+        var (host, _, _, mqtt) = CreateHost(clock, line1);
+        await host.ApplyConfigurationAsync(CancellationToken.None);
+        await PlcTestWait.UntilAsync(() => host.Drivers[0].GetHealth().PointsGood == 2, TimeSpan.FromSeconds(5), "driver values");
+        await host.PublishDueAsync(CancellationToken.None);
+        Assert.Single(mqtt.Published);
+
+        // NTP (or an operator) steps the clock back an hour; then the publish interval passes.
+        clock.StepWallClock(TimeSpan.FromHours(-1));
+        clock.Advance(TimeSpan.FromSeconds(60));
+        var untilNext = await host.PublishDueAsync(CancellationToken.None);
+
+        Assert.Equal(2, mqtt.Published.Count);
+        Assert.InRange(untilNext, TimeSpan.Zero, TimeSpan.FromSeconds(5)); // the next wake-up is not an hour away
+        await host.StopDriversAsync();
+    }
+
+    [Fact]
+    public async Task Host_KeepsApplyingConfigurationChanges_WhenTheWallClockStepsBack()
+    {
+        var clock = new PlcTestClock();
+        var (host, service, factory, _) = CreateHost(clock, Config("line1"));
+        await host.StartAsync(CancellationToken.None);
+        try
+        {
+            await PlcTestWait.UntilAsync(() => host.Drivers.Count == 1, TimeSpan.FromSeconds(5), "the configured driver");
+            clock.StepWallClock(TimeSpan.FromHours(-1));
+
+            Assert.True(service.TryUpdate(c => c.PlcDrivers = new List<PlcDriverConfig> { Config("line1"), Config("line2") }, out var problems), string.Join("; ", problems));
+            // Checked every 5 s on the monotonic clock, not an hour later.
+            await PlcTestWait.UntilAsync(() => host.Drivers.Count == 2, TimeSpan.FromSeconds(15), "the changed configuration");
+            Assert.Equal(3, factory.Created.Count);
+        }
+        finally
+        {
+            await host.StopAsync(CancellationToken.None);
+        }
     }
 
     [Fact]

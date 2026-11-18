@@ -116,8 +116,8 @@ public sealed class AdsPlcDriverTests
         return target;
     }
 
-    private static AdsPlcDriver Driver(PlcDriverConfig config, FakeTarget target) =>
-        new(config, target, NullLogger.Instance, backoff: _ => TimeSpan.FromMilliseconds(20), keepAliveInterval: TimeSpan.FromMilliseconds(50));
+    private static AdsPlcDriver Driver(PlcDriverConfig config, FakeTarget target, TimeProvider? time = null) =>
+        new(config, target, NullLogger.Instance, time, backoff: _ => TimeSpan.FromMilliseconds(20), keepAliveInterval: TimeSpan.FromMilliseconds(50));
 
     [Fact]
     public async Task Notification_ReadsSymbolsByName_AndAppliesChanges()
@@ -344,6 +344,28 @@ public sealed class AdsPlcDriverTests
             target.Reachable = true;
             await PlcTestWait.UntilAsync(() => driver.GetHealth().Connected && driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(5), "the reconnect");
             Assert.Equal(2, target.Connections);
+        }
+        finally
+        {
+            cts.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
+    public async Task KeepAlive_DetectsALostTarget_WhileTheWallClockRunsBackwards()
+    {
+        var target = Target();
+        var clock = new PlcTestClock { WallStepPerRead = TimeSpan.FromSeconds(-1) }; // NTP stepping back, read after read
+        var driver = Driver(AdsConfig(), target, clock);
+        using var cts = new CancellationTokenSource();
+        var run = Task.Run(() => driver.RunAsync(cts.Token));
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 3, TimeSpan.FromSeconds(5), "initial reads");
+            target.Reachable = false;
+            // Notification mode reads nothing else: only the keep-alive (every 50 ms here) can notice.
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().ReconnectCount > 0 && driver.GetHealth().PointsGood == 0, TimeSpan.FromSeconds(5), "the keep-alive failure");
         }
         finally
         {

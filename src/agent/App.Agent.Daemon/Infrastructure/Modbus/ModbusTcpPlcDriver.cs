@@ -75,12 +75,13 @@ public sealed class ModbusTcpPlcDriver : PlcDriverBase
         byte unit = (byte)Math.Clamp(options.UnitId, 0, 255);
         while (!cancellationToken.IsCancellationRequested)
         {
-            var started = Time.GetUtcNow();
+            // Monotonic: a wall-clock step during a poll must not stretch the wait by the size of the step.
+            long started = Time.GetTimestamp();
             foreach (var request in _requests)
             {
                 await ReadAsync(client, unit, request, options.TimeoutMs, cancellationToken).ConfigureAwait(false);
             }
-            var wait = interval - (Time.GetUtcNow() - started);
+            var wait = interval - Time.GetElapsedTime(started);
             if (wait > TimeSpan.Zero) await Task.Delay(wait, Time, cancellationToken).ConfigureAwait(false);
         }
     }

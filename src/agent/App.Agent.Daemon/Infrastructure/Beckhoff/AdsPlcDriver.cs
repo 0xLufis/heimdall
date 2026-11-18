@@ -111,7 +111,7 @@ public sealed class AdsPlcDriver : PlcDriverBase
         }
 
         var pollInterval = TimeSpan.FromMilliseconds(Math.Max(50, Config.PublishIntervalMs));
-        var nextKeepAlive = Time.GetUtcNow() + _keepAliveInterval;
+        long lastKeepAlive = Time.GetTimestamp(); // monotonic: a wall-clock step does not delay it
         while (!cancellationToken.IsCancellationRequested)
         {
             var wait = notify ? _keepAliveInterval : (pollInterval < _keepAliveInterval ? pollInterval : _keepAliveInterval);
@@ -122,12 +122,12 @@ public sealed class AdsPlcDriver : PlcDriverBase
                 foreach (var point in Config.Points) await ReadPointAsync(connection, point, cancellationToken).ConfigureAwait(false);
             }
 
-            if (Time.GetUtcNow() >= nextKeepAlive)
+            if (Time.GetElapsedTime(lastKeepAlive) >= _keepAliveInterval)
             {
                 // Throws when the target or the route is gone: the session ends and reconnects.
                 var state = await connection.ReadStateAsync(cancellationToken).ConfigureAwait(false);
                 if (state != RuntimeState) OnRuntimeStateChanged(state);
-                nextKeepAlive = Time.GetUtcNow() + _keepAliveInterval;
+                lastKeepAlive = Time.GetTimestamp();
             }
         }
     }

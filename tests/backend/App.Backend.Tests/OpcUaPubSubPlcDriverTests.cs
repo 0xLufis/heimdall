@@ -397,6 +397,29 @@ public sealed class OpcUaPubSubPlcDriverTests
     }
 
     [Fact]
+    public async Task MessageTimeout_MarksTheValuesBad_WhileTheWallClockRunsBackwards()
+    {
+        using var publisher = new OpcUaPubSubTestPublisher(JsonProfile, "mqtt://localhost:1883", 42, "t");
+        var config = Config(configure: o => o.MessageTimeoutMs = 1_000);
+        var transport = new ScriptedTransport();
+        var clock = new PlcTestClock { WallStepPerRead = TimeSpan.FromSeconds(-1) };
+        await using var driver = Driver(config, () => transport, clock);
+        using var cts = new CancellationTokenSource();
+        var run = driver.RunAsync(cts.Token);
+        await PlcTestWait.UntilAsync(() => driver.GetHealth().Connected, TimeSpan.FromSeconds(5), "connected");
+
+        driver.HandleMessage(new PubSubRawMessage(publisher.EncodeData(), "t"));
+        Assert.Equal(3, driver.GetHealth().PointsGood);
+
+        // The watchdog measures the silence on the monotonic clock: the publisher went quiet a second ago.
+        await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 0, TimeSpan.FromSeconds(10), "the values to go bad");
+        Assert.Contains("no DataSetMessage", driver.GetHealth().LastError, StringComparison.Ordinal);
+
+        cts.Cancel();
+        await run;
+    }
+
+    [Fact]
     public async Task UdpTransport_ReceivesUadpDatagrams_OnALoopbackPort()
     {
         int port = FreeUdpPort();
