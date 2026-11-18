@@ -18,15 +18,16 @@ using Microsoft.Extensions.Logging;
 /// no simulation fallback) and publishes each driver's latest good values every
 /// <c>PublishIntervalMs</c> as an <c>AdsPlcMemoryBlock</c> on <c>heimdall/devices/{id}/plc_memory</c>
 /// (QoS 0, only while the MQTT connection is up: these are live values, not spooled). A changed
-/// driver configuration, or a changed agent CA bundle (<c>TrustedCaCertificatesPem</c>), restarts the drivers. Publishing and configuration checks are scheduled on the
-/// monotonic clock (<see cref="TimeProvider.GetTimestamp"/>), so a wall-clock step does not pause them.
+/// driver configuration, or a changed agent CA bundle (<c>TrustedCaCertificatesPem</c>), restarts the
+/// drivers. Publishing and configuration checks are scheduled on the monotonic clock
+/// (<see cref="TimeProvider.GetTimestamp"/>), so a wall-clock step does not pause them.
 /// </summary>
 public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
 {
-    private static readonly TimeSpan ConfigCheckInterval = TimeSpan.FromSeconds(5);
-
     /// <summary>How long stopping all drivers may take together; drivers still running then are left behind.</summary>
     public static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(10);
+
+    private static readonly TimeSpan ConfigCheckInterval = TimeSpan.FromSeconds(5);
     private static readonly JsonSerializerOptions SignatureOptions = new() { WriteIndented = false };
 
     private readonly IConfigurationService _configuration;
