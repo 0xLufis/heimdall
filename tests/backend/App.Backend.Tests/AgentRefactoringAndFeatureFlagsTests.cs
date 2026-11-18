@@ -373,6 +373,66 @@ public class AgentRefactoringAndFeatureFlagsTests
         Assert.All(mqtt.Published, p => Assert.Equal(App.Contracts.Mqtt.MqttTopics.Events("HMD-BATCH-1"), p.Topic));
     }
 
+    private sealed class ForcedOnlyTriggers : ITelemetryTriggerEngine
+    {
+        private long _evaluations;
+        public List<string?> ForcedReasons { get; } = new();
+        public long TotalEvaluations => Interlocked.Read(ref _evaluations);
+        public long TotalTriggeredReports => ForcedReasons.Count;
+        public DateTimeOffset LastEvaluationTime => DateTimeOffset.UtcNow;
+        public TriggerEvaluation? LastEvaluationResult => null;
+        public void RegisterTrigger(ITelemetryTrigger trigger) { }
+        public TriggerEvaluation Evaluate(TriggerContext context)
+        {
+            Interlocked.Increment(ref _evaluations);
+            if (context.ForceReport) lock (ForcedReasons) ForcedReasons.Add(context.ForceReason);
+            return new TriggerEvaluation { Triggered = context.ForceReport, Reason = context.ForceReason ?? string.Empty };
+        }
+    }
+
+    private sealed class CallbackReporter : ISystemInfoReporter
+    {
+        public Action? DuringReport { get; set; }
+        public Task<SystemInfoResponse?> ReportInfoAsync(SystemInfoData data)
+        {
+            var during = DuringReport;
+            DuringReport = null;
+            during?.Invoke();
+            return Task.FromResult<SystemInfoResponse?>(new SystemInfoResponse { Success = true });
+        }
+        public IConfigurationService GetConfigService() => new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig());
+        public Task<SystemInfoResponse?> TriggerSyncAsync() => Task.FromResult<SystemInfoResponse?>(new SystemInfoResponse { Success = true });
+    }
+
+    [Fact]
+    public async Task RequestImmediateReport_WakesTheLoop_AndARequestDuringAReportIsKept()
+    {
+        var triggers = new ForcedOnlyTriggers();
+        var reporter = new CallbackReporter();
+        using var worker = new Worker(NullLogger<Worker>.Instance, new MockSystemInfoService(), reporter, new ThrowingFirstHandler(),
+            triggerEngine: triggers, featureFlags: new AgentFeatureFlags());
+        await worker.StartAsync(CancellationToken.None);
+        try
+        {
+            // After the start-up spread (up to 3 s) the first, unforced cycle runs; the loop then sleeps for ~10 s.
+            for (int i = 0; i < 300 && triggers.TotalEvaluations == 0; i++) await Task.Delay(25);
+            Assert.True(triggers.TotalEvaluations > 0);
+
+            // The dashboard's "report now"; a second request (an ADS state change) arrives while that report is sent.
+            reporter.DuringReport = () => worker.RequestImmediateReport("second");
+            var requestedAt = DateTime.UtcNow;
+            worker.RequestImmediateReport("first");
+            for (int i = 0; i < 200 && triggers.ForcedReasons.Count < 2; i++) await Task.Delay(25);
+
+            Assert.Equal(new[] { "first", "second" }, triggers.ForcedReasons.ToArray()); // the old loop slept through it and cleared "second"
+            Assert.True(DateTime.UtcNow - requestedAt < TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
+    }
+
     private class MockReporter : ISystemInfoReporter
     {
         public Task<SystemInfoResponse?> ReportInfoAsync(SystemInfoData data)

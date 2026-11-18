@@ -38,9 +38,9 @@ public sealed class Worker : BackgroundService
 
     private DateTimeOffset _lastReportedTime = DateTimeOffset.MinValue;
     private ushort _lastAdsState = AdsStates.Run;
-    private bool _forceReportRequested = false;
-    private string? _forceReportReason = null;
-    private readonly AutoResetEvent _wakeUpSignal = new(false);
+    // A pending on-demand report: its reason, or null. Written by HTTP threads, taken by the loop.
+    private string? _forceReportReason;
+    private readonly SemaphoreSlim _wakeUp = new(0, 1);
     private readonly App.Agent.Daemon.Lifecycle.IAgentLifecycle? _lifecycle;
 
 #if HEIMDALL_DEV
@@ -127,11 +127,25 @@ public sealed class Worker : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Asks for a report now: the loop wakes from its 10 s wait and reports with this reason. A request that
+    /// arrives while a report is being sent is kept for the next one.
+    /// </summary>
     public void RequestImmediateReport(string reason = "On-demand telemetry requested")
     {
-        _forceReportRequested = true;
-        _forceReportReason = reason;
-        _wakeUpSignal.Set();
+        Volatile.Write(ref _forceReportReason, reason);
+        try
+        {
+            if (_wakeUp.CurrentCount == 0) _wakeUp.Release();
+        }
+        catch (SemaphoreFullException)
+        {
+            // Another request woke the loop already.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Stopping.
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -188,6 +202,8 @@ public sealed class Worker : BackgroundService
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            // Taken before the report, so a request that arrives while it is sent is not cleared with it.
+            string? forceReason = Interlocked.Exchange(ref _forceReportReason, null);
             try
             {
                 App.Agent.Daemon.Lifecycle.AgentActivity.Set("collecting system info");
@@ -236,8 +252,8 @@ public sealed class Worker : BackgroundService
                     PreviousAdsState = _lastAdsState,
                     PlcVariables = plcVariables,
                     LastReportedTime = _lastReportedTime,
-                    ForceReport = _forceReportRequested,
-                    ForceReason = _forceReportReason
+                    ForceReport = forceReason != null,
+                    ForceReason = forceReason
                 };
 
                 // Evaluate triggers to decide whether and what to report
@@ -269,8 +285,6 @@ public sealed class Worker : BackgroundService
 
                     _lastReportedTime = DateTimeOffset.UtcNow;
                     _lastAdsState = currentAdsState;
-                    _forceReportRequested = false;
-                    _forceReportReason = null;
 
                     if (response != null && response.Commands.Any())
                     {
@@ -298,12 +312,14 @@ public sealed class Worker : BackgroundService
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error in worker execution loop");
+                // The on-demand report did not go out: keep the request unless a newer one replaced it.
+                if (forceReason != null) Interlocked.CompareExchange(ref _forceReportReason, forceReason, null);
             }
 
-            // Polling cycle: 10s evaluation interval with +/- 10% jitter, wakeable on demand
+            // Polling cycle: 10s evaluation interval with +/- 10% jitter, cut short by RequestImmediateReport
             int baseDelayMs = 10000;
             int jitterMs = Random.Shared.Next(-1000, 1000);
-            await Task.Delay(baseDelayMs + jitterMs, stoppingToken);
+            await _wakeUp.WaitAsync(baseDelayMs + jitterMs, stoppingToken);
         }
 
 #if HEIMDALL_DEV
@@ -317,13 +333,13 @@ public sealed class Worker : BackgroundService
 
     public override void Dispose()
     {
-        // The simulators' Dispose and AutoResetEvent.Dispose do not throw (the Stop paths catch the
+        // The simulators' Dispose and SemaphoreSlim.Dispose do not throw (the Stop paths catch the
         // socket and token races themselves), so no guard is needed here.
 #if HEIMDALL_DEV
         _adsServer?.Dispose();
         _opcServer?.Dispose();
 #endif
-        _wakeUpSignal?.Dispose();
+        _wakeUp.Dispose();
         base.Dispose();
     }
 }
