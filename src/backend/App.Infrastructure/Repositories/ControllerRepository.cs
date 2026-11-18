@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using App.Contracts.Inventory;
 using App.Shared.Data;
 using App.Shared.Entities;
 using App.Infrastructure.Security;
@@ -121,8 +122,9 @@ public class ControllerRepository : IControllerRepository
             return new ClientPcUpsertResult(targetPc, InventoryChanged: false);
         }
 
-        // Volatile live values (last seen, free disk, CPU / RAM) are stored but do not count as an
-        // inventory change: they arrive with every report and are pushed live over SignalR.
+        // Volatile live values (last seen, free disk, CPU / RAM; in the metadata the PLC driver health counters, the report's
+        // trigger and the live PLC values, VolatileReportFields) are stored but do not count as an inventory change: they
+        // arrive with every report and are pushed live over SignalR or read with the next list.
         bool changed = false;
         bool inventoryChanged = false;
 
@@ -172,8 +174,9 @@ public class ControllerRepository : IControllerRepository
         var mergedMetadata = AgentMetadataToStore(targetPc.SystemMetadata, pc.SystemMetadata, scope.MetadataSlices);
         if (mergedMetadata != null && !SameJson(targetPc.SystemMetadata, mergedMetadata))
         {
+            if (VolatileReportFields.SameIgnoringVolatile(targetPc.SystemMetadata, mergedMetadata)) changed = true;
+            else inventoryChanged = true;
             targetPc.SystemMetadata = mergedMetadata;
-            inventoryChanged = true;
         }
 
         if (pc.ResourceAverages != null)
@@ -223,10 +226,20 @@ public class ControllerRepository : IControllerRepository
                     // which used to rewrite every hardware row on every report.
                     if (existing.Type != reported.Type || existing.Capacity != reported.Capacity || !SameJson(existing.Metadata, reported.Metadata))
                     {
+                        // Stored either way; only a difference beyond the volatile fields (driver counters, trigger, live PLC
+                        // values of the industrial-OT component) is an inventory change.
+                        if (existing.Type != reported.Type || existing.Capacity != reported.Capacity
+                            || !VolatileReportFields.SameIgnoringVolatile(existing.Metadata, reported.Metadata))
+                        {
+                            inventoryChanged = true;
+                        }
+                        else
+                        {
+                            changed = true;
+                        }
                         existing.Type = reported.Type;
                         existing.Capacity = reported.Capacity;
                         existing.Metadata = reported.Metadata;
-                        inventoryChanged = true;
                     }
                     rows.TryAdd(reported.Name, existing);
                 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using App.Backend.Api.Services.Plugins;
 using App.Infrastructure.Repositories;
@@ -182,6 +183,92 @@ public class IngestionHardeningTests
         Assert.True((await repo.UpsertReportedDeviceAsync(Report(at.AddSeconds(20), ip: "10.0.0.6"))).InventoryChanged);
         Assert.True((await repo.UpsertReportedDeviceAsync(Report(at.AddSeconds(30), cpuModel: "i9", ip: "10.0.0.6"))).InventoryChanged);
         Assert.False((await repo.UpsertReportedDeviceAsync(Report(at.AddSeconds(40), cpuModel: "i9", ip: "10.0.0.6"))).InventoryChanged);
+    }
+
+    /// <summary>
+    /// A report of an agent with a PLC driver, as the mapper stores it: the driver health in system_metadata and the
+    /// industrial-OT component (health, live OPC UA values, the report's trigger) as a hardware row.
+    /// </summary>
+    private static ClientPc PlcReport(DateTimeOffset at, long reads, string trigger, string state = "Connected", double temperature = 61.5,
+        long pubSubMessages = 10, string pubSubMetaData = "Line1 1.0")
+    {
+        var report = Report(at);
+        var pubSub = new System.Text.Json.Nodes.JsonObject
+        {
+            ["MessagesReceived"] = pubSubMessages, ["DataSetMessages"] = pubSubMessages, ["MetaDataMessages"] = 1, ["Filtered"] = 0, ["DecodeErrors"] = 0,
+            ["SecuredRefused"] = 0, ["AwaitingMetaData"] = 0, ["SequenceGaps"] = 0, ["LastMessageAt"] = at, ["LastDataSetAt"] = at,
+            ["MetaDataSource"] = "Publisher", ["MetaData"] = pubSubMetaData
+        };
+        System.Text.Json.Nodes.JsonObject Driver() => new()
+        {
+            ["Name"] = "line1", ["Kind"] = "OpcUaPubSub", ["Endpoint"] = "opc.udp://239.0.0.1:4840", ["State"] = state, ["Connected"] = state == "Connected",
+            ["LastConnectedAt"] = at.AddMinutes(-5), ["LastReadAt"] = at, ["LastPublishedAt"] = at, ["ReadCount"] = reads, ["ErrorCount"] = reads / 100,
+            ["ReconnectCount"] = 1, ["PublishCount"] = reads, ["LastError"] = null, ["LastErrorAt"] = null, ["Detail"] = null, ["PointsConfigured"] = 3,
+            ["PointsGood"] = 3, ["PubSub"] = pubSub.DeepClone()
+        };
+        report.SystemMetadata = System.Text.Json.JsonDocument.Parse(new System.Text.Json.Nodes.JsonObject
+        {
+            ["OsVersion"] = "Windows 11", ["TwinCAT_ADS_State"] = "DISABLED", ["PlcDrivers"] = new System.Text.Json.Nodes.JsonArray(Driver())
+        }.ToJsonString());
+        report.InventoryItems.Add(new PcHardware
+        {
+            Id = Guid.NewGuid(), Name = "IndustrialOT", Type = "ot_runtime",
+            Metadata = System.Text.Json.JsonDocument.Parse(new System.Text.Json.Nodes.JsonObject
+            {
+                ["AdsAmsNetId"] = "", ["AdsPort"] = 0, ["AdsState"] = "DISABLED", ["AdsSymbols"] = new System.Text.Json.Nodes.JsonObject(),
+                ["OpcEndpoint"] = "", ["OpcConnected"] = false,
+                ["OpcNodes"] = new System.Text.Json.Nodes.JsonObject { ["line1/TemperatureC"] = temperature },
+                ["PlcDrivers"] = new System.Text.Json.Nodes.JsonArray(Driver()), ["LastTriggerReason"] = trigger, ["TriggerPriority"] = "Normal"
+            }.ToJsonString())
+        });
+        return report;
+    }
+
+    [Fact]
+    public async Task Upsert_PlcDriverCountersTriggerAndLiveValues_AreStored_ButNoInventoryChange()
+    {
+        // Follow-up plc-health-churn: the driver counters and timestamps, the report's trigger and the live PLC values change
+        // with every report, so every report of an agent with a PLC driver invalidated the inventory caches and broadcast
+        // InventoryUpdated.
+        await using var db = NewDb();
+        var repo = new ControllerRepository(db);
+        var at = DateTimeOffset.UtcNow;
+        Assert.True((await repo.UpsertReportedDeviceAsync(PlcReport(at, reads: 100, trigger: "Heartbeat"))).InventoryChanged);
+
+        var next = await repo.UpsertReportedDeviceAsync(PlcReport(at.AddSeconds(10), reads: 250, trigger: "PLC state changed", temperature: 63.1, pubSubMessages: 40));
+        Assert.False(next.InventoryChanged);
+        // Stored all the same: the client panel reads the counters from the list.
+        var stored = next.ClientPc.SystemMetadata!.RootElement.GetProperty("PlcDrivers")[0];
+        Assert.Equal(250, stored.GetProperty("ReadCount").GetInt64());
+        Assert.Equal(40, stored.GetProperty("PubSub").GetProperty("MessagesReceived").GetInt64());
+        var ot = next.ClientPc.InventoryItems.OfType<PcHardware>().Single(h => h.Name == "IndustrialOT").Metadata!.RootElement;
+        Assert.Equal("PLC state changed", ot.GetProperty("LastTriggerReason").GetString());
+        Assert.Equal(63.1, ot.GetProperty("OpcNodes").GetProperty("line1/TemperatureC").GetDouble());
+
+        // What describes the connection still counts: its state, and the PubSub metadata in use.
+        Assert.True((await repo.UpsertReportedDeviceAsync(PlcReport(at.AddSeconds(20), reads: 300, trigger: "Heartbeat", state: "Reconnecting"))).InventoryChanged);
+        Assert.False((await repo.UpsertReportedDeviceAsync(PlcReport(at.AddSeconds(30), reads: 310, trigger: "Heartbeat", state: "Reconnecting"))).InventoryChanged);
+        Assert.True((await repo.UpsertReportedDeviceAsync(PlcReport(at.AddSeconds(40), reads: 320, trigger: "Heartbeat", state: "Reconnecting", pubSubMetaData: "Line1 2.0"))).InventoryChanged);
+        // And a real inventory change next to new counters.
+        var cpu = PlcReport(at.AddSeconds(50), reads: 330, trigger: "Heartbeat", state: "Reconnecting", pubSubMetaData: "Line1 2.0");
+        ((PcHardware)cpu.InventoryItems[0]).Type = "i9";
+        Assert.True((await repo.UpsertReportedDeviceAsync(cpu)).InventoryChanged);
+    }
+
+    [Fact]
+    public void VolatileReportFields_LeaveOutOnlyTheVolatileParts()
+    {
+        var a = System.Text.Json.JsonDocument.Parse("""{"PlcDrivers":[{"Name":"x","State":"Connected","ReadCount":1,"PubSub":{"Filtered":1,"MetaData":"m 1.0"}}],"LastTriggerReason":"a","OsVersion":"W"}""");
+        var b = System.Text.Json.JsonDocument.Parse("""{"OsVersion":"W","LastTriggerReason":"b","PlcDrivers":[{"State":"Connected","Name":"x","ReadCount":9,"PubSub":{"MetaData":"m 1.0","Filtered":7}}]}""");
+        Assert.True(App.Contracts.Inventory.VolatileReportFields.SameIgnoringVolatile(a, b));
+        var otherOs = System.Text.Json.JsonDocument.Parse("""{"OsVersion":"X","LastTriggerReason":"b","PlcDrivers":[{"State":"Connected","Name":"x","ReadCount":9,"PubSub":{"MetaData":"m 1.0","Filtered":7}}]}""");
+        Assert.False(App.Contracts.Inventory.VolatileReportFields.SameIgnoringVolatile(a, otherOs));
+        var secondDriver = System.Text.Json.JsonDocument.Parse("""{"OsVersion":"W","PlcDrivers":[{"Name":"x","State":"Connected"},{"Name":"y","State":"Connected"}]}""");
+        Assert.False(App.Contracts.Inventory.VolatileReportFields.SameIgnoringVolatile(a, secondDriver));
+        Assert.True(App.Contracts.Inventory.VolatileReportFields.SameIgnoringVolatile(null, null));
+        Assert.False(App.Contracts.Inventory.VolatileReportFields.SameIgnoringVolatile(a, null));
+        // Not an object (a list component): compared as it is.
+        Assert.False(App.Contracts.Inventory.VolatileReportFields.SameIgnoringVolatile(System.Text.Json.JsonDocument.Parse("[1]"), System.Text.Json.JsonDocument.Parse("[2]")));
     }
 
     [Fact]
