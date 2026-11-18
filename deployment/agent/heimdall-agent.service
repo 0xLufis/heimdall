@@ -3,17 +3,31 @@ Description=Heimdall Industrial Edge Client Daemon
 After=network-online.target
 Wants=network-online.target
 
+# Installed by deployment/agent/PKGBUILD (the root variant of packaging/agent/heimdall-agent.service).
 [Service]
-Type=simple
+Type=notify
+NotifyAccess=all
 # Root, so the agent can start each confined process plugin as a transient system unit running as the unprivileged
 # account 'heimdall-plugin' (heimdall-agent.sysusers; plugins never run as root).
 User=root
-WorkingDirectory=/opt/heimdall/agent
-ExecStart=/opt/heimdall/agent/heimdall-agent
+# Where PKGBUILD's package() installs the binary.
+ExecStart=/usr/bin/heimdall-agent
+StateDirectory=heimdall-agent
+WorkingDirectory=/var/lib/heimdall-agent
 Restart=always
 RestartSec=5
 KillSignal=SIGTERM
 SyslogIdentifier=heimdall-agent
+
+# The same directories as packaging/agent/heimdall-agent.service and its agent.env. Without them an agent running as
+# root takes the first writable candidate, and its spool would land next to the binary (/usr/bin/telemetry_spool).
+# agent.env (root-owned, optional) may override them.
+Environment=DOTNET_ENVIRONMENT=Production
+Environment=AGENT_URLS=http://127.0.0.1:5998
+Environment=HEIMDALL_CONFIG_DIR=/var/lib/heimdall-agent/config
+Environment=HEIMDALL_STATE_DIR=/var/lib/heimdall-agent/state
+Environment=HEIMDALL_SPOOL_DIR=/var/lib/heimdall-agent/spool
+EnvironmentFile=-/etc/heimdall/agent.env
 
 # Limit process memory according to edge device policy
 MemoryMax=1G

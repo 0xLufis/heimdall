@@ -198,6 +198,45 @@ public class AgentDurablePersistenceTests : IDisposable
         Assert.DoesNotContain("cp \"$SCRIPT_DIR/default-config.json\" \"$CONFIG_DIR/agent.json\"", install);
     }
 
+    /// <summary>
+    /// Review agent-unit-path: the PKGBUILD's unit started /opt/heimdall/agent/heimdall-agent while the package installs
+    /// the binary to /usr/bin/heimdall-agent, and the PKGBUILD took the binary and the unit from paths its tarball does
+    /// not have. As root and without the directory variables, the agent would also spool next to the binary.
+    /// </summary>
+    [Fact]
+    public void ArchPackage_UnitStartsTheBinaryThePkgbuildInstalls_WithThePackagedDirectories()
+    {
+        string pkgbuild = File.ReadAllText(RepoFile("deployment", "agent", "PKGBUILD"));
+        string unit = File.ReadAllText(RepoFile("deployment", "agent", "heimdall-agent.service"));
+
+        var binary = System.Text.RegularExpressions.Regex.Match(pkgbuild, @"install -Dm755 ""\$\{srcdir\}/([^""]+)"" ""\$\{pkgdir\}(/[^""]+)""");
+        Assert.True(binary.Success, "the PKGBUILD installs the binary");
+        Assert.Equal("heimdall-agent-linux-x64/heimdall-agent", binary.Groups[1].Value); // scripts/package.py's tarball layout
+        Assert.Equal("ExecStart=" + binary.Groups[2].Value,
+            System.Text.RegularExpressions.Regex.Match(unit, @"^ExecStart=\S+$", System.Text.RegularExpressions.RegexOptions.Multiline).Value);
+        Assert.Contains("base_dir=\"heimdall-agent-linux-x64\"", File.ReadAllText(RepoFile("scripts", "package.py")), StringComparison.Ordinal);
+
+        // The unit and the sysusers file are local sources of the package, installed from srcdir.
+        Assert.Contains("source=(\"$pkgname-$pkgver.tar.gz\" \"heimdall-agent.service\" \"heimdall-agent.sysusers\")", pkgbuild, StringComparison.Ordinal);
+        Assert.Contains("install -Dm644 \"${srcdir}/heimdall-agent.service\" \"${pkgdir}/usr/lib/systemd/system/heimdall-agent.service\"", pkgbuild, StringComparison.Ordinal);
+        Assert.Contains("install -Dm644 \"${srcdir}/heimdall-agent.sysusers\"", pkgbuild, StringComparison.Ordinal);
+        Assert.True(File.Exists(RepoFile("deployment", "agent", "heimdall-agent.sysusers")));
+
+        // The directories of the packaged unit (configuration) and its agent.env (state, spool), and a working
+        // directory systemd creates.
+        Assert.Contains("Environment=HEIMDALL_CONFIG_DIR=/var/lib/heimdall-agent/config", File.ReadAllText(RepoFile("packaging", "agent", "heimdall-agent.service")), StringComparison.Ordinal);
+        Assert.Contains("Environment=HEIMDALL_CONFIG_DIR=/var/lib/heimdall-agent/config", unit, StringComparison.Ordinal);
+        string env = File.ReadAllText(RepoFile("packaging", "agent", "agent.env.example"));
+        foreach (string line in new[] { "HEIMDALL_STATE_DIR=/var/lib/heimdall-agent/state", "HEIMDALL_SPOOL_DIR=/var/lib/heimdall-agent/spool" })
+        {
+            Assert.Contains("Environment=" + line, unit, StringComparison.Ordinal);
+            Assert.Contains(line, env, StringComparison.Ordinal);
+        }
+        Assert.Contains("StateDirectory=heimdall-agent", unit, StringComparison.Ordinal);
+        Assert.Contains("WorkingDirectory=/var/lib/heimdall-agent", unit, StringComparison.Ordinal);
+        Assert.DoesNotContain("/opt/heimdall", unit, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ConfigStore_KeepsAgentJsonAndItsBackup_ReadableByTheServiceAccountOnly()
     {

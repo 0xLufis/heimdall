@@ -7,13 +7,16 @@ arch=('x86_64')
 url="https://github.com/heimdall-iot"
 license=('Proprietary')
 depends=('glibc' 'openssl' 'icu')
-source=("$pkgname-$pkgver.tar.gz::dist/heimdall-agent-linux-x64.tar.gz")
-sha256sums=('SKIP')
+# The agent tarball of `python3 scripts/package.py agent-linux` (dist/heimdall-agent-linux-x64.tar.gz), copied next
+# to this file as heimdall-agent-bin-<pkgver>.tar.gz; it unpacks to heimdall-agent-linux-x64/. The unit and the
+# sysusers file are the ones in this directory.
+source=("$pkgname-$pkgver.tar.gz" "heimdall-agent.service" "heimdall-agent.sysusers")
+sha256sums=('SKIP' 'SKIP' 'SKIP')
 
 package() {
-    install -Dm755 "${srcdir}/heimdall-agent" "${pkgdir}/usr/bin/heimdall-agent"
-    install -Dm644 "${srcdir}/deployment/agent/heimdall-agent.service" "${pkgdir}/usr/lib/systemd/system/heimdall-agent.service"
+    install -Dm755 "${srcdir}/heimdall-agent-linux-x64/heimdall-agent" "${pkgdir}/usr/bin/heimdall-agent"
+    install -Dm644 "${srcdir}/heimdall-agent.service" "${pkgdir}/usr/lib/systemd/system/heimdall-agent.service"
     # The unprivileged account confined plugins run as (created by systemd-sysusers on install).
-    install -Dm644 "${srcdir}/deployment/agent/heimdall-agent.sysusers" "${pkgdir}/usr/lib/sysusers.d/heimdall-agent.conf"
+    install -Dm644 "${srcdir}/heimdall-agent.sysusers" "${pkgdir}/usr/lib/sysusers.d/heimdall-agent.conf"
     install -dm755 "${pkgdir}/etc/heimdall"
 }
