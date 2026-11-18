@@ -106,7 +106,7 @@ public class PluginConfinementTests : IDisposable
             Assert.Contains(expected, plan.SystemdProperties);
         }
         Assert.DoesNotContain(plan.SystemdProperties, p => p.StartsWith("IPAddressAllow") || p.StartsWith("PrivateDevices") || p == "ProtectSystem=strict");
-        Assert.StartsWith("heimdall-plugin-probe-", plan.UnitName);
+        Assert.Equal("heimdall-plugin-probe", plan.UnitName);
     }
 
     [Fact]
@@ -241,7 +241,7 @@ public class PluginConfinementTests : IDisposable
         var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") });
         var ownership = new RecordingOwnership();
         var launcher = new FakeProcessLauncher { OnStart = _ => ownership.Events.Add("start") };
-        var sandbox = new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance, LinuxRoot, ownership);
+        var sandbox = new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance, LinuxRoot, ownership, new RecordingUnits());
         var manifest = Manifest("standard", "plc.read") with { Entrypoint = "run.sh" };
         var bundle = new PluginPackageBundle { Manifest = manifest, Files = new Dictionary<string, string> { ["run.sh"] = "sleep 100" } };
         string data = Path.Combine(_root, "state", "plugins", "probe", "data");
@@ -260,6 +260,42 @@ public class PluginConfinementTests : IDisposable
         Assert.Contains("User=heimdall-plugin", launcher.Last!.StartInfo.ArgumentList);
         stop.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+    }
+
+    [Fact]
+    public async Task EveryStart_UsesThePluginsOwnUnitName_AndStopsALeftoverOfIt_First()
+    {
+        // Review main-22: each start had a random unit name, so the unit of an agent that crashed kept running next to
+        // the restarted agent's new one.
+        Assert.Equal(Plan(Manifest("standard"), LinuxRoot).UnitName, Plan(Manifest("standard"), LinuxRoot).UnitName);
+        Assert.Equal("heimdall-plugin-heimdall.kiosk-browser", PluginConfinementPlanner.UnitNameFor("heimdall.kiosk-browser"));
+
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") });
+        var units = new RecordingUnits();
+        var launcher = new FakeProcessLauncher { OnStart = _ => units.Events.Add("start") };
+        var sandbox = new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance, LinuxRoot, new RecordingOwnership(), units);
+        var manifest = Manifest("standard", "plc.read") with { Entrypoint = "run.sh" };
+        var bundle = new PluginPackageBundle { Manifest = manifest, Files = new Dictionary<string, string> { ["run.sh"] = "sleep 100" } };
+        var context = new PluginContext(manifest, new[] { "plc.read" }, new System.Text.Json.Nodes.JsonObject(), Path.Combine(_root, "state", "plugins", "probe", "data"), NullLogger.Instance);
+
+        for (int run = 0; run < 2; run++)
+        {
+            using var stop = new CancellationTokenSource();
+            var running = new ProcessPluginRuntime(bundle, sandbox, context, launcher).RunAsync(stop.Token);
+            await PluginTestDoubles.WaitUntilAsync(() => launcher.Started.Count == run + 1);
+            Assert.Contains("--unit=heimdall-plugin-probe", launcher.Last!.StartInfo.ArgumentList);
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+        }
+
+        // Before each start a leftover is stopped and waited for; after each run the unit is stopped without waiting.
+        Assert.Equal(new[] { "stop heimdall-plugin-probe wait", "start", "stop heimdall-plugin-probe", "stop heimdall-plugin-probe wait", "start", "stop heimdall-plugin-probe" }, units.Events);
+    }
+
+    private sealed class RecordingUnits : IPluginUnitControl
+    {
+        public List<string> Events { get; } = new();
+        public void Stop(string unitName, bool wait) => Events.Add($"stop {unitName}{(wait ? " wait" : string.Empty)}");
     }
 
     [Fact]

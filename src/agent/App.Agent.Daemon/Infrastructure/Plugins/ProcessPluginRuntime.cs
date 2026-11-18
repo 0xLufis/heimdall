@@ -67,6 +67,7 @@ public sealed class ProcessPluginRuntime : IPluginRuntime
         // Linux: the plugin runs as its unprivileged account, which has to read its configuration and write its data.
         confinement.HandOverDataDirectory(_context.DataDirectory, configFile);
 
+        confinement.StopLeftoverUnit();
         using var process = _launcher.Start(confinement.StartInfo, _context.Logger);
         using var confined = confinement.Attach(process.Id);
         _process = process;

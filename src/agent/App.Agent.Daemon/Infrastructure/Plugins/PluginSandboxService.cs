@@ -22,11 +22,11 @@ public class PluginSandboxService : IPluginSandboxService
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _executionGates = new(StringComparer.Ordinal);
 
     public PluginSandboxService(IConfigurationService configService, ILogger<PluginSandboxService> logger, PluginConfinementHost? confinementHost = null,
-        IPluginFileOwnership? fileOwnership = null)
+        IPluginFileOwnership? fileOwnership = null, IPluginUnitControl? unitControl = null)
     {
         _configService = configService;
         _logger = logger;
-        _confiner = new PluginConfiner(() => _configService.Config.AllowUnconfinedPlugins, confinementHost, fileOwnership);
+        _confiner = new PluginConfiner(() => _configService.Config.AllowUnconfinedPlugins, confinementHost, fileOwnership, unitControl);
     }
 
     private bool UnsignedPluginsMayRun =>
@@ -320,6 +320,7 @@ public class PluginSandboxService : IPluginSandboxService
 
         try
         {
+            confinement.StopLeftoverUnit();
             using var process = new Process { StartInfo = startInfo };
             process.Start();
             using var confined = confinement.Attach(process.Id);

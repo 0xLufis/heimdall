@@ -346,7 +346,9 @@ public static class PluginConfinementPlanner
             Applied = true,
             RunAs = account,
             SystemdProperties = properties,
-            UnitName = $"heimdall-plugin-{UnitToken(manifest.PluginId)}-{Guid.NewGuid():N}",
+            // One name per plugin (review main-22: a random name per start left the unit of a crashed agent running next to
+            // the restarted agent's new one); a leftover of that name is stopped before every start.
+            UnitName = UnitNameFor(manifest.PluginId),
             NotEnforced = notEnforced
         };
     }
@@ -376,10 +378,12 @@ public static class PluginConfinementPlanner
         path == "/home" || path.StartsWith("/home/", StringComparison.Ordinal) || path == "/root" || path.StartsWith("/root/", StringComparison.Ordinal)
         || path.StartsWith("/run/user/", StringComparison.Ordinal);
 
-    private static string UnitToken(string pluginId)
+    /// <summary>The transient unit of a plugin: <c>heimdall-plugin-&lt;id&gt;</c> (plugin ids are valid unit name characters).</summary>
+    public static string UnitNameFor(string pluginId)
     {
-        var chars = pluginId.Where(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.').Take(40).ToArray();
-        return chars.Length == 0 ? "plugin" : new string(chars);
+        string id = PluginIds.Canonicalize(pluginId)
+            ?? new string(pluginId.Where(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.').Take(PluginIds.MaxLength).ToArray());
+        return "heimdall-plugin-" + (id.Length == 0 ? "plugin" : id);
     }
 
     /// <summary>
@@ -432,6 +436,19 @@ public sealed class PluginConfinement
     /// <summary>Hands files to the account the plugin runs as (<see cref="HandOverDataDirectory"/>).</summary>
     public IPluginFileOwnership? Ownership { get; init; }
 
+    /// <summary>Stops the plan's transient unit (<see cref="StopLeftoverUnit"/>, and after the run).</summary>
+    public IPluginUnitControl? Units { get; init; }
+
+    /// <summary>
+    /// Before the start: stops a unit of the plugin's name that is still running, e.g. left by an agent that crashed or
+    /// was killed (its systemd-run client died with it, the service did not), so the plugin never runs twice and the
+    /// name is free for this start. No-op without a transient unit.
+    /// </summary>
+    public void StopLeftoverUnit()
+    {
+        if (Plan is { Applied: true, UnitName: { } unit } && Units != null) Units.Stop(unit, wait: true);
+    }
+
     /// <summary>
     /// Before the start, for a plan that runs the plugin as an account of its own (<see cref="PluginConfinementPlan.RunAs"/>,
     /// Linux): makes the plugin's data directory and the files the agent wrote there (its configuration file) that
@@ -450,31 +467,54 @@ public sealed class PluginConfinement
     public IDisposable Attach(int processId)
     {
         if (Plan.Job != null && OperatingSystem.IsWindows()) return WindowsJobObject.Assign(processId, Plan.Job);
-        return new SystemdUnitStop(Plan.UnitName);
+        return new SystemdUnitStop(Plan.UnitName, Units);
     }
 
     /// <summary>Stops the transient unit when the launcher is disposed: killing <c>systemd-run</c> alone would leave the service running.</summary>
     private sealed class SystemdUnitStop : IDisposable
     {
         private readonly string? _unit;
-        public SystemdUnitStop(string? unit) => _unit = unit;
+        private readonly IPluginUnitControl? _units;
+
+        public SystemdUnitStop(string? unit, IPluginUnitControl? units)
+        {
+            _unit = unit;
+            _units = units;
+        }
 
         public void Dispose()
         {
-            if (_unit == null || !OperatingSystem.IsLinux()) return;
-            try
-            {
-                var stop = new ProcessStartInfo("systemctl") { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true };
-                stop.ArgumentList.Add("stop");
-                stop.ArgumentList.Add("--no-block");
-                stop.ArgumentList.Add(_unit + ".service");
-                using var process = Process.Start(stop);
-                process?.WaitForExit(5000);
-            }
-            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
-            {
-                // systemctl missing or the unit already gone: nothing left to stop.
-            }
+            if (_unit != null) _units?.Stop(_unit, wait: false);
+        }
+    }
+}
+
+/// <summary>Stops a plugin's transient systemd unit.</summary>
+public interface IPluginUnitControl
+{
+    /// <summary>Stops <paramref name="unitName"/> (no <c>.service</c> suffix); with <paramref name="wait"/>, until it has stopped. Never throws.</summary>
+    void Stop(string unitName, bool wait);
+}
+
+/// <summary><c>systemctl stop</c> (Linux; a unit that does not exist is fine).</summary>
+public sealed class SystemctlUnitControl : IPluginUnitControl
+{
+    public void Stop(string unitName, bool wait)
+    {
+        // Only a root agent creates plugin units; anyone else would only ask polkit for a unit it cannot own.
+        if (!OperatingSystem.IsLinux() || !string.Equals(Environment.UserName, "root", StringComparison.Ordinal)) return;
+        try
+        {
+            var stop = new ProcessStartInfo("systemctl") { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true };
+            stop.ArgumentList.Add("stop");
+            if (!wait) stop.ArgumentList.Add("--no-block");
+            stop.ArgumentList.Add(unitName + ".service");
+            using var process = Process.Start(stop);
+            if (process != null && !process.WaitForExit(wait ? 30_000 : 5_000)) process.Kill();
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
+        {
+            // systemctl missing or the unit already gone: nothing left to stop.
         }
     }
 }
@@ -485,12 +525,14 @@ public sealed class PluginConfiner
     private readonly PluginConfinementHost _host;
     private readonly Func<bool> _allowUnconfined;
     private readonly IPluginFileOwnership _ownership;
+    private readonly IPluginUnitControl _units;
 
-    public PluginConfiner(Func<bool> allowUnconfined, PluginConfinementHost? host = null, IPluginFileOwnership? ownership = null)
+    public PluginConfiner(Func<bool> allowUnconfined, PluginConfinementHost? host = null, IPluginFileOwnership? ownership = null, IPluginUnitControl? units = null)
     {
         _allowUnconfined = allowUnconfined;
         _host = host ?? PluginConfinementHost.Detect();
         _ownership = ownership ?? new UnixPluginFileOwnership();
+        _units = units ?? new SystemctlUnitControl();
     }
 
     public PluginConfinementPlan Plan(PluginManifest manifest, string sandboxDirectory, string? dataDirectory) =>
@@ -503,7 +545,7 @@ public sealed class PluginConfiner
         var effective = plan is { Refusal: null, Mechanism: "systemd-run", Applied: true } && _host.SystemdRunPath != null
             ? PluginConfinementPlanner.WrapWithSystemdRun(startInfo, plan, _host.SystemdRunPath)
             : startInfo;
-        return new PluginConfinement { Plan = plan, StartInfo = effective, Ownership = _ownership };
+        return new PluginConfinement { Plan = plan, StartInfo = effective, Ownership = _ownership, Units = _units };
     }
 }
 
