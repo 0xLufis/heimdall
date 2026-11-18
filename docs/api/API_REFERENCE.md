@@ -1164,44 +1164,59 @@ sequenceDiagram
 ## 6. Edge Extension REST API & Plugin Packages
 
 ### 6.1 Edge Extension REST API (Local Daemon Interface)
-Hosted on the edge compute node (default port `5180` or daemon internal loopback) for external hardware/software integrations. Requires `X-Extension-Key: <token>` or `Authorization: Bearer <token>` of every caller, loopback ones included (`401` otherwise): `ExtensionApiKey` in agent.json, else `HEIMDALL_EXTENSION_KEY`, else the key the agent generates on its first start in `<state>/extension-api.key` (readable by the service account only). Plugins with the `localapi` capability receive it as `HEIMDALL_EXTENSION_KEY`.
+Served by the agent's local listener, `http://127.0.0.1:5998` by default (`AGENT_URLS`; the local API of section 1 of
+`architecture/EDGE_AGENT_AND_PROTOCOLS.md` shares it), for plugins and local integrations. Every route except
+`GET /api/v1/agent/status` requires `X-Extension-Key: <token>` or `Authorization: Bearer <token>` of every caller,
+loopback ones included (`401` otherwise): `ExtensionApiKey` in agent.json, else `HEIMDALL_EXTENSION_KEY`, else the key
+the agent generates on its first start in `<state>/extension-api.key` (readable by the service account only). Plugins
+with the `localapi` capability receive it as `HEIMDALL_EXTENSION_KEY`, with `HEIMDALL_AGENT_URL`. With
+`RequireLoopbackForExtensions: true` in agent.json (default `false`; set in the recovery defaults the agent writes
+when its configuration is unusable) other addresses get `403`. Like the local API, the listener answers only requests
+addressed to an IP address, `localhost`, the machine's name or an `AGENT_URLS` / `AGENT_ALLOWED_HOSTS` host (`400`).
+Errors are `ApiError` bodies; JSON is camelCase.
 
 #### `GET /api/v1/agent/status`
-Retrieves agent health, uptime, active driver counts, and registered extension statistics.
-* **Response `200 OK`**:
+Open (no key). What a plugin needs to decide whether to buffer or warn:
 ```json
 {
-  "status": "Healthy",
-  "version": "0.1.0-alpha",
-  "activeExtensions": 2,
-  "registeredComponents": 4,
-  "lastSyncUtc": "2026-09-13T22:30:00Z"
+  "hostname": "IPC-LINE01-OP20",
+  "machineIdentifier": "4C4C4544-0042-3510-8051-B4C04F4D3132",
+  "macAddress": "00:1B:21:3A:4F:10",
+  "agentVersion": "0.1.0",
+  "backendUrl": "http://heimdall.plant.example:5001",
+  "authType": "NoAuth",
+  "backendConnected": true,
+  "lastReportTimeUtc": "2026-09-13T22:30:00+00:00",
+  "activeExtensionsCount": 2,
+  "activePluginsCount": 1,
+  "environment": "Production"
 }
 ```
+`backendConnected` is the agent's MQTT connection state; `lastReportTimeUtc` the time a system report last reached the
+broker, `null` until the first one since the agent started. `agentVersion` is `HEIMDALL_AGENT_VERSION`, else the
+agent's assembly version.
 
-#### `POST /api/v1/extensions/components`
-Registers or updates custom peripheral sensors, test benches, or field equipment attached to the host IPC.
-* **Request Body**:
+#### `POST /api/v1/extensions/components`, `GET /api/v1/extensions/components`, `DELETE /api/v1/extensions/components/{name}`
+Registers (or replaces, by name) a custom component the agent reports in its next system report as an inventory
+component (`ExtensionComponentContributor`); `GET` lists the active ones, `DELETE` removes one (`204`, `404` unknown).
+* **Request Body** (`CustomComponentSubmission`):
 ```json
 {
-  "componentId": "sensor-laser-head-01",
-  "name": "High-Precision Laser Head",
-  "componentType": "LaserOptic",
+  "componentName": "laser-head-01",
+  "technology": "Python",
+  "componentType": "sensor",
   "parentComponentName": "OP20-Weld",
-  "metadata": {
-    "wavelengthNm": 1064,
-    "maxPowerKw": 4.5
-  }
+  "data": { "wavelengthNm": 1064, "maxPowerKw": 4.5 },
+  "ttlSeconds": 3600,
+  "immediateSync": false
 }
 ```
-* **Response `200 OK`**:
-```json
-{
-  "success": true,
-  "componentId": "sensor-laser-head-01",
-  "attachedToParent": "OP20-Weld"
-}
-```
+  `componentName` is required (made a safe token); `technology` (default `CustomPlugin`) and `componentType` (default
+  `sensor`) likewise. `data` (an object) or `dataJson` (its JSON text) is the payload, at most
+  `ExtensionPayloadMaxBytes` (`400` beyond). `parentComponentName` or `parentComponentId` attaches it below that
+  component of the station tree, `machineId` names the station. The component expires after `ttlSeconds` (default
+  3600; `DefaultExtensionTtlSeconds` when `null`) unless registered again; `immediateSync: true` sends a report at once.
+* **Response `200 OK`**: `{ "message": "Component 'laser-head-01' registered successfully." }`; `400` with the reason.
 
 #### `POST /api/v1/extensions/telemetry`
 Queues numeric metrics for the backend. The agent forwards them every few seconds while its broker connection is up, on the device's MQTT `telemetry` topic, as double points with `canonical_key` `Extension:<source>:<key>`; the backend attributes a point to the station named in a `.`-separated segment of the key, otherwise to the controller's only station, as metric `dp.<key>` (lower case), batches of at most 200 points.
@@ -1234,8 +1249,12 @@ Queues an operational alarm or event for the backend, forwarded on the device's 
 * **Response `202 Accepted`**: `{"queued": 1, "status": "Queued for forwarding to the backend"}`. At most 1,000 events (4 MiB) wait; beyond that the oldest are dropped.
 
 #### `POST /api/v1/agent/sync`
-Triggers an immediate MQTT publish of buffered telemetry, registered components, and events to the central backend.
-* **Response `200 OK`**: `{"success": true, "flushedRecords": 42}`
+Sends a full system report at once (outside the trigger engine) and answers its result,
+`{ "success": true, "message": "..." }`. Extension telemetry and events are forwarded continuously and are not
+flushed by it.
+
+#### `GET /api/v1/plugins`, `GET /api/v1/agent/plugins`
+The installed plugins (key required).
 
 ### 6.2 Plugin packages (`/api/v1/plugin`)
 
