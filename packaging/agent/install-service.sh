@@ -17,6 +17,7 @@ DATA_DIR="/var/lib/heimdall-agent"
 AGENT_CONFIG_DIR="$DATA_DIR/config"        # agent.json: owned by the service, which rewrites it at runtime
 LOG_DIR="/var/log/heimdall-agent"
 AGENT_USER="heimdall-agent"
+PLUGIN_USER="heimdall-plugin"
 
 echo "=== Installing Heimdall Industrial Edge Agent Service ==="
 
@@ -31,6 +32,14 @@ fi
 if ! id -u "$AGENT_USER" >/dev/null 2>&1; then
     echo "Creating system user '$AGENT_USER'..."
     useradd -r -s /bin/false -d "$DATA_DIR" -M -c "Heimdall Agent Service" "$AGENT_USER"
+fi
+# Confined process plugins run as this unprivileged account (User= of their transient unit), never as root. Only an
+# agent running as root can start them; this unit runs the agent as '$AGENT_USER', so confined plugins are refused
+# here (with the reason in their status) unless agent.json sets AllowUnconfinedPlugins. Grant the account the paths a
+# plugin's fs.read / fs.write scopes name.
+if ! id -u "$PLUGIN_USER" >/dev/null 2>&1; then
+    echo "Creating system user '$PLUGIN_USER' (confined plugins)..."
+    useradd -r -s /usr/sbin/nologin -d /nonexistent -M -U -c "Heimdall agent plugins" "$PLUGIN_USER"
 fi
 
 # 3. Create required runtime directories

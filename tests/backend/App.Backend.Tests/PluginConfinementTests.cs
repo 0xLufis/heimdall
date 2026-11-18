@@ -23,7 +23,8 @@ public class PluginConfinementTests : IDisposable
 
     public void Dispose() => TestDirectory.TryDelete(_root);
 
-    private static readonly PluginConfinementHost LinuxRoot = new(PluginConfinementHost.Linux, IsRoot: true, HasSystemd: true, SystemdRunPath: "/usr/bin/systemd-run");
+    private static readonly PluginAccount PluginUser = new(PluginConfinementHost.PluginAccountName, 990, 991);
+    private static readonly PluginConfinementHost LinuxRoot = new(PluginConfinementHost.Linux, IsRoot: true, HasSystemd: true, SystemdRunPath: "/usr/bin/systemd-run", Account: PluginUser);
     private static readonly PluginConfinementHost LinuxUser = LinuxRoot with { IsRoot = false };
     private static readonly PluginConfinementHost LinuxNoSystemd = LinuxRoot with { HasSystemd = false, SystemdRunPath = null };
     private static readonly PluginConfinementHost Windows = new(PluginConfinementHost.Windows, false, false, null);
@@ -155,6 +156,155 @@ public class PluginConfinementTests : IDisposable
         Assert.Contains("ProtectHome=read-only", anywhere);
         // Windows paths in a manifest for both systems are not passed to systemd.
         Assert.DoesNotContain(Plan(Manifest("strict", @"fs.write:C:\Recipes"), LinuxRoot).SystemdProperties, x => x.Contains("Recipes"));
+    }
+
+    [Theory]
+    [InlineData("standard")]
+    [InlineData("strict")]
+    public void Linux_ConfinedPlugins_RunAsTheUnprivilegedPluginAccount_WithoutCapabilities(string level)
+    {
+        // Review plugins-04: 'standard' ran the plugin as root with every capability and no system call filter, so it
+        // could remount the protected directories, leave its cgroup's network filter or ask systemd for another unit.
+        var plan = Plan(Manifest(level, "plc.read"), LinuxRoot);
+        var p = plan.SystemdProperties;
+        Assert.Null(plan.Refusal);
+        Assert.Equal(PluginUser, plan.RunAs);
+        Assert.Contains("User=heimdall-plugin", p);
+        Assert.Contains("Group=heimdall-plugin", p);
+        Assert.Contains("CapabilityBoundingSet=", p);
+        Assert.Contains("NoNewPrivileges=yes", p);
+        Assert.Contains("SystemCallArchitectures=native", p);
+        Assert.Equal(1, p.Count(x => x.StartsWith("SystemCallFilter=")));
+        if (level == "standard")
+        {
+            string filter = p.Single(x => x.StartsWith("SystemCallFilter="));
+            Assert.StartsWith("SystemCallFilter=~", filter);
+            foreach (var group in new[] { "@mount", "@privileged", "@module", "@raw-io", "@reboot", "@swap", "@clock", "@debug" }) Assert.Contains(group, filter);
+            Assert.Contains("SystemCallErrorNumber=EPERM", p);
+        }
+        else
+        {
+            Assert.Contains("SystemCallFilter=@system-service", p);
+        }
+        Assert.Equal("heimdall-plugin", (string)plan.ToJson()["account"]!);
+        Assert.Contains(PluginConfinementSummary.Of(Manifest(level)).Implies, i => i.Contains("unprivileged account 'heimdall-plugin'"));
+    }
+
+    [Fact]
+    public void Linux_WithoutThePluginAccount_ConfinementIsRefused_UnlessUnconfinedPluginsAreAllowed()
+    {
+        var noAccount = LinuxRoot with { Account = null };
+        var refused = Plan(Manifest("standard", "network"), noAccount);
+        Assert.Contains("'heimdall-plugin'", refused.Refusal);
+        Assert.Contains("does not exist", refused.Refusal);
+        Assert.Empty(refused.SystemdProperties);
+
+        var allowed = Plan(Manifest("standard", "network"), noAccount, allowUnconfined: true);
+        Assert.Equal((null, false, true), (allowed.Refusal, allowed.Applied, allowed.UnconfinedByPolicy));
+        Assert.Null(allowed.RunAs);
+        Assert.Contains(allowed.NotEnforced, n => n.Contains("does not exist"));
+    }
+
+    [Fact]
+    public void Linux_EachPluginSeesOnlyItsOwnDataDirectory_OfThePluginTree()
+    {
+        // All plugins share the account, and another plugin's configuration file holds that plugin's secrets.
+        foreach (var level in new[] { "standard", "strict" })
+        {
+            var p = PluginConfinementPlanner.Plan(Manifest(level), LinuxRoot, false, "/opt/heimdall/sandboxes/probe", "/var/lib/heimdall/plugins/probe/data").SystemdProperties;
+            Assert.Contains("TemporaryFileSystem=/var/lib/heimdall/plugins:ro", p);
+            Assert.Contains("BindPaths=/var/lib/heimdall/plugins/probe/data", p);
+            Assert.DoesNotContain(p, x => x == "ReadWritePaths=/var/lib/heimdall/plugins/probe/data");
+        }
+
+        Assert.Equal("/var/lib/heimdall/plugins", PluginDirectories.TreeOfDataDirectory("/var/lib/heimdall/plugins/probe/data/"));
+        Assert.Null(PluginDirectories.TreeOfDataDirectory("/var/lib/heimdall/plugins/probe"));     // not the layout: left as it is
+        Assert.Null(PluginDirectories.TreeOfDataDirectory("/probe/data"));                        // never hide '/'
+        Assert.Null(PluginDirectories.TreeOfDataDirectory("/var/lib/../plugins/probe/data"));
+        Assert.Null(PluginDirectories.TreeOfDataDirectory("/var/lib/plugins/Not An Id/data"));
+        Assert.Null(PluginDirectories.TreeOfDataDirectory(@"C:\ProgramData\Heimdall\state\plugins\probe\data"));
+    }
+
+    [Fact]
+    public void PluginAccount_IsReadFromTheUserDatabase_AndIsNeverRoot()
+    {
+        const string passwd = "root:x:0:0:root:/root:/bin/bash\nheimdall-agent:x:989:989::/var/lib/heimdall-agent:/bin/false\nheimdall-plugin:x:990:991:Heimdall agent plugins:/nonexistent:/usr/sbin/nologin\n";
+        Assert.Equal(new PluginAccount("heimdall-plugin", 990, 991), PluginConfinementHost.ParsePasswd(passwd, "heimdall-plugin"));
+        Assert.Null(PluginConfinementHost.ParsePasswd(passwd, "heimdall"));
+        Assert.Null(PluginConfinementHost.ParsePasswd("heimdall-plugin:x:0:0::/:/bin/sh", "heimdall-plugin"));
+        Assert.Null(PluginConfinementHost.ParsePasswd("heimdall-plugin:x:abc:1::/:/bin/sh", "heimdall-plugin"));
+    }
+
+    [Fact]
+    public async Task ProcessRuntime_HandsTheDataDirectoryAndConfigurationToThePluginAccount_BeforeTheStart()
+    {
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") });
+        var ownership = new RecordingOwnership();
+        var launcher = new FakeProcessLauncher { OnStart = _ => ownership.Events.Add("start") };
+        var sandbox = new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance, LinuxRoot, ownership);
+        var manifest = Manifest("standard", "plc.read") with { Entrypoint = "run.sh" };
+        var bundle = new PluginPackageBundle { Manifest = manifest, Files = new Dictionary<string, string> { ["run.sh"] = "sleep 100" } };
+        string data = Path.Combine(_root, "state", "plugins", "probe", "data");
+        var context = new PluginContext(manifest, new[] { "plc.read" }, new System.Text.Json.Nodes.JsonObject { ["secret"] = "s" }, data, NullLogger.Instance);
+        var runtime = new ProcessPluginRuntime(bundle, sandbox, context, launcher);
+
+        using var stop = new CancellationTokenSource();
+        var run = runtime.RunAsync(stop.Token);
+        await PluginTestDoubles.WaitUntilAsync(() => launcher.Last != null);
+
+        Assert.Equal(new[] { "hand-over", "start" }, ownership.Events);
+        var (account, directory, files) = ownership.Calls.Single();
+        Assert.Equal(PluginUser, account);
+        Assert.Equal(data, directory);
+        Assert.Equal(new[] { Path.Combine(data, "config.json") }, files);
+        Assert.Contains("User=heimdall-plugin", launcher.Last!.StartInfo.ArgumentList);
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+    }
+
+    [Fact]
+    public void UnixOwnership_HandsTheTreeOverOnce_WithoutFollowingLinks()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        // The build machine cannot give files to another account: hand them to the current one, which exercises lchown,
+        // the walk and the marker without changing anything.
+        var me = new PluginAccount("me", (int)GetUid(), (int)GetGid());
+        string data = Path.Combine(_root, "plugins", "probe", "data");
+        Directory.CreateDirectory(Path.Combine(data, "cache"));
+        File.WriteAllText(Path.Combine(data, "cache", "state.json"), "{}");
+        string outside = Path.Combine(_root, "outside.txt");
+        File.WriteAllText(outside, "outside");
+        File.CreateSymbolicLink(Path.Combine(data, "link"), outside);
+        Directory.CreateSymbolicLink(Path.Combine(data, "dirlink"), _root);
+        File.WriteAllText(Path.Combine(data, "config.json"), "{}");
+
+        var ownership = new UnixPluginFileOwnership();
+        ownership.HandOver(me, data, new[] { Path.Combine(data, "config.json") });
+
+        string marker = Path.Combine(_root, "plugins", "probe", UnixPluginFileOwnership.MarkerFileName);
+        Assert.Equal($"{me.Uid}:{me.Gid}", File.ReadAllText(marker));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(data));
+        ownership.HandOver(me, data, new[] { Path.Combine(data, "config.json") });   // marker present: no walk, no error
+        Assert.Equal("outside", File.ReadAllText(outside));
+        Assert.Throws<IOException>(() => ownership.HandOver(me, Path.Combine(data, "dirlink"), Array.Empty<string>()));
+    }
+
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "getuid")]
+    private static extern uint GetUid();
+
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "getgid")]
+    private static extern uint GetGid();
+
+    private sealed class RecordingOwnership : IPluginFileOwnership
+    {
+        public List<string> Events { get; } = new();
+        public List<(PluginAccount Account, string Directory, string[] Files)> Calls { get; } = new();
+
+        public void HandOver(PluginAccount account, string directory, IReadOnlyList<string> files)
+        {
+            Events.Add("hand-over");
+            Calls.Add((account, directory, files.ToArray()));
+        }
     }
 
     [Fact]

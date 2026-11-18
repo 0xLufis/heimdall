@@ -13,5 +13,7 @@ sha256sums=('SKIP')
 package() {
     install -Dm755 "${srcdir}/heimdall-agent" "${pkgdir}/usr/bin/heimdall-agent"
     install -Dm644 "${srcdir}/deployment/agent/heimdall-agent.service" "${pkgdir}/usr/lib/systemd/system/heimdall-agent.service"
+    # The unprivileged account confined plugins run as (created by systemd-sysusers on install).
+    install -Dm644 "${srcdir}/deployment/agent/heimdall-agent.sysusers" "${pkgdir}/usr/lib/sysusers.d/heimdall-agent.conf"
     install -dm755 "${pkgdir}/etc/heimdall"
 }

@@ -21,11 +21,12 @@ public class PluginSandboxService : IPluginSandboxService
     private readonly PluginConfiner _confiner;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _executionGates = new(StringComparer.Ordinal);
 
-    public PluginSandboxService(IConfigurationService configService, ILogger<PluginSandboxService> logger, PluginConfinementHost? confinementHost = null)
+    public PluginSandboxService(IConfigurationService configService, ILogger<PluginSandboxService> logger, PluginConfinementHost? confinementHost = null,
+        IPluginFileOwnership? fileOwnership = null)
     {
         _configService = configService;
         _logger = logger;
-        _confiner = new PluginConfiner(() => _configService.Config.AllowUnconfinedPlugins, confinementHost);
+        _confiner = new PluginConfiner(() => _configService.Config.AllowUnconfinedPlugins, confinementHost, fileOwnership);
     }
 
     public PluginConfinement Confine(PluginManifest manifest, ProcessStartInfo startInfo, string sandboxDir, string? dataDirectory) =>

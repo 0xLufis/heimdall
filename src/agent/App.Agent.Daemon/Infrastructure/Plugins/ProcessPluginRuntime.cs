@@ -64,6 +64,8 @@ public sealed class ProcessPluginRuntime : IPluginRuntime
         var confinement = _sandbox.Confine(_bundle.Manifest, startInfo, staged.SandboxDirectory, _context.DataDirectory);
         _confinement = confinement.Plan;
         if (confinement.Plan.Refusal is { } refusal) throw new InvalidOperationException("Confinement: " + refusal);
+        // Linux: the plugin runs as its unprivileged account, which has to read its configuration and write its data.
+        confinement.HandOverDataDirectory(_context.DataDirectory, configFile);
 
         using var process = _launcher.Start(confinement.StartInfo, _context.Logger);
         using var confined = confinement.Attach(process.Id);

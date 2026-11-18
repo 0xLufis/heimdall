@@ -2,6 +2,7 @@ namespace App.Agent.Daemon.Infrastructure.Plugins;
 
 using System;
 using System.IO;
+using System.Linq;
 using App.Contracts.Plugins;
 
 /// <summary>
@@ -24,5 +25,25 @@ public static class PluginDirectories
         if (!string.Equals(Path.GetDirectoryName(child), fullRoot, comparison) || string.Equals(child, fullRoot, comparison))
             throw new ArgumentException($"The directory of plugin '{PluginIds.Shown(pluginId)}' would not be a child of '{fullRoot}'.", nameof(pluginId));
         return child;
+    }
+
+    /// <summary>Name of a plugin's writable directory below its own directory: <c>&lt;root&gt;/&lt;id&gt;/data</c>.</summary>
+    public const string DataDirectoryName = "data";
+
+    /// <summary>The plugin's own writable directory, <c>&lt;root&gt;/&lt;id&gt;/data</c> (throws for anything that is not a plugin id).</summary>
+    public static string DataDirectory(string root, string pluginId) => Path.Combine(ChildOf(root, pluginId), DataDirectoryName);
+
+    /// <summary>
+    /// The root of the tree an absolute Linux data directory of the layout <c>&lt;root&gt;/&lt;id&gt;/data</c> belongs to (the
+    /// agent's plugin tree, which also holds the other plugins' data and the stored bundles), or null for a directory of
+    /// another layout, or directly below <c>/</c>. Lexical (the confinement planner is pure).
+    /// </summary>
+    public static string? TreeOfDataDirectory(string? dataDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(dataDirectory) || !dataDirectory.StartsWith('/')) return null;
+        var segments = dataDirectory.TrimEnd('/').Split('/');
+        if (segments.Length < 4 || segments[^1] != DataDirectoryName || !PluginIds.IsValid(segments[^2])
+            || segments.Skip(1).Any(segment => segment is "" or "." or "..")) return null;
+        return string.Join('/', segments[..^2]);
     }
 }

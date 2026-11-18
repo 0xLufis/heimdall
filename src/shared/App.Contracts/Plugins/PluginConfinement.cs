@@ -39,6 +39,9 @@ public static class PluginConfinementLevels
     /// <summary>The level of a manifest that declares none: confined.</summary>
     public const string Default = Standard;
 
+    /// <summary>The unprivileged system account a confined plugin process runs as on Linux (both levels).</summary>
+    public const string LinuxAccount = "heimdall-plugin";
+
     /// <summary>The canonical level name, or null for an unknown one. Null / empty is <see cref="Default"/>.</summary>
     public static string? Normalize(string? level)
     {
@@ -97,6 +100,7 @@ public sealed record PluginConfinementSummary(
         else
         {
             implies.Add("No new privileges; private temporary directory; the operating system directories are read-only.");
+            implies.Add($"Linux: runs as the unprivileged account '{PluginConfinementLevels.LinuxAccount}' without capabilities; mount and privileged system calls are refused.");
             implies.Add(network switch
             {
                 "unrestricted" => "Network: unrestricted (capability 'network').",

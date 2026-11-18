@@ -5,6 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+# Root, so the agent can start each confined process plugin as a transient system unit running as the unprivileged
+# account 'heimdall-plugin' (heimdall-agent.sysusers; plugins never run as root).
 User=root
 WorkingDirectory=/opt/heimdall/agent
 ExecStart=/opt/heimdall/agent/heimdall-agent

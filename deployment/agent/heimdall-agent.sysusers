@@ -1,0 +1,3 @@
+# Unprivileged account every confined process plugin runs as (User= / Group= of its transient systemd unit).
+# Grant it the paths a plugin's fs.read / fs.write scopes name.
+u heimdall-plugin - "Heimdall agent plugins" /nonexistent /usr/bin/nologin

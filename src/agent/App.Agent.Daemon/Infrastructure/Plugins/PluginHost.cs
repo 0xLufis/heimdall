@@ -86,7 +86,7 @@ public sealed class PluginHost : BackgroundService, IPluginHost
     }
 
     /// <summary>The plugin's own writable directory, <c>&lt;data root&gt;/&lt;id&gt;/data</c> (throws for anything that is not a plugin id).</summary>
-    public string DataDirectoryFor(string pluginId) => Path.Combine(PluginDirectories.ChildOf(_dataRoot, pluginId), "data");
+    public string DataDirectoryFor(string pluginId) => PluginDirectories.DataDirectory(_dataRoot, pluginId);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

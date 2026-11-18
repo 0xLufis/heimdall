@@ -11,19 +11,80 @@ using System.Runtime.Versioning;
 using System.Text.Json.Nodes;
 using App.Contracts.Plugins;
 
+/// <summary>An account of this host (user database entry): confined Linux plugins run as <see cref="PluginConfinementHost.PluginAccountName"/>.</summary>
+public sealed record PluginAccount(string Name, int Uid, int Gid);
+
 /// <summary>What the host offers for confining a process (probed once; injectable for tests).</summary>
-public sealed record PluginConfinementHost(string Os, bool IsRoot, bool HasSystemd, string? SystemdRunPath)
+/// <param name="Account">
+/// Linux: the unprivileged account confined plugins run as (<see cref="PluginAccountName"/>), or null when it does not
+/// exist; confinement is then refused.
+/// </param>
+public sealed record PluginConfinementHost(string Os, bool IsRoot, bool HasSystemd, string? SystemdRunPath, PluginAccount? Account = null)
 {
     public const string Linux = "Linux";
     public const string Windows = "Windows";
+
+    /// <summary>
+    /// The system account every confined Linux plugin runs as (<c>User=</c> / <c>Group=</c> of its transient unit). The
+    /// installers create it (<c>packaging/agent/install-service.sh</c>, the package's sysusers.d entry); operators grant it
+    /// the paths a plugin's <c>fs.read</c> / <c>fs.write</c> scopes name.
+    /// </summary>
+    public const string PluginAccountName = PluginConfinementLevels.LinuxAccount;
 
     public static PluginConfinementHost Detect()
     {
         if (OperatingSystem.IsWindows()) return new PluginConfinementHost(Windows, false, false, null);
         if (!OperatingSystem.IsLinux()) return new PluginConfinementHost(RuntimeInformation.OSDescription, false, false, null);
         string? systemdRun = new[] { "/usr/bin/systemd-run", "/bin/systemd-run" }.FirstOrDefault(File.Exists);
-        return new PluginConfinementHost(Linux, string.Equals(Environment.UserName, "root", StringComparison.Ordinal),
-            Directory.Exists("/run/systemd/system"), systemdRun);
+        bool root = string.Equals(Environment.UserName, "root", StringComparison.Ordinal);
+        return new PluginConfinementHost(Linux, root, Directory.Exists("/run/systemd/system"), systemdRun,
+            root ? LookUpAccount(PluginAccountName) : null);
+    }
+
+    /// <summary>The account <paramref name="name"/> from the user database (<c>getent passwd</c>, else <c>/etc/passwd</c>), or null.</summary>
+    public static PluginAccount? LookUpAccount(string name)
+    {
+        try
+        {
+            var getent = new ProcessStartInfo("getent") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+            getent.ArgumentList.Add("passwd");
+            getent.ArgumentList.Add(name);
+            using var process = Process.Start(getent);
+            if (process != null)
+            {
+                string output = process.StandardOutput.ReadToEnd();
+                if (process.WaitForExit(5000) && ParsePasswd(output, name) is { } account) return account;
+            }
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
+        {
+            // No getent: fall back to the passwd file.
+        }
+        try
+        {
+            return File.Exists("/etc/passwd") ? ParsePasswd(File.ReadAllText("/etc/passwd"), name) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The entry of <paramref name="name"/> in passwd-format text (<c>name:x:uid:gid:...</c>), or null.</summary>
+    public static PluginAccount? ParsePasswd(string passwd, string name)
+    {
+        foreach (var line in passwd.Split('\n'))
+        {
+            var fields = line.Trim().Split(':');
+            if (fields.Length >= 4 && string.Equals(fields[0], name, StringComparison.Ordinal)
+                && int.TryParse(fields[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int uid)
+                && int.TryParse(fields[3], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int gid)
+                && uid > 0)
+            {
+                return new PluginAccount(name, uid, gid);
+            }
+        }
+        return null;
     }
 }
 
@@ -50,6 +111,11 @@ public sealed record PluginConfinementPlan
     public IReadOnlyList<string> SystemdProperties { get; init; } = Array.Empty<string>();
     /// <summary>Transient unit name (so the unit can be stopped when the launcher is killed).</summary>
     public string? UnitName { get; init; }
+    /// <summary>
+    /// Linux: the unprivileged account the process runs as. Its data directory and configuration file are handed to this
+    /// account before the start (<see cref="PluginConfinement.HandOverDataDirectory"/>).
+    /// </summary>
+    public PluginAccount? RunAs { get; init; }
     public PluginJobLimits? Job { get; init; }
     /// <summary>Parts of the declared confinement this mechanism cannot enforce.</summary>
     public IReadOnlyList<string> NotEnforced { get; init; } = Array.Empty<string>();
@@ -63,6 +129,7 @@ public sealed record PluginConfinementPlan
             ["applied"] = Applied,
             ["unconfinedByPolicy"] = UnconfinedByPolicy
         };
+        if (RunAs != null) json["account"] = RunAs.Name;
         if (SystemdProperties.Count > 0) json["properties"] = new JsonArray(SystemdProperties.Select(p => (JsonNode)p).ToArray());
         if (Job != null)
         {
@@ -84,13 +151,16 @@ public sealed record PluginConfinementPlan
 /// Turns a manifest's confinement level and capabilities into the OS settings of this host. Pure: no process is
 /// started here, so every level and capability combination is unit-tested.
 /// <para>
-/// Linux: a transient systemd service (<c>systemd-run</c>, as root). <c>standard</c>: <c>NoNewPrivileges</c>,
+/// Linux: a transient systemd service (<c>systemd-run</c>; the agent runs as root) running as the unprivileged account
+/// <see cref="PluginConfinementHost.PluginAccountName"/> (refused when the account does not exist), with an empty
+/// capability bounding set; the plugin sees only its own data directory of the agent's plugin tree (an empty read-only
+/// file system with that directory bound in), and its staged code read-only. <c>standard</c>: <c>NoNewPrivileges</c>,
 /// <c>ProtectSystem=full</c>, <c>ProtectHome=read-only</c>, <c>PrivateTmp</c>, kernel tunables / modules / control
-/// groups protected. <c>strict</c>: <c>ProtectSystem=strict</c> with <c>ReadWritePaths</c> for the plugin's
-/// directories and its <c>fs.write</c> scopes, <c>ProtectHome=tmpfs</c> with the declared paths below a home bound
-/// back in, <c>PrivateDevices</c>, an empty capability bounding set, restricted namespaces and address families
-/// and a system call filter. "No further processes" is not enforced on Linux (an interpreter forks to start),
-/// which the plan reports.
+/// groups protected, and a system call filter refusing (EPERM) mount, privileged, clock, module, raw I/O, reboot and swap
+/// calls. <c>strict</c>: <c>ProtectSystem=strict</c> with <c>ReadWritePaths</c> for its <c>fs.write</c> scopes,
+/// <c>ProtectHome=tmpfs</c> with the declared paths below a home bound back in, <c>PrivateDevices</c>, restricted
+/// namespaces and address families and the <c>@system-service</c> system call filter. "No further processes" is not
+/// enforced on Linux (an interpreter forks to start), which the plan reports.
 /// Both levels: <c>IPAddressDeny=any</c> without <c>network</c>, with <c>IPAddressAllow=localhost</c> for
 /// <c>network.loopback</c> / <c>localapi</c>.
 /// </para>
@@ -153,13 +223,28 @@ public static class PluginConfinementPlanner
             return new PluginConfinementPlan
             {
                 Level = summary.Level,
-                Refusal = $"Confinement '{summary.Level}' needs the agent to run as root (a transient system service); a user session cannot apply ProtectSystem or IPAddressDeny."
+                Refusal = $"Confinement '{summary.Level}' needs the agent to run as root: it starts the plugin as a transient system service " +
+                          $"running as the account '{PluginConfinementHost.PluginAccountName}', which an unprivileged agent (such as the packaged unit's " +
+                          "'heimdall-agent') cannot create. Run the agent as root, or set AllowUnconfinedPlugins in agent.json to run plugins unconfined as the agent's account."
+            };
+        }
+        if (host.Account is not { } account)
+        {
+            return new PluginConfinementPlan
+            {
+                Level = summary.Level,
+                Refusal = $"Confinement '{summary.Level}' runs the plugin as the unprivileged account '{PluginConfinementHost.PluginAccountName}', " +
+                          $"which does not exist on this host. Create it (useradd --system --no-create-home --shell /usr/sbin/nologin {PluginConfinementHost.PluginAccountName}) and restart the agent."
             };
         }
 
         bool strict = summary.Level == PluginConfinementLevels.Strict;
         var properties = new List<string>
         {
+            // Never root (review plugins-04): as root, the plugin could undo ProtectSystem / ReadWritePaths and the cgroup
+            // network filter with mount(2) or by leaving its cgroup, or ask systemd for an unconfined unit.
+            $"User={account.Name}",
+            $"Group={account.Name}",
             "NoNewPrivileges=yes",
             "PrivateTmp=yes",
             "ProtectKernelTunables=yes",
@@ -171,7 +256,11 @@ public static class PluginConfinementPlanner
 
         // The plugin writes its data directory; the sandbox holds the code the agent staged, which the plugin reads and
         // runs but must not change (review plugins-03: the agent writes the sandbox with its own privileges).
-        var own = new[] { dataDirectory }.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!).ToList();
+        // Every plugin runs as the same account, so each one sees only its own data directory of the agent's plugin tree
+        // (another plugin's configuration file holds that plugin's secrets): the tree is replaced by an empty read-only
+        // file system with the plugin's data directory bound back in.
+        string? dataTree = PluginDirectories.TreeOfDataDirectory(dataDirectory);
+        var own = new[] { dataDirectory }.Where(p => !string.IsNullOrWhiteSpace(p) && dataTree == null).Select(p => p!).ToList();
         string? sandbox = string.IsNullOrWhiteSpace(sandboxDirectory) ? null : sandboxDirectory;
         var write = summary.WritablePaths.Where(p => p != "*" && p.StartsWith('/')).ToList();
         var read = summary.ReadOnlyPaths.Where(p => p != "*" && p.StartsWith('/')).ToList();
@@ -205,7 +294,14 @@ public static class PluginConfinementPlanner
             foreach (var path in own.Concat(write).Where(IsBelowHome).Distinct(StringComparer.Ordinal)) properties.Add($"ReadWritePaths={path}");
         }
         if (sandbox != null && !(homesHidden && IsBelowHome(sandbox))) properties.Add($"ReadOnlyPaths={sandbox}");
+        if (dataTree != null)
+        {
+            properties.Add($"TemporaryFileSystem={dataTree}:ro");
+            properties.Add($"BindPaths={dataDirectory}");
+        }
 
+        // No capabilities at either level, and the system calls that change mounts, privileges or the kernel are refused.
+        properties.Add("CapabilityBoundingSet=");
         if (strict)
         {
             properties.Add("PrivateDevices=yes");
@@ -214,10 +310,15 @@ public static class PluginConfinementPlanner
             properties.Add("ProtectHostname=yes");
             properties.Add("RestrictNamespaces=yes");
             properties.Add("RestrictRealtime=yes");
-            properties.Add("CapabilityBoundingSet=");
             properties.Add("SystemCallFilter=@system-service");
-            properties.Add("SystemCallArchitectures=native");
         }
+        else
+        {
+            properties.Add("SystemCallFilter=~@clock @cpu-emulation @debug @module @mount @obsolete @privileged @raw-io @reboot @swap");
+            // A refused call fails with EPERM instead of killing the process: 'standard' is the compatible default.
+            properties.Add("SystemCallErrorNumber=EPERM");
+        }
+        properties.Add("SystemCallArchitectures=native");
 
         switch (summary.Network)
         {
@@ -243,6 +344,7 @@ public static class PluginConfinementPlanner
             Level = summary.Level,
             Mechanism = "systemd-run",
             Applied = true,
+            RunAs = account,
             SystemdProperties = properties,
             UnitName = $"heimdall-plugin-{UnitToken(manifest.PluginId)}-{Guid.NewGuid():N}",
             NotEnforced = notEnforced
@@ -327,6 +429,20 @@ public sealed class PluginConfinement
     public required PluginConfinementPlan Plan { get; init; }
     public required ProcessStartInfo StartInfo { get; init; }
 
+    /// <summary>Hands files to the account the plugin runs as (<see cref="HandOverDataDirectory"/>).</summary>
+    public IPluginFileOwnership? Ownership { get; init; }
+
+    /// <summary>
+    /// Before the start, for a plan that runs the plugin as an account of its own (<see cref="PluginConfinementPlan.RunAs"/>,
+    /// Linux): makes the plugin's data directory and the files the agent wrote there (its configuration file) that
+    /// account's, so the unprivileged plugin can read its configuration and write its data. No-op otherwise.
+    /// </summary>
+    public void HandOverDataDirectory(string dataDirectory, params string[] files)
+    {
+        if (Plan is not { Applied: true, RunAs: { } account } || Ownership == null) return;
+        Ownership.HandOver(account, dataDirectory, files);
+    }
+
     /// <summary>
     /// Call with the started process: on Windows places it in the Job object. The returned handle keeps the
     /// confinement alive; dispose it when the process is gone (closing the job kills what is left in it).
@@ -368,11 +484,13 @@ public sealed class PluginConfiner
 {
     private readonly PluginConfinementHost _host;
     private readonly Func<bool> _allowUnconfined;
+    private readonly IPluginFileOwnership _ownership;
 
-    public PluginConfiner(Func<bool> allowUnconfined, PluginConfinementHost? host = null)
+    public PluginConfiner(Func<bool> allowUnconfined, PluginConfinementHost? host = null, IPluginFileOwnership? ownership = null)
     {
         _allowUnconfined = allowUnconfined;
         _host = host ?? PluginConfinementHost.Detect();
+        _ownership = ownership ?? new UnixPluginFileOwnership();
     }
 
     public PluginConfinementPlan Plan(PluginManifest manifest, string sandboxDirectory, string? dataDirectory) =>
@@ -385,7 +503,67 @@ public sealed class PluginConfiner
         var effective = plan is { Refusal: null, Mechanism: "systemd-run", Applied: true } && _host.SystemdRunPath != null
             ? PluginConfinementPlanner.WrapWithSystemdRun(startInfo, plan, _host.SystemdRunPath)
             : startInfo;
-        return new PluginConfinement { Plan = plan, StartInfo = effective };
+        return new PluginConfinement { Plan = plan, StartInfo = effective, Ownership = _ownership };
+    }
+}
+
+/// <summary>Gives a confined plugin's data directory to the account the plugin runs as.</summary>
+public interface IPluginFileOwnership
+{
+    /// <summary>Makes <paramref name="directory"/> and <paramref name="files"/> (paths inside it) owned by <paramref name="account"/>.</summary>
+    void HandOver(PluginAccount account, string directory, IReadOnlyList<string> files);
+}
+
+/// <summary>
+/// <c>lchown(2)</c>: the data directory (mode 0700) and the files named become the plugin account's. A link is never
+/// followed (<c>lchown</c> changes a link itself, and the walk does not descend into one). What the directory held before
+/// it first belonged to the account (it was the agent's while plugins ran as root) is handed over too, once: the agent
+/// records the account in <c>.data-owner</c> next to the data directory, in the plugin's own directory, which the plugin
+/// cannot write, so later starts never walk a tree the plugin could have changed.
+/// </summary>
+public sealed class UnixPluginFileOwnership : IPluginFileOwnership
+{
+    public const string MarkerFileName = ".data-owner";
+
+    [DllImport("libc", EntryPoint = "lchown", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
+    private static extern int LChown(string path, uint owner, uint group);
+
+    public void HandOver(PluginAccount account, string directory, IReadOnlyList<string> files)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        Directory.CreateDirectory(directory);
+        if (PluginSandboxService.IsLink(directory)) throw new IOException($"'{directory}' is a link; it is not handed to the plugin account.");
+
+        string owner = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{account.Uid}:{account.Gid}");
+        string marker = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)))!, MarkerFileName);
+        bool handedOver = File.Exists(marker) && string.Equals(File.ReadAllText(marker).Trim(), owner, StringComparison.Ordinal);
+
+        Change(directory);
+        File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (!handedOver)
+        {
+            Walk(directory);
+            App.Agent.Daemon.Infrastructure.Persistence.AtomicFile.Write(marker, System.Text.Encoding.UTF8.GetBytes(owner), keepPreviousAsBackup: false, ownerOnly: true);
+        }
+        foreach (var file in files)
+        {
+            if (File.Exists(file) || PluginSandboxService.IsLink(file)) Change(file);
+        }
+
+        void Walk(string current)
+        {
+            foreach (var entry in Directory.EnumerateFileSystemEntries(current))
+            {
+                Change(entry);
+                if (!PluginSandboxService.IsLink(entry) && Directory.Exists(entry)) Walk(entry);
+            }
+        }
+
+        void Change(string path)
+        {
+            if (LChown(path, (uint)account.Uid, (uint)account.Gid) != 0)
+                throw new IOException($"Could not give '{path}' to the account '{account.Name}' (errno {Marshal.GetLastPInvokeError()}).");
+        }
     }
 }
 

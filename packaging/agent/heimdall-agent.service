@@ -24,6 +24,10 @@ Environment=HEIMDALL_CONFIG_DIR=/var/lib/heimdall-agent/config
 EnvironmentFile=-/etc/heimdall/agent.env
 
 # Sandbox & Hardening
+# Process plugins: the agent confines each one as a transient system unit running as the account 'heimdall-plugin'
+# (install-service.sh creates it). Creating system units needs root, which this unit does not give the agent, so
+# confined plugins are refused here with that reason; AllowUnconfinedPlugins in agent.json runs them unconfined as
+# 'heimdall-agent' instead. To confine them, run the agent as root (deployment/agent/heimdall-agent.service).
 ProtectSystem=strict
 ProtectHome=read-only
 ReadWritePaths=/var/lib/heimdall-agent /var/log/heimdall-agent /tmp
