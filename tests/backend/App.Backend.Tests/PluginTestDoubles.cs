@@ -216,7 +216,12 @@ internal sealed class FakeCdpClient : ICdpClient
 {
     public volatile bool Reachable;
     public bool HasPage = true;
+    /// <summary>The pages /json/list shows (null: one about:blank page, id "1"); replace the list to change them.</summary>
+    public volatile IReadOnlyList<CdpTarget>? Pages;
+    public int TargetListings;
     public ConcurrentQueue<string> Navigations { get; } = new();
+    /// <summary>Navigations of one given target (NavigateTargetAsync): target id and URL.</summary>
+    public ConcurrentQueue<(string TargetId, string Url)> TargetNavigations { get; } = new();
     public int Reloads;
     public int Closes;
     public Action? OnClose { get; set; }
@@ -229,10 +234,20 @@ internal sealed class FakeCdpClient : ICdpClient
     public Task<CdpVersion?> GetVersionAsync(int port, CancellationToken cancellationToken) =>
         Task.FromResult(Reachable ? new CdpVersion("HeadlessChrome/131.0.0.0", "1.3", "UA", $"ws://127.0.0.1:{port}/devtools/browser/{BrowserId}") : null);
 
-    public Task<IReadOnlyList<CdpTarget>> GetTargetsAsync(int port, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<CdpTarget>>(Reachable && HasPage
-            ? new[] { new CdpTarget("1", "page", "about:blank", "", $"ws://127.0.0.1:{port}/devtools/page/1") }
+    public Task<IReadOnlyList<CdpTarget>> GetTargetsAsync(int port, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref TargetListings);
+        return Task.FromResult<IReadOnlyList<CdpTarget>>(Reachable && HasPage
+            ? Pages ?? new[] { new CdpTarget("1", "page", "about:blank", "", $"ws://127.0.0.1:{port}/devtools/page/1") }
             : Array.Empty<CdpTarget>());
+    }
+
+    public Task NavigateTargetAsync(CdpTarget target, int port, string url, CancellationToken cancellationToken)
+    {
+        TargetNavigations.Enqueue((target.Id, url));
+        Navigations.Enqueue(url);
+        return Task.CompletedTask;
+    }
 
     public Task NavigateAsync(int port, string url, CancellationToken cancellationToken, string? pageOrigin = null)
     {

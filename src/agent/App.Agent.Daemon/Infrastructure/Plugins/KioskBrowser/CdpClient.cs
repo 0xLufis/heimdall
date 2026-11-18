@@ -27,6 +27,8 @@ public interface ICdpClient
     // CdpClient.SelectPage), not on whatever tab the browser lists first: a policy-installed extension or a
     // homepage setting can open tabs of its own in the kiosk profile.
     Task NavigateAsync(int port, string url, CancellationToken cancellationToken, string? pageOrigin = null);
+    /// <summary>Page.navigate on exactly <paramref name="target"/> (listed on <paramref name="port"/>), not on a page selected again.</summary>
+    Task NavigateTargetAsync(CdpTarget target, int port, string url, CancellationToken cancellationToken);
     Task ReloadAsync(int port, bool ignoreCache, CancellationToken cancellationToken, string? pageOrigin = null);
     /// <summary>PNG of the kiosk page (or the first page when none shows the kiosk site).</summary>
     Task<byte[]> CaptureScreenshotAsync(int port, CancellationToken cancellationToken, string? pageOrigin = null);
@@ -96,7 +98,15 @@ public sealed class CdpClient : ICdpClient, IDisposable
     public async Task NavigateAsync(int port, string url, CancellationToken cancellationToken, string? pageOrigin = null)
     {
         var page = await KioskPageAsync(port, pageOrigin, cancellationToken).ConfigureAwait(false);
-        var result = await SendAsync(page, port, "Page.navigate", new JsonObject { ["url"] = url }, cancellationToken).ConfigureAwait(false);
+        await NavigatePageAsync(page, port, url, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task NavigateTargetAsync(CdpTarget target, int port, string url, CancellationToken cancellationToken) =>
+        NavigatePageAsync(target.WebSocketDebuggerUrl ?? throw new InvalidOperationException($"DevTools target {target.Id} has no WebSocket."), port, url, cancellationToken);
+
+    private async Task NavigatePageAsync(string pageWebSocketUrl, int port, string url, CancellationToken cancellationToken)
+    {
+        var result = await SendAsync(pageWebSocketUrl, port, "Page.navigate", new JsonObject { ["url"] = url }, cancellationToken).ConfigureAwait(false);
         if (result?["errorText"] is JsonValue error && error.TryGetValue<string>(out var text) && !string.IsNullOrEmpty(text))
             throw new InvalidOperationException($"Navigation failed: {text}");
     }
@@ -158,6 +168,10 @@ public sealed class CdpClient : ICdpClient, IDisposable
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
             ? uri.GetLeftPart(UriPartial.Authority)
             : null;
+
+    /// <summary>Whether <paramref name="webSocketUrl"/> is a loopback endpoint on <paramref name="port"/> (where the target was listed).</summary>
+    public static bool IsOnPort(string? webSocketUrl, int port) =>
+        Uri.TryCreate(webSocketUrl, UriKind.Absolute, out var uri) && IsLoopbackHost(uri.Host) && uri.Port == port;
 
     private static bool SameOrigin(string url, string origin) =>
         OriginOf(url) is { } o && string.Equals(o, OriginOf(origin) ?? origin, StringComparison.OrdinalIgnoreCase);

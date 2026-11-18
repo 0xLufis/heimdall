@@ -289,7 +289,8 @@ opened would be invisible. Therefore:
   name), and starts only `msedge.exe` / `chrome.exe` under Program Files or a browser from its own list. The agent
   sends the token to that window only while the process listening on the DevTools port is `msedge.exe` /
   `chrome.exe` from Program Files in an interactive session (owner of the listening socket; a Windows check, so an
-  agent elsewhere never delivers it in this mode). The agent then monitors that browser over
+  agent elsewhere never delivers it in this mode). Each new window showing the terminal URL without a token (or a
+  blank page) is navigated to the token URL once and remembered; other pages are never touched. The agent then monitors that browser over
   the loopback DevTools port (health in the status, `reload` / `navigate` / `screenshot` work), and the tray
   re-opens the window when it is gone (every 15 s check, back-off up to 5 min). `visibleLaunch: "Tray"` /
   `"Agent"` force either side.

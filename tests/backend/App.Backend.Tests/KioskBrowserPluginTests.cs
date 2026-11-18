@@ -42,6 +42,7 @@ public class KioskBrowserPluginTests : IDisposable
     {
         KioskBrowserRuntime.StartupTimeout = TimeSpan.FromSeconds(5);
         KioskBrowserRuntime.StopTimeout = TimeSpan.FromSeconds(2);
+        KioskBrowserRuntime.DelegatedRoundInterval = TimeSpan.FromMilliseconds(100);
     }
 
     public void Dispose() => TestDirectory.TryDelete(_root);
@@ -886,9 +887,52 @@ public class KioskBrowserPluginTests : IDisposable
         await rig.Host.ReconcileAsync();
         await WaitUntilAsync(() => rig.Cdp.Navigations.Any(), because: "the agent navigates the tray window");
         Assert.Contains(rig.Cdp.Navigations, u => u.Contains("token=" + Token) && u.Contains("/terminal/machine/OP10"));
-        await Task.Delay(5000); // further rounds (every 2 s) leave the same window alone
+        await Task.Delay(1000); // further rounds (every 100 ms here) leave the same window alone
         Assert.Single(rig.Cdp.Navigations);
         Assert.Empty(rig.Launcher.Started); // delegated: the agent itself starts no browser
+        await rig.Host.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task Delegated_EveryTrayWindowGetsTheTokenOnce_AndNoOtherPageEver()
+    {
+        // Review sweep-05: the agent navigated whichever page SelectPage returned whenever it differed from the last
+        // one, so with two windows every focus change reloaded the focused one, an unrelated page got the token URL,
+        // and the id it remembered came from another target list than the page it navigated.
+        const string Tokenless = "https://heimdall.plant.local/terminal/machine/OP10?overlay=1";
+        static CdpTarget Window(string id, string url) => new(id, "page", url, "", $"ws://127.0.0.1:9230/devtools/page/{id}");
+        var rig = CreateRig(KioskConfig("App"), canShowWindows: false);
+        rig.Cdp.Reachable = true;
+        async Task RoundsAsync(int count)
+        {
+            int start = rig.Cdp.TargetListings;
+            await WaitUntilAsync(() => rig.Cdp.TargetListings >= start + count, because: "delegated rounds");
+        }
+
+        rig.Cdp.Pages = new[] { Window("A", Tokenless) }; // the tray's window
+        await rig.Host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Cdp.TargetNavigations.Count == 1, because: "first window");
+
+        // A removed the token from its address bar; the operator opened a second terminal window B. Focus moves back
+        // and forth (the list is in activity order).
+        rig.Cdp.Pages = new[] { Window("B", Tokenless), Window("A", Tokenless) };
+        await RoundsAsync(3);
+        rig.Cdp.Pages = new[] { Window("A", Tokenless), Window("B", Tokenless) };
+        await RoundsAsync(3);
+        rig.Cdp.Pages = new[] { Window("B", Tokenless), Window("A", Tokenless) };
+        await RoundsAsync(3);
+
+        // The overlay is closed; only an unrelated page (an extension's sign-in tab) is left: never given the token.
+        rig.Cdp.Pages = new[] { Window("C", "https://claude.ai/oauth/authorize") };
+        await RoundsAsync(3);
+
+        // The tray re-opens its window.
+        rig.Cdp.Pages = new[] { Window("C", "https://claude.ai/oauth/authorize"), Window("D", Tokenless) };
+        await WaitUntilAsync(() => rig.Cdp.TargetNavigations.Count == 3, because: "re-opened window");
+        await RoundsAsync(3);
+
+        Assert.Equal(new[] { "A", "B", "D" }, rig.Cdp.TargetNavigations.Select(n => n.TargetId));
+        Assert.All(rig.Cdp.TargetNavigations, n => Assert.Equal(Tokenless + "&token=" + Token, n.Url));
         await rig.Host.StopAllAsync();
     }
 

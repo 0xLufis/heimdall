@@ -1,6 +1,7 @@
 namespace App.Agent.Daemon.Infrastructure.Plugins.KioskBrowser;
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -26,6 +27,8 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
 {
     public static TimeSpan StartupTimeout { get; set; } = TimeSpan.FromSeconds(30);
     public static TimeSpan StopTimeout { get; set; } = TimeSpan.FromSeconds(5);
+    /// <summary>Delegated mode: how often the tray's browser is checked for a new window that needs the token.</summary>
+    public static TimeSpan DelegatedRoundInterval { get; set; } = TimeSpan.FromSeconds(2);
 
     private readonly KioskBrowserOptions _options;
     private readonly string? _token;
@@ -40,7 +43,8 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
     /// <summary>The terminal URL without the token: the first page in every mode, and what the tray opens.</summary>
     private readonly string _tokenlessUrl;
     private readonly string? _kioskOrigin;
-    private string? _navigatedTargetId; // delegated mode: the tray window last given the token URL // scheme + host + port only (no token): selects the kiosk tab
+    /// <summary>Delegated mode: the tray windows (DevTools target ids) already given the token URL; only the delegated loop uses it.</summary>
+    private readonly HashSet<string> _handledTargets = new(StringComparer.Ordinal);
 
     private IPluginProcess? _process;
     private BrowserInfo? _browser;
@@ -93,7 +97,7 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
             while (!stoppingToken.IsCancellationRequested)
             {
                 await NavigateDelegatedWindowAsync(stoppingToken).ConfigureAwait(false);
-                await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken).ConfigureAwait(false);
+                await Task.Delay(DelegatedRoundInterval, stoppingToken).ConfigureAwait(false);
             }
             return;
         }
@@ -301,20 +305,25 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
         process.Kill();
     }
 
-    /// <summary>Delegated mode with a token: navigates the tray's blank window to the terminal URL.</summary>
+    /// <summary>
+    /// Delegated mode with a token: gives each new tray window the terminal URL with the token, once (review
+    /// sweep-05). Every navigated window is remembered, so neither switching between windows nor the page's own
+    /// navigation (it removes the token from the address bar) brings the token URL again, and only a window that
+    /// <see cref="SelectNewTrayWindow"/> picks is touched: never another page. The selected target itself is navigated.
+    /// </summary>
     internal async Task NavigateDelegatedWindowAsync(CancellationToken cancellationToken)
     {
         try
         {
             var targets = await _cdp.GetTargetsAsync(_port, cancellationToken).ConfigureAwait(false);
-            // The tray opened the terminal URL without the token. Navigate each new window (new DevTools target) once;
-            // later navigations inside the same window are the page's own.
-            var page = CdpClient.SelectPage(targets, _kioskOrigin);
-            if (page == null || page.Id == _navigatedTargetId) return;
+            // Closed windows are forgotten (target ids are not reused); an empty list may only mean DevTools is not reachable.
+            if (targets.Count > 0) _handledTargets.IntersectWith(targets.Select(t => t.Id));
+            var window = SelectNewTrayWindow(targets, _tokenlessUrl, _port, _handledTargets);
+            if (window == null) return;
             if (RefuseTokenDelivery() != null) return;
-            await _cdp.NavigateAsync(_port, _kioskUrl, cancellationToken, _kioskOrigin).ConfigureAwait(false);
-            _navigatedTargetId = page.Id;
-            _logger.LogInformation("Navigated the tray's kiosk window to {Url} over DevTools.", KioskUrl.Redact(_kioskUrl, _token));
+            await _cdp.NavigateTargetAsync(window, _port, _kioskUrl, cancellationToken).ConfigureAwait(false);
+            _handledTargets.Add(window.Id);
+            _logger.LogInformation("Navigated the tray's kiosk window ({Target}) to {Url} over DevTools.", window.Id, KioskUrl.Redact(_kioskUrl, _token));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -325,6 +334,20 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
             // Not reachable right now (window closing / opening); the next round retries.
         }
     }
+
+    /// <summary>
+    /// The tray window that still needs the token: a page not handled before, listed with a WebSocket on the DevTools
+    /// port, that shows the terminal URL without a token (what the tray opens) or a blank page. Null otherwise: other
+    /// pages and windows (another site, another Heimdall page, a page already carrying a token) are never chosen.
+    /// </summary>
+    public static CdpTarget? SelectNewTrayWindow(IReadOnlyList<CdpTarget> targets, string tokenlessUrl, int port, IReadOnlySet<string> handled) =>
+        targets.FirstOrDefault(t => t.Type == "page" && !handled.Contains(t.Id) && CdpClient.IsOnPort(t.WebSocketDebuggerUrl, port)
+                                    && (t.Url is "about:blank" or "" || IsTokenlessTerminal(t.Url, tokenlessUrl)));
+
+    private static bool IsTokenlessTerminal(string url, string tokenlessUrl) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var shown) && Uri.TryCreate(tokenlessUrl, UriKind.Absolute, out var terminal)
+        && string.Equals(shown.GetLeftPart(UriPartial.Path), terminal.GetLeftPart(UriPartial.Path), StringComparison.Ordinal)
+        && !shown.Query.TrimStart('?').Split('&').Any(p => p.Split('=')[0].Equals("token", StringComparison.OrdinalIgnoreCase));
 
     public async Task<PluginHealth> CheckHealthAsync(CancellationToken cancellationToken)
     {
