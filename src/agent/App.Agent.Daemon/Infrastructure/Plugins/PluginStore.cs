@@ -58,7 +58,8 @@ public sealed class FilePluginStore : IPluginStore
 
     private sealed record IndexFile(string PluginId, string CurrentVersion, string? PreviousVersion, DateTimeOffset InstalledUtc);
 
-    private string PluginDirectory(string pluginId) => Path.Combine(_root, StringSanitizer.ToSafeToken(pluginId));
+    /// <summary><c>&lt;root&gt;/&lt;id&gt;</c>, a strict child of the store root (<see cref="PluginDirectories"/>).</summary>
+    private string PluginDirectory(string pluginId) => PluginDirectories.ChildOf(_root, pluginId);
     private static string VersionFile(string pluginDirectory, string version) =>
         Path.Combine(pluginDirectory, "versions", StringSanitizer.ToSafeToken(version) + ".json");
 
@@ -74,6 +75,11 @@ public sealed class FilePluginStore : IPluginStore
                 if (AtomicFile.TryRead(indexPath, out var indexBytes, out _) != FileDefect.None) continue;
                 var index = JsonSerializer.Deserialize<IndexFile>(indexBytes, JsonOptions);
                 if (index == null) continue;
+                if (PluginIds.Problem(index.PluginId) is { } idProblem)
+                {
+                    _logger?.LogWarning("Plugin directory '{Directory}' is skipped: {Problem}", directory, idProblem);
+                    continue;
+                }
                 var current = ReadBundle(VersionFile(directory, index.CurrentVersion));
                 if (current == null)
                 {

@@ -1,6 +1,7 @@
 namespace App.Contracts.Sanitization;
 
 using System;
+using System.Linq;
 using System.Text.RegularExpressions;
 
 /// <summary>
@@ -35,12 +36,13 @@ public static partial class StringSanitizer
     }
 
     /// <summary>
-    /// Normalizes a string to a safe alphanumeric, hyphen, dot, and underscore token.
+    /// Normalizes a string to a safe alphanumeric, hyphen, dot, and underscore token. A token of dots only
+    /// (<c>.</c>, <c>..</c>) is a path segment of its own, so it becomes <paramref name="fallback"/> as well.
     /// </summary>
     public static string ToSafeToken(string? input, string fallback = "unknown")
     {
         if (string.IsNullOrWhiteSpace(input)) return fallback;
         string cleaned = UnsafeCharRegex().Replace(input, "_").Trim('_');
-        return string.IsNullOrWhiteSpace(cleaned) ? fallback : cleaned;
+        return string.IsNullOrWhiteSpace(cleaned) || cleaned.All(c => c == '.') ? fallback : cleaned;
     }
 }

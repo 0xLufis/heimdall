@@ -147,6 +147,9 @@ public class PluginService : IPluginService
     {
         if (string.IsNullOrWhiteSpace(manifest.PluginId))
             throw new ArgumentException("PluginId must not be empty.", nameof(manifest));
+        // Agents name the plugin's directories and systemd unit after the id and refuse anything else (PluginIds).
+        if (PluginIds.Problem(manifest.PluginId) is { } idProblem)
+            throw new ArgumentException(idProblem, nameof(manifest));
         if (string.IsNullOrWhiteSpace(manifest.Name))
             throw new ArgumentException("Plugin Name must not be empty.", nameof(manifest));
         if (string.IsNullOrWhiteSpace(manifest.Entrypoint))
@@ -338,6 +341,12 @@ public class PluginService : IPluginService
     {
         if (await LoadBundleAsync(pluginId) is not { } loaded) return null;
         var bundle = loaded.Bundle;
+        // A row registered before plugin ids were checked: agents refuse it, so it is not sent.
+        if (PluginIds.Problem(bundle.Manifest.PluginId) is { } idProblem)
+        {
+            _logger.LogWarning("Not queuing INSTALL_PLUGIN for client PC {ClientPcId}: {Problem}", clientPcId, idProblem);
+            return null;
+        }
 
         var (db, scope) = GetDbContext();
         try

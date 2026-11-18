@@ -41,6 +41,8 @@ public static class PluginLocalApi
 
         app.MapGet("/api/plugins/{id}", (string id, IPluginHost host, IPluginManager manager) =>
         {
+            if (PluginIds.Canonicalize(id) is not { } pluginId) return InvalidPluginId(id);
+            id = pluginId;
             var descriptor = manager.Find(id);
             if (descriptor == null) return NotFound(id);
             var problems = new List<string>();
@@ -54,20 +56,27 @@ public static class PluginLocalApi
             }, JsonOptions);
         });
 
-        app.MapPost("/api/plugins/{id}/start", async (string id, IPluginHost host) => Result(await host.StartAsync(id)))
+        app.MapPost("/api/plugins/{id}/start", async (string id, IPluginHost host) =>
+                PluginIds.Canonicalize(id) is { } pluginId ? Result(await host.StartAsync(pluginId)) : InvalidPluginId(id))
             .AddEndpointFilter<LocalApiKeyFilter>();
-        app.MapPost("/api/plugins/{id}/stop", async (string id, IPluginHost host) => Result(await host.StopAsync(id)))
+        app.MapPost("/api/plugins/{id}/stop", async (string id, IPluginHost host) =>
+                PluginIds.Canonicalize(id) is { } pluginId ? Result(await host.StopAsync(pluginId)) : InvalidPluginId(id))
             .AddEndpointFilter<LocalApiKeyFilter>();
-        app.MapPost("/api/plugins/{id}/restart", async (string id, IPluginHost host) => Result(await host.RestartAsync(id)))
+        app.MapPost("/api/plugins/{id}/restart", async (string id, IPluginHost host) =>
+                PluginIds.Canonicalize(id) is { } pluginId ? Result(await host.RestartAsync(pluginId)) : InvalidPluginId(id))
             .AddEndpointFilter<LocalApiKeyFilter>();
         app.MapPost("/api/plugins/{id}/rollback", async (string id, IPluginManager manager, IPluginHost host) =>
         {
+            if (PluginIds.Canonicalize(id) is not { } pluginId) return InvalidPluginId(id);
+            id = pluginId;
             var rollback = await manager.RollbackAsync(id);
             return Result(new PluginOperationResult(rollback.Success, rollback.Message ?? string.Empty, host.GetStatus(id), rollback.ErrorCode));
         }).AddEndpointFilter<LocalApiKeyFilter>();
 
         app.MapPut("/api/plugins/{id}/settings", async (string id, PluginSettingsRequest request, IPluginManager manager, IPluginHost host) =>
         {
+            if (PluginIds.Canonicalize(id) is not { } pluginId) return InvalidPluginId(id);
+            id = pluginId;
             var result = await manager.ConfigureAsync(id, request.Enabled, request.Configuration);
             if (result.Success) await host.ReconcileAsync();
             return Result(result with { Status = host.GetStatus(id) });
@@ -75,6 +84,8 @@ public static class PluginLocalApi
 
         app.MapPost("/api/plugins/{id}/actions/{action}", async (string id, string action, HttpContext http, IPluginHost host, CancellationToken ct) =>
         {
+            if (PluginIds.Canonicalize(id) is not { } pluginId) return InvalidPluginId(id);
+            id = pluginId;
             JsonObject? arguments = null;
             if (http.Request.ContentLength is > 0)
             {
@@ -119,6 +130,10 @@ public static class PluginLocalApi
 
     private static IResult NotFound(string id) =>
         Results.Json(new ApiError(ErrorCode.PluginNotFound, $"Plugin '{id}' is not installed."), statusCode: StatusCodes.Status404NotFound);
+
+    /// <summary>400 for a route id that is not a plugin id (<see cref="PluginIds"/>): it never reaches a plugin directory.</summary>
+    private static IResult InvalidPluginId(string id) =>
+        Results.Json(new ApiError(ErrorCode.InvalidInput, PluginIds.Problem(id.Trim().ToLowerInvariant()) ?? "Not a plugin id."), statusCode: StatusCodes.Status400BadRequest);
 
     private static IResult Result(PluginOperationResult result)
     {

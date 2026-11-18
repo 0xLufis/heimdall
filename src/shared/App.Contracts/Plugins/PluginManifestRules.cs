@@ -104,7 +104,8 @@ public static class PluginManifestRules
         int schema = EffectiveSchemaVersion(manifest);
         if (schema > CurrentSchemaVersion)
             problems.Add($"Manifest schema version {schema} is newer than this agent understands ({CurrentSchemaVersion}).");
-        if (string.IsNullOrWhiteSpace(manifest.PluginId)) problems.Add("PluginId is required.");
+        // The id names the plugin's directories and its systemd unit on the agent (PluginIds).
+        if (PluginIds.Problem(manifest.PluginId) is { } idProblem) problems.Add(idProblem);
         if (!PluginVersion.TryParse(manifest.Version, out _)) problems.Add($"Version '{manifest.Version}' is not a semantic version.");
 
         string kind = PluginKinds.Normalize(manifest.Kind);
@@ -142,6 +143,7 @@ public static class PluginManifestRules
         foreach (var dependency in manifest.Dependencies ?? new List<PluginDependency>())
         {
             if (string.IsNullOrWhiteSpace(dependency.PluginId)) problems.Add("A dependency has no PluginId.");
+            else if (PluginIds.Problem(dependency.PluginId) is { } dependencyIdProblem) problems.Add("Dependency: " + dependencyIdProblem);
             if (dependency.MinVersion != null && !PluginVersion.TryParse(dependency.MinVersion, out _))
                 problems.Add($"Dependency '{dependency.PluginId}' has an invalid MinVersion '{dependency.MinVersion}'.");
         }

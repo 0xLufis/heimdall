@@ -13,7 +13,6 @@ using App.Agent.Daemon.Extensions;
 using App.Agent.Daemon.Interfaces;
 using App.Contracts.Errors;
 using App.Contracts.Plugins;
-using App.Contracts.Sanitization;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -168,7 +167,9 @@ public class PluginManager : IPluginManager
         try
         {
             var signed = PluginSignatures.ParsePackage(package);
-            if (!string.Equals(StringSanitizer.ToSafeToken(signed.Manifest.PluginId), StringSanitizer.ToSafeToken(bundle.Manifest.PluginId), StringComparison.OrdinalIgnoreCase) ||
+            // The id is compared as written: it names the plugin's directories, so it must be a plugin id in both copies.
+            if (!PluginIds.IsValid(signed.Manifest.PluginId) ||
+                !string.Equals(signed.Manifest.PluginId, bundle.Manifest.PluginId, StringComparison.Ordinal) ||
                 !string.Equals(signed.Manifest.Entrypoint, bundle.Manifest.Entrypoint, StringComparison.Ordinal) ||
                 PluginSignatures.ComputePayloadHash(signed.Files) != PluginSignatures.ComputePayloadHash(bundle.Files))
                 return new PluginSignatureCheck(false, "The bundle's manifest or files differ from the signed package.");
@@ -191,12 +192,15 @@ public class PluginManager : IPluginManager
         }
 
         var manifest = bundle.Manifest;
-        string safePluginId = StringSanitizer.ToSafeToken(manifest.PluginId);
-
-        if (string.IsNullOrWhiteSpace(safePluginId))
+        // The id names the plugin's directories (stored versions, sandbox, data) and its systemd unit: anything that is
+        // not a plugin id ('.', '..', separators, upper case ...) is refused before it reaches a path.
+        if (PluginIds.Problem(manifest.PluginId) is { } idProblem)
         {
-            return Task.FromResult(new PluginInstallResult(false, string.Empty, false, "PluginId is required", ErrorCode.InvalidInput));
+            _logger.LogWarning("Rejected plugin '{PluginId}': {Problem}", PluginIds.Shown(manifest.PluginId), idProblem);
+            return Task.FromResult(Reject(PluginIds.Shown(manifest.PluginId), "Invalid manifest: " + idProblem, ErrorCode.InvalidInput));
         }
+        string safePluginId = manifest.PluginId;
+
         if (_builtIns.ContainsKey(safePluginId))
         {
             return Task.FromResult(Reject(safePluginId, $"Plugin id '{safePluginId}' is reserved by a built-in plugin.", ErrorCode.InvalidInput));
@@ -336,7 +340,8 @@ public class PluginManager : IPluginManager
 
     public Task<PluginInstallResult> RollbackAsync(string pluginId)
     {
-        string safeId = StringSanitizer.ToSafeToken(pluginId);
+        if (PluginIds.Canonicalize(pluginId) is not { } safeId)
+            return Task.FromResult(Reject(PluginIds.Shown(pluginId), InvalidIdMessage(pluginId), ErrorCode.InvalidInput));
         StoredPlugin rolledBack;
         lock (_installLock)
         {
@@ -381,6 +386,11 @@ public class PluginManager : IPluginManager
 
         foreach (var plugin in stored)
         {
+            if ((PluginIds.Problem(plugin.PluginId) ?? PluginIds.Problem(plugin.Current.Manifest.PluginId)) is { } idProblem)
+            {
+                _logger.LogWarning("Installed plugin '{PluginId}' is not loaded: {Problem}", PluginIds.Shown(plugin.PluginId), idProblem);
+                continue;
+            }
             if (StillTrusted(plugin.Current, out var reason))
             {
                 var previous = plugin.Previous != null && StillTrusted(plugin.Previous, out _) ? plugin.Previous : null;
@@ -413,7 +423,10 @@ public class PluginManager : IPluginManager
 
     public async Task<PluginExecutionResult> ExecutePluginAsync(string pluginId, string[]? arguments = null)
     {
-        string safeId = StringSanitizer.ToSafeToken(pluginId);
+        if (PluginIds.Canonicalize(pluginId) is not { } safeId)
+        {
+            return new PluginExecutionResult(false, PluginIds.Shown(pluginId), -1, string.Empty, InvalidIdMessage(pluginId), false, ErrorCode.InvalidInput);
+        }
         if (!_installedPlugins.TryGetValue(safeId, out var stored))
         {
             return new PluginExecutionResult(
@@ -442,17 +455,26 @@ public class PluginManager : IPluginManager
 
     public Task<bool> UninstallPluginAsync(string pluginId)
     {
-        string safeId = StringSanitizer.ToSafeToken(pluginId);
-        bool removed = _installedPlugins.TryRemove(safeId, out _);
+        if (PluginIds.Canonicalize(pluginId) is not { } safeId)
+        {
+            _logger.LogWarning("Uninstall refused: {Problem}", InvalidIdMessage(pluginId));
+            return Task.FromResult(false);
+        }
+        bool removed = _installedPlugins.TryRemove(safeId, out var uninstalled);
         if (removed)
         {
-            try { _store.Delete(safeId); }
-            catch (Exception ex) { _logger.LogWarning(ex, "Stored files of plugin '{PluginId}' could not be removed.", safeId); }
-            PluginsChanged?.Invoke(this, safeId);
+            string id = uninstalled!.PluginId;
+            try { _store.Delete(id); }
+            catch (Exception ex) { _logger.LogWarning(ex, "Stored files of plugin '{PluginId}' could not be removed.", id); }
+            // Only the sandbox of a plugin that was installed: an id that names nothing deletes nothing.
+            _sandboxService.PurgeSandbox(id);
+            PluginsChanged?.Invoke(this, id);
         }
-        _sandboxService.PurgeSandbox(safeId);
         return Task.FromResult(removed);
     }
+
+    private static string InvalidIdMessage(string? pluginId) =>
+        PluginIds.Problem(pluginId?.Trim().ToLowerInvariant()) ?? $"'{PluginIds.Shown(pluginId)}' is not a plugin id.";
 
     public IReadOnlyList<PluginManifest> GetInstalledPlugins()
     {
@@ -467,7 +489,7 @@ public class PluginManager : IPluginManager
 
     public PluginDescriptor? Find(string pluginId)
     {
-        string safeId = StringSanitizer.ToSafeToken(pluginId);
+        if (PluginIds.Canonicalize(pluginId) is not { } safeId) return null;
         if (_builtIns.TryGetValue(safeId, out var builtIn)) return DescribeBuiltIn(builtIn);
         return _installedPlugins.TryGetValue(safeId, out var stored) ? Describe(stored) : null;
     }

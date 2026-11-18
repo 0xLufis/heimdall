@@ -10,7 +10,6 @@ using System.Threading.Tasks;
 using App.Agent.Daemon.Interfaces;
 using App.Contracts.Errors;
 using App.Contracts.Plugins;
-using App.Contracts.Sanitization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -86,8 +85,8 @@ public sealed class PluginHost : BackgroundService, IPluginHost
         _manager.PluginsChanged += (_, _) => _wake.Release();
     }
 
-    /// <summary>The plugin's own writable directory.</summary>
-    public string DataDirectoryFor(string pluginId) => Path.Combine(_dataRoot, StringSanitizer.ToSafeToken(pluginId), "data");
+    /// <summary>The plugin's own writable directory, <c>&lt;data root&gt;/&lt;id&gt;/data</c> (throws for anything that is not a plugin id).</summary>
+    public string DataDirectoryFor(string pluginId) => Path.Combine(PluginDirectories.ChildOf(_dataRoot, pluginId), "data");
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -341,11 +340,14 @@ public sealed class PluginHost : BackgroundService, IPluginHost
 
     public IPluginRuntime? GetRuntime(string pluginId)
     {
-        lock (_gate) return _entries.TryGetValue(StringSanitizer.ToSafeToken(pluginId), out var entry) ? entry.Supervisor.CurrentRuntime : null;
+        if (PluginIds.Canonicalize(pluginId) is not { } id) return null;
+        lock (_gate) return _entries.TryGetValue(id, out var entry) ? entry.Supervisor.CurrentRuntime : null;
     }
 
     private static PluginOperationResult NotFound(string pluginId) =>
-        new(false, $"Plugin '{StringSanitizer.ToSafeToken(pluginId)}' is not installed.", ErrorCode: ErrorCode.PluginNotFound);
+        PluginIds.Canonicalize(pluginId) is { } id
+            ? new(false, $"Plugin '{id}' is not installed.", ErrorCode: ErrorCode.PluginNotFound)
+            : new(false, PluginIds.Problem(pluginId?.Trim().ToLowerInvariant()) ?? "Not a plugin id.", ErrorCode: ErrorCode.InvalidInput);
 
     // ---------------------------------------------------------------- status
 

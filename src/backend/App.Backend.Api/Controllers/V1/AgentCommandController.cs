@@ -159,7 +159,14 @@ public class AgentCommandController : ControllerBase
             return BadRequest(new ApiError(ErrorCode.MissingRequiredField, "actionName is required for operation 'action'."));
         }
 
-        var normalized = request with { PluginId = StringSanitizer.ToSafeToken(request.PluginId), Operation = operation };
+        // The agent names directories after the id, and refuses anything that is not a plugin id: say so here.
+        if (App.Contracts.Plugins.PluginIds.Canonicalize(request.PluginId) is not { } pluginId)
+        {
+            return BadRequest(new ApiError(ErrorCode.InvalidInput,
+                App.Contracts.Plugins.PluginIds.Problem(request.PluginId.Trim().ToLowerInvariant()) ?? "pluginId is not a plugin id."));
+        }
+
+        var normalized = request with { PluginId = pluginId, Operation = operation };
         var payload = System.Text.Json.JsonSerializer.Serialize(normalized, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
         var result = await QueueAsync(clientPcId, "PLUGIN_CONTROL", payload);
         if (result is OkObjectResult)

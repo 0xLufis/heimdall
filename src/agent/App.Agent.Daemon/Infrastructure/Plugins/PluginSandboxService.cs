@@ -33,27 +33,31 @@ public class PluginSandboxService : IPluginSandboxService
     public PluginConfinementPlan PlanConfinement(PluginManifest manifest, string? dataDirectory = null) =>
         _confiner.Plan(manifest, GetSandboxDirectory(manifest.PluginId), dataDirectory);
 
+    /// <summary>
+    /// <c>&lt;SandboxesDirectory&gt;/&lt;id&gt;</c>, a strict child of the sandboxes directory; throws
+    /// <see cref="ArgumentException"/> for anything that is not a plugin id (<see cref="PluginDirectories"/>).
+    /// </summary>
     public string GetSandboxDirectory(string pluginId)
     {
-        string safeId = StringSanitizer.ToSafeToken(pluginId);
         string rootSandboxDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, _configService.Config.SandboxesDirectory));
-        return Path.Combine(rootSandboxDir, safeId);
+        return PluginDirectories.ChildOf(rootSandboxDir, pluginId);
     }
 
     public void PurgeSandbox(string pluginId)
     {
-        string sandboxDir = GetSandboxDirectory(pluginId);
+        string? sandboxDir = null;
         try
         {
+            sandboxDir = GetSandboxDirectory(pluginId);
             if (Directory.Exists(sandboxDir))
             {
                 Directory.Delete(sandboxDir, recursive: true);
-                _logger.LogInformation("Purged sandbox directory for plugin '{PluginId}'", pluginId);
+                _logger.LogInformation("Purged sandbox directory for plugin '{PluginId}'", PluginIds.Shown(pluginId));
             }
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to completely purge sandbox directory '{Path}'", sandboxDir);
+            _logger.LogWarning(ex, "Failed to completely purge the sandbox directory of plugin '{PluginId}' ({Path})", PluginIds.Shown(pluginId), sandboxDir);
         }
     }
 
@@ -64,8 +68,17 @@ public class PluginSandboxService : IPluginSandboxService
     public async Task<PluginStaging> StageAsync(PluginPackageBundle bundle)
     {
         var manifest = bundle.Manifest;
-        string safePluginId = StringSanitizer.ToSafeToken(manifest.PluginId);
-        string sandboxDir = GetSandboxDirectory(safePluginId);
+        string safePluginId = PluginIds.Shown(manifest.PluginId);
+        string sandboxDir;
+        try
+        {
+            sandboxDir = GetSandboxDirectory(manifest.PluginId);
+        }
+        catch (ArgumentException ex)
+        {
+            return new PluginStaging(string.Empty, string.Empty,
+                new PluginExecutionResult(false, safePluginId, -1, string.Empty, ex.Message, true, ErrorCode.SandboxViolation));
+        }
         Directory.CreateDirectory(sandboxDir);
 
         PluginStaging Fail(string message, ErrorCode code) => new(sandboxDir, string.Empty,
@@ -128,7 +141,7 @@ public class PluginSandboxService : IPluginSandboxService
     /// </summary>
     public ProcessStartInfo CreateStartInfo(PluginManifest manifest, string sandboxDir, string entrypointPath, string[]? arguments)
     {
-        string safePluginId = StringSanitizer.ToSafeToken(manifest.PluginId);
+        string safePluginId = PluginIds.Canonicalize(manifest.PluginId) ?? StringSanitizer.ToSafeToken(manifest.PluginId);
         var startInfo = new ProcessStartInfo
         {
             WorkingDirectory = sandboxDir,
@@ -174,7 +187,7 @@ public class PluginSandboxService : IPluginSandboxService
     public async Task<PluginExecutionResult> ExecuteSandboxedAsync(PluginPackageBundle bundle, string[]? arguments = null)
     {
         var manifest = bundle.Manifest;
-        string safePluginId = StringSanitizer.ToSafeToken(manifest.PluginId);
+        string safePluginId = PluginIds.Shown(manifest.PluginId);
 
         // Security check: strictly disallow unsigned plugins in Production
         string env = _configService.Config.Environment;

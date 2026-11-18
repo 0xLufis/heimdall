@@ -270,7 +270,8 @@ public class CommandHandler : ICommandHandler
             return new CommandExecutionResult(false, "PluginManager is not available on agent", ErrorCode.InternalError);
         }
 
-        string pluginId = StringSanitizer.ToSafeToken(command.Payload);
+        // The id names the plugin's directories: only a plugin id is looked up (".." used to resolve to the install directory).
+        if (PluginIds.Canonicalize(command.Payload) is not { } pluginId) return InvalidPluginId(command.Payload);
         bool removed = await _pluginManager.UninstallPluginAsync(pluginId);
         return new CommandExecutionResult(
             removed,
@@ -285,13 +286,16 @@ public class CommandHandler : ICommandHandler
             return new CommandExecutionResult(false, "PluginManager is not available on agent", ErrorCode.InternalError);
         }
 
-        string pluginId = StringSanitizer.ToSafeToken(command.Payload);
+        if (PluginIds.Canonicalize(command.Payload) is not { } pluginId) return InvalidPluginId(command.Payload);
         var execResult = await _pluginManager.ExecutePluginAsync(pluginId);
         return new CommandExecutionResult(
             execResult.Success,
             string.IsNullOrWhiteSpace(execResult.StandardOutput) ? execResult.StandardError : execResult.StandardOutput,
             execResult.ErrorCode);
     }
+
+    private static CommandExecutionResult InvalidPluginId(string? pluginId) =>
+        new(false, PluginIds.Problem(pluginId?.Trim().ToLowerInvariant()) ?? $"'{PluginIds.Shown(pluginId)}' is not a plugin id.", ErrorCode.InvalidInput);
 
     /// <summary>
     /// PLUGIN_CONTROL (<see cref="PluginControlRequest"/>): start / stop / restart a service plugin, roll a plugin
@@ -319,7 +323,7 @@ public class CommandHandler : ICommandHandler
             return new CommandExecutionResult(false, "PLUGIN_CONTROL needs pluginId and operation.", ErrorCode.InvalidPayload);
         }
 
-        string pluginId = StringSanitizer.ToSafeToken(request.PluginId);
+        if (PluginIds.Canonicalize(request.PluginId) is not { } pluginId) return InvalidPluginId(request.PluginId);
         string operation = request.Operation.Trim().ToLowerInvariant();
         _logger.LogInformation("PLUGIN_CONTROL {Operation} for plugin '{PluginId}'.", operation, pluginId);
 
