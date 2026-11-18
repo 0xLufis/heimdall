@@ -1211,6 +1211,86 @@ Open (no key). What a plugin needs to decide whether to buffer or warn:
 broker, `null` until the first one since the agent started. `agentVersion` is `HEIMDALL_AGENT_VERSION`, else the
 agent's assembly version.
 
+#### `GET /api/status`
+Open (no key). The agent's own state, as the local dashboard (`GET /`) and the kiosk tray show it; served by the local
+API on the same listener (`LocalApiEndpoints.MapStatusApi`). Secrets never appear in it.
+```json
+{
+  "diagnostics": {
+    "sanity": { "counters": { "reports_checked": 1440, "reports_rejected": 0 }, "lastIssues": [] },
+    "contributorFailures": { "PlcInventory": 2 },
+    "spool": { "corruptRecordsSkipped": 0, "evictedRecords": 0, "rejectedRecords": 0 },
+    "configuration": { "origin": "Primary", "issues": [] },
+    "recoveries": [
+      { "id": "9f1c...", "component": "spool", "file": "/var/lib/heimdall-agent/spool/0001.rec", "defect": "truncated",
+        "recoveredFrom": "skipped", "severity": "Warning", "...": "..." }
+    ],
+    "lifecycle": {
+      "sessionId": "c0b5d1e2...", "previousRun": { "classification": "os_shutdown", "reason": "...", "...": "..." },
+      "startupBackoffSeconds": 0, "pendingEvents": 0, "eventsDelivered": 3
+    },
+    "recipeEvents": { "pending": 0, "delivered": 12, "dropped": 0, "setAside": 0 },
+    "unobservedTaskExceptions": 0
+  },
+  "hostname": "IPC-LINE01-OP20",
+  "machineIdentifier": "4C4C4544-0042-3510-8051-B4C04F4D3132",
+  "macAddress": "00:1B:21:3A:4F:10",
+  "osVersion": "Windows 10 IoT Enterprise LTSC 21H2",
+  "hardware": { "cpu": "Intel Core i7-8700T", "ram": "16 GB" },
+  "disk": { "totalFreeGB": 182.4, "osDriveFreeGB": 61.2, "drives": { "C:\\": 61.2 }, "physicalDrives": [] },
+  "backendUrl": "http://heimdall.plant.example:5001",
+  "devFeaturesEnabled": false,
+  "debugFeaturesEnabled": false,
+  "buildFlavor": "release",
+  "ads": null,
+  "opc": {
+    "serverPort": 0, "serverIsListening": false, "serverConnectionsHandled": 0,
+    "endpointUrl": "opc.tcp://192.168.10.20:4840", "isConnected": true, "isSimulated": false, "nodes": {}
+  },
+  "plcDrivers": [
+    { "name": "line1", "kind": "OpcUa", "endpoint": "opc.tcp://192.168.10.20:4840", "state": "Connected", "connected": true,
+      "lastReadAt": "2026-11-18T08:00:05+00:00", "readCount": 8640, "errorCount": 0, "reconnectCount": 1,
+      "pointsConfigured": 6, "pointsGood": 6, "pubSub": null, "...": "..." }
+  ],
+  "mqtt": { "isConnected": true, "brokerHost": "heimdall.plant.example", "brokerPort": 8883 },
+  "spooler": { "pendingRecords": 0, "totalSizeBytes": 0 },
+  "extensionsCount": 2,
+  "pluginsCount": 1,
+  "plugins": [ { "pluginId": "laser-head", "version": "1.2.0", "kind": "Process", "state": "Running", "health": "Healthy", "enabled": true, "restarts": 0 } ],
+  "triggers": { "totalEvaluations": 5120, "totalReports": 96, "lastReason": "None" }
+}
+```
+* `diagnostics`: the agent's resilience counters since it started.
+  * `sanity`: `counters` per sanity rule of the system report (`reports_checked`, `reports_rejected`,
+    `oversized_report`, ...), `lastIssues` the issues of the last checked report (`TelemetrySanityFilter`).
+  * `contributorFailures`: failures per system report contributor (a contributor that threw is left out of the report).
+  * `spool`: telemetry spool records skipped as damaged, evicted beyond the spool bounds, or refused when stored.
+  * `configuration`: where the active agent.json came from (`origin`: `Primary`, `Backup` (agent.json.bak restored)
+    or `Defaults` (recovery defaults)) and the problems found while loading it (`issues`).
+  * `recoveries`: the latest state files the agent recovered (at most 100; `RecoveryNotice`: `component`, `file`,
+    `defect`, `recoveredFrom`, `severity` and when).
+  * `lifecycle`: this run's `sessionId`, how the previous run ended (`previousRun`, `PreviousRunAssessment`; `null`
+    until assessed), the start-up back-off after crash loops, and lifecycle events waiting for and delivered to the broker.
+  * `recipeEvents`: the recipe change event outbox (`RecipeEventOutbox`): events `pending` delivery, `delivered`,
+    `dropped` (beyond the outbox bounds, or not storable) and `setAside` (damaged on disk, or refused by the backend).
+  * `unobservedTaskExceptions`: background task failures nothing awaited.
+* `hostname`, `machineIdentifier`, `macAddress`, `osVersion`, `hardware` (`cpu`, `ram`), `disk`: from the agent's current
+  system information. `backendUrl` is the configured backend.
+* `devFeaturesEnabled`, `debugFeaturesEnabled`, `buildFlavor` (`dev` or `release`): see the agent's dev features.
+* `ads`: the simulated TwinCAT ADS server (`amsNetId`, `amsPort`, `port`, `state`, `requestsHandled`, `symbols` with
+  debug features); `null` unless a dev build runs with dev features.
+* `opc`: `serverPort`, `serverIsListening` and `serverConnectionsHandled` of the dev OPC UA simulation (zeros in release
+  builds); `endpointUrl` of the first OPC UA driver, `isConnected` when every OPC UA driver is connected (false without
+  one), `isSimulated` (always false), `nodes` the live node values (dev builds with debug features only, else `{}`).
+* `plcDrivers`: health of every configured PLC driver (`PlcDriverHealth`: `name`, `kind`, `endpoint`, `state`,
+  `connected`, `lastConnectedAt`, `lastReadAt`, `lastPublishedAt`, `readCount`, `errorCount`, `reconnectCount`,
+  `publishCount`, `lastError`, `lastErrorAt`, `detail`, `pointsConfigured`, `pointsGood`, and `pubSub` counters for
+  OPC UA PubSub drivers).
+* `mqtt`: the broker connection; `spooler`: telemetry records waiting for the broker and their size.
+* `extensionsCount`: active extension components; `pluginsCount`: installed plugins; `plugins`: each running plugin's
+  `pluginId`, `version`, `kind`, `state`, `health`, `enabled` and `restarts` (`null` without a plugin host).
+* `triggers`: the report trigger engine's evaluations, the reports it triggered and the reason of the last evaluation.
+
 #### `POST /api/v1/extensions/components`, `GET /api/v1/extensions/components`, `DELETE /api/v1/extensions/components/{name}`
 Registers (or replaces, by name) a custom component the agent reports in its next system report as an inventory
 component (`ExtensionComponentContributor`); `GET` lists the active ones, `DELETE` removes one (`204`, `404` unknown).
