@@ -209,7 +209,7 @@ public sealed class CdpClient : ICdpClient, IDisposable
                     if (method == "Browser.close") return null;
                     throw new InvalidOperationException("DevTools closed the connection.");
                 }
-                stream.Write(buffer, 0, received.Count);
+                await stream.WriteAsync(buffer.AsMemory(0, received.Count), timeout.Token).ConfigureAwait(false);
                 if (stream.Length > MaxMessageBytes) throw new InvalidOperationException("DevTools message too large.");
             }
             while (!received.EndOfMessage);
