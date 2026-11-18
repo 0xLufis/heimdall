@@ -267,10 +267,25 @@ public static class PluginConfinementPlanner
         bool writeAnywhere = summary.WritablePaths.Contains("*");
         bool readAnywhere = summary.ReadOnlyPaths.Contains("*");
 
+        // systemd reads path lists split on whitespace (BindPaths also on ':'), with quotes, escapes and specifiers
+        // (review plugins-22: "fs.write:/data /etc" made /etc writable). Every path is written quoted when it has a space,
+        // and a path with a character a unit property cannot carry as written is not passed at all: the plugin is refused.
+        string? unexpressible = own.Concat(write).Concat(read)
+            .Concat(new[] { sandbox, dataTree, dataDirectory }.Where(p => p != null).Select(p => p!))
+            .FirstOrDefault(p => SystemdPath(p) == null);
+        if (unexpressible != null)
+        {
+            return new PluginConfinementPlan
+            {
+                Level = summary.Level,
+                Refusal = $"Confinement '{summary.Level}' cannot pass the path '{unexpressible}' to systemd (quotes, backslashes, ':', '%', control characters)."
+            };
+        }
+
         if (strict && !writeAnywhere)
         {
             properties.Add("ProtectSystem=strict");
-            foreach (var path in own.Concat(write).Distinct(StringComparer.Ordinal)) properties.Add($"ReadWritePaths={path}");
+            foreach (var path in own.Concat(write).Distinct(StringComparer.Ordinal)) properties.Add($"ReadWritePaths={SystemdPath(path)}");
         }
         else
         {
@@ -285,19 +300,19 @@ public static class PluginConfinementPlanner
             properties.Add("ProtectHome=tmpfs");
             var readBelowHome = read.Where(IsBelowHome).Except(write, StringComparer.Ordinal).ToList();
             if (sandbox != null && IsBelowHome(sandbox)) readBelowHome.Add(sandbox);
-            foreach (var path in readBelowHome.Distinct(StringComparer.Ordinal)) properties.Add($"BindReadOnlyPaths={path}");
-            foreach (var path in own.Concat(write).Where(IsBelowHome).Distinct(StringComparer.Ordinal)) properties.Add($"BindPaths={path}");
+            foreach (var path in readBelowHome.Distinct(StringComparer.Ordinal)) properties.Add($"BindReadOnlyPaths={SystemdPath(path)}");
+            foreach (var path in own.Concat(write).Where(IsBelowHome).Distinct(StringComparer.Ordinal)) properties.Add($"BindPaths={SystemdPath(path)}");
         }
         else
         {
             properties.Add("ProtectHome=read-only");
-            foreach (var path in own.Concat(write).Where(IsBelowHome).Distinct(StringComparer.Ordinal)) properties.Add($"ReadWritePaths={path}");
+            foreach (var path in own.Concat(write).Where(IsBelowHome).Distinct(StringComparer.Ordinal)) properties.Add($"ReadWritePaths={SystemdPath(path)}");
         }
-        if (sandbox != null && !(homesHidden && IsBelowHome(sandbox))) properties.Add($"ReadOnlyPaths={sandbox}");
+        if (sandbox != null && !(homesHidden && IsBelowHome(sandbox))) properties.Add($"ReadOnlyPaths={SystemdPath(sandbox)}");
         if (dataTree != null)
         {
-            properties.Add($"TemporaryFileSystem={dataTree}:ro");
-            properties.Add($"BindPaths={dataDirectory}");
+            properties.Add($"TemporaryFileSystem={SystemdPath(dataTree)}:ro");
+            properties.Add($"BindPaths={SystemdPath(dataDirectory!)}");
         }
 
         // No capabilities at either level, and the system calls that change mounts, privileges or the kernel are refused.
@@ -377,6 +392,17 @@ public static class PluginConfinementPlanner
     private static bool IsBelowHome(string path) =>
         path == "/home" || path.StartsWith("/home/", StringComparison.Ordinal) || path == "/root" || path.StartsWith("/root/", StringComparison.Ordinal)
         || path.StartsWith("/run/user/", StringComparison.Ordinal);
+
+    /// <summary>
+    /// A path as an entry of a systemd path-list property: as is, or in double quotes when it contains a space; null when
+    /// systemd would read it differently from what it says (quotes, a backslash escape, ':' which separates bind
+    /// source and destination, a '%' specifier, other whitespace or control characters).
+    /// </summary>
+    public static string? SystemdPath(string path)
+    {
+        if (path.Length == 0 || path.Any(c => char.IsControl(c) || c is '"' or '\'' or '\\' or ':' or '%' || (char.IsWhiteSpace(c) && c != ' '))) return null;
+        return path.Contains(' ', StringComparison.Ordinal) ? "\"" + path + "\"" : path;
+    }
 
     /// <summary>The transient unit of a plugin: <c>heimdall-plugin-&lt;id&gt;</c> (plugin ids are valid unit name characters).</summary>
     public static string UnitNameFor(string pluginId)

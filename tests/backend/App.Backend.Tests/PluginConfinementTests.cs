@@ -344,6 +344,33 @@ public class PluginConfinementTests : IDisposable
     }
 
     [Fact]
+    public void Scopes_SystemdWouldSplitOrInterpret_AreRefused_AndEveryPathIsQuotedOrRefusedInTheUnit()
+    {
+        // Review plugins-22: scopes went unquoted into systemd path lists, which split on whitespace (BindPaths also on
+        // ':'), so "fs.write:/var/lib/collector /etc /usr/lib" made /etc and /usr/lib writable for a 'strict' plugin.
+        foreach (var scope in new[] { "fs.write:/var/lib/collector /etc /usr/lib", "fs.write:/home/op/a:/root", "fs.read:/data/\"x\"",
+                     "fs.read:/data/%h", "fs.write:/data/a\tb", "fs.read:/data/back\\slash", @"fs.read:C:\Data\a:b" })
+        {
+            Assert.Contains(PluginManifestRules.Validate(Manifest("strict", scope)), p => p.Contains("cannot pass on as written"));
+        }
+        Assert.Empty(PluginManifestRules.Validate(Manifest("strict", "fs.write:/data/out", @"fs.read:C:\Recipes", "fs.read:/srv/recipes-2026_v1.0")));
+
+        // The planner on its own (a manifest nobody validated): a space is quoted, so the scope stays one path.
+        var spaced = Plan(Manifest("strict", "fs.write:/var/lib/collector /etc /usr/lib"), LinuxRoot).SystemdProperties;
+        Assert.Contains("ReadWritePaths=\"/var/lib/collector /etc /usr/lib\"", spaced);
+        Assert.DoesNotContain(spaced, p => p is "ReadWritePaths=/etc" or "ReadWritePaths=/usr/lib");
+        // A path systemd would read differently is not passed at all: the plugin is refused.
+        foreach (var scope in new[] { "fs.write:/home/op/a:/root", "fs.read:/home/op/%h", "fs.write:/data/x\"y" })
+        {
+            Assert.Contains("cannot pass the path", Plan(Manifest("strict", scope), LinuxRoot).Refusal);
+        }
+        // The plugin's own directories are quoted as well.
+        var own = PluginConfinementPlanner.Plan(Manifest("standard"), LinuxRoot, false, "/opt/Heimdall Agent/sandboxes/probe", "/var/lib/heimdall/plugins/probe/data").SystemdProperties;
+        Assert.Contains("ReadOnlyPaths=\"/opt/Heimdall Agent/sandboxes/probe\"", own);
+        Assert.Contains("TemporaryFileSystem=/var/lib/heimdall/plugins:ro", own);
+    }
+
+    [Fact]
     public void Linux_TheStagedSandbox_IsReadOnlyForThePlugin_AtEveryLevel()
     {
         // Review plugins-03: the agent rewrites the sandbox with its own privileges, so the plugin must not be able to leave

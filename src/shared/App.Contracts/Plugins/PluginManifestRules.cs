@@ -132,6 +132,8 @@ public static class PluginManifestRules
                 if (name is not (PluginCapabilityNames.FileSystemRead or PluginCapabilityNames.FileSystemWrite) || string.IsNullOrWhiteSpace(scope)) continue;
                 if (!IsAbsoluteScope(scope) || scope.Replace('\\', '/').Split('/').Any(segment => segment == ".."))
                     problems.Add($"Capability '{capability}' needs an absolute path without '..' to be confined to.");
+                else if (!IsExpressibleScope(scope))
+                    problems.Add($"Capability '{capability}' names a path with whitespace, ':', quotes, '%', a backslash or control characters, which a confinement cannot pass on as written.");
             }
         }
 
@@ -166,6 +168,24 @@ public static class PluginManifestRules
             }
         }
         return problems;
+    }
+
+    /// <summary>
+    /// Whether a scope path can be handed to the OS confinement as written (review plugins-22): systemd splits its path
+    /// lists on whitespace (and bind paths on ':') and reads quotes, backslash escapes and '%' specifiers. A Windows
+    /// path keeps its drive colon and backslash separators (it is never passed to systemd).
+    /// </summary>
+    private static bool IsExpressibleScope(string path)
+    {
+        bool windows = !path.StartsWith('/');
+        for (int i = 0; i < path.Length; i++)
+        {
+            char c = path[i];
+            if (char.IsControl(c) || char.IsWhiteSpace(c) || c is '"' or '\'' or '%') return false;
+            if (c == ':' && !(windows && i == 1)) return false;
+            if (c == '\\' && !windows) return false;
+        }
+        return true;
     }
 
     /// <summary>A Unix absolute path (<c>/data</c>), a Windows drive path (<c>C:\\Recipes</c>) or a UNC path.</summary>
