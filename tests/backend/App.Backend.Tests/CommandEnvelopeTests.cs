@@ -37,6 +37,22 @@ public class CommandEnvelopeTests : IDisposable
                 config ?? new AgentConfig { ServerPublicKey = Signer.PublicKeyPem }),
             new CommandSigningTests.FixedIdentity(Machine), guard ?? new CommandReplayGuard(), clock);
 
+    [Theory]
+    [InlineData(long.MaxValue, 0L)]
+    [InlineData(long.MinValue, 0L)]
+    [InlineData(0L, long.MaxValue)]
+    [InlineData(0L, -62135596800001L)] // one millisecond before 0001-01-01
+    public void OutOfRangeTimes_AreRejected_NotThrown(long issuedAtUnixMs, long expiresAtUnixMs)
+    {
+        var command = Issue();
+        if (issuedAtUnixMs != 0) command.IssuedAtUnixMs = issuedAtUnixMs;
+        if (expiresAtUnixMs != 0) command.ExpiresAtUnixMs = expiresAtUnixMs;
+
+        var result = Agent().Authenticate(command); // used to throw ArgumentOutOfRangeException before the signature check
+        Assert.False(result.Accepted);
+        Assert.Contains("out of range", result.Reason);
+    }
+
     [Fact]
     public void ValidCommand_IsAcceptedOnce_ThenRejectedAsReplay()
     {

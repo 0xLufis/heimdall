@@ -65,6 +65,11 @@ public sealed class CommandAuthenticator : ICommandAuthenticator
         _logger = logger;
     }
 
+    private static readonly long MinUnixMs = DateTimeOffset.MinValue.ToUnixTimeMilliseconds();
+    private static readonly long MaxUnixMs = DateTimeOffset.MaxValue.ToUnixTimeMilliseconds();
+
+    private static bool IsRepresentable(long unixMs) => unixMs >= MinUnixMs && unixMs <= MaxUnixMs;
+
     public CommandAuthentication Authenticate(ServerCommand command)
     {
         var result = AuthenticateCore(command);
@@ -106,6 +111,13 @@ public sealed class CommandAuthenticator : ICommandAuthenticator
         if (!string.Equals(command.TargetMachineIdentifier, ownIdentifier, StringComparison.Ordinal))
         {
             return CommandAuthentication.Reject($"the command was issued for machine '{command.TargetMachineIdentifier}'");
+        }
+
+        // Checked before conversion: FromUnixTimeMilliseconds throws outside the years 1-9999, and the signature
+        // has not been verified yet, so these are values anyone can put on the commands topic.
+        if (!IsRepresentable(command.IssuedAtUnixMs) || !IsRepresentable(command.ExpiresAtUnixMs))
+        {
+            return CommandAuthentication.Reject("the command's issue or expiry time is out of range");
         }
 
         var now = _clock.GetUtcNow();

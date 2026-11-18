@@ -325,6 +325,54 @@ public class AgentRefactoringAndFeatureFlagsTests
 
 #endif
 
+    private sealed class ThrowingFirstHandler : ICommandHandler
+    {
+        public List<string> Executed { get; } = new();
+        public Task<CommandExecutionResult> HandleCommandAsync(ServerCommand command)
+        {
+            if (command.Nonce == "bad") throw new ArgumentOutOfRangeException("IssuedAtUnixMs", "out of the DateTimeOffset range");
+            Executed.Add(command.Nonce);
+            return Task.FromResult(new CommandExecutionResult(true, "Configuration updated successfully"));
+        }
+    }
+
+    private sealed class RecordingMqtt : IMqttAgentClient
+    {
+        public List<(string Topic, AgentEventMessage Event)> Published { get; } = new();
+        public bool IsConnected => true;
+        public string BrokerHost => "test";
+        public int BrokerPort => 1883;
+        public Task<bool> EnsureConnectedAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task<bool> PublishProtobufAsync<T>(string topic, T message, int qos = 1, CancellationToken cancellationToken = default) where T : Google.Protobuf.IMessage
+        {
+            Published.Add((topic, AgentEventMessage.Parser.ParseFrom(Google.Protobuf.MessageExtensions.ToByteArray(message))));
+            return Task.FromResult(true);
+        }
+        public Task<bool> PublishRawAsync(string topic, byte[] payload, int qos = 1, CancellationToken cancellationToken = default) => Task.FromResult(true);
+        public Task SubscribeToCommandsAsync(string machineIdentifier, Func<ServerCommand, Task> onCommandReceived, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    [Fact]
+    public async Task OneCommandThatThrows_DoesNotCostTheRestOfItsBatch_AndIsReportedFailed()
+    {
+        var handler = new ThrowingFirstHandler();
+        var mqtt = new RecordingMqtt();
+        using var worker = new Worker(NullLogger<Worker>.Instance, new MockSystemInfoService(), new MockReporter(), handler, mqttClient: mqtt);
+        var execute = typeof(Worker).GetMethod("ExecuteCommandAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+
+        // The batch of one system-info response (or one commands-topic message): the first command blows up.
+        foreach (var nonce in new[] { "bad", "good" })
+        {
+            await (Task)execute.Invoke(worker, new object[] { new ServerCommand { Type = "UPDATE_CONFIG", Nonce = nonce }, "HMD-BATCH-1", "ipc-batch", CancellationToken.None })!;
+        }
+
+        Assert.Equal(new[] { "good" }, handler.Executed);
+        Assert.Equal(new[] { "UPDATE_CONFIG failed", "UPDATE_CONFIG executed" },
+            mqtt.Published.Select(p => p.Event.Message.Split(':')[0]).ToArray());
+        Assert.All(mqtt.Published, p => Assert.Equal(App.Contracts.Mqtt.MqttTopics.Events("HMD-BATCH-1"), p.Topic));
+    }
+
     private class MockReporter : ISystemInfoReporter
     {
         public Task<SystemInfoResponse?> ReportInfoAsync(SystemInfoData data)

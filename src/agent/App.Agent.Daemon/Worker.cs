@@ -92,7 +92,18 @@ public sealed class Worker : BackgroundService
     /// </summary>
     private async Task ExecuteCommandAsync(App.Shared.Protos.ServerCommand command, string machineIdentifier, string hostname, CancellationToken cancellationToken)
     {
-        var result = await _commandHandler.HandleCommandAsync(command);
+        CommandExecutionResult result;
+        try
+        {
+            result = await _commandHandler.HandleCommandAsync(command);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // One command must not cost the others of its batch: the backend has already marked them delivered.
+            _logger.LogError(ex, "Command {CommandType} failed with an exception", command.Type);
+            result = new CommandExecutionResult(false, $"The agent failed to execute the command ({ex.GetType().Name}: {ex.Message})",
+                App.Contracts.Errors.ErrorCode.InternalError);
+        }
         _logger.LogInformation("Command execution result: {CommandType} -> Success={Success}, Message={Message}",
             command.Type, result.Success, result.Message);
         await ReportCommandResultAsync(command, result, machineIdentifier, hostname, cancellationToken);
