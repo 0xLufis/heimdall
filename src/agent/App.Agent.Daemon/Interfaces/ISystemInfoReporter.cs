@@ -22,4 +22,7 @@ public interface ISystemInfoReporter
     /// Triggers an immediate telemetry reporting cycle to the backend.
     /// </summary>
     Task<SystemInfoResponse?> TriggerSyncAsync();
+
+    /// <summary>When a report last reached the broker since the agent started; null when none has.</summary>
+    System.DateTimeOffset? LastReportDeliveredUtc => null;
 }

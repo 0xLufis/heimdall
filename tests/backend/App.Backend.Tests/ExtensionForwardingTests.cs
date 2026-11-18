@@ -209,6 +209,47 @@ public class ExtensionForwardingTests : IDisposable
     }
 
     [Fact]
+    public async Task AgentStatus_ReportsTheBrokerConnectionAndTheLastDeliveredReport_NotInventedOnes()
+    {
+        // Review plugins-11: backendConnected was always true and lastReportTimeUtc the time of the request.
+        var registry = Registry();
+        var mqtt = new FakeMqtt { Connected = false };
+        var reporter = new FixedReporter(_config);
+        var plugins = new PluginManager(_config, TestPlugins.UnconfinedSandbox(_config), registry, NullLogger<PluginManager>.Instance);
+        await using var app = await StartApiAsync(registry, new FixedSystemInfo(), reporter, plugins, mqtt);
+        using var client = app.GetTestClient();
+
+        using (var before = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/api/v1/agent/status")))
+        {
+            Assert.False(before.RootElement.GetProperty("backendConnected").GetBoolean());
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, before.RootElement.GetProperty("lastReportTimeUtc").ValueKind);
+        }
+
+        mqtt.Connected = true;
+        reporter.Delivered = new DateTimeOffset(2026, 11, 18, 6, 30, 0, TimeSpan.Zero);
+        using var after = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/api/v1/agent/status"));
+        Assert.True(after.RootElement.GetProperty("backendConnected").GetBoolean());
+        Assert.Equal(reporter.Delivered, after.RootElement.GetProperty("lastReportTimeUtc").GetDateTimeOffset());
+    }
+
+    private sealed class FixedSystemInfo : ISystemInfoService
+    {
+        public SystemInfoData GetSystemInfo() => new() { Hostname = "ipc-07", MachineIdentifier = "m-7", LastOnline = DateTimeOffset.UtcNow };
+        public List<App.Contracts.Drivers.DeviceDriver> GetInstalledDrivers() => new();
+    }
+
+    private sealed class FixedReporter : ISystemInfoReporter
+    {
+        private readonly IConfigurationService _config;
+        public FixedReporter(IConfigurationService config) => _config = config;
+        public DateTimeOffset? Delivered { get; set; }
+        public DateTimeOffset? LastReportDeliveredUtc => Delivered;
+        public Task<SystemInfoResponse?> ReportInfoAsync(SystemInfoData data) => Task.FromResult<SystemInfoResponse?>(null);
+        public IConfigurationService GetConfigService() => _config;
+        public Task<SystemInfoResponse?> TriggerSyncAsync() => Task.FromResult<SystemInfoResponse?>(null);
+    }
+
+    [Fact]
     public void Key_IsGeneratedOnTheFirstStart_KeptAcrossRestarts_AndAgentJsonWins()
     {
         string file = Path.Combine(_root, "state", ExtensionApiKey.KeyFileName);
@@ -256,17 +297,19 @@ public class ExtensionForwardingTests : IDisposable
         await host.StopAllAsync();
     }
 
-    private async Task<WebApplication> StartApiAsync(ExtensionRegistry registry)
+    private async Task<WebApplication> StartApiAsync(ExtensionRegistry registry, ISystemInfoService? systemInfo = null, ISystemInfoReporter? reporter = null,
+        IPluginManager? plugins = null, IMqttAgentClient? mqtt = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddSingleton<IConfigurationService>(_config);
         builder.Services.AddSingleton<IExtensionApiKey>(ExtensionApiKey.Resolve(n => n == ExtensionApiKey.EnvironmentVariable ? Key : null, "unused"));
         builder.Services.AddSingleton<IExtensionRegistry>(registry);
-        // Only the telemetry and event routes are called; the other routes' services just have to be known.
-        builder.Services.AddSingleton<ISystemInfoService>(_ => null!);
-        builder.Services.AddSingleton<ISystemInfoReporter>(_ => null!);
-        builder.Services.AddSingleton<IPluginManager>(_ => null!);
+        // Services of routes a test does not call just have to be known.
+        builder.Services.AddSingleton<ISystemInfoService>(_ => systemInfo!);
+        builder.Services.AddSingleton<ISystemInfoReporter>(_ => reporter!);
+        builder.Services.AddSingleton<IPluginManager>(_ => plugins!);
+        builder.Services.AddSingleton<IMqttAgentClient>(_ => mqtt!);
         var app = builder.Build();
         app.MapExtensionApi();
         await app.StartAsync();

@@ -33,6 +33,17 @@ public class SystemInfoReporter : ISystemInfoReporter
     public TelemetrySanityFilter SanityFilter => _sanity;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> _contributorFailures = new();
     private int _draining;
+    private long _lastDeliveredTicks;
+
+    /// <inheritdoc />
+    public DateTimeOffset? LastReportDeliveredUtc
+    {
+        get
+        {
+            long ticks = Interlocked.Read(ref _lastDeliveredTicks);
+            return ticks == 0 ? null : new DateTimeOffset(ticks, TimeSpan.Zero);
+        }
+    }
 
     public IReadOnlyList<IComponentContributor> Contributors => _contributors;
 
@@ -197,6 +208,7 @@ public class SystemInfoReporter : ISystemInfoReporter
             {
                 _logger.LogInformation("Successfully reported system info via MQTT to topic {Topic}", topic);
                 _lifecycle?.MarkReportDelivered();
+                Interlocked.Exchange(ref _lastDeliveredTicks, DateTimeOffset.UtcNow.UtcTicks);
 
                 // Drain the spool after a live report got through - but not from inside a drain, and
                 // a spooled record that fails again is NOT spooled a second time (it stays queued).

@@ -74,7 +74,9 @@ public static class ExtensionApiEndpoints
             ISystemInfoService sysInfoService,
             IConfigurationService configService,
             IExtensionRegistry extensionRegistry,
-            IPluginManager pluginManager) =>
+            IPluginManager pluginManager,
+            IMqttAgentClient mqtt,
+            ISystemInfoReporter reporter) =>
         {
             var info = sysInfoService.GetSystemInfo();
             var config = configService.Config;
@@ -91,8 +93,9 @@ public static class ExtensionApiEndpoints
                 AgentVersion = agentVersion,
                 BackendUrl = config.BackendUrl,
                 AuthType = config.AuthType,
-                BackendConnected = true,
-                LastReportTimeUtc = info.LastOnline,
+                // Review plugins-11: these were "true" and the time of the request, whatever the connection was.
+                BackendConnected = mqtt.IsConnected,
+                LastReportTimeUtc = reporter.LastReportDeliveredUtc,
                 ActiveExtensionsCount = extensionRegistry.GetActiveComponents().Count,
                 ActivePluginsCount = pluginManager.GetInstalledPlugins().Count,
                 Environment = config.Environment
