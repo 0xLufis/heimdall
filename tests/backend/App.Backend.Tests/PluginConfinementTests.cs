@@ -370,6 +370,43 @@ public class PluginConfinementTests : IDisposable
         Assert.Contains("TemporaryFileSystem=/var/lib/heimdall/plugins:ro", own);
     }
 
+    private static IDisposable FailingJobAssignment(int processId, PluginJobLimits limits) =>
+        throw new System.ComponentModel.Win32Exception(5, "AssignProcessToJobObject failed.");
+
+    [Fact]
+    public async Task AProcessThatCannotBePlacedInItsJobObject_IsKilled_ServicePlugin()
+    {
+        // Review plugins-08: when the Job object assignment threw after the start, the process kept running outside it.
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") });
+        var launcher = new FakeProcessLauncher();
+        var sandbox = new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance, Windows, jobAssigner: FailingJobAssignment);
+        var manifest = Manifest("standard", "network") with { Entrypoint = "run.sh" };
+        var bundle = new PluginPackageBundle { Manifest = manifest, Files = new Dictionary<string, string> { ["run.sh"] = "sleep 100" } };
+        var context = new PluginContext(manifest, new[] { "network" }, new System.Text.Json.Nodes.JsonObject(), Path.Combine(_root, "data", "probe", "data"), NullLogger.Instance);
+
+        await Assert.ThrowsAsync<System.ComponentModel.Win32Exception>(() => new ProcessPluginRuntime(bundle, sandbox, context, launcher).RunAsync(CancellationToken.None));
+
+        Assert.True(Assert.Single(launcher.Started).Killed);
+    }
+
+    [Fact]
+    public async Task AProcessThatCannotBePlacedInItsJobObject_IsKilled_CommandPlugin()
+    {
+        if (OperatingSystem.IsWindows()) return; // the entrypoint is a shell script
+        var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") });
+        var sandbox = new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance, Windows, jobAssigner: FailingJobAssignment);
+        var manifest = Manifest("standard", "network") with { Entrypoint = "run.sh", Kind = PluginKinds.Command, IsSigned = true };
+        var bundle = new PluginPackageBundle { Manifest = manifest, Files = new Dictionary<string, string> { ["run.sh"] = "echo $$ > pid.txt; sleep 60" } };
+
+        var result = await sandbox.ExecuteSandboxedAsync(bundle);
+
+        Assert.False(result.Success);
+        Assert.Contains("AssignProcessToJobObject", result.StandardError);
+        string pidFile = Path.Combine(sandbox.GetSandboxDirectory("probe"), "pid.txt");
+        if (File.Exists(pidFile) && int.TryParse(File.ReadAllText(pidFile).Trim(), out int pid))
+            await PluginTestDoubles.WaitUntilAsync(() => !Directory.Exists($"/proc/{pid}") || File.ReadAllText($"/proc/{pid}/stat").Contains(") Z "), because: "the shell is killed");
+    }
+
     [Fact]
     public void Linux_TheStagedSandbox_IsReadOnlyForThePlugin_AtEveryLevel()
     {

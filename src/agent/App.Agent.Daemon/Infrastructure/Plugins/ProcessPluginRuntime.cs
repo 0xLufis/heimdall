@@ -70,7 +70,19 @@ public sealed class ProcessPluginRuntime : IPluginRuntime
 
         confinement.StopLeftoverUnit();
         using var process = _launcher.Start(confinement.StartInfo, _context.Logger);
-        using var confined = confinement.Attach(process.Id);
+        IDisposable confinedHandle;
+        try
+        {
+            confinedHandle = confinement.Attach(process.Id);
+        }
+        catch
+        {
+            // Review plugins-08: a process the agent could not place in its Job object must not run on outside it while
+            // the supervisor starts another one.
+            process.Kill();
+            throw;
+        }
+        using var confined = confinedHandle;
         _process = process;
         _running = confinement;
         try

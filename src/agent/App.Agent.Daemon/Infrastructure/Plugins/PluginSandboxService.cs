@@ -22,11 +22,11 @@ public class PluginSandboxService : IPluginSandboxService
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _executionGates = new(StringComparer.Ordinal);
 
     public PluginSandboxService(IConfigurationService configService, ILogger<PluginSandboxService> logger, PluginConfinementHost? confinementHost = null,
-        IPluginFileOwnership? fileOwnership = null, IPluginUnitControl? unitControl = null)
+        IPluginFileOwnership? fileOwnership = null, IPluginUnitControl? unitControl = null, Func<int, PluginJobLimits, IDisposable>? jobAssigner = null)
     {
         _configService = configService;
         _logger = logger;
-        _confiner = new PluginConfiner(() => _configService.Config.AllowUnconfinedPlugins, confinementHost, fileOwnership, unitControl);
+        _confiner = new PluginConfiner(() => _configService.Config.AllowUnconfinedPlugins, confinementHost, fileOwnership, unitControl, jobAssigner);
     }
 
     private bool UnsignedPluginsMayRun =>
@@ -291,6 +291,13 @@ public class PluginSandboxService : IPluginSandboxService
         }
     }
 
+    private void KillTree(Process process, string pluginId)
+    {
+        try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+        catch (InvalidOperationException) { /* already exited */ }
+        catch (System.ComponentModel.Win32Exception ex) { _logger.LogWarning(ex, "Could not stop plugin '{PluginId}'", pluginId); }
+    }
+
     private async Task<PluginExecutionResult> ExecuteStagedAsync(PluginPackageBundle bundle, string safePluginId, string[]? arguments)
     {
         var manifest = bundle.Manifest;
@@ -323,14 +330,21 @@ public class PluginSandboxService : IPluginSandboxService
             confinement.StopLeftoverUnit();
             using var process = new Process { StartInfo = startInfo };
             process.Start();
-            using var confined = confinement.Attach(process.Id);
-            // A timed-out plugin is stopped, not left running with the agent's privileges.
-            using var killOnTimeout = cts.Token.Register(() =>
+            IDisposable confinedHandle;
+            try
             {
-                try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-                catch (InvalidOperationException) { /* already exited */ }
-                catch (System.ComponentModel.Win32Exception ex) { _logger.LogWarning(ex, "Could not stop timed-out plugin '{PluginId}'", safePluginId); }
-            });
+                confinedHandle = confinement.Attach(process.Id);
+            }
+            catch
+            {
+                // Review plugins-08: a process the agent could not place in its Job object must not keep running
+                // outside it (no kill on close, no limits, no timeout).
+                KillTree(process, safePluginId);
+                throw;
+            }
+            using var confined = confinedHandle;
+            // A timed-out plugin is stopped, not left running with the agent's privileges.
+            using var killOnTimeout = cts.Token.Register(() => KillTree(process, safePluginId));
 
             var stdoutTask = process.StandardOutput.ReadToEndAsync(cts.Token);
             var stderrTask = process.StandardError.ReadToEndAsync(cts.Token);

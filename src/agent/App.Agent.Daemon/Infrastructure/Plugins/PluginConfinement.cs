@@ -465,6 +465,9 @@ public sealed class PluginConfinement
     /// <summary>Stops the plan's transient unit (<see cref="StopLeftoverUnit"/>, and after the run).</summary>
     public IPluginUnitControl? Units { get; init; }
 
+    /// <summary>Places a started process in a Job object with the plan's limits (Windows; null elsewhere).</summary>
+    public Func<int, PluginJobLimits, IDisposable>? AssignJob { get; init; }
+
     /// <summary>
     /// Before the start: stops a unit of the plugin's name that is still running, e.g. left by an agent that crashed or
     /// was killed (its systemd-run client died with it, the service did not), so the plugin never runs twice and the
@@ -498,7 +501,7 @@ public sealed class PluginConfinement
     /// </summary>
     public IDisposable Attach(int processId)
     {
-        if (Plan.Job != null && OperatingSystem.IsWindows()) return WindowsJobObject.Assign(processId, Plan.Job);
+        if (Plan.Job != null && AssignJob != null) return AssignJob(processId, Plan.Job);
         return new SystemdUnitStop(Plan.UnitName, Units);
     }
 
@@ -558,13 +561,18 @@ public sealed class PluginConfiner
     private readonly Func<bool> _allowUnconfined;
     private readonly IPluginFileOwnership _ownership;
     private readonly IPluginUnitControl _units;
+    private readonly Func<int, PluginJobLimits, IDisposable>? _assignJob;
 
-    public PluginConfiner(Func<bool> allowUnconfined, PluginConfinementHost? host = null, IPluginFileOwnership? ownership = null, IPluginUnitControl? units = null)
+    public PluginConfiner(Func<bool> allowUnconfined, PluginConfinementHost? host = null, IPluginFileOwnership? ownership = null, IPluginUnitControl? units = null,
+        Func<int, PluginJobLimits, IDisposable>? assignJob = null)
     {
         _allowUnconfined = allowUnconfined;
         _host = host ?? PluginConfinementHost.Detect();
         _ownership = ownership ?? new UnixPluginFileOwnership();
         _units = units ?? new SystemctlUnitControl();
+        _assignJob = assignJob ?? (OperatingSystem.IsWindows()
+            ? (processId, limits) => OperatingSystem.IsWindows() ? WindowsJobObject.Assign(processId, limits) : throw new PlatformNotSupportedException()
+            : null);
     }
 
     public PluginConfinementPlan Plan(PluginManifest manifest, string sandboxDirectory, string? dataDirectory) =>
@@ -577,7 +585,7 @@ public sealed class PluginConfiner
         var effective = plan is { Refusal: null, Mechanism: "systemd-run", Applied: true } && _host.SystemdRunPath != null
             ? PluginConfinementPlanner.WrapWithSystemdRun(startInfo, plan, _host.SystemdRunPath)
             : startInfo;
-        return new PluginConfinement { Plan = plan, StartInfo = effective, Ownership = _ownership, Units = _units };
+        return new PluginConfinement { Plan = plan, StartInfo = effective, Ownership = _ownership, Units = _units, AssignJob = _assignJob };
     }
 }
 
