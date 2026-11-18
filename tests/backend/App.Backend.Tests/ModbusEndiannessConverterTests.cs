@@ -38,4 +38,36 @@ public class ModbusEndiannessConverterTests
         Assert.Equal(2, blocks[1].TotalLength);
         Assert.Single(blocks[1].Tags);
     }
+
+    [Theory]
+    [InlineData(65534, 1, 65535, 1, 2)]  // two UInt16 at the top of the register space
+    [InlineData(65530, 1, 65534, 2, 6)]  // an Int32 in the last two registers
+    public void OptimizeRegisterBlocks_APointEndingAtTheLastRegister_ExtendsTheBlock(int first, int firstLength, int last, int lastLength, int count)
+    {
+        var blocks = ModbusEndiannessConverter.OptimizeRegisterBlocks(new List<ModbusTagRequest>
+        {
+            new("A", (ushort)first, (ushort)firstLength),
+            new("B", (ushort)last, (ushort)lastLength)
+        }, maxBlockSize: 120, maxGapAllowance: 5);
+
+        var block = Assert.Single(blocks);
+        Assert.Equal(first, block.StartAddress);
+        Assert.Equal(count, block.TotalLength);
+        Assert.Equal(last + lastLength, block.StartAddress + block.TotalLength); // ends at 65536
+    }
+
+    [Fact]
+    public void ReadPlan_DecodesPointsUpToRegister65535()
+    {
+        var points = new[]
+        {
+            new App.Agent.Daemon.Configuration.PlcPointConfig { Field = "A", Address = "65534" },
+            new App.Agent.Daemon.Configuration.PlcPointConfig { Field = "B", Address = "65535" }
+        };
+        var request = Assert.Single(ModbusReadPlan.Build(points, 120, 5));
+        Assert.Equal(2, request.Count);
+        var response = new byte[] { 0x00, 0x07, 0x00, 0x09 };
+        Assert.Equal((ushort)7, ModbusReadPlan.Decode(request, request.Points[0], response));
+        Assert.Equal((ushort)9, ModbusReadPlan.Decode(request, request.Points[1], response)); // "response too short" before
+    }
 }

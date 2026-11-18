@@ -83,14 +83,15 @@ public static class ModbusEndiannessConverter
         var blocks = new List<RegisterBlock>();
         if (sortedTags.Count == 0) return blocks;
 
-        ushort currentStart = sortedTags[0].Address;
-        ushort currentEnd = (ushort)(currentStart + sortedTags[0].Length);
+        // Ends are exclusive and computed in int: a point ending at register 65535 ends at 65536.
+        int currentStart = sortedTags[0].Address;
+        int currentEnd = currentStart + sortedTags[0].Length;
         var currentBlockTags = new List<ModbusTagRequest> { sortedTags[0] };
 
         for (int i = 1; i < sortedTags.Count; i++)
         {
             var tag = sortedTags[i];
-            ushort tagEnd = (ushort)(tag.Address + tag.Length);
+            int tagEnd = tag.Address + tag.Length;
 
             if (tagEnd - currentStart <= maxBlockSize && (tag.Address - currentEnd) <= maxGapAllowance)
             {
@@ -99,14 +100,14 @@ public static class ModbusEndiannessConverter
             }
             else
             {
-                blocks.Add(new RegisterBlock(currentStart, (ushort)(currentEnd - currentStart), currentBlockTags));
+                blocks.Add(new RegisterBlock((ushort)currentStart, (ushort)(currentEnd - currentStart), currentBlockTags));
                 currentStart = tag.Address;
                 currentEnd = tagEnd;
                 currentBlockTags = new List<ModbusTagRequest> { tag };
             }
         }
 
-        blocks.Add(new RegisterBlock(currentStart, (ushort)(currentEnd - currentStart), currentBlockTags));
+        blocks.Add(new RegisterBlock((ushort)currentStart, (ushort)(currentEnd - currentStart), currentBlockTags));
         return blocks;
     }
 }
