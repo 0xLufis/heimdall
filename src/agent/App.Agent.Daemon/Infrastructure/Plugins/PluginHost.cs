@@ -139,102 +139,112 @@ public sealed class PluginHost : BackgroundService, IPluginHost
         await _reconcileLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var catalog = _manager.GetCatalog().Where(d => d.Manifest.Kind == PluginKinds.Service).ToList();
-            var ids = new HashSet<string>(catalog.Select(d => d.Manifest.PluginId), StringComparer.OrdinalIgnoreCase);
-
-            // Uninstalled
-            List<(string Id, Entry Entry)> gone;
-            lock (_gate) gone = _entries.Where(e => !ids.Contains(e.Key)).Select(e => (e.Key, e.Value)).ToList();
-            foreach (var (id, entry) in gone)
-            {
-                await entry.Supervisor.StopAsync("Uninstalled.").ConfigureAwait(false);
-                // An instance that has not ended stays tracked and is stopped again on the next pass.
-                if (!entry.Supervisor.IsActive)
-                {
-                    lock (_gate) _entries.Remove(id);
-                    await entry.Supervisor.DisposeAsync().ConfigureAwait(false);
-                }
-            }
-
-            foreach (var descriptor in catalog)
-            {
-                string id = descriptor.Manifest.PluginId;
-                Entry? entry;
-                bool operatorStopped;
-                lock (_gate)
-                {
-                    _entries.TryGetValue(id, out entry);
-                    operatorStopped = _operatorStopped.Contains(id);
-                }
-
-                string? blocked = _manager.GetBlockingReason(descriptor);
-                if (blocked != null)
-                {
-                    if (entry != null)
-                    {
-                        if (entry.Supervisor.IsActive)
-                        {
-                            _logger.LogWarning("Stopping plugin '{PluginId}': {Reason}", id, blocked);
-                            await entry.Supervisor.StopAsync(blocked).ConfigureAwait(false);
-                        }
-                        // Forget it (review plugins-01): when the block is lifted (enabled again, capability allowed
-                        // again ...) nothing else would differ, so the pass that finds it unblocked creates and starts
-                        // it like a new plugin. Its status meanwhile says Disabled / Failed with the reason.
-                        if (!entry.Supervisor.IsActive)
-                        {
-                            lock (_gate)
-                            {
-                                if (_entries.TryGetValue(id, out var current) && ReferenceEquals(current, entry)) _entries.Remove(id);
-                            }
-                            await entry.Supervisor.DisposeAsync().ConfigureAwait(false);
-                        }
-                    }
-                    continue;
-                }
-
-                string fingerprint = Fingerprint(descriptor);
-                if (entry != null && entry.Fingerprint != fingerprint)
-                {
-                    bool wasActive = entry.Supervisor.IsActive || entry.StartAfterStop;
-                    // A run that failed (the runtime could not be created, a crash loop that was given up) is tried
-                    // again with the changed version or configuration, which may well be the fix.
-                    bool hadFailed = entry.Supervisor.Snapshot.State == PluginRunState.Failed;
-                    _logger.LogInformation("Plugin '{PluginId}' changed (version, configuration or capabilities); {Action}.", id, wasActive || hadFailed ? "restarting it" : "re-creating it");
-                    await entry.Supervisor.StopAsync("Replaced by a changed version or configuration.").ConfigureAwait(false);
-                    if (entry.Supervisor.IsActive)
-                    {
-                        // Review main-24: never a second instance next to one that has not ended (same data directory,
-                        // ports, browser profile). The changed plugin starts on a later pass, once it has.
-                        _logger.LogWarning("Plugin '{PluginId}' has not ended yet; its changed version or configuration starts once it has.", id);
-                        var waiting = entry with { StartAfterStop = wasActive };
-                        lock (_gate)
-                        {
-                            if (_entries.TryGetValue(id, out var current) && ReferenceEquals(current, entry)) _entries[id] = waiting;
-                        }
-                        continue;
-                    }
-                    await entry.Supervisor.DisposeAsync().ConfigureAwait(false);
-                    entry = await CreateEntryAsync(descriptor, fingerprint).ConfigureAwait(false);
-                    bool autoStart = descriptor.Manifest.Service?.AutoStart ?? true;
-                    if ((wasActive || (hadFailed && autoStart)) && !operatorStopped) entry.Supervisor.Start();
-                    continue;
-                }
-
-                if (entry == null)
-                {
-                    entry = await CreateEntryAsync(descriptor, fingerprint).ConfigureAwait(false);
-                    bool autoStart = descriptor.Manifest.Service?.AutoStart ?? true;
-                    if (autoStart && !operatorStopped)
-                    {
-                        _logger.LogInformation("Starting service plugin '{PluginId}' v{Version}.", id, descriptor.Manifest.Version);
-                        entry.Supervisor.Start();
-                    }
-                }
-            }
+            await ReconcileLockedAsync().ConfigureAwait(false);
         }
         finally
         {
             _reconcileLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// The reconcile pass; the caller holds <see cref="_reconcileLock"/>. The operator commands (start, stop, restart) hold
+    /// it too: one that took an entry while a pass replaced it (a changed configuration) acted on the old supervisor and
+    /// could leave it running next to the new one, or start the new one after an operator stop.
+    /// </summary>
+    private async Task ReconcileLockedAsync()
+    {
+        var catalog = _manager.GetCatalog().Where(d => d.Manifest.Kind == PluginKinds.Service).ToList();
+        var ids = new HashSet<string>(catalog.Select(d => d.Manifest.PluginId), StringComparer.OrdinalIgnoreCase);
+
+        // Uninstalled
+        List<(string Id, Entry Entry)> gone;
+        lock (_gate) gone = _entries.Where(e => !ids.Contains(e.Key)).Select(e => (e.Key, e.Value)).ToList();
+        foreach (var (id, entry) in gone)
+        {
+            await entry.Supervisor.StopAsync("Uninstalled.").ConfigureAwait(false);
+            // An instance that has not ended stays tracked and is stopped again on the next pass.
+            if (!entry.Supervisor.IsActive)
+            {
+                lock (_gate) _entries.Remove(id);
+                await entry.Supervisor.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+
+        foreach (var descriptor in catalog)
+        {
+            string id = descriptor.Manifest.PluginId;
+            Entry? entry;
+            bool operatorStopped;
+            lock (_gate)
+            {
+                _entries.TryGetValue(id, out entry);
+                operatorStopped = _operatorStopped.Contains(id);
+            }
+
+            string? blocked = _manager.GetBlockingReason(descriptor);
+            if (blocked != null)
+            {
+                if (entry != null)
+                {
+                    if (entry.Supervisor.IsActive)
+                    {
+                        _logger.LogWarning("Stopping plugin '{PluginId}': {Reason}", id, blocked);
+                        await entry.Supervisor.StopAsync(blocked).ConfigureAwait(false);
+                    }
+                    // Forget it (review plugins-01): when the block is lifted (enabled again, capability allowed
+                    // again ...) nothing else would differ, so the pass that finds it unblocked creates and starts
+                    // it like a new plugin. Its status meanwhile says Disabled / Failed with the reason.
+                    if (!entry.Supervisor.IsActive)
+                    {
+                        lock (_gate)
+                        {
+                            if (_entries.TryGetValue(id, out var current) && ReferenceEquals(current, entry)) _entries.Remove(id);
+                        }
+                        await entry.Supervisor.DisposeAsync().ConfigureAwait(false);
+                    }
+                }
+                continue;
+            }
+
+            string fingerprint = Fingerprint(descriptor);
+            if (entry != null && entry.Fingerprint != fingerprint)
+            {
+                bool wasActive = entry.Supervisor.IsActive || entry.StartAfterStop;
+                // A run that failed (the runtime could not be created, a crash loop that was given up) is tried
+                // again with the changed version or configuration, which may well be the fix.
+                bool hadFailed = entry.Supervisor.Snapshot.State == PluginRunState.Failed;
+                _logger.LogInformation("Plugin '{PluginId}' changed (version, configuration or capabilities); {Action}.", id, wasActive || hadFailed ? "restarting it" : "re-creating it");
+                await entry.Supervisor.StopAsync("Replaced by a changed version or configuration.").ConfigureAwait(false);
+                if (entry.Supervisor.IsActive)
+                {
+                    // Review main-24: never a second instance next to one that has not ended (same data directory,
+                    // ports, browser profile). The changed plugin starts on a later pass, once it has.
+                    _logger.LogWarning("Plugin '{PluginId}' has not ended yet; its changed version or configuration starts once it has.", id);
+                    var waiting = entry with { StartAfterStop = wasActive };
+                    lock (_gate)
+                    {
+                        if (_entries.TryGetValue(id, out var current) && ReferenceEquals(current, entry)) _entries[id] = waiting;
+                    }
+                    continue;
+                }
+                await entry.Supervisor.DisposeAsync().ConfigureAwait(false);
+                entry = await CreateEntryAsync(descriptor, fingerprint).ConfigureAwait(false);
+                bool autoStart = descriptor.Manifest.Service?.AutoStart ?? true;
+                if ((wasActive || (hadFailed && autoStart)) && !operatorStopped) entry.Supervisor.Start();
+                continue;
+            }
+
+            if (entry == null)
+            {
+                entry = await CreateEntryAsync(descriptor, fingerprint).ConfigureAwait(false);
+                bool autoStart = descriptor.Manifest.Service?.AutoStart ?? true;
+                if (autoStart && !operatorStopped)
+                {
+                    _logger.LogInformation("Starting service plugin '{PluginId}' v{Version}.", id, descriptor.Manifest.Version);
+                    entry.Supervisor.Start();
+                }
+            }
         }
     }
 
@@ -326,8 +336,22 @@ public sealed class PluginHost : BackgroundService, IPluginHost
         if (_manager.GetBlockingReason(descriptor) is { } blocked)
             return new PluginOperationResult(false, $"Plugin '{id}' cannot start: {blocked}", GetStatus(id), ErrorCode.PluginExecutionDenied);
 
+        await _reconcileLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            return await StartLockedAsync(id).ConfigureAwait(false);
+        }
+        finally
+        {
+            _reconcileLock.Release();
+        }
+    }
+
+    /// <summary>Starts the plugin's current supervisor; the caller holds <see cref="_reconcileLock"/>.</summary>
+    private async Task<PluginOperationResult> StartLockedAsync(string id)
+    {
         lock (_gate) _operatorStopped.Remove(id);
-        await ReconcileAsync().ConfigureAwait(false);
+        await ReconcileLockedAsync().ConfigureAwait(false);
         Entry? entry;
         lock (_gate) _entries.TryGetValue(id, out entry);
         if (entry == null) return new PluginOperationResult(false, $"Plugin '{id}' could not be prepared.", GetStatus(id), ErrorCode.InternalError);
@@ -341,17 +365,25 @@ public sealed class PluginHost : BackgroundService, IPluginHost
         var descriptor = _manager.Find(pluginId);
         if (descriptor == null) return NotFound(pluginId);
         string id = descriptor.Manifest.PluginId;
-        Entry? entry;
-        lock (_gate)
+        await _reconcileLock.WaitAsync().ConfigureAwait(false);
+        try
         {
-            _operatorStopped.Add(id);
-            _entries.TryGetValue(id, out entry);
+            Entry? entry;
+            lock (_gate)
+            {
+                _operatorStopped.Add(id);
+                _entries.TryGetValue(id, out entry);
+            }
+            if (entry != null)
+            {
+                await entry.Supervisor.StopAsync("Stopped on request.").ConfigureAwait(false);
+                if (entry.Supervisor.IsActive)
+                    return new PluginOperationResult(false, $"Plugin '{id}' did not end when it was stopped and killed; it is still stopping.", GetStatus(id), ErrorCode.InternalError);
+            }
         }
-        if (entry != null)
+        finally
         {
-            await entry.Supervisor.StopAsync("Stopped on request.").ConfigureAwait(false);
-            if (entry.Supervisor.IsActive)
-                return new PluginOperationResult(false, $"Plugin '{id}' did not end when it was stopped and killed; it is still stopping.", GetStatus(id), ErrorCode.InternalError);
+            _reconcileLock.Release();
         }
         _logger.LogInformation("Plugin '{PluginId}' stopped on request.", id);
         return new PluginOperationResult(true, $"Plugin '{id}' stopped.", GetStatus(id));
@@ -364,14 +396,22 @@ public sealed class PluginHost : BackgroundService, IPluginHost
         string id = descriptor.Manifest.PluginId;
         if (descriptor.Manifest.Kind != PluginKinds.Service)
             return new PluginOperationResult(false, $"Plugin '{id}' is a command plugin; run it with EXECUTE_PLUGIN.", ErrorCode: ErrorCode.InvalidInput);
-        Entry? entry;
-        lock (_gate) _entries.TryGetValue(id, out entry);
-        if (entry == null) return await StartAsync(id).ConfigureAwait(false);
         if (_manager.GetBlockingReason(descriptor) is { } blocked)
             return new PluginOperationResult(false, $"Plugin '{id}' cannot start: {blocked}", GetStatus(id), ErrorCode.PluginExecutionDenied);
-        lock (_gate) _operatorStopped.Remove(id);
-        if (!await entry.Supervisor.RestartAsync().ConfigureAwait(false))
-            return new PluginOperationResult(false, $"Plugin '{id}' did not end when it was stopped and killed; it was not started again.", GetStatus(id), ErrorCode.InternalError);
+        await _reconcileLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            Entry? entry;
+            lock (_gate) _entries.TryGetValue(id, out entry);
+            if (entry == null) return await StartLockedAsync(id).ConfigureAwait(false);
+            lock (_gate) _operatorStopped.Remove(id);
+            if (!await entry.Supervisor.RestartAsync().ConfigureAwait(false))
+                return new PluginOperationResult(false, $"Plugin '{id}' did not end when it was stopped and killed; it was not started again.", GetStatus(id), ErrorCode.InternalError);
+        }
+        finally
+        {
+            _reconcileLock.Release();
+        }
         _logger.LogInformation("Plugin '{PluginId}' restarted on request.", id);
         return new PluginOperationResult(true, $"Plugin '{id}' restarted.", GetStatus(id));
     }

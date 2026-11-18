@@ -277,6 +277,116 @@ public class PluginSupervisionTests : IDisposable
         Assert.DoesNotContain("catch (Win32Exception)", source);
     }
 
+    // ---------------------------------------------------------------- operator commands and the reconcile (follow-up host-reconcile-race)
+
+    /// <summary>A run whose stop waits for <see cref="StopGate"/> (the first one) or ends at once (later ones).</summary>
+    private sealed class GatedStopRuntime : IPluginRuntime
+    {
+        public TaskCompletionSource StopGate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Interval { get; init; }
+        public volatile bool Started, StopRequested, Ended;
+
+        public async Task RunAsync(CancellationToken stoppingToken)
+        {
+            Started = true;
+            try
+            {
+                await Task.Delay(Timeout.Infinite, stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                StopRequested = true;
+                await StopGate.Task;
+                Ended = true;
+                throw;
+            }
+        }
+
+        public Task<PluginHealth> CheckHealthAsync(CancellationToken cancellationToken) => Task.FromResult(PluginHealth.Healthy);
+    }
+
+    private sealed class GatedBuiltIn : IBuiltInPlugin
+    {
+        public PluginManifest Manifest { get; } = new FakeBuiltInPlugin("gated").Manifest;
+        public bool EnabledByDefault => true;
+        public List<GatedStopRuntime> Runtimes { get; } = new();
+
+        public IPluginRuntime CreateRuntime(PluginContext context)
+        {
+            lock (Runtimes)
+            {
+                var runtime = new GatedStopRuntime { Interval = (int)context.Configuration["interval"]! };
+                if (Runtimes.Count > 0) runtime.StopGate.TrySetResult(); // only the first stops slowly
+                Runtimes.Add(runtime);
+                return runtime;
+            }
+        }
+
+        public GatedStopRuntime[] Snapshot() { lock (Runtimes) return Runtimes.ToArray(); }
+    }
+
+    /// <summary>
+    /// A changed configuration makes the reconcile replace the plugin's entry; its old instance stops slowly. Returns the
+    /// pass, started and inside its stop of the old instance, while it holds the reconcile lock.
+    /// </summary>
+    private async Task<(PluginHost Host, GatedBuiltIn Plugin, Task Pass)> ReplacingAsync()
+    {
+        var plugin = new GatedBuiltIn();
+        var (host, manager, _) = Host(plugin);
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => plugin.Snapshot().FirstOrDefault()?.Started == true);
+        Assert.True((await manager.ConfigureAsync("gated", null, new JsonObject { ["interval"] = 9 })).Success);
+        var pass = host.ReconcileAsync();
+        await WaitUntilAsync(() => plugin.Snapshot()[0].StopRequested);
+        return (host, plugin, pass);
+    }
+
+    [Fact]
+    public async Task OperatorRestart_RacingAReconcileThatReplacesThePlugin_LeavesOneInstance_OfTheNewEntry()
+    {
+        // The restart took the entry the pass was replacing and restarted that old supervisor: it ran on next to the new
+        // one, or kept the old entry in place.
+        var (host, plugin, pass) = await ReplacingAsync();
+        var restart = host.RestartAsync("gated");
+        await Task.Delay(100);
+        Assert.False(restart.IsCompleted); // waits for the pass
+        plugin.Snapshot()[0].StopGate.TrySetResult();
+        await pass;
+        Assert.True((await restart).Success);
+
+        await WaitUntilAsync(() => host.GetRuntime("gated") is GatedStopRuntime { Started: true, Ended: false });
+        var runtimes = plugin.Snapshot();
+        Assert.True(runtimes[0].Ended); // the old instance
+        var running = Assert.Single(runtimes, r => r.Started && !r.Ended);
+        Assert.Same(running, host.GetRuntime("gated"));
+        Assert.Equal(9, running.Interval);
+        // The entry is the replaced one: a later pass finds nothing to replace, and no other instance starts meanwhile.
+        await host.ReconcileAsync();
+        await Task.Delay(200);
+        Assert.Same(running, host.GetRuntime("gated"));
+        Assert.Single(plugin.Snapshot(), r => r.Started && !r.Ended);
+        await host.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task OperatorStop_RacingAReconcileThatReplacesThePlugin_LeavesNothingRunning()
+    {
+        // The stop ended the old instance while the pass, which had read "not stopped by the operator", started the new one.
+        var (host, plugin, pass) = await ReplacingAsync();
+        var stop = host.StopAsync("gated");
+        await Task.Delay(100);
+        Assert.False(stop.IsCompleted);
+        plugin.Snapshot()[0].StopGate.TrySetResult();
+        await pass;
+        Assert.True((await stop).Success);
+
+        Assert.DoesNotContain(plugin.Snapshot(), r => r.Started && !r.Ended);
+        Assert.Equal(PluginRunState.Stopped, host.GetStatus("gated")!.State);
+        await host.ReconcileAsync(); // and a later pass leaves it stopped
+        Assert.DoesNotContain(plugin.Snapshot(), r => r.Started && !r.Ended);
+        await host.StopAllAsync();
+    }
+
     // ---------------------------------------------------------------- stop timeout (review main-24)
 
     /// <summary>A run that ignores its cancellation; <see cref="Kill"/> ends it unless it is unkillable.</summary>
