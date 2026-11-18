@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using App.Agent.Daemon.Configuration;
@@ -49,9 +50,9 @@ public sealed class OpcUaClientApplication
 
     public string RejectedStorePath => Path.Combine(_pkiRoot, "rejected");
 
-    public string TrustedStorePath(string driverName) => Path.Combine(_pkiRoot, "trusted", SafeName(driverName));
+    public string TrustedStorePath(string driverName) => Path.Combine(_pkiRoot, "trusted", StoreDirectoryName(driverName));
 
-    public string IssuerStorePath(string driverName) => Path.Combine(_pkiRoot, "issuers", SafeName(driverName));
+    public string IssuerStorePath(string driverName) => Path.Combine(_pkiRoot, "issuers", StoreDirectoryName(driverName));
 
     /// <summary>
     /// Builds and validates the application configuration for one driver, creating the application
@@ -174,11 +175,26 @@ public sealed class OpcUaClientApplication
         foreach (var certificate in certificates) certificate.Dispose();
     }
 
-    private static string SafeName(string name)
+    /// <summary>
+    /// The directory of a driver's trust stores: the driver name itself when it is a plain file name
+    /// (ASCII letters, digits, '_', '-' and '.', not starting or ending with '.', not a Windows device
+    /// name), otherwise '~' and the hexadecimal UTF-8 of the name. Distinct names get distinct
+    /// directories ('~' cannot occur in a driver name; "press" and "press." used to share one, whose
+    /// trust list each connect rewrote), and no name leaves the store ('.', '..').
+    /// </summary>
+    public static string StoreDirectoryName(string driverName)
     {
-        var chars = (name ?? string.Empty).Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' ? c : '_').ToArray();
-        var safe = new string(chars).Trim('.');
-        return safe.Length == 0 ? "default" : safe;
+        var name = driverName ?? string.Empty;
+        bool plain = name.Length > 0 && name[0] != '.' && name[^1] != '.' &&
+            name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') && !IsWindowsDeviceName(name);
+        return plain ? name : "~" + Convert.ToHexString(Encoding.UTF8.GetBytes(name));
+    }
+
+    private static bool IsWindowsDeviceName(string name)
+    {
+        var stem = name.Split('.')[0].ToUpperInvariant();
+        return stem is "CON" or "PRN" or "AUX" or "NUL" ||
+            (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal)) && char.IsAsciiDigit(stem[3]));
     }
 
     private sealed class OpcUaTelemetryContext : TelemetryContextBase

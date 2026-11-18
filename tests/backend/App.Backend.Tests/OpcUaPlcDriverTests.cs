@@ -140,6 +140,31 @@ public sealed class OpcUaPlcDriverTests : IDisposable
     }
 
     [Fact]
+    public void TrustStores_OfDriversWhoseNamesDifferOnlyInDots_AreSeparate()
+    {
+        var application = new OpcUaClientApplication(_stateDir, NullLoggerFactory.Instance);
+        var names = new[] { "press", "press.", ".press", "..press..", "...", ".", "..", "CON", "con.1", "line-1" };
+        var paths = names.Select(application.TrustedStorePath).ToList();
+
+        Assert.Equal(names.Length, paths.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        var root = Path.GetFullPath(Path.Combine(_stateDir, "opcua", "pki", "trusted"));
+        Assert.All(paths, p => Assert.Equal(root, Path.GetDirectoryName(Path.GetFullPath(p))));
+        Assert.Equal(Path.Combine(root, "press"), application.TrustedStorePath("press")); // existing stores keep their place
+        Assert.Equal(Path.Combine(root, "line-1"), application.TrustedStorePath("line-1"));
+
+        // Each driver's list is its own: rewriting one does not replace the other's.
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        X509Certificate2 Cert(string cn) => new CertificateRequest($"CN={cn}", rsa, System.Security.Cryptography.HashAlgorithmName.SHA256,
+            System.Security.Cryptography.RSASignaturePadding.Pkcs1).CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+        using var x = Cert("Server X");
+        using var y = Cert("Server Y");
+        application.WriteTrustList("press", null, x.ExportCertificatePem());
+        application.WriteTrustList("press.", null, y.ExportCertificatePem());
+        Assert.Equal(new[] { $"{x.Thumbprint}.der" }, Directory.GetFiles(Path.Combine(application.TrustedStorePath("press"), "certs")).Select(Path.GetFileName));
+        Assert.Equal(new[] { $"{y.Thumbprint}.der" }, Directory.GetFiles(Path.Combine(application.TrustedStorePath("press."), "certs")).Select(Path.GetFileName));
+    }
+
+    [Fact]
     public async Task Driver_CountsErrorsAndBacksOff_WhenTheServerIsUnreachable()
     {
         var driver = new OpcUaPlcDriver(OpcConfig("opc.tcp://127.0.0.1:1", "None", "None"),
