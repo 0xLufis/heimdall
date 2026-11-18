@@ -173,6 +173,33 @@ public class PluginSupervisionTests : IDisposable
         Assert.Equal("baseUrl is required", supervised.Snapshot.Detail);
     }
 
+    // ---------------------------------------------------------------- killing a process tree (review plugins-21)
+
+    [Fact]
+    public void KillingATree_ThatCannotBeEndedWhole_FallsBackToTheRoot_AndNeverThrows()
+    {
+        // Process.Kill(true) reports a descendant it could not end as an AggregateException; on the execution timeout's
+        // timer thread that ended the agent.
+        var calls = new List<string>();
+        var failures = new List<Exception>();
+        PluginProcessKill.Kill(() => false,
+            () => { calls.Add("tree"); throw new AggregateException("Not all processes in the process tree could be terminated.", new System.ComponentModel.Win32Exception(1)); },
+            () => calls.Add("root"), failures.Add);
+        Assert.Equal(new[] { "tree", "root" }, calls);
+        Assert.IsType<AggregateException>(Assert.Single(failures));
+
+        // The root cannot be killed either: still nothing escapes.
+        failures.Clear();
+        PluginProcessKill.Kill(() => false, () => throw new AggregateException(), () => throw new System.ComponentModel.Win32Exception(5), failures.Add);
+        Assert.Equal(2, failures.Count);
+
+        // Exited meanwhile, or never running: nothing more is done.
+        calls.Clear();
+        PluginProcessKill.Kill(() => false, () => throw new InvalidOperationException("No process is associated with this object."), () => calls.Add("root"));
+        PluginProcessKill.Kill(() => true, () => calls.Add("tree"), () => calls.Add("root"));
+        Assert.Empty(calls);
+    }
+
     // ---------------------------------------------------------------- stop timeout (review main-24)
 
     /// <summary>A run that ignores its cancellation; <see cref="Kill"/> ends it unless it is unkillable.</summary>

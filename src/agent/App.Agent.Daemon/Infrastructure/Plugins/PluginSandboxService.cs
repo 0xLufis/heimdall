@@ -291,12 +291,9 @@ public class PluginSandboxService : IPluginSandboxService
         }
     }
 
-    private void KillTree(Process process, string pluginId)
-    {
-        try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-        catch (InvalidOperationException) { /* already exited */ }
-        catch (System.ComponentModel.Win32Exception ex) { _logger.LogWarning(ex, "Could not stop plugin '{PluginId}'", pluginId); }
-    }
+    /// <summary>Kills the process tree, else the root process; never throws (it runs on the timeout's timer thread).</summary>
+    private void KillTree(Process process, string pluginId) =>
+        PluginProcessKill.Kill(process, ex => _logger.LogWarning(ex, "Could not stop the whole process tree of plugin '{PluginId}'", pluginId));
 
     private async Task<PluginExecutionResult> ExecuteStagedAsync(PluginPackageBundle bundle, string safePluginId, string[]? arguments)
     {

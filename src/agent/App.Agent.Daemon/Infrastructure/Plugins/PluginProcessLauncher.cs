@@ -36,6 +36,42 @@ public interface IPluginProcessLauncher
         throw new PlatformNotSupportedException("Starting a process as LocalService is only possible on Windows.");
 }
 
+/// <summary>
+/// Ends a plugin process and its descendants and never throws (review plugins-21): <see cref="Process.Kill(bool)"/>
+/// reports a descendant it could not end (a root grandchild of a non-root agent, a protected process on Windows) as an
+/// <see cref="AggregateException"/>, which on the execution timeout's timer thread ended the agent. When the tree cannot
+/// be ended, the root process is killed at least; every failure goes to <c>onFailure</c>.
+/// </summary>
+public static class PluginProcessKill
+{
+    public static void Kill(Process process, Action<Exception>? onFailure = null) =>
+        Kill(() => process.HasExited, () => process.Kill(entireProcessTree: true), () => process.Kill(), onFailure);
+
+    public static void Kill(Func<bool> hasExited, Action killTree, Action killRoot, Action<Exception>? onFailure = null)
+    {
+        try
+        {
+            if (!hasExited()) killTree();
+        }
+        catch (InvalidOperationException)
+        {
+            // Exited meanwhile (or never started): nothing to end.
+        }
+        catch (Exception treeFailure)
+        {
+            onFailure?.Invoke(treeFailure);
+            try
+            {
+                if (!hasExited()) killRoot();
+            }
+            catch (Exception rootFailure)
+            {
+                onFailure?.Invoke(rootFailure);
+            }
+        }
+    }
+}
+
 public sealed class SystemPluginProcessLauncher : IPluginProcessLauncher
 {
     public IPluginProcess StartAsLocalService(ProcessStartInfo startInfo) =>
@@ -89,15 +125,7 @@ public sealed class SystemPluginProcessLauncher : IPluginProcessLauncher
 
         public Task WaitForExitAsync(CancellationToken cancellationToken) => _process.WaitForExitAsync(cancellationToken);
 
-        public void Kill()
-        {
-            try
-            {
-                if (!_process.HasExited) _process.Kill(entireProcessTree: true);
-            }
-            catch (InvalidOperationException) { /* already exited */ }
-            catch (Win32Exception) { /* access denied / exiting */ }
-        }
+        public void Kill() => PluginProcessKill.Kill(_process);
 
         public void Dispose() => _process.Dispose();
     }
