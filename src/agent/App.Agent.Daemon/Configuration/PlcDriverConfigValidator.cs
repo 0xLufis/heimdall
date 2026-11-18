@@ -441,6 +441,6 @@ public static partial class PlcDriverConfigValidator
     {
         if (text == null) return "null";
         var cleaned = new string(text.Select(c => char.IsControl(c) ? '?' : c).ToArray());
-        return cleaned.Length <= 80 ? cleaned : cleaned[..80] + "...";
+        return cleaned.Length <= 80 ? cleaned : App.Contracts.Sanitization.StringSanitizer.Truncate(cleaned, 80) + "...";
     }
 }

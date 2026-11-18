@@ -120,7 +120,7 @@ public sealed class CrashRecorder
         string hashInput = innermost.GetType().FullName + "\n" + string.Join("\n", frames);
 
         string message = innermost.Message ?? string.Empty;
-        if (message.Length > MaxMessageLength) message = message[..MaxMessageLength] + "...";
+        if (message.Length > MaxMessageLength) message = App.Contracts.Sanitization.StringSanitizer.Truncate(message, MaxMessageLength) + "...";
 
         return new CrashRecord
         {

@@ -116,7 +116,7 @@ public static class LifecycleReportBuilder
         EventId = eventId,
         Source = LifecycleContract.Source,
         Level = level,
-        Message = text.Length > MaxMessageLength ? text[..MaxMessageLength] : text,
+        Message = App.Contracts.Sanitization.StringSanitizer.Truncate(text, MaxMessageLength),
         Timestamp = Timestamp.FromDateTimeOffset(at),
         PayloadJson = payload.ToJsonString()
     };

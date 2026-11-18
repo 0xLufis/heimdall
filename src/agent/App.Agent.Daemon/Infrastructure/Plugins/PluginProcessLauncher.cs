@@ -123,7 +123,7 @@ public sealed class SystemPluginProcessLauncher : IPluginProcessLauncher
         return new SystemPluginProcess(process, KillFailed);
     }
 
-    private static string Truncate(string line) => line.Length <= 2000 ? line : line[..2000] + "...";
+    private static string Truncate(string line) => line.Length <= 2000 ? line : App.Contracts.Sanitization.StringSanitizer.Truncate(line, 2000) + "...";
 
     private sealed class SystemPluginProcess : IPluginProcess
     {

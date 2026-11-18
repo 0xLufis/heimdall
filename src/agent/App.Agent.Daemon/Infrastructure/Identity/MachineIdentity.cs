@@ -450,5 +450,5 @@ public sealed class MachineIdentityResolver : IMachineIdentity
         return key?.GetValue("MachineGuid")?.ToString();
     }
 
-    private static string Shorten(string value) => value.Length <= 48 ? value : value[..48] + "...";
+    private static string Shorten(string value) => value.Length <= 48 ? value : App.Contracts.Sanitization.StringSanitizer.Truncate(value, 48) + "...";
 }

@@ -166,7 +166,7 @@ public class ExtensionRegistry : IExtensionRegistry
                 return false;
             }
             string? unit = string.IsNullOrWhiteSpace(metric.Unit) ? null : StringSanitizer.StripCrlf(metric.Unit);
-            if (unit is { Length: > 32 }) unit = unit[..32];
+            if (unit is { Length: > 32 }) unit = StringSanitizer.Truncate(unit, 32);
             points.Add(new ExtensionMetricPoint(source, key, metric.Value, metric.Timestamp ?? now, unit));
         }
 
@@ -234,7 +234,7 @@ public class ExtensionRegistry : IExtensionRegistry
     private static string SourceToken(string? source)
     {
         string token = StringSanitizer.ToSafeToken(source, fallback: "Custom");
-        return token.Length <= 48 ? token : token[..48];
+        return StringSanitizer.Truncate(token, 48);
     }
 }
 

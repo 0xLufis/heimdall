@@ -105,7 +105,7 @@ public sealed class Worker : BackgroundService
                 App.Contracts.Errors.ErrorCode.InternalError);
         }
         // The message can be a plugin's output (review plugins-20): the log gets its start only.
-        string loggedMessage = result.Message is { Length: > 2000 } message ? message[..2000] + $"... ({message.Length} characters)" : result.Message;
+        string loggedMessage = result.Message is { Length: > 2000 } message ? App.Contracts.Sanitization.StringSanitizer.Truncate(message, 2000) + $"... ({message.Length} characters)" : result.Message;
         _logger.LogInformation("Command execution result: {CommandType} -> Success={Success}, Message={Message}",
             command.Type, result.Success, loggedMessage);
         await ReportCommandResultAsync(command, result, machineIdentifier, hostname, cancellationToken);

@@ -164,7 +164,7 @@ public abstract class PlcDriverBase : IPlcDriver
         lock (_healthLock)
         {
             _errorCount++;
-            _lastError = message.Length > 300 ? message[..300] : message;
+            _lastError = App.Contracts.Sanitization.StringSanitizer.Truncate(message, 300);
             _lastErrorAt = Time.GetUtcNow();
         }
     }

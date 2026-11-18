@@ -217,7 +217,7 @@ public sealed class OsShutdownEvidenceProvider : IOsShutdownEvidenceProvider
             else if (process == "kernel" && message.Contains("Kernel panic", StringComparison.Ordinal))
             {
                 evidence.Kind = OsEvidence.Kinds.Bugcheck;
-                evidence.Reason = message.Length > 200 ? message[..200] : message;
+                evidence.Reason = App.Contracts.Sanitization.StringSanitizer.Truncate(message, 200);
             }
             else
             {
