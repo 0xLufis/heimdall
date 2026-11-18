@@ -87,10 +87,7 @@ public sealed class BeckhoffAdsConnection : IAdsConnection
         var symbol = Find(symbolPath);
         var result = await symbol.ReadValueAsync(cancellationToken).ConfigureAwait(false);
         var error = (AdsErrorCode)result.ErrorCode;
-        if (error is AdsErrorCode.DeviceSymbolNotFound or AdsErrorCode.DeviceInvalidOffset or AdsErrorCode.DeviceInvalidSize)
-        {
-            throw new AdsSymbolException($"symbol {symbolPath}: {error}");
-        }
+        if (IsSymbolError(error)) throw new AdsSymbolException($"symbol {symbolPath}: {error}");
         if (error != AdsErrorCode.NoError) throw new AdsErrorException($"reading {symbolPath} failed", error);
         return result.Value;
     }
@@ -100,10 +97,35 @@ public sealed class BeckhoffAdsConnection : IAdsConnection
         var symbol = Find(symbolPath);
         symbol.NotificationSettings = new NotificationSettings(AdsTransMode.OnChange, Math.Max(1, cycleMs), 0);
         EventHandler<ValueChangedEventArgs> handler = (_, e) => onChange(e.Value);
-        symbol.ValueChanged += handler;
+        try
+        {
+            // Registers the ADS device notification on the target.
+            symbol.ValueChanged += handler;
+        }
+        catch (AdsErrorException ex) when (IsSymbolError(ex.ErrorCode))
+        {
+            throw new AdsSymbolException($"symbol {symbolPath} cannot be monitored: {ex.ErrorCode}", ex);
+        }
+        catch (NotSupportedException ex)
+        {
+            // E.g. a property or reference the symbol loader cannot register a notification for.
+            throw new AdsSymbolException($"symbol {symbolPath} cannot be monitored: {ex.Message}", ex);
+        }
         lock (_subscriptions) _subscriptions.Add((symbol, handler));
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    /// ADS errors that concern one symbol (it cannot be read or monitored: unknown, wrong size or offset,
+    /// access, notification not supported or the target's notification limit reached), as opposed to the
+    /// connection or the target as a whole. Such a symbol is marked bad; the session goes on.
+    /// </summary>
+    public static bool IsSymbolError(AdsErrorCode error) => error is
+        AdsErrorCode.DeviceSymbolNotFound or AdsErrorCode.DeviceInvalidOffset or AdsErrorCode.DeviceInvalidSize or
+        AdsErrorCode.DeviceInvalidGroup or AdsErrorCode.DeviceInvalidAccess or AdsErrorCode.DeviceInvalidData or
+        AdsErrorCode.DeviceInvalidParam or AdsErrorCode.DeviceInvalidArrayIndex or AdsErrorCode.DeviceSymbolNotActive or
+        AdsErrorCode.DeviceAccessDenied or AdsErrorCode.DeviceServiceNotSupported or AdsErrorCode.DeviceTransModeNotSupported or
+        AdsErrorCode.DeviceNoMoreHandles or AdsErrorCode.DeviceInvalidWatchsize;
 
     /// <summary>Finds a symbol by instance path, descending into sub-symbols (<c>MAIN.stData.fValue</c>).</summary>
     private IValueSymbol Find(string symbolPath)

@@ -13,12 +13,20 @@ using Microsoft.Extensions.Logging;
 /// Connection loop shared by the drivers: <see cref="RunSessionAsync"/> opens one connection and
 /// reads until the connection is lost (it returns or throws); the base class then marks every value
 /// bad, waits with exponential back-off (1 s doubling to 60 s, +/- 20 % jitter; reset once a session
-/// delivered a value) and tries again, until the run is cancelled.
+/// delivered a value and stayed connected for <see cref="MinHealthySession"/>) and tries again, until
+/// the run is cancelled.
 /// </summary>
 public abstract class PlcDriverBase : IPlcDriver
 {
     public static readonly TimeSpan MinBackoff = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// How long a session must stay connected (and deliver a good value) before the back-off starts
+    /// over: a session that delivers once and then fails right away (a symbol that cannot be monitored,
+    /// a range that times out) keeps backing off instead of reconnecting about once a second.
+    /// </summary>
+    public static readonly TimeSpan MinHealthySession = TimeSpan.FromSeconds(60);
 
     private readonly ConcurrentDictionary<string, PlcPointSample> _values = new(StringComparer.Ordinal);
     private readonly object _healthLock = new();
@@ -29,6 +37,7 @@ public abstract class PlcDriverBase : IPlcDriver
     private string? _lastError;
     private string? _detail;
     private bool _deliveredThisSession;
+    private long? _sessionConnectedAt;
 
     protected PlcDriverBase(PlcDriverConfig config, ILogger logger, TimeProvider? timeProvider = null, Func<int, TimeSpan>? backoff = null)
     {
@@ -60,7 +69,12 @@ public abstract class PlcDriverBase : IPlcDriver
         while (!cancellationToken.IsCancellationRequested)
         {
             SetState(PlcConnectionState.Connecting);
-            lock (_healthLock) _deliveredThisSession = false;
+            lock (_healthLock)
+            {
+                _deliveredThisSession = false;
+                _sessionConnectedAt = null;
+            }
+            long sessionEnded = 0;
             try
             {
                 await RunSessionAsync(cancellationToken).ConfigureAwait(false);
@@ -81,15 +95,20 @@ public abstract class PlcDriverBase : IPlcDriver
             }
             finally
             {
+                sessionEnded = Time.GetTimestamp();
                 await CloseSessionAsync().ConfigureAwait(false);
                 MarkAllBad();
             }
 
             if (cancellationToken.IsCancellationRequested) break;
 
-            bool delivered;
-            lock (_healthLock) delivered = _deliveredThisSession;
-            failedAttempts = delivered ? 0 : failedAttempts + 1;
+            bool healthy;
+            lock (_healthLock)
+            {
+                healthy = _deliveredThisSession && _sessionConnectedAt is { } connectedAt &&
+                    Time.GetElapsedTime(connectedAt, sessionEnded) >= MinHealthySession;
+            }
+            failedAttempts = healthy ? 0 : failedAttempts + 1;
             var delay = _backoff(Math.Max(0, failedAttempts - 1));
             SetState(PlcConnectionState.Reconnecting);
             Interlocked.Increment(ref _reconnectCount);
@@ -117,7 +136,11 @@ public abstract class PlcDriverBase : IPlcDriver
 
     protected void MarkConnected()
     {
-        lock (_healthLock) _lastConnectedAt = Time.GetUtcNow();
+        lock (_healthLock)
+        {
+            _lastConnectedAt = Time.GetUtcNow();
+            _sessionConnectedAt = Time.GetTimestamp();
+        }
         SetState(PlcConnectionState.Connected);
         Logger.LogInformation("PLC driver {Driver} connected to {Endpoint}", Config.Name, Config.Endpoint);
     }

@@ -5,6 +5,7 @@ using App.Agent.Daemon.Configuration;
 using App.Agent.Daemon.Infrastructure.Beckhoff;
 using App.Agent.Daemon.Infrastructure.Plc;
 using Microsoft.Extensions.Logging.Abstractions;
+using AdsErrorCode = TwinCAT.Ads.AdsErrorCode;
 
 namespace App.Backend.Tests;
 
@@ -23,6 +24,7 @@ public sealed class AdsPlcDriverTests
         public volatile bool Reachable = true;
         public int Connections;
         public int Subscriptions;
+        public ConcurrentDictionary<string, bool> NotMonitorable { get; } = new(StringComparer.OrdinalIgnoreCase);
         public ConcurrentDictionary<string, Action<object?>> Subscribers { get; } = new(StringComparer.OrdinalIgnoreCase);
         public ConcurrentBag<FakeConnection> Opened { get; } = new();
         public volatile FakeConnection? Latest;
@@ -77,6 +79,7 @@ public sealed class AdsPlcDriverTests
         public Task SubscribeAsync(string symbolPath, int cycleMs, Action<object?> onChange, CancellationToken cancellationToken)
         {
             if (!_target.Symbols.ContainsKey(symbolPath)) throw new AdsSymbolException($"symbol {symbolPath} not found");
+            if (_target.NotMonitorable.ContainsKey(symbolPath)) throw new AdsSymbolException($"symbol {symbolPath} cannot be monitored: DeviceNoMoreHandles");
             _target.Subscribers[symbolPath] = onChange;
             Interlocked.Increment(ref _target.Subscriptions);
             return Task.CompletedTask;
@@ -260,6 +263,45 @@ public sealed class AdsPlcDriverTests
             cts.Cancel();
             await run.WaitAsync(TimeSpan.FromSeconds(5));
         }
+    }
+
+    [Fact]
+    public async Task SymbolThatReadsButCannotBeMonitored_IsBad_WhileTheSessionAndTheOthersGoOn()
+    {
+        var target = Target();
+        target.NotMonitorable["MAIN.tCycle"] = true; // e.g. the target's notification limit is reached
+        var driver = Driver(AdsConfig(), target);
+        using var cts = new CancellationTokenSource();
+        var run = Task.Run(() => driver.RunAsync(cts.Token));
+        try
+        {
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().LastError?.Contains("MAIN.tCycle") == true, TimeSpan.FromSeconds(5), "the refused notification");
+            await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 2, TimeSpan.FromSeconds(5), "the monitored symbols");
+            // Its value read at connect is not kept as good: no notification would ever replace it.
+            Assert.False(driver.Values["CycleTimeMs"].IsGood);
+            Assert.Null(driver.Values["CycleTimeMs"].Value);
+            await Task.Delay(300); // several keep-alives
+            Assert.Equal(1, target.Connections);
+            Assert.True(driver.GetHealth().Connected);
+        }
+        finally
+        {
+            cts.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
+    public void SymbolErrors_AreTheAdsErrorsThatConcernOneSymbol()
+    {
+        Assert.True(BeckhoffAdsConnection.IsSymbolError(AdsErrorCode.DeviceSymbolNotFound));
+        Assert.True(BeckhoffAdsConnection.IsSymbolError(AdsErrorCode.DeviceInvalidSize));
+        Assert.True(BeckhoffAdsConnection.IsSymbolError(AdsErrorCode.DeviceNoMoreHandles)); // notification limit
+        Assert.True(BeckhoffAdsConnection.IsSymbolError(AdsErrorCode.DeviceServiceNotSupported));
+        Assert.False(BeckhoffAdsConnection.IsSymbolError(AdsErrorCode.NoError));
+        Assert.False(BeckhoffAdsConnection.IsSymbolError(AdsErrorCode.TargetPortNotFound)); // the connection
+        Assert.False(BeckhoffAdsConnection.IsSymbolError(AdsErrorCode.ClientSyncTimeOut));
+        Assert.False(BeckhoffAdsConnection.IsSymbolError(AdsErrorCode.DeviceSymbolVersionInvalid)); // the whole symbol table
     }
 
     [Fact]

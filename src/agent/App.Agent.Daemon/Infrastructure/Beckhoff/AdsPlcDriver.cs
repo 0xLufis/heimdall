@@ -104,6 +104,8 @@ public sealed class AdsPlcDriver : PlcDriverBase
             }
             catch (AdsSymbolException ex)
             {
+                // Readable but not monitorable: no notification will replace the value read above.
+                StoreValue(point, null, false);
                 RecordError(ex.Message);
             }
         }

@@ -79,6 +79,29 @@ internal sealed class ScriptedPlcDriver : PlcDriverBase
     }
 }
 
+/// <summary>
+/// A <see cref="TimeProvider"/> on the real clocks (timers and delays run in real time) whose wall clock and
+/// monotonic timestamp a test can move: <see cref="Advance"/> moves both (time passed), <see cref="StepWallClock"/>
+/// only the wall clock (NTP or an operator setting the clock).
+/// </summary>
+internal sealed class PlcTestClock : TimeProvider
+{
+    private long _monotonicOffset; // TimestampFrequency ticks
+    private long _wallOffset;      // TimeSpan ticks
+
+    public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + TimeSpan.FromTicks(Interlocked.Read(ref _wallOffset));
+
+    public override long GetTimestamp() => base.GetTimestamp() + Interlocked.Read(ref _monotonicOffset);
+
+    public void Advance(TimeSpan by)
+    {
+        Interlocked.Add(ref _monotonicOffset, (long)(by.TotalSeconds * TimestampFrequency));
+        Interlocked.Add(ref _wallOffset, by.Ticks);
+    }
+
+    public void StepWallClock(TimeSpan by) => Interlocked.Add(ref _wallOffset, by.Ticks);
+}
+
 internal static class PlcTestWait
 {
     public static Task UntilAsync(Func<bool> condition, TimeSpan timeout, string what) => UntilAsync(condition, timeout, () => what);

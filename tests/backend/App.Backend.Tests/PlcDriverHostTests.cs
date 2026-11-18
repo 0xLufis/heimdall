@@ -41,8 +41,9 @@ public sealed class PlcDriverHostTests : IDisposable
     }
 
     [Fact]
-    public async Task Driver_ReconnectsWithGrowingBackoff_AndResetsItAfterASessionDeliveredValues()
+    public async Task Driver_ReconnectsWithGrowingBackoff_AndResetsItAfterASessionThatDeliveredAndStayedConnected()
     {
+        var clock = new PlcTestClock();
         var attempts = new List<int>();
         var delivered = new TaskCompletionSource();
         var driver = new ScriptedPlcDriver(Config(), async (d, session, ct) =>
@@ -50,10 +51,14 @@ public sealed class PlcDriverHostTests : IDisposable
             if (session <= 3) throw new IOException($"refused {session}");
             d.Connected();
             d.Store("SpindleRpm", 1200.0);
-            if (session == 4) throw new IOException("lost after delivering");
+            if (session == 4)
+            {
+                clock.Advance(PlcDriverBase.MinHealthySession); // the session ran for a minute
+                throw new IOException("lost after delivering");
+            }
             delivered.TrySetResult();
             await Task.Delay(Timeout.Infinite, ct);
-        }, backoff: attempt => { lock (attempts) attempts.Add(attempt); return TimeSpan.FromMilliseconds(5); });
+        }, clock, attempt => { lock (attempts) attempts.Add(attempt); return TimeSpan.FromMilliseconds(5); });
 
         using var cts = new CancellationTokenSource();
         var run = driver.RunAsync(cts.Token);
@@ -64,13 +69,39 @@ public sealed class PlcDriverHostTests : IDisposable
         Assert.Equal(4, health.ErrorCount);
         Assert.Equal(4, health.ReconnectCount);
         Assert.Equal("lost after delivering", health.LastError);
-        // Three failures in a row back off further each time; the session that delivered resets it.
+        // Three failures in a row back off further each time; the session that delivered and lasted resets it.
         lock (attempts) Assert.Equal(new[] { 0, 1, 2, 0 }, attempts);
 
         cts.Cancel();
         await run.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(nameof(PlcConnectionState.Stopped), driver.GetHealth().State);
         Assert.False(driver.Values["SpindleRpm"].IsGood); // a stopped connection does not keep "good" values
+    }
+
+    [Fact]
+    public async Task Driver_KeepsBackingOff_WhenASessionFailsRightAfterDeliveringAValue()
+    {
+        // E.g. an ADS symbol that reads but cannot be monitored, or a Modbus range that times out after the
+        // first good poll: every session delivers once and fails at once. That is not a healthy session.
+        var attempts = new List<int>();
+        var lastSession = new TaskCompletionSource();
+        var driver = new ScriptedPlcDriver(Config(), async (d, session, ct) =>
+        {
+            if (session <= 2) throw new IOException($"refused {session}");
+            d.Connected();
+            d.Store("SpindleRpm", 1200.0);
+            if (session <= 4) throw new IOException("lost right after delivering");
+            lastSession.TrySetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+        }, backoff: attempt => { lock (attempts) attempts.Add(attempt); return TimeSpan.FromMilliseconds(5); });
+
+        using var cts = new CancellationTokenSource();
+        var run = driver.RunAsync(cts.Token);
+        await lastSession.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        lock (attempts) Assert.Equal(new[] { 0, 1, 2, 3 }, attempts);
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     [Fact]
