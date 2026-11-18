@@ -29,8 +29,6 @@ public static class AgentConfigUpdatePolicy
         "DefaultExtensionTtlSeconds", "ExtensionPayloadMaxBytes",
         // Per-plugin enabled flag and configuration (as PLUGIN_CONTROL configure) and the PLC connections.
         "Plugins", "PlcDrivers",
-        // Sent by the web app's command dialog (sampling interval); not an AgentConfig property, kept by the agent as is.
-        "SamplingIntervalSeconds",
     };
 
     /// <summary>

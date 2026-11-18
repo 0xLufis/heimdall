@@ -602,37 +602,68 @@ public class ConfigurationService : IConfigurationService
     }
 
     /// <inheritdoc />
-    public bool ApplyAuthenticatedConfigUpdate(string jsonConfig)
+    public bool ApplyAuthenticatedConfigUpdate(string jsonConfig) => ApplyAuthenticatedConfigUpdate(jsonConfig, out _);
+
+    /// <inheritdoc />
+    public bool ApplyAuthenticatedConfigUpdate(string jsonConfig, out string? problem)
     {
         lock (_syncLock)
         {
             AgentConfig candidate;
             try
             {
+                // A remote update may only name settings this agent has: an unknown key used to be stored and
+                // acknowledged as applied while it changed nothing (the dashboard's old "sampling interval").
+                var unknown = UnknownSettings(jsonConfig);
+                if (unknown.Count > 0)
+                {
+                    problem = $"{string.Join(", ", unknown)} {(unknown.Count == 1 ? "is not a setting" : "are not settings")} of this agent version; nothing was changed";
+                    _logger.LogError("Configuration update rejected: {Problem}.", problem);
+                    return false;
+                }
                 candidate = MergeOnto(_config, jsonConfig);
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or NotSupportedException or ArgumentException)
             {
+                problem = $"the payload is not a usable configuration object ({ex.Message})";
                 _logger.LogError("Configuration update rejected: payload is not a usable configuration object ({Error}).", ex.Message);
                 return false;
             }
 
             if (WeakensCommandSecurity(_config, candidate) is { } weakened)
             {
+                problem = $"a remote update may not change {weakened}; it is set in agent.json on the host";
                 _logger.LogError("Configuration update rejected, active configuration unchanged: a remote update may not change {Setting}; set it in agent.json on the host.", weakened);
                 return false;
             }
 
             if (!TryActivate(candidate, out var problems))
             {
-                _logger.LogError("Configuration update rejected, active configuration unchanged: {Problems}",
-                    string.Join("; ", problems.Select(p => p.ToString())));
+                problem = string.Join("; ", problems.Select(p => p.ToString()));
+                _logger.LogError("Configuration update rejected, active configuration unchanged: {Problems}", problem);
                 return false;
             }
         }
 
+        problem = null;
         _logger.LogInformation("Configuration updated from an authenticated payload.");
         return true;
+    }
+
+    /// <summary>Property names of <see cref="AgentConfig"/> a configuration payload may name (any case).</summary>
+    private static readonly HashSet<string> SettingNames = typeof(AgentConfig)
+        .GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+        .Where(p => p.GetCustomAttributes(typeof(System.Text.Json.Serialization.JsonExtensionDataAttribute), true).Length == 0)
+        .Select(p => p.Name)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The top-level keys of a configuration payload that are not settings of <see cref="AgentConfig"/>.</summary>
+    internal static List<string> UnknownSettings(string jsonConfig)
+    {
+        var documentOptions = new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+        return JsonNode.Parse(jsonConfig, documentOptions: documentOptions) is JsonObject incoming
+            ? incoming.Select(p => p.Key).Where(key => !SettingNames.Contains(key)).ToList()
+            : new List<string>();
     }
 
     /// <summary>Why a set <c>AllowUnsignedCommands</c> has no effect in this build and environment, or null.</summary>

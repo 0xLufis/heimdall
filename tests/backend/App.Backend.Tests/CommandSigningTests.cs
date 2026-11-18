@@ -229,6 +229,8 @@ public class CommandSigningTests
             new { MqttUseTls = false }, new { AuthType = "NoAuth" }, new { AllowedPluginCapabilities = new[] { "*" } },
             new { PluginsDirectory = "/tmp" }, new { ExtensionApiKey = "k" }, new { Environment = "Development" },
             new { HeartbeatIntervalSeconds = 5, UnknownSetting = 1 },
+            // The old command dialog's sampling interval: not an agent setting, no longer allowed for endpoint managers.
+            new { SamplingIntervalSeconds = 30 },
         })
         {
             var refused = Assert.IsType<ObjectResult>(await plantDirector.UpdateConfig(pcId, new AgentConfigUpdateDto { Config = config }));
@@ -244,7 +246,7 @@ public class CommandSigningTests
         // Operational settings, and the backend's own trust bundle (the command dialog's "Load Heimdall bundle").
         Assert.IsType<OkObjectResult>(await engineer.UpdateConfig(pcId, new AgentConfigUpdateDto
         {
-            Config = new { heartbeatIntervalSeconds = 30, RecipeWatchDirectories = new[] { "recipes" }, SamplingIntervalSeconds = 15 }
+            Config = new { heartbeatIntervalSeconds = 30, RecipeWatchDirectories = new[] { "recipes" } }
         }));
         Assert.IsType<OkObjectResult>(await engineer.UpdateConfig(pcId, new AgentConfigUpdateDto
         {
@@ -263,9 +265,9 @@ public class CommandSigningTests
     public void UpdateConfigOperationalKeys_AreAgentSettings_AndExcludeEveryTrustAnchor()
     {
         var agentSettings = typeof(App.Agent.Daemon.AgentConfig).GetProperties().Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // Every operational key is a real agent setting (except the dialog's sampling interval, kept as an unknown property).
-        Assert.All(App.Backend.Api.Services.AgentConfigUpdatePolicy.OperationalKeys.Where(k => k != "SamplingIntervalSeconds"),
-            key => Assert.Contains(key, agentSettings));
+        // Every operational key is a real agent setting (the old dialog's SamplingIntervalSeconds is not one, and not allowed).
+        Assert.All(App.Backend.Api.Services.AgentConfigUpdatePolicy.OperationalKeys, key => Assert.Contains(key, agentSettings));
+        Assert.DoesNotContain("SamplingIntervalSeconds", App.Backend.Api.Services.AgentConfigUpdatePolicy.OperationalKeys);
         foreach (var anchor in new[]
         {
             "BackendUrl", "AuthType", "ClientCertificatePath", "ClientCertificatePassword", "ClientCertificateKeyPath", "ClientCertificateThumbprint",

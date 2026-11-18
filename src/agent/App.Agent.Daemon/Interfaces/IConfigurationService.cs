@@ -14,8 +14,8 @@ public interface IConfigurationService
 
     /// <summary>
     /// Verifies an RSA-SHA256 (PKCS#1 v1.5) signature over <paramref name="data"/> against the configured
-    /// <c>ServerPublicKey</c>. Without a key it fails, unless the development switch
-    /// <c>AllowUnsignedCommands</c> is set. Commands are authenticated by <c>CommandAuthenticator</c>, which uses this.
+    /// <c>ServerPublicKey</c>. Without a key it fails (in dev builds outside the Production environment the switch
+    /// <c>AllowUnsignedCommands</c> accepts it). Commands are authenticated by <c>CommandAuthenticator</c>, which uses this.
     /// </summary>
     bool VerifyServerSignature(byte[] data, string? signatureBase64);
 
@@ -29,6 +29,17 @@ public interface IConfigurationService
     /// (<c>CommandAuthenticator</c>); invalid configurations are rejected and leave the active one unchanged.
     /// </summary>
     bool ApplyAuthenticatedConfigUpdate(string payload);
+
+    /// <summary>
+    /// As <see cref="ApplyAuthenticatedConfigUpdate(string)"/>, and says why a payload was rejected (it names a setting this
+    /// agent does not have, a value is invalid, it would weaken the command checks) so the command result can report it.
+    /// </summary>
+    bool ApplyAuthenticatedConfigUpdate(string payload, out string? problem)
+    {
+        bool applied = ApplyAuthenticatedConfigUpdate(payload);
+        problem = applied ? null : "the configuration update was rejected";
+        return applied;
+    }
 
     /// <summary>
     /// Persists configuration to disk.

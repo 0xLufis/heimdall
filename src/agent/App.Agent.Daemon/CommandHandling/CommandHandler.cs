@@ -184,13 +184,13 @@ public class CommandHandler : ICommandHandler
     private CommandExecutionResult HandleConfigUpdate(ServerCommand command)
     {
         // Already authenticated above; verifying the payload signature again would reject envelope-signed commands.
-        bool updated = _configService.ApplyAuthenticatedConfigUpdate(command.Payload);
+        bool updated = _configService.ApplyAuthenticatedConfigUpdate(command.Payload, out var problem);
         if (updated)
         {
             return new CommandExecutionResult(true, "Configuration updated successfully", ErrorCode.None);
         }
 
-        return new CommandExecutionResult(false, "Failed to apply configuration update", ErrorCode.InvalidPayload);
+        return new CommandExecutionResult(false, $"Configuration update rejected: {problem ?? "invalid configuration"}", ErrorCode.InvalidPayload);
     }
 
     private Task<CommandExecutionResult> HandleFileCheckAsync(ServerCommand command)

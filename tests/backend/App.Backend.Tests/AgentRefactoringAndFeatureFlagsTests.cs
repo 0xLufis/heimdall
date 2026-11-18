@@ -165,6 +165,18 @@ public class AgentRefactoringAndFeatureFlagsTests
     }
 
     [Fact]
+    public async Task UpdateConfig_WithAnUnknownKey_FailsWithTheReason_ForTheCommandResult()
+    {
+        var configService = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig());
+        var handler = new CommandHandler(configService, new FileSystemScanner(), NullLogger<CommandHandler>.Instance, authenticator: new AcceptAllCommands());
+
+        var result = await handler.HandleCommandAsync(new ServerCommand { Type = "UPDATE_CONFIG", Payload = "{\"SamplingIntervalSeconds\":30}" });
+
+        Assert.False(result.Success); // was "Configuration updated successfully"
+        Assert.Equal("Configuration update rejected: SamplingIntervalSeconds is not a setting of this agent version; nothing was changed", result.Message);
+    }
+
+    [Fact]
     public async Task CommandHandler_GuardsDiagnosticDumps_UnderFeatureFlags()
     {
         var config = new AgentConfig { AllowRemoteExecution = true };

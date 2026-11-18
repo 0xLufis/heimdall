@@ -502,6 +502,25 @@ public class AgentDurablePersistenceTests : IDisposable
         Assert.Equal("http://plant-a.example:5001", new AgentConfigStore(paths.ConfigFile).Load().Config.BackendUrl);
     }
 
+    [Fact]
+    public void ConfigUpdate_NamingASettingThisAgentDoesNotHave_IsRejectedAsAWhole_WithTheReason()
+    {
+        var paths = AgentPaths.ForRoot(_root);
+        File.WriteAllText(paths.ConfigFile, GoodConfigJson);
+        var service = new ConfigurationService(NullLogger<ConfigurationService>.Instance, paths: paths);
+
+        // It used to be stored as an unknown property and acknowledged as applied, changing nothing.
+        Assert.False(service.ApplyAuthenticatedConfigUpdate("{\"HeartbeatIntervalSeconds\":45,\"SamplingIntervalSeconds\":30}", out var problem));
+        Assert.Contains("SamplingIntervalSeconds is not a setting of this agent version", problem);
+        Assert.Equal(15, service.Config.HeartbeatIntervalSeconds); // nothing of it was applied
+        Assert.DoesNotContain("SamplingIntervalSeconds", File.ReadAllText(paths.ConfigFile));
+
+        // Known settings, in any case, still apply.
+        Assert.True(service.ApplyAuthenticatedConfigUpdate("{\"heartbeatIntervalSeconds\":45}", out problem));
+        Assert.Null(problem);
+        Assert.Equal(45, service.Config.HeartbeatIntervalSeconds);
+    }
+
     // ---------------------------------------------------------------- state files
 
     private sealed class Marker
