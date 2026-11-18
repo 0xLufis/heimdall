@@ -233,6 +233,50 @@ public class PluginSupervisionTests : IDisposable
         Assert.Empty(calls);
     }
 
+    [Fact]
+    public void KillingTheLocalServiceBrowser_CatchesEverything_AndFallsBackToItsHandle()
+    {
+        // Follow-up service-account-kill: WindowsServiceAccountProcess killed the tree by process id and caught only
+        // ArgumentException, InvalidOperationException and Win32Exception, so the AggregateException of a descendant it
+        // could not end escaped (the gap review plugins-21 closed for the other plugin processes).
+        var calls = new List<string>();
+        var failures = new List<Exception>();
+        PluginProcessKill.KillById(4711, () => false,
+            id => { calls.Add($"tree {id}"); throw new AggregateException("Not all processes in the process tree could be terminated.", new System.ComponentModel.Win32Exception(5)); },
+            () => calls.Add("root by handle"), failures.Add);
+        Assert.Equal(new[] { "tree 4711", "root by handle" }, calls);
+        Assert.IsType<AggregateException>(Assert.Single(failures));
+
+        // Access denied on the tree, then TerminateProcess fails too: both reported, nothing thrown.
+        failures.Clear();
+        PluginProcessKill.KillById(4711, () => false, _ => throw new System.ComponentModel.Win32Exception(5),
+            () => throw new System.ComponentModel.Win32Exception(5, "TerminateProcess of the LocalService process failed."), failures.Add);
+        Assert.Equal(2, failures.Count);
+
+        // Something else entirely (not one of the exceptions the old code named) is caught as well.
+        failures.Clear();
+        calls.Clear();
+        PluginProcessKill.KillById(4711, () => false, _ => throw new NotSupportedException("odd"), () => calls.Add("root by handle"), failures.Add);
+        Assert.Equal(new[] { "root by handle" }, calls);
+        Assert.IsType<NotSupportedException>(Assert.Single(failures));
+
+        // The id names no process any more (GetProcessById: ArgumentException), or it has exited: nothing more, no report.
+        failures.Clear();
+        calls.Clear();
+        PluginProcessKill.KillById(4711, () => false, _ => throw new ArgumentException("Process with an Id of 4711 is not running."), () => calls.Add("root by handle"), failures.Add);
+        PluginProcessKill.KillById(4711, () => true, id => calls.Add($"tree {id}"), () => calls.Add("root by handle"), failures.Add);
+        Assert.Empty(calls);
+        Assert.Empty(failures);
+    }
+
+    [Fact]
+    public void TheLocalServiceProcess_KillsThroughKillById()
+    {
+        var source = File.ReadAllText(Path.Combine(RepoRoot(), "src", "agent", "App.Agent.Daemon", "Infrastructure", "Plugins", "WindowsServiceAccountProcess.cs"));
+        Assert.Contains("PluginProcessKill.KillById(Id, () => HasExited", source);
+        Assert.DoesNotContain("catch (Win32Exception)", source);
+    }
+
     // ---------------------------------------------------------------- stop timeout (review main-24)
 
     /// <summary>A run that ignores its cancellation; <see cref="Kill"/> ends it unless it is unkillable.</summary>

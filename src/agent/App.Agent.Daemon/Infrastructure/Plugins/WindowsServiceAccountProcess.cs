@@ -48,7 +48,9 @@ public static class WindowsServiceAccountProcess
         info.SetAccessControl(security);
     }
 
-    public static IPluginProcess Start(ProcessStartInfo startInfo)
+    /// <param name="startInfo">What to start.</param>
+    /// <param name="onKillFailure">Where a kill that could not end the whole process tree is reported (it ends the process itself).</param>
+    public static IPluginProcess Start(ProcessStartInfo startInfo, Action<Exception>? onKillFailure = null)
     {
         if (!NativeMethods.LogonUserW("LocalService", "NT AUTHORITY", null, LOGON32_LOGON_SERVICE, LOGON32_PROVIDER_DEFAULT, out var token))
             throw new Win32Exception(Marshal.GetLastWin32Error(), "LogonUser(LocalService) failed (the agent must run as LocalSystem).");
@@ -67,7 +69,7 @@ public static class WindowsServiceAccountProcess
                     throw new Win32Exception(Marshal.GetLastWin32Error(), $"CreateProcessAsUser({Path.GetFileName(startInfo.FileName)}) as LocalService failed.");
                 }
                 NativeMethods.CloseHandle(info.hThread);
-                return new HandleProcess(new SafeProcessHandle(info.hProcess, ownsHandle: true), (int)info.dwProcessId);
+                return new HandleProcess(new SafeProcessHandle(info.hProcess, ownsHandle: true), (int)info.dwProcessId, onKillFailure);
             }
             finally
             {
@@ -176,11 +178,13 @@ public static class WindowsServiceAccountProcess
     private sealed class HandleProcess : IPluginProcess
     {
         private readonly SafeProcessHandle _handle;
+        private readonly Action<Exception>? _onKillFailure;
 
-        public HandleProcess(SafeProcessHandle handle, int id)
+        public HandleProcess(SafeProcessHandle handle, int id, Action<Exception>? onKillFailure)
         {
             _handle = handle;
             Id = id;
+            _onKillFailure = onKillFailure;
         }
 
         public int Id { get; }
@@ -197,21 +201,23 @@ public static class WindowsServiceAccountProcess
             }
         }
 
-        public void Kill()
-        {
-            if (HasExited) return;
-            try
+        /// <summary>
+        /// Ends the browser and its children, else at least the browser itself by its handle; never throws. A descendant
+        /// the tree kill cannot end comes as an <see cref="AggregateException"/>, which escaped here (the gap review
+        /// plugins-21 closed for the other plugin processes); every failure is reported.
+        /// </summary>
+        public void Kill() => PluginProcessKill.KillById(Id, () => HasExited,
+            id =>
             {
-                using var process = Process.GetProcessById(Id);
+                using var process = Process.GetProcessById(id);
                 process.Kill(entireProcessTree: true);
-            }
-            catch (ArgumentException) { /* already gone */ }
-            catch (InvalidOperationException) { /* exited meanwhile */ }
-            catch (Win32Exception)
+            },
+            () =>
             {
-                NativeMethods.TerminateProcess(_handle, 1);
-            }
-        }
+                if (!NativeMethods.TerminateProcess(_handle, 1))
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "TerminateProcess of the LocalService process failed.");
+            },
+            _onKillFailure);
 
         public void Dispose() => _handle.Dispose();
     }

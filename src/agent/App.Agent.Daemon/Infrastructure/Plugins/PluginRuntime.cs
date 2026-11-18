@@ -142,7 +142,7 @@ public sealed class PluginContext
         DataDirectory = dataDirectory;
         Logger = logger;
         _secrets = secrets ?? new EnvironmentPluginSecretProvider();
-        _processLauncher = processLauncher ?? new SystemPluginProcessLauncher();
+        _processLauncher = processLauncher ?? new SystemPluginProcessLauncher(logger);
     }
 
     public string PluginId => Manifest.PluginId;

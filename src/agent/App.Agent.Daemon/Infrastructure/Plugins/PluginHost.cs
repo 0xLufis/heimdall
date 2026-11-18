@@ -80,7 +80,7 @@ public sealed class PluginHost : BackgroundService, IPluginHost
         _sandbox = sandbox;
         _logger = logger;
         _loggerFactory = loggerFactory;
-        _launcher = launcher ?? new SystemPluginProcessLauncher();
+        _launcher = launcher ?? new SystemPluginProcessLauncher(logger);
         _secrets = secrets ?? new EnvironmentPluginSecretProvider();
         _dataRoot = dataRoot ?? Path.Combine(AppContext.BaseDirectory, "plugin-data");
         _time = time ?? TimeProvider.System;

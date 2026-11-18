@@ -70,13 +70,40 @@ public static class PluginProcessKill
             }
         }
     }
+
+    /// <summary>
+    /// <see cref="Kill(Func{bool}, Action, Action, Action{Exception}?)"/> for a process the agent holds by handle and knows by
+    /// id (the kiosk's LocalService browser, <see cref="WindowsServiceAccountProcess"/>): <paramref name="killTreeById"/> ends
+    /// the tree (an id that no longer names a process, <see cref="ArgumentException"/>, is nothing to end), and when that
+    /// fails in any way (an <see cref="AggregateException"/> for a descendant it could not end, access denied)
+    /// <paramref name="killRoot"/> ends the process itself, throwing when it cannot. Never throws.
+    /// </summary>
+    public static void KillById(int id, Func<bool> hasExited, Action<int> killTreeById, Action killRoot, Action<Exception>? onFailure = null) =>
+        Kill(hasExited, () =>
+        {
+            try
+            {
+                killTreeById(id);
+            }
+            catch (ArgumentException)
+            {
+                // No process has this id any more: it is gone.
+            }
+        }, killRoot, onFailure);
 }
 
 public sealed class SystemPluginProcessLauncher : IPluginProcessLauncher
 {
+    private readonly ILogger? _logger;
+
+    /// <param name="logger">Where a kill that could not end a whole process tree is reported (it falls back to the root).</param>
+    public SystemPluginProcessLauncher(ILogger? logger = null) => _logger = logger;
+
+    private void KillFailed(Exception ex) => _logger?.LogWarning(ex, "Could not end a plugin process tree completely; its root process was killed instead.");
+
     public IPluginProcess StartAsLocalService(ProcessStartInfo startInfo) =>
         OperatingSystem.IsWindows()
-            ? WindowsServiceAccountProcess.Start(startInfo)
+            ? WindowsServiceAccountProcess.Start(startInfo, KillFailed)
             : throw new PlatformNotSupportedException("Starting a process as LocalService is only possible on Windows.");
 
     public IPluginProcess Start(ProcessStartInfo startInfo, ILogger? outputLogger = null)
@@ -93,7 +120,7 @@ public sealed class SystemPluginProcessLauncher : IPluginProcessLauncher
         }
         if (startInfo.RedirectStandardOutput) process.BeginOutputReadLine();
         if (startInfo.RedirectStandardError) process.BeginErrorReadLine();
-        return new SystemPluginProcess(process);
+        return new SystemPluginProcess(process, KillFailed);
     }
 
     private static string Truncate(string line) => line.Length <= 2000 ? line : line[..2000] + "...";
@@ -101,8 +128,13 @@ public sealed class SystemPluginProcessLauncher : IPluginProcessLauncher
     private sealed class SystemPluginProcess : IPluginProcess
     {
         private readonly Process _process;
+        private readonly Action<Exception> _onKillFailure;
 
-        public SystemPluginProcess(Process process) => _process = process;
+        public SystemPluginProcess(Process process, Action<Exception> onKillFailure)
+        {
+            _process = process;
+            _onKillFailure = onKillFailure;
+        }
 
         public int Id => _process.Id;
 
@@ -125,7 +157,7 @@ public sealed class SystemPluginProcessLauncher : IPluginProcessLauncher
 
         public Task WaitForExitAsync(CancellationToken cancellationToken) => _process.WaitForExitAsync(cancellationToken);
 
-        public void Kill() => PluginProcessKill.Kill(_process);
+        public void Kill() => PluginProcessKill.Kill(_process, _onKillFailure);
 
         public void Dispose() => _process.Dispose();
     }
