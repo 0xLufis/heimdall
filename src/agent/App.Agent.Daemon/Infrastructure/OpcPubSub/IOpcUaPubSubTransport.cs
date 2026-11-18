@@ -4,8 +4,12 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 
-/// <summary>One received NetworkMessage: the MQTT payload or UDP datagram and where it came from (topic or sender).</summary>
-public readonly record struct PubSubRawMessage(byte[] Payload, string Source);
+/// <summary>
+/// One received NetworkMessage: the MQTT payload or UDP datagram and where it came from (topic or sender).
+/// <paramref name="RefusedLength"/> is set, with an empty payload, for a message the transport did not copy
+/// because it is larger than <see cref="OpcUaPubSubPlcDriver.MaxMessageBytes"/>.
+/// </summary>
+public readonly record struct PubSubRawMessage(byte[] Payload, string Source, long? RefusedLength = null);
 
 /// <summary>
 /// Receives OPC UA PubSub NetworkMessages for <see cref="OpcUaPubSubPlcDriver"/>. One instance serves

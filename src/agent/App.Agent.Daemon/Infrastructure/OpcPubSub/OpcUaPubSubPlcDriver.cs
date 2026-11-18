@@ -109,8 +109,9 @@ public sealed class OpcUaPubSubPlcDriver : PlcDriverBase
         {
             _messages++;
             _lastMessageAt = now;
-            result = message.Payload.Length > MaxMessageBytes
-                ? PubSubDecodeResult.Of(PubSubMessageOutcome.DecodeError, $"message of {message.Payload.Length} bytes exceeds {MaxMessageBytes}")
+            long length = message.RefusedLength ?? message.Payload.Length;
+            result = length > MaxMessageBytes
+                ? PubSubDecodeResult.Of(PubSubMessageOutcome.DecodeError, $"message of {length} bytes exceeds {MaxMessageBytes}")
                 : _decoder.Decode(message.Payload);
 
             switch (result.Outcome)

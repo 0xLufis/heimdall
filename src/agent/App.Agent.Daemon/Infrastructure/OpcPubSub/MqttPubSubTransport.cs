@@ -63,7 +63,7 @@ public sealed class MqttPubSubTransport : IOpcUaPubSubTransport
         };
         client.ApplicationMessageReceivedAsync += e =>
         {
-            onMessage(new PubSubRawMessage(e.ApplicationMessage.Payload.ToArray(), e.ApplicationMessage.Topic));
+            onMessage(ToRawMessage(e.ApplicationMessage.Payload, e.ApplicationMessage.Topic));
             return Task.CompletedTask;
         };
 
@@ -122,6 +122,16 @@ public sealed class MqttPubSubTransport : IOpcUaPubSubTransport
             clientCertificate?.Dispose();
         }
     }
+
+    /// <summary>
+    /// The message for the driver. The payload is copied only when it is within
+    /// <see cref="OpcUaPubSubPlcDriver.MaxMessageBytes"/>; a larger one is passed on as its length alone (a
+    /// decode error), so an oversized message on the topic is not held in memory a second time.
+    /// </summary>
+    public static PubSubRawMessage ToRawMessage(ReadOnlySequence<byte> payload, string topic) =>
+        payload.Length > OpcUaPubSubPlcDriver.MaxMessageBytes
+            ? new PubSubRawMessage(Array.Empty<byte>(), topic, payload.Length)
+            : new PubSubRawMessage(payload.ToArray(), topic);
 
     /// <summary>Certificates trusted for the broker: the driver's bundle plus the agent's CA bundle.</summary>
     public static X509Certificate2Collection TrustedCertificates(string? driverPem, string? agentPem)

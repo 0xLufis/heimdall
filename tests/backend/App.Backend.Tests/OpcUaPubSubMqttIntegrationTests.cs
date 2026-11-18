@@ -160,6 +160,23 @@ public sealed class OpcUaPubSubMqttIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public void OversizedMqttPayload_IsNotCopied_AndCountsAsADecodeError()
+    {
+        int size = OpcUaPubSubPlcDriver.MaxMessageBytes + 1;
+        var oversized = MqttPubSubTransport.ToRawMessage(new System.Buffers.ReadOnlySequence<byte>(new byte[size]), Topic);
+        Assert.Empty(oversized.Payload); // refused by its length, before a second copy is made
+        Assert.Equal(size, oversized.RefusedLength);
+        var small = MqttPubSubTransport.ToRawMessage(new System.Buffers.ReadOnlySequence<byte>(new byte[] { 1, 2, 3 }), Topic);
+        Assert.Equal(new byte[] { 1, 2, 3 }, small.Payload);
+        Assert.Null(small.RefusedLength);
+
+        var driver = new OpcUaPubSubPlcDriver(OpcUaPubSubPlcDriverTests.Config(), OpcUaPubSubTestPublisher.Telemetry, null, NullLogger.Instance);
+        driver.HandleMessage(oversized);
+        Assert.Equal(1, driver.GetHealth().PubSub!.DecodeErrors);
+        Assert.Contains($"message of {size} bytes exceeds", driver.GetHealth().LastError, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task WrongBrokerPassword_KeepsTheDriverReconnecting_WithTheReason()
     {
         var (host, _) = CreateHost(Driver("Json", "Configured", password: "wrong"));
