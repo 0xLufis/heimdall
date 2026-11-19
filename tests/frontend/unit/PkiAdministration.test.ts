@@ -137,7 +137,7 @@ describe('PKI BFF routes', () => {
   it('the PKI page offers trust and CA changes to system administrators only', () => {
     const root = path.resolve(__dirname, '../../../src/frontend/web/app')
     const capabilities = (file: string) => [...fs.readFileSync(path.join(root, file), 'utf-8').matchAll(/<RbacButton[^>]*capability="(\w+)"/g)].map(m => m[1])
-    expect(capabilities('components/pki/TrustStoreTable.vue')).toEqual(['canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem'])
+    expect(capabilities('components/pki/TrustStoreTable.vue')).toEqual(['canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem'])
     expect(capabilities('components/pki/HeimdallCaPanel.vue')).toEqual(['canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem'])
   })
 
@@ -158,7 +158,7 @@ describe('PKI BFF routes', () => {
     const rows: any = await trustImportHandler(ev({ pem: PEM, source: 'ad', notes: ' AD CS ' }))
     expect(rows).toHaveLength(1)
     expect(backendFetch).toHaveBeenCalledWith(expect.anything(), 'certificatemanagement/trust-store/import',
-      { method: 'POST', body: { pem: PEM, source: 'ad', notes: 'AD CS' } })
+      { method: 'POST', body: { pem: PEM, source: 'ad', notes: 'AD CS', organizationId: null } })
     await expect(trustImportHandler(ev({ pem: PEM, source: 'heimdall-self-signed' }))).rejects.toMatchObject({ statusCode: 400 })
     await expect(trustImportHandler(ev({ pem: 'nope' }))).rejects.toMatchObject({ statusCode: 400 })
     expect(backendFetch).toHaveBeenCalledTimes(1)

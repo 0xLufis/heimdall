@@ -35,6 +35,8 @@ export interface TrustedCa {
   createdBy: string | null
   notes: string | null
   createdAt: string | null
+  /** The organisation whose certificates this CA vouches for; null: a platform CA trusted for every organisation. */
+  organizationId: string | null
 }
 
 export interface IssuedCertificateRecord {
@@ -141,7 +143,8 @@ export function normalizeTrustedCa(row: any): TrustedCa {
     csrPem: text(pickField(row, 'csrPem', 'CsrPem')),
     createdBy: text(pickField(row, 'createdBy', 'CreatedBy')),
     notes: text(pickField(row, 'notes', 'Notes')),
-    createdAt: text(pickField(row, 'createdAt', 'CreatedAt'))
+    createdAt: text(pickField(row, 'createdAt', 'CreatedAt')),
+    organizationId: text(pickField(row, 'organizationId', 'OrganizationId'))
   }
 }
 
@@ -207,6 +210,35 @@ const SOURCE_LABELS: Record<string, string> = {
 
 export function trustSourceLabel(source: string): string {
   return SOURCE_LABELS[source] ?? source
+}
+
+/** What a trust-store CA without an organisation is: trusted for (and mapping into) every organisation. */
+export const PLATFORM_TRUST_LABEL = 'Platform (all organisations)'
+
+/** The organisation a trust-store CA is bound to, by name (the id when it is not listed), or {@link PLATFORM_TRUST_LABEL}. */
+export function trustOrganizationLabel(organizationId: string | null | undefined, names: Readonly<Record<string, string>> = {}): string {
+  const id = typeof organizationId === 'string' ? organizationId.trim() : ''
+  return id ? (names[id] || id) : PLATFORM_TRUST_LABEL
+}
+
+/**
+ * True when the CA's organisation can be changed (`PUT trust-store/{id}/organization`): external (AD or imported)
+ * CAs only; Heimdall's own CAs always serve every organisation and the backend refuses to bind them.
+ */
+export function canBindTrustOrganization(row: Pick<TrustedCa, 'source' | 'status'>): boolean {
+  return !isHeimdallSource(row.source) && row.status !== 'PendingSignature'
+}
+
+/**
+ * The `organizationId` a trust-store write sends: a trimmed id, or null for a platform CA (absent, empty or blank).
+ * `problem` for a value that is no organisation id (not a string, or longer than the backend's 255 characters).
+ */
+export function trustOrganizationInput(value: unknown): { organizationId: string | null; problem: string | null } {
+  if (value === undefined || value === null) return { organizationId: null, problem: null }
+  if (typeof value !== 'string') return { organizationId: null, problem: 'organizationId must be a string or null.' }
+  const id = value.trim()
+  if (id.length > 255) return { organizationId: null, problem: 'organizationId must be at most 255 characters.' }
+  return { organizationId: id || null, problem: null }
 }
 
 /** The pending subordinate request in a trust store listing, if any. */

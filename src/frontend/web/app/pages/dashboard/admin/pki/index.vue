@@ -12,6 +12,7 @@ import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
+import { useOrganizationNames } from '~/composables/useOrganizationNames'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -22,6 +23,9 @@ definePageMeta({
 const { isItAdmin } = useRbacPermission()
 const pki = usePki()
 const { ca, trustStore, certificates, pending, loading, error } = pki
+// Names for the trust store's organisation column and the bind / import choices (every organisation for platform
+// administrators; a tenant IT administrator sees its own, other ids stay ids).
+const { names: organizationNames } = useOrganizationNames()
 
 // The CA, trust store and certificate panels show skeletons in the server render and until the first
 // load settles (also on failure: the error banner and the empty panels then show); Refresh keeps them.
@@ -76,7 +80,15 @@ const stopAccessWatch = watch(accessKnown, (known) => {
         :fetch-trust-bundle="pki.fetchTrustBundle"
       />
       <SkeletonTable v-if="showSkeleton" :rows="3" :columns="5" :toolbar="false" data-testid="pki-trust-store-skeleton" />
-      <TrustStoreTable v-else :rows="trustStore" :import-trusted-ca="pki.importTrustedCa" :set-trust="pki.setTrust" :remove-trusted-ca="pki.removeTrustedCa" />
+      <TrustStoreTable
+        v-else
+        :rows="trustStore"
+        :organizations="organizationNames"
+        :import-trusted-ca="pki.importTrustedCa"
+        :set-trust="pki.setTrust"
+        :set-trust-organization="pki.setTrustOrganization"
+        :remove-trusted-ca="pki.removeTrustedCa"
+      />
       <TrustBundlePushPanel />
       <SkeletonTable v-if="showSkeleton" :rows="3" :columns="5" :toolbar="false" data-testid="pki-certificates-skeleton" />
       <IssuedCertificatesPanel v-else :certificates="certificates" :issue="pki.issue" :revoke="pki.revoke" />

@@ -78,6 +78,7 @@ describe('plant director: no system administration', () => {
       ['pki/trust-store.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['pki/trust-store/[id]/disable.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['pki/trust-store/[id]/enable.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
+      ['pki/trust-store/[id]/organization.put.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['pki/ca/self-signed.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['pki/ca/csr.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['pki/ca/complete.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],

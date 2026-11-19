@@ -50,14 +50,21 @@ export function usePki() {
     loading.value = false
   }
 
-  async function importTrustedCa(pem: string, source: string, notes: string) {
-    const rows = await $fetch<any[]>('/api/pki/trust-store', { method: 'POST', body: { pem, source, notes } })
+  /** Imports CA certificate(s); `organizationId` binds them to one organisation, null / omitted: platform CAs. */
+  async function importTrustedCa(pem: string, source: string, notes: string, organizationId: string | null = null) {
+    const rows = await $fetch<any[]>('/api/pki/trust-store', { method: 'POST', body: { pem, source, notes, organizationId } })
     await loadTrustStore()
     return rows.length
   }
 
   async function setTrust(id: string, enabled: boolean) {
     await $fetch(`/api/pki/trust-store/${encodeURIComponent(id)}/${enabled ? 'enable' : 'disable'}`, { method: 'POST' })
+    await loadTrustStore()
+  }
+
+  /** Binds an external CA to an organisation, or makes it a platform CA again (null); platform administrators. */
+  async function setTrustOrganization(id: string, organizationId: string | null) {
+    await $fetch(`/api/pki/trust-store/${encodeURIComponent(id)}/organization`, { method: 'PUT', body: { organizationId } })
     await loadTrustStore()
   }
 
@@ -100,7 +107,7 @@ export function usePki() {
 
   return {
     ca, trustStore, certificates, pending, loading, error,
-    refresh, importTrustedCa, setTrust, removeTrustedCa, createSelfSignedRoot, createSubordinateCsr, completeSubordinate,
+    refresh, importTrustedCa, setTrust, setTrustOrganization, removeTrustedCa, createSelfSignedRoot, createSubordinateCsr, completeSubordinate,
     issue, revoke, fetchTrustBundle
   }
 }
