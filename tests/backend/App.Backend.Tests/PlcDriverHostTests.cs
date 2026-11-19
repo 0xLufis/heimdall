@@ -191,10 +191,42 @@ public sealed class PlcDriverHostTests : IDisposable
     }
 
     [Fact]
-    public void Block_IsNotBuilt_WithoutAGoodValue()
+    public void Block_IsNotBuilt_BeforeAnyPointWasRead()
     {
-        var values = new Dictionary<string, PlcPointSample> { ["SpindleRpm"] = new("SpindleRpm", 1.0, false, DateTimeOffset.UtcNow) };
-        Assert.Null(PlcMemoryBlockBuilder.Build(Config(), values));
+        Assert.Null(PlcMemoryBlockBuilder.Build(Config(), new Dictionary<string, PlcPointSample>()));
+    }
+
+    /// <summary>
+    /// Every point bad: the block still goes out with the same source identity but no value (never a bad point's last
+    /// one) and bad quality, so the backend clears the block's station values at once (follow-up plc-all-bad-clear).
+    /// </summary>
+    [Fact]
+    public void Block_WithEveryPointBad_IsSentEmpty_WithTheSameSource_AndBadQuality()
+    {
+        var config = Config("line1", "SpindleRpm", "TemperatureC");
+        config.StationId = "CNC-07";
+        var now = DateTimeOffset.UtcNow;
+        var good = PlcMemoryBlockBuilder.Build(config, new Dictionary<string, PlcPointSample>
+        {
+            ["SpindleRpm"] = new("SpindleRpm", 1480.0, true, now),
+            ["TemperatureC"] = new("TemperatureC", 61.5, true, now)
+        })!;
+        var bad = PlcMemoryBlockBuilder.Build(config, new Dictionary<string, PlcPointSample>
+        {
+            // MarkAllBad keeps the last value on a bad sample: it must not be sent.
+            ["SpindleRpm"] = new("SpindleRpm", 1480.0, false, now.AddSeconds(5)),
+            ["TemperatureC"] = new("TemperatureC", 61.5, false, now.AddSeconds(4))
+        });
+
+        Assert.NotNull(bad);
+        Assert.Equal(QualityCode.QualityBad, bad!.Quality);
+        Assert.Empty(bad.StructuredValue.StructValue.Fields);
+        Assert.False(PlcMemoryBlockBuilder.CarriesValues(bad));
+        Assert.True(PlcMemoryBlockBuilder.CarriesValues(good));
+        Assert.Equal(PlcMemoryChangeGate.Source("ipc-1", good), PlcMemoryChangeGate.Source("ipc-1", bad));
+        Assert.Equal(good.Metadata, bad.Metadata);
+        Assert.Equal(now.AddSeconds(5), bad.Timestamp.ToDateTimeOffset());
+        Assert.Null(StationTelemetryExtractor.Extract(bad, out _)); // the backend's "no station field left" path
     }
 
     [Fact]
@@ -380,6 +412,32 @@ public sealed class PlcDriverHostTests : IDisposable
         await host.StopDriversAsync();
         Assert.Single(factory.Created);
         Assert.Equal(PlcConnectionState.Stopped, factory.Created[0].State);
+    }
+
+    [Fact]
+    public async Task Host_PublishesTheEmptyBlock_WhenEveryPointIsBad_WithoutCountingItAsPublishedValues()
+    {
+        var line1 = Config("line1");
+        line1.PublishIntervalMs = 100;
+        var clock = new PlcTestClock();
+        var (host, _, factory, mqtt) = CreateHost(clock, line1);
+        factory.Session = async (d, _, ct) =>
+        {
+            d.Connected();
+            foreach (var p in d.Config.Points) d.Store(p.Field, 42.0, good: false);
+            await Task.Delay(Timeout.Infinite, ct);
+        };
+        await host.ApplyConfigurationAsync(CancellationToken.None);
+        await PlcTestWait.UntilAsync(() => host.Drivers[0].Values.Count == 2, TimeSpan.FromSeconds(5), "bad driver values");
+
+        await host.PublishDueAsync(CancellationToken.None);
+
+        var block = Assert.IsType<AdsPlcMemoryBlock>(Assert.Single(mqtt.Published).Message);
+        Assert.Equal(QualityCode.QualityBad, block.Quality);
+        Assert.Empty(block.StructuredValue.StructValue.Fields);
+        Assert.Equal(0, host.GetHealth()[0].PublishCount);
+        Assert.Null(host.GetHealth()[0].LastPublishedAt);
+        await host.StopDriversAsync();
     }
 
     [Fact]

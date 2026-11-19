@@ -166,7 +166,9 @@ public sealed class PlcDriverHost : BackgroundService, IPlcDriverHost
         try
         {
             var topic = MqttTopics.PlcMemory(_identity.MachineIdentifier);
-            if (await _mqtt.PublishProtobufAsync(topic, block, qos: 0, cancellationToken).ConfigureAwait(false))
+            // An all-bad block (no field) tells the backend to clear the block's values; it publishes no values.
+            if (await _mqtt.PublishProtobufAsync(topic, block, qos: 0, cancellationToken).ConfigureAwait(false)
+                && PlcMemoryBlockBuilder.CarriesValues(block))
             {
                 driver.RecordPublished(_time.GetUtcNow());
             }

@@ -504,7 +504,7 @@ public sealed class OpcUaPubSubPlcDriverTests
         var health = driver.GetHealth();
         Assert.True(health.Connected);
         Assert.Contains("no DataSetMessage", health.LastError, StringComparison.Ordinal);
-        Assert.Null(PlcMemoryBlockBuilder.Build(config, driver.Values));
+        Assert.False(PlcMemoryBlockBuilder.CarriesValues(PlcMemoryBlockBuilder.Build(config, driver.Values)!));
         Assert.Equal(0, driver.TrackedWriters); // the sequence tracking starts over
 
         driver.HandleMessage(new PubSubRawMessage(publisher.EncodeData(), "t"));

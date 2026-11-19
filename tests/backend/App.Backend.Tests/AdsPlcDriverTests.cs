@@ -168,7 +168,8 @@ public sealed class AdsPlcDriverTests
             // Program download or runtime restart: Run -> Stop. The variables are not live any more.
             target.State = "Stop";
             await PlcTestWait.UntilAsync(() => driver.GetHealth().PointsGood == 0, TimeSpan.FromSeconds(5), "the values to go bad");
-            Assert.Null(PlcMemoryBlockBuilder.Build(driver.Config, driver.Values));
+            // Sent without values (bad quality), so the backend clears the station's values at once.
+            Assert.False(PlcMemoryBlockBuilder.CarriesValues(PlcMemoryBlockBuilder.Build(driver.Config, driver.Values)!));
             Assert.True(driver.GetHealth().Connected); // the target still answers
             Assert.Contains("not live", driver.GetHealth().LastError);
             Assert.Equal(1, target.Connections);

@@ -108,6 +108,59 @@ public class StationSourceClearTests
         Assert.Null(client.StationKpis[^1].Kpi.Availability);
     }
 
+    /// <summary>
+    /// Every point of the driver turns bad: the agent sends the same block without values (bad quality) instead of
+    /// nothing, and the backend clears the block's fields and broadcasts the clear at once instead of after the staleness
+    /// window (follow-up plc-all-bad-clear).
+    /// </summary>
+    [Fact]
+    public async Task BlockWhoseEveryPointTurnsBad_ClearsTheBlocksFieldsAndBroadcastsAtOnce()
+    {
+        var (factory, machine, _) = await StationTelemetryAndTenantRealtimeTests.SeedStationAsync("org-a");
+        var cache = new FakeMemoryCacheService();
+        var hub = new TestHubContext();
+        var client = hub.TestClients.TestClient;
+        var ingestion = Ingestion(factory, cache, hub, new StationSourceRegistry());
+
+        Assert.True(await ingestion.ProcessPlcMemoryAsync("IPC-20", Block(Arrival), receivedAt: Arrival));
+        var source = client.StationOscillations[^1].Data.Source;
+        var kpis = client.StationKpis.Count;
+        Assert.Equal(1234, (await cache.GetAsync<StationTelemetrySnapshot>(StationTelemetryStore.Key(machine.Id)))!.TotalPartsProduced);
+
+        var at = Arrival.AddSeconds(5);
+        var allBad = PlcMemoryBlockBuilder.Build(Driver(), new Dictionary<string, PlcPointSample>
+        {
+            ["SpindleRpm"] = new("SpindleRpm", 1480.0, false, at),
+            ["TemperatureC"] = new("TemperatureC", 61.5, false, at),
+            ["PartsProduced"] = new("PartsProduced", 1234u, false, at)
+        })!;
+        Assert.True(await ingestion.ProcessPlcMemoryAsync("IPC-20", allBad, receivedAt: at));
+
+        var snapshot = (await cache.GetAsync<StationTelemetrySnapshot>(StationTelemetryStore.Key(machine.Id)))!;
+        Assert.Null(snapshot.SpindleRpm);
+        Assert.Null(snapshot.TemperatureC);
+        Assert.Null(snapshot.TotalPartsProduced);
+        Assert.Empty(snapshot.Sources);
+
+        var clear = client.StationOscillations[^1].Data;
+        Assert.Equal(source, clear.Source);
+        Assert.Null(clear.SpindleRpm);
+        Assert.Null(clear.TemperatureC);
+        Assert.Equal(kpis + 1, client.StationKpis.Count);
+        Assert.Null(client.StationKpis[^1].Kpi.TotalPartsProduced);
+
+        // Repeated while the points stay bad: dropped by the change gate, nothing comes back.
+        var oscillations = client.StationOscillations.Count;
+        Assert.True(await ingestion.ProcessPlcMemoryAsync("IPC-20", allBad, receivedAt: at.AddSeconds(1)));
+        Assert.Equal(oscillations, client.StationOscillations.Count);
+        Assert.Null((await cache.GetAsync<StationTelemetrySnapshot>(StationTelemetryStore.Key(machine.Id)))!.SpindleRpm);
+
+        // The points recover: the values come back under the same source.
+        Assert.True(await ingestion.ProcessPlcMemoryAsync("IPC-20", Block(at.AddSeconds(5), rpm: 1500), receivedAt: at.AddSeconds(5)));
+        Assert.Equal(1500, client.StationOscillations[^1].Data.SpindleRpm);
+        Assert.Equal(source, client.StationOscillations[^1].Data.Source);
+    }
+
     [Fact]
     public async Task SourceThatStopsReporting_IsExpiredAndBroadcast_WhileAFreshSourceKeepsItsValues()
     {
