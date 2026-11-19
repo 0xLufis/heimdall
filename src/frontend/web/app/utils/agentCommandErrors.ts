@@ -1,5 +1,6 @@
 import { restrictedAgentConfigKeys } from '~/utils/agentConfigUpdatePolicy'
 import { TRUST_BUNDLE_CONFIG_KEY } from '~/utils/agentTrustBundle'
+import { organizationlessRefusalMessage } from '~/utils/organizationlessControl'
 
 /** HTTP status the backend answers when it cannot sign agent commands (no HEIMDALL_MASTER_PRIVATE_KEY). */
 export const COMMAND_SIGNING_UNAVAILABLE_STATUS = 503
@@ -15,7 +16,8 @@ export function describeAgentCommandError(err: unknown, fallback = 'Failed to qu
   if (status === COMMAND_SIGNING_UNAVAILABLE_STATUS) {
     return 'Command signing is unavailable on the server (HEIMDALL_MASTER_PRIVATE_KEY is not configured). Agents would reject unsigned commands, so nothing was queued.'
   }
-  if (status === 403) return 'You are not allowed to send this command to agents.'
+  // A client PC without an organisation: system administrators only (backend OrganizationlessClientPcControl).
+  if (status === 403) return organizationlessRefusalMessage(err) ?? 'You are not allowed to send this command to agents.'
   return e?.data?.message || e?.data?.statusMessage || e?.message || fallback
 }
 
@@ -27,6 +29,8 @@ export function describeAgentCommandError(err: unknown, fallback = 'Failed to qu
 export function describeAgentConfigError(err: unknown, config: Record<string, unknown>, fallback?: string): string {
   const e = err as { statusCode?: number; status?: number } | null
   if ((e?.statusCode ?? e?.status) === 403) {
+    const organizationless = organizationlessRefusalMessage(err)
+    if (organizationless) return organizationless
     const restricted = restrictedAgentConfigKeys(config)
     if (restricted.length) {
       return `Only system administrators change these agent settings remotely: ${restricted.join(', ')}. Nothing was queued.`

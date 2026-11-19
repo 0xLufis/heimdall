@@ -20,10 +20,12 @@ vi.mock('../../../src/frontend/web/app/composables/useAuthSession', () => {
       const userRole = computed(() => mockCurrentRole.value)
       const canExecuteRemote = computed(() => ['system_admin', 'engineering_admin', 'lead_engineer', 'engineer'].includes(userRole.value))
       const canManageEndpoints = computed(() => ['system_admin', 'engineering_admin', 'lead_engineer', 'engineer'].includes(userRole.value))
+      const canAdministerSystem = computed(() => userRole.value === 'system_admin')
       return {
         userRole,
         canExecuteRemote,
-        canManageEndpoints
+        canManageEndpoints,
+        canAdministerSystem
       }
     }
   }
@@ -435,5 +437,53 @@ describe('RemoteQuickViewModal.vue Component Test Suite', () => {
 
     // Fullscreen state active
     expect(wrapper.html()).toContain('Exit Fullscreen')
+  })
+
+  // Y1 c9df8ee3: a client PC without an organisation answers 403 to remote-access unless the caller is a system
+  // administrator (follow-up remote-orgless-403).
+  describe('a client PC without an organisation', () => {
+    const HINT = 'Only system administrators can control a client PC that has no organisation. Assign it to an organisation first.'
+    const remoteAccessCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/remote-access')).length
+
+    it('is not opened for anyone else: the hint instead of a request that would be refused', async () => {
+      fetchMock.mockClear()
+      const wrapper = mount(RemoteQuickViewModal, { props: { controller: { ...mockController, organizationId: null } as any, open: true }, global: { stubs: modalStubs } })
+      await vi.waitFor(() => expect(wrapper.find('[data-test="remote-organizationless-note"]').exists()).toBe(true), settle)
+      expect(wrapper.find('[data-test="remote-organizationless-note"]').text()).toBe(HINT)
+      await new Promise(r => setTimeout(r, 30))
+      expect(remoteAccessCalls()).toBe(0)
+      expect(rfbUrls).toHaveLength(0)
+      expect(wrapper.findAll('button').some(b => b.text() === 'Retry')).toBe(false)
+    })
+
+    it('is opened for a system administrator', async () => {
+      mockCurrentRole.value = 'system_admin'
+      const wrapper = mount(RemoteQuickViewModal, { props: { controller: { ...mockController, organizationId: null } as any, open: true }, global: { stubs: modalStubs } })
+      await vi.waitFor(() => expect(wrapper.text()).toContain('RFB 3.8 Connected'), settle)
+      expect(wrapper.find('[data-test="remote-organizationless-note"]').exists()).toBe(false)
+    })
+
+    it('explains the backend\'s 403 when the organisation was not known up front', async () => {
+      vi.stubGlobal('$fetch', vi.fn(async () => {
+        throw Object.assign(new Error('Forbidden'), {
+          statusCode: 403,
+          data: { code: 3003, codeName: 'AccessDenied', message: 'Only system administrators open remote sessions to, or run commands on, a client PC without an organisation. Assign it to an organisation first.' }
+        })
+      }))
+      const wrapper = mount(RemoteQuickViewModal, { props: { controller: mockController as any, open: true }, global: { stubs: modalStubs } })
+      await vi.waitFor(() => expect(wrapper.text()).toContain('Remote access link unavailable'), settle)
+      expect(wrapper.text()).toContain(HINT)
+      expect(wrapper.find('[data-test="remote-organizationless-note"]').exists()).toBe(true)
+      expect(wrapper.findAll('button').some(b => b.text() === 'Retry')).toBe(false)
+      expect(rfbUrls).toHaveLength(0)
+    })
+
+    it('keeps a generic 403 generic for a PC with an organisation', async () => {
+      vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('Forbidden'), { statusCode: 403, data: {} }) }))
+      const wrapper = mount(RemoteQuickViewModal, { props: { controller: { ...mockController, organizationId: 'org-a' } as any, open: true }, global: { stubs: modalStubs } })
+      await vi.waitFor(() => expect(wrapper.text()).toContain('Remote access link unavailable'), settle)
+      expect(wrapper.text()).not.toContain(HINT)
+      expect(wrapper.findAll('button').some(b => b.text() === 'Retry')).toBe(true)
+    })
   })
 })

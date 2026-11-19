@@ -13,6 +13,7 @@
  */
 import type { StatusTone } from '~/components/common/StatusBadge.vue'
 import { effectiveConfinementLevel, reportedPlugins, type PluginManifest, type ReportedPlugin } from '~/utils/agentPlugins'
+import { ORGANIZATIONLESS_CONTROL_HINT, mayControlClientPc } from '~/utils/organizationlessControl'
 
 /** A client PC as the push dialog needs it (a subset of `IndustrialController`). */
 export interface PushTarget {
@@ -22,6 +23,8 @@ export interface PushTarget {
   hostname?: string
   osVersion?: string
   machineIdentifier?: string
+  /** Null: no organisation (system administrators only push to it); undefined: not known. */
+  organizationId?: string | null
   lastOnline?: string | null
   inventoryItems?: ReadonlyArray<{ name?: string | null; metadata?: unknown }>
 }
@@ -52,9 +55,16 @@ export interface PushTargetAssessment {
   outlook: ConfinementOutlook
   /** Why, in a sentence; empty for `unknown` without anything to say. */
   reason: string
-  /** False when the client PC never reported a machine identifier: the server cannot sign a command for it. */
+  /**
+   * False when the server will not queue a command for it: the client PC never reported a machine identifier (nothing
+   * to sign for), or it has no organisation and the caller is not a system administrator.
+   */
   canReceive: boolean
+  /** Why it cannot receive the push; empty when it can. */
+  blockedReason: string
 }
+
+const NO_MACHINE_IDENTIFIER = 'Has not reported a machine identifier yet: the server cannot sign a command for it.'
 
 export const CONFINEMENT_OUTLOOK_INFO: Record<ConfinementOutlook, { label: string; tone: StatusTone }> = {
   refuses: { label: 'Will refuse', tone: 'warn' },
@@ -75,8 +85,23 @@ function predictedRefusal(plugin: Pick<PluginManifest, 'confinement' | 'capabili
   return ''
 }
 
-/** What can be said about one target before pushing. */
-export function assessPushTarget(plugin: Pick<PluginManifest, 'pluginId' | 'confinement' | 'capabilities'>, target: PushTarget): PushTargetAssessment {
+/**
+ * What can be said about one target before pushing. `options.canAdministerSystem`: the caller is a system
+ * administrator, the only one the backend queues a push for on a client PC without an organisation.
+ */
+export function assessPushTarget(
+  plugin: Pick<PluginManifest, 'pluginId' | 'confinement' | 'capabilities'>,
+  target: PushTarget,
+  options: { canAdministerSystem?: boolean } = {}
+): PushTargetAssessment {
+  const assessment = assessConfinement(plugin, target)
+  const blockedReason = !mayControlClientPc(target.organizationId, options.canAdministerSystem === true)
+    ? ORGANIZATIONLESS_CONTROL_HINT
+    : (target.machineIdentifier ? '' : NO_MACHINE_IDENTIFIER)
+  return { ...assessment, canReceive: !blockedReason, blockedReason }
+}
+
+function assessConfinement(plugin: Pick<PluginManifest, 'pluginId' | 'confinement' | 'capabilities'>, target: PushTarget): Omit<PushTargetAssessment, 'blockedReason'> {
   const plugins = reportedPlugins(target.inventoryItems)
   const reported = plugins.find(p => p.pluginId === plugin.pluginId) ?? null
   const canReceive = !!target.machineIdentifier

@@ -27,6 +27,8 @@ import { useControllers } from '~/composables/useControllers'
 import { controllerPath } from '~/utils/entityLinks'
 import { controllerOnline, controllerState } from '~/utils/stationStatus'
 import { fetchErrorMessage } from '~/utils/fetchError'
+import { organizationlessRefusalMessage } from '~/utils/organizationlessControl'
+import { useRbacPermission } from '~/composables/useRbacPermission'
 import { formatDateTime } from '~/utils/dateFormat'
 import { confinementLevelInfo, effectiveConfinementLevel, pluginRunState, reportedPlugins, type PluginManifest, type ReportedPlugin } from '~/utils/agentPlugins'
 import {
@@ -40,6 +42,8 @@ const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 type Step = 'choose' | 'confirm' | 'result'
 const step = ref<Step>('choose')
 const { controllers, fetchControllers } = useControllers({ poll: false })
+// Client PCs without an organisation take pushes from system administrators only (the backend answers 404).
+const { checkCapability } = useRbacPermission()
 const loadingTargets = ref(false)
 
 const level = computed(() => confinementLevelInfo(effectiveConfinementLevel(props.plugin)))
@@ -55,7 +59,7 @@ const rows = computed<TargetRow[]>(() => {
   const plugin = props.plugin
   if (!plugin) return []
   return (controllers.value as PushTarget[])
-    .map(target => ({ target, name: pushTargetName(target), online: controllerOnline(target.lastOnline), assessment: assessPushTarget(plugin, target) }))
+    .map(target => ({ target, name: pushTargetName(target), online: controllerOnline(target.lastOnline), assessment: assessPushTarget(plugin, target, { canAdministerSystem: checkCapability('canAdministerSystem') }) }))
     .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name))
 })
 const visibleRows = computed(() => {
@@ -148,7 +152,8 @@ async function push() {
       result.delivery = 'queued'
     } catch (caught) {
       result.delivery = 'not-queued'
-      result.error = fetchErrorMessage(caught, 'The server did not queue the command.')
+      const organizationId = (controllers.value as PushTarget[]).find(c => c.id === result.id)?.organizationId
+      result.error = organizationlessRefusalMessage(caught, organizationId, [403, 404]) ?? fetchErrorMessage(caught, 'The server did not queue the command.')
     }
   }
   pushing.value = false
@@ -266,7 +271,7 @@ function commandLine(r: PushResult): string {
                     <span class="block text-xs text-muted-foreground">
                       {{ row.target.osVersion || 'Operating system not reported' }} · {{ reportedLine(row.assessment.reported) }}
                     </span>
-                    <span v-if="!row.assessment.canReceive" class="block text-xs text-muted-foreground">Has not reported a machine identifier yet: the server cannot sign a command for it.</span>
+                    <span v-if="!row.assessment.canReceive" class="block text-xs text-muted-foreground" data-testid="plugin-push-blocked">{{ row.assessment.blockedReason }}</span>
                     <span v-else-if="row.assessment.outlook === 'refuses' || row.assessment.outlook === 'unconfined'" class="block text-xs text-amber-900 dark:text-amber-300">{{ row.assessment.reason }}</span>
                   </span>
                 </label>

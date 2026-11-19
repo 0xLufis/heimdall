@@ -10,6 +10,8 @@ import { describeAgentCommandError, describeAgentConfigError } from '~/utils/age
 import { trustBundleConfigPatch, trustBundleProblem } from '~/utils/agentTrustBundle'
 import { countPemCertificates } from '~/utils/pki'
 import { COMMAND_DIALOG_SETTINGS, agentNumberSettingProblem } from '~/utils/agentConfigUpdatePolicy'
+import { ORGANIZATIONLESS_CONTROL_HINT, mayControlClientPc } from '~/utils/organizationlessControl'
+import { useRbacPermission } from '~/composables/useRbacPermission'
 
 const props = defineProps<{
   controller: IndustrialController | null
@@ -20,6 +22,10 @@ const emit = defineEmits<{
   (e: 'update:open', val: boolean): void
   (e: 'submitted'): void
 }>()
+
+const { checkCapability } = useRbacPermission()
+// A client PC without an organisation takes commands from system administrators only (the backend answers 403).
+const organizationlessBlocked = computed(() => !mayControlClientPc(props.controller?.organizationId, checkCapability('canAdministerSystem')))
 
 const commandType = ref<'UPDATE_CONFIG' | 'FILE_CHECK'>('UPDATE_CONFIG')
 // UPDATE_CONFIG sends only the settings ticked here (none by default); the agent merges them onto its
@@ -85,7 +91,7 @@ watch(() => [props.open, props.controller?.id] as const, ([open, id], [wasOpen, 
 onBeforeUnmount(cancelAutoClose)
 
 const handleQueueCommand = async () => {
-  if (!props.controller || !canSubmit.value) return
+  if (!props.controller || !canSubmit.value || organizationlessBlocked.value) return
   const mine = session
   isSubmitting.value = true
   successMessage.value = ''
@@ -248,6 +254,10 @@ const handleQueueCommand = async () => {
           {{ successMessage }}
         </div>
 
+        <div v-if="organizationlessBlocked" class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs text-center" data-testid="command-organizationless-note">
+          {{ ORGANIZATIONLESS_CONTROL_HINT }}
+        </div>
+
         <div v-if="errorMessage" class="p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-xs font-bold text-center">
           {{ errorMessage }}
         </div>
@@ -259,7 +269,7 @@ const handleQueueCommand = async () => {
           <RbacButton
             type="submit"
             :capability="requiredCapability"
-            :disabled="isSubmitting || !canSubmit"
+            :disabled="isSubmitting || !canSubmit || organizationlessBlocked"
             class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg text-xs font-bold px-6 h-11"
           >
             <Loader2 v-if="isSubmitting" class="w-4 h-4 mr-2 animate-spin" />

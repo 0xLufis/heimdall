@@ -39,6 +39,7 @@ import {
 } from 'lucide-vue-next'
 import { asFetchError } from '~/utils/fetchError'
 import { damewareLaunchUri, rdpProfile, remoteClientHost } from '~/utils/remoteClientHost'
+import { ORGANIZATIONLESS_CONTROL_HINT, mayControlClientPc, organizationlessRefusalMessage } from '~/utils/organizationlessControl'
 
 const props = defineProps<{
   controller: IndustrialController | null
@@ -49,7 +50,13 @@ const emit = defineEmits<{
   (e: 'update:open', val: boolean): void
 }>()
 
-const { canExecuteRemote, canManageEndpoints } = useRbacPermission()
+const { canExecuteRemote, canManageEndpoints, checkCapability } = useRbacPermission()
+// A client PC without an organisation: only system administrators open sessions to it (the backend's remote-access
+// answer, which the dashboard and the gateway open sessions from, is 403 for everyone else). Known up front from the
+// controller's organisation; otherwise from that 403.
+const organizationlessBlocked = computed(() => !mayControlClientPc(props.controller?.organizationId, checkCapability('canAdministerSystem')))
+const organizationlessRefused = ref(false)
+const remoteControlBlocked = computed(() => organizationlessBlocked.value || organizationlessRefused.value)
 const { fetchRemoteAccess, saveVncEndpoint, clearVncEndpoint } = useControllerRemoteAccess()
 
 /** `runtimeConfig.public.remoteDesktopGateway` (HEIMDALL_REMOTE_DESKTOP_GATEWAY); off outside a Nuxt app. */
@@ -174,8 +181,14 @@ const resolveEndpoint = async (): Promise<boolean> => {
   const controllerId = props.controller?.id
   applyEndpointToForm(null)
   linkError.value = ''
+  organizationlessRefused.value = false
   if (!controllerId) {
     linkState.value = 'unlinked'
+    return false
+  }
+  if (organizationlessBlocked.value) {
+    linkState.value = 'error'
+    linkError.value = ORGANIZATIONLESS_CONTROL_HINT
     return false
   }
 
@@ -191,7 +204,9 @@ const resolveEndpoint = async (): Promise<boolean> => {
     const err = asFetchError(caught)
     if (generation !== resolveGeneration) return false
     linkState.value = 'error'
-    linkError.value = err?.data?.message || err?.message || 'Could not resolve the remote access link for this controller.'
+    const organizationless = organizationlessRefusalMessage(caught, props.controller?.organizationId)
+    organizationlessRefused.value = !!organizationless
+    linkError.value = organizationless ?? (err?.data?.message || err?.message || 'Could not resolve the remote access link for this controller.')
     return false
   }
 }
@@ -343,6 +358,11 @@ const connectRfb = async () => {
   /** Still the connect the dialog wants after an await: nothing closed, switched or reconnected meanwhile. */
   const stillWanted = () => generation === connectGeneration && props.open && activeProvider.value === 'vnc'
 
+  if (remoteControlBlocked.value) {
+    connectionState.value = 'error'
+    errorMessage.value = ORGANIZATIONLESS_CONTROL_HINT
+    return
+  }
   connectionState.value = 'connecting'
   errorMessage.value = ''
   desktopName.value = ''
@@ -599,6 +619,10 @@ onUnmounted(() => {
       </div>
 
       <!-- Without RemoteExecution: what actually applies (the gateway refuses; direct mode is up to the VNC server) -->
+      <div v-if="remoteControlBlocked" class="p-4 mx-6 mt-4 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center gap-3" data-test="remote-organizationless-note">
+        <Lock class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+        <div class="text-xs text-amber-900 dark:text-amber-200">{{ ORGANIZATIONLESS_CONTROL_HINT }}</div>
+      </div>
       <div v-if="!canExecuteRemote" class="p-4 mx-6 mt-4 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center gap-3" data-test="remote-permission-note">
         <Lock class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
         <div class="text-xs text-amber-900 dark:text-amber-200">
@@ -858,6 +882,7 @@ onUnmounted(() => {
               </div>
               <div class="flex items-center gap-3 pt-2">
                 <button
+                  v-if="!remoteControlBlocked"
                   type="button"
                   @click="connectRfb"
                   class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
@@ -885,8 +910,9 @@ onUnmounted(() => {
                 </p>
               </div>
               <div class="flex items-center gap-3 pt-2">
+                <template v-if="linkState === 'error' && remoteControlBlocked" />
                 <button
-                  v-if="linkState === 'error'"
+                  v-else-if="linkState === 'error'"
                   type="button"
                   @click="startVncSession"
                   class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
@@ -1023,8 +1049,9 @@ onUnmounted(() => {
             <!-- Action buttons -->
             <div class="flex items-center gap-3 pt-2">
               <RbacButton
-                :has-permission="canExecuteRemote"
+                :has-permission="canExecuteRemote && !remoteControlBlocked"
                 capability="canExecuteRemote"
+                :tooltip="remoteControlBlocked ? ORGANIZATIONLESS_CONTROL_HINT : ''"
                 :disabled="!damewareUri"
                 @click="handleLaunchDameware"
                 class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition-colors cursor-pointer"
@@ -1075,8 +1102,9 @@ onUnmounted(() => {
 
             <div class="flex items-center gap-3 pt-2">
               <RbacButton
-                :has-permission="canExecuteRemote"
+                :has-permission="canExecuteRemote && !remoteControlBlocked"
                 capability="canExecuteRemote"
+                :tooltip="remoteControlBlocked ? ORGANIZATIONLESS_CONTROL_HINT : ''"
                 :disabled="!rdpDownloadContent"
                 @click="handleDownloadRdp"
                 class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition-colors cursor-pointer"

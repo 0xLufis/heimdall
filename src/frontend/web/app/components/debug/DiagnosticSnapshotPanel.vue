@@ -4,17 +4,23 @@
  * only into dev builds (`__HEIMDALL_DEV__`; the telemetry stream page loads it lazily and a production build drops
  * it) and shown there with HEIMDALL_ENABLE_DEBUG.
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Zap, AlertTriangle, CheckCircle2, Download, Eye, History, Loader2, Copy, Check, FileText, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '~/components/ui/dialog'
 import RbacButton from '@/components/common/RbacButton.vue'
 import { asFetchError } from '~/utils/fetchError'
+import { ORGANIZATIONLESS_CONTROL_HINT, mayControlClientPc, organizationlessRefusalMessage } from '~/utils/organizationlessControl'
+import { useRbacPermission } from '~/composables/useRbacPermission'
 
 const props = defineProps<{
-  controller: { id: string; hostname?: string | null; name?: string | null } | null
+  controller: { id: string; hostname?: string | null; name?: string | null; organizationId?: string | null } | null
 }>()
+
+const { checkCapability } = useRbacPermission()
+// A client PC without an organisation: system administrators only (the backend answers 403 and queues nothing).
+const organizationlessBlocked = computed(() => !mayControlClientPc(props.controller?.organizationId, checkCapability('canAdministerSystem')))
 
 interface DiagnosticSnapshotSummary {
   id: string
@@ -39,7 +45,7 @@ const isLoadingHistory = ref(false)
 const copiedHash = ref(false)
 
 async function triggerDiagnosticSnapshot() {
-  if (!props.controller) return
+  if (!props.controller || organizationlessBlocked.value) return
   isCapturingSnapshot.value = true
   snapshotError.value = null
 
@@ -51,7 +57,8 @@ async function triggerDiagnosticSnapshot() {
     latestSnapshot.value = res
   } catch (caught) {
     const err = asFetchError(caught)
-    snapshotError.value = err?.data?.message || err?.message || 'Failed to capture diagnostic snapshot'
+    snapshotError.value = organizationlessRefusalMessage(caught, props.controller?.organizationId)
+      ?? (err?.data?.message || err?.message || 'Failed to capture diagnostic snapshot')
   } finally {
     isCapturingSnapshot.value = false
   }
@@ -121,7 +128,8 @@ async function copyHash(hash: string) {
           variant="outline"
           size="sm"
           @click="triggerDiagnosticSnapshot"
-          :disabled="isCapturingSnapshot"
+          :disabled="isCapturingSnapshot || organizationlessBlocked"
+          :title="organizationlessBlocked ? ORGANIZATIONLESS_CONTROL_HINT : undefined"
           class="border-border bg-card text-foreground hover:bg-muted text-xs h-8"
         >
           <Zap v-if="!isCapturingSnapshot" class="size-3.5 mr-1 text-amber-600 dark:text-amber-400" />
@@ -130,6 +138,8 @@ async function copyHash(hash: string) {
         </RbacButton>
       </div>
     </div>
+
+    <p v-if="organizationlessBlocked" class="text-xs text-muted-foreground" data-testid="snapshot-organizationless-note">{{ ORGANIZATIONLESS_CONTROL_HINT }}</p>
 
     <!-- Error Alert Banner -->
     <div v-if="snapshotError" class="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-medium flex items-center justify-between">
