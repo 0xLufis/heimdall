@@ -310,13 +310,16 @@ public class MfaAndActiveDirectoryTests
         Assert.Contains("no dataset", connection);
 
         // The plant dataset fixture is what the dev backend reads: its OUs, not built-in ones.
+        var fixturePath = TestRepository.PathOf("fixtures", "enterprise_plant_dataset.json");
         var fromFixture = new ActiveDirectoryController(factory, NullLogger<ActiveDirectoryController>.Instance)
         {
-            PlantDatasetPaths = new[] { missing, TestRepository.PathOf("fixtures", "enterprise_plant_dataset.json") }
+            PlantDatasetPaths = new[] { missing, fixturePath }
         };
         var fixtureOus = Assert.IsType<List<AdOrganizationalUnit>>(Assert.IsType<OkObjectResult>(await fromFixture.GetOrganizationalUnits()).Value);
-        Assert.NotEmpty(fixtureOus);
-        Assert.DoesNotContain(fixtureOus, o => o.OuPath.StartsWith("OU=Robotics,OU=VLAN10-Production", StringComparison.Ordinal));
+        using var fixture = JsonDocument.Parse(await File.ReadAllTextAsync(fixturePath));
+        var expected = fixture.RootElement.GetProperty("activeDirectoryOUs").EnumerateArray().Select(o => o.GetProperty("ouPath").GetString()).ToList();
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected, fixtureOus.Select(o => o.OuPath));
         Assert.Contains("\"Status\":\"Connected\"", JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(fromFixture.TestConnection()).Value));
     }
 
