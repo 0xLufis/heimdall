@@ -1,4 +1,4 @@
-namespace App.Shared.Lua.Bridge;
+namespace App.Backend.Tests;
 
 using System;
 using System.Collections.Concurrent;
@@ -9,10 +9,12 @@ using System.Threading.Tasks;
 using App.Shared.Data;
 using App.Shared.Entities;
 using App.Shared.Escalations;
+using App.Shared.Lua.Bridge;
 
 /// <summary>
-/// Thread-safe in-memory implementation of ILuaPlantDataProvider with seeded sample data.
-/// Test/dev double only: production DI registers DbPlantDataProvider and nothing falls back to this type.
+/// Thread-safe in-memory implementation of ILuaPlantDataProvider with sample machines, groups, telemetry and tickets,
+/// for the Lua engine tests. Test double only (moved here from the shared Lua library, which shipped it): production
+/// DI registers DbPlantDataProvider.
 /// </summary>
 public class InMemoryPlantDataProvider : ILuaPlantDataProvider
 {
