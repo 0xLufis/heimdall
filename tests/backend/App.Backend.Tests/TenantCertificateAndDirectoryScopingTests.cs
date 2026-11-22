@@ -268,34 +268,4 @@ public class TenantCertificateAndDirectoryScopingTests
         db.CurrentOrganizationId = "org-b";
         Assert.Equal("B's pump", (await service.GetTemplateByCodeAsync("PUMP"))!.Name);
     }
-
-    [PostgresFact]
-    public async Task CertificateOrganizationBackfill_UsesTheClientPcThenTheSingleOrganizationOfTheUser_OnPostgres()
-    {
-        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_cert_backfill");
-        await using var db = ScratchPostgresDatabase.Context(database.ConnectionString);
-        await db.Database.ExecuteSqlRawAsync("""
-            DROP TABLE IF EXISTS auth.member, auth.session, auth."user", auth.organization CASCADE;
-            CREATE TABLE auth."user" (id text PRIMARY KEY, email text NOT NULL);
-            CREATE TABLE auth.member (id text PRIMARY KEY, organization_id text NOT NULL, user_id text NOT NULL);
-            INSERT INTO auth."user" VALUES ('u1', 'Jane@A.example'), ('u2', 'multi@example');
-            INSERT INTO auth.member VALUES ('m1', 'org-a', 'u1'), ('m2', 'org-a', 'u2'), ('m3', 'org-b', 'u2');
-            """);
-        var pc = new ClientPc { Id = Guid.NewGuid(), Hostname = "PC-B", MacAddress = "02:00:00:00:00:0B", MachineIdentifier = "m-b", OrganizationId = "org-b" };
-        db.ClientPcs.Add(pc);
-        db.ClientCertificates.AddRange(
-            new ClientCertificateRecord { CommonName = "PC-B", Thumbprint = "PC", ClientPcId = pc.Id },
-            new ClientCertificateRecord { CommonName = "jane@a.example", Thumbprint = "JANE" },
-            new ClientCertificateRecord { CommonName = "multi@example", Thumbprint = "MULTI" },
-            new ClientCertificateRecord { CommonName = "Heimdall Server", Thumbprint = "SERVER" });
-        await db.SaveChangesAsync();
-
-        await db.Database.ExecuteSqlRawAsync(App.Shared.Migrations.TenantScopedCertificatesOuGovernanceTemplateCodes.CertificateOrganizationBackfillSql);
-
-        var owners = await db.ClientCertificates.AsNoTracking().ToDictionaryAsync(c => c.Thumbprint, c => c.OrganizationId);
-        Assert.Equal("org-b", owners["PC"]);
-        Assert.Equal("org-a", owners["JANE"]);
-        Assert.Null(owners["MULTI"]);
-        Assert.Null(owners["SERVER"]);
-    }
 }

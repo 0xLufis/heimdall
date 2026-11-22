@@ -233,47 +233,4 @@ public class DeviceIdentityTakeoverTests
             Assert.Equal(lower, result.ClientPc.Id);
         }
     }
-
-    [PostgresFact]
-    public async Task MachineIdentifierDeduplication_KeepsOnePcPerIdentifier_SoTheUniqueIndexCanBeCreated_OnPostgres()
-    {
-        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_machine_id_dedup");
-        await using var db = ScratchPostgresDatabase.Context(database.ConnectionString);
-        // The state before the migration: no unique index, duplicates and blank identifiers.
-        await db.Database.ExecuteSqlRawAsync("DROP INDEX backend.ix_client_pcs_machine_identifier;");
-        var real = new ClientPc { Id = Guid.NewGuid(), Name = "real", MacAddress = "02:91:48:86:5B:7B", MachineIdentifier = "X", LastOnline = Now.AddHours(-1) };
-        var plcPlaceholder = new ClientPc { Id = Guid.NewGuid(), Name = "plc", MacAddress = "00:00:00:00:00:00", MachineIdentifier = "X", LastOnline = Now };
-        var recent = new ClientPc { Id = Guid.NewGuid(), Name = "recent", MacAddress = "02:00:00:00:00:01", MachineIdentifier = "Y", LastOnline = Now, OrganizationId = "org-b" };
-        var older = new ClientPc { Id = Guid.NewGuid(), Name = "older", MacAddress = "02:00:00:00:00:02", MachineIdentifier = "Y", LastOnline = Now.AddDays(-1), OrganizationId = "org-a" };
-        var neverSeen = new ClientPc { Id = Guid.NewGuid(), Name = "never", MacAddress = "02:00:00:00:00:03", MachineIdentifier = "Y", OrganizationId = "org-a" };
-        var blank1 = new ClientPc { Id = Guid.NewGuid(), Name = "blank1", MacAddress = "02:00:00:00:00:04", MachineIdentifier = " " };
-        var blank2 = new ClientPc { Id = Guid.NewGuid(), Name = "blank2", MacAddress = "02:00:00:00:00:05", MachineIdentifier = "" };
-        var unique = new ClientPc { Id = Guid.NewGuid(), Name = "unique", MacAddress = "02:00:00:00:00:06", MachineIdentifier = "Z" };
-        db.ClientPcs.AddRange(real, plcPlaceholder, recent, older, neverSeen, blank1, blank2, unique);
-        await db.SaveChangesAsync();
-
-        for (var pass = 0; pass < 2; pass++)
-        {
-            await db.Database.ExecuteSqlRawAsync(App.Shared.Migrations.MachineIdentifierUnique.DeduplicateMachineIdentifiersSql);
-        }
-
-        var identifiers = await db.ClientPcs.AsNoTracking().ToDictionaryAsync(p => p.Name, p => p.MachineIdentifier);
-        Assert.Equal("X", identifiers["real"]);          // a real MAC wins over the PLC path's placeholder ...
-        Assert.Null(identifiers["plc"]);                  // ... even though the placeholder row was seen later
-        Assert.Equal("Y", identifiers["recent"]);        // most recently seen
-        Assert.Null(identifiers["older"]);
-        Assert.Null(identifiers["never"]);
-        Assert.Null(identifiers["blank1"]);
-        Assert.Null(identifiers["blank2"]);
-        Assert.Equal("Z", identifiers["unique"]);
-        var notes = await db.AgentEvents.AsNoTracking().Where(e => e.Source == "Heimdall").ToListAsync();
-        Assert.Equal(new[] { neverSeen.Id, older.Id, plcPlaceholder.Id }.OrderBy(id => id), notes.Select(e => e.ClientPcId).OrderBy(id => id));
-        var olderNote = notes.Single(e => e.ClientPcId == older.Id);
-        Assert.Equal("org-a", olderNote.OrganizationId);
-        Assert.Contains(recent.Id.ToString(), olderNote.Message);
-
-        await db.Database.ExecuteSqlRawAsync("CREATE UNIQUE INDEX ix_client_pcs_machine_identifier ON backend.client_pcs (machine_identifier) WHERE machine_identifier IS NOT NULL;");
-        db.ClientPcs.Add(new ClientPc { Id = Guid.NewGuid(), Name = "dup", MacAddress = "02:00:00:00:00:07", MachineIdentifier = "Z" });
-        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
-    }
 }

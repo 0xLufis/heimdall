@@ -373,29 +373,6 @@ public class IngestionHardeningTests
         }
     }
 
-    [PostgresFact]
-    public async Task PcHardwareOrganizationBackfill_StampsStoredHardwareWithItsClientPcsOrganization_OnPostgres()
-    {
-        await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_hw_backfill");
-        await using var db = ScratchPostgresDatabase.Context(database.ConnectionString);
-        var owned = new ClientPc { Id = Guid.NewGuid(), Name = "PC-B", MacAddress = "02:00:00:00:00:0B", MachineIdentifier = "m-b", OrganizationId = "org-b" };
-        var shared = new ClientPc { Id = Guid.NewGuid(), Name = "PC-G", MacAddress = "02:00:00:00:00:0C", MachineIdentifier = "m-g" };
-        db.ClientPcs.AddRange(owned, shared);
-        db.InventoryItems.AddRange(
-            new PcHardware { Id = Guid.NewGuid(), Name = "CPU", ClientPcId = owned.Id },
-            new PcHardware { Id = Guid.NewGuid(), Name = "RAM", ClientPcId = shared.Id, OrganizationId = "org-x" },
-            // Only agent-reported hardware follows its PC: an operator's part attached to the PC keeps its owner.
-            new HardwareComponent { Id = Guid.NewGuid(), Name = "Spare", ClientPcId = owned.Id, OrganizationId = "org-a" });
-        await db.SaveChangesAsync();
-
-        await db.Database.ExecuteSqlRawAsync(App.Shared.Migrations.PcHardwareOrganizationBackfill.PcHardwareOrganizationBackfillSql);
-
-        var owners = await db.InventoryItems.AsNoTracking().ToDictionaryAsync(i => i.Name, i => i.OrganizationId);
-        Assert.Equal("org-b", owners["CPU"]);
-        Assert.Null(owners["RAM"]);
-        Assert.Equal("org-a", owners["Spare"]);
-    }
-
     private static PluginService ServiceIn(string environment)
     {
         // Registered packages are stored in plugin_packages: the scope needs a database.

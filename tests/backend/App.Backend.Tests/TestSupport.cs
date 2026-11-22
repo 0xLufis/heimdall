@@ -64,7 +64,7 @@ internal sealed class PostgresFactAttribute : Xunit.FactAttribute
     }
 }
 
-/// <summary>A throwaway PostgreSQL database with the EF schema (EnsureCreated), dropped on dispose.</summary>
+/// <summary>A throwaway PostgreSQL database with the EF schema (EnsureCreated or the migrations), dropped on dispose.</summary>
 internal sealed class ScratchPostgresDatabase : IAsyncDisposable
 {
     private readonly string _admin;
@@ -114,7 +114,12 @@ internal sealed class ScratchPostgresDatabase : IAsyncDisposable
             """);
     }
 
-    public static async Task<ScratchPostgresDatabase> CreateAsync(string prefix)
+    /// <summary>
+    /// Creates the database with the <c>backend</c> and <c>auth</c> schemas, then the EF schema: from the model
+    /// (<c>EnsureCreated</c>, no hand-written triggers or trigram indexes) or, with <paramref name="applyMigrations"/>,
+    /// by applying the migrations as <c>dotnet ef database update</c> does.
+    /// </summary>
+    public static async Task<ScratchPostgresDatabase> CreateAsync(string prefix, bool applyMigrations = false)
     {
         var admin = Environment.GetEnvironmentVariable(PostgresFactAttribute.EnvironmentVariable)!;
         var name = $"{prefix}_{Guid.NewGuid():N}";
@@ -126,7 +131,14 @@ internal sealed class ScratchPostgresDatabase : IAsyncDisposable
         await using (var db = Context(target))
         {
             await db.Database.ExecuteSqlRawAsync("CREATE SCHEMA backend; CREATE SCHEMA auth;");
-            await db.Database.EnsureCreatedAsync();
+            if (applyMigrations)
+            {
+                await db.Database.MigrateAsync();
+            }
+            else
+            {
+                await db.Database.EnsureCreatedAsync();
+            }
         }
         return new ScratchPostgresDatabase(admin, name, target);
     }

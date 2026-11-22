@@ -581,24 +581,6 @@ public class GlobalSearchPostgresTests
     private static AppDbContext Context(string connectionString) =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).UseSnakeCaseNamingConvention().Options);
 
-    [Fact]
-    public void Migration_IsDiscoveredAndOrderedByItsTimestamp()
-    {
-        // No connection is opened: the migration list comes from the assembly. The raw-SQL migration
-        // has no designer file; it must still be found and run between its neighbours.
-        using var db = Context("Host=127.0.0.1;Port=1;Database=unused;Username=unused;Password=unused");
-        var migrations = db.Database.GetMigrations().ToList();
-        var index = migrations.IndexOf("20261111103000_SearchTrigramIndexes");
-        Assert.True(index > 0, "SearchTrigramIndexes is not discovered");
-        Assert.Equal("20261109211514_AddLuaScripts", migrations[index - 1]);
-        Assert.Equal("20261112014542_MachineGroupOrganization", migrations[index + 1]);
-
-        var tickets = migrations.IndexOf("20261113030000_TicketSearchTrigramIndexes");
-        Assert.True(tickets > 0, "TicketSearchTrigramIndexes is not discovered");
-        // It indexes ticket_number, so it must run after the migration that adds the column.
-        Assert.True(tickets > migrations.IndexOf("20261113024139_TicketNumbers"));
-    }
-
     [PostgresFact]
     public async Task TicketSearch_IsServedByIndexes_OnceTheMigrationSqlIsApplied()
     {
