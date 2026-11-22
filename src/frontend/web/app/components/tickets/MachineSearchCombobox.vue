@@ -39,76 +39,27 @@ const rootRef = ref<HTMLElement | null>(null)
 const machines = ref<FoundMachine[]>([])
 const loading = ref(false)
 
-// Fallback seed machines in case backend or proxy is unreachable
-const fallbackMachines: FoundMachine[] = [
-  {
-    id: 'm-op10',
-    name: 'STATION-OP10-01',
-    displayName: 'OP10 Machining Cell',
-    organizationId: 'Production Floor A',
-    customIdentifier: 'STATION-OP10-01',
-    controllers: [{ id: 'ctrl-101', hostname: 'CPC-101' }]
-  },
-  {
-    id: 'm-robot-01',
-    name: 'ROBOT-CELL-01',
-    displayName: 'Robotic Welding Cell 01',
-    organizationId: 'Production Floor A',
-    customIdentifier: 'ROBOT-CELL-01',
-    controllers: [{ id: 'ctrl-001', hostname: 'CPC-001' }]
-  },
-  {
-    id: 'm-l06',
-    name: 'L06-OP150',
-    displayName: 'Line 06 - Automated Battery Module Line - Station 150',
-    organizationId: 'Production Floor B',
-    customIdentifier: 'L06-OP150',
-    controllers: [{ id: 'ctrl-081', hostname: 'CPC-081' }]
-  },
-  {
-    id: 'm-l09',
-    name: 'L09-OP270',
-    displayName: 'Line 09 - Optical Quality Inspection - Station 270',
-    organizationId: 'Production Floor A',
-    customIdentifier: 'L09-OP270',
-    controllers: [{ id: 'ctrl-159', hostname: 'CPC-159' }]
-  },
-  {
-    id: 'm-l05',
-    name: 'L05-OP80',
-    displayName: 'Line 05 - Powertrain Sub-Assembly - Station 80',
-    organizationId: 'Production Floor A',
-    customIdentifier: 'L05-OP80',
-    controllers: [{ id: 'ctrl-470', hostname: 'CPC-470' }]
-  },
-  {
-    id: 'm-l08',
-    name: 'L08-OP50',
-    displayName: 'Line 08 - Surface Coating & Paint Shop - Station 50',
-    organizationId: 'Production Floor D',
-    customIdentifier: 'L08-OP50',
-    controllers: [{ id: 'ctrl-203', hostname: 'CPC-203' }]
-  }
-]
+// Set when the machine list could not be loaded: the dropdown says so (free text still works). The
+// component used to show six invented machines instead, which could be picked into a ticket.
+const loadError = ref(false)
 
 async function loadMachines() {
   if (machines.value.length > 0) return
   loading.value = true
+  loadError.value = false
   try {
     const fetchFn = typeof $fetch !== 'undefined' ? $fetch : (globalThis as any).$fetch
     if (fetchFn) {
       const data = await fetchFn('/api/proxy/v1/Machine')
-      if (data && Array.isArray(data) && data.length > 0) {
-        machines.value = data
-        loading.value = false
-        return
-      }
+      machines.value = Array.isArray(data) ? data : []
     }
   } catch (err) {
-    console.warn('[MachineSearchCombobox] machine list unavailable; showing the built-in examples:', err)
+    console.warn('[MachineSearchCombobox] machine list unavailable:', err)
+    machines.value = []
+    loadError.value = true
+  } finally {
+    loading.value = false
   }
-  machines.value = fallbackMachines
-  loading.value = false
 }
 
 onMounted(() => {
@@ -286,7 +237,9 @@ function clear() {
       </div>
 
       <div v-if="filteredMachines.length === 0" class="p-3 text-center text-xs text-muted-foreground space-y-1">
-        <p>No matching registered machines.</p>
+        <p v-if="loadError" data-testid="machine-list-error">The machine list could not be loaded.</p>
+        <p v-else-if="machines.length === 0 && !loading">No machines are registered.</p>
+        <p v-else>No matching registered machines.</p>
         <p class="text-2xs text-muted-foreground">Press Enter or click below to use free-text.</p>
         <button
           type="button"

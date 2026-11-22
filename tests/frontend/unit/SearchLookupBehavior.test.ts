@@ -66,7 +66,13 @@ describe('Search Functions - Lookup Behavior & Premature Save Prevention', () =>
   })
 
   describe('MachineSearchCombobox', () => {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0))
+
     it('does NOT emit update:modelValue or update:stationName when user types first character', async () => {
+      vi.stubGlobal('$fetch', vi.fn(async () => [
+        { id: 'm-1', name: 'L01-OP10', displayName: 'Line 01 Station 10', customIdentifier: 'L01-OP10' },
+        { id: 'm-2', name: 'L02-OP20', displayName: 'Line 02 Station 20', customIdentifier: 'L02-OP20' }
+      ]))
       const wrapper = mount(MachineSearchCombobox, {
         props: {
           modelValue: '',
@@ -89,6 +95,36 @@ describe('Search Functions - Lookup Behavior & Premature Save Prevention', () =>
       await list[0].trigger('click')
       expect(wrapper.emitted('update:modelValue')).toBeDefined()
       expect(wrapper.emitted('update:stationName')).toBeDefined()
+      vi.unstubAllGlobals()
+    })
+
+    it('says the machine list failed instead of offering invented machines', async () => {
+      vi.stubGlobal('$fetch', vi.fn(async () => { throw new Error('502') }))
+      try {
+        const wrapper = mount(MachineSearchCombobox, { props: { modelValue: '', stationName: '' } })
+        await flush()
+        await wrapper.find('input').trigger('focus')
+        await flush()
+        expect(wrapper.findAll('li')).toHaveLength(0)
+        expect(wrapper.find('[data-testid="machine-list-error"]').exists()).toBe(true)
+        expect(wrapper.text()).not.toContain('OP10 Machining Cell')
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it('shows that no machines are registered when the list is empty', async () => {
+      vi.stubGlobal('$fetch', vi.fn(async () => []))
+      try {
+        const wrapper = mount(MachineSearchCombobox, { props: { modelValue: '', stationName: '' } })
+        await flush()
+        await wrapper.find('input').trigger('focus')
+        await flush()
+        expect(wrapper.findAll('li')).toHaveLength(0)
+        expect(wrapper.text()).toContain('No machines are registered.')
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
   })
 })
