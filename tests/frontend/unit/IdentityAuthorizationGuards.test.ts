@@ -214,6 +214,31 @@ describe('bootstrap administrator role', () => {
   })
 })
 
+describe('dev profile catalogue', () => {
+  it('has unique ids, e-mails and usernames (auth.user would silently skip a duplicate)', () => {
+    const unique = (values: string[]) => values.filter((v, i) => values.indexOf(v) !== i)
+    expect(unique(MASTER_SYSTEM_USER_PROFILES.map(p => p.id))).toEqual([])
+    expect(unique(MASTER_SYSTEM_USER_PROFILES.map(p => p.email.toLowerCase()))).toEqual([])
+    expect(unique(MASTER_SYSTEM_USER_PROFILES.filter(p => p.username).map(p => p.username!.toLowerCase()))).toEqual([])
+  })
+
+  it('names the administrator identities exactly as the seed does', () => {
+    const seed = fs.readFileSync(path.resolve(__dirname, '../../../seed_data/seed_pipeline.py'), 'utf-8')
+    const seedRow = (id: string) => {
+      const row = new RegExp(`\\("${id}", "([^"]+)", "([^"]+)", "([^"]+)"`).exec(seed)
+      return row ? { name: row[1], email: row[2], role: row[3] } : null
+    }
+    expect(seed).toMatch(/ADMIN_USER = \{"id": "usr-admin-primary", "name": "System Administrator", "email": "admin@heimdall.dev",/)
+    expect(MASTER_SYSTEM_USER_PROFILES.find(p => p.id === 'usr-admin-primary')).toMatchObject({ email: 'admin@heimdall.dev', username: 'admin', role: 'system_admin' })
+    for (const id of ['usr-admin', 'dev-admin-id']) {
+      const fromSeed = seedRow(id)
+      expect(fromSeed, id).not.toBeNull()
+      expect(MASTER_SYSTEM_USER_PROFILES.find(p => p.id === id), id).toMatchObject(fromSeed!)
+    }
+    expect(MASTER_SYSTEM_USER_PROFILES.find(p => p.id === 'dev-admin-id')?.email).toBe('admin-dev@heimdall.local')
+  })
+})
+
 describe('identity BFF routes are no longer anonymous', () => {
   const guarded: Array<[string, (e: any) => any]> = [
     ['GET /api/users', usersHandler],

@@ -12,6 +12,15 @@ export default defineNitroPlugin(async () => {
     return
   }
 
+  // The sign-in administrator. The seed (`just db-seed`, seed_data/seed_pipeline.py ADMIN_USER) owns
+  // this identity: id `usr-admin-primary`, this e-mail, username `admin`, `system_admin`, this password
+  // (its stored hash). Better-Auth's sign-up below cannot choose the id, so on a database the seed
+  // has not run against yet this plugin creates the same e-mail under a generated id.
+  // Which wins: the seed. It deletes every auth.user except `usr-admin-primary` (account, session and
+  // member rows cascade) and inserts `usr-admin-primary` with this e-mail and password, so after
+  // `just db-seed` the plugin finds the address with a credential account and changes nothing; the
+  // login (admin@heimdall.dev or `admin`, AdminPassword123!) keeps working. `just demo-seed` does not
+  // touch this account.
   const adminEmail = "admin@heimdall.dev"
   const adminPassword = "AdminPassword123!"
   const adminUsername = "admin"

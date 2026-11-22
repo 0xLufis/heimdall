@@ -18,6 +18,12 @@ export interface AuthUserProfile {
  */
 export const MASTER_SYSTEM_USER_PROFILES: AuthUserProfile[] = [
   // Primary Administrator
+  // The three administrator rows match the seed (seed_data/seed_pipeline.py ADMIN_USER and
+  // ADDITIONAL_SYSTEM_USERS); e-mail addresses are unique in auth.user, so a duplicate here was
+  // silently skipped by ensureAllBetterAuthProfiles (dev-admin-id used to share usr-admin's address).
+  // - usr-admin-primary: the sign-in administrator (username `admin`; ensureAdminUser.ts).
+  // - usr-admin: a seeded ticketing user, no sign-in.
+  // - dev-admin-id: the backend's principal for unauthenticated dev requests (DevAdministratorFallback).
   {
     id: 'usr-admin-primary',
     name: 'System Administrator',
@@ -37,7 +43,7 @@ export const MASTER_SYSTEM_USER_PROFILES: AuthUserProfile[] = [
   {
     id: 'dev-admin-id',
     name: 'Dev Administrator',
-    email: 'admin@heimdall.local',
+    email: 'admin-dev@heimdall.local',
     role: 'system_admin',
     username: 'dev_admin',
     department: 'Platform Operations'
