@@ -119,6 +119,13 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] The "Pinned telemetry" section of the overview has no way to pin: `pinToOverview` (`composables/useTelemetryMetrics.ts`) is never called. Pin / unpin on the telemetry page's live cards; the overview shows current values (pins stay per browser).
 - [ ] Trends API: cumulative counters are not offered as trend metrics; offer them as rates if wanted.
 
+## Data archiving and retention (requested 2026-11-22)
+
+- [ ] **Archive old data out of the database, then free it.** Investigate and build a scheduled archive run (every 90 or 180 days, configurable) that moves collected data past its retention age out of PostgreSQL into archive blobs and deletes the archived rows, so the database stays lean.
+  - Archive blobs are compressed and encrypted, and kept (file storage / object storage), with a manifest per blob: table, time range, organisation, row count, checksum, key id.
+  - Admin settings page for data retention: per data class (station telemetry minutes, client PC metric minutes, agent events, audit rows, closed tickets and their history, processed agent commands, Lua run history), how long rows stay in the database, whether they are archived or just deleted, and the archive interval. Today retention is configuration only (`RetentionSweeper`, `Telemetry:HistoryRetentionDays`) and deletes without archiving.
+  - To work out: where the encryption key lives and how it rotates; restore or read-back of an archive (at least a documented offline path); audit rows are append-only (`AuditLogImmutability`), so archiving them needs an allowed path; per-organisation vs platform-wide settings; whether large tables (`station_telemetry_minutes`, 8.9 million rows in dev) should be partitioned by time so a whole partition is exported and dropped instead of deleted row by row; reclaiming the space afterwards.
+
 ## Owner decisions still open (2026-11-16)
 
 - [x] Self-registration (see Security and identity): invite-only (done 2026-11-16). Follow-up choices left to the owner: organisation managers invite accounts with role `user` only (role assignment stays with user administrators); a single-tenant Entra directory account still needs no invitation; link lifetime 7 days.
