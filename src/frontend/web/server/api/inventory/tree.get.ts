@@ -3,8 +3,10 @@ import { backendAuthHeaders } from '../../utils/backendProxy'
 import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { featureFlags } from '../../utils/featureFlags'
 
-// Rich seed datasets for offline/local dev fallback
-const SEED_MACHINES = [
+// Sample datasets for the offline / local dev fallback.
+// Compiled only into dev builds (`__HEIMDALL_DEV__`; a production `nuxi build` drops the literal) and
+// served only with dev features on, when the backend has no data.
+const SEED_MACHINES: any[] = __HEIMDALL_DEV__ ? [
   {
     id: 'mach-op10',
     name: 'OP10 Machining Cell',
@@ -139,9 +141,11 @@ const SEED_MACHINES = [
       }
     ]
   }
-]
+] : []
 
-const SEED_CLIENTS = [
+// Compiled only into dev builds (`__HEIMDALL_DEV__`; a production `nuxi build` drops the literal) and
+// served only with dev features on, when the backend has no data.
+const SEED_CLIENTS: any[] = __HEIMDALL_DEV__ ? [
   {
     id: 'pc-workstation-01',
     name: 'IPC-AssemblyLine-Line1',
@@ -205,7 +209,7 @@ const SEED_CLIENTS = [
     ],
     inventoryItems: []
   }
-]
+] : []
 
 // Recursive node metric calculation helper
 function computeNodeMetrics(node: any) {

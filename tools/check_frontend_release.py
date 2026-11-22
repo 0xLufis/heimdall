@@ -50,6 +50,8 @@ MARKERS: list[tuple[str, str]] = [
     ("Persona simulation blocked", "persona simulation guard (composables/useAuthSession.ts)"),
     # Sample data compiled into dev builds only.
     ("Superuser: Complete System & God-Level Administration", "demo personas (composables/useAuthSession.ts DEMO_PERSONAS)"),
+    ("Synthetic AI Guild", "e2e bypass organisation (composables/useAuthSession.ts) and sample inventory teams (server/api/inventory/filter.ts SEED_INVENTORY)"),
+    ("Line 1 Master Workstation", "sample client PCs (server/api/inventory/tree.get.ts SEED_CLIENTS)"),
     ("__HEIMDALL_DEV__", "the build constant itself: it must be replaced by its literal everywhere"),
 ]
 

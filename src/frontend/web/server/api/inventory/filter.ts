@@ -3,8 +3,10 @@ import { backendAuthHeaders } from '../../utils/backendProxy'
 import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { featureFlags } from '../../utils/featureFlags'
 
-// Resilient default seed inventory if backend is offline or starting up
-const SEED_INVENTORY = [
+// Sample inventory for the offline / local dev fallback.
+// Compiled only into dev builds (`__HEIMDALL_DEV__`; a production `nuxi build` drops the literal) and
+// served only with dev features on, when the backend has no data.
+const SEED_INVENTORY: any[] = __HEIMDALL_DEV__ ? [
   {
     id: 'comp-101',
     name: 'Spindle Motor Assembly 15kW',
@@ -341,7 +343,7 @@ const SEED_INVENTORY = [
     technology: 'Controls',
     metadata: { Channels: '2', RatedCurrent: '6A', Protocol: 'EtherCAT' }
   }
-]
+] : []
 
 // Recursive flattening helper
 function flattenTreeNodes(nodes: any[]): any[] {
