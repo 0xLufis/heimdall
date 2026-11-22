@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { ensureBetterAuthProfile } from './authProfiles'
 import type { ErrorResolutionKind, TicketErrorDefinition, TicketTelemetryProbe } from '../../app/types/maintenance'
 import { blockingTaskCountOf } from '../../app/utils/taskTracking'
 import {
@@ -532,12 +531,7 @@ export function addCommentToTicket(
     ticketId: ticket.id,
     createdAt: input.createdAt || new Date().toISOString()
   }
-  if (comment.authorUserId) {
-    ensureBetterAuthProfile(comment.authorUserId, {
-      name: comment.authorName,
-      role: 'technician'
-    }).catch(() => {})
-  }
+  // The author is recorded as given; a comment never creates an account for it.
   ticket.comments.push(comment)
   ticket.updatedAt = new Date().toISOString()
   return comment

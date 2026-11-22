@@ -7,7 +7,6 @@ vi.mock('~~/server/utils/auth', () => ({
   auth: { api: { getSession: vi.fn(async () => (state.user ? { user: state.user, session: { token: 't', activeOrganizationId: state.org } } : null)) } }
 }))
 vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no database in this test') } }))
-vi.mock('~~/server/utils/authProfiles', () => ({ ensureBetterAuthProfile: vi.fn(async () => undefined) }))
 
 import handler from '~~/server/api/infra/alerts/evaluate.post'
 import { clearDedupWindow, infraAlarmCode } from '~~/server/utils/infraAlertAutoTicketing'

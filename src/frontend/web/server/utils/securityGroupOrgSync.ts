@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
+import { createError } from 'h3'
 import { eq } from 'drizzle-orm'
 import { useDb } from './db'
 import * as hbSchema from '../database/drizzle/schema'
 import { getPlantSecurityGroups } from './datasetLoader'
-import { ensureBetterAuthProfile } from './authProfiles'
 
 export interface OrgSyncResult {
   userId: string
@@ -124,6 +124,9 @@ export function evaluateSecurityGroupOrgMapping(groupIdentifiers: string[]): {
 /**
  * Synchronizes user memberships and auto-provisions organizations in Better-Auth
  * based on the user's Active Directory / Entra ID security groups.
+ *
+ * The user must have an account (404 otherwise; no account is created). A database failure is
+ * thrown to the caller: it used to be answered with invented `mock-org-<slug>` enrolments.
  */
 export async function syncUserSecurityGroupsToOrganizations(
   userId: string,
@@ -140,90 +143,82 @@ export async function syncUserSecurityGroupsToOrganizations(
     return result
   }
 
-  try {
-    const db = useDb()
+  const db = useDb()
 
-    for (const targetOrg of evalResult.targetOrganizations) {
-      // 1. Ensure organization exists in database
-      const existingOrgs = await db
-        .select()
-        .from(hbSchema.organization)
-        .where(eq(hbSchema.organization.slug, targetOrg.slug))
-        .limit(1)
+  // The user must already have an account: a directory sync enrols, it never creates one. This used
+  // to insert a synthesised `auth.user` (`<id>@factory.corp`, default role) for any unknown id.
+  const known = await db
+    .select({ id: hbSchema.user.id })
+    .from(hbSchema.user)
+    .where(eq(hbSchema.user.id, userId))
+    .limit(1)
+  if (known.length === 0) {
+    throw createError({ statusCode: 404, statusMessage: `No account with id '${userId}'; security-group sync does not create accounts.` })
+  }
 
-      let orgId: string
-      let isNew = false
+  for (const targetOrg of evalResult.targetOrganizations) {
+    // 1. Ensure organization exists in database
+    const existingOrgs = await db
+      .select()
+      .from(hbSchema.organization)
+      .where(eq(hbSchema.organization.slug, targetOrg.slug))
+      .limit(1)
 
-      const existingOrg = existingOrgs[0]
-      if (existingOrg) {
-        orgId = existingOrg.id
-      } else {
-        orgId = randomUUID()
-        await db.insert(hbSchema.organization).values({
-          id: orgId,
-          name: targetOrg.name,
-          slug: targetOrg.slug,
-          createdAt: new Date(),
-          metadata: JSON.stringify({ autoProvisionedFromSecurityGroup: true })
-        })
-        isNew = true
-      }
+    let orgId: string
+    let isNew = false
 
-      // 2. Ensure user has a valid Better-Auth user profile in auth.user.
-      // `targetOrg.role` is the organization membership role (owner/admin/member), not an
-      // application role: passing it as a role hint used to create accounts whose application
-      // role was "admin" (a platform administrator) or the non-existent "owner"/"member".
-      await ensureBetterAuthProfile(userId)
-
-      // 3. Ensure user membership exists with correct role
-      const existingMembers = await db
-        .select()
-        .from(hbSchema.member)
-        .where(
-          eq(hbSchema.member.organizationId, orgId)
-        )
-
-      const userMember = existingMembers.find(m => m.userId === userId)
-
-      if (!userMember) {
-        await db.insert(hbSchema.member).values({
-          id: randomUUID(),
-          organizationId: orgId,
-          userId: userId,
-          role: targetOrg.role,
-          createdAt: new Date()
-        })
-      } else if (userMember.role !== targetOrg.role) {
-        await db
-          .update(hbSchema.member)
-          .set({ role: targetOrg.role })
-          .where(eq(hbSchema.member.id, userMember.id))
-      }
-
-      result.enrolledOrganizations.push({
-        organizationId: orgId,
-        organizationName: targetOrg.name,
-        organizationSlug: targetOrg.slug,
-        role: targetOrg.role,
-        isNew
+    const existingOrg = existingOrgs[0]
+    if (existingOrg) {
+      orgId = existingOrg.id
+    } else {
+      orgId = randomUUID()
+      await db.insert(hbSchema.organization).values({
+        id: orgId,
+        name: targetOrg.name,
+        slug: targetOrg.slug,
+        createdAt: new Date(),
+        metadata: JSON.stringify({ autoProvisionedFromSecurityGroup: true })
       })
+      isNew = true
     }
 
-    const firstEnrolled = result.enrolledOrganizations[0]
-    if (firstEnrolled) {
-      result.activeOrganizationId = firstEnrolled.organizationId
+    // 2. Ensure user membership exists with correct role
+    const existingMembers = await db
+      .select()
+      .from(hbSchema.member)
+      .where(
+        eq(hbSchema.member.organizationId, orgId)
+      )
+
+    const userMember = existingMembers.find(m => m.userId === userId)
+
+    if (!userMember) {
+      await db.insert(hbSchema.member).values({
+        id: randomUUID(),
+        organizationId: orgId,
+        userId: userId,
+        role: targetOrg.role,
+        createdAt: new Date()
+      })
+    } else if (userMember.role !== targetOrg.role) {
+      await db
+        .update(hbSchema.member)
+        .set({ role: targetOrg.role })
+        .where(eq(hbSchema.member.id, userMember.id))
     }
-  } catch (err) {
-    console.warn('[SecurityGroupOrgSync] Database sync warning (running in mock or offline mode):', err)
-    // Return simulated sync result
-    result.enrolledOrganizations = evalResult.targetOrganizations.map(t => ({
-      organizationId: `mock-org-${t.slug}`,
-      organizationName: t.name,
-      organizationSlug: t.slug,
-      role: t.role,
-      isNew: false
-    }))
-    result.activeOrganizationId = result.enrolledOrganizations[0]?.organizationId
+
+    result.enrolledOrganizations.push({
+      organizationId: orgId,
+      organizationName: targetOrg.name,
+      organizationSlug: targetOrg.slug,
+      role: targetOrg.role,
+      isNew
+    })
+  }
+
+  const firstEnrolled = result.enrolledOrganizations[0]
+  if (firstEnrolled) {
+    result.activeOrganizationId = firstEnrolled.organizationId
   }
 
   return result

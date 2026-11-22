@@ -3,9 +3,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 // The session behind the request: bare token plus the active organisation.
 const getSession = vi.fn()
 vi.mock('~~/server/utils/auth', () => ({ auth: { api: { getSession: (...args: unknown[]) => getSession(...args) } } }))
-// Profile provisioning writes to the auth database; not under test here.
-const ensureBetterAuthProfile = vi.fn()
-vi.mock('~~/server/utils/authProfiles', () => ({ ensureBetterAuthProfile: (...args: unknown[]) => ensureBetterAuthProfile(...args) }))
 
 import { backendAuthHeaders } from '~~/server/utils/backendProxy'
 import patchTicketHandler from '~~/server/api/tickets/[id].patch'
@@ -164,7 +161,6 @@ describe('POST /api/tickets creates in the backend first', () => {
   beforeEach(() => {
     getSession.mockReset()
     getSession.mockResolvedValue({ session: { token: 'tok-123', activeOrganizationId: 'org-line-01' }, user: { id: 'u1', name: 'Tess Tech' } })
-    ensureBetterAuthProfile.mockReset()
   })
   afterEach(() => vi.unstubAllGlobals())
 
@@ -216,8 +212,6 @@ describe('POST /api/tickets creates in the backend first', () => {
     expect(findCachedTicket(SYSTEM_TICKET_SCOPE, backendId)).toBeDefined()
     expect(listCachedTickets(SYSTEM_TICKET_SCOPE).some(t => String(t.id).startsWith('tkt-'))).toBe(false)
     expect(res.ticket.reportedByUserId).toBe('u1')
-    // Nobody named on a ticket gets an account from it.
-    expect(ensureBetterAuthProfile).not.toHaveBeenCalled()
   })
 
   it('stores nothing when the backend rejects or is down', async () => {
@@ -231,7 +225,6 @@ describe('POST /api/tickets creates in the backend first', () => {
     vi.stubGlobal('$fetch', vi.fn(async () => { throw new Error('ECONNREFUSED') }))
     await expect(createTicketHandler(createEvent({ title: 'A', description: 'B' }))).rejects.toMatchObject({ statusCode: 502 })
     expect(listCachedTickets(SYSTEM_TICKET_SCOPE).length).toBe(before)
-    expect(ensureBetterAuthProfile).not.toHaveBeenCalled()
   })
 })
 

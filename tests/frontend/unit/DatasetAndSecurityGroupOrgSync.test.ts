@@ -1,5 +1,7 @@
 import { beforeAll, describe, it, expect } from 'vitest'
 import { openTestDatabase, TEST_DATABASE_STARTUP_TIMEOUT_MS } from '~~/vitest.database'
+import { useDb } from '~~/server/utils/db'
+import * as hbSchema from '~~/server/database/drizzle/schema'
 import {
   getEnterpriseDataset,
   getPlantMetadata,
@@ -128,6 +130,7 @@ describe('Better-Auth & Entra ID Security Group Org Governance Suite', () => {
   })
 
   it('runs syncUserSecurityGroupsToOrganizations and yields enrolled organizations', async () => {
+    await useDb().insert(hbSchema.user).values({ id: 'usr-synth-01', name: 'Synth', email: 'synth-01@sync.test', emailVerified: true, role: 'user' }).onConflictDoNothing()
     const syncRes = await syncUserSecurityGroupsToOrganizations('usr-synth-01', [
       'CN=SG-Line01-Controls,OU=AudiLine01,OU=ProductionLines,DC=factory,DC=corp',
     ])
@@ -136,5 +139,15 @@ describe('Better-Auth & Entra ID Security Group Org Governance Suite', () => {
     expect(syncRes.enrolledOrganizations.length).toBe(1)
     expect(syncRes.enrolledOrganizations[0].organizationSlug).toContain('line-01')
     expect(syncRes.activeOrganizationId).toBeDefined()
+  })
+
+  it('refuses a user without an account and creates none (it used to insert <id>@factory.corp)', async () => {
+    await expect(syncUserSecurityGroupsToOrganizations('usr-never-signed-up', [
+      'CN=SG-Line01-Controls,OU=AudiLine01,OU=ProductionLines,DC=factory,DC=corp',
+    ])).rejects.toMatchObject({ statusCode: 404 })
+    const users = await useDb().select().from(hbSchema.user)
+    expect(users.filter(u => u.id === 'usr-never-signed-up')).toEqual([])
+    const members = await useDb().select().from(hbSchema.member)
+    expect(members.filter(m => m.userId === 'usr-never-signed-up')).toEqual([])
   })
 })

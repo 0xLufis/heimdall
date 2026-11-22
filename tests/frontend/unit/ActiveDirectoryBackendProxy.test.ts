@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
  * the backend's AD import checked its own `ad_ou_governances` table. The `/api/activedirectory/*`
  * routes now go to the backend, which records the caller as approver and enforces ItAdministration.
  */
-const state = vi.hoisted(() => ({ user: null as any, proxied: [] as Array<{ prefix: string; path: string | undefined }>, provisioned: [] as any[] }))
+const state = vi.hoisted(() => ({ user: null as any, proxied: [] as Array<{ prefix: string; path: string | undefined }> }))
 
 vi.mock('~~/server/utils/auth', () => ({
   auth: { api: { getSession: vi.fn(async () => (state.user ? { user: state.user } : null)) } }
@@ -16,10 +16,6 @@ vi.mock('~~/server/utils/backendProxy', async (importOriginal) => ({
     state.proxied.push({ prefix, path })
     return { proxied: true }
   })
-}))
-vi.mock('~~/server/utils/authProfiles', async (importOriginal) => ({
-  ...(await importOriginal<any>()),
-  ensureBetterAuthProfile: vi.fn(async (...args: any[]) => { state.provisioned.push(args) })
 }))
 
 import ousHandler from '~~/server/api/activedirectory/ous.get'
@@ -40,7 +36,6 @@ beforeEach(() => {
   process.env.NODE_ENV = 'development'
   state.user = null
   state.proxied = []
-  state.provisioned = []
 })
 
 afterEach(() => {
@@ -62,12 +57,11 @@ describe('/api/activedirectory/* goes to the backend', () => {
     expect(state.proxied).toEqual([])
   })
 
-  it('proxies every route to /api/v1/activedirectory with the session and provisions nobody', async () => {
+  it('proxies every route to /api/v1/activedirectory with the session', async () => {
     state.user = { id: 'usr-it-1', name: 'IT', email: 'it@factory.test', role: 'it_admin' }
     for (const [path, handler] of routes) {
       expect(await handler(event(true))).toEqual({ proxied: true })
       expect(state.proxied.at(-1)).toEqual({ prefix: 'v1/activedirectory', path })
     }
-    expect(state.provisioned).toEqual([])
   })
 })

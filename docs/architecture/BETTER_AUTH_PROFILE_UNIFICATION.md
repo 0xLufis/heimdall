@@ -15,28 +15,9 @@ Prior to unification, several subsystems across the Heimdall platform referenced
 
 ---
 
-## 2. Core Defense-in-Depth Model
+## 2. Current Model: Referencing a User Never Creates One
 
-To eliminate orphaned references and foreign key violations while preserving system resilience in air-gapped and hybrid environments, Heimdall applies a multi-layered defense:
-
-```
-[ Incoming Action / Event ]
-  (Entra SSO / Ticketing / OU Approvals / Technician Rules / API Bot)
-           │
-           ▼
-[ Profile Resolution: resolveUserProfile(id, hints) ]
-  Checks in-memory catalog -> checks plant dataset -> synthesizes standard profile
-           │
-           ▼
-[ Auto-Provisioning: ensureBetterAuthProfile(id) ]
-  Queries `auth.user` (Drizzle / EF Core)
-  ├── If exists: proceeds
-  └── If missing: atomic INSERT into `auth.user` with verified profile
-           │
-           ▼
-[ Target Operation Executes Cleanly ]
-  (auth.member enrollment, ticket creation, rule assignment, audit logging)
-```
+The original design provisioned an `auth.user` row (`<id>@factory.corp`, default role) for any id a ticket comment, an alert or a directory sync referenced (`ensureBetterAuthProfile`). That turned every reference into an account and was removed. Accounts are now created only by sign-up, invitation, SSO provisioning, the seed scripts (`just db-seed`, `just demo-seed`) and, in dev builds, the dev boot (`ensureAllBetterAuthProfiles`). A reference to an unknown id is recorded as given (comments) or refused (directory sync answers 404).
 
 ---
 
@@ -49,21 +30,19 @@ To eliminate orphaned references and foreign key violations while preserving sys
   - **11 Ticketing Actors**: `usr-op-01` through `usr-op-06`, `usr-tech-01` through `usr-tech-04`, `usr-admin`.
   - **14 Technician Candidates & Dedication Users**: `tech-01` through `tech-05`, `tech-alice`, `tech-sally`, `tech-orwell`, `tech-kovacs`, `usr-sally`, `usr-orwell`, `usr-katalin`, `usr-varga`, `usr-nemeth`, `usr-horvath`, `usr-pap`.
   - **2 Agent & Dev Identities**: `usr-autonomous-agent`, `dev-admin-id` (the two automation bot profiles were removed later).
-- **Functions**:
-  - `resolveUserProfile(userId, hints)`: Resolves full name, email, role, username, and department from master profiles, synthetic plant dataset, or fallback synthesis.
-  - `ensureBetterAuthProfile(userId, hints)`: Asynchronous DB assertion that checks `auth.user` and inserts the user record if not present.
-  - `ensureAllBetterAuthProfiles()`: Bulk-syncs all catalogued identities into `auth.user` on Nitro boot (`ensureAdminUser.ts`) and dev seed endpoints.
-  - `getAllKnownUserProfiles()`: Exposes a consolidated directory of active identities for UI pickers, user cards, and routing delegation selectors.
+- **Functions** (dev boot only; no production route imports the module):
+  - `ensureAllBetterAuthProfiles()`: inserts the catalogued identities that are missing from `auth.user` on a dev Nitro boot (`server/dev/plugins/ensureAdminUser.ts`); existing rows are never modified.
+  - `getAllKnownUserProfiles()`: the catalogue plus the plant dataset users, as read by `ensureAllBetterAuthProfiles`.
 
 ### 3.2 Directory Sync & Foreign Key Protection
 - **Module**: `frontend/web/server/utils/securityGroupOrgSync.ts`
-- Before inserting any mapping entry into `auth.member`, `syncUserSecurityGroupsToOrganizations` awaits `ensureBetterAuthProfile(userId, { role: targetOrg.role })`.
+- `syncUserSecurityGroupsToOrganizations` enrols an existing account only: an unknown user id is refused with 404 before any organisation or `auth.member` row is written. A database failure is thrown to the caller (it used to be answered with invented `mock-org-<slug>` enrolments).
 - Active Directory OU governance lives in the backend (`ad_ou_governances`); the approver is the signed-in caller, so no profile is provisioned for it (approvers used to be created as `it_admin`).
 
 ### 3.3 Maintenance Ticketing Hardening
 - **Frontend BFF**: `frontend/web/server/utils/ticketsStore.ts`, `api/tickets/index.post.ts`, `api/tickets/[id]/comments.post.ts`
 - **Backend API**: `backend/App.Backend.Api/Controllers/V1/MaintenanceTicketController.cs`
-- In both BFF and .NET backend, creating a ticket or comment checks the database `AuthUsers` table for `CreatedBy`/`reportedByUserId`, `AssignedTo`/`assignedTechnicianId`, and comment `authorUserId`, auto-provisioning compliant profiles if absent.
+- Creating a ticket or a comment creates no account: the BFF records the comment author as given (the session user on `POST /api/tickets/{id}/comments`), and the backend refuses unknown assignees with 400.
 
 ### 3.4 Technician Candidates & Assignment Rules
 - **Frontend BFF**: `frontend/web/server/utils/technicianRulesStore.ts`

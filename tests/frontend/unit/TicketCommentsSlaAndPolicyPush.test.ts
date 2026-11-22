@@ -4,7 +4,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 // master policy push names its organisation scope.
 const getSession = vi.fn()
 vi.mock('~~/server/utils/auth', () => ({ auth: { api: { getSession: (...a: unknown[]) => getSession(...a) } } }))
-vi.mock('~~/server/utils/authProfiles', () => ({ ensureBetterAuthProfile: vi.fn(async () => {}) }))
 vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no database in this test') } }))
 
 import commentHandler from '~~/server/api/tickets/[id]/comments.post'

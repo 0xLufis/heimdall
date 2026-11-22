@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
 
-vi.mock('~~/server/utils/authProfiles', () => ({ ensureBetterAuthProfile: vi.fn(async () => undefined) }))
 
 import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { ExternalEnterpriseMaintenanceAdapter } from '~/services/maintenance/ExternalEnterpriseMaintenanceAdapter'

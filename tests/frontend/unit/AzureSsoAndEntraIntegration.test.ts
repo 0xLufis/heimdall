@@ -1,5 +1,7 @@
 import { beforeAll, describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { openTestDatabase, TEST_DATABASE_STARTUP_TIMEOUT_MS } from '~~/vitest.database'
+import { useDb } from '~~/server/utils/db'
+import * as hbSchema from '~~/server/database/drizzle/schema'
 import { getAzureSsoConfig } from '~~/server/utils/auth'
 import {
   evaluateSecurityGroupOrgMapping,
@@ -177,7 +179,8 @@ describe('Microsoft Entra ID (Azure SSO) Integration Suite', () => {
       expect(roles).toContain('owner')
     })
 
-    it('successfully provisions user organizations in database transaction or fallback', async () => {
+    it('enrols an existing user in the mapped organisations', async () => {
+      await useDb().insert(hbSchema.user).values({ id: 'usr-test-entra-001', name: 'Entra Test', email: 'entra-001@sync.test', emailVerified: true, role: 'user' }).onConflictDoNothing()
       const syncResult = await syncUserSecurityGroupsToOrganizations(
         'usr-test-entra-001',
         ['CN=SG-Line01-Controls,OU=AudiLine01,OU=ProductionLines,DC=factory,DC=corp']

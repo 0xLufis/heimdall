@@ -6,7 +6,6 @@ const state = vi.hoisted(() => ({ betterAuthUser: { id: 'u-op', name: 'Olga Oper
 vi.mock('~~/server/utils/auth', () => ({
   auth: { api: { getSession: vi.fn(async () => ({ user: state.betterAuthUser, session: { token: 'tok', activeOrganizationId: 'org-1' } })) } }
 }))
-vi.mock('~~/server/utils/authProfiles', () => ({ ensureBetterAuthProfile: vi.fn(async () => undefined) }))
 
 import autoCloseHandler from '~~/server/api/tickets/[id]/auto-close.post'
 import retractHandler from '~~/server/api/tickets/[id]/retract.post'

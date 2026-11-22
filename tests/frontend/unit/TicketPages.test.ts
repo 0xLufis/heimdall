@@ -6,7 +6,6 @@ vi.mock('~~/server/utils/auth', () => ({
   auth: { api: { getSession: vi.fn(async () => ({ user: { id: 'u-1', name: 'Tess', role: 'technician' }, session: { token: 't', activeOrganizationId: 'org-a' } })) } }
 }))
 vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no database in this test') } }))
-vi.mock('~~/server/utils/authProfiles', () => ({ ensureBetterAuthProfile: vi.fn(async () => undefined) }))
 
 import handler from '~~/server/api/tickets/page.get'
 import { pageTickets, parseTicketPageQuery } from '~~/server/utils/ticketPages'

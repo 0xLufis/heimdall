@@ -1,6 +1,5 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { addCommentToTicket, isGuid, type TicketComment } from '../../../utils/ticketsStore'
-import { ensureBetterAuthProfile } from '../../../utils/authProfiles'
 import { requireTicketForCaller, ticketCallerFor } from '../../../utils/ticketAccess'
 import { backendCommentContent, postBackendComment } from '../../../utils/ticketCommentsBackend'
 import { contextSessionUser } from '../../../utils/authHelper'
@@ -51,7 +50,6 @@ export default defineEventHandler(async (event) => {
       ...(transition ? { transition } : {}),
       ...(attachments ? { attachments } : {})
     }
-    await ensureBetterAuthProfile(comment.authorUserId, { name: comment.authorName, role: 'technician' })
   }
   addCommentToTicket(caller.scope, ticket.id, comment)
 

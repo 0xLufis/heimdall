@@ -3,7 +3,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 // The session behind each request: bearer token, active organisation and role.
 const getSession = vi.fn()
 vi.mock('~~/server/utils/auth', () => ({ auth: { api: { getSession: (...args: unknown[]) => getSession(...args) } } }))
-vi.mock('~~/server/utils/authProfiles', () => ({ ensureBetterAuthProfile: vi.fn(async () => undefined) }))
 
 import listHandler from '~~/server/api/tickets/index.get'
 import getHandler from '~~/server/api/tickets/[id].get'

@@ -1,8 +1,6 @@
-import { eq } from 'drizzle-orm'
 import { useDb } from './db'
 import * as hbSchema from '../database/drizzle/schema'
 import { getPlantUsers } from './datasetLoader'
-import { DEFAULT_ROLE } from '../../shared/roles'
 
 export interface AuthUserProfile {
   id: string
@@ -393,16 +391,6 @@ export const MASTER_SYSTEM_USER_PROFILES: AuthUserProfile[] = [
   }
 ]
 
-/** In-memory cache of resolved Better-Auth user profiles */
-const inMemoryProfilesMap = new Map<string, AuthUserProfile>()
-
-// Pre-fill memory cache with master system profiles
-for (const p of MASTER_SYSTEM_USER_PROFILES) {
-  inMemoryProfilesMap.set(p.id.toLowerCase(), p)
-  inMemoryProfilesMap.set(p.email.toLowerCase(), p)
-  if (p.username) inMemoryProfilesMap.set(p.username.toLowerCase(), p)
-}
-
 /**
  * Returns all known Better-Auth user profiles, including 60 enterprise plant dataset users.
  */
@@ -429,100 +417,12 @@ export function getAllKnownUserProfiles(): AuthUserProfile[] {
 }
 
 /**
- * Resolves or builds a compliant Better-Auth profile for any given user ID or identifier.
- */
-export function resolveUserProfile(userId: string, hints?: { name?: string; email?: string; role?: string }): AuthUserProfile {
-  const key = (userId || '').trim().toLowerCase()
-  if (inMemoryProfilesMap.has(key)) {
-    const existing = inMemoryProfilesMap.get(key)!
-    return {
-      ...existing,
-      name: hints?.name || existing.name,
-      email: hints?.email || existing.email,
-      role: hints?.role || existing.role
-    }
-  }
-
-  // Check plant users from dataset
-  try {
-    const plantUsers = getPlantUsers()
-    const matched = plantUsers.find(u => u.id.toLowerCase() === key || u.email.toLowerCase() === key || u.username.toLowerCase() === key)
-    if (matched) {
-      const profile: AuthUserProfile = {
-        id: matched.id,
-        name: hints?.name || matched.name,
-        email: hints?.email || matched.email,
-        role: hints?.role || matched.primaryRole,
-        username: matched.username,
-        department: matched.department
-      }
-      inMemoryProfilesMap.set(key, profile)
-      return profile
-    }
-  } catch {
-    // The plant dataset is optional: fall through to a synthesised profile.
-  }
-
-  // Fallback synthesis ensuring compliant Better-Auth user profile
-  const synthesizedName = hints?.name || (userId.startsWith('usr-') ? userId.replace('usr-', '').replace(/[-_]/g, ' ') : userId)
-  const synthesizedEmail = hints?.email || (userId.includes('@') ? userId : `${userId.toLowerCase()}@factory.corp`)
-  // Identities provisioned on the fly (an unknown id referenced by a ticket, rule or mapping) get
-  // the least-privileged role unless the caller names one. The default used to be `engineer`,
-  // which may configure endpoints and run remote commands.
-  const synthesizedRole = hints?.role || DEFAULT_ROLE
-
-  const newProfile: AuthUserProfile = {
-    id: userId,
-    name: synthesizedName,
-    email: synthesizedEmail,
-    role: synthesizedRole,
-    username: userId.toLowerCase().replace(/[^a-z0-9_]/g, '_')
-  }
-
-  inMemoryProfilesMap.set(key, newProfile)
-  return newProfile
-}
-
-/**
- * Asserts and ensures that a user exists with a full profile in the Better-Auth user table (`auth.user`).
- * If the user does not exist in the database, inserts them automatically.
- */
-export async function ensureBetterAuthProfile(
-  userId: string,
-  hints?: { name?: string; email?: string; role?: string }
-): Promise<AuthUserProfile> {
-  const profile = resolveUserProfile(userId, hints)
-
-  try {
-    const db = useDb()
-    const existing = await db
-      .select({ id: hbSchema.user.id })
-      .from(hbSchema.user)
-      .where(eq(hbSchema.user.id, profile.id))
-      .limit(1)
-
-    if (existing.length === 0) {
-      await db.insert(hbSchema.user).values({
-        id: profile.id,
-        name: profile.name,
-        email: profile.email,
-        emailVerified: true,
-        role: profile.role,
-        username: profile.username || profile.email.split('@')[0],
-        createdAt: new Date(),
-        updatedAt: new Date()
-      }).onConflictDoNothing()
-    }
-  } catch (err) {
-    // Database offline or SQLite/mock mode — inMemory profile is guaranteed
-  }
-
-  return profile
-}
-
-/**
  * Makes sure every known master profile exists in the Better-Auth user table. Missing profiles are
- * inserted; existing rows are never modified.
+ * inserted; existing rows are never modified. Dev boot only (`server/dev/plugins/ensureAdminUser.ts`).
+ *
+ * There is deliberately no per-id variant: a ticket comment, an alert or a directory sync used to
+ * create an `auth.user` (`<id>@factory.corp`) for any id it did not know. Accounts are created by
+ * sign-up, invitation, SSO provisioning, the seed scripts and this dev boot only.
  */
 export async function ensureAllBetterAuthProfiles(): Promise<number> {
   const all = getAllKnownUserProfiles()

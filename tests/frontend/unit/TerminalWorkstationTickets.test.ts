@@ -6,7 +6,6 @@ vi.mock('~~/server/utils/auth', () => ({
   auth: { api: { getSession: vi.fn(async () => state.session) } }
 }))
 vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no database in this test') } }))
-vi.mock('~~/server/utils/authProfiles', () => ({ ensureBetterAuthProfile: vi.fn() }))
 
 import handler from '~~/server/api/terminal/ticket.post'
 import { terminalTicketDescription, workstationTicketRequest } from '~~/server/utils/terminalTickets'

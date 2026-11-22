@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
 
-vi.mock('~~/server/utils/authProfiles', () => ({ ensureBetterAuthProfile: vi.fn(async () => undefined) }))
 
 import { HeimdallSignalRMaintenanceProvider } from '~/services/maintenance/HeimdallSignalRMaintenanceProvider'
 import { backendTicketNumber } from '~/utils/backendTicketFields'

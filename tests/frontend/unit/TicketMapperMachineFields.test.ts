@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
 
-vi.mock('~~/server/utils/authProfiles', () => ({ ensureBetterAuthProfile: vi.fn(async () => undefined) }))
 
 import { mapBackendTicketToStore, upsertTicketInStore, findCachedTicket , SYSTEM_TICKET_SCOPE } from '~~/server/utils/ticketsStore'
 import { machineAlarmFields } from '~/utils/backendTicketFields'
