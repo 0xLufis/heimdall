@@ -58,10 +58,27 @@ describe('POST /api/activedirectory/reconcile', () => {
     await expect(reconcileHandler(signedInAs('engineer'))).rejects.toMatchObject({ statusCode: 403 })
   })
 
-  it('runs for an IT administrator', async () => {
-    const res: any = await reconcileHandler(signedInAs('it_admin'))
+  it('runs for an IT administrator on the groups and users it is sent', async () => {
+    const body = {
+      upstreamGroups: [{ groupName: 'Maintenance Team', members: [{ userId: 'u-1', userName: 'Real Person' }] }],
+      localUsers: [{ userId: 'u-1', userName: 'Real Person', currentRole: 'Operator' }],
+      forceRefresh: true
+    }
+    const res: any = await reconcileHandler(signedInAs('it_admin', { body }))
     expect(res.success).toBe(true)
     expect(res.policy.writeBackProhibited).toBe(true)
+    expect(JSON.stringify(res.reconciliation)).not.toContain('usr-eng-001')
+  })
+
+  it('answers 400 without groups and users outside dev mode (it used to reconcile invented people)', async () => {
+    await expect(reconcileHandler(signedInAs('it_admin'))).rejects.toMatchObject({ statusCode: 400 })
+    await expect(reconcileHandler(signedInAs('it_admin', { body: { upstreamGroups: [] } }))).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('falls back to the sample directory with dev features on', async () => {
+    process.env.HEIMDALL_ENABLE_DEV = 'true'
+    const res: any = await reconcileHandler(signedInAs('it_admin', { body: { forceRefresh: true } }))
+    expect(res.success).toBe(true)
   })
 })
 
