@@ -71,6 +71,31 @@ dotnet ef database update \
   --startup-project src/backend/App.Backend.Api
 ```
 
+The migrations start from one baseline, `20261122203353_InitialSchema` (the 52 earlier migrations squashed on
+2026-11-22). Objects the EF model cannot express (the `pg_trgm` search indexes, the ticket-number, template-tenant
+and append-only audit triggers, and a few legacy column defaults) are created by hand-written SQL at the end of the
+baseline; their SQL lives in `src/shared/App.Shared/Data/DatabaseObjects/`.
+
+A database created before the squash has the old chain in its history (last row
+`20261118194559_AuditLogImmutability`). `dotnet ef database update` would try to run the baseline on it and fail
+with "relation already exists", so baseline it once first; the script changes only the history table and refuses
+unless that is the last applied migration:
+```bash
+psql -v ON_ERROR_STOP=1 "postgresql://ef_admin:migrate@127.0.0.1:5432/heimdall_dev_db" \
+  -f infra/database/baseline-existing-database.sql
+```
+A database on an older migration is first brought to `20261118194559_AuditLogImmutability` with a pre-squash
+checkout (commit `75f8fb42`: `dotnet ef database update`), then baselined. Alternatively, rebuild the dev database
+from scratch (this deletes its data; stop the backend first):
+```bash
+PG_USER=$(cat infra/database/secrets/pg_user.txt)
+docker exec postgres_heimdall psql -U "$PG_USER" -d postgres \
+  -c "DROP DATABASE heimdall_dev_db WITH (FORCE)" -c "CREATE DATABASE heimdall_dev_db"
+docker exec -u postgres -e POSTGRES_USER="$PG_USER" -e POSTGRES_DB=heimdall_dev_db \
+  postgres_heimdall bash /docker-entrypoint-initdb.d/01-init-roles.sh   # roles, schemas, grants
+just dev-setup   # EF baseline, Drizzle auth schema, grants on the new tables, seed
+```
+
 To create a new migration after modifying domain models:
 ```bash
 dotnet ef migrations add <MigrationName> \

@@ -96,6 +96,7 @@ infra/windows/shared/tray/
 *.sql
 !src/frontend/web/server/database/drizzle/*.sql
 !**/migrations/**/*.sql
+!infra/database/baseline-existing-database.sql
 
 # Dev logs (justfile LOG_DIR, backend Logging:File in Development)
 .logs/

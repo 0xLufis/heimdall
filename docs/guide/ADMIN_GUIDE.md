@@ -272,3 +272,10 @@ host in a trusted range can choose the address it is counted under. `docs/guide/
 Before an upgrade, read the *Operator action* entries of the [changelog](../../CHANGELOG.md): new secrets,
 EF Core and Drizzle migrations, and one-off steps such as `just prod-pg-upgrade` (PostgreSQL 16 → 18,
 [Deployment & HA](../DEPLOYMENT_HA.md)) or rewriting kiosk tokens to the bound form.
+
+The EF Core migrations were squashed into one baseline, `20261122203353_InitialSchema`. A database installed before
+that has the old chain in `public."__EFMigrationsHistory"`: bring it to `20261118194559_AuditLogImmutability` with
+the previous release first if it is older, then run `infra/database/baseline-existing-database.sql` once as the
+migration role (`psql -v ON_ERROR_STOP=1 "<ef_admin connection>" -f infra/database/baseline-existing-database.sql`)
+before applying migrations. It replaces the history rows with the baseline row in one transaction, changes no
+schema or data, refuses on any other history and is a no-op once done. A new installation needs nothing extra.

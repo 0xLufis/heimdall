@@ -104,7 +104,8 @@ These guidelines represent the engineering standard of truth for the Heimdall pr
 - **Projects:** `App.Contracts` holds what crosses process boundaries (DTOs, enums, protobuf, error codes, signing
   helpers shared with the agent); `App.Shared` holds the EF model (`Entities/<Aggregate>Entities.cs`,
   `Data/AppDbContext`, one `IEntityTypeConfiguration<T>` per entity in `Data/Configurations/<Aggregate>Configurations.cs`,
-  `Migrations/`); tenant query filters stay in `AppDbContext` because they must reference the context instance;
+  `Migrations/`, and in `Data/DatabaseObjects/` the SQL of database objects the model cannot express, such as
+  triggers and trigram indexes, which migrations run by hand); tenant query filters stay in `AppDbContext` because they must reference the context instance;
   `App.Infrastructure` holds repositories and domain services reused outside the API; `App.Backend.Api` holds
   controllers, hubs, API-only services, `Security/` and `Dtos/`.
 - **Controllers** (`Controllers/V1/<Name>Controller.cs`) contain only the controller class. Request and response

@@ -58,7 +58,9 @@ just prod-up
 Then check:
 
 1. The backend starts without migration errors (`dotnet ef database update` only applies migrations newer
-   than the dump).
+   than the dump). A dump taken before the EF migrations were squashed (its history ends with
+   `20261118194559_AuditLogImmutability`) is baselined once with `infra/database/baseline-existing-database.sql`
+   first ([Admin guide, section 9](ADMIN_GUIDE.md#9-upgrades)).
 2. `/dashboard/admin/pki` shows the active Heimdall CA (the encryption key matches; otherwise its key cannot
    be read) and an MFA-enrolled user can sign in.
 3. Agents reconnect (`GET /api/v1/admin/mqtt-ingestion` counts devices) and queued commands are accepted
