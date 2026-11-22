@@ -35,8 +35,8 @@ Decisions:
   ticket board; task board and integrations pages in the sidebar.
 - [x] Server-side history: task-driven auto-close and force-close write history and comments; an entity PUT without
   `changeHistory` no longer erases the server-written history.
-- [ ] Linking, unlinking and un-blocking a task are not written to the ticket's `changeHistory` (only `createdBy` on
-  the link); add audit entries.
+- [x] Linking, unlinking and un-blocking a task are written to the ticket's `changeHistory` (`TicketTaskLinkService`,
+  fields `linkedTask` / `linkedTaskBlocksClosure`; the drawer labels them).
 - [ ] The kanban and list views do not know a ticket's links: dragging to Closed relies on the 409 toast. A
   `blockingTaskCount` on the ticket list DTO would let them grey out the Closed column.
 - [ ] No outbound sync: Heimdall does not comment on or transition the Jira issue when the ticket changes, and the

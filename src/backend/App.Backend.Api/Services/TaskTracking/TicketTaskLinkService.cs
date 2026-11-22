@@ -153,7 +153,8 @@ public sealed class TicketTaskLinkService
         link.LastSyncError = syncError;
         if (syncError != null) link.LastSyncedAt = null;
         _db.TicketTaskLinks.Add(link);
-        await _db.SaveChangesAsync(cancellationToken);
+        await SaveWithHistoryAsync(ticketId, actor, LinkHistoryField, null, link.ExternalKey,
+            $"Linked task {Describe(link, connection?.Name)}; {BlocksText(link.BlocksClosure)}.", cancellationToken);
         await NotifyTicketAsync(ticketId, cancellationToken);
         return TicketTaskLinkDto.From(link, connection?.Name);
     }
@@ -191,7 +192,8 @@ public sealed class TicketTaskLinkService
 
         var link = NewLink(ticket, provider.Provider, connection, snapshot, request.BlocksClosure, actor);
         _db.TicketTaskLinks.Add(link);
-        await _db.SaveChangesAsync(cancellationToken);
+        await SaveWithHistoryAsync(ticketId, actor, LinkHistoryField, null, link.ExternalKey,
+            $"Created and linked task {Describe(link, connection?.Name)}; {BlocksText(link.BlocksClosure)}.", cancellationToken);
         await NotifyTicketAsync(ticketId, cancellationToken);
         return TicketTaskLinkDto.From(link, connection?.Name);
     }
@@ -213,26 +215,84 @@ public sealed class TicketTaskLinkService
         return link;
     }
 
-    /// <summary>Changes whether a link blocks closure. Null when the ticket or link is unknown.</summary>
-    public async Task<TicketTaskLinkDto?> UpdateLinkAsync(Guid ticketId, Guid linkId, UpdateTicketTaskLinkRequest request, CancellationToken cancellationToken = default)
+    /// <summary>Changes whether a link blocks closure (a change is written to the ticket's history). Null when the ticket or link is unknown.</summary>
+    public async Task<TicketTaskLinkDto?> UpdateLinkAsync(Guid ticketId, Guid linkId, UpdateTicketTaskLinkRequest request, string? actor = null, CancellationToken cancellationToken = default)
     {
         var link = await TrackedLinkAsync(ticketId, linkId, cancellationToken);
         if (link == null) return null;
-        if (request.BlocksClosure is { } blocks) link.BlocksClosure = blocks;
-        await _db.SaveChangesAsync(cancellationToken);
+        var connectionName = (await ConnectionNamesAsync(new[] { link.ConnectionId }, cancellationToken)).GetValueOrDefault(link.ConnectionId ?? Guid.Empty);
+        if (request.BlocksClosure is { } blocks && blocks != link.BlocksClosure)
+        {
+            link.BlocksClosure = blocks;
+            await SaveWithHistoryAsync(ticketId, actor, BlocksHistoryField, BlocksValue(!blocks), BlocksValue(blocks),
+                $"Task {Describe(link, connectionName)} {(blocks ? "now blocks closure" : "no longer blocks closure")}.", cancellationToken);
+        }
+        else
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
         await NotifyTicketAsync(ticketId, cancellationToken);
-        return TicketTaskLinkDto.From(link, (await ConnectionNamesAsync(new[] { link.ConnectionId }, cancellationToken)).GetValueOrDefault(link.ConnectionId ?? Guid.Empty));
+        return TicketTaskLinkDto.From(link, connectionName);
     }
 
-    /// <summary>Removes a link (the task itself stays). False when the ticket or link is unknown.</summary>
-    public async Task<bool> RemoveLinkAsync(Guid ticketId, Guid linkId, CancellationToken cancellationToken = default)
+    /// <summary>Removes a link (the task itself stays; written to the ticket's history). False when the ticket or link is unknown.</summary>
+    public async Task<bool> RemoveLinkAsync(Guid ticketId, Guid linkId, string? actor = null, CancellationToken cancellationToken = default)
     {
         var link = await TrackedLinkAsync(ticketId, linkId, cancellationToken);
         if (link == null) return false;
+        var connectionName = (await ConnectionNamesAsync(new[] { link.ConnectionId }, cancellationToken)).GetValueOrDefault(link.ConnectionId ?? Guid.Empty);
         _db.TicketTaskLinks.Remove(link);
-        await _db.SaveChangesAsync(cancellationToken);
+        await SaveWithHistoryAsync(ticketId, actor, LinkHistoryField, link.ExternalKey, null,
+            $"Unlinked task {Describe(link, connectionName)} ({link.Status ?? link.StatusCategory}; it {(link.BlocksClosure ? "blocked" : "did not block")} closure). The task itself is kept.",
+            cancellationToken);
         await NotifyTicketAsync(ticketId, cancellationToken);
         return true;
+    }
+
+    // ---------------------------------------------------------------- change history
+
+    /// <summary>History field of linking / unlinking a task (old value: the unlinked key, new value: the linked key).</summary>
+    public const string LinkHistoryField = "linkedTask";
+
+    /// <summary>History field of a link's closure blocking (values <c>blocking</c> / <c>not blocking</c>).</summary>
+    public const string BlocksHistoryField = "linkedTaskBlocksClosure";
+
+    private static string BlocksValue(bool blocks) => blocks ? "blocking" : "not blocking";
+    private static string BlocksText(bool blocks) => blocks ? "blocks closure" : "does not block closure";
+
+    /// <summary>"TASK-000042 on the task board" / "PROJ-7 in Plant Jira (jira)" / "PROJ-7 (jira)" without a known connection.</summary>
+    private static string Describe(TicketTaskLink link, string? connectionName)
+        => link.Provider == TaskTrackerProviders.Heimdall ? $"{link.ExternalKey} on the task board"
+            : string.IsNullOrWhiteSpace(connectionName) ? $"{link.ExternalKey} ({link.Provider})"
+            : $"{link.ExternalKey} in {connectionName} ({link.Provider})";
+
+    /// <summary>
+    /// Saves the pending link change together with one entry in the ticket's change history (same shape as the
+    /// status history the repository writes). The ticket was checked visible by the caller; it is read unfiltered so
+    /// the entry lands on the ticket the link belongs to. When the save fails the entry is taken back, so a later
+    /// save on this context (a Lua script's) does not record a change that did not happen.
+    /// </summary>
+    private async Task SaveWithHistoryAsync(Guid ticketId, string? actor, string field, string? oldValue, string? newValue, string note, CancellationToken cancellationToken)
+    {
+        var ticket = await _db.MaintenanceTickets.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
+        if (ticket == null)
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+            return;
+        }
+        var history = _db.Entry(ticket).Property(t => t.ChangeHistory);
+        var (previous, wasModified) = (ticket.ChangeHistory, history.IsModified);
+        TicketAuditTrail.AppendChange(ticket, Truncate(string.IsNullOrWhiteSpace(actor) ? "unknown" : actor, 255)!, field, oldValue, newValue, note, _clock.GetUtcNow());
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            ticket.ChangeHistory = previous;
+            if (!wasModified) history.IsModified = false;
+            throw;
+        }
     }
 
     private async Task<TicketTaskLink?> TrackedLinkAsync(Guid ticketId, Guid linkId, CancellationToken cancellationToken)

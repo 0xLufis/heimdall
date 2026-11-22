@@ -52,7 +52,7 @@ public sealed class TicketTaskLinkController : ControllerBase
     public Task<ActionResult<TicketTaskLinkDto>> Update(Guid ticketId, Guid linkId, [FromBody] UpdateTicketTaskLinkRequest request, CancellationToken cancellationToken)
         => Run(async () =>
         {
-            var updated = await _links.UpdateLinkAsync(ticketId, linkId, request, cancellationToken);
+            var updated = await _links.UpdateLinkAsync(ticketId, linkId, request, CallerName(), cancellationToken);
             return updated == null ? (ActionResult<TicketTaskLinkDto>)LinkNotFound() : Ok(updated);
         });
 
@@ -60,7 +60,7 @@ public sealed class TicketTaskLinkController : ControllerBase
     [HttpDelete("{linkId:guid}")]
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> Remove(Guid ticketId, Guid linkId, CancellationToken cancellationToken)
-        => await _links.RemoveLinkAsync(ticketId, linkId, cancellationToken) ? NoContent() : LinkNotFound();
+        => await _links.RemoveLinkAsync(ticketId, linkId, CallerName(), cancellationToken) ? NoContent() : LinkNotFound();
 
     /// <summary>Re-reads all linked tasks from their trackers (may auto-close a Resolved ticket).</summary>
     [HttpPost("refresh")]

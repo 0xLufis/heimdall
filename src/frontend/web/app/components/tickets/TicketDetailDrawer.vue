@@ -38,6 +38,7 @@ import ImageAttachmentUploader from '~/components/tickets/ImageAttachmentUploade
 import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
 import { toast } from 'vue-sonner'
 import { statusChangeErrorMessage } from '~/utils/taskTracking'
+import { historyFieldLabel, historyValueText } from '~/utils/ticketHistory'
 import { authClient } from '~/utils/auth-client'
 import { generateQrDataUrl } from '~/utils/qrSvgRenderer'
 import type {
@@ -1052,10 +1053,10 @@ async function addComment() {
               <span>{{ new Date(chg.timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }}</span>
             </div>
             <div class="text-xs font-mono">
-              <strong class="text-indigo-600 dark:text-indigo-400">{{ chg.field }}:</strong>
-              <span class="line-through text-muted-foreground mx-1">{{ String(chg.oldValue) }}</span>
+              <strong class="text-indigo-600 dark:text-indigo-400">{{ historyFieldLabel(chg.field) }}:</strong>
+              <span class="line-through text-muted-foreground mx-1">{{ historyValueText(chg.oldValue) }}</span>
               &rarr;
-              <span class="text-foreground font-semibold ml-1">{{ String(chg.newValue) }}</span>
+              <span class="text-foreground font-semibold ml-1">{{ historyValueText(chg.newValue) }}</span>
             </div>
             <p v-if="chg.note" class="text-2xs text-muted-foreground italic">&ldquo;{{ chg.note }}&rdquo;</p>
           </div>

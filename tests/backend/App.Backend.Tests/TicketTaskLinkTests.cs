@@ -380,6 +380,77 @@ public class TicketTaskLinkTests
         Assert.IsType<NoContentResult>(await w.Tickets.UpdateStatus(ticket.Id, "Closed"));
     }
 
+    private static JsonElement[] HistoryOf(World w, Guid ticketId)
+    {
+        var json = w.Db.MaintenanceTickets.AsNoTracking().Where(t => t.Id == ticketId).Select(t => t.ChangeHistory).Single();
+        using var doc = JsonDocument.Parse(json ?? "[]");
+        return doc.RootElement.EnumerateArray().Select(e => e.Clone()).ToArray();
+    }
+
+    private static string? Text(JsonElement entry, string property)
+        => entry.TryGetProperty(property, out var value) && value.ValueKind != JsonValueKind.Null ? value.GetString() : null;
+
+    [Fact]
+    public async Task Linking_Unblocking_AndUnlinking_AreWrittenToTheTicketHistory()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w, status: "InProgress");
+        var (task, link) = await NativeLinkAsync(w, ticket);
+
+        // Created and linked: who, which task (key, tracker), blocking.
+        var created = Assert.Single(HistoryOf(w, ticket.Id));
+        Assert.Equal(TicketTaskLinkService.LinkHistoryField, Text(created, "field"));
+        Assert.Equal("tech-1", Text(created, "changedBy"));
+        Assert.Null(Text(created, "oldValue"));
+        Assert.Equal(task.TaskKey, Text(created, "newValue"));
+        Assert.Equal($"Created and linked task {task.TaskKey} on the task board; blocks closure.", Text(created, "note"));
+        Assert.True(DateTimeOffset.TryParse(Text(created, "timestamp"), out _));
+
+        // Un-blocking, then a PATCH that changes nothing (no entry), then blocking again.
+        await w.LinkApi.Update(ticket.Id, link.Id, new UpdateTicketTaskLinkRequest { BlocksClosure = false }, default);
+        await w.LinkApi.Update(ticket.Id, link.Id, new UpdateTicketTaskLinkRequest { BlocksClosure = false }, default);
+        await w.LinkApi.Update(ticket.Id, link.Id, new UpdateTicketTaskLinkRequest { BlocksClosure = true }, default);
+        var history = HistoryOf(w, ticket.Id);
+        Assert.Equal(3, history.Length);
+        Assert.Equal(TicketTaskLinkService.BlocksHistoryField, Text(history[1], "field"));
+        Assert.Equal(("blocking", "not blocking"), (Text(history[1], "oldValue"), Text(history[1], "newValue")));
+        Assert.Equal($"Task {task.TaskKey} on the task board no longer blocks closure.", Text(history[1], "note"));
+        Assert.Equal(("not blocking", "blocking"), (Text(history[2], "oldValue"), Text(history[2], "newValue")));
+
+        // Unlinked by someone else.
+        var other = new TicketTaskLinkController(w.Links).As(User("tech-2"));
+        Assert.IsType<NoContentResult>(await other.Remove(ticket.Id, link.Id, default));
+        var removed = HistoryOf(w, ticket.Id).Last();
+        Assert.Equal(TicketTaskLinkService.LinkHistoryField, Text(removed, "field"));
+        Assert.Equal("tech-2", Text(removed, "changedBy"));
+        Assert.Equal(task.TaskKey, Text(removed, "oldValue"));
+        Assert.Null(Text(removed, "newValue"));
+        Assert.StartsWith($"Unlinked task {task.TaskKey} on the task board (", Text(removed, "note"));
+
+        // The status history the repository writes is appended to, not replaced.
+        Assert.IsType<NoContentResult>(await w.Tickets.UpdateStatus(ticket.Id, "Closed"));
+        Assert.Equal(4, HistoryOf(w, ticket.Id).Count(e => Text(e, "field") is TicketTaskLinkService.LinkHistoryField or TicketTaskLinkService.BlocksHistoryField));
+    }
+
+    [Fact]
+    public async Task LinkingAJiraIssue_NamesTheConnection_AndARefusedLinkWritesNoHistory()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        var connection = JiraConnection();
+        w.Db.TaskTrackerConnections.Add(connection);
+        await w.Db.SaveChangesAsync();
+        w.Http.Handler = (_, _) => FakeTrackerHttp.Json(FakeTrackerHttp.JiraIssue("MAINT-9", "In Progress", "indeterminate"));
+
+        await w.LinkApi.Add(ticket.Id, new AddTicketTaskLinkRequest { ConnectionId = connection.Id, KeyOrUrl = "MAINT-9", BlocksClosure = false }, default);
+        var duplicate = await w.LinkApi.Add(ticket.Id, new AddTicketTaskLinkRequest { ConnectionId = connection.Id, KeyOrUrl = "MAINT-9" }, default);
+        Assert.Equal(StatusCodes.Status409Conflict, Assert.IsType<ObjectResult>(duplicate.Result).StatusCode);
+
+        var entry = Assert.Single(HistoryOf(w, ticket.Id));
+        Assert.Equal("MAINT-9", Text(entry, "newValue"));
+        Assert.Equal("Linked task MAINT-9 in Plant Jira (jira); does not block closure.", Text(entry, "note"));
+    }
+
     [Fact]
     public async Task DeletingALinkedTask_IsRefused()
     {

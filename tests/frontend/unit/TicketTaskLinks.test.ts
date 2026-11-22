@@ -26,6 +26,7 @@ import trackersPath from '~~/server/api/integrations/task-trackers/[...path]'
 import webhook from '~~/server/api/integrations/task-trackers/webhooks/[id].post'
 import { isPublicApiPath } from '~~/server/middleware/03.apiAuth'
 import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
+import { historyFieldLabel, historyValueText } from '~/utils/ticketHistory'
 
 const TICKET = '11111111-2222-4333-8444-555555555555'
 const LINK = '66666666-7777-4888-8999-000000000000'
@@ -73,6 +74,20 @@ describe('closure gate helpers', () => {
     expect(statusCategoryClass('Unknown')).toContain('amber')
     expect(supportsTaskLinks(TICKET)).toBe(true)
     expect(supportsTaskLinks('TKT-000001')).toBe(false)
+  })
+})
+
+describe('ticket history entries of task links', () => {
+  it('labels the backend-written link fields and shows a missing side as none', () => {
+    // TicketTaskLinkService: linking writes old null -> new key, unlinking old key -> new null.
+    expect(historyFieldLabel('linkedTask')).toBe('linked task')
+    expect(historyFieldLabel('linkedTaskBlocksClosure')).toBe('linked task blocks closure')
+    expect(historyFieldLabel('status')).toBe('status')
+    expect(historyValueText(null)).toBe('none')
+    expect(historyValueText(undefined)).toBe('none')
+    expect(historyValueText('MAINT-7')).toBe('MAINT-7')
+    expect(historyValueText(false)).toBe('false')
+    expect(historyValueText(0)).toBe('0')
   })
 })
 
