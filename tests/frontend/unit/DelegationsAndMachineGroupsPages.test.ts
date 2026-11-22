@@ -51,6 +51,42 @@ describe('Frontend Reorganization: Delegations and Machine Groups', () => {
     expect(links('Administration')).toEqual(['/dashboard/admin/pki', '/dashboard/admin/system-settings', '/admin/studio'])
   })
 
+  it('shows only real technicians and no invented scope targets when the lists are empty or fail', async () => {
+    vi.stubGlobal('$fetch', vi.fn((url: string) => {
+      if (url === '/api/technicians/candidates') return Promise.resolve([])
+      if (url === '/api/machine-groups' || url === '/api/proxy/v1/Machine') return Promise.reject(new Error('502'))
+      return Promise.resolve([])
+    }))
+    const queryFns: Array<(q: string) => Promise<unknown[]>> = []
+    const wrapper = mount(DelegationsManager, {
+      props: { isModal: false },
+      global: {
+        stubs: {
+          NuxtLink: { template: '<a><slot /></a>' },
+          SearchableTargetCombobox: {
+            props: ['queryFn'],
+            setup(props: any) { if (props.queryFn) queryFns.push(props.queryFn) },
+            template: '<div></div>'
+          }
+        }
+      }
+    })
+    await new Promise(r => setTimeout(r, 10))
+    // The invented technician roster (István Kovács, Engineer Sally, ...) is gone.
+    expect(wrapper.find('[data-testid="technicians-empty"]').exists()).toBe(true)
+    for (const name of ['Engineer Sally', 'Engineer Orwell', 'Shift Leader Ferenc', 'Gábor Varga']) {
+      expect(wrapper.text()).not.toContain(name)
+    }
+    // Scope target suggestions: none when groups / stations cannot be loaded.
+    const vm = wrapper.vm as any
+    const query = vm.queryScopeTargets ?? queryFns[0]
+    expect(typeof query).toBe('function')
+    vm.ruleForm.scopeType = 'Line/Group'
+    expect(await query('')).toEqual([])
+    vm.ruleForm.scopeType = 'Machine'
+    expect(await query('')).toEqual([])
+  })
+
   it('renders DelegationsManager with shift attendance, rules, and cluster tabs in full-page mode', async () => {
     const wrapper = mount(DelegationsManager, {
       props: { isModal: false },

@@ -101,10 +101,9 @@ const teamsOoo  = ref<TeamsOooRecord[]>([])
 const attendanceLoading = ref(false)
 const techSearch = ref('')
 
-const knownTechnicians = ref<string[]>([
-  'István Kovács', 'Gábor Varga', 'Zoltán Németh', 'Bence Horváth',
-  'Engineer Sally', 'Engineer Orwell', 'Katalin Nagy', 'Shift Leader Ferenc'
-])
+// The technician candidates of the backend (`/api/technicians/candidates`); empty until they load
+// or when there are none. It used to start with eight invented names that stayed when the list failed.
+const knownTechnicians = ref<string[]>([])
 
 function technicianStatus(name: string): 'Available' | 'Absent' | 'Teams OOO' {
   if (absences.value.some(a => a.technicianName === name)) return 'Absent'
@@ -196,12 +195,8 @@ async function loadAttendanceData() {
         oooToggles[key] = !!t.isOutOfOffice
       }
     }
-    if (candData && candData.length > 0) {
-      const names = candData.map(c => c.name).filter((n): n is string => Boolean(n))
-      if (names.length > 0) {
-        knownTechnicians.value = [...new Set(names)]
-      }
-    }
+    const names = (Array.isArray(candData) ? candData : []).map(c => c.name).filter((n): n is string => Boolean(n))
+    knownTechnicians.value = [...new Set(names)]
   } finally {
     attendanceLoading.value = false
   }
@@ -428,13 +423,10 @@ async function queryScopeTargets(_q: string): Promise<TargetItem[]> {
         }))
       }
     } catch (err) {
-      console.warn('[DelegationsManager] machine groups unavailable; showing the built-in examples:', err)
+      console.warn('[DelegationsManager] machine groups unavailable:', err)
     }
-    return [
-      { id: 'grp-line06', label: 'Line 06 — Module Assembly', sublabel: 'Battery module assembly line', category: 'Line' },
-      { id: 'grp-cell-a', label: 'Cell A — Dispensing & Fastening', sublabel: 'Dispensing and screwing cell', category: 'Cell' },
-      { id: 'grp-line09', label: 'Line 09 — Pack Assembly', sublabel: 'Battery pack assembly line', category: 'Line' }
-    ]
+    // No groups (or none loaded): no suggestions; a typed target can still be used.
+    return []
   }
 
   try {
@@ -449,13 +441,9 @@ async function queryScopeTargets(_q: string): Promise<TargetItem[]> {
       }))
     }
   } catch (err) {
-    console.warn('[DelegationsManager] stations unavailable; showing the built-in examples:', err)
+    console.warn('[DelegationsManager] stations unavailable:', err)
   }
-  return [
-    { id: 'STATION-OP10-01', label: 'OP10 Machining Cell', sublabel: 'Battery Assembly Plant • Milling', badge: 'Milling' },
-    { id: 'L06-OP150', label: 'Line 06 - Automated Battery Station 150', sublabel: 'Line 06 • Screwing Station', badge: 'Screwing' },
-    { id: 'L09-OP270', label: 'Line 09 - AOI Optical Inspection 270', sublabel: 'Line 09 • AOI', badge: 'AOI' }
-  ]
+  return []
 }
 
 async function saveRule() {
@@ -1002,6 +990,11 @@ const scopeColor: Record<string, string> = {
                         Mark Absent
                       </Button>
                     </div>
+                  </td>
+                </tr>
+                <tr v-if="filteredTechnicians.length === 0" data-testid="technicians-empty">
+                  <td colspan="6" class="py-6 px-4 text-center text-xs text-muted-foreground">
+                    {{ techSearch.trim() ? 'No technician matches the search.' : 'No technicians found.' }}
                   </td>
                 </tr>
               </tbody>
