@@ -205,6 +205,27 @@ describe('Industrial JSON Templating Engine & Asset Editor Suite', () => {
       expect(wrapper.text()).toContain('Siemens S7-1500 Modular PLC')
     })
 
+    it('offers only the responsible teams that exist (none here), not invented ones', () => {
+      const wrapper = mount(AssetTabbedEditor, {
+        props: { open: true, mode: 'create', initialType: 'hardware' },
+        global: {
+          stubs: {
+            Dialog: { template: '<div><slot /></div>' },
+            DialogContent: { template: '<div><slot /></div>' },
+            DialogHeader: { template: '<div><slot /></div>' },
+            DialogTitle: { template: '<div><slot /></div>' },
+            DialogDescription: { template: '<div><slot /></div>' },
+            Badge: { template: '<span><slot /></span>' },
+            SearchableSelect: { template: '<div class="searchable-select"></div>' }
+          }
+        }
+      })
+      expect(wrapper.find('[data-testid="no-responsible-teams"]').exists()).toBe(true)
+      for (const invented of ['Mechanical Maintenance', 'Electrical Engineering', 'Quality Automation', 'Industrial IT']) {
+        expect(wrapper.text()).not.toContain(invented)
+      }
+    })
+
     it('populates form with item prop when editing existing record', () => {
       const mockItem = {
         id: 'comp-99',

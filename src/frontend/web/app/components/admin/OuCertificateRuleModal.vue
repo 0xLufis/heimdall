@@ -60,27 +60,19 @@ watch(
 )
 
 
-const defaultOus = [
-  'OU=Milling,OU=VLAN30-Machining,DC=factory,DC=corp',
-  'OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp',
-  'OU=Fastening,OU=VLAN50-Joining,DC=factory,DC=corp',
-  'OU=AOI-Vision,OU=VLAN20-Inspection,DC=factory,DC=corp',
-  'OU=Dispensing,OU=VLAN40-Chemical,DC=factory,DC=corp',
-]
-
-const sampleOus = ref<string[]>([...defaultOus])
+// Suggestions: the directory's OUs (`/api/activedirectory/ous`). None when the directory has none or
+// cannot be read; the path can always be typed. It used to suggest five invented factory OUs.
+const sampleOus = ref<string[]>([])
 
 onMounted(async () => {
   try {
     const ous = await $fetch<any[]>('/api/activedirectory/ous')
-    if (Array.isArray(ous) && ous.length > 0) {
-      const paths = ous.map((o: any) => o.ouPath || o.path || o.dn).filter(Boolean)
-      if (paths.length > 0) {
-        sampleOus.value = Array.from(new Set([...defaultOus, ...paths])).slice(0, 12)
-      }
+    if (Array.isArray(ous)) {
+      const paths = ous.map((o: any) => o.ouPath || o.path || o.dn).filter((p: unknown): p is string => typeof p === 'string' && p.length > 0)
+      sampleOus.value = Array.from(new Set(paths)).slice(0, 12)
     }
   } catch {
-    // Keep fallback sampleOus
+    // No suggestions; the OU path is typed.
   }
 })
 
@@ -163,7 +155,7 @@ async function saveRule() {
           <label class="text-xs font-medium text-muted-foreground">Active Directory OU Path (Distinguished Name)</label>
           <Input v-model="ouPath" placeholder="e.g. OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp"
             class="mt-1 bg-background border-border text-foreground text-xs font-mono" />
-          <div class="mt-2 flex flex-wrap gap-1.5">
+          <div v-if="sampleOus.length" class="mt-2 flex flex-wrap gap-1.5" data-testid="ou-suggestions">
             <button v-for="p in sampleOus" :key="p" type="button" @click="selectSampleOu(p)"
               class="text-2xs px-2 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border/50 text-foreground transition-colors">
               {{ ouSegment(p, 0) }} ({{ ouSegment(p, 1) }})

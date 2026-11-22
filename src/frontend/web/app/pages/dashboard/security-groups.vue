@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
+import { useOrganizationNames } from '~/composables/useOrganizationNames'
 import {
   ShieldCheckIcon,
   PlusIcon,
@@ -305,12 +306,10 @@ async function deleteMapping(id: string) {
 
 
 
-const standardOrganizations = [
-  'Factory Operations',
-  'Line 06 – Battery Module Line',
-  'Line 09 – Optical Quality Inspection',
-  'Powertrain Sub-Assembly'
-]
+// Suggestions for the target organisation: the organisations that exist (a new name is still
+// auto-provisioned). It used to suggest four invented plant organisations.
+const { names: organizationNames } = useOrganizationNames()
+const standardOrganizations = computed(() => [...new Set(Object.values(organizationNames.value))].sort())
 
 
 // Both tables show skeleton rows in the server render and until their first load settles (also on
@@ -475,7 +474,7 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
             <input 
               v-model="newOrgId" 
               list="standard-orgs" 
-              placeholder="e.g. Line 06 – Battery Module Line" 
+              placeholder="Organisation name" 
               class="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" 
             />
             <datalist id="standard-orgs">

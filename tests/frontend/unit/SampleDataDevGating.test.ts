@@ -38,4 +38,20 @@ describe('sample literals are compiled into dev builds only', () => {
     expect(page).not.toContain('STATION-OP10-01')
     expect(page).not.toContain('OP10 Machining Cell')
   })
+
+  it.each([
+    'app/components/layout/AppSidebar.vue',
+    'app/layouts/dashboard.vue',
+    'app/components/settings/SettingsSecurityTab.vue'
+  ])('%s shows no invented identity while the session is missing', (file) => {
+    const text = source(file)
+    expect(text).not.toContain('admin@heimdall.dev')
+    expect(text).not.toContain('user@heimdall.dev')
+  })
+
+  it('suggests existing organisations, not invented ones, for a security-group mapping', () => {
+    const page = source('app/pages/dashboard/security-groups.vue')
+    expect(page).not.toContain('Line 06 – Battery Module Line')
+    expect(page).toContain('useOrganizationNames()')
+  })
 })

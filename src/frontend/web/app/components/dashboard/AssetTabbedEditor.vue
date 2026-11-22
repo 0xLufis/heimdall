@@ -115,24 +115,13 @@ const {
   mapTemplateToAssetForm
 } = useJsonTemplateEngine()
 
-// Engineering Teams list for selection
-const defaultTeams = [
-  { id: 'team-mech', name: 'Mechanical Maintenance', color: 'text-amber-400 border-amber-900/40 bg-amber-900/10' },
-  { id: 'team-elec', name: 'Electrical Engineering', color: 'text-blue-400 border-blue-900/40 bg-blue-900/10' },
-  { id: 'team-quality', name: 'Quality Automation', color: 'text-emerald-400 border-emerald-900/40 bg-emerald-900/10' },
-  { id: 'team-it', name: 'Industrial IT', color: 'text-indigo-400 border-indigo-900/40 bg-indigo-900/10' }
-]
-
-const availableTeams = computed(() => {
-  if (!cachedTeams.value || cachedTeams.value.length === 0) return defaultTeams
-  const list: any[] = [...defaultTeams]
-  for (const ct of cachedTeams.value) {
-    if (!list.some(t => t.id === ct.id || t.name === ct.label)) {
-      list.push({ id: ct.id, name: ct.label, color: 'text-indigo-400 border-indigo-900/40 bg-indigo-900/10' })
-    }
-  }
-  return list
-})
+// Responsible teams from the reference cache (the backend's responsible teams). None means none: the
+// editor used to offer four invented teams (team-mech, team-elec, ...) whose ids exist nowhere.
+const availableTeams = computed(() => (cachedTeams.value || []).map(ct => ({
+  id: ct.id,
+  name: ct.label || ct.id,
+  color: 'text-indigo-400 border-indigo-900/40 bg-indigo-900/10'
+})))
 
 // Primary Asset Form State
 const form = ref({
@@ -718,7 +707,10 @@ const templateCategories = [
               <Label class="text-xs font-medium text-muted-foreground">Responsible Engineering Teams</Label>
               <span class="text-2xs text-muted-foreground">Multi-select team ownership</span>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <p v-if="availableTeams.length === 0" class="text-xs text-muted-foreground" data-testid="no-responsible-teams">
+              No responsible teams are defined yet.
+            </p>
+            <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div
                 v-for="team in availableTeams"
                 :key="team.id"

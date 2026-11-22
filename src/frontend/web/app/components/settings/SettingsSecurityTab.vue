@@ -343,7 +343,7 @@ function copyToClipboard(text: string, type: 'secret' | 'setupCodes' | 'modalCod
 function downloadBackupCodes(codes: string[]) {
   if (!codes || !codes.length) return
   const content = `HEIMDALL TWO-FACTOR AUTHENTICATION RECOVERY CODES
-Account: ${user.value?.email || 'user@heimdall.dev'}
+Account: ${user.value?.email || user.value?.name || 'unknown'}
 Generated: ${new Date().toISOString()}
 
 Save these one-time recovery codes in a secure location.

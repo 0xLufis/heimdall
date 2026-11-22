@@ -72,11 +72,12 @@ const sectionOpen = (id: string) => iconRail.value || isSectionOpen(id)
 /**
  * Computed property for the user's email.
  */
-const userEmail = computed(() => authUser.value?.email ?? 'admin@heimdall.dev')
+const userEmail = computed(() => authUser.value?.email ?? '')
 /**
  * Computed property for the user's name.
  */
-const userName = computed(() => authUser.value?.name ?? 'System Administrator')
+// No invented identity while the session loads (it used to read as the dev administrator).
+const userName = computed(() => authUser.value?.name ?? authUser.value?.email ?? '')
 /**
  * Computed property for the user's avatar image URL.
  */
@@ -84,7 +85,7 @@ const userAvatar = computed(() => (authUser.value as any)?.image || (authUser.va
 /**
  * Computed property for the user's active role.
  */
-const role = computed(() => userRole.value || 'system_admin')
+const role = computed(() => userRole.value)
 
 /**
  * Static array of teams or organizations to display in the sidebar header.

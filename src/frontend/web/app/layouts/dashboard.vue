@@ -5,8 +5,9 @@ import { useAuthSession } from '~/composables/useAuthSession'
 const { user, signOut } = useAuthSession()
 const route = useRoute()
 
-const userEmail = computed(() => user.value?.email ?? 'admin@heimdall.dev')
-const userName = computed(() => user.value?.name ?? 'System Administrator')
+// No invented identity while the session loads (it used to read as the dev administrator).
+const userEmail = computed(() => user.value?.email ?? '')
+const userName = computed(() => user.value?.name ?? user.value?.email ?? '')
 const userInitials = computed(() => (userName.value || 'U').charAt(0).toUpperCase())
 const environment = process.env.NODE_ENV || 'development'
 
