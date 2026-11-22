@@ -46,7 +46,11 @@ export interface DemoPersona {
   department?: string
 }
 
-export const DEMO_PERSONAS: DemoPersona[] = [
+/**
+ * Personas of the dev persona switcher and the e2e bypass session. Compiled only into dev builds
+ * (`__HEIMDALL_DEV__`; a production build has an empty list and no persona literal).
+ */
+export const DEMO_PERSONAS: DemoPersona[] = __HEIMDALL_DEV__ ? [
   {
     id: 'usr-sysadmin-1',
     name: 'Root System Administrator',
@@ -173,7 +177,7 @@ export const DEMO_PERSONAS: DemoPersona[] = [
     department: 'Laser Welding Maintenance',
     description: 'Shop-Floor Specialist: Laser Welding Maintenance & Calibration'
   }
-]
+] : []
 
 const fallbackSimulatedPersona = ref<DemoPersona | null>(null)
 const fallbackAdminRoleDelegation = ref<AdminRoleDelegation>({ ...DEFAULT_ADMIN_ROLE_DELEGATION })
@@ -216,6 +220,11 @@ export const useAuthSession = () => {
     : ref<DemoPersona | null>(null)
 
   const defaultTestUser = DEMO_PERSONAS[0]
+  // The e2e bypass cookie (`heimdall_test_session=true`) stands for a signed-in sysadmin persona in
+  // the client only where persona simulation is allowed (dev build with dev or debug features on);
+  // elsewhere the cookie means nothing. It used to yield a sysadmin and a synthetic organisation in
+  // every build.
+  const isTestSession = computed(() => isPersonaSimulationAllowed.value && testCookie.value === 'true' && !!defaultTestUser)
 
   const getStoredPersona = (): DemoPersona | null => {
     if (!isPersonaSimulationAllowed.value) {
@@ -263,19 +272,21 @@ export const useAuthSession = () => {
     if (authUserState.value?.user) {
       return { user: authUserState.value.user }
     }
-    return sessionQuery.value?.data || (testCookie.value === 'true' ? { user: defaultTestUser } : null)
+    return sessionQuery.value?.data || (isTestSession.value ? { user: defaultTestUser! } : null)
   })
 
   const user = computed(() => {
     if (simulatedPersona.value) return simulatedPersona.value
     if (authUserState.value?.user) return authUserState.value.user
-    return session.value?.user || (testCookie.value === 'true' ? defaultTestUser : null)
+    return session.value?.user || (isTestSession.value ? defaultTestUser! : null)
   })
 
   const isAuthenticated = computed(() => !!user.value)
   // No role means the backend's default role, never an administrator.
   const userRole = computed<string>(() => user.value?.role || DEFAULT_ROLE)
-  const activeOrg = computed(() => activeOrgQuery.value?.data || { id: 'org-platform', name: 'Platform Operations (Synthetic AI Guild)' })
+  // No active organisation is `null` ("no data"), except for the dev e2e bypass session.
+  const activeOrg = computed(() => activeOrgQuery.value?.data
+    || (__HEIMDALL_DEV__ && isTestSession.value ? { id: 'org-platform', name: 'Platform Operations (Synthetic AI Guild)' } : null))
 
   // Admin Role Delegation (System Settings, system_admin controlled). Off until the backend value
   // says otherwise - the same value the BFF and the backend enforce (app/utils/adminRoleDelegation.ts).

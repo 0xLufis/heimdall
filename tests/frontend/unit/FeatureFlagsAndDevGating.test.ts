@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { ref } from 'vue'
 import {
   getFeatureFlags,
   assertDevFeaturesEnabled,
@@ -197,6 +198,38 @@ describe('Frontend & Nitro Feature Flags Suite', () => {
       expect(simulatedPersona.value).toEqual(targetPersona)
       clearSimulatedPersona()
       expect(simulatedPersona.value).toBeNull()
+    })
+
+    it('the e2e bypass cookie yields a client persona and organisation only with dev features on', () => {
+      // This test environment has no Nuxt useCookie: a cookie jar of refs stands in for it.
+      const jar = new Map<string, ReturnType<typeof ref>>()
+      vi.stubGlobal('useCookie', (name: string) => {
+        if (!jar.has(name)) jar.set(name, ref(null))
+        return jar.get(name)
+      })
+      try {
+        jar.set('heimdall_test_session', ref('true'))
+
+        // Release-like: the cookie means nothing (it used to yield a sysadmin and a synthetic organisation).
+        process.env.NODE_ENV = 'production'
+        process.env.HEIMDALL_ENABLE_DEV = 'false'
+        process.env.HEIMDALL_ENABLE_DEBUG = 'false'
+        delete process.env.HEIMDALL_DEBUG
+        const off = useAuthSession()
+        off.clearSimulatedPersona()
+        expect(off.user.value).toBeNull()
+        expect(off.isAuthenticated.value).toBe(false)
+        expect(off.activeOrg.value).toBeNull()
+
+        // Dev features on (the e2e stack): the bypass persona and its organisation.
+        process.env.NODE_ENV = 'development'
+        process.env.HEIMDALL_ENABLE_DEV = 'true'
+        const on = useAuthSession()
+        expect(on.user.value?.role).toBe('system_admin')
+        expect(on.activeOrg.value?.id).toBe('org-platform')
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
 
     it('in staging mode (DEV=false, DEBUG=true), blocks dev bypass while allowing debug inspection', () => {

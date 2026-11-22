@@ -48,6 +48,8 @@ MARKERS: list[tuple[str, str]] = [
     ("Simulate Role Persona:", "delegations persona bar (components/debug/PersonaSimulatorBar.vue)"),
     ("Persona Simulation Sandbox", "settings personas tab (components/debug/SettingsPersonasTab.vue)"),
     ("Persona simulation blocked", "persona simulation guard (composables/useAuthSession.ts)"),
+    # Sample data compiled into dev builds only.
+    ("Superuser: Complete System & God-Level Administration", "demo personas (composables/useAuthSession.ts DEMO_PERSONAS)"),
     ("__HEIMDALL_DEV__", "the build constant itself: it must be replaced by its literal everywhere"),
 ]
 

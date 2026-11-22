@@ -47,7 +47,7 @@ const activeTab = ref('profile')
       <div class="flex items-center gap-2">
         <RoleBadge :role="userRole" />
         <Badge variant="outline" class="font-mono text-xs bg-muted border-border text-foreground">
-          Org: {{ activeOrg?.name || 'Heimdall Engineering' }}
+          Org: {{ activeOrg?.name || 'No organisation' }}
         </Badge>
       </div>
     </div>
