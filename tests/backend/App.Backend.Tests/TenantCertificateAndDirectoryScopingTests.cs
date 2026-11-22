@@ -125,11 +125,13 @@ public class TenantCertificateAndDirectoryScopingTests
     public async Task OuCertificateRules_TenantsSeeGlobalAndOwn_AndChangeOnlyTheirOwn()
     {
         var factory = TestSupport.NewFactory("ou-rules");
+        // A platform administrator's rule (no organization) is global.
+        var global = Assert.IsType<OuCertificateRule>(Assert.IsType<OkObjectResult>(await Certificates(factory, null).SaveOuRule(
+            new SaveOuRuleDto { OuPath = AoiOu, ProfileName = "Platform-Vision" })).Value);
+        Assert.Null(global.OrganizationId);
         var seeded = (List<OuCertificateRule>)Assert.IsType<OkObjectResult>(await Certificates(factory, "org-a").GetOuRules()).Value!;
-        Assert.NotEmpty(seeded);
-        Assert.All(seeded, r => Assert.Null(r.OrganizationId));
+        Assert.Equal(new[] { global.Id }, seeded.Select(r => r.Id));
 
-        var global = seeded[0];
         var forbidden = Assert.IsType<ObjectResult>(await Certificates(factory, "org-a").SaveOuRule(new SaveOuRuleDto { Id = global.Id, OuPath = global.OuPath, ProfileName = "Hijacked" }));
         Assert.Equal(StatusCodes.Status403Forbidden, forbidden.StatusCode);
         Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(await Certificates(factory, "org-a").DeleteOuRule(global.Id)).StatusCode);
@@ -145,6 +147,19 @@ public class TenantCertificateAndDirectoryScopingTests
 
         // Platform administrators change global rules.
         Assert.IsType<OkObjectResult>(await Certificates(factory, null).SaveOuRule(new SaveOuRuleDto { Id = global.Id, OuPath = global.OuPath, ProfileName = "Renamed" }));
+    }
+
+    [Fact]
+    public async Task OuCertificateRules_WithNoneStored_AreAnEmptyList_AndNothingIsInvented()
+    {
+        var factory = TestSupport.NewFactory("ou-rules-empty");
+        foreach (var scope in new[] { "org-a", null })
+        {
+            var rules = (List<OuCertificateRule>)Assert.IsType<OkObjectResult>(await Certificates(factory, scope).GetOuRules()).Value!;
+            Assert.Empty(rules);
+        }
+        await using var db = factory.CreateDbContext();
+        Assert.False(await db.OuCertificateRules.IgnoreQueryFilters().AnyAsync());
     }
 
     [Fact]

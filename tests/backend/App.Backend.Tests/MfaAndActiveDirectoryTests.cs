@@ -374,11 +374,18 @@ public class MfaAndActiveDirectoryTests
         Assert.Equal("heimdall-self-signed", activeRoot.ProfileName);
         Assert.NotEqual(testCert.Thumbprint, activeRoot.Thumbprint);
 
-        // 3. Ensure OU rules are seeded and add client PC
-        await controller.GetOuRules();
-
+        // 3. An auto-enrollment rule for the robot OU (nothing is seeded) and a client PC in that OU
         using (var db = factory.CreateDbContext())
         {
+            db.OuCertificateRules.Add(new OuCertificateRule
+            {
+                Id = Guid.NewGuid(),
+                OuPath = "OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp",
+                ProfileName = "High-Assurance-Robotics-mTLS",
+                ValidityYears = 2,
+                AutoEnroll = true,
+                KeyAlgorithm = "RSA-2048"
+            });
             db.ClientPcs.Add(new ClientPc
             {
                 Id = Guid.NewGuid(),

@@ -452,8 +452,8 @@ public class CertificateManagementController : ControllerBase
     /// Retrieves all configured Active Directory OU certificate assignment and auto-enrollment rules.
     /// </summary>
     /// <remarks>
-    /// Tenants see the global rules (no organization, maintained by platform administrators) and their own; the
-    /// example rules are seeded as global rules once, when the table is empty.
+    /// Tenants see the global rules (no organization, maintained by platform administrators) and their own. Nothing is
+    /// invented: with no rules stored the answer is an empty list.
     /// </remarks>
     [HttpGet("ou-rules")]
     public async Task<IActionResult> GetOuRules()
@@ -462,52 +462,6 @@ public class CertificateManagementController : ControllerBase
         var rules = await db.OuCertificateRules
             .OrderBy(r => r.OuPath)
             .ToListAsync();
-
-        if (rules.Count == 0 && !await db.OuCertificateRules.IgnoreQueryFilters().AnyAsync())
-        {
-            // Seed initial industrial OU rules (global) if none exist
-            var defaultRules = new List<OuCertificateRule>
-            {
-                new()
-                {
-                    Id = Guid.NewGuid(),
-                    OuPath = "OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp",
-                    ProfileName = "High-Assurance-Robotics-mTLS",
-                    ValidityYears = 2,
-                    AutoEnroll = true,
-                    KeyAlgorithm = "RSA-2048",
-                    CreatedAt = DateTimeOffset.UtcNow,
-                    UpdatedAt = DateTimeOffset.UtcNow
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(),
-                    OuPath = "OU=Fastening,OU=VLAN50-Joining,DC=factory,DC=corp",
-                    ProfileName = "Line-Gateway-Joining-mTLS",
-                    ValidityYears = 2,
-                    AutoEnroll = true,
-                    KeyAlgorithm = "RSA-2048",
-                    CreatedAt = DateTimeOffset.UtcNow,
-                    UpdatedAt = DateTimeOffset.UtcNow
-                },
-                new()
-                {
-                    Id = Guid.NewGuid(),
-                    OuPath = "OU=AOI-Vision,OU=VLAN20-Inspection,DC=factory,DC=corp",
-                    ProfileName = "Vision-Edge-Telemetry-Profile",
-                    ValidityYears = 3,
-                    AutoEnroll = true,
-                    KeyAlgorithm = "ECDSA-P256",
-                    CreatedAt = DateTimeOffset.UtcNow,
-                    UpdatedAt = DateTimeOffset.UtcNow
-                }
-            };
-
-            db.OuCertificateRules.AddRange(defaultRules);
-            await db.SaveChangesAsync();
-            rules = defaultRules;
-        }
-
         return Ok(rules);
     }
 
