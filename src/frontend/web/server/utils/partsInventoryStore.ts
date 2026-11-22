@@ -15,6 +15,7 @@ import {
   getCanonicalInventoryAuditLogs
 } from './datasetLoader'
 import { organizationPartitions } from './organizationPartitions'
+import { isExplicitDevMode } from './devMode'
 
 /*
  * BFF-local parts (legacy seed parts, machine-document imports, audit log, tags). The catalogues
@@ -41,6 +42,32 @@ export function convertCurrency(amountEur: number, targetCurrency: string = 'EUR
 // ---------------------------------------------------------------------------
 // In-Memory Master Parts Inventory Store
 // ---------------------------------------------------------------------------
+
+/**
+ * Sample tags of the dev pre-fill. Compiled only into dev builds (`__HEIMDALL_DEV__`; a production
+ * `nuxi build` drops the literal).
+ */
+const DEV_SEED_TAGS: KnownTag[] = __HEIMDALL_DEV__ ? [
+  { id: 'tag-1', key: 'manufacturer', value: 'Siemens', category: 'oem', usageCount: 14 },
+  { id: 'tag-2', key: 'manufacturer', value: 'Beckhoff', category: 'oem', usageCount: 18 },
+  { id: 'tag-3', key: 'manufacturer', value: 'KUKA', category: 'oem', usageCount: 8 },
+  { id: 'tag-4', key: 'manufacturer', value: 'Festo', category: 'oem', usageCount: 12 },
+  { id: 'tag-5', key: 'category', value: 'PLC', category: 'taxonomy', usageCount: 22 },
+  { id: 'tag-6', key: 'category', value: 'IPC', category: 'taxonomy', usageCount: 15 },
+  { id: 'tag-7', key: 'category', value: 'Robot', category: 'taxonomy', usageCount: 9 },
+  { id: 'tag-8', key: 'category', value: 'Valve', category: 'taxonomy', usageCount: 11 }
+] : []
+
+/**
+ * The store starts with the sample tags, the canonical fixture parts and their audit log only in a
+ * dev build with dev features on (`HEIMDALL_ENABLE_DEV=true`, or Vitest). Otherwise every
+ * organisation's store starts empty: it used to be pre-filled everywhere, and threw at start-up in a
+ * release image, which has no fixtures/ directory.
+ */
+function devSeedEnabled(): boolean {
+  return __HEIMDALL_DEV__ && isExplicitDevMode()
+}
+
 class PartsInventoryStore {
   private parts: Map<string, InventoryPart> = new Map()
   private knownTags: Map<string, KnownTag> = new Map()
@@ -55,25 +82,26 @@ class PartsInventoryStore {
     this.parts.clear()
     this.knownTags.clear()
     this.itemTags.clear()
-    this.auditLog = [...getCanonicalInventoryAuditLogs()]
+    this.auditLog = []
+    if (!devSeedEnabled()) return
 
-
-    const initialTags: KnownTag[] = [
-      { id: 'tag-1', key: 'manufacturer', value: 'Siemens', category: 'oem', usageCount: 14 },
-      { id: 'tag-2', key: 'manufacturer', value: 'Beckhoff', category: 'oem', usageCount: 18 },
-      { id: 'tag-3', key: 'manufacturer', value: 'KUKA', category: 'oem', usageCount: 8 },
-      { id: 'tag-4', key: 'manufacturer', value: 'Festo', category: 'oem', usageCount: 12 },
-      { id: 'tag-5', key: 'category', value: 'PLC', category: 'taxonomy', usageCount: 22 },
-      { id: 'tag-6', key: 'category', value: 'IPC', category: 'taxonomy', usageCount: 15 },
-      { id: 'tag-7', key: 'category', value: 'Robot', category: 'taxonomy', usageCount: 9 },
-      { id: 'tag-8', key: 'category', value: 'Valve', category: 'taxonomy', usageCount: 11 }
-    ]
-
-    for (const t of initialTags) {
-      this.knownTags.set(t.id, t)
+    for (const t of DEV_SEED_TAGS) {
+      this.knownTags.set(t.id, { ...t })
     }
 
-    for (const p of getCanonicalInventoryParts()) {
+    let fixtureParts: InventoryPart[]
+    let fixtureAuditLog: PartAuditRecord[]
+    try {
+      fixtureParts = getCanonicalInventoryParts()
+      fixtureAuditLog = getCanonicalInventoryAuditLogs()
+    } catch (err) {
+      // A dev stack without fixtures/ starts with the tags only; a missing fixture is never fatal.
+      console.warn('[PartsInventoryStore] Canonical inventory fixture unavailable; starting without sample parts:', err instanceof Error ? err.message : err)
+      return
+    }
+    this.auditLog = [...fixtureAuditLog]
+
+    for (const p of fixtureParts) {
       const minQuantity = p.minQuantity !== undefined ? Number(p.minQuantity) : 1
       const minQuantityScalar = p.minQuantityScalar !== undefined ? Number(p.minQuantityScalar) : 1.0
       const effectiveMinQuantity = p.effectiveMinQuantity !== undefined
@@ -87,7 +115,6 @@ class PartsInventoryStore {
         effectiveMinQuantity
       })
     }
-
   }
 
   /** BFF parts instantiated from a catalogue template (templates live in the backend). */
