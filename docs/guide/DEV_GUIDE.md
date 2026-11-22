@@ -133,7 +133,7 @@ other hosts. Use the switch above or a firewall there. A plain `bun run dev` doe
 Nuxt DevTools is off by default: it keeps module graphs and inspectors in the Vite main process, which keeps growing over a long session. Start with `HEIMDALL_NUXT_DEVTOOLS=true just start frontend` (or `HEIMDALL_NUXT_DEVTOOLS=true bun run dev`) when you need it; it never runs outside `NODE_ENV=development` (`app/utils/devToolingFlags.ts`).
 
 > [!NOTE]
-> On startup, the dev-only Nitro server plugin (`server/dev/plugins/ensureAdminUser.ts`) checks if a platform administrator exists. If not, it automatically seeds `admin@heimdall.dev` (password: `AdminPassword123!`). You can also manually trigger this via `GET /api/dev/seed-admin`.
+> On startup, the dev-only Nitro server plugin (`server/dev/plugins/ensureAdminUser.ts`) checks if a platform administrator exists. If not, it automatically seeds `admin@heimdall.dev` (password: `AdminPassword123!`). Sample data comes only from `just db-seed` (enterprise dataset) and `just demo-seed` (Nordvik demo); the former `GET /api/dev/seed-admin` route was removed.
 
 ### 3.5 Running the Edge Fleet Simulator
 The fleet simulator (`simulators/fleet/fleet_simulator.py`) impersonates the plant's edge IPCs the same way the

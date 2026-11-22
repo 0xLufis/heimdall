@@ -26,7 +26,6 @@ DEFAULT_OUTPUT = ROOT / "src" / "frontend" / "web" / ".output"
 # Text that only the dev code carries: route paths (Nitro's route table, client fetches) and literals of the
 # dev handlers, plugins and gates. Each entry: (marker, where it comes from).
 MARKERS: list[tuple[str, str]] = [
-    ("/api/dev/seed-admin", "dev seed route (server/dev/handlers/seed-admin.get.ts)"),
     ("/api/ad-mock", "Active Directory mock route (server/dev/handlers/ad-mock.ts)"),
     ("/api/simulator", "fleet simulator proxy route and panel (server/dev/handlers/simulator.ts, SimulatorControlModal.vue)"),
     ("/api/auth/sso/simulate", "SSO simulation route (server/dev/handlers/sso-simulate.post.ts)"),
@@ -34,7 +33,7 @@ MARKERS: list[tuple[str, str]] = [
     ("heimdall-sso-simulation", "SSO simulation Better-Auth plugin id"),
     ("Entra ID Simulation Provider", "Active Directory mock info answer"),
     ("MockPassword123!", "dev seed users"),
-    ("AdminPassword123!", "dev bootstrap administrator (ensureAdminUser plugin, seed route)"),
+    ("AdminPassword123!", "dev bootstrap administrator (ensureAdminUser plugin)"),
     ("[ensureAdminUser]", "dev bootstrap plugin (server/dev/plugins/ensureAdminUser.ts)"),
     ("[terminal-auth] HEIMDALL_ENABLE_DEV=true", "kiosk bypass notice plugin (server/dev/plugins/terminalAuthNotice.ts)"),
     ("dev:unauthenticated-kiosk", "kiosk dev bypass (server/utils/terminalAuth.ts)"),

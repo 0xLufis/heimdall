@@ -199,17 +199,15 @@ describe('requireUser / requirePolicy', () => {
 })
 
 describe('bootstrap administrator role', () => {
-  it('is system_admin in the boot plugin, the dev seed endpoint and the master profile catalogue', () => {
+  it('is system_admin in the boot plugin and the master profile catalogue', () => {
     const read = (relative: string) => fs.readFileSync(path.resolve(__dirname, '../../../src/frontend/web', relative), 'utf-8')
     const plugin = read('server/dev/plugins/ensureAdminUser.ts')
-    const seedEndpoint = read('server/dev/handlers/seed-admin.get.ts')
 
     expect(plugin).toContain('const adminRole = "system_admin"')
-    for (const source of [plugin, seedEndpoint]) {
-      // No code path may write the legacy role onto the bootstrap account any more.
-      expect(source).not.toMatch(/role:\s*"admin"\s*\}\)\s*\n\s*\.where\(eq\(user\.id/)
-    }
-    expect(seedEndpoint).toContain('role: "system_admin"')
+    // No code path may write the legacy role onto the bootstrap account any more.
+    expect(plugin).not.toMatch(/role:\s*"admin"\s*\}\)\s*\n\s*\.where\(eq\(user\.id/)
+    // The anonymous dev seed route (4 organisations, 89 users with a known password) is gone.
+    expect(fs.existsSync(path.resolve(__dirname, '../../../src/frontend/web/server/dev/handlers/seed-admin.get.ts'))).toBe(false)
     expect(MASTER_SYSTEM_USER_PROFILES.find(p => p.id === 'usr-admin-primary')).toMatchObject({ email: 'admin@heimdall.dev', role: 'system_admin' })
     // Automation keys carry scopes, never a user: no system-administrator automation bot profiles.
     expect(MASTER_SYSTEM_USER_PROFILES.some(p => /automation/i.test(p.id) || /automation/i.test(p.name))).toBe(false)

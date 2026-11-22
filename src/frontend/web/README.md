@@ -61,10 +61,7 @@ Components are modularized for maintainability:
 - `authClient`: Centralized Better-Auth client with all plugins (Admin, Org, Multi-Session).
 
 ## Development & Seeding
-To populate the system with mock data for testing:
-1. Ensure `DATABASE_URL` is set in `.env`.
-2. Visit `/api/dev/seed-admin` in your browser (dev builds only: `nuxi dev`; a production `nuxi build` has no dev routes, see `docs/guide/DEV_GUIDE.md` section 3.8).
-3. Login at `/auth/login` using `admin` / `admin`.
+Sample data is loaded only by the dev seed commands from the repository root: `just db-seed` (enterprise dataset) or `just demo-seed` (Nordvik demo). On an empty database a dev build creates the bootstrap administrator at start-up (`server/dev/plugins/ensureAdminUser.ts`, see `docs/guide/DEV_GUIDE.md`).
 
 ## Testing
 The frontend includes comprehensive automated tests powered by Vitest (39 test files, 298 unit tests):

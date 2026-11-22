@@ -16,7 +16,7 @@ export function isNuxtDevtoolsEnabled(env: Record<string, string | undefined>): 
 export const DEV_FEATURES_BUILD_ENV = 'HEIMDALL_DEV_BUILD'
 
 /**
- * Whether this build contains the dev features (`__HEIMDALL_DEV__`): the SSO simulation, `/api/dev/*`,
+ * Whether this build contains the dev features (`__HEIMDALL_DEV__`): the SSO simulation,
  * `/api/ad-mock/*`, the simulator proxy and panel, the kiosk dev bypass, the dev bootstrap plugins, and the
  * debug features (diagnostic snapshot panel, raw-stream option, alert-rule sandbox, persona simulation).
  * `nuxi dev` builds have them, `nuxi build` builds do not, unless `HEIMDALL_DEV_BUILD=true|false` says

@@ -20,7 +20,6 @@ export const PUBLIC_API_ROUTES: ReadonlyArray<{ prefix: string; exact?: boolean;
   // Dev builds only (`__HEIMDALL_DEV__`): a production build has neither the routes nor these exceptions.
   ...(__HEIMDALL_DEV__
     ? [
-        { prefix: '/api/dev', reason: 'Development bootstrap (seed admin) before any account exists; 403 unless dev features are on.' },
         { prefix: '/api/ad-mock', reason: 'Development Active Directory mock; 403 unless dev features are on.' }
       ]
     : [])

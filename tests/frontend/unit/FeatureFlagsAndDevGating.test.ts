@@ -10,7 +10,6 @@ import { getAppFeatureFlags, useFeatureFlags } from '~/composables/useFeatureFla
 import { useAuthSession, DEMO_PERSONAS } from '~/composables/useAuthSession'
 import adMockHandler from '~~/server/dev/handlers/ad-mock'
 import simulatorHandler from '~~/server/dev/handlers/simulator'
-import seedAdminHandler from '~~/server/dev/handlers/seed-admin.get'
 
 describe('Frontend & Nitro Feature Flags Suite', () => {
   const originalEnv = { ...process.env }
@@ -124,17 +123,6 @@ describe('Frontend & Nitro Feature Flags Suite', () => {
       } as any
 
       await expect(simulatorHandler(mockEvent)).rejects.toMatchObject({
-        statusCode: 403
-      })
-    })
-
-    it('rejects /api/dev/seed-admin with 403 when dev features are disabled', async () => {
-      process.env.NODE_ENV = 'production'
-      process.env.HEIMDALL_ENABLE_DEV = 'false'
-
-      const mockEvent = {} as any
-
-      await expect(seedAdminHandler(mockEvent)).rejects.toMatchObject({
         statusCode: 403
       })
     })

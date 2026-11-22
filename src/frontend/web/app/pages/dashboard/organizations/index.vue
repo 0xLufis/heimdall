@@ -49,8 +49,7 @@ async function fetchOrgs() {
   loading.value = true
   try {
     const res = await $fetch<{ success: boolean; canCreate?: boolean; organizations: any[] }>('/api/organizations')
-    // An empty list is a valid answer (a user without memberships). It used to trigger
-    // /api/dev/seed-admin, which creates 90 mock users and resets the admin account.
+    // An empty list is a valid answer (a user without memberships), shown as such.
     orgs.value = res?.organizations || []
     canCreate.value = res?.canCreate === true
   } catch (e) {

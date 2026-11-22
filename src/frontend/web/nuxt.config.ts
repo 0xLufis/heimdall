@@ -12,7 +12,6 @@ import { isNuxtDevtoolsEnabled, isDevFeaturesBuild } from './app/utils/devToolin
  * `server/api` / `server/plugins` (CONTRIBUTING.md, "Dev features").
  */
 const DEV_SERVER_HANDLERS: ReadonlyArray<{ route: string; method?: 'get' | 'post'; file: string }> = [
-  { route: '/api/dev/seed-admin', method: 'get', file: 'seed-admin.get.ts' },
   { route: '/api/ad-mock/**:path', file: 'ad-mock.ts' },
   { route: '/api/simulator/**:action', file: 'simulator.ts' },
   { route: '/api/auth/sso/simulate', method: 'post', file: 'sso-simulate.post.ts' }

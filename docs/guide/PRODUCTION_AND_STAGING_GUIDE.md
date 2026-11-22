@@ -183,7 +183,7 @@ Every environment requires specific variables defined in `.env` (or `/etc/heimda
 | `HEIMDALL_ENABLE_DEBUG` | **`true`** | **`false`** | Enables verbose diagnostic dumps and telemetry inspection without enabling dev bypasses. |
 | `NUXT_PUBLIC_ENABLE_DEV_FEATURES` | **`false`** | **`false`** | Hides dev tools and persona spoofing UI elements in the frontend client. |
 | `NUXT_PUBLIC_ENABLE_DEBUG_FEATURES` | **`true`** | **`false`** | Exposes diagnostic inspection dialogs in the frontend client. |
-| `ENABLE_DEV_HTTP_SEED` | **`false`** | **`false`** | Disables `/api/dev/seed-admin` HTTP endpoint. Staging is seeded via direct database SQL. |
+| `ENABLE_DEV_HTTP_SEED` | **`false`** | **`false`** | No effect: the HTTP seed endpoint (`/api/dev/seed-admin`) was removed, and no code reads this variable. Staging is seeded via direct database SQL. |
 
 ---
 
