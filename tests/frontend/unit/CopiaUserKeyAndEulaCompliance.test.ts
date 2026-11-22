@@ -106,10 +106,11 @@ describe('Copia User-Specific API Keys & EULA Compliance Suite', () => {
       })
     })
 
-    it('succeeds when user-specific personal key is provided', async () => {
+    it('relays the backend result when a user-specific personal key is provided, and a backend failure as an error', async () => {
       const event = {
         context: { auth: { user: { id: testUserId, email: 'tech@plant.com', name: 'Alex' } } },
-        node: { req: { method: 'POST', url: '/api/integrations/copia/sync' } },
+        headers: new Headers({ cookie: 'better-auth.session_token=tok.sig' }),
+        node: { req: { method: 'POST', url: '/api/integrations/copia/sync', headers: { cookie: 'better-auth.session_token=tok.sig' } } },
         _body: {
           syncId: 'sync-test-01',
           userId: testUserId,
@@ -118,11 +119,27 @@ describe('Copia User-Specific API Keys & EULA Compliance Suite', () => {
         }
       } as any
 
-      const res = await copiaSyncPostHandler(event)
-      expect(res.success).toBe(true)
-      // Attributed to the session user; an e-mail in the body is ignored.
-      expect(res.userEmail).toBe('tech@plant.com')
-      expect(res.cloudCommitHash).toBeDefined()
+      const backendResult = { success: true, syncId: 'sync-test-01', cloudCommitHash: 'abc123', userEmail: 'tech@plant.com' }
+      const calls: Array<{ url: string; opts: any }> = []
+      vi.stubGlobal('$fetch', vi.fn(async (url: string, opts: any) => { calls.push({ url, opts }); return backendResult }))
+      try {
+        const res = await copiaSyncPostHandler(event)
+        expect(res).toEqual(backendResult)
+        expect(calls[0].url).toMatch(/\/api\/v1\/copia\/sync-cloud$/)
+        expect(calls[0].opts.headers.Authorization).toBe('Bearer tok')
+        // Attributed to the session user; an e-mail in the body is ignored.
+        expect(calls[0].opts.body.userEmail).toBe('tech@plant.com')
+
+        // Backend down: an error, never a simulated success with an invented commit hash.
+        vi.stubGlobal('$fetch', vi.fn(async () => { throw new Error('ECONNREFUSED') }))
+        await expect(copiaSyncPostHandler(event)).rejects.toMatchObject({ statusCode: 502 })
+
+        // Backend refuses: its status reaches the client.
+        vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('nope'), { response: { status: 403 }, data: { message: 'Forbidden' } }) }))
+        await expect(copiaSyncPostHandler(event)).rejects.toMatchObject({ statusCode: 403 })
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
 
     it('GET /api/integrations/copia/pending-syncs relays the caller\'s backend list and invents none', async () => {

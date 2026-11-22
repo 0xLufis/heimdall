@@ -1,8 +1,7 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { getUserCopiaKey } from '../../../utils/copiaUserKeyStore'
 import { requireSelf } from '../../../utils/authz'
-import { backendAuthHeaders } from '../../../utils/backendProxy'
-import { backendBaseUrl } from '../../../utils/backendBaseUrl'
+import { backendFetch } from '../../../utils/backendFetch'
 
 /**
  * Pushes a pending sync to Copia as the signed-in user, with that user's own Copia key (Copia ToS:
@@ -44,32 +43,15 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const backendBase = backendBaseUrl()
-  try {
-    const res = await $fetch<any>(`${backendBase}/api/v1/copia/sync-cloud`, {
-      method: 'POST',
-      headers: {
-        ...(await backendAuthHeaders(event)),
-        'content-type': 'application/json'
-      },
-      body: {
-        syncId,
-        userApiKey,
-        userEmail,
-        userDisplayName
-      }
-    })
-    return res
-  } catch {
-    // Return simulated success in offline / mock environments
-    return {
-      success: true,
+  // A refused or failed backend call is answered as such (backendFetch: 4xx with the backend's
+  // message, 502 / 504 otherwise); a sync that did not happen is never reported as done.
+  return await backendFetch(event, 'copia/sync-cloud', {
+    method: 'POST',
+    body: {
       syncId,
-      localCommitHash: 'loc-7f9a2b1c',
-      cloudCommitHash: 'copia-' + Math.random().toString(36).substring(2, 10),
+      userApiKey,
       userEmail,
-      syncedAt: new Date().toISOString(),
-      note: 'Synchronized with Copia Cloud under personal license seat.'
+      userDisplayName
     }
-  }
+  })
 })
