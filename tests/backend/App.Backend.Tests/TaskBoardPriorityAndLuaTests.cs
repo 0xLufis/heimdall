@@ -302,7 +302,7 @@ public class TaskBoardPriorityAndLuaTests
         var provider = new InMemoryPlantDataProvider();
         var overdue = await provider.CreateTaskAsync(new TaskBoardDraft { Title = "Late", Priority = "Medium", Severity = "Major", DueAt = DateTimeOffset.UtcNow.AddDays(-1) });
         var minor = await provider.CreateTaskAsync(new TaskBoardDraft { Title = "Late but minor", Priority = "Low", Severity = "Minor", DueAt = DateTimeOffset.UtcNow.AddDays(-1) });
-        var script = App.Shared.Lua.Examples.DefaultPlantScripts.GetInitialScripts().Single(s => s.Name == "Overdue Task Escalation");
+        var script = LuaSampleScripts.All().Single(s => s.Name == "Overdue Task Escalation");
 
         var result = await new LuaScriptEngine(provider).ExecuteScriptRecordAsync(script);
 

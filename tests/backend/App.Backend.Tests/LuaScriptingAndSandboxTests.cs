@@ -12,7 +12,6 @@ using App.Shared.Data;
 using App.Shared.Entities;
 using App.Shared.Lua.Bridge;
 using App.Shared.Lua.Core;
-using App.Shared.Lua.Examples;
 using App.Shared.Lua.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -320,9 +319,9 @@ public class LuaScriptingAndSandboxTests
     }
 
     [Fact]
-    public async Task DefaultPlantScripts_AllExecuteSuccessfully()
+    public async Task SampleScripts_AllExecuteSuccessfully()
     {
-        var scripts = DefaultPlantScripts.GetInitialScripts();
+        var scripts = LuaSampleScripts.All();
         Assert.NotEmpty(scripts);
 
         foreach (var s in scripts)

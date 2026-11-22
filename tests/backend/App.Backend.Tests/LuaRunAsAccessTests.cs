@@ -555,7 +555,8 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
     {
         await using var w = await CreateAsync();
         var premade = await AddPremadeAsync(w, "return 'ok'");
-        var bundled = await AddPremadeAsync(w, "return 'ok'", createdBy: LuaSystemUser.SeedMarker);
+        // "system-seed" marked the bundled example scripts, which nothing ever inserted; it is no seeder's marker now.
+        var formerBundled = await AddPremadeAsync(w, "return 'ok'", createdBy: "system-seed");
         var editedPremade = await AddPremadeAsync(w, "return 'ok'", runAs: "u-eng");
         var userAuthored = await AddPremadeAsync(w, "return 'ok'", createdBy: "Erin Engineer", org: "org-a");
         var anonymous = await AddPremadeAsync(w, "return 'ok'", createdBy: null!);
@@ -571,15 +572,14 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
 
         await using (var db = w.Db("org-a")) // the tenant filter of the context is not what selects the rows
         {
-            Assert.Equal(2, await LuaPremadeScriptBackfill.ApplyAsync(db));
+            Assert.Equal(1, await LuaPremadeScriptBackfill.ApplyAsync(db));
             Assert.Equal(0, await LuaPremadeScriptBackfill.ApplyAsync(db));
         }
 
-        foreach (var id in new[] { premade.Id, bundled.Id })
-        {
-            var row = await ReloadAsync(w, id);
-            Assert.Equal((LuaSystemUser.Id, LuaSystemUser.DisplayName, true), (row.RunAsUserId, row.RunAsUserName, row.RunAsIsSystem));
-        }
+        var seededRow = await ReloadAsync(w, premade.Id);
+        Assert.Equal((LuaSystemUser.Id, LuaSystemUser.DisplayName, true), (seededRow.RunAsUserId, seededRow.RunAsUserName, seededRow.RunAsIsSystem));
+        Assert.Null((await ReloadAsync(w, formerBundled.Id)).RunAsUserId);
+        Assert.Equal(new[] { "demo-seed" }, LuaSystemUser.PremadeCreatedBy);
         Assert.Equal(("u-eng", false), ((await ReloadAsync(w, editedPremade.Id)).RunAsUserId, (await ReloadAsync(w, editedPremade.Id)).RunAsIsSystem));
         Assert.Null((await ReloadAsync(w, userAuthored.Id)).RunAsUserId);
         Assert.Null((await ReloadAsync(w, anonymous.Id)).RunAsUserId);
@@ -592,9 +592,6 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
             var admitted = await w.Resolver.AdmitAsync(db, await ReloadAsync(w, premade.Id));
             Assert.Equal((false, null, LuaSystemUser.Id, LuaSystemUser.DisplayName), (admitted.Legacy, admitted.Refusal, admitted.Identity?.UserId, admitted.RunAsName));
         }
-
-        // The scripts bundled with the product are seeded running as the system user.
-        Assert.All(App.Shared.Lua.Examples.DefaultPlantScripts.GetInitialScripts(), s => Assert.True(s.RunAsIsSystem && LuaSystemUser.IsPremade(s)));
 
         // What the UI reads.
         var json = System.Text.Json.JsonSerializer.Serialize(await ReloadAsync(w, premade.Id), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
@@ -710,17 +707,17 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
             Name = name, Code = "return 1", CreatedBy = createdBy, RunAsUserId = runAs,
             CreatedAt = seededAt, UpdatedAt = saved ? seededAt.AddHours(2) : seededAt
         };
-        db.LuaScripts.AddRange(Row("seeded", "demo-seed"), Row("bundled", LuaSystemUser.SeedMarker), Row("seeded, saved by a person", "demo-seed", runAs: "u-eng", saved: true),
+        db.LuaScripts.AddRange(Row("seeded", "demo-seed"), Row("former bundled marker", "system-seed"), Row("seeded, saved by a person", "demo-seed", runAs: "u-eng", saved: true),
             Row("seeded, rewritten without an account", "demo-seed", saved: true), Row("user-authored", "Erin Engineer"), Row("no author", null));
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        Assert.Equal(2, await LuaPremadeScriptBackfill.ApplyAsync(db));
+        Assert.Equal(1, await LuaPremadeScriptBackfill.ApplyAsync(db));
         Assert.Equal(0, await LuaPremadeScriptBackfill.ApplyAsync(db));
         db.ChangeTracker.Clear();
         var runAs = await db.LuaScripts.AsNoTracking().ToDictionaryAsync(s => s.Name, s => s.RunAsUserId);
         Assert.Equal(LuaSystemUser.Id, runAs["seeded"]);
-        Assert.Equal(LuaSystemUser.Id, runAs["bundled"]);
+        Assert.Null(runAs["former bundled marker"]);
         Assert.Equal("u-eng", runAs["seeded, saved by a person"]);
         Assert.Null(runAs["seeded, rewritten without an account"]);
         Assert.Null(runAs["user-authored"]);

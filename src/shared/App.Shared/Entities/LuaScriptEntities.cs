@@ -128,15 +128,12 @@ public static class LuaSystemUser
     public const string DisplayName = "System";
 
     /// <summary>
-    /// <c>created_by</c> values only seeders write: the demo dataset (<c>scripts/seed_demo_data.py</c>) and the
-    /// bundled example scripts. The API sets <c>created_by</c> to the caller's name and the run-as user to the
-    /// caller, so a script created through it does not match with an empty run-as user unless its author had no
-    /// account; a seeded script edited by such a caller is told apart by <see cref="IsAsSeeded"/>.
+    /// <c>created_by</c> values only seeders write: the demo dataset (<c>scripts/seed_demo_data.py</c>). The product
+    /// bundles no scripts. The API sets <c>created_by</c> to the caller's name and the run-as user to the caller, so a
+    /// script created through it does not match with an empty run-as user unless its author had no account; a
+    /// seeded script edited by such a caller is told apart by <see cref="IsAsSeeded"/>.
     /// </summary>
-    public static readonly string[] PremadeCreatedBy = { "demo-seed", SeedMarker };
-
-    /// <summary><c>created_by</c> of the scripts bundled with the product.</summary>
-    public const string SeedMarker = "system-seed";
+    public static readonly string[] PremadeCreatedBy = { "demo-seed" };
 
     public static bool Is(string? userId) => string.Equals(userId, Id, StringComparison.Ordinal);
 

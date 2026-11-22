@@ -1,31 +1,18 @@
-namespace App.Shared.Lua.Examples;
+namespace App.Backend.Tests;
 
 using System;
 using System.Collections.Generic;
 using App.Shared.Entities;
 
 /// <summary>
-/// Pre-seeded plant automation scripts illustrating the four core features
-/// specified in spec.md:
-/// 1. Machines
-/// 2. Groupings (Machines, Users, Telemetry)
-/// 3. Telemetry API (Custom logic and handling of changes)
-/// 4. Tickets (Automatic tickets from analytics and SLA preventive maintenance)
+/// Sample plant automation scripts for the Lua engine tests (formerly <c>App.Shared.Lua.Examples.DefaultPlantScripts</c>,
+/// which nothing inserted at run time). They illustrate the features of <c>src/shared/lua/spec.md</c>: machines,
+/// groupings, the telemetry API, tickets and the task board. Test data only: the product ships no scripts; premade
+/// scripts come from the demo dataset (<c>scripts/seed_demo_data.py</c>, <c>created_by</c> <c>demo-seed</c>).
 /// </summary>
-public static class DefaultPlantScripts
+public static class LuaSampleScripts
 {
-    public static List<LuaScriptRecord> GetInitialScripts()
-    {
-        var scripts = Definitions();
-        // Bundled scripts are premade: whoever seeds them stores them running as the system user.
-        foreach (var script in scripts)
-        {
-            script.CreatedBy = LuaSystemUser.SeedMarker;
-            script.UpdatedAt = script.CreatedAt;
-            LuaSystemUser.TryAssign(script);
-        }
-        return scripts;
-    }
+    public static List<LuaScriptRecord> All() => Definitions();
 
     private static List<LuaScriptRecord> Definitions()
     {

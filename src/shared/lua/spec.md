@@ -55,7 +55,7 @@ strings; `due_at` also accepts Unix seconds. Priority (urgency) uses the ticket 
 
 Dry runs record `tasks.create`, `tasks.update` (also for `tasks.assign`), `tasks.move` and `tasks.link` without
 applying them; a task created in the run can be read back by its id or placeholder key (`TASK-DRYRUN-1`). Example:
-*Overdue Task Escalation* in `Examples/DefaultPlantScripts.cs`.
+*Overdue Task Escalation* in the test samples (`tests/backend/App.Backend.Tests/LuaSampleScripts.cs`).
 
 ```lua
 -- Every open Critical-impact task linked to a ticket, most urgent first
