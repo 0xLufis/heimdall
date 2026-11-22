@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Badge } from '~/components/ui/badge'
 import TelemetryMetricCard from './TelemetryMetricCard.vue'
 import type { useTelemetryStream } from '~/composables/useTelemetryStream'
+import { useTelemetryMetrics } from '~/composables/useTelemetryMetrics'
+import { PINNABLE_METRICS } from '~/utils/pinnedTelemetry'
+import type { PinnedTelemetryWidget } from '~/types/telemetryMetrics'
 import { Activity, Flame, Gauge, Zap, Radio, Timer, Waves } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -10,7 +13,32 @@ const props = defineProps<{
   stationName?: string
   /** Station target cycle time in seconds (from the station's production KPIs), when reported. */
   targetCycleTimeSeconds?: number | null
+  /** Backend machine id of the station: with it each measurement can be pinned to the overview. */
+  stationId?: string | null
 }>()
+
+// Pins to the overview (kept per browser by useTelemetryMetrics); the overview reads the current values itself.
+const { getPinnedWidgets, pinnedWidgetId, pinToOverview, unpinFromOverview } = useTelemetryMetrics()
+const pins = ref<PinnedTelemetryWidget[]>([])
+const readPins = () => { pins.value = getPinnedWidgets() }
+onMounted(() => {
+  readPins()
+  window.addEventListener('heimdall:pinned-telemetry-changed', readPins)
+})
+onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed', readPins))
+/** Null without a station (no pin action), else whether this measurement of the station is pinned. */
+const pinnedState = (metricKey: string): boolean | null => {
+  const id = props.stationId
+  if (!id) return null
+  return pins.value.some(p => p.id === pinnedWidgetId(id, metricKey))
+}
+function togglePin(metricKey: string) {
+  const id = props.stationId
+  const metric = PINNABLE_METRICS[metricKey]
+  if (!id || !metric) return
+  if (pinnedState(metricKey)) unpinFromOverview(pinnedWidgetId(id, metricKey))
+  else pinToOverview({ machineId: id, machineName: props.stationName || id, metricKey, metricName: metric.label, unit: metric.unit })
+}
 
 /** ISO 10816-3 zone boundaries for medium machines on rigid foundations (mm/s RMS). */
 const VIBRATION_WARN_MM_S = 2.8
@@ -90,6 +118,8 @@ const values = computed(() => props.stream.latestValues.value)
         unit="ms"
         :digits="0"
         :value="values.cycleTimeMs"
+        :pinned="pinnedState('cycleTimeMs')"
+        @toggle-pin="togglePin('cycleTimeMs')"
         :buffer="stream.cycleTimeBuffer.value"
         :revision="stream.sampleCount.value"
         :stale="stream.signalState.value === 'stale'"
@@ -101,6 +131,8 @@ const values = computed(() => props.stream.latestValues.value)
         unit="mm/s"
         :digits="2"
         :value="values.vibrationMmS"
+        :pinned="pinnedState('vibrationMmS')"
+        @toggle-pin="togglePin('vibrationMmS')"
         :buffer="stream.vibrationBuffer.value"
         :revision="stream.sampleCount.value"
         :stale="stream.signalState.value === 'stale'"
@@ -113,6 +145,8 @@ const values = computed(() => props.stream.latestValues.value)
         unit="°C"
         :digits="1"
         :value="values.spindleTempC"
+        :pinned="pinnedState('spindleTempC')"
+        @toggle-pin="togglePin('spindleTempC')"
         :buffer="stream.temperatureBuffer.value"
         :revision="stream.sampleCount.value"
         :stale="stream.signalState.value === 'stale'"
@@ -123,6 +157,8 @@ const values = computed(() => props.stream.latestValues.value)
         unit="RPM"
         :digits="0"
         :value="values.spindleRpm"
+        :pinned="pinnedState('spindleRpm')"
+        @toggle-pin="togglePin('spindleRpm')"
         :buffer="stream.spindleRpmBuffer.value"
         :revision="stream.sampleCount.value"
         :stale="stream.signalState.value === 'stale'"
@@ -133,6 +169,8 @@ const values = computed(() => props.stream.latestValues.value)
         unit="kW"
         :digits="2"
         :value="values.powerKw"
+        :pinned="pinnedState('powerKw')"
+        @toggle-pin="togglePin('powerKw')"
         :buffer="stream.powerBuffer.value"
         :revision="stream.sampleCount.value"
         :stale="stream.signalState.value === 'stale'"
@@ -143,6 +181,8 @@ const values = computed(() => props.stream.latestValues.value)
         unit="Hz"
         :digits="2"
         :value="values.frequencyHz"
+        :pinned="pinnedState('frequencyHz')"
+        @toggle-pin="togglePin('frequencyHz')"
         :buffer="stream.frequencyBuffer.value"
         :revision="stream.sampleCount.value"
         :stale="stream.signalState.value === 'stale'"

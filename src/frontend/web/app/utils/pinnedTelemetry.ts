@@ -1,0 +1,53 @@
+/**
+ * Pinned station measurements on the overview (pinned on the telemetry page, Live tab; kept per browser by
+ * `useTelemetryMetrics`). The overview shows each pin's current value from the station's telemetry: the last live
+ * sample (`StationOscillationReceived`) when one arrived, else the backend's snapshot (`/api/telemetry/station-kpis`).
+ * A value the station does not report is null ("No data"), never 0 and never the value it had when it was pinned.
+ */
+import type { StationOscillationData, StationTelemetryKpi } from '~/composables/useStationTelemetry'
+
+export interface PinnableMetric {
+  label: string
+  unit: string
+  digits: number
+  /** The field in the station snapshot and the live sample. */
+  quantity: 'cycleTimeMs' | 'vibrationMmS' | 'temperatureC' | 'spindleRpm' | 'powerKw' | 'frequencyHz'
+}
+
+/** The live metrics of the telemetry page that can be pinned, by stream key. */
+export const PINNABLE_METRICS: Record<string, PinnableMetric> = {
+  cycleTimeMs: { label: 'Cycle Time', unit: 'ms', digits: 0, quantity: 'cycleTimeMs' },
+  vibrationMmS: { label: 'Vibration RMS', unit: 'mm/s', digits: 2, quantity: 'vibrationMmS' },
+  spindleTempC: { label: 'Temperature', unit: '°C', digits: 1, quantity: 'temperatureC' },
+  spindleRpm: { label: 'Spindle Speed', unit: 'RPM', digits: 0, quantity: 'spindleRpm' },
+  powerKw: { label: 'Active Power', unit: 'kW', digits: 2, quantity: 'powerKw' },
+  frequencyHz: { label: 'Line Frequency', unit: 'Hz', digits: 2, quantity: 'frequencyHz' }
+}
+
+export interface PinnedReading {
+  value: number | null
+  /** Epoch ms of the sample or snapshot the value comes from; null when unknown. */
+  at: number | null
+  source: 'live' | 'snapshot' | 'none'
+}
+
+const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+/** The current value of a pinned metric from what the station reported; `none` for an unknown metric or station. */
+export function pinnedReading(metricKey: string, kpi: StationTelemetryKpi | null, live: StationOscillationData | null): PinnedReading {
+  const metric = PINNABLE_METRICS[metricKey]
+  if (!metric) return { value: null, at: null, source: 'none' }
+  const snapshotAt = kpi?.lastTelemetryAt ? Date.parse(kpi.lastTelemetryAt) : NaN
+  // A live sample newer than the snapshot wins, also when it says "no value" (null clears).
+  if (live && (!Number.isFinite(snapshotAt) || live.timestamp >= snapshotAt)) {
+    return { value: finite(live[metric.quantity]), at: live.timestamp, source: 'live' }
+  }
+  if (kpi) return { value: finite(kpi[metric.quantity]), at: Number.isFinite(snapshotAt) ? snapshotAt : null, source: 'snapshot' }
+  return { value: null, at: null, source: 'none' }
+}
+
+export function formatPinnedValue(metricKey: string, value: number | null): string {
+  if (value === null) return 'No data'
+  const digits = PINNABLE_METRICS[metricKey]?.digits ?? 1
+  return value.toFixed(digits)
+}

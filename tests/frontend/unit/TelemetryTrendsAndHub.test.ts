@@ -160,8 +160,7 @@ describe('Telemetry Trends & Hub Suite', () => {
         machineName: 'OP20-Weld Laser Cell',
         metricKey: 'cycle_time',
         metricName: 'Station Cycle Time',
-        unit: 'ms',
-        currentValue: 1198.4
+        unit: 'ms'
       })
 
       expect(success).toBe(true)
@@ -170,7 +169,8 @@ describe('Telemetry Trends & Hub Suite', () => {
       expect(pinned.length).toBe(1)
       expect(pinned[0].metricKey).toBe('cycle_time')
       expect(pinned[0].machineId).toBe('m-op20')
-      expect(pinned[0].currentValue).toBe(1198.4)
+      // Only what is pinned is stored; the overview reads the current value from the station.
+      expect(pinned[0]).not.toHaveProperty('currentValue')
 
       // Unpin
       const unpinSuccess = unpinFromOverview(pinned[0].id)

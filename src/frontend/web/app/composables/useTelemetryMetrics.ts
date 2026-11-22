@@ -323,57 +323,76 @@ export const useTelemetryMetrics = () => {
   }
 
   const PINNED_STORAGE_KEY = 'heimdall_pinned_telemetry_widgets'
+  type PinnedWidget = import('~/types/telemetryMetrics').PinnedTelemetryWidget
 
-  const getPinnedWidgets = (): import('~/types/telemetryMetrics').PinnedTelemetryWidget[] => {
+  /** The pins of this browser; entries that are not pins (hand-edited, older shapes without an id) are left out. */
+  const getPinnedWidgets = (): PinnedWidget[] => {
     if (typeof window === 'undefined') return []
     try {
       const raw = localStorage.getItem(PINNED_STORAGE_KEY)
-      return raw ? JSON.parse(raw) : []
+      const parsed: unknown = raw ? JSON.parse(raw) : []
+      if (!Array.isArray(parsed)) return []
+      const text = (v: unknown) => (typeof v === 'string' ? v : '')
+      return parsed
+        .filter((w): w is Record<string, unknown> => !!w && typeof w === 'object' && !!text((w as any).machineId) && !!text((w as any).metricKey))
+        .map(w => ({
+          id: text(w.id) || `pin-${text(w.machineId)}-${text(w.metricKey)}`,
+          machineId: text(w.machineId),
+          machineName: text(w.machineName) || text(w.machineId),
+          metricKey: text(w.metricKey),
+          metricName: text(w.metricName) || text(w.metricKey),
+          unit: text(w.unit),
+          pinnedAt: text(w.pinnedAt)
+        }))
     } catch {
       return []
     }
   }
 
+  const pinnedWidgetId = (machineId: string, metricKey: string) => `pin-${machineId}-${metricKey}`
+
+  const savePinned = (widgets: PinnedWidget[]): boolean => {
+    try {
+      localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(widgets))
+    } catch {
+      return false // storage unavailable (private mode, quota): nothing pinned
+    }
+    window.dispatchEvent(new CustomEvent('heimdall:pinned-telemetry-changed'))
+    return true
+  }
+
+  /** Pins a station measurement to the overview (again: moves nothing, refreshes its names). */
   const pinToOverview = (widget: {
     machineId: string
     machineName: string
     metricKey: string
     metricName: string
     unit: string
-    currentValue: number
-    status?: 'nominal' | 'warning' | 'critical'
   }): boolean => {
     if (typeof window === 'undefined') return false
     const existing = getPinnedWidgets()
-    const id = `pin-${widget.machineId}-${widget.metricKey}`
+    const id = pinnedWidgetId(widget.machineId, widget.metricKey)
     const idx = existing.findIndex(w => w.id === id)
-    const newWidget: import('~/types/telemetryMetrics').PinnedTelemetryWidget = {
+    const newWidget: PinnedWidget = {
       id,
       machineId: widget.machineId,
       machineName: widget.machineName,
       metricKey: widget.metricKey,
       metricName: widget.metricName,
       unit: widget.unit,
-      currentValue: widget.currentValue,
-      status: widget.status || 'nominal',
-      pinnedAt: new Date().toISOString()
+      pinnedAt: idx !== -1 ? existing[idx]!.pinnedAt : new Date().toISOString()
     }
     if (idx !== -1) {
       existing[idx] = newWidget
     } else {
       existing.push(newWidget)
     }
-    localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(existing))
-    window.dispatchEvent(new CustomEvent('heimdall:pinned-telemetry-changed'))
-    return true
+    return savePinned(existing)
   }
 
   const unpinFromOverview = (widgetId: string): boolean => {
     if (typeof window === 'undefined') return false
-    const existing = getPinnedWidgets().filter(w => w.id !== widgetId)
-    localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(existing))
-    window.dispatchEvent(new CustomEvent('heimdall:pinned-telemetry-changed'))
-    return true
+    return savePinned(getPinnedWidgets().filter(w => w.id !== widgetId))
   }
 
   return {
@@ -389,6 +408,7 @@ export const useTelemetryMetrics = () => {
     isCatalogLoading,
     fetchCatalog,
     getPinnedWidgets,
+    pinnedWidgetId,
     pinToOverview,
     unpinFromOverview
   }

@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { Component } from 'vue'
 import { Card, CardContent } from '~/components/ui/card'
 import Sparkline from '~/components/charts/Sparkline.vue'
-import { AlertTriangle } from 'lucide-vue-next'
+import { AlertTriangle, Pin, PinOff } from 'lucide-vue-next'
 import { formatTimeSpan } from '~/utils/chartScale'
 import type { CircularBuffer } from '~/utils/CircularBuffer'
 
@@ -29,6 +29,8 @@ const props = withDefaults(
     /** Reference the value is compared with (e.g. target cycle time), in the same unit. */
     target?: number | null
     targetLabel?: string
+    /** Pinned to the overview; null (default) shows no pin action. */
+    pinned?: boolean | null
   }>(),
   {
     digits: 1,
@@ -37,9 +39,11 @@ const props = withDefaults(
     warnAt: null,
     critAt: null,
     target: null,
-    targetLabel: 'Target'
+    targetLabel: 'Target',
+    pinned: null
   }
 )
+const emit = defineEmits<{ 'toggle-pin': [] }>()
 
 const fmt = (v: number | null | undefined) =>
   typeof v === 'number' && Number.isFinite(v) ? v.toFixed(props.digits) : '—'
@@ -82,7 +86,23 @@ const deltaToTarget = computed(() => {
     <CardContent class="p-4 space-y-2">
       <div class="flex items-center justify-between">
         <span class="text-xs font-medium text-muted-foreground">{{ label }}</span>
-        <component :is="icon" v-if="icon" class="w-4 h-4 text-muted-foreground" aria-hidden="true" />
+        <span class="flex items-center gap-1.5">
+          <button
+            v-if="pinned !== null"
+            type="button"
+            class="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+            :class="{ 'text-primary': pinned }"
+            :aria-pressed="pinned"
+            :title="pinned ? `Unpin ${label} from the overview` : `Pin ${label} to the overview`"
+            :aria-label="pinned ? `Unpin ${label} from the overview` : `Pin ${label} to the overview`"
+            data-testid="metric-pin"
+            @click="emit('toggle-pin')"
+          >
+            <PinOff v-if="pinned" class="w-3.5 h-3.5" aria-hidden="true" />
+            <Pin v-else class="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+          <component :is="icon" v-if="icon" class="w-4 h-4 text-muted-foreground" aria-hidden="true" />
+        </span>
       </div>
 
       <div class="flex items-baseline justify-between gap-2">

@@ -78,15 +78,18 @@ export interface RecipeItem {
   description: string
 }
 
+/**
+ * A station measurement pinned to the overview (kept per browser). Only what it is: the overview reads the current
+ * value from the station's telemetry, never from the pin (a value stored at pin time would be shown as if current).
+ */
 export interface PinnedTelemetryWidget {
   id: string
   machineId: string
   machineName: string
+  /** A live stream metric (`STREAM_METRICS`: cycleTimeMs, vibrationMmS, spindleTempC, spindleRpm, powerKw, frequencyHz). */
   metricKey: string
   metricName: string
   unit: string
-  currentValue: number
-  status: 'nominal' | 'warning' | 'critical'
   pinnedAt: string
 }
 

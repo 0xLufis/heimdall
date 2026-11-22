@@ -563,6 +563,7 @@ const filteredCatalog = computed(() => {
               :stream="stream"
               :station-name="selectedStation.name"
               :target-cycle-time-seconds="selectedStation.targetCycleTimeSeconds"
+              :station-id="selectedStation.stationId"
             />
 
             <div

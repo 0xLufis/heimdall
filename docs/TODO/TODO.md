@@ -116,7 +116,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] Agents do not acknowledge commands: the command list knows queued / delivered / expired only. A completion report from the agent would give `completed` and a result. Done: agents report each command's outcome (review sweep-06); the command list and the plugin push dialog show `completed` with the agent's message and `failed` with its reason, `expired` only for a command never fetched (follow-up plugin-push-failed). `completedAt` is still not recorded.
 - [ ] No per-station spare-stock endpoint: the station page lists installed parts and links to the inventory search.
 - [ ] No supplier list screen (the API exists: `/api/inventory/suppliers`).
-- [ ] The "Pinned telemetry" section of the overview has no way to pin: `pinToOverview` (`composables/useTelemetryMetrics.ts`) is never called. Add a pin action or remove the section.
+- [x] The "Pinned telemetry" section of the overview has no way to pin: `pinToOverview` (`composables/useTelemetryMetrics.ts`) is never called. Pin / unpin on the telemetry page's live cards; the overview shows current values (pins stay per browser).
 - [ ] Trends API: cumulative counters are not offered as trend metrics; offer them as rates if wanted.
 
 ## Owner decisions still open (2026-11-16)
