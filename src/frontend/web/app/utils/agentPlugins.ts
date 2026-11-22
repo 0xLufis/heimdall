@@ -7,6 +7,7 @@
  * actually applied in the plugin's status (inventory component `plugin:<id>`, `extra.confinement`).
  */
 import type { StatusTone } from '~/components/common/StatusBadge.vue'
+import type { PluginConfigurationSchema } from '~/utils/pluginControl'
 
 /** `PluginManifest` as the API returns it (camelCase), the fields the UI reads. */
 export interface PluginManifest {
@@ -25,6 +26,8 @@ export interface PluginManifest {
   minAgentVersion?: string | null
   maxAgentVersion?: string | null
   confinement?: { level?: string | null } | null
+  /** The settings the plugin accepts (`PluginConfigurationSchema`); the configure form of the client PC page is built from it. */
+  configurationSchema?: PluginConfigurationSchema | null
 }
 
 /** `PluginConfinementSummary`: what a manifest's level and capabilities mean on an agent. */

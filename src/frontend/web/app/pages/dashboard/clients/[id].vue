@@ -36,7 +36,10 @@ import ControllerCommandModal from '~/components/controllers/ControllerCommandMo
 import RemoteQuickViewModal from '~/components/controllers/RemoteQuickViewModal.vue'
 import ClientPcOrganizationAction from '~/components/controllers/ClientPcOrganizationAction.vue'
 import PluginAppliedConfinement from '~/components/plugins/PluginAppliedConfinement.vue'
-import { PLUGIN_COMPONENT_PREFIX, pluginRunState, reportedPlugins, type ReportedPlugin } from '~/utils/agentPlugins'
+import PluginControlDialog from '~/components/plugins/PluginControlDialog.vue'
+import { PLUGIN_COMPONENT_PREFIX, pluginRunState, reportedPlugins, type PluginManifest, type ReportedPlugin } from '~/utils/agentPlugins'
+import { PLUGIN_OPERATION_LABELS, pluginControlsFor, type PluginControlOperation } from '~/utils/pluginControl'
+import { ORGANIZATIONLESS_CONTROL_HINT, mayControlClientPc } from '~/utils/organizationlessControl'
 import AgentCrashReportsPanel from '~/components/diagnostics/AgentCrashReportsPanel.vue'
 import MapPinningDialog from '~/components/dashboard/MapPinningDialog.vue'
 import { useControllers } from '~/composables/useControllers'
@@ -73,7 +76,7 @@ const controllerRef = computed(() => {
 
 const { controllers, isLoading, error: fleetError, fetchControllers, updateControllerPin } = useControllers()
 const { stations, fetchStations, updateStationPin } = useStations()
-const { canManageEndpoints, canExecuteRemote, canAdministerSystem } = useRbacPermission()
+const { canManageEndpoints, canExecuteRemote, canAdministerSystem, canManagePlugins } = useRbacPermission()
 // Organisation names instead of ids; a PC without one is visible to every organisation.
 const { names: organizationNames, organizationLabel } = useOrganizationNames()
 
@@ -268,6 +271,41 @@ const pluginColumns: DataTableColumn<ReportedPlugin>[] = [
   { key: 'confinement', label: 'OS confinement' }
 ]
 const pluginSort = ref<TableSort | null>({ key: 'name', dir: 'asc' })
+
+// Plugin controls (signed PLUGIN_CONTROL through POST /api/clients/{id}/plugin-control): EndpointConfigManagement, and on a
+// client PC without an organisation system administrators only (the backend refuses everyone else).
+// The controls column is not shown without EndpointConfigManagement.
+const pluginControlBlocked = computed(() => controller.value && !mayControlClientPc(controller.value.organizationId, canAdministerSystem.value)
+  ? ORGANIZATIONLESS_CONTROL_HINT
+  : '')
+const pluginColumnsShown = computed<DataTableColumn<ReportedPlugin>[]>(() => canManageEndpoints.value
+  ? [...pluginColumns, { key: 'controls', label: 'Controls', class: 'whitespace-nowrap' }]
+  : pluginColumns)
+const pluginControl = ref<{ plugin: ReportedPlugin; operation: PluginControlOperation } | null>(null)
+const pluginControlOpen = ref(false)
+function openPluginControl(plugin: ReportedPlugin, operation: PluginControlOperation) {
+  pluginControl.value = { plugin, operation }
+  pluginControlOpen.value = true
+}
+// The configure form is built from the registered manifest's schema; reading it needs PluginManagement. Built-in
+// plugins and callers without that policy get a JSON editor instead.
+const registeredManifests = ref<PluginManifest[]>([])
+async function loadRegisteredManifests() {
+  if (!canManagePlugins.value || registeredManifests.value.length) return
+  try {
+    const rows = await $fetch<PluginManifest[]>('/api/proxy/v1/Plugin')
+    registeredManifests.value = Array.isArray(rows) ? rows : []
+  } catch {
+    registeredManifests.value = []
+  }
+}
+const pluginControlSchema = computed(() => {
+  const plugin = pluginControl.value?.plugin
+  if (!plugin || plugin.isBuiltIn) return null
+  const matches = registeredManifests.value.filter(m => String(m.pluginId).toLowerCase() === plugin.pluginId.toLowerCase())
+  return (matches.find(m => m.version === plugin.version) ?? matches[0])?.configurationSchema ?? null
+})
+watch(() => pluginControlOpen.value && pluginControl.value?.operation === 'configure', (configuring) => { if (configuring) void loadRegisteredManifests() })
 
 const components = computed(() => (controller.value?.inventoryItems ?? []).filter((item: any) => !String(item?.name ?? '').startsWith(PLUGIN_COMPONENT_PREFIX)).map((item: any) => ({
   id: item.id,
@@ -633,7 +671,7 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
               title="The agent has not reported any plugin."
               description="Installed and built-in plugins appear here with the agent's next inventory report (component plugin:<id>). An agent without plugins reports none."
             />
-            <DataTable v-else v-model:sort="pluginSort" :columns="pluginColumns" :rows="plugins" row-key="pluginId" caption="Plugins reported by the agent">
+            <DataTable v-else v-model:sort="pluginSort" :columns="pluginColumnsShown" :rows="plugins" row-key="pluginId" caption="Plugins reported by the agent">
               <template #cell-name="{ row }">
                 <span class="font-medium text-foreground">{{ row.name }}</span>
                 <span class="block font-mono text-xs text-muted-foreground">{{ row.pluginId }}</span>
@@ -649,6 +687,16 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
                 <span v-if="row.restarts" class="block text-xs text-muted-foreground tabular-nums">{{ row.restarts }} {{ row.restarts === 1 ? 'restart' : 'restarts' }}</span>
               </template>
               <template #cell-confinement="{ row }"><PluginAppliedConfinement :confinement="row.confinement" :built-in="row.isBuiltIn" compact /></template>
+              <template #cell-controls="{ row }">
+                <div class="flex flex-wrap gap-1" :data-testid="`plugin-controls-${row.pluginId}`" :title="pluginControlBlocked || undefined">
+                  <template v-if="pluginControlsFor(row).lifecycle">
+                    <Button v-for="op in (['start', 'stop', 'restart'] as const)" :key="op" type="button" size="sm" variant="outline" class="h-7 px-2 text-xs" :disabled="!!pluginControlBlocked" :data-testid="`plugin-${op}-${row.pluginId}`" @click="openPluginControl(row, op)">{{ PLUGIN_OPERATION_LABELS[op] }}</Button>
+                  </template>
+                  <Button v-if="pluginControlsFor(row).rollback" type="button" size="sm" variant="outline" class="h-7 px-2 text-xs" :disabled="!!pluginControlBlocked" :data-testid="`plugin-rollback-${row.pluginId}`" @click="openPluginControl(row, 'rollback')">Roll back to {{ row.previousVersion }}</Button>
+                  <Button type="button" size="sm" variant="outline" class="h-7 px-2 text-xs" :disabled="!!pluginControlBlocked" :data-testid="`plugin-configure-${row.pluginId}`" @click="openPluginControl(row, 'configure')">Configure</Button>
+                </div>
+                <span v-if="pluginControlBlocked" class="block max-w-56 text-xs text-muted-foreground whitespace-normal">{{ pluginControlBlocked }}</span>
+              </template>
             </DataTable>
           </PageSection>
           <PageSection title="Installed packages" :count="packages.length" flush>
@@ -768,6 +816,16 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
         </template>
       </DetailLayout>
 
+      <PluginControlDialog
+        :open="pluginControlOpen"
+        :client-pc-id="controller.id"
+        :client-pc-name="hostname"
+        :organization-id="controller.organizationId"
+        :plugin="pluginControl?.plugin ?? null"
+        :operation="pluginControl?.operation ?? null"
+        :schema="pluginControlSchema"
+        @update:open="pluginControlOpen = $event"
+      />
       <ControllerCommandModal :controller="controller" :open="commandOpen" @update:open="commandOpen = $event" @submitted="refresh" />
       <RemoteQuickViewModal :controller="controller" :open="remoteOpen" @update:open="remoteOpen = $event" />
       <MapPinningDialog

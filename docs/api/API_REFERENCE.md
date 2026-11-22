@@ -114,6 +114,13 @@ schema) or `action` (`actionName` required, e.g. the kiosk browser's `reload` or
 `operation` is missing or the operation is unknown. The agent reports the outcome (`AgentCommand` events; the command
 becomes `completed` or `failed` in the list, section 1.11).
 
+BFF: `POST /api/clients/{clientPcId}/plugin-control` (`EndpointConfigManagement`, checked by the BFF too) forwards it as
+the caller. It checks the client PC id (a GUID), the plugin id (the agent's id rule) and the operation, and forwards
+only the fields that operation uses (`enabled` / `configuration` for `configure`, `actionName` / `arguments` for
+`action`); `400` before any backend call otherwise. Backend refusals keep their status and text. The answer is
+`{ message }`; the command is followed in `GET /api/clients/{clientPcId}/commands` (summary `Plugin <id>: <operation>`).
+The client PC page (Software, Plugins) calls it.
+
 #### `GET /api/v1/ClientPc`
 The client PCs visible to the caller (tenant-scoped), as `ClientPcDto`: `id`, `name`, `hostname`, `organizationId` (`null`
 for a PC without an organisation, which every organisation sees; earlier versions sent the placeholder `Heimdall Root`),
