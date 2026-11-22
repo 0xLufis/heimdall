@@ -473,6 +473,7 @@ A list page shows many entities; one entity is always opened on its own route, n
 | Ticket template (error definition) | `/dashboard/tickets/templates/<ref>` | id, error code | – (definition, scope, PLC state, version history) |
 | Alert rule | `/dashboard/analytics/alert-rules/<id>` | id | – (definition and the rule's own alerts, asked for with `?ruleId=`: its latest 200, however busy other rules are) |
 | Issued certificate | `/dashboard/admin/pki/certificates/<ref>` | id, thumbprint | – (subject, validity, chain, revocation, binding) |
+| Supplier (parts catalogue) | `/dashboard/inventory/suppliers/<id>` | id (catalogue key) | – (contact, lead time, notes; edit and delete with ComponentManagement, shared suppliers by platform-wide roles only) |
 | Ticket, inventory item, user, machine group, personnel group | `/dashboard/<list>/<id>` | id | – |
 
 - Screens without an entity list of their own: Lua access requests (`/dashboard/scripts/access-requests`, tabs `mine` / `approvals`; the sidebar entry counts what awaits the viewer) and agent plugins (`/dashboard/plugins`: registered packages with their declared confinement, the inspect-then-register flow, and the push to chosen client PCs with a per-target result of queued / delivered, "installed" only from the agent's own report). `/dashboard/analytics/alert-rules` and `/dashboard/admin/pki/certificates` only redirect to the list that holds them, so the breadcrumb of a detail page leads somewhere.

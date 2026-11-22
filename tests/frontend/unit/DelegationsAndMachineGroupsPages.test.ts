@@ -44,7 +44,7 @@ describe('Frontend Reorganization: Delegations and Machine Groups', () => {
 
     expect(links('Overview')).toEqual(['/dashboard', '/dashboard/map'])
     expect(links('Maintenance')).toEqual(['/dashboard/tickets', '/dashboard/escalations', '/dashboard/tasks', '/dashboard/tickets/templates', '/dashboard/delegations', '/dashboard/personnel-groups', '/dashboard/dedications'])
-    expect(links('Assets')).toEqual(['/dashboard/machines', '/dashboard/machine-groups', '/dashboard/clients', '/dashboard/inventory'])
+    expect(links('Assets')).toEqual(['/dashboard/machines', '/dashboard/machine-groups', '/dashboard/clients', '/dashboard/inventory', '/dashboard/inventory/suppliers'])
     expect(links('Monitoring')).toEqual(['/dashboard/telemetry', '/dashboard/analytics'])
     expect(links('Automation & Configuration')).toEqual(['/dashboard/scripts', '/dashboard/templates', '/dashboard/plugins', '/dashboard/integrations', '/dashboard/telemetry/templates', '/dashboard/telemetry/configure'])
     expect(links('People & Access')).toEqual(['/dashboard/users', '/dashboard/organizations', '/dashboard/security-groups'])

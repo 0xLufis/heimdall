@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   Plus,
   Network,
+  Truck,
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -304,6 +305,13 @@ onInventoryUpdate((change) => {
             {{ curr }}
           </button>
         </div>
+
+        <NuxtLink to="/dashboard/inventory/suppliers" data-testid="inventory-suppliers-link">
+          <Button size="sm" variant="outline" class="h-8 text-xs gap-1.5 cursor-pointer border-border">
+            <Truck class="w-3.5 h-3.5" />
+            <span>Suppliers</span>
+          </Button>
+        </NuxtLink>
 
         <!-- Ingest & Intake Asset (Full Page or In-Page Workbench Drawer) -->
         <NuxtLink to="/dashboard/inventory/new">

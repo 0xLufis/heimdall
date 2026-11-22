@@ -1,0 +1,112 @@
+<script setup lang="ts">
+/**
+ * Suppliers of the parts catalogue: /dashboard/inventory/suppliers. The organisation's suppliers and the shared ones,
+ * searchable; each opens on its own page (`suppliers/[id].vue`, edit and delete there). New suppliers with
+ * ComponentManagement.
+ *
+ * Data: `GET / POST /api/inventory/suppliers` (backend `/api/v1/parts-catalogue/suppliers`).
+ */
+import { computed, onMounted, ref } from 'vue'
+import { Plus, RefreshCw, Search, Truck } from 'lucide-vue-next'
+import { Button } from '~/components/ui/button'
+import { Input } from '~/components/ui/input'
+import PageHeader from '~/components/common/PageHeader.vue'
+import PageState from '~/components/common/PageState.vue'
+import DataTable, { type DataTableColumn } from '~/components/common/DataTable.vue'
+import EmptyState from '~/components/common/EmptyState.vue'
+import StatusBadge from '~/components/common/StatusBadge.vue'
+import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
+import SupplierFormDialog from '~/components/inventory/SupplierFormDialog.vue'
+import { useInitialLoad } from '~/composables/useInitialLoad'
+import { useAuthSession } from '~/composables/useAuthSession'
+import { roleSatisfies } from '~/utils/roles'
+import { fetchErrorMessage } from '~/utils/fetchError'
+import { filterSuppliers, isSharedSupplier, type SupplierRow } from '~/utils/suppliers'
+import type { TableSort } from '~/utils/dataTable'
+
+definePageMeta({ layout: 'shadcn-dashboard' })
+
+const { userRole } = useAuthSession()
+const canManageComponents = computed(() => roleSatisfies(userRole.value, 'ComponentManagement'))
+
+const suppliers = ref<SupplierRow[]>([])
+const loadError = ref('')
+const refreshing = ref(false)
+const { showSkeleton, track } = useInitialLoad()
+
+async function load() {
+  try {
+    const rows = await $fetch<SupplierRow[]>('/api/inventory/suppliers')
+    suppliers.value = Array.isArray(rows) ? rows : []
+    loadError.value = ''
+  } catch (caught) {
+    loadError.value = fetchErrorMessage(caught, 'The suppliers could not be loaded.')
+  }
+}
+async function refresh() {
+  refreshing.value = true
+  try { await load() } finally { refreshing.value = false }
+}
+onMounted(() => { void track(load()) })
+
+const search = ref('')
+const shown = computed(() => filterSuppliers(suppliers.value, search.value))
+const sort = ref<TableSort | null>({ key: 'name', dir: 'asc' })
+const columns: DataTableColumn<SupplierRow>[] = [
+  { key: 'name', label: 'Supplier', sortable: true, class: 'min-w-48' },
+  { key: 'contact', label: 'Contact', sortable: true, sortValue: s => s.contactPerson || s.email || '' },
+  { key: 'leadTimeDays', label: 'Lead time', sortable: true, sortValue: s => s.leadTimeDays ?? null, class: 'whitespace-nowrap', hideBelow: 'md' },
+  { key: 'scope', label: 'Owner', sortable: true, sortValue: s => (isSharedSupplier(s) ? 1 : 0), hideBelow: 'md' }
+]
+const supplierTo = (s: SupplierRow) => `/dashboard/inventory/suppliers/${encodeURIComponent(s.id)}`
+
+const creating = ref(false)
+</script>
+
+<template>
+  <div class="space-y-6 pb-12" data-testid="suppliers-page">
+    <PageHeader title="Suppliers" :icon="Truck" subtitle="Where spare parts come from: your organisation's suppliers and the shared ones." back-to="/dashboard/inventory" back-label="Inventory">
+      <template #actions>
+        <Button v-if="canManageComponents" size="sm" class="h-8 gap-1.5" data-testid="supplier-create" @click="creating = true"><Plus class="size-3.5" />New supplier</Button>
+        <Button size="sm" variant="ghost" class="h-8 gap-1.5 cursor-pointer" :disabled="refreshing" aria-label="Refresh" @click="refresh">
+          <RefreshCw class="size-3.5" :class="{ 'animate-spin': refreshing }" /><span class="max-sm:hidden">Refresh</span>
+        </Button>
+      </template>
+    </PageHeader>
+
+    <SkeletonTable v-if="showSkeleton" />
+    <PageState v-else-if="loadError" kind="error" entity="suppliers" :message="loadError" back-to="/dashboard/inventory" back-label="Back to the inventory" @retry="refresh" />
+    <EmptyState
+      v-else-if="!suppliers.length"
+      :icon="Truck"
+      title="No supplier is recorded."
+      :description="canManageComponents ? 'Add the suppliers you order spare parts from: contact, lead time and notes.' : 'Suppliers are added by those who manage the parts catalogue.'"
+    >
+      <Button v-if="canManageComponents" size="sm" class="h-8" @click="creating = true">New supplier</Button>
+    </EmptyState>
+    <template v-else>
+      <div class="relative max-w-sm">
+        <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" aria-hidden="true" />
+        <Input v-model="search" type="search" placeholder="Search name, contact, e-mail, notes…" class="h-9 pl-8 text-sm bg-background" aria-label="Search suppliers" data-testid="supplier-search" />
+      </div>
+      <div class="rounded-lg border border-border bg-card overflow-hidden" data-testid="suppliers-table">
+        <DataTable v-model:sort="sort" :columns="columns" :rows="shown" :row-to="supplierTo" caption="Suppliers" :empty="`No supplier matches “${search.trim()}”.`">
+          <template #cell-name="{ row }">
+            <span class="font-medium text-foreground">{{ row.name }}</span>
+            <span v-if="row.website" class="block text-xs text-muted-foreground truncate max-w-64">{{ row.website }}</span>
+          </template>
+          <template #cell-contact="{ row }">
+            <span>{{ row.contactPerson || '—' }}</span>
+            <span v-if="row.email || row.phoneNumber" class="block text-xs text-muted-foreground">{{ [row.email, row.phoneNumber].filter(Boolean).join(' · ') }}</span>
+          </template>
+          <template #cell-leadTimeDays="{ row }"><span class="tabular-nums">{{ typeof row.leadTimeDays === 'number' ? `${row.leadTimeDays} d` : '—' }}</span></template>
+          <template #cell-scope="{ row }">
+            <StatusBadge plain :tone="isSharedSupplier(row) ? 'info' : 'neutral'" :label="isSharedSupplier(row) ? 'Shared' : 'Your organisation'" />
+          </template>
+        </DataTable>
+      </div>
+    </template>
+
+    <SupplierFormDialog v-model:open="creating" @saved="load" />
+  </div>
+</template>

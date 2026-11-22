@@ -33,6 +33,8 @@ const ROUTE_SKELETONS: ReadonlyArray<readonly [pattern: string, variant: PageSke
   ['/dashboard/clients/:id', 'detail'],
   ['/dashboard/inventory', 'table'],
   ['/dashboard/inventory/new', 'form'],
+  ['/dashboard/inventory/suppliers', 'table'],
+  ['/dashboard/inventory/suppliers/:id', 'detail'],
   ['/dashboard/inventory/:id', 'detail'],
   ['/dashboard/map', 'canvas'],
   ['/dashboard/telemetry', 'charts'],

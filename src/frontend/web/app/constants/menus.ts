@@ -107,6 +107,12 @@ export const navMenu: NavMenu[] = [
         link: '/dashboard/inventory',
         requiredModule: 'inventory',
       },
+      {
+        title: 'Suppliers',
+        icon: 'i-lucide-truck',
+        link: '/dashboard/inventory/suppliers',
+        requiredModule: 'inventory',
+      },
     ],
   },
   {
