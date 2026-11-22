@@ -1,4 +1,5 @@
-using App.Shared.Data;
+﻿using App.Shared.Data;
+using App.Shared.Data.DatabaseObjects;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
@@ -22,33 +23,24 @@ namespace App.Shared.Migrations
     [Migration("20261111103000_SearchTrigramIndexes")]
     public class SearchTrigramIndexes : Migration
     {
-        private static readonly (string Index, string Column)[] InventoryIndexes =
-        {
-            ("ix_inventory_items_name_trgm", "name"),
-            ("ix_inventory_items_display_name_trgm", "display_name"),
-            ("ix_inventory_items_serial_number_trgm", "serial_number"),
-            ("ix_inventory_items_storage_location_trgm", "storage_location")
-        };
-
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             // Pinned to "public" so the operator class resolves the same way for every role.
-            migrationBuilder.Sql("CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;");
+            migrationBuilder.Sql(TrigramSearchIndexes.CreateExtensionSql);
 
-            foreach (var (index, column) in InventoryIndexes)
+            foreach (var sql in TrigramSearchIndexes.CreateIndexSql("inventory_items", TrigramSearchIndexes.InventoryIndexes))
             {
-                migrationBuilder.Sql(
-                    $"CREATE INDEX IF NOT EXISTS {index} ON backend.inventory_items USING gin ({column} public.gin_trgm_ops);");
+                migrationBuilder.Sql(sql);
             }
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            foreach (var (index, _) in InventoryIndexes)
+            foreach (var sql in TrigramSearchIndexes.DropIndexSql(TrigramSearchIndexes.InventoryIndexes))
             {
-                migrationBuilder.Sql($"DROP INDEX IF EXISTS backend.{index};");
+                migrationBuilder.Sql(sql);
             }
             // The extension is left installed: other objects may depend on it by then.
         }

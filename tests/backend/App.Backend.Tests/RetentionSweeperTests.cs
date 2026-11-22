@@ -127,7 +127,7 @@ public class RetentionSweeperTests
         var factory = new PostgresFactory(dataSource);
         await using (var db = factory.CreateDbContext())
         {
-            await ScratchPostgresDatabase.ExecuteDdlAsync(db.Database, App.Shared.Migrations.AuditLogImmutability.CreateTriggersSql);
+            await ScratchPostgresDatabase.ExecuteDdlAsync(db.Database, App.Shared.Data.DatabaseObjects.AuditLogAppendOnlyTrigger.CreateSql);
             db.AuditLogs.AddRange(Audit("OLD", 400), Audit("RECENT", 10));
             await db.SaveChangesAsync();
         }

@@ -283,7 +283,7 @@ public sealed class GlobalSearchService : IGlobalSearchService
     {
         // Stations matching each token are resolved up front (a station name index serves it), so the
         // ticket predicate is an OR over maintenance_tickets columns plus machine_id = ANY(...): every arm
-        // has an index (trigram migration TicketSearchTrigramIndexes, the machine_id foreign-key index).
+        // has an index (the trigram indexes in App.Shared.Data.DatabaseObjects.TrigramSearchIndexes, the machine_id foreign-key index).
         var stationIds = new Dictionary<string, List<Guid?>>(StringComparer.Ordinal);
         var joinStationName = false;
         foreach (var token in run.Tokens.Distinct(StringComparer.Ordinal))

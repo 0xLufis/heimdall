@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+﻿using App.Shared.Data.DatabaseObjects;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
@@ -45,23 +46,7 @@ ON CONFLICT (organization_key) DO UPDATE SET last_number = GREATEST(backend.tick
 
             // Safety net for inserts that bypass EF (seed scripts, SQL): the backend assigns numbers itself
             // (TicketNumberAllocator, same counters); the trigger only fills a missing one.
-            migrationBuilder.Sql(@"
-CREATE OR REPLACE FUNCTION backend.assign_ticket_number() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE next_number bigint;
-BEGIN
-    IF NEW.ticket_number IS NULL THEN
-        INSERT INTO backend.ticket_number_counters (organization_key, last_number)
-        VALUES (coalesce(NEW.organization_id, ''), 1)
-        ON CONFLICT (organization_key) DO UPDATE SET last_number = backend.ticket_number_counters.last_number + 1
-        RETURNING last_number INTO next_number;
-        NEW.ticket_number := 'TKT-' || CASE WHEN next_number < 1000000 THEN lpad(next_number::text, 6, '0') ELSE next_number::text END;
-    END IF;
-    RETURN NEW;
-END $$;");
-            migrationBuilder.Sql(@"
-DROP TRIGGER IF EXISTS trg_maintenance_tickets_ticket_number ON backend.maintenance_tickets;
-CREATE TRIGGER trg_maintenance_tickets_ticket_number BEFORE INSERT ON backend.maintenance_tickets
-FOR EACH ROW EXECUTE FUNCTION backend.assign_ticket_number();");
+            migrationBuilder.Sql(TicketNumberTrigger.CreateSql);
 
             migrationBuilder.CreateIndex(
                 name: "ix_maintenance_tickets_organization_id_ticket_number",
@@ -76,8 +61,7 @@ FOR EACH ROW EXECUTE FUNCTION backend.assign_ticket_number();");
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.Sql("DROP TRIGGER IF EXISTS trg_maintenance_tickets_ticket_number ON backend.maintenance_tickets;");
-            migrationBuilder.Sql("DROP FUNCTION IF EXISTS backend.assign_ticket_number();");
+            migrationBuilder.Sql(TicketNumberTrigger.DropSql);
 
             migrationBuilder.DropTable(
                 name: "ticket_number_counters",

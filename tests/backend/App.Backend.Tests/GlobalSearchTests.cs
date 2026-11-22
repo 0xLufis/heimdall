@@ -7,6 +7,7 @@ using App.Backend.Api.Dtos;
 using App.Backend.Api.Services;
 using App.Contracts.Security;
 using App.Shared.Data;
+using App.Shared.Data.DatabaseObjects;
 using App.Shared.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -604,10 +605,10 @@ public class GlobalSearchPostgresTests
         await using var database = await ScratchPostgresDatabase.CreateAsync("heimdall_ticket_search");
         await using (var db = Context(database.ConnectionString))
         {
-            await db.Database.ExecuteSqlRawAsync("CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;");
-            foreach (var (index, column) in App.Shared.Migrations.TicketSearchTrigramIndexes.TicketIndexes)
+            await db.Database.ExecuteSqlRawAsync(TrigramSearchIndexes.CreateExtensionSql);
+            foreach (var sql in TrigramSearchIndexes.CreateIndexSql("maintenance_tickets", TrigramSearchIndexes.TicketIndexes))
             {
-                await ScratchPostgresDatabase.ExecuteDdlAsync(db.Database, $"CREATE INDEX IF NOT EXISTS {index} ON backend.maintenance_tickets USING gin ({column} public.gin_trgm_ops);");
+                await ScratchPostgresDatabase.ExecuteDdlAsync(db.Database, sql);
             }
             var station = new Machine { Id = Guid.NewGuid(), Name = "L09-OP777", CustomIdentifier = "LINE-09-OP777" };
             db.Machines.Add(station);

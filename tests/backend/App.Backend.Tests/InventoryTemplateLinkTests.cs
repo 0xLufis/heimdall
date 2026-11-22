@@ -7,7 +7,7 @@ using App.Infrastructure.Repositories;
 using App.Infrastructure.Services;
 using App.Shared.Data;
 using App.Shared.Entities;
-using App.Shared.Migrations;
+using App.Shared.Data.DatabaseObjects;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -142,7 +142,7 @@ public sealed class InventoryTemplateLinkTests
         var bulkId = Guid.NewGuid();
         await using (var seed = ScratchPostgresDatabase.Context(scratch.ConnectionString))
         {
-            await ScratchPostgresDatabase.ExecuteDdlAsync(seed.Database, InventoryItemTemplateLink.TenantGuardSql);
+            await ScratchPostgresDatabase.ExecuteDdlAsync(seed.Database, InventoryItemTemplateTenantGuard.CreateSql);
             seed.InventoryAssetTemplates.AddRange(template, foreign);
             seed.InventoryItems.Add(new HardwareComponent { Id = bulkId, Name = "IPC-BULK", OrganizationId = "org-a", TemplateId = template.Id, IsStockItem = true, StockQuantity = 20 });
             await seed.SaveChangesAsync();

@@ -12,8 +12,8 @@ namespace App.Backend.Api.Services.Retention;
 /// that long. Commands without an expiry that were never delivered stay (nothing says they are dead). Audit rows
 /// (<c>audit_logs</c>) older than <c>Audit:RetentionDays</c> (default <see cref="DefaultAuditRetentionDays"/>) and agent
 /// events (<c>agent_events</c>) older than <c>AgentEvents:RetentionDays</c> (default <see cref="DefaultAgentEventRetentionDays"/>)
-/// are deleted too. Audit rows are append-only in PostgreSQL (migration <c>AuditLogImmutability</c>): the sweep is the one
-/// writer that marks its transaction (<see cref="App.Shared.Migrations.AuditLogImmutability.RetentionSetting"/>) so the
+/// are deleted too. Audit rows are append-only in PostgreSQL (<see cref="App.Shared.Data.DatabaseObjects.AuditLogAppendOnlyTrigger"/>): the sweep is the one
+/// writer that marks its transaction (<see cref="App.Shared.Data.DatabaseObjects.AuditLogAppendOnlyTrigger.RetentionSetting"/>) so the
 /// trigger lets its DELETE through.
 /// </summary>
 public sealed class RetentionSweeper : BackgroundService
@@ -112,7 +112,7 @@ public sealed class RetentionSweeper : BackgroundService
 
     /// <summary>
     /// Deletes audit rows older than <paramref name="cutoff"/>. On PostgreSQL in a transaction that first sets
-    /// <see cref="App.Shared.Migrations.AuditLogImmutability.RetentionSetting"/> (transaction-local), the only way past the
+    /// <see cref="App.Shared.Data.DatabaseObjects.AuditLogAppendOnlyTrigger.RetentionSetting"/> (transaction-local), the only way past the
     /// append-only trigger.
     /// </summary>
     public static async Task<int> DeleteAuditAsync(AppDbContext db, DateTimeOffset cutoff, CancellationToken cancellationToken = default)
@@ -121,7 +121,7 @@ public sealed class RetentionSweeper : BackgroundService
         if (!db.Database.IsRelational()) return await DeleteAsync(db, expired, cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.Database.ExecuteSqlRawAsync("SELECT set_config({0}, 'on', true)",
-            [App.Shared.Migrations.AuditLogImmutability.RetentionSetting], cancellationToken);
+            [App.Shared.Data.DatabaseObjects.AuditLogAppendOnlyTrigger.RetentionSetting], cancellationToken);
         var deleted = await expired.ExecuteDeleteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return deleted;
