@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useTicketPages } from '~/composables/useTicketPages'
 import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/maintenance'
 import { setDragImageAtClickPoint } from '~/utils/reorderList'
+import { closeBlockedByLinkedTasks } from '~/utils/taskTracking'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import {
@@ -14,6 +15,7 @@ import {
   AlertTriangle,
   X,
   Package,
+  Link2,
 } from 'lucide-vue-next'
 import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.vue'
 import { levelBadge, type TicketEscalationState } from '~/utils/escalationMatrix'
@@ -45,6 +47,8 @@ const emit = defineEmits<{
   (e: 'setPending', payload: { ticketId: string; reason: PendingReason; details?: string }): void
   (e: 'escalateTicket', ticketId: string, reason: string): void
   (e: 'resolveEscalation', ticketId: string): void
+  /** A move to Closed the board refused itself (linked tasks still open); `message` says why, for the page's toast. */
+  (e: 'closeRefused', ticketId: string, message: string): void
 }>()
 
 // ── Strictly 5 Canonical Columns ─────────────────────────────────────────────
@@ -169,6 +173,31 @@ const getPendingCountByReason = (reason: PendingReason | 'All') => {
   return pendingTickets.filter(t => (t.pendingReason || 'None') === reason).length
 }
 
+// ── Closure gate ────────────────────────────────────────────────────────────
+// A ticket whose linked tasks still block closure (backend `blockingTaskCount`) cannot go to Closed: the board says
+// why instead of sending the change and showing the backend's 409 (which stays the fallback for unknown counts).
+const findTicket = (ticketId: string): MaintenanceTicket | undefined =>
+  props.tickets.find(t => t.id === ticketId)
+  ?? (props.paged ? columns.map(col => serverColumns[col.id].items.value.find(t => t.id === ticketId)).find(Boolean) : undefined)
+
+const closeBlockReason = (ticketId: string | null, target: TicketStatus | string): string | null => {
+  if (target !== 'Closed' || !ticketId) return null
+  const ticket = findTicket(ticketId)
+  return ticket ? closeBlockedByLinkedTasks(ticket) : null
+}
+
+/** A card's own check (no lookup): the reason its quick Close is refused. */
+const quickCloseBlock = (ticket: MaintenanceTicket, next: TicketStatus) => next === 'Closed' ? closeBlockedByLinkedTasks(ticket) : null
+
+/** Reason shown on the Closed column while a ticket that cannot close is dragged over it. */
+const dragBlockedReason = computed(() =>
+  dragOverColumn.value === 'Closed' ? closeBlockReason(draggedTicketId.value, 'Closed') : null)
+
+function refuseClose(ticketId: string, reason: string) {
+  const number = findTicket(ticketId)?.ticketNumber
+  emit('closeRefused', ticketId, `${number ? `${number} cannot be closed` : 'The ticket cannot be closed'}: ${reason}.`)
+}
+
 // ── Drag & Drop ─────────────────────────────────────────────────────────────
 function onDragStart(event: DragEvent, ticketId: string) {
   setDragImageAtClickPoint(event)
@@ -182,7 +211,7 @@ function onDragStart(event: DragEvent, ticketId: string) {
 function onDragOver(event: DragEvent, colId: string) {
   event.preventDefault()
   if (event.dataTransfer) {
-    event.dataTransfer.dropEffect = 'move'
+    event.dataTransfer.dropEffect = closeBlockReason(draggedTicketId.value, colId) ? 'none' : 'move'
   }
   dragOverColumn.value = colId
 }
@@ -200,6 +229,11 @@ function onDrop(event: DragEvent, targetColId: TicketStatus) {
   dragOverColumn.value = null
 
   if (!ticketId) return
+  const blocked = closeBlockReason(ticketId, targetColId)
+  if (blocked) {
+    refuseClose(ticketId, blocked)
+    return
+  }
   const ticket = props.tickets.find(t => t.id === ticketId)
   if (!ticket) return
 
@@ -212,6 +246,11 @@ function onDrop(event: DragEvent, targetColId: TicketStatus) {
 
 function onQuickMove(event: Event, ticketId: string, nextStatus: TicketStatus) {
   event.stopPropagation()
+  const blocked = closeBlockReason(ticketId, nextStatus)
+  if (blocked) {
+    refuseClose(ticketId, blocked)
+    return
+  }
   if (nextStatus === 'Pending') {
     const ticket = props.tickets.find(t => t.id === ticketId)
     if (ticket) {
@@ -292,9 +331,11 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
         @drop="onDrop($event, col.id)"
         class="w-[330px] shrink-0 bg-card border rounded-lg p-3.5 flex flex-col gap-3 min-h-[540px] transition-colors duration-200"
         :class="[
-          dragOverColumn === col.id
-            ? `${ANDON_STYLES[col.andonType].borderClass} ring-2 ring-primary/20`
-            : 'border-border'
+          dragOverColumn === col.id && col.id === 'Closed' && dragBlockedReason
+            ? 'border-rose-500/60 ring-2 ring-rose-500/30'
+            : dragOverColumn === col.id
+              ? `${ANDON_STYLES[col.andonType].borderClass} ring-2 ring-primary/20`
+              : 'border-border'
         ]"
       >
         <!-- Column Header -->
@@ -313,6 +354,16 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
               {{ columnCount(col.id) }}
             </span>
           </div>
+
+          <!-- A dragged ticket whose linked tasks are still open cannot be dropped here -->
+          <p
+            v-if="col.id === 'Closed' && dragBlockedReason"
+            class="mt-2 flex items-center gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-xs font-semibold text-rose-700 dark:text-rose-300"
+            data-testid="kanban-close-blocked"
+          >
+            <Link2 class="size-3 shrink-0" />
+            Cannot close: {{ dragBlockedReason }}
+          </p>
 
           <!-- Pending Reason Sub-Filter Tabs -->
           <div v-if="col.id === 'Pending'" class="mt-2.5 pt-2 border-t border-border/60">
@@ -455,6 +506,16 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
                 <span class="truncate">{{ ticket.sfc }}</span>
               </div>
 
+              <!-- Linked tasks that keep the ticket from closing -->
+              <div
+                v-if="closeBlockedByLinkedTasks(ticket)"
+                class="flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300"
+                data-testid="kanban-linked-tasks-open"
+              >
+                <Link2 class="w-2.5 h-2.5 shrink-0" />
+                <span class="truncate">{{ closeBlockedByLinkedTasks(ticket) }}</span>
+              </div>
+
               <!-- Pending Reason Pill -->
               <div
                 v-if="ticket.status === 'Pending'"
@@ -531,12 +592,14 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
                   Resolve
                 </button>
 
-                <!-- Quick Transition Button -->
+                <!-- Quick Transition Button (Close is disabled while linked tasks are open, with the reason) -->
                 <button
                   v-if="col.nextStatus"
                   @click="onQuickMove($event, ticket.id, col.nextStatus)"
-                  class="px-2 py-1 bg-muted hover:bg-primary text-xs font-semibold text-foreground hover:text-primary-foreground rounded-lg transition-colors flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs"
-                  :title="`Move to ${col.nextLabel}`"
+                  class="px-2 py-1 bg-muted hover:bg-primary text-xs font-semibold text-foreground hover:text-primary-foreground rounded-lg transition-colors flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-muted aria-disabled:hover:text-foreground"
+                  :aria-disabled="quickCloseBlock(ticket, col.nextStatus) ? 'true' : undefined"
+                  :title="quickCloseBlock(ticket, col.nextStatus) ? `Cannot close: ${quickCloseBlock(ticket, col.nextStatus)}` : `Move to ${col.nextLabel}`"
+                  :data-testid="`kanban-quick-${col.nextStatus}`"
                 >
                   <span>{{ col.nextLabel }}</span>
                   <ArrowRight class="w-2.5 h-2.5" />

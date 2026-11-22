@@ -3,6 +3,7 @@ namespace App.Infrastructure.Repositories;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
 using App.Shared.Data;
@@ -18,12 +19,42 @@ using Microsoft.EntityFrameworkCore;
 /// </summary>
 public static class TicketClosureGate
 {
+    /// <summary>
+    /// The gate's definition of a link that holds a ticket open: it blocks closure and its task is not done
+    /// (<c>Unknown</c> blocks like an open task: fail closed).
+    /// </summary>
+    public static readonly Expression<Func<TicketTaskLink, bool>> IsOpenBlocking =
+        l => l.BlocksClosure && l.StatusCategory != TaskStatusCategories.Done;
+
+    /// <summary><see cref="IsOpenBlocking"/> for links already loaded.</summary>
+    public static readonly Func<TicketTaskLink, bool> IsOpenBlockingLink = IsOpenBlocking.Compile();
+
+    /// <summary>Every open blocking link, read without tenant filters (a caller's scope must never hide one).</summary>
+    public static IQueryable<TicketTaskLink> OpenBlockingLinks(AppDbContext db)
+        => db.TicketTaskLinks.IgnoreQueryFilters().AsNoTracking().Where(IsOpenBlocking);
+
     /// <summary>Blocking links of the ticket that are not done, oldest first.</summary>
     public static async Task<IReadOnlyList<TicketTaskLink>> OpenBlockingLinksAsync(AppDbContext db, Guid ticketId, CancellationToken cancellationToken = default)
-        => await db.TicketTaskLinks.IgnoreQueryFilters().AsNoTracking()
-            .Where(l => l.MaintenanceTicketId == ticketId && l.BlocksClosure && l.StatusCategory != TaskStatusCategories.Done)
+        => await OpenBlockingLinks(db)
+            .Where(l => l.MaintenanceTicketId == ticketId)
             .OrderBy(l => l.CreatedAt)
             .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// Sets <see cref="MaintenanceTicket.BlockingTaskCount"/> on every ticket (0 without open blocking links) in one
+    /// grouped query, unfiltered like the gate. The tickets may be shared cached instances: every one is overwritten.
+    /// </summary>
+    public static async Task FillBlockingTaskCountsAsync(AppDbContext db, IReadOnlyCollection<MaintenanceTicket> tickets, CancellationToken cancellationToken = default)
+    {
+        if (tickets.Count == 0) return;
+        var ids = tickets.Select(t => t.Id).Distinct().ToList();
+        var counts = await OpenBlockingLinks(db)
+            .Where(l => ids.Contains(l.MaintenanceTicketId))
+            .GroupBy(l => l.MaintenanceTicketId)
+            .Select(g => new { TicketId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(c => c.TicketId, c => c.Count, cancellationToken);
+        foreach (var ticket in tickets) ticket.BlockingTaskCount = counts.GetValueOrDefault(ticket.Id);
+    }
 
     /// <summary>Throws <see cref="TicketClosureBlockedException"/> when blocking links are still open.</summary>
     public static async Task EnsureCanCloseAsync(AppDbContext db, Guid ticketId, CancellationToken cancellationToken = default)

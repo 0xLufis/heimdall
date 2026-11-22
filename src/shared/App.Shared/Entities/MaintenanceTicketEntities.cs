@@ -200,6 +200,14 @@ public partial class MaintenanceTicket
     [NotMapped]
     public TicketErrorTemplateVersion? ErrorDefinition { get; set; }
 
+    /// <summary>
+    /// Linked tasks that still block closing the ticket (the closure gate's definition: blocking and not done,
+    /// <c>Unknown</c> included), filled by the ticket list and read endpoints for display (not stored). Null where
+    /// it was not computed.
+    /// </summary>
+    [NotMapped]
+    public int? BlockingTaskCount { get; set; }
+
     /// <summary>Controller source address or hostname (e.g. TwinCAT AMS NetId, OPC UA endpoint).</summary>
     [MaxLength(255)]
     public string? ControllerSource { get; set; }

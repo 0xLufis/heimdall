@@ -6,6 +6,7 @@ import { levelBadge } from '~/utils/escalationMatrix'
 import { ref, computed, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useIncrementalList } from '~/composables/useIncrementalList'
 import { useTicketPages, type TicketPageFilters } from '~/composables/useTicketPages'
+import { closeBlockedByLinkedTasks } from '~/utils/taskTracking'
 import {
   Clock,
   Cpu,
@@ -21,6 +22,7 @@ import {
   Bot,
   User,
   CalendarClock,
+  Link2,
 } from 'lucide-vue-next'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '~/components/ui/table'
 import { Badge } from '~/components/ui/badge'
@@ -870,6 +872,26 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                   >
                     Resume
                   </Button>
+                  <!-- Linked tasks still open: Close is refused here with the reason (the backend's 409 stays the fallback) -->
+                  <span
+                    v-else-if="tkt.status === 'Resolved' && closeBlockedByLinkedTasks(tkt)"
+                    class="inline-flex items-center gap-1.5"
+                    :title="`Cannot close: ${closeBlockedByLinkedTasks(tkt)}`"
+                    data-testid="ticket-list-close-blocked"
+                  >
+                    <span class="inline-flex items-center gap-1 text-2xs font-semibold text-amber-700 dark:text-amber-300">
+                      <Link2 class="size-3 shrink-0" />
+                      {{ closeBlockedByLinkedTasks(tkt) }}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      class="h-7 px-2 text-2xs font-semibold text-muted-foreground border-border"
+                      disabled
+                    >
+                      Close
+                    </Button>
+                  </span>
                   <Button
                     v-else-if="tkt.status === 'Resolved'"
                     size="sm"

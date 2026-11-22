@@ -422,6 +422,9 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         return await WithCommentsAsync(existing);
     }
 
+    public Task FillBlockingTaskCountsAsync(IReadOnlyCollection<MaintenanceTicket> tickets, CancellationToken cancellationToken = default)
+        => TicketClosureGate.FillBlockingTaskCountsAsync(_context, tickets, cancellationToken);
+
     public async Task<MaintenanceTicket?> ForceCloseAsync(Guid id, string actor, string reason)
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);

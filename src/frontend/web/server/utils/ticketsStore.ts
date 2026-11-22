@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { ensureBetterAuthProfile } from './authProfiles'
 import type { ErrorResolutionKind, TicketErrorDefinition, TicketTelemetryProbe } from '../../app/types/maintenance'
+import { blockingTaskCountOf } from '../../app/utils/taskTracking'
 import {
   backendTicketNumber,
   escalationHandoverStateName,
@@ -138,6 +139,8 @@ export interface MaintenanceTicket {
   attachments: TicketAttachment[]
   changeHistory?: TicketChangeRecord[]
   metadata?: Record<string, any>
+  /** Open blocking linked tasks (backend `TicketClosureGate` count; server-owned, absent when not computed). */
+  blockingTaskCount?: number
   /**
    * Organisation the ticket belongs to, as the backend's tenant filter sees it: `null` is a global
    * ticket (visible to every organisation, like an organisation-less backend row),
@@ -320,8 +323,15 @@ export function mapBackendTicketToStore(t: any): MaintenanceTicket {
     resolvedAt: t.resolvedAt || t.ResolvedAt || null,
     comments: mapBackendComments(id, pick(t, 'comments', 'Comments')) ?? [],
     attachments: t.attachments ?? [],
-    changeHistory: parseJsonColumn<TicketChangeRecord[]>(pick(t, 'changeHistory', 'ChangeHistory'), [])
+    changeHistory: parseJsonColumn<TicketChangeRecord[]>(pick(t, 'changeHistory', 'ChangeHistory'), []),
+    // Only when the backend computed it (list and read endpoints): an absent count keeps the cached one.
+    ...withBlockingTaskCount(t)
   }
+}
+
+function withBlockingTaskCount(t: unknown): { blockingTaskCount?: number } {
+  const count = blockingTaskCountOf(t)
+  return count === undefined ? {} : { blockingTaskCount: count }
 }
 
 /**
@@ -423,8 +433,8 @@ export function findCachedTicket(scope: TicketScope, idOrNumber: string): Mainte
   return undefined
 }
 
-/** Fields an edit (PATCH body) may never set: identity, tenancy and the BFF-kept collections. */
-const PROTECTED_TICKET_FIELDS = ['id', 'organizationId', 'comments', 'attachments', 'changeHistory'] as const
+/** Fields an edit (PATCH body) may never set: identity, tenancy, the BFF-kept collections and server-owned counts. */
+const PROTECTED_TICKET_FIELDS = ['id', 'organizationId', 'comments', 'attachments', 'changeHistory', 'blockingTaskCount'] as const
 
 /** The edit without {@link PROTECTED_TICKET_FIELDS}. */
 export function editableTicketFields(updates: Partial<MaintenanceTicket>): Partial<MaintenanceTicket> {

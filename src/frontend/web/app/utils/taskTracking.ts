@@ -164,6 +164,27 @@ export function closureGate(links: ReadonlyArray<TicketTaskLink>): { canClose: b
   }
 }
 
+/**
+ * The backend's `blockingTaskCount` of a ticket payload (open blocking linked tasks, as `TicketClosureGate` counts
+ * them; the ticket list and read endpoints fill it). Undefined when the payload has none: not computed, so a cached
+ * count is kept and nothing is pre-empted (the 409 still refuses).
+ */
+export function blockingTaskCountOf(raw: unknown): number | undefined {
+  const r = raw as { blockingTaskCount?: unknown; BlockingTaskCount?: unknown } | null | undefined
+  const value = r?.blockingTaskCount ?? r?.BlockingTaskCount
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined
+}
+
+/**
+ * Why the ticket cannot be moved to Closed from the kanban or list view ("2 linked tasks still open"), or null when
+ * its linked tasks do not hold it (none open, already closed, or the count is unknown).
+ */
+export function closeBlockedByLinkedTasks(ticket: { status?: string | null; blockingTaskCount?: number | null }): string | null {
+  const open = ticket.blockingTaskCount ?? 0
+  if (open <= 0 || ticket.status === 'Closed') return null
+  return open === 1 ? '1 linked task still open' : `${open} linked tasks still open`
+}
+
 /** The open tasks of a closure-gate refusal (409 TicketClosureBlocked), or null for any other error. */
 export function closureBlockedTasks(caught: unknown): OpenBlockingTask[] | null {
   if (fetchErrorStatus(caught) !== 409) return null

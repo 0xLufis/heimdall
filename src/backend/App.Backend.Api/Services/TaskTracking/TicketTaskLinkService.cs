@@ -80,7 +80,7 @@ public sealed class TicketTaskLinkService
     private async Task<TicketTaskLinksDto> ToDtoAsync(Guid ticketId, string status, IReadOnlyList<TicketTaskLink> links, CancellationToken cancellationToken)
     {
         var names = await ConnectionNamesAsync(links.Select(l => l.ConnectionId), cancellationToken);
-        var open = links.Where(l => l.BlocksClosure && l.StatusCategory != TaskStatusCategories.Done).ToList();
+        var open = links.Where(TicketClosureGate.IsOpenBlockingLink).ToList();
         string? reason = open.Count == 0 ? null : new TicketClosureBlockedException(ticketId, open).Message;
         return new TicketTaskLinksDto(ticketId, status, open.Count == 0, reason,
             links.Select(l => TicketTaskLinkDto.From(l, l.ConnectionId is { } c && names.TryGetValue(c, out var n) ? n : null)).ToList());
@@ -515,6 +515,7 @@ public sealed class TicketTaskLinkService
         await InvalidateTicketCachesAsync();
         if (_hub != null)
         {
+            await TicketClosureGate.FillBlockingTaskCountsAsync(_db, new[] { closed }, cancellationToken);
             var clients = MaintenanceHubGroups.ForOrganization(_hub.Clients, closed.OrganizationId);
             await clients.StatusChanged(ticketId, closed.Status);
             await clients.TicketUpdated(closed);
@@ -522,14 +523,19 @@ public sealed class TicketTaskLinkService
         return closed;
     }
 
-    /// <summary>Tells the ticket's clients that it changed (its links), so open detail views reload them.</summary>
+    /// <summary>
+    /// Tells the ticket's clients that it changed (its links), so open detail views reload them; the ticket carries its
+    /// new <see cref="MaintenanceTicket.BlockingTaskCount"/>, so the kanban and list views follow without a reload.
+    /// </summary>
     private async Task NotifyTicketAsync(Guid ticketId, CancellationToken cancellationToken)
     {
         if (_hub == null) return;
         try
         {
             var ticket = await _db.MaintenanceTickets.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
-            if (ticket != null) await MaintenanceHubGroups.ForOrganization(_hub.Clients, ticket.OrganizationId).TicketUpdated(ticket);
+            if (ticket == null) return;
+            await TicketClosureGate.FillBlockingTaskCountsAsync(_db, new[] { ticket }, cancellationToken);
+            await MaintenanceHubGroups.ForOrganization(_hub.Clients, ticket.OrganizationId).TicketUpdated(ticket);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

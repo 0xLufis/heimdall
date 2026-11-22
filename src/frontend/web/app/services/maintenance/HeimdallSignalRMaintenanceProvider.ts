@@ -1,6 +1,7 @@
 import { normalizeAgentLifecycleEvent } from '~/utils/agentLifecycle'
 import { backendTicketNumber, escalationHandoverStateName, machineAlarmFields, parseJsonColumn, pendingReasonName } from '~/utils/backendTicketFields'
 import { ticketApiPath } from '~/utils/ticketApiPaths'
+import { blockingTaskCountOf } from '~/utils/taskTracking'
 import { type HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel, HttpTransportType } from '@microsoft/signalr'
 import { StationSubscriptionRegistry, subscriptionCalls } from '~/utils/stationSubscriptions'
 import type { LuaAccessRequest, LuaScriptRun } from '~/types/lua'
@@ -342,7 +343,9 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         fileSize: a.fileSizeBytes || a.fileSize || 0,
         uploadedAt: a.uploadedAt || a.UploadedAt || new Date().toISOString()
       })),
-      metadata: raw.metadata || raw.Metadata
+      metadata: raw.metadata || raw.Metadata,
+      // Only when present (the BFF list, the backend's link notifications): a live update without it keeps the count.
+      ...(blockingTaskCountOf(raw) !== undefined ? { blockingTaskCount: blockingTaskCountOf(raw) } : {})
     }
   }
 

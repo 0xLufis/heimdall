@@ -310,6 +310,11 @@ function onMoveStatus(ticketId: string, status: TicketStatus) {
   updateStatus(ticketId, status).catch(reportRefusal('The status change was not saved.'))
 }
 
+/** The board refused a close itself (its linked tasks are still open, `blockingTaskCount`): no request, the reason. */
+function onCloseRefused(_ticketId: string, message: string) {
+  toast.warning(message)
+}
+
 function onSetPending(payload: { ticketId: string; reason: PendingReason; details?: string }) {
   setPending(payload.ticketId, payload.reason, payload.details).catch(reportRefusal('The ticket was not set to pending.'))
 }
@@ -650,6 +655,7 @@ async function onResumeTicket(ticketId: string) {
             @setPending="onSetPending"
             @escalateTicket="onEscalateTicket"
             @resolveEscalation="onResolveEscalation"
+            @closeRefused="onCloseRefused"
           />
         </template>
 

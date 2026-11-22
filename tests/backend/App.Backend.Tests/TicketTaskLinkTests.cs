@@ -78,6 +78,7 @@ public class TicketTaskLinkTests
         public required MaintenanceTicketController Tickets { get; init; }
         public required TaskBoardController Board { get; init; }
         public required TicketTaskLinkController LinkApi { get; init; }
+        public required TestHubContext Hub { get; init; }
         public required string DatabaseName { get; init; }
     }
 
@@ -99,6 +100,7 @@ public class TicketTaskLinkTests
             Links = links,
             Http = http,
             DatabaseName = name,
+            Hub = hub,
             Tickets = new MaintenanceTicketController(repository, hub, cache).As(User()),
             Board = new TaskBoardController(db, links).As(User()),
             LinkApi = new TicketTaskLinkController(links).As(User())
@@ -449,6 +451,79 @@ public class TicketTaskLinkTests
         var entry = Assert.Single(HistoryOf(w, ticket.Id));
         Assert.Equal("MAINT-9", Text(entry, "newValue"));
         Assert.Equal("Linked task MAINT-9 in Plant Jira (jira); does not block closure.", Text(entry, "note"));
+    }
+
+    private static TicketTaskLink StoredLink(MaintenanceTicket ticket, string key, string category, bool blocks = true, string? organizationId = null) => new()
+    {
+        MaintenanceTicketId = ticket.Id,
+        OrganizationId = organizationId ?? ticket.OrganizationId,
+        Provider = TaskTrackerProviders.Heimdall,
+        ExternalKey = key,
+        StatusCategory = category,
+        BlocksClosure = blocks
+    };
+
+    [Fact]
+    public async Task TicketLists_CarryTheBlockingTaskCount_AsTheGateCountsIt_EvenUnderATenantFilter()
+    {
+        var w = Create();
+        var held = await TicketAsync(w, org: "org-a");
+        var free = await TicketAsync(w, org: "org-a");
+        var done = await TicketAsync(w, org: "org-a");
+        w.Db.TicketTaskLinks.AddRange(
+            StoredLink(held, "TASK-000001", TaskStatusCategories.InProgress),
+            StoredLink(held, "TASK-000002", TaskStatusCategories.Unknown),              // unknown blocks (fail closed)
+            StoredLink(held, "TASK-000003", TaskStatusCategories.ToDo, organizationId: "org-x"), // hidden from org-a's filter
+            StoredLink(held, "TASK-000004", TaskStatusCategories.ToDo, blocks: false),
+            StoredLink(held, "TASK-000005", TaskStatusCategories.Done),
+            StoredLink(done, "TASK-000006", TaskStatusCategories.Done));
+        await w.Db.SaveChangesAsync();
+        w.Db.CurrentOrganizationId = "org-a";
+        Assert.Equal(5, await w.Db.TicketTaskLinks.CountAsync()); // the filter hides org-x's link from ordinary reads
+
+        void AssertCounts(IEnumerable<MaintenanceTicket> tickets)
+        {
+            var byId = tickets.ToDictionary(t => t.Id, t => t.BlockingTaskCount);
+            Assert.Equal(3, byId[held.Id]);
+            Assert.Equal(0, byId[free.Id]);
+            Assert.Equal(0, byId[done.Id]);
+        }
+
+        // The paged list (one grouped query for the page).
+        var page = await new App.Backend.Api.Services.Tickets.TicketListService(w.Db).GetPageAsync(null, new TicketListQuery { Limit = 50 });
+        AssertCounts(page.Items);
+
+        // The whole list, served from the tenant's cache the second time: the counts are fresh each call.
+        var http = new DefaultHttpContext();
+        http.Items[App.Backend.Api.Security.TenantScopeMiddleware.ScopeItemKey] = "org-a";
+        var tickets = new MaintenanceTicketController(w.Repository, w.Hub, new CacheService(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())), new MemoryCache(new MemoryCacheOptions()), NullLogger<CacheService>.Instance))
+        {
+            ControllerContext = new ControllerContext { HttpContext = http }
+        };
+        static IEnumerable<MaintenanceTicket> Listed(ActionResult<IEnumerable<MaintenanceTicket>> answer)
+            => Assert.IsAssignableFrom<IEnumerable<MaintenanceTicket>>(Assert.IsType<OkObjectResult>(answer.Result).Value);
+        AssertCounts(Listed(await tickets.GetTickets(null)));
+        w.Db.CurrentOrganizationId = null;
+        var stillOpen = await w.Db.TicketTaskLinks.SingleAsync(l => l.ExternalKey == "TASK-000001");
+        stillOpen.StatusCategory = TaskStatusCategories.Done;
+        await w.Db.SaveChangesAsync();
+        w.Db.CurrentOrganizationId = "org-a";
+        Assert.Equal(2, Listed(await tickets.GetTickets(null)).Single(t => t.Id == held.Id).BlockingTaskCount);
+
+        // One ticket.
+        Assert.Equal(2, Assert.IsType<MaintenanceTicket>(Assert.IsType<OkObjectResult>((await tickets.GetTicket(held.Id)).Result).Value).BlockingTaskCount);
+    }
+
+    [Fact]
+    public async Task LinkChanges_BroadcastTheTicketWithItsNewBlockingTaskCount()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w, status: "InProgress");
+        var (_, link) = await NativeLinkAsync(w, ticket);
+        Assert.Equal(1, w.Hub.TestClients.TestClient.UpdatedTickets.Last().BlockingTaskCount);
+
+        await w.LinkApi.Update(ticket.Id, link.Id, new UpdateTicketTaskLinkRequest { BlocksClosure = false }, default);
+        Assert.Equal(0, w.Hub.TestClients.TestClient.UpdatedTickets.Last().BlockingTaskCount);
     }
 
     [Fact]
@@ -914,6 +989,9 @@ public class TicketTaskLinkTests
             scoped.CurrentOrganizationId = "org-a";
             Assert.Empty(await scoped.TicketTaskLinks.ToListAsync());
             await Assert.ThrowsAsync<TicketClosureBlockedException>(() => new MaintenanceTicketRepository(scoped).UpdateStatusAsync(ticketId, "Closed"));
+            // The list's count is the gate's (one grouped query, translated by Npgsql), not hidden by the scope either.
+            var page = await new App.Backend.Api.Services.Tickets.TicketListService(scoped).GetPageAsync(null, new TicketListQuery { Limit = 10 });
+            Assert.Equal(1, page.Items.Single(t => t.Id == ticketId).BlockingTaskCount);
         }
     }
 }

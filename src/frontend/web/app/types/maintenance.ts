@@ -501,6 +501,11 @@ export interface MaintenanceTicket {
   attachments: TicketAttachment[]
   changeHistory?: TicketChangeRecord[]
   metadata?: Record<string, any>
+  /**
+   * Open blocking linked tasks (the closure gate's count; server-owned, from the backend's ticket list and read
+   * endpoints). Absent when unknown: the kanban and list then rely on the 409.
+   */
+  blockingTaskCount?: number
 }
 
 export interface CreateTicketInput {

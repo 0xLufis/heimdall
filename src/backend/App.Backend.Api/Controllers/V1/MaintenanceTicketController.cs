@@ -82,20 +82,23 @@ public class MaintenanceTicketController : ControllerBase
         }, TimeSpan.FromMinutes(2));
 
         // Narrowed after the tenant's cached list: a station kiosk polls every few seconds and needs its station only.
-        if (paging?.StationId is { } stationId)
-        {
-            return Ok(result.Where(t => t.MachineId == stationId).ToList());
-        }
-        return Ok(result);
+        var tickets = paging?.StationId is { } stationId ? result.Where(t => t.MachineId == stationId).ToList() : result.ToList();
+        // Blocking task counts (the closure gate's open blocking links, unfiltered like the gate), so the kanban and
+        // list refuse a close before the 409. Fresh on every call, links change without touching the cached list: one
+        // grouped query for the whole list. The cached instances are shared; every one is overwritten.
+        await _repository.FillBlockingTaskCountsAsync(tickets, cancellationToken);
+        return Ok(tickets);
     }
 
     [HttpGet("{id}")]
-    public async Task<ActionResult<MaintenanceTicket>> GetTicket(Guid id)
+    public async Task<ActionResult<MaintenanceTicket>> GetTicket(Guid id, CancellationToken cancellationToken = default)
     {
         var ticket = await _repository.GetByIdAsync(id);
         if (ticket == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
+        await _repository.FillBlockingTaskCountsAsync(new[] { ticket }, cancellationToken);
         return Ok(ticket);
     }
+
 
     /// <summary>
     /// A machine (edge agent, PLC gateway, fleet simulator) or the BFF raises a ticket for a fault condition;

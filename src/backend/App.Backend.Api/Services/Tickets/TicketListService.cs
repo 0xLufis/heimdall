@@ -87,6 +87,9 @@ public sealed class TicketListService : ITicketListService
             nextCursor = new Cursor(sort, descending, KeyOf(last, sort), last.CreatedAt, last.Id).Encode();
         }
 
+        // One grouped query for the page; unfiltered like the closure gate (the caller's scope hides no blocking task).
+        await App.Infrastructure.Repositories.TicketClosureGate.FillBlockingTaskCountsAsync(_db, rows, cancellationToken);
+
         return new TicketPageDto
         {
             Items = rows,

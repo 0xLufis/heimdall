@@ -240,6 +240,14 @@ Returns incident tickets, optionally filtered by status.
   BFF: `GET /api/tickets/page?status=&priority=&group=&q=&sort=&dir=&cursor=&limit=` relays it as the caller
   (tickets merged with the BFF cache like the full list; `pagedBy: "backend"`) and pages the caller's full list
   itself with an offset cursor when the backend answers an array (older backend; `pagedBy: "bff"`).
+* **`blockingTaskCount`** (`int`): every ticket of the list (whole or paged) and of `GET /api/v1/tickets/{id}` carries
+  the number of its linked tasks that still block closing it, counted as the closure gate counts them (blocks closure
+  and not `Done`; `Unknown` included) and, like the gate, without the caller's tenant filter. Computed fresh on every
+  call in one grouped query for the list or page (the cached whole list included). Other ticket payloads (writes,
+  SignalR broadcasts other than the task-link notifications) carry `null`: not computed. The BFF passes it through
+  (`/api/tickets`, `/api/tickets/page`, `/api/tickets/{id}`; omitted when null, so the cached count is kept); the
+  kanban and list views refuse a move to Closed with the reason ("2 linked tasks still open") instead of sending it,
+  and the `409` stays the fallback.
 
 #### `POST /api/v1/tickets`
 Creates a new maintenance incident. Triggers real-time SignalR broadcasts.

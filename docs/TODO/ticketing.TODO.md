@@ -37,8 +37,9 @@ Decisions:
   `changeHistory` no longer erases the server-written history.
 - [x] Linking, unlinking and un-blocking a task are written to the ticket's `changeHistory` (`TicketTaskLinkService`,
   fields `linkedTask` / `linkedTaskBlocksClosure`; the drawer labels them).
-- [ ] The kanban and list views do not know a ticket's links: dragging to Closed relies on the 409 toast. A
-  `blockingTaskCount` on the ticket list DTO would let them grey out the Closed column.
+- [x] The kanban and list views know a ticket's open blocking links (`blockingTaskCount` on the list and read
+  endpoints, `TicketClosureGate.FillBlockingTaskCountsAsync`): a close is refused there with the reason; the 409
+  stays the fallback.
 - [ ] No outbound sync: Heimdall does not comment on or transition the Jira issue when the ticket changes, and the
   Jira assignee is not set on create (needs account ids).
 - [ ] Generic provider cannot express "done when a field is non-null" (YouTrack `resolved`, Trello `closed` on a

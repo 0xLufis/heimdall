@@ -43,6 +43,12 @@ public interface IMaintenanceTicketRepository
     /// the reason and the open tasks in the change history and a comment. Null when the ticket is unknown.
     /// </summary>
     Task<MaintenanceTicket?> ForceCloseAsync(Guid id, string actor, string reason);
+
+    /// <summary>
+    /// Sets <see cref="MaintenanceTicket.BlockingTaskCount"/> on the tickets in one grouped query (the closure gate's
+    /// open blocking links, read without tenant filters like the gate; <see cref="TicketClosureGate.FillBlockingTaskCountsAsync"/>).
+    /// </summary>
+    Task FillBlockingTaskCountsAsync(IReadOnlyCollection<MaintenanceTicket> tickets, CancellationToken cancellationToken = default);
     Task<bool> DeleteAsync(Guid id);
 
     /// <summary>Comments of a ticket, oldest first; null when the ticket does not exist (or is outside the tenant scope).</summary>
