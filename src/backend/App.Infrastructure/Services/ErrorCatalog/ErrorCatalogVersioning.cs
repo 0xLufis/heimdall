@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using App.Shared.Data;
 using App.Shared.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 /// <summary>
 /// Automatic versioning of the error catalog. Callers change <see cref="TicketErrorTemplate"/> rows as before and,
@@ -15,11 +16,55 @@ using Microsoft.EntityFrameworkCore;
 /// whose content hash differs from its latest version gets the next immutable <see cref="TicketErrorTemplateVersion"/>
 /// (change kinds: renumbered, renamed, content), deleted ones get a retired tombstone, and if anything changed the
 /// catalog gets exactly one new <see cref="ErrorCatalogRevision"/>. An unchanged import writes nothing.
+/// Writers of one catalog run one at a time (<see cref="BeginWriteAsync"/>), so revisions and versions allocated as
+/// max + 1 never collide.
 /// </summary>
 public static class ErrorCatalogVersioning
 {
     /// <summary>Catalog key of an organization (the empty string: the shared catalog).</summary>
     public static string KeyOf(string? organizationId) => organizationId ?? string.Empty;
+
+    /// <summary>First key of the catalog writers' advisory lock (<c>pg_advisory_xact_lock(class, hashtext(key))</c>).</summary>
+    private const int CatalogWriteLockClass = 0x48434154; // "HCAT"
+
+    /// <summary>
+    /// Serialises the writes of one catalog. On PostgreSQL it opens a transaction (or joins the open one) and takes a
+    /// transaction-scoped advisory lock on the catalog: a concurrent writer of the same catalog waits until this one
+    /// commits or rolls back, then reads its revision. Without it two writers at the same moment read the same
+    /// max(revision) and one fails on the unique (organization, revision) index. Take it before reading what the write
+    /// depends on (existing definitions, versions, the current revision), save, then <see cref="CatalogWrite.CommitAsync"/>;
+    /// disposing without committing rolls back. Other providers (the in-memory tests) get a no-op scope.
+    /// </summary>
+    public static async Task<CatalogWrite> BeginWriteAsync(AppDbContext db, string? organizationId, CancellationToken cancellationToken = default)
+    {
+        if (!db.Database.IsNpgsql()) return new CatalogWrite(null);
+        var owned = db.Database.CurrentTransaction == null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        try
+        {
+            var key = "error-catalog:" + KeyOf(organizationId);
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({CatalogWriteLockClass}, hashtext({key}))", cancellationToken);
+        }
+        catch
+        {
+            if (owned != null) await owned.DisposeAsync();
+            throw;
+        }
+        return new CatalogWrite(owned);
+    }
+
+    /// <summary>A catalog write (<see cref="BeginWriteAsync"/>): commit after saving; disposing an uncommitted one rolls back.</summary>
+    public sealed class CatalogWrite : IAsyncDisposable
+    {
+        private readonly IDbContextTransaction? _transaction;
+
+        internal CatalogWrite(IDbContextTransaction? transaction) => _transaction = transaction;
+
+        /// <summary>Commits the transaction this write opened (none when it joined an open one or the provider has none).</summary>
+        public Task CommitAsync(CancellationToken cancellationToken = default)
+            => _transaction?.CommitAsync(cancellationToken) ?? Task.CompletedTask;
+
+        public ValueTask DisposeAsync() => _transaction?.DisposeAsync() ?? ValueTask.CompletedTask;
+    }
 
     /// <summary>The catalog's current revision (0: nothing recorded yet).</summary>
     public static async Task<int> CurrentRevisionAsync(AppDbContext db, string? organizationId, CancellationToken cancellationToken = default)

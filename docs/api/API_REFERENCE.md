@@ -968,6 +968,8 @@ create. A caller without an active organization gets `403` on writes.
   externalEscalationTarget, defaultTags[], sampleFbState { blockName, state, subState, errorCode }, sampleTelemetryKeys[],
   affectedMachineTypes[], assignedTechnologies[], assignedMachineGroups[], assignedMachineIds[], organizationId, updatedAt }`.
   Versioned (docs/plc/ERROR_REPORTING.md): every content change records an immutable version and a new catalog revision.
+  Writes of one catalog (create, update, delete, import) run one at a time (a PostgreSQL advisory lock per catalog), so
+  simultaneous writes all succeed with consecutive revisions.
   `GET {id}/versions` (newest first; also for deleted definitions) and `GET {id}/versions/{version}` ->
   `{ definitionId, version, catalogRevision, errorCode, numericCode, category, errorGroup, shortDescription,
   detailedDescription, changeKind, isRetired, contentHash, validFrom, createdBy, organizationId }`; `GET

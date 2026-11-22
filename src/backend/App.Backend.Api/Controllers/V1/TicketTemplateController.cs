@@ -85,6 +85,8 @@ public class TicketTemplateController : ControllerBase
         if (dto.Validate() is { } error) return BadRequest(new ApiError(ErrorCode.InvalidInput, error));
         if (Scope == TenantScopeMiddleware.NoOrganizationSentinel) return Forbidden("Select an active organization to manage its templates.");
         var organizationId = TargetOrganization(dto.OrganizationId);
+        // One writer of the catalog at a time (its next revision), from before the duplicate checks to the commit.
+        await using var write = await ErrorCatalogVersioning.BeginWriteAsync(_db, organizationId, cancellationToken);
         var code = dto.ErrorCode.Trim().ToUpperInvariant();
         if (await _db.TicketErrorTemplates.IgnoreQueryFilters().AnyAsync(t => t.OrganizationId == organizationId && t.ErrorCode == code, cancellationToken))
             return Conflict(new ApiError(ErrorCode.InvalidInput, $"A template with error code '{code}' already exists."));
@@ -98,6 +100,7 @@ public class TicketTemplateController : ControllerBase
         await ErrorCatalogVersioning.RecordAsync(_db, organizationId, new[] { template }, Array.Empty<TicketErrorTemplate>(),
             User.Identity?.Name, "create", cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
+        await write.CommitAsync(cancellationToken);
         return CreatedAtAction(nameof(Get), new { id = template.Id }, TicketErrorTemplateDto.From(template));
     }
 
@@ -109,6 +112,7 @@ public class TicketTemplateController : ControllerBase
         var template = await _db.TicketErrorTemplates.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (template == null) return NotFound();
         if (!MayWrite(template.OrganizationId)) return Forbidden("Shared templates can only be changed by platform administrators.");
+        await using var write = await ErrorCatalogVersioning.BeginWriteAsync(_db, template.OrganizationId, cancellationToken);
         var code = dto.ErrorCode.Trim().ToUpperInvariant();
         if (await _db.TicketErrorTemplates.IgnoreQueryFilters().AnyAsync(t => t.Id != id && t.OrganizationId == template.OrganizationId && t.ErrorCode == code, cancellationToken))
             return Conflict(new ApiError(ErrorCode.InvalidInput, $"A template with error code '{code}' already exists."));
@@ -123,6 +127,7 @@ public class TicketTemplateController : ControllerBase
             template.UpdatedBy = User.Identity?.Name;
         }
         await _db.SaveChangesAsync(cancellationToken);
+        await write.CommitAsync(cancellationToken);
         return Ok(TicketErrorTemplateDto.From(template));
     }
 
@@ -133,11 +138,13 @@ public class TicketTemplateController : ControllerBase
         var template = await _db.TicketErrorTemplates.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (template == null) return NotFound();
         if (!MayWrite(template.OrganizationId)) return Forbidden("Shared templates can only be changed by platform administrators.");
+        await using var write = await ErrorCatalogVersioning.BeginWriteAsync(_db, template.OrganizationId, cancellationToken);
         // The definition's versions stay (tickets keep resolving to them); a retired version marks the deletion.
         await ErrorCatalogVersioning.RecordAsync(_db, template.OrganizationId, Array.Empty<TicketErrorTemplate>(), new[] { template },
             User.Identity?.Name, "delete", cancellationToken);
         _db.TicketErrorTemplates.Remove(template);
         await _db.SaveChangesAsync(cancellationToken);
+        await write.CommitAsync(cancellationToken);
         return NoContent();
     }
 
@@ -154,6 +161,7 @@ public class TicketTemplateController : ControllerBase
         if (templates.Count > MaxImportCount) return BadRequest(new ApiError(ErrorCode.InvalidInput, $"At most {MaxImportCount} templates per import."));
         if (Scope == TenantScopeMiddleware.NoOrganizationSentinel) return Forbidden("Select an active organization to manage its templates.");
         var target = TargetOrganization(organizationId);
+        await using var write = await ErrorCatalogVersioning.BeginWriteAsync(_db, target, cancellationToken);
 
         // Identity of an entry: its definition id, else its (current) name, else its numeric code - so an import that
         // renames a definition but keeps its number (or keeps the id) is a rename, not a new definition.
@@ -215,8 +223,9 @@ public class TicketTemplateController : ControllerBase
             else unchanged++;
         }
         await _db.SaveChangesAsync(cancellationToken);
-        return Ok(new TicketErrorTemplateImportResultDto(created, updated, rejected, unchanged, revision?.Revision
-            ?? await ErrorCatalogVersioning.CurrentRevisionAsync(_db, target, cancellationToken)));
+        var current = revision?.Revision ?? await ErrorCatalogVersioning.CurrentRevisionAsync(_db, target, cancellationToken);
+        await write.CommitAsync(cancellationToken);
+        return Ok(new TicketErrorTemplateImportResultDto(created, updated, rejected, unchanged, current));
     }
 
     /// <summary>409 when two current definitions of the catalog would share a numeric code.</summary>

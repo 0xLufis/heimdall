@@ -76,9 +76,9 @@ Tests: `tests/backend/App.Backend.Tests/ErrorCatalogVersioningTests.cs` (one `[P
   (the shared catalog is only searched at its current state and through history).
 - [ ] Severity / default priority on definitions, so a resolved machine-raised ticket can take its priority from the
   catalog when the PLC sends none (the request still defaults to High).
-- [ ] Concurrent catalog writes allocate the next revision as max + 1; two writes at the same moment make one of them
-  fail on the unique (organization, revision) index (409/500 retry). A counter row with `UPDATE ... RETURNING` would
-  serialise them.
+- [x] Concurrent catalog writes allocated the next revision as max + 1 and one of two simultaneous writes failed on the
+  unique (organization, revision) index. Writers of one catalog now queue on a transaction-scoped advisory lock
+  (`ErrorCatalogVersioning.BeginWriteAsync`, no migration); `[PostgresFact]` with ten simultaneous writers.
 - [ ] Swapping two *names* within one import passes the application check but trips the (organization, error_code)
   unique index statement by statement; rename through a temporary name or make the index deferrable.
 - [ ] The edge agent has no alarm-to-ticket path of its own; when it gets one, send `errorNumber` + `catalogVersion`.

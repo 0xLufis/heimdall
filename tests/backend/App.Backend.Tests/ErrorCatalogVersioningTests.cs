@@ -300,4 +300,51 @@ public class ErrorCatalogVersioningTests
         var byEnum = await ErrorCodeResolver.ResolveAsync(check, Org, ErrorReference.From("E_GRIP_01"));
         Assert.Equal((ErrorResolutionKinds.Current, gripper, 2), (byEnum.Kind, byEnum.DefinitionId, byEnum.Version));
     }
+
+    [PostgresFact]
+    public async Task Postgres_ConcurrentCatalogWrites_AllSucceed_WithConsecutiveRevisions()
+    {
+        // Every write allocated the next revision as max + 1 before saving: writers at the same moment read the same
+        // max and all but one failed on the unique (organization, revision) index. They now queue on the catalog's
+        // advisory lock. Creates, updates, deletes and imports of the same catalog, all at once.
+        await using var scratch = await ScratchPostgresDatabase.CreateAsync("error_catalog_race");
+        Guid edited, deleted;
+        await using (var db = ScratchPostgresDatabase.Context(scratch.ConnectionString))
+        {
+            var seeded = (TicketErrorTemplateImportResultDto)Assert.IsType<OkObjectResult>((await Templates(db, Org)
+                .Import(new List<TicketErrorTemplateDto> { Def("E-EDIT-01", 100), Def("E-GONE-01", 101) }, null, default)).Result).Value!;
+            Assert.Equal(1, seeded.CatalogRevision);
+            edited = (await db.TicketErrorTemplates.IgnoreQueryFilters().SingleAsync(t => t.ErrorCode == "E-EDIT-01")).Id;
+            deleted = (await db.TicketErrorTemplates.IgnoreQueryFilters().SingleAsync(t => t.ErrorCode == "E-GONE-01")).Id;
+        }
+
+        using var start = new SemaphoreSlim(0);
+        async Task<object?> Writer(int i)
+        {
+            await using var db = ScratchPostgresDatabase.Context(scratch.ConnectionString);
+            var templates = Templates(db, Org);
+            await db.Database.OpenConnectionAsync();
+            await start.WaitAsync();
+            return i switch
+            {
+                0 => (await templates.Update(edited, Def("E-EDIT-01", 100, "Changed at the same moment"), default)).Result,
+                1 => await templates.Delete(deleted, default),
+                2 => (await templates.Import(new List<TicketErrorTemplateDto> { Def("E-IMP-01", 300), Def("E-IMP-02", 301) }, null, default)).Result,
+                _ => (await templates.Create(Def($"E-NEW-{i:D2}", 200 + i), default)).Result
+            };
+        }
+        var writers = Enumerable.Range(0, 10).Select(i => Task.Run(() => Writer(i))).ToList();
+        start.Release(writers.Count);
+        var results = await Task.WhenAll(writers);
+
+        Assert.All(results, r => Assert.True(r is OkObjectResult or CreatedAtActionResult or NoContentResult, $"refused: {r}"));
+        await using var check = ScratchPostgresDatabase.Context(scratch.ConnectionString);
+        var revisions = await check.ErrorCatalogRevisions.IgnoreQueryFilters().Where(r => r.OrganizationKey == Org)
+            .OrderBy(r => r.Revision).Select(r => r.Revision).ToListAsync();
+        Assert.Equal(Enumerable.Range(1, 11), revisions);
+        // Every version points at one of those revisions, each definition's versions are consecutive.
+        var versions = await check.TicketErrorTemplateVersions.IgnoreQueryFilters().ToListAsync();
+        Assert.All(versions, v => Assert.Contains(v.CatalogRevision, revisions));
+        Assert.All(versions.GroupBy(v => v.TemplateId), g => Assert.Equal(Enumerable.Range(1, g.Count()), g.Select(v => v.Version).OrderBy(v => v)));
+    }
 }
