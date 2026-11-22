@@ -3,6 +3,9 @@ namespace App.Backend.Tests;
 using App.Agent.Daemon.Configuration;
 using App.Agent.Daemon.Infrastructure.Plc;
 using App.Backend.Api.Services;
+using App.Shared.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using App.Shared.Protos.Telemetry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -21,6 +24,13 @@ public class StationSourceClearTests
     {
         public DateTimeOffset Now { get; set; } = Arrival;
         public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private static IServiceScopeFactory ScopeFactory(TestDbContextFactory factory)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IDbContextFactory<AppDbContext>>(factory);
+        return services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
     }
 
     private static TelemetryIngestionService Ingestion(TestDbContextFactory factory, ICacheService cache, TestHubContext hub, StationSourceRegistry registry) =>
@@ -171,7 +181,7 @@ public class StationSourceClearTests
         var registry = new StationSourceRegistry();
         var ingestion = Ingestion(factory, cache, hub, registry);
         var clock = new Clock();
-        var sweep = new StationSourceExpiryService(factory, NullLogger<StationSourceExpiryService>.Instance,
+        var sweep = new StationSourceExpiryService(ScopeFactory(factory), NullLogger<StationSourceExpiryService>.Instance,
             new ConfigurationBuilder().Build(), cache, hub, registry, clock);
 
         // Block a: dynamics and the counter, every 10 s. Block b (another driver on the same station): only a temperature.
@@ -230,7 +240,7 @@ public class StationSourceClearTests
 
         // A new process: its registry is empty until it loads the bound stations.
         var registry = new StationSourceRegistry();
-        var sweep = new StationSourceExpiryService(factory, NullLogger<StationSourceExpiryService>.Instance,
+        var sweep = new StationSourceExpiryService(ScopeFactory(factory), NullLogger<StationSourceExpiryService>.Instance,
             new ConfigurationBuilder().Build(), cache, hub, registry, new Clock { Now = Arrival.AddMinutes(5) });
         await sweep.TrackBoundStationsAsync();
         Assert.Equal(machine.Id, Assert.Single(registry.Stations).Id);

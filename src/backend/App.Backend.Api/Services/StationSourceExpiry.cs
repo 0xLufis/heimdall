@@ -12,6 +12,7 @@ using App.Shared.Data;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -164,7 +165,8 @@ public sealed class StationSourceExpiryService : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
 
-    private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
+    // The DbContext factory is registered scoped, so this singleton resolves it in a scope of its own.
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly ICacheService? _cache;
     private readonly IHubContext<MaintenanceHub, IMaintenanceClient>? _hub;
     private readonly StationSourceRegistry _registry;
@@ -173,7 +175,7 @@ public sealed class StationSourceExpiryService : BackgroundService
     private readonly ILogger<StationSourceExpiryService> _logger;
 
     public StationSourceExpiryService(
-        IDbContextFactory<AppDbContext> dbContextFactory,
+        IServiceScopeFactory scopeFactory,
         ILogger<StationSourceExpiryService> logger,
         IConfiguration? configuration = null,
         ICacheService? cache = null,
@@ -181,7 +183,7 @@ public sealed class StationSourceExpiryService : BackgroundService
         StationSourceRegistry? registry = null,
         TimeProvider? clock = null)
     {
-        _dbContextFactory = dbContextFactory;
+        _scopeFactory = scopeFactory;
         _logger = logger;
         _cache = cache;
         _hub = hub;
@@ -219,7 +221,8 @@ public sealed class StationSourceExpiryService : BackgroundService
     /// <summary>Tracks every station bound to a controller (the ones a PLC block can be attributed to).</summary>
     public async Task TrackBoundStationsAsync(CancellationToken cancellationToken = default)
     {
-        await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        using var scope = _scopeFactory.CreateScope();
+        await using var db = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync(cancellationToken);
         var machines = await db.Machines
             .Where(m => m.StationControllers.Any())
             .ToListAsync(cancellationToken);
