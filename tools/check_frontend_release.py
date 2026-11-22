@@ -51,6 +51,7 @@ MARKERS: list[tuple[str, str]] = [
     ("Superuser: Complete System & God-Level Administration", "demo personas (composables/useAuthSession.ts DEMO_PERSONAS)"),
     ("Synthetic AI Guild", "e2e bypass organisation (composables/useAuthSession.ts) and sample inventory teams (server/api/inventory/filter.ts SEED_INVENTORY)"),
     ("Line 1 Master Workstation", "sample client PCs (server/api/inventory/tree.get.ts SEED_CLIENTS)"),
+    ("MIIDkTCCAnmgAwIBAgIUcX1zpC7l7eZvGBbnz50sb4cWhv8w", "sample root CA certificate (components/admin/RootCertImportModal.vue DEV_SAMPLE_CA_PEM)"),
     ("__HEIMDALL_DEV__", "the build constant itself: it must be replaced by its literal everywhere"),
 ]
 

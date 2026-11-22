@@ -127,11 +127,10 @@ async function submitImport() {
 /**
  * Dev-only sample: a real self-signed CA certificate (basicConstraints cA=TRUE, valid 2026-11-13 to
  * 2046-11-08), because the backend parses and validates every import. Its private key was discarded
- * when it was generated, so trusting it lets nobody sign anything.
+ * when it was generated, so trusting it lets nobody sign anything. Compiled only into dev builds
+ * (`__HEIMDALL_DEV__`; a production build has no sample) and offered only with dev features on.
  */
-function loadSampleCert() {
-  if (!enableDevFeatures.value) return
-  rawPem.value = `-----BEGIN CERTIFICATE-----
+const DEV_SAMPLE_CA_PEM: string | null = __HEIMDALL_DEV__ ? `-----BEGIN CERTIFICATE-----
 MIIDkTCCAnmgAwIBAgIUcX1zpC7l7eZvGBbnz50sb4cWhv8wDQYJKoZIhvcNAQEL
 BQAwUDELMAkGA1UEBhMCVVMxFjAUBgNVBAoMDUhlaW1kYWxsIERlbW8xKTAnBgNV
 BAMMIEhlaW1kYWxsIEluZHVzdHJpYWwgRGVtbyBSb290IENBMB4XDTI2MTExMzA5
@@ -152,7 +151,12 @@ yW5E4x1fDZsEUdg9VrfmIsyANmp0LHAnUZNB7Bqy5LBM8XFDmwcAcM4RFjzspaQS
 BdubWk5hiXEf/3E6CGugM9p0zg1S/DKYRYfZWqe5EHwDb3iSIwia4ya40QWE7ZQs
 zZ7HeFxU5WVeTN2sA4z8rzguwHc6ANF4bP0CDr7Bd0V8nzNRWZ1BVNkOGn7/XTc/
 HcZT+BQ=
------END CERTIFICATE-----`
+-----END CERTIFICATE-----` : null
+const sampleCertAvailable = computed(() => __HEIMDALL_DEV__ && !!DEV_SAMPLE_CA_PEM && enableDevFeatures.value)
+
+function loadSampleCert() {
+  if (!__HEIMDALL_DEV__ || !sampleCertAvailable.value || !DEV_SAMPLE_CA_PEM) return
+  rawPem.value = DEV_SAMPLE_CA_PEM
 }
 </script>
 
@@ -216,7 +220,7 @@ HcZT+BQ=
               <FileCodeIcon class="h-3.5 w-3.5 text-muted-foreground" />
               Raw PEM Payload
             </label>
-            <button v-if="enableDevFeatures" type="button" class="text-xs text-emerald-600 dark:text-emerald-400 hover:underline" @click="loadSampleCert">
+            <button v-if="sampleCertAvailable" type="button" data-testid="load-sample-ca" class="text-xs text-emerald-600 dark:text-emerald-400 hover:underline" @click="loadSampleCert">
               Load Industrial Demo CA Template
             </button>
           </div>

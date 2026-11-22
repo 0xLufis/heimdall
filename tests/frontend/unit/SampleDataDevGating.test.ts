@@ -28,7 +28,8 @@ describe('sample literals are compiled into dev builds only', () => {
     ['server/utils/technicianRulesStore.ts', 'export const SEEDED_CANDIDATES'],
     ['server/utils/technicianRulesStore.ts', 'const INITIAL_TEAMS_OOO'],
     ['app/composables/useAuthSession.ts', 'export const DEMO_PERSONAS'],
-    ['app/components/ui/qr-scanner/QrScanner.vue', 'const quickTestPresets']
+    ['app/components/ui/qr-scanner/QrScanner.vue', 'const quickTestPresets'],
+    ['app/components/admin/RootCertImportModal.vue', 'const DEV_SAMPLE_CA_PEM']
   ])('%s %s', (file, declaration) => {
     expectDevGated(file, declaration)
   })
@@ -62,5 +63,13 @@ describe('sample literals are compiled into dev builds only', () => {
     expect(page).toContain('v-if="simulatorAvailable && activeTab === \'simulator\'"')
     expect(page).toContain('Nothing is read from a device.')
     expect(source('app/composables/useTelemetryTemplates.ts')).toMatch(/simulateEvaluation = [^\n]*\n\s*if \(!__HEIMDALL_DEV__\) return null/)
+  })
+
+  it('the root CA import offers its sample certificate only in dev builds with dev features on', () => {
+    const modal = source('app/components/admin/RootCertImportModal.vue')
+    expect(modal).toMatch(/const sampleCertAvailable = computed\(\(\) => __HEIMDALL_DEV__ && /)
+    expect(modal).toContain('v-if="sampleCertAvailable"')
+    // The PEM appears once, inside the dev-gated literal.
+    expect(modal.split('-----BEGIN CERTIFICATE-----\nMIIDkTCC').length).toBe(2)
   })
 })
