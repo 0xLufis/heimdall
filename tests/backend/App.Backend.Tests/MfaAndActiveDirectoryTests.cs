@@ -160,7 +160,7 @@ public class MfaAndActiveDirectoryTests
         var dbName = Guid.NewGuid().ToString();
         var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(dbName).Options;
         var factory = new TestDbContextFactory(options);
-        var controller = new ActiveDirectoryController(factory, NullLogger<ActiveDirectoryController>.Instance);
+        var controller = new ActiveDirectoryController(factory, NullLogger<ActiveDirectoryController>.Instance) { PlantDatasetPaths = TestSupport.SimulatedDirectoryDataset };
 
         var ousRes = await controller.GetOrganizationalUnits() as OkObjectResult;
         Assert.NotNull(ousRes);
@@ -280,7 +280,8 @@ public class MfaAndActiveDirectoryTests
 #if HEIMDALL_DEV
         // The simulated OU listing exists in dev builds only.
         // Verify OU listing reflects governance status
-        var listRes = await controller.GetOrganizationalUnits() as OkObjectResult;
+        var directory = new ActiveDirectoryController(factory, NullLogger<ActiveDirectoryController>.Instance) { PlantDatasetPaths = TestSupport.SimulatedDirectoryDataset };
+        var listRes = await directory.GetOrganizationalUnits() as OkObjectResult;
         Assert.NotNull(listRes);
         var ous = listRes.Value as List<AdOrganizationalUnit>;
         Assert.NotNull(ous);
@@ -293,12 +294,39 @@ public class MfaAndActiveDirectoryTests
 
 #if HEIMDALL_DEV
     [Fact]
+    public async Task ActiveDirectory_SimulatedDirectory_WithoutADataset_InventsNoOus()
+    {
+        var factory = TestSupport.NewFactory("ad-no-dataset");
+        var missing = Path.Combine(Path.GetTempPath(), $"heimdall-no-dataset-{Guid.NewGuid():N}", "enterprise_plant_dataset.json");
+        var controller = new ActiveDirectoryController(factory, NullLogger<ActiveDirectoryController>.Instance) { PlantDatasetPaths = new[] { missing } };
+
+        var ous = Assert.IsType<List<AdOrganizationalUnit>>(Assert.IsType<OkObjectResult>(await controller.GetOrganizationalUnits()).Value);
+        Assert.Empty(ous);
+        var preview = Assert.IsType<AdImportPreviewResponse>(Assert.IsType<OkObjectResult>(controller.PreviewImport(new AdImportPreviewRequest())).Value);
+        Assert.Equal(0, preview.TotalFound);
+        Assert.Empty(preview.Preview);
+        var connection = JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(controller.TestConnection()).Value);
+        Assert.Contains("\"Status\":\"NoDataset\"", connection);
+        Assert.Contains("no dataset", connection);
+
+        // The plant dataset fixture is what the dev backend reads: its OUs, not built-in ones.
+        var fromFixture = new ActiveDirectoryController(factory, NullLogger<ActiveDirectoryController>.Instance)
+        {
+            PlantDatasetPaths = new[] { missing, TestRepository.PathOf("fixtures", "enterprise_plant_dataset.json") }
+        };
+        var fixtureOus = Assert.IsType<List<AdOrganizationalUnit>>(Assert.IsType<OkObjectResult>(await fromFixture.GetOrganizationalUnits()).Value);
+        Assert.NotEmpty(fixtureOus);
+        Assert.DoesNotContain(fixtureOus, o => o.OuPath.StartsWith("OU=Robotics,OU=VLAN10-Production", StringComparison.Ordinal));
+        Assert.Contains("\"Status\":\"Connected\"", JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(fromFixture.TestConnection()).Value));
+    }
+
+    [Fact]
     public void ActiveDirectory_TemplatingPreview_ResolvesDynamicKeyAndValueTokens()
     {
         var dbName = Guid.NewGuid().ToString();
         var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(dbName).Options;
         var factory = new TestDbContextFactory(options);
-        var controller = new ActiveDirectoryController(factory, NullLogger<ActiveDirectoryController>.Instance);
+        var controller = new ActiveDirectoryController(factory, NullLogger<ActiveDirectoryController>.Instance) { PlantDatasetPaths = TestSupport.SimulatedDirectoryDataset };
 
         var previewReq = new AdImportPreviewRequest
         {

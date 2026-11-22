@@ -33,6 +33,13 @@ internal static class TestSupport
 
     /// <summary>A platform administrator (system_admin) without an active organization.</summary>
     public static ClaimsPrincipal PlatformAdmin(string userId = "u-platform") => Caller(null, userId, HeimdallRoles.SystemAdmin);
+
+    /// <summary>
+    /// The test-only plant dataset of the simulated Active Directory (five OUs of <c>factory.corp</c>), for
+    /// <c>ActiveDirectoryController.PlantDatasetPaths</c>: the controller itself invents no OUs.
+    /// </summary>
+    public static IReadOnlyList<string> SimulatedDirectoryDataset { get; } =
+        new[] { TestRepository.PathOf("tests", "fixtures", "active_directory", "simulated_directory.json") };
 }
 
 /// <summary>A <see cref="TimeProvider"/> whose clock only moves when the test advances it.</summary>

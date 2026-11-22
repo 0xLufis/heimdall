@@ -1,0 +1,139 @@
+{
+  "_comment": "Test-only plant dataset for the simulated Active Directory (ActiveDirectoryController.Dev.cs); same shape as fixtures/enterprise_plant_dataset.json. Not loaded by any running service.",
+  "activeDirectoryOUs": [
+    {
+      "ouPath": "OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp",
+      "name": "Robotics",
+      "vlanId": 10,
+      "vlanName": "VLAN 10 - Production Line",
+      "subnet": "10.10.10.0/24",
+      "location": "Line 06 - Hall A",
+      "purpose": "Robotic Pick & Place / Handling",
+      "machineType": "Manipulator",
+      "candidateHostnames": [
+        "CPC-L06-ROB-01",
+        "CPC-L06-ROB-02"
+      ]
+    },
+    {
+      "ouPath": "OU=Fastening,OU=VLAN50-Joining,DC=factory,DC=corp",
+      "name": "Fastening",
+      "vlanId": 50,
+      "vlanName": "VLAN 50 - Joining & Fastening",
+      "subnet": "10.10.50.0/24",
+      "location": "Line 06 - Cell A",
+      "purpose": "Automated Nutrunning & Screwing",
+      "machineType": "Screwing Station",
+      "candidateHostnames": [
+        "CPC-L06-SCR-01",
+        "CPC-L06-SCR-02"
+      ]
+    },
+    {
+      "ouPath": "OU=AOI-Vision,OU=VLAN20-Inspection,DC=factory,DC=corp",
+      "name": "AOI-Vision",
+      "vlanId": 20,
+      "vlanName": "VLAN 20 - Optical Quality Inspection",
+      "subnet": "10.10.20.0/24",
+      "location": "Line 06 - End of Line",
+      "purpose": "Cognex AOI Defect Inspection",
+      "machineType": "Automatic Optical Inspection",
+      "candidateHostnames": [
+        "CPC-L06-AOI-01",
+        "CPC-L06-AOI-02"
+      ]
+    },
+    {
+      "ouPath": "OU=Milling,OU=VLAN30-Machining,DC=factory,DC=corp",
+      "name": "Milling",
+      "vlanId": 30,
+      "vlanName": "VLAN 30 - CNC Machining & Milling",
+      "subnet": "10.10.30.0/24",
+      "location": "Line 09 - Machining Bay",
+      "purpose": "5-Axis CNC Milling",
+      "machineType": "Milling",
+      "candidateHostnames": [
+        "CPC-L09-CNC-01"
+      ]
+    },
+    {
+      "ouPath": "OU=Dispensing,OU=VLAN40-Chemical,DC=factory,DC=corp",
+      "name": "Dispensing",
+      "vlanId": 40,
+      "vlanName": "VLAN 40 - Fluid Dispensing",
+      "subnet": "10.10.40.0/24",
+      "location": "Line 06 - Cell A",
+      "purpose": "Polyurethane Gap Filler Dispensing",
+      "machineType": "Gap Filler",
+      "candidateHostnames": [
+        "CPC-L06-DISP-01"
+      ]
+    }
+  ],
+  "clientPcs": [
+    {
+      "hostname": "CPC-L06-ROB-01",
+      "name": "Kuka Robot Controller 01",
+      "ipAddress": "10.10.10.11",
+      "macAddress": "00:1A:2B:3C:4D:11",
+      "osVersion": "Windows 10 IoT Enterprise LTSC",
+      "machineIdentifier": "HW-ROB-901"
+    },
+    {
+      "hostname": "CPC-L06-ROB-02",
+      "name": "Fanuc Handling Robot 02",
+      "ipAddress": "10.10.10.12",
+      "macAddress": "00:1A:2B:3C:4D:12",
+      "osVersion": "Windows 10 IoT Enterprise LTSC",
+      "machineIdentifier": "HW-ROB-902"
+    },
+    {
+      "hostname": "CPC-L06-SCR-01",
+      "name": "Atlas Copco Fastening Controller 01",
+      "ipAddress": "10.10.50.21",
+      "macAddress": "00:1A:2B:3C:4D:21",
+      "osVersion": "Windows 11 IoT Enterprise",
+      "machineIdentifier": "HW-SCR-501"
+    },
+    {
+      "hostname": "CPC-L06-SCR-02",
+      "name": "Atlas Copco Fastening Controller 02",
+      "ipAddress": "10.10.50.22",
+      "macAddress": "00:1A:2B:3C:4D:22",
+      "osVersion": "Windows 11 IoT Enterprise",
+      "machineIdentifier": "HW-SCR-502"
+    },
+    {
+      "hostname": "CPC-L06-AOI-01",
+      "name": "Cognex VisionPro IPC 01",
+      "ipAddress": "10.10.20.31",
+      "macAddress": "00:1A:2B:3C:4D:31",
+      "osVersion": "Ubuntu 24.04 LTS",
+      "machineIdentifier": "HW-AOI-201"
+    },
+    {
+      "hostname": "CPC-L06-AOI-02",
+      "name": "Cognex VisionPro IPC 02",
+      "ipAddress": "10.10.20.32",
+      "macAddress": "00:1A:2B:3C:4D:32",
+      "osVersion": "Ubuntu 24.04 LTS",
+      "machineIdentifier": "HW-AOI-202"
+    },
+    {
+      "hostname": "CPC-L09-CNC-01",
+      "name": "Siemens Sinumerik IPC 01",
+      "ipAddress": "10.10.30.41",
+      "macAddress": "00:1A:2B:3C:4D:41",
+      "osVersion": "Windows 10 IoT Enterprise LTSC",
+      "machineIdentifier": "HW-CNC-301"
+    },
+    {
+      "hostname": "CPC-L06-DISP-01",
+      "name": "Scheugenpflug Dispenser Controller",
+      "ipAddress": "10.10.40.51",
+      "macAddress": "00:1A:2B:3C:4D:51",
+      "osVersion": "Windows 10 IoT Enterprise LTSC",
+      "machineIdentifier": "HW-DISP-401"
+    }
+  ]
+}

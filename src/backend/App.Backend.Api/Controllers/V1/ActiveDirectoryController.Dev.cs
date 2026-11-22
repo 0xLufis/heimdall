@@ -1,6 +1,6 @@
 #if HEIMDALL_DEV
 // Dev-only part of ActiveDirectoryController (HEIMDALL_DEV, Directory.Build.props): the simulated directory
-// (OU discovery, test connection and import preview from the plant dataset fixture or built-in sample OUs).
+// (OU discovery, test connection and import preview from the plant dataset fixture; without it, no OUs).
 // A release build does not contain it; OU approval and host import (ActiveDirectoryController.cs) stay.
 // Each endpoint is also gated at run time by HEIMDALL_ENABLE_DEV (BackendFeatureFlags.EnableDevFeatures).
 using System.Globalization;
@@ -73,6 +73,19 @@ public partial class ActiveDirectoryController
             return StatusCode(StatusCodes.Status403Forbidden, new App.Contracts.Errors.ApiError(
                 App.Contracts.Errors.ErrorCode.AccessDenied,
                 "Active Directory mock test connection is disabled in production. Set HEIMDALL_ENABLE_DEV=true to enable."));
+        }
+
+        if (GetFactoryActiveDirectoryOUs().Count == 0)
+        {
+            // No invented directory: without the plant dataset the simulation has nothing to discover.
+            return Ok(new
+            {
+                Status = "NoDataset",
+                Domain = (string?)null,
+                ForestMode = (string?)null,
+                IsMock = true,
+                Message = "The simulated Active Directory has no dataset (fixtures/enterprise_plant_dataset.json not found or without OUs); it lists no OUs."
+            });
         }
 
         return Ok(new
@@ -201,9 +214,8 @@ public partial class ActiveDirectoryController
     /// Where the plant dataset fixture may live: next to the build output or in <c>/app</c> (container
     /// image), or in the repository's <c>fixtures/</c> relative to the content root. <c>dotnet watch</c>
     /// runs with <c>src/backend/App.Backend.Api</c> as working directory, three levels below the
-    /// repository root; without that candidate dev always served the hard-coded fallback OUs. No
-    /// open-ended walk up the tree, so a test host (working directory in its build output) keeps the
-    /// built-in fallback data.
+    /// repository root. No open-ended walk up the tree: a host that finds none of these (a test host,
+    /// working directory in its build output) simulates an empty directory.
     /// </summary>
     public static IReadOnlyList<string> PlantDatasetCandidatePaths()
     {
@@ -219,15 +231,23 @@ public partial class ActiveDirectoryController
         };
     }
 
+    /// <summary>
+    /// The dataset files the simulated directory reads, first readable one wins; <see cref="PlantDatasetCandidatePaths"/>
+    /// unless set (tests point it at their own dataset).
+    /// </summary>
+    public IReadOnlyList<string>? PlantDatasetPaths { get; init; }
+
     private List<AdOrganizationalUnit> GetFactoryActiveDirectoryOUs()
     {
-        return GetFactoryActiveDirectoryOUs(_featureFlags.EnableDevFeatures, _logger);
+        return GetFactoryActiveDirectoryOUs(PlantDatasetPaths ?? PlantDatasetCandidatePaths(), _logger);
     }
 
-    internal static List<AdOrganizationalUnit> GetFactoryActiveDirectoryOUs(bool enableDevFallback, ILogger? logger = null)
+    /// <summary>
+    /// The OUs (with their candidate hosts) of the first readable plant dataset among <paramref name="candidatePaths"/>.
+    /// Without one the simulated directory is empty: no built-in sample OUs.
+    /// </summary>
+    internal static List<AdOrganizationalUnit> GetFactoryActiveDirectoryOUs(IEnumerable<string> candidatePaths, ILogger? logger = null)
     {
-        var candidatePaths = PlantDatasetCandidatePaths();
-
         foreach (var path in candidatePaths)
         {
             if (System.IO.File.Exists(path))
@@ -293,98 +313,14 @@ public partial class ActiveDirectoryController
                 }
                 catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
                 {
-                    // Try the next candidate; the built-in seed dataset is used only when dev features are enabled.
+                    // Try the next candidate.
                     logger?.LogWarning(ex, "Active Directory seed file {Path} is unreadable", path);
                 }
             }
         }
 
-        if (!enableDevFallback)
-        {
-            return new List<AdOrganizationalUnit>();
-        }
-
-        return new List<AdOrganizationalUnit>
-        {
-            new()
-            {
-                OuPath = "OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp",
-                Name = "Robotics",
-                VlanId = 10,
-                VlanName = "VLAN 10 - Production Line",
-                Subnet = "10.10.10.0/24",
-                Location = "Line 06 - Hall A",
-                Purpose = "Robotic Pick & Place / Handling",
-                MachineType = "Manipulator",
-                CandidateHosts = new List<AdCandidateHost>
-                {
-                    new() { Hostname = "CPC-L06-ROB-01", Name = "Kuka Robot Controller 01", IpAddress = "10.10.10.11", MacAddress = "00:1A:2B:3C:4D:11", OsVersion = "Windows 10 IoT Enterprise LTSC", MachineIdentifier = "HW-ROB-901" },
-                    new() { Hostname = "CPC-L06-ROB-02", Name = "Fanuc Handling Robot 02", IpAddress = "10.10.10.12", MacAddress = "00:1A:2B:3C:4D:12", OsVersion = "Windows 10 IoT Enterprise LTSC", MachineIdentifier = "HW-ROB-902" }
-                }
-            },
-            new()
-            {
-                OuPath = "OU=Fastening,OU=VLAN50-Joining,DC=factory,DC=corp",
-                Name = "Fastening",
-                VlanId = 50,
-                VlanName = "VLAN 50 - Joining & Fastening",
-                Subnet = "10.10.50.0/24",
-                Location = "Line 06 - Cell A",
-                Purpose = "Automated Nutrunning & Screwing",
-                MachineType = "Screwing Station",
-                CandidateHosts = new List<AdCandidateHost>
-                {
-                    new() { Hostname = "CPC-L06-SCR-01", Name = "Atlas Copco Fastening Controller 01", IpAddress = "10.10.50.21", MacAddress = "00:1A:2B:3C:4D:21", OsVersion = "Windows 11 IoT Enterprise", MachineIdentifier = "HW-SCR-501" },
-                    new() { Hostname = "CPC-L06-SCR-02", Name = "Atlas Copco Fastening Controller 02", IpAddress = "10.10.50.22", MacAddress = "00:1A:2B:3C:4D:22", OsVersion = "Windows 11 IoT Enterprise", MachineIdentifier = "HW-SCR-502" }
-                }
-            },
-            new()
-            {
-                OuPath = "OU=AOI-Vision,OU=VLAN20-Inspection,DC=factory,DC=corp",
-                Name = "AOI-Vision",
-                VlanId = 20,
-                VlanName = "VLAN 20 - Optical Quality Inspection",
-                Subnet = "10.10.20.0/24",
-                Location = "Line 06 - End of Line",
-                Purpose = "Cognex AOI Defect Inspection",
-                MachineType = "Automatic Optical Inspection",
-                CandidateHosts = new List<AdCandidateHost>
-                {
-                    new() { Hostname = "CPC-L06-AOI-01", Name = "Cognex VisionPro IPC 01", IpAddress = "10.10.20.31", MacAddress = "00:1A:2B:3C:4D:31", OsVersion = "Ubuntu 24.04 LTS", MachineIdentifier = "HW-AOI-201" },
-                    new() { Hostname = "CPC-L06-AOI-02", Name = "Cognex VisionPro IPC 02", IpAddress = "10.10.20.32", MacAddress = "00:1A:2B:3C:4D:32", OsVersion = "Ubuntu 24.04 LTS", MachineIdentifier = "HW-AOI-202" }
-                }
-            },
-            new()
-            {
-                OuPath = "OU=Milling,OU=VLAN30-Machining,DC=factory,DC=corp",
-                Name = "Milling",
-                VlanId = 30,
-                VlanName = "VLAN 30 - CNC Machining & Milling",
-                Subnet = "10.10.30.0/24",
-                Location = "Line 09 - Machining Bay",
-                Purpose = "5-Axis CNC Milling",
-                MachineType = "Milling",
-                CandidateHosts = new List<AdCandidateHost>
-                {
-                    new() { Hostname = "CPC-L09-CNC-01", Name = "Siemens Sinumerik IPC 01", IpAddress = "10.10.30.41", MacAddress = "00:1A:2B:3C:4D:41", OsVersion = "Windows 10 IoT Enterprise LTSC", MachineIdentifier = "HW-CNC-301" }
-                }
-            },
-            new()
-            {
-                OuPath = "OU=Dispensing,OU=VLAN40-Chemical,DC=factory,DC=corp",
-                Name = "Dispensing",
-                VlanId = 40,
-                VlanName = "VLAN 40 - Fluid Dispensing",
-                Subnet = "10.10.40.0/24",
-                Location = "Line 06 - Cell A",
-                Purpose = "Polyurethane Gap Filler Dispensing",
-                MachineType = "Gap Filler",
-                CandidateHosts = new List<AdCandidateHost>
-                {
-                    new() { Hostname = "CPC-L06-DISP-01", Name = "Scheugenpflug Dispenser Controller", IpAddress = "10.10.40.51", MacAddress = "00:1A:2B:3C:4D:51", OsVersion = "Windows 10 IoT Enterprise LTSC", MachineIdentifier = "HW-DISP-401" }
-                }
-            }
-        };
+        logger?.LogDebug("No plant dataset found for the simulated Active Directory; it lists no OUs");
+        return new List<AdOrganizationalUnit>();
     }
 }
 #endif

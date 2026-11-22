@@ -35,7 +35,13 @@ public class TenantCertificateAndDirectoryScopingTests
             new PkiService(factory, NullLogger<PkiService>.Instance)) { ControllerContext = new ControllerContext { HttpContext = WithScope(scope) } };
 
     private static ActiveDirectoryController Directory(TestDbContextFactory factory, string? scope) =>
-        new(factory, NullLogger<ActiveDirectoryController>.Instance) { ControllerContext = new ControllerContext { HttpContext = WithScope(scope) } };
+        new(factory, NullLogger<ActiveDirectoryController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = WithScope(scope) },
+#if HEIMDALL_DEV
+            PlantDatasetPaths = TestSupport.SimulatedDirectoryDataset,
+#endif
+        };
 
     [Fact]
     public async Task ServerCertificate_IsNeverIssuedThroughTheApi_WhateverTheKindsSpelling_AndOnlyThePlatformsCountersigns()
