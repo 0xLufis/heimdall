@@ -4,11 +4,6 @@ import {
   updateMfaPolicy,
   evaluateMfa,
 } from '../../../src/frontend/web/server/utils/mfaPolicyStore'
-import {
-  getActiveDirectoryOus,
-  resolvePattern,
-  previewAdImport,
-} from '../../../src/frontend/web/server/utils/activeDirectoryStore'
 
 describe('MFA Policy Governance & Timeout Thresholds', () => {
   it('should evaluate SysAdmin role requiring MFA on every sign-in (always)', () => {
@@ -90,74 +85,8 @@ describe('MFA Policy Governance & Timeout Thresholds', () => {
   })
 })
 
-describe('Active Directory VLAN Host Discovery & Templating', () => {
-  it('should partition factory OUs by VLAN and report candidate hosts', () => {
-    const ous = getActiveDirectoryOus()
-    expect(ous.length).toBeGreaterThanOrEqual(4)
-
-    const vlan10 = ous.find(o => o.vlanId === 10)
-    expect(vlan10).toBeDefined()
-    expect(vlan10?.vlanName).toContain('Production Line')
-    expect(vlan10?.subnet).toBe('10.10.10.0/24')
-    expect(vlan10?.candidateHosts.length).toBeGreaterThanOrEqual(1)
-
-    const vlan50 = ous.find(o => o.vlanId === 50)
-    expect(vlan50).toBeDefined()
-    expect(vlan50?.vlanName).toContain('Joining')
-  })
-
-  it('should substitute template tokens for Location, Purpose, VLAN, and MachineType', () => {
-    const ous = getActiveDirectoryOus()
-    const roboticsOu = ous.find(o => o.name === 'Robotics')!
-    const host = roboticsOu.candidateHosts[0]
-
-    const pattern = '{HOSTNAME} on {VLAN_NAME} ({LOCATION})'
-    const resolved = resolvePattern(pattern, host, roboticsOu)
-
-    expect(resolved).toContain(host.hostname)
-    expect(resolved).toContain('VLAN 10 - Production Line')
-    expect(resolved).toContain('Line 06 - Hall A')
-  })
-
-  it('should generate an import preview with extracted OU tags', () => {
-    const preview = previewAdImport({
-      selectedOuPaths: ['OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp'],
-      tagTemplates: {
-        location: '{LOCATION}',
-        purpose: '{PURPOSE}',
-        vlan: 'VLAN-{VLAN_ID}',
-        machine_type: '{MACHINE_TYPE}',
-      },
-    })
-
-    expect(preview.totalFound).toBeGreaterThanOrEqual(2)
-    const first = preview.preview[0]
-    expect(first.vlanId).toBe(10)
-    expect(first.ouTags.location).toBe('Line 06 - Hall A')
-    expect(first.ouTags.purpose).toContain('Robotic')
-    expect(first.ouTags.vlan).toBe('VLAN-10')
-    // Approval and the import itself are backend operations (ActiveDirectoryBackendProxy.test.ts).
-  })
-
-  it('should support dynamic key and value templating in tagRules', () => {
-    const preview = previewAdImport({
-      selectedOuPaths: ['OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp'],
-      tagRules: [
-        { keyTemplate: 'zone.{LOCATION}', valueTemplate: '{MACHINE_TYPE}' },
-        { keyTemplate: 'net.vlan_{VLAN_ID}', valueTemplate: '{SUBNET}' },
-        { keyTemplate: 'workstation.role', valueTemplate: '{PURPOSE}' },
-        { keyTemplate: 'fqdn', valueTemplate: '{HOSTNAME}.factory.corp' },
-      ],
-    })
-
-    expect(preview.totalFound).toBeGreaterThanOrEqual(2)
-    const first = preview.preview[0]
-    expect(first.ouTags['zone.Line 06 - Hall A']).toBe('Manipulator')
-    expect(first.ouTags['net.vlan_10']).toBe('10.10.10.0/24')
-    expect(first.ouTags['workstation.role']).toContain('Robotic')
-    expect(first.ouTags['fqdn']).toBe(`${first.hostname}.factory.corp`)
-  })
-})
+// Active Directory OU discovery, templating and import preview are backend operations
+// (ActiveDirectoryController; BFF proxy: ActiveDirectoryBackendProxy.test.ts).
 
 // PKI (root CA, OU rules, issuance) lives in the backend only since the trust-store work;
 // see tests/backend/App.Backend.Tests/PkiTrustAndMappingTests.cs and MfaAndActiveDirectoryTests.

@@ -1,33 +1,8 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { getActiveDirectoryOus } from '~~/server/utils/activeDirectoryStore'
+import { describe, it, expect } from 'vitest'
 
-// OU approval state lives in the backend now (ad_ou_governances; ActiveDirectoryBackendProxy.test.ts).
+// OU discovery and approval state live in the backend (ad_ou_governances; ActiveDirectoryBackendProxy.test.ts).
 
 describe('OU Governance, Host Inspection, and Folding Actions Suite', () => {
-  beforeEach(() => {
-    // Reset or ensure baseline
-  })
-
-  it('retrieves discovered Active Directory OUs with nested candidate hosts for inspection', () => {
-    const ous = getActiveDirectoryOus()
-    expect(ous.length).toBeGreaterThan(0)
-
-    for (const ou of ous) {
-      expect(ou.ouPath).toBeDefined()
-      expect(ou.subnet).toBeDefined()
-      expect(ou.vlanId).toBeGreaterThan(0)
-      expect(Array.isArray(ou.candidateHosts)).toBe(true)
-      expect(ou.candidateHosts.length).toBe(ou.hostCount)
-
-      for (const host of ou.candidateHosts) {
-        expect(host.hostname).toBeDefined()
-        expect(host.ipAddress).toMatch(/^\d+\.\d+\.\d+\.\d+$/)
-        expect(host.macAddress).toMatch(/^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$/)
-        expect(host.machineIdentifier).toBeDefined()
-      }
-    }
-  })
-
   it('evaluates contextual button visibility rules to prevent redundant current-state buttons', () => {
     // Helper function mimicking the template visibility logic
     const getVisibleActions = (accessLevel: string, isApproved: boolean) => {
@@ -69,7 +44,7 @@ describe('OU Governance, Host Inspection, and Folding Actions Suite', () => {
   })
 
   it('manages fold state transitions for individual and bulk OU expansion', () => {
-    const ous = getActiveDirectoryOus()
+    const ous = [{ ouPath: 'OU=A,DC=x' }, { ouPath: 'OU=B,DC=x' }]
     const expandedMap: Record<string, boolean> = {}
 
     // Toggle individual fold
