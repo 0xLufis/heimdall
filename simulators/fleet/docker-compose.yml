@@ -1,100 +1,48 @@
+# One simulator container per edge IPC of line 01 of the enterprise dataset (seed it first: `just db-seed`), each
+# publishing that controller's heartbeats and station telemetry to the backend's MQTT broker on the host. Every
+# --client is a hostname of the dataset: an unknown one is refused (fleet_simulator.py --allow-unknown-client), so the
+# backend never auto-registers client PCs that no dataset has. Do not run it next to the dev simulator
+# (`just start simulator`) on the same dataset: both would report for the same controllers.
+#   docker compose -f simulators/fleet/docker-compose.yml up --build
+x-ipc: &ipc
+  build:
+    context: .
+  environment:
+    - MQTT_BROKER_HOST=host.docker.internal
+    - MQTT_BROKER_PORT=1883
+    - SIM_DATASET=enterprise
+    - BACKEND_API_URL=http://host.docker.internal:5099
+  volumes:
+    - ../../seed_data:/workspace/seed_data:ro
+    - ../../fixtures:/workspace/fixtures:ro
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+
 services:
-  robot-cell-01:
-    build: 
-      context: .
-    command: ["--client", "ROBOT-CELL-01"]
-    environment:
-      - MQTT_BROKER_HOST=host.docker.internal
-      - MQTT_BROKER_PORT=1883
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+  ipc-l01-op030-dedicated:
+    <<: *ipc
+    command: ["--client", "IPC-L01-OP030-DEDICATED"]
 
-  robot-cell-02:
-    build: 
-      context: .
-    command: ["--client", "ROBOT-CELL-02"]
-    environment:
-      - MQTT_BROKER_HOST=host.docker.internal
-      - MQTT_BROKER_PORT=1883
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+  ipc-l01-conveyor-main:
+    <<: *ipc
+    command: ["--client", "IPC-L01-CONVEYOR-MAIN"]
 
-  robot-cell-03:
-    build: 
-      context: .
-    command: ["--client", "ROBOT-CELL-03"]
-    environment:
-      - MQTT_BROKER_HOST=host.docker.internal
-      - MQTT_BROKER_PORT=1883
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+  ipc-l01-rob-alpha:
+    <<: *ipc
+    command: ["--client", "IPC-L01-ROB-ALPHA"]
 
-  robot-cell-04:
-    build: 
-      context: .
-    command: ["--client", "ROBOT-CELL-04"]
-    environment:
-      - MQTT_BROKER_HOST=host.docker.internal
-      - MQTT_BROKER_PORT=1883
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+  ipc-l01-rob-beta:
+    <<: *ipc
+    command: ["--client", "IPC-L01-ROB-BETA"]
 
-  robot-cell-05:
-    build: 
-      context: .
-    command: ["--client", "ROBOT-CELL-05"]
-    environment:
-      - MQTT_BROKER_HOST=host.docker.internal
-      - MQTT_BROKER_PORT=1883
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+  ipc-l01-op060-plc:
+    <<: *ipc
+    command: ["--client", "IPC-L01-OP060-PLC"]
 
-  assembly-st-01:
-    build: 
-      context: .
-    command: ["--client", "ASSEMBLY-ST-01"]
-    environment:
-      - MQTT_BROKER_HOST=host.docker.internal
-      - MQTT_BROKER_PORT=1883
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+  ipc-l01-op060-vision:
+    <<: *ipc
+    command: ["--client", "IPC-L01-OP060-VISION"]
 
-  assembly-st-02:
-    build: 
-      context: .
-    command: ["--client", "ASSEMBLY-ST-02"]
-    environment:
-      - MQTT_BROKER_HOST=host.docker.internal
-      - MQTT_BROKER_PORT=1883
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-
-  assembly-st-03:
-    build: 
-      context: .
-    command: ["--client", "ASSEMBLY-ST-03"]
-    environment:
-      - MQTT_BROKER_HOST=host.docker.internal
-      - MQTT_BROKER_PORT=1883
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-
-  assembly-st-04:
-    build: 
-      context: .
-    command: ["--client", "ASSEMBLY-ST-04"]
-    environment:
-      - MQTT_BROKER_HOST=host.docker.internal
-      - MQTT_BROKER_PORT=1883
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-
-  assembly-st-05:
-    build: 
-      context: .
-    command: ["--client", "ASSEMBLY-ST-05"]
-    environment:
-      - MQTT_BROKER_HOST=host.docker.internal
-      - MQTT_BROKER_PORT=1883
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+  ipc-l01-op060-mes-gate:
+    <<: *ipc
+    command: ["--client", "IPC-L01-OP060-MES-GATE"]

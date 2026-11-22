@@ -372,7 +372,7 @@ class IndustrialFleetSimulator:
                  station_interval: float = 2.0, heartbeat_interval: float = 10.0,
                  stations_enabled: bool = True, speed: float = 1.0, station_fault_rate: float = 0.0,
                  activity: bool = False, incident_rate: float = 0.05, backend_url: Optional[str] = None,
-                 api_token: Optional[str] = None, lifecycle: bool = False):
+                 api_token: Optional[str] = None, lifecycle: bool = False, allow_unknown_client: bool = False):
         self.broker_host, self.broker_port = parse_broker(broker) if broker else broker_from_env()
         self.fault_rate = fault_rate
         self.client = client
@@ -395,6 +395,13 @@ class IndustrialFleetSimulator:
             matched = [n for n in self.nodes if n.hostname.upper() == self.client.upper()]
             if matched:
                 self.nodes = matched
+            elif not allow_unknown_client:
+                # An invented client would be auto-registered by the backend as a client PC that no dataset has.
+                known = sorted(n.hostname for n in self.nodes)
+                raise UnknownClientError(
+                    f"--client {self.client!r} is not a controller of dataset '{self.dataset}' ({len(known)} known, e.g. "
+                    f"{', '.join(known[:3])}). Use one of its hostnames, or --allow-unknown-client to simulate an "
+                    "unregistered IPC on purpose (the backend registers it as a new client PC).")
             else:
                 profile = DeviceProfile.ROBOT_CELL if "ROBOT" in self.client.upper() else \
                           DeviceProfile.SIMATIC_IPC if "ASSEMBLY" in self.client.upper() else \
@@ -786,6 +793,10 @@ class IndustrialFleetSimulator:
                 os._exit(0)
 
 
+class UnknownClientError(ValueError):
+    """--client names no controller of the dataset (and --allow-unknown-client was not given)."""
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Heimdall Edge Fleet Simulator (MQTT)")
     parser.add_argument("--broker", default=os.environ.get("MQTT_BROKER") or None,
@@ -795,7 +806,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dataset", choices=("enterprise", "demo", "all"),
                         default=os.environ.get("SIM_DATASET", "enterprise"),
                         help="Plant to impersonate: enterprise (db-seed), demo (Nordvik NV1, demo-seed) or all")
-    parser.add_argument("--client", type=str, default=None, help="Target specific client node to simulate")
+    parser.add_argument("--client", type=str, default=None,
+                        help="Simulate only this controller (a hostname of the dataset; anything else is an error)")
+    parser.add_argument("--allow-unknown-client", action="store_true",
+                        help="With --client: simulate a hostname that is in no dataset (the backend registers it as a new client PC)")
     parser.add_argument("--fault-rate", type=float, default=0.0, help="Random IPC heartbeat anomaly rate (0.0 to 1.0; default 0: only via the control API)")
     parser.add_argument("--activity", dest="activity", action="store_true", default=os.environ.get("SIM_ACTIVITY", "1") not in ("0", "false", "no"),
                         help="Turn station faults into tickets / spare-part use through the backend REST API (default; SIM_ACTIVITY=0 disables)")
@@ -828,13 +842,17 @@ if __name__ == "__main__":
         print("Note: --grpc-host / GRPC_HOST is ignored. Heimdall ingests over MQTT; "
               "set --broker or MQTT_BROKER_HOST / MQTT_BROKER_PORT.")
 
-    simulator = IndustrialFleetSimulator(
-        broker=args.broker, fault_rate=args.fault_rate, client=args.client, dataset=args.dataset,
-        seed=args.seed, station_interval=args.station_interval, heartbeat_interval=args.heartbeat_interval,
-        stations_enabled=not args.no_stations, speed=args.speed, station_fault_rate=args.station_fault_rate,
-        activity=args.activity and not args.smoke_test, incident_rate=args.incident_rate,
-        backend_url=args.backend_url, api_token=args.api_token,
-        lifecycle=args.lifecycle and not args.smoke_test)
+    try:
+        simulator = IndustrialFleetSimulator(
+            broker=args.broker, fault_rate=args.fault_rate, client=args.client, dataset=args.dataset,
+            seed=args.seed, station_interval=args.station_interval, heartbeat_interval=args.heartbeat_interval,
+            stations_enabled=not args.no_stations, speed=args.speed, station_fault_rate=args.station_fault_rate,
+            activity=args.activity and not args.smoke_test, incident_rate=args.incident_rate,
+            backend_url=args.backend_url, api_token=args.api_token,
+            lifecycle=args.lifecycle and not args.smoke_test, allow_unknown_client=args.allow_unknown_client)
+    except UnknownClientError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(2)
     if args.smoke_test:
         success = simulator.run_smoke_test(count=args.count)
         sys.exit(0 if success else 1)

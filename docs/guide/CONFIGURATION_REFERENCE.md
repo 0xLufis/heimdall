@@ -235,6 +235,11 @@ and refuses confined plugins unless this switch runs them unconfined; the Arch p
 | `SIM_LIFECYCLE`, `SIM_LIFECYCLE_STATE` | on, — | Agent lifecycle reports per simulated IPC and where their session markers live. |
 | `HTTP_PORT` | `5055` | Control API. |
 
+`--client <hostname>` simulates one controller of the dataset (case-insensitive). A hostname the dataset does not
+have is refused (exit code 2): the backend would register it as a new client PC that no dataset has. Only
+`--allow-unknown-client` simulates such an IPC on purpose (`HW-<hostname>`, no stations).
+`simulators/fleet/docker-compose.yml` runs one container per IPC of the enterprise dataset's line 01.
+
 ## 6. Developer tooling
 
 | Variable | Purpose |

@@ -543,6 +543,39 @@ class MqttTransportTests(unittest.TestCase):
         self.assertFalse(lifecycle_link.stopped)  # owned by the lifecycle
 
 
+# ----------------------------------------------------------------------------- --client selection
+class ClientSelectionTests(unittest.TestCase):
+    def sim(self, **kw):
+        import fleet_simulator
+        return fleet_simulator.IndustrialFleetSimulator(broker="127.0.0.1:1", dataset="demo", seed=7, fault_rate=0.0, **kw)
+
+    def test_a_dataset_hostname_selects_that_controller_and_its_stations(self):
+        hostname = self.sim().nodes[0].hostname
+        sim = self.sim(client=hostname.lower())
+        self.assertEqual([n.hostname for n in sim.nodes], [hostname])
+        ids = {n.machine_identifier for n in sim.nodes}
+        self.assertTrue(all(st.spec.controller_machine_identifier in ids for st in sim.plant.stations.values()))
+
+    def test_an_unknown_client_is_an_error_not_an_invented_node(self):
+        import fleet_simulator
+        with self.assertRaises(fleet_simulator.UnknownClientError) as ctx:
+            self.sim(client="ROBOT-CELL-01")
+        self.assertIn("--allow-unknown-client", str(ctx.exception))
+
+    def test_an_unknown_client_is_simulated_only_when_allowed(self):
+        sim = self.sim(client="ROBOT-CELL-01", allow_unknown_client=True)
+        self.assertEqual([(n.hostname, n.machine_identifier) for n in sim.nodes], [("ROBOT-CELL-01", "HW-ROBOT-CELL-01")])
+        self.assertEqual(sim.plant.stations, {})
+
+    def test_the_command_line_exits_with_an_error_for_an_unknown_client(self):
+        import subprocess
+        res = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fleet_simulator.py"),
+                              "--dataset", "demo", "--client", "NO-SUCH-IPC", "--broker", "127.0.0.1:1"],
+                             capture_output=True, text=True, timeout=60)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("is not a controller of dataset 'demo'", res.stderr)
+
+
 # ----------------------------------------------------------------------------- control API
 class ControlApiTests(unittest.TestCase):
     @classmethod
