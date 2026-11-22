@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import {
   Camera,
   X,
@@ -14,6 +14,7 @@ import { Input } from '~/components/ui/input'
 import { Badge } from '~/components/ui/badge'
 import jsQR from 'jsqr'
 import { asFetchError } from '~/utils/fetchError'
+import { useFeatureFlags } from '~/composables/useFeatureFlags'
 
 const props = defineProps<{
   open?: boolean
@@ -45,14 +46,17 @@ let simulationAnimFrame: number | null = null
 let streamGeneration = 0
 let isUnmounted = false
 
-// Quick one-click test codes for factory floor simulation
-const quickTestPresets = [
+// Dev aids: the simulated vision feed (an animated canvas that scans nothing) and one-click sample
+// codes. Dev builds with dev features on only; a production build drops the sample codes.
+const { enableDevFeatures } = useFeatureFlags()
+const devScanAids = computed(() => __HEIMDALL_DEV__ && enableDevFeatures.value)
+const quickTestPresets: string[] = __HEIMDALL_DEV__ ? [
   'STATION-OP10-01',
   'L06-OP150',
   'L09-OP270',
   'ROBOT-CELL-01',
   'tkt-req-1'
-]
+] : []
 
 async function startScanner() {
   errorMessage.value = null
@@ -121,7 +125,9 @@ async function startScanner() {
     if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
       errorMessage.value = 'Camera access was denied. Please grant permission in browser settings.'
     } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
-      errorMessage.value = 'No physical camera detected on this system. You can switch to Simulated Vision Feed or upload an image.'
+      errorMessage.value = devScanAids.value
+        ? 'No physical camera detected on this system. You can switch to Simulated Vision Feed or upload an image.'
+        : 'No physical camera detected on this system. Upload an image of the code or enter the ID below.'
     } else {
       errorMessage.value = err.message || 'Unable to initialize optical camera feed.'
     }
@@ -173,6 +179,7 @@ function startDecodingLoop() {
 }
 
 function startSimulatedVisionFeed() {
+  if (!__HEIMDALL_DEV__ || !devScanAids.value) return
   errorMessage.value = null
   isSimulatedFeed.value = true
   isCameraStreamActive.value = false
@@ -444,7 +451,7 @@ onUnmounted(() => {
             Retry Camera
           </Button>
 
-          <Button size="sm" variant="outline" @click="startSimulatedVisionFeed" class="text-xs font-bold cursor-pointer">
+          <Button v-if="devScanAids" size="sm" variant="outline" @click="startSimulatedVisionFeed" class="text-xs font-bold cursor-pointer">
             Simulate Vision Feed
           </Button>
 
@@ -486,7 +493,7 @@ onUnmounted(() => {
           </Button>
 
           <Button
-            v-if="!isCameraStreamActive && !isSimulatedFeed"
+            v-if="devScanAids && !isCameraStreamActive && !isSimulatedFeed"
             size="sm"
             variant="outline"
             @click="startSimulatedVisionFeed"
@@ -497,8 +504,8 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Quick Test Barcode Buttons -->
-      <div class="space-y-1 pt-1">
+      <!-- Quick Test Barcode Buttons (dev aid) -->
+      <div v-if="devScanAids && quickTestPresets.length" class="space-y-1 pt-1" data-testid="qr-quick-test">
         <span class="text-2xs font-bold text-muted-foreground uppercase tracking-wide block">
           Quick Test Target Barcodes
         </span>

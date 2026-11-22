@@ -679,13 +679,9 @@ async function onResumeTicket(ticketId: string) {
       </div>
     </div>
 
-    <!-- Actionable Machine QR Code Generator Modal -->
+    <!-- Actionable Machine QR Code Generator Modal: the user picks the station in the drawer. -->
     <MachineQrModal
       :open="showQrGeneratorModal"
-      :station-id="'STATION-OP10-01'"
-      :station-name="'OP10 Machining Cell'"
-      :machine-type="'Milling'"
-      :group-id="'grp-line06'"
       @close="showQrGeneratorModal = false"
     />
   </div>

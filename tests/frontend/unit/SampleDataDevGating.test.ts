@@ -27,8 +27,15 @@ describe('sample literals are compiled into dev builds only', () => {
     ['server/utils/partsInventoryStore.ts', 'const DEV_SEED_TAGS'],
     ['server/utils/technicianRulesStore.ts', 'export const SEEDED_CANDIDATES'],
     ['server/utils/technicianRulesStore.ts', 'const INITIAL_TEAMS_OOO'],
-    ['app/composables/useAuthSession.ts', 'export const DEMO_PERSONAS']
+    ['app/composables/useAuthSession.ts', 'export const DEMO_PERSONAS'],
+    ['app/components/ui/qr-scanner/QrScanner.vue', 'const quickTestPresets']
   ])('%s %s', (file, declaration) => {
     expectDevGated(file, declaration)
+  })
+
+  it('the tickets page opens the QR generator without a hard-wired sample station', () => {
+    const page = source('app/pages/dashboard/tickets/index.vue')
+    expect(page).not.toContain('STATION-OP10-01')
+    expect(page).not.toContain('OP10 Machining Cell')
   })
 })
