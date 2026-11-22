@@ -17,7 +17,7 @@ public sealed class TestHostAdministratorFallback : IAnonymousPrincipalFallback
         Task.FromResult<IReadOnlyList<Claim>?>(new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, UserId),
-            new(ClaimTypes.Email, "admin@heimdall.local"),
+            new(ClaimTypes.Email, "admin-dev@heimdall.local"),
             new(ClaimTypes.Name, "Dev Administrator"),
             new(ClaimTypes.Role, HeimdallRoles.Admin),
             new(ClaimTypes.Role, HeimdallRoles.SystemAdmin),

@@ -43,6 +43,20 @@ class EnterpriseDatasetTests(unittest.TestCase):
         self.assertIn("'mem-admin-platform', 'org-platform', 'usr-admin-primary'", sql)
         self.assertNotIn("INSERT INTO backend.maintenance_tickets", sql)
 
+    def test_dev_request_admin_matches_the_backend_fallback(self):
+        # The backend's DevAdministratorFallback writes the dev-admin-id row when it is missing; the seed writes it too.
+        # Both must be the same row (id, name, e-mail), and its e-mail must not be another seeded user's.
+        uid, name, email, role, _ = seed_pipeline.DEV_REQUEST_ADMIN
+        source = open(os.path.join(HERE, "..", "src", "backend", "App.Backend.Api", "Security",
+                                   "DevAdministratorFallback.cs"), encoding="utf-8").read()
+        self.assertIn(f'DevAdminUserId = "{uid}";', source)
+        self.assertIn(f'DevAdminName = "{name}";', source)
+        self.assertIn(f'DevAdminEmail = "{email}";', source)
+        self.assertEqual(role, "system_admin")
+        self.assertNotEqual(uid, seed_pipeline.ADMIN_USER["id"])
+        owners = [u["id"] for u in self.model["users"].values() if u["email"].lower() == email.lower()]
+        self.assertEqual(owners, [uid])
+
     def test_broken_references_are_reported(self):
         m = copy.deepcopy(self.model)
         m["links"] = [l for l in m["links"] if l["station"] != "L01-OP010"]

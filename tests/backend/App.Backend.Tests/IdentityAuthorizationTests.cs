@@ -234,6 +234,29 @@ public class IdentityAuthorizationTests
     }
 
     [Fact]
+    public async Task DevAdministratorFallback_WritesTheSeedsDevAdminRow_NotTheSignInAdminsOrAnotherUsersEmail()
+    {
+        // seed_data/seed_pipeline.py writes the same dev-admin-id row (DEV_REQUEST_ADMIN); test_seed_data.py checks
+        // these constants against it. admin@heimdall.local is the seeded usr-admin's e-mail, admin@heimdall.dev the
+        // sign-in administrator's (usr-admin-primary).
+        var factory = NewDatabase();
+        var fallback = new DevAdministratorFallback(new FakeEnvironment("Development"), new BackendFeatureFlags { EnableDevFeatures = true },
+            factory, NullLogger.Instance);
+
+        var claims = await fallback.ResolveAsync(ensureProfile: true, CancellationToken.None);
+
+        Assert.NotNull(claims);
+        Assert.Equal("admin-dev@heimdall.local", DevAdministratorFallback.DevAdminEmail);
+        Assert.Equal("Dev Administrator", DevAdministratorFallback.DevAdminName);
+        Assert.Equal(DevAdministratorFallback.DevAdminEmail, claims!.Single(c => c.Type == ClaimTypes.Email).Value);
+        Assert.Equal(DevAdministratorFallback.DevAdminName, claims!.Single(c => c.Type == ClaimTypes.Name).Value);
+        await using var db = await factory.CreateDbContextAsync();
+        var row = await db.AuthUsers.SingleAsync();
+        Assert.Equal((DevAdministratorFallback.DevAdminUserId, DevAdministratorFallback.DevAdminName, DevAdministratorFallback.DevAdminEmail),
+            (row.Id, row.Name, row.Email));
+    }
+
+    [Fact]
     public async Task DevAdministratorFallback_HonoursTheDevFeaturesKillSwitch()
     {
         var devFeaturesOff = new BackendFeatureFlags { EnableDevFeatures = false };

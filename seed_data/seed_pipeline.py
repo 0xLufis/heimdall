@@ -139,6 +139,11 @@ FAKE_USERS = [
     ("usr-synth-60", "Watchdog Walter", "watchdog.walter.ai@fake-factory.internal", "system_admin", "Master Watchdog & Superuser", "Platform Operations", ["org-platform", "org-audi-proj", "org-controls", "org-maintenance"])
 ]
 
+# Two dev administrators, two roles:
+# - ADMIN_USER (usr-admin-primary, admin@heimdall.dev, user name "admin"): the sign-in administrator (password below).
+# - DEV_REQUEST_ADMIN (dev-admin-id): the principal of unauthenticated dev requests (backend DevAdministratorFallback).
+DEV_REQUEST_ADMIN = ("dev-admin-id", "Dev Administrator", "admin-dev@heimdall.local", "system_admin", ["org-platform"])
+
 # Master catalogue of all system, persona, technician candidate, and ticketing users
 # Ensures that NO user can exist without a registered Better-Auth user profile
 ADDITIONAL_SYSTEM_USERS = [
@@ -194,7 +199,10 @@ ADDITIONAL_SYSTEM_USERS = [
 
     # Agent bot & Dev (automation API keys carry scopes, not a user: no automation bot accounts)
     ("usr-autonomous-agent", "Autonomous Fleet Telemetry (Dev)", "telemetry-agent@heimdall.local", "technician", ["org-platform"]),
-    ("dev-admin-id", "Dev Administrator", "admin-dev@heimdall.local", "system_admin", ["org-platform"]),
+    # The principal of unauthenticated dev requests (backend DevAdministratorFallback, dev builds only): no password,
+    # cannot sign in. The backend writes the same row when it is missing; keep id, name and e-mail identical to
+    # DevAdministratorFallback.DevAdminUserId / DevAdminName / DevAdminEmail. The sign-in administrator is ADMIN_USER.
+    DEV_REQUEST_ADMIN,
 ]
 
 # LINE METADATA CONFIGURATION (8 LINES, 100 STATIONS TOTAL)
@@ -397,7 +405,7 @@ PLANT_NAME = "Smart Factory Giga-01 (AI Synthetic Facility)"
 PLANT_CODE = "SF-GIGA-01"
 PLANT_DOMAIN = "fake-factory.internal"
 
-# Dev admin account contract (also created by the Nuxt dev plugin): do not change.
+# Sign-in dev admin account contract (also created by the Nuxt dev plugin): do not change.
 ADMIN_USER = {"id": "usr-admin-primary", "name": "System Administrator", "email": "admin@heimdall.dev",
               "role": "system_admin", "username": "admin"}
 ADMIN_PASSWORD_HASH = ("4ad2888535f37c17fa6b2b7d74dc6211:bdb17beff0b6883c8f7d0ca3485b8dc4e7b17205c2f6ff4f77d4cbf41a1291181"
