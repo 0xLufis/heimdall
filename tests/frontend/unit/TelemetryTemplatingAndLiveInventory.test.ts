@@ -85,7 +85,9 @@ describe('Agent Telemetry Templating and Dynamic Inventory Suite', () => {
     expect(allTemplates.value.some(t => t.recipeId === created.recipeId)).toBe(true)
 
     // Run simulation
-    const simResult = simulateEvaluation(created)
+    const simResult = simulateEvaluation(created)!
+    // Labelled as a simulation: the values are random samples, not device data.
+    expect(simResult.simulated).toBe(true)
     expect(simResult.recipeId).toBe(created.recipeId)
     expect(simResult.payload['dp-cell-voltages']).toBeDefined()
     expect(simResult.payload['dp-cell-voltages'].category).toBe('List')

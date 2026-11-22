@@ -54,4 +54,13 @@ describe('sample literals are compiled into dev builds only', () => {
     expect(page).not.toContain('Line 06 – Battery Module Line')
     expect(page).toContain('useOrganizationNames()')
   })
+
+  it('the telemetry template probe preview (random values) is a dev aid, labelled as a simulation', () => {
+    const page = source('app/pages/dashboard/telemetry/templates.vue')
+    expect(page).toMatch(/const simulatorAvailable = computed\(\(\) => __HEIMDALL_DEV__ && enableDevFeatures\.value\)/)
+    expect(page).toMatch(/v-if="simulatorAvailable"[\s\S]*data-testid="template-simulator-tab"/)
+    expect(page).toContain('v-if="simulatorAvailable && activeTab === \'simulator\'"')
+    expect(page).toContain('Nothing is read from a device.')
+    expect(source('app/composables/useTelemetryTemplates.ts')).toMatch(/simulateEvaluation = [^\n]*\n\s*if \(!__HEIMDALL_DEV__\) return null/)
+  })
 })

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { NativeSelect } from '~/components/ui/native-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import {
   FileCode2,
   Plus,
@@ -44,6 +45,11 @@ const {
   updateTemplate,
   simulateEvaluation
 } = useTelemetryTemplates()
+
+// The probe preview fills the recipe with random sample values (nothing is read from a device), so it
+// is a dev aid: dev builds with dev features on only.
+const { enableDevFeatures } = useFeatureFlags()
+const simulatorAvailable = computed(() => __HEIMDALL_DEV__ && enableDevFeatures.value)
 
 const selectedTemplateId = ref<string>('tpl-motion-beckhoff-01')
 const copied = ref(false)
@@ -206,6 +212,7 @@ function handleCreateNew() {
 }
 
 function runSimulation() {
+  if (!simulatorAvailable.value) return
   isSimulating.value = true
   setTimeout(() => {
     simulationOutput.value = simulateEvaluation(editorForm.value)
@@ -383,8 +390,10 @@ function handleImportJson(event: Event) {
               JSON Schema
             </Button>
             <Button
+              v-if="simulatorAvailable"
               variant="ghost"
               size="sm"
+              data-testid="template-simulator-tab"
               @click="activeTab = 'simulator'; if (!simulationOutput) runSimulation()"
               :class="activeTab === 'simulator' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
               class="rounded-md text-xs font-medium px-3 h-8"
@@ -554,11 +563,11 @@ function handleImportJson(event: Event) {
         </div>
 
         <!-- TAB 3: LIVE SIMULATOR -->
-        <div v-if="activeTab === 'simulator'" class="space-y-4">
+        <div v-if="simulatorAvailable && activeTab === 'simulator'" class="space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-lg bg-muted/30 border border-border gap-3">
             <div>
               <h4 class="text-sm font-semibold text-foreground">Telemetry Simulation Engine</h4>
-              <p class="text-xs text-muted-foreground mt-0.5">Executes recipe probes against mock edge environment and evaluates deadbands</p>
+              <p class="text-xs text-muted-foreground mt-0.5">Simulation (dev only): fills the recipe's probes with random sample values. Nothing is read from a device.</p>
             </div>
             <Button size="sm" @click="runSimulation" :disabled="isSimulating" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium h-8 px-3.5 border-0">
               <RefreshCw class="size-3.5 mr-1.5" :class="{'animate-spin': isSimulating}" />
@@ -583,7 +592,7 @@ function handleImportJson(event: Event) {
             </div>
 
             <div class="p-4 rounded-lg bg-background border border-border">
-              <span class="text-xs font-medium text-muted-foreground">Simulated Telemetry Ingestion Payload:</span>
+              <span class="text-xs font-medium text-muted-foreground">Simulated payload (random sample values, not device data):</span>
               <pre class="mt-2 font-mono text-xs text-emerald-600 dark:text-emerald-400 overflow-x-auto max-h-[400px]">{{ JSON.stringify(simulationOutput.payload, null, 2) }}</pre>
             </div>
           </div>

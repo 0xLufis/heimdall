@@ -111,7 +111,13 @@ export const useTelemetryTemplates = () => {
     return copy
   }
 
-  const simulateEvaluation = (template: TelemetryTemplate): Record<string, any> => {
+  /**
+   * Preview of what a recipe would report, with RANDOM / fixed sample values: nothing is read from a
+   * device. Dev builds only (`__HEIMDALL_DEV__`; the templates page shows the preview only with dev
+   * features on); `null` elsewhere.
+   */
+  const simulateEvaluation = (template: TelemetryTemplate): Record<string, any> | null => {
+    if (!__HEIMDALL_DEV__) return null
     const timestamp = new Date().toISOString()
     const simulatedPoints: Record<string, any> = {}
 
@@ -149,6 +155,7 @@ export const useTelemetryTemplates = () => {
     }
 
     return {
+      simulated: true,
       recipeId: template.recipeId,
       version: template.version,
       name: template.name,
