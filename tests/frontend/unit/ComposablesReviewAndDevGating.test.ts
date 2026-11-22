@@ -4,7 +4,7 @@ import { useShortcuts } from '~/composables/useShortcuts'
 import { getFeatureFlags, featureFlags } from '~~/server/utils/featureFlags'
 import { listCachedTickets , SYSTEM_TICKET_SCOPE } from '~~/server/utils/ticketsStore'
 import * as technicianRulesStore from '~~/server/utils/technicianRulesStore'
-import { getCachedTelemetryDatapoints } from '~~/server/utils/telemetryCacheStore'
+import * as telemetryCacheStore from '~~/server/utils/telemetryCacheStore'
 import { ExternalEnterpriseMaintenanceAdapter } from '~/services/maintenance/ExternalEnterpriseMaintenanceAdapter'
 
 describe('Composables Review and Dev Gating Suite', () => {
@@ -67,12 +67,15 @@ describe('Composables Review and Dev Gating Suite', () => {
       }
     })
 
-    it('returns empty telemetry datapoints when dev features are disabled in production and no cache exists', async () => {
-      process.env.NODE_ENV = 'production'
-      process.env.HEIMDALL_ENABLE_DEV = 'false'
-
-      const points = await getCachedTelemetryDatapoints('non-existent-target', 'non-existent-metric', '1h')
-      expect(points).toEqual([])
+    it('has no synthetic telemetry series generator, and built-in metrics name no invented controllers', async () => {
+      expect('getCachedTelemetryDatapoints' in telemetryCacheStore).toBe(false)
+      expect('recordCachedTelemetryDatapoint' in telemetryCacheStore).toBe(false)
+      for (const m of telemetryCacheStore.BUILTIN_METRICS) {
+        expect(m.activeControllers ?? []).toEqual([])
+      }
+      const catalog = await telemetryCacheStore.getTelemetryDataPointCatalog()
+      expect(catalog.every(c => c.activeControllers.length === 0)).toBe(true)
+      expect(await telemetryCacheStore.getTelemetryDataPointCatalog({ controllerId: 'ctrl-op20-ads' })).toEqual([])
     })
   })
 

@@ -32,7 +32,8 @@ describe('Telemetry Trends & Hub Suite', () => {
       expect(cycleMetric?.unit).toBe('ms')
       expect(cycleMetric?.updateFrequencyMs).toBe(50)
       expect(cycleMetric?.sourceType).toBe('BeckhoffAds')
-      expect(cycleMetric?.activeControllers).toContain('ctrl-op20-ads')
+      // No invented controller bindings (they used to name ctrl-op20-ads and friends).
+      expect(cycleMetric?.activeControllers).toEqual([])
 
       const discreteMetric = catalog.find(c => c.key === 'tool_clamped_state')
       expect(discreteMetric).toBeDefined()

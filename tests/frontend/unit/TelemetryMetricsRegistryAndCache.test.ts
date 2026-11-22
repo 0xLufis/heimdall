@@ -6,8 +6,6 @@ import {
   findTelemetryMetricByKey,
   saveCustomTelemetryMetric,
   deleteCustomTelemetryMetric,
-  getCachedTelemetryDatapoints,
-  recordCachedTelemetryDatapoint,
   BUILTIN_METRICS
 } from '../../../src/frontend/web/server/utils/telemetryCacheStore'
 import AlertRulesManager from '../../../src/frontend/web/app/components/analytics/AlertRulesManager.vue'
@@ -51,7 +49,7 @@ globalThis.$fetch = vi.fn(async (url: string, opts?: any) => {
     const machineId = opts?.params?.machineId || 'm-op20'
     const range = opts?.params?.range || '8h'
     const metricDef = (await findTelemetryMetricByKey(metricKey)) || BUILTIN_METRICS[0]
-    const points = await getCachedTelemetryDatapoints(machineId, metricKey, range, metricDef)
+    const points: Array<{ timestamp: string; value: number; isAnomaly: boolean; zScore: number }> = []
 
     return {
       machineId,
@@ -164,36 +162,6 @@ describe('Telemetry Metrics Registry & Cached Telemetry Store', () => {
 
       const all = await getAllTelemetryMetrics()
       expect(all.some(m => m.key === 'nozzle_backpressure_bar')).toBe(true)
-    })
-
-    it('generates and retrieves cached telemetry datapoints matching metric parameters', async () => {
-      const metricDef = await findTelemetryMetricByKey('nozzle_backpressure_bar')
-      expect(metricDef).toBeDefined()
-
-      const points = await getCachedTelemetryDatapoints('m-op10', 'nozzle_backpressure_bar', '8h', metricDef)
-
-      expect(points.length).toBeGreaterThan(0)
-      for (const p of points) {
-        expect(p.timestamp).toBeDefined()
-        expect(typeof p.value).toBe('number')
-        expect(typeof p.isAnomaly).toBe('boolean')
-        expect(typeof p.zScore).toBe('number')
-      }
-
-      // Check values oscillate around nominal value 4.8
-      const avg = points.reduce((acc, p) => acc + p.value, 0) / points.length
-      expect(avg).toBeGreaterThan(3.5)
-      expect(avg).toBeLessThan(6.0)
-    })
-
-    it('records a live telemetry datapoint and retains it in cache', async () => {
-      await recordCachedTelemetryDatapoint('m-op10', 'nozzle_backpressure_bar', 7.42, true)
-
-      const cachedPoints = await getCachedTelemetryDatapoints('m-op10', 'nozzle_backpressure_bar', '8h')
-      const latest = cachedPoints[cachedPoints.length - 1]
-      expect(latest).toBeDefined()
-      expect(latest.value).toBe(7.42)
-      expect(latest.isAnomaly).toBe(true)
     })
 
     it('deletes custom metric from server store', async () => {
