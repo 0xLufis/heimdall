@@ -1,6 +1,12 @@
-import { randomUUID } from 'node:crypto'
-import { getPlantTechnicianRules } from './datasetLoader'
 import { featureFlags } from './featureFlags'
+
+/*
+ * What the BFF still needs of the former technician rules store: the dedication governance check of
+ * `POST /api/technicians/rules` (rules themselves live in the backend, `/api/v1/technician/rules`)
+ * and the simulated Teams out-of-office statuses of `/api/integrations/teams/ooo`. The BFF-local
+ * rules, shift absences and availability check (fixture rules loaded in every build) were used by
+ * tests only and were removed.
+ */
 
 export type ScopeType = 'technology' | 'group' | 'machine'
 export type UserRoleType = 'technician' | 'engineer' | 'shift_leader' | 'group_leader' | 'manager' | 'admin'
@@ -16,7 +22,13 @@ export interface CandidateUser {
   assignedRulesCount: number
 }
 
-export const SEEDED_CANDIDATES: CandidateUser[] = [
+/**
+ * Sample people the dedication governance knows the role of (a shift leader may not dedicate an
+ * engineer, a group leader no manager). Compiled only into dev builds (`__HEIMDALL_DEV__`; a
+ * production `nuxi build` drops the literal): a release build knows no target roles, so these
+ * target-role checks do not apply there (the caller-role checks do).
+ */
+export const SEEDED_CANDIDATES: CandidateUser[] = __HEIMDALL_DEV__ ? [
   {
     id: 'usr-sally',
     name: 'Engineer Sally',
@@ -117,36 +129,7 @@ export const SEEDED_CANDIDATES: CandidateUser[] = [
     isOutOfOffice: false,
     assignedRulesCount: 0
   }
-]
-
-export interface TechnicianRuleEntry {
-  id: string
-  name?: string
-  technicianId?: string
-  technicianName: string
-  technicianEmail?: string
-  scopeType: 'technology' | 'group' | 'machine'
-  targetId: string // e.g. 'Milling', 'grp-line06', 'STATION-OP10-01'
-  categoryFilter?: string // e.g. 'Mechanical', 'Controls'
-  backupTechnicianId?: string
-  backupTechnicianName?: string
-  assignedByRole?: string
-  assignedByUserId?: string
-  assignedByUserName?: string
-}
-
-export interface ShiftAbsenceEntry {
-  id: string
-  technicianId: string
-  technicianName: string
-  reason: 'Sick' | 'Emergency' | 'Vacation' | 'Training' | 'Unplanned'
-  startDate: string
-  endDate: string
-  markedBy: string
-  backupTechnicianId?: string
-  backupTechnicianName?: string
-  active: boolean
-}
+] : []
 
 export interface TeamsOooEntry {
   id: string
@@ -160,100 +143,8 @@ export interface TeamsOooEntry {
   simulated?: boolean
 }
 
-const FALLBACK_RULES: TechnicianRuleEntry[] = [
-  {
-    id: 'rule-sally-milling',
-    name: 'Milling Technology Specialist',
-    technicianId: 'usr-sally',
-    technicianName: 'Engineer Sally',
-    technicianEmail: 'sally.milling@heimdall.dev',
-    scopeType: 'technology',
-    targetId: 'Milling',
-    backupTechnicianId: 'usr-varga',
-    backupTechnicianName: 'Gábor Varga',
-    assignedByRole: 'group_leader',
-    assignedByUserName: 'Engineer Orwell'
-  },
-  {
-    id: 'rule-orwell-audi',
-    name: 'AUDI Line 06 Mechanical Lead',
-    technicianId: 'usr-orwell',
-    technicianName: 'Engineer Orwell',
-    technicianEmail: 'orwell.audi@heimdall.dev',
-    scopeType: 'group',
-    targetId: 'grp-line06',
-    categoryFilter: 'Mechanical',
-    backupTechnicianId: 'usr-nemeth',
-    backupTechnicianName: 'Zoltán Németh',
-    assignedByRole: 'group_leader',
-    assignedByUserName: 'Engineer Orwell'
-  },
-  {
-    id: 'rule-katalin-aoi',
-    name: 'Vision & AOI Technology Lead',
-    technicianId: 'usr-katalin',
-    technicianName: 'Katalin Nagy',
-    technicianEmail: 'katalin.aoi@heimdall.dev',
-    scopeType: 'technology',
-    targetId: 'Automatic Optical Inspection',
-    backupTechnicianId: 'usr-varga',
-    backupTechnicianName: 'Gábor Varga',
-    assignedByRole: 'manager',
-    assignedByUserName: 'András Molnár (Plant Manager)'
-  }
-]
-
-function loadInitialRules(): TechnicianRuleEntry[] {
-  const result: TechnicianRuleEntry[] = featureFlags.enableDevFeatures ? [...FALLBACK_RULES] : []
-  try {
-    const datasetRules = getPlantTechnicianRules()
-    if (datasetRules && datasetRules.length > 0) {
-      for (const r of datasetRules) {
-        if (!result.some(existing => existing.id === r.id)) {
-          const raw = (r.scopeType || '').toLowerCase().trim()
-          const normScope: ScopeType = raw.includes('tech') ? 'technology' : (raw.includes('group') || raw.includes('line')) ? 'group' : 'machine'
-          result.push({
-            id: r.id,
-            name: r.name,
-            technicianId: r.technicianId,
-            technicianName: r.technicianName,
-            technicianEmail: r.technicianEmail,
-            scopeType: normScope,
-            targetId: r.targetId,
-            categoryFilter: r.categoryFilter,
-            backupTechnicianId: r.backupTechnicianId,
-            backupTechnicianName: r.backupTechnicianName,
-            assignedByRole: r.assignedByRole
-          })
-        }
-      }
-    }
-  } catch {
-    // Dataset not available, use fallback
-  }
-  return result
-}
-
-const rules: TechnicianRuleEntry[] = loadInitialRules()
-
-const INITIAL_ABSENCES: ShiftAbsenceEntry[] = [
-  {
-    id: 'abs-001',
-    technicianId: 'usr-kovacs',
-    technicianName: 'István Kovács',
-    reason: 'Vacation',
-    startDate: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
-    endDate: new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
-    markedBy: 'Shift Leader Ferenc',
-    backupTechnicianId: 'usr-varga',
-    backupTechnicianName: 'Gábor Varga',
-    active: true
-  }
-]
-
-const absences: ShiftAbsenceEntry[] = featureFlags.enableDevFeatures ? [...INITIAL_ABSENCES] : []
-
-const INITIAL_TEAMS_OOO: TeamsOooEntry[] = [
+/** Simulated Teams presence of the sample people (dev builds only, like {@link SEEDED_CANDIDATES}). */
+const INITIAL_TEAMS_OOO: TeamsOooEntry[] = __HEIMDALL_DEV__ ? [
   {
     id: 'usr-sally',
     userId: 'usr-sally',
@@ -297,7 +188,7 @@ const INITIAL_TEAMS_OOO: TeamsOooEntry[] = [
     availability: 'Available',
     isOutOfOffice: false
   }
-]
+] : []
 
 const teamsOoo: TeamsOooEntry[] = featureFlags.enableDevFeatures ? [...INITIAL_TEAMS_OOO] : []
 
@@ -417,108 +308,6 @@ export function validateDedicationGovernance(params: {
   return { authorized: true }
 }
 
-export function getAllRules(): TechnicianRuleEntry[] {
-  return rules
-}
-
-export function createRule(data: {
-  name?: string
-  technicianId?: string
-  technicianName: string
-  technicianEmail?: string
-  scopeType: string
-  targetId?: string
-  target?: string
-  categoryFilter?: string
-  backupTechnicianId?: string
-  backupTechnicianName?: string
-  backupTechnician?: string
-  role?: string
-}, caller: DedicationCaller): TechnicianRuleEntry {
-  const normScope = normalizeScopeType(data.scopeType)
-  const targetId = data.targetId || data.target || ''
-
-  // Governance runs against the signed-in caller only; client-sent callerRole / assignedBy* fields
-  // are not part of the data and are never read.
-  const callerRole = caller.role
-  const callerUserName = caller.userName
-  const callerUserId = caller.userId
-
-  // Run governance verification
-  const check = validateDedicationGovernance({
-    callerRole,
-    callerUserName,
-    callerUserId,
-    technicianName: data.technicianName,
-    technicianId: data.technicianId,
-    scopeType: normScope
-  })
-
-  if (!check.authorized) {
-    throw Object.assign(new Error(check.error || 'Unauthorized dedication'), { statusCode: 403 })
-  }
-
-  const matchedTech = findCandidateByNameOrId(data.technicianName)
-  const matchedBackup = data.backupTechnician || data.backupTechnicianName
-    ? findCandidateByNameOrId(data.backupTechnician || data.backupTechnicianName || '')
-    : undefined
-
-  const newRule: TechnicianRuleEntry = {
-    id: `rule-${randomUUID().slice(0, 8)}`,
-    name: data.name || `${data.technicianName} [${normScope.toUpperCase()}: ${targetId}]`,
-    technicianId: data.technicianId || matchedTech?.id || `tech-${randomUUID().slice(0, 6)}`,
-    technicianName: data.technicianName,
-    technicianEmail: data.technicianEmail || matchedTech?.email,
-    scopeType: normScope,
-    targetId,
-    categoryFilter: data.categoryFilter || undefined,
-    backupTechnicianId: data.backupTechnicianId || matchedBackup?.id,
-    backupTechnicianName: data.backupTechnicianName || data.backupTechnician,
-    assignedByRole: callerRole,
-    assignedByUserId: callerUserId,
-    assignedByUserName: callerUserName
-  }
-
-  // No accounts for the people a rule names: users come from sign-in and user administration (the
-  // backend refuses unknown technicianId / backupTechnicianId with 400).
-  rules.push(newRule)
-  return newRule
-}
-
-export function deleteRule(id: string): boolean {
-  const idx = rules.findIndex(r => r.id === id)
-  if (idx === -1) return false
-  rules.splice(idx, 1)
-  return true
-}
-
-export function getAllAbsences(): ShiftAbsenceEntry[] {
-  return absences
-}
-
-export function getActiveAbsences(): ShiftAbsenceEntry[] {
-  return absences.filter(a => a.active)
-}
-
-export function createAbsence(data: Omit<ShiftAbsenceEntry, 'id' | 'active'>): ShiftAbsenceEntry {
-  const newAbsence: ShiftAbsenceEntry = {
-    id: `abs-${randomUUID().slice(0, 8)}`,
-    ...data,
-    active: true
-  }
-
-  // No accounts for the people an absence names (see createRule).
-  absences.unshift(newAbsence)
-  return newAbsence
-}
-
-export function resolveAbsence(id: string): boolean {
-  const abs = absences.find(a => a.id === id)
-  if (!abs) return false
-  abs.active = false
-  return true
-}
-
 export function getTeamsOooStatuses(): TeamsOooEntry[] {
   return teamsOoo
 }
@@ -545,42 +334,4 @@ export function toggleSimulatedOoo(userIdOrName: string, isOoo: boolean): TeamsO
     }
   }
   return entry
-}
-
-export function isPersonAvailable(technicianIdOrName: string): { available: boolean; reason?: string; backupName?: string } {
-  const query = technicianIdOrName.toLowerCase().trim()
-
-  // Check shift absence
-  const absence = absences.find(a =>
-    a.active && (
-      a.technicianId.toLowerCase() === query ||
-      a.technicianName.toLowerCase() === query ||
-      a.technicianName.toLowerCase().includes(query)
-    )
-  )
-  if (absence) {
-    return {
-      available: false,
-      reason: `Shift absence: ${absence.reason} (Marked by ${absence.markedBy})`,
-      backupName: absence.backupTechnicianName
-    }
-  }
-
-  // Check Teams OOO
-  const ooo = teamsOoo.find(t =>
-    t.isOutOfOffice && (
-      t.userId.toLowerCase() === query ||
-      t.displayName.toLowerCase() === query ||
-      t.displayName.toLowerCase().includes(query)
-    )
-  )
-  if (ooo) {
-    return {
-      available: false,
-      reason: `Teams Out of Office: ${ooo.oooMessage || 'Away'}`,
-      backupName: 'On-duty shift supervisor'
-    }
-  }
-
-  return { available: true }
 }

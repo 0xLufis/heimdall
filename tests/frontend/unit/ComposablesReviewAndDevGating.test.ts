@@ -3,7 +3,7 @@ import { useLauncher } from '~/composables/useLauncher'
 import { useShortcuts } from '~/composables/useShortcuts'
 import { getFeatureFlags, featureFlags } from '~~/server/utils/featureFlags'
 import { listCachedTickets , SYSTEM_TICKET_SCOPE } from '~~/server/utils/ticketsStore'
-import { getAllRules, getAllAbsences, getTeamsOooStatuses } from '~~/server/utils/technicianRulesStore'
+import * as technicianRulesStore from '~~/server/utils/technicianRulesStore'
 import { getCachedTelemetryDatapoints } from '~~/server/utils/telemetryCacheStore'
 import { ExternalEnterpriseMaintenanceAdapter } from '~/services/maintenance/ExternalEnterpriseMaintenanceAdapter'
 
@@ -58,16 +58,13 @@ describe('Composables Review and Dev Gating Suite', () => {
       expect(Array.isArray(tickets)).toBe(true)
     })
 
-    it('provides technician rules, absences, and teams status', () => {
-      const rules = getAllRules()
-      expect(Array.isArray(rules)).toBe(true)
-      expect(rules.length).toBeGreaterThan(0)
-
-      const absences = getAllAbsences()
-      expect(Array.isArray(absences)).toBe(true)
-
-      const teams = getTeamsOooStatuses()
+    it('provides the simulated teams status; BFF-local rules and absences are gone', () => {
+      const teams = technicianRulesStore.getTeamsOooStatuses()
       expect(Array.isArray(teams)).toBe(true)
+      // Fixture technician rules used to load in every build; rules live in the backend now.
+      for (const removed of ['getAllRules', 'createRule', 'getAllAbsences', 'createAbsence', 'isPersonAvailable']) {
+        expect(removed in technicianRulesStore).toBe(false)
+      }
     })
 
     it('returns empty telemetry datapoints when dev features are disabled in production and no cache exists', async () => {

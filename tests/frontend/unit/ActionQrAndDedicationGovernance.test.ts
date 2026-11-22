@@ -3,10 +3,7 @@ import { mount } from '@vue/test-utils'
 import { useActionQr } from '../../../src/frontend/web/app/composables/useActionQr'
 import SearchableTargetCombobox from '../../../src/frontend/web/app/components/common/SearchableTargetCombobox.vue'
 import {
-  validateDedicationGovernance,
-  createRule,
-  SEEDED_CANDIDATES,
-  findCandidateByNameOrId
+  validateDedicationGovernance
 } from '../../../src/frontend/web/server/utils/technicianRulesStore'
 import { useTestDatabase } from '~~/vitest.database'
 
@@ -236,29 +233,6 @@ describe('Action QR Composable & Role Dedication Governance Suite', () => {
         scopeType: 'group'
       })
       expect(mgrGroup.authorized).toBe(true)
-    })
-
-    it('createRule enforces role governance and throws 403 on violations', () => {
-      // Successful self-assignment by engineer
-      const rule = createRule({
-        technicianName: 'Engineer Sally',
-        targetId: 'Milling',
-        scopeType: 'technology'
-      }, { role: 'engineer', userName: 'Engineer Sally' })
-      expect(rule.id).toBeDefined()
-      expect(rule.technicianName).toBe('Engineer Sally')
-      expect(rule.scopeType).toBe('technology')
-
-      // Violation: engineer dedicating someone else throws error
-      expect(() => {
-        createRule({
-          technicianName: 'István Kovács',
-          targetId: 'STATION-01',
-          scopeType: 'machine',
-          // A client-sent callerRole is not part of the data and cannot widen the caller's authority.
-          callerRole: 'system_admin'
-        } as any, { role: 'engineer', userName: 'Engineer Sally' })
-      }).toThrow('Engineers and technicians can only dedicate themselves')
     })
   })
 

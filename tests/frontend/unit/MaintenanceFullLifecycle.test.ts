@@ -15,14 +15,8 @@ import {
   parseQrUri
 } from '../../../src/frontend/web/app/utils/qrActionGenerator'
 import {
-  getAllRules,
-  createRule,
-  getAllAbsences,
-  createAbsence,
-  resolveAbsence,
   getTeamsOooStatuses,
-  toggleSimulatedOoo,
-  isPersonAvailable
+  toggleSimulatedOoo
 } from '../../../src/frontend/web/server/utils/technicianRulesStore'
 import {
   updateTicketStatus,
@@ -193,24 +187,16 @@ describe('Maintenance Full Incident Lifecycle Suite', () => {
     })
   })
 
-  describe('Teams Out of Office & Shift Absence Notification Exclusion', () => {
-    it('checks person availability against both shift absences and Teams OOO', () => {
-      const status = isPersonAvailable('usr-orwell')
-      expect(status.available).toBe(false)
-      expect(status.reason).toContain('Teams Out of Office')
+  describe('Simulated Teams Out of Office (dev)', () => {
+    it('reports the sample presence and toggles it by exact id', () => {
+      const orwell = getTeamsOooStatuses().find(e => e.userId === 'usr-orwell')
+      expect(orwell?.isOutOfOffice).toBe(true)
 
-      const available = isPersonAvailable('usr-sally')
-      expect(available.available).toBe(true)
-    })
-
-    it('allows toggling simulated Teams OOO state in development', () => {
       toggleSimulatedOoo('usr-sally', true)
-      const after = isPersonAvailable('usr-sally')
-      expect(after.available).toBe(false)
+      expect(getTeamsOooStatuses().find(e => e.userId === 'usr-sally')?.availability).toBe('OutOfOffice')
 
       toggleSimulatedOoo('usr-sally', false)
-      const restored = isPersonAvailable('usr-sally')
-      expect(restored.available).toBe(true)
+      expect(getTeamsOooStatuses().find(e => e.userId === 'usr-sally')?.availability).toBe('Available')
     })
   })
 

@@ -262,10 +262,6 @@ export function getPlantMachines(): PlantMachine[] {
   return machines
 }
 
-export function getPlantTechnicianRules(): PlantTechnicianRule[] {
-  return getEnterpriseDataset().technicianRules
-}
-
 // ---------------------------------------------------------------------------
 // Canonical Inventory Dataset System
 // ---------------------------------------------------------------------------

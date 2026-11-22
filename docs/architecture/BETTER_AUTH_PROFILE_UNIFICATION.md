@@ -45,10 +45,8 @@ The original design provisioned an `auth.user` row (`<id>@factory.corp`, default
 - Creating a ticket or a comment creates no account: the BFF records the comment author as given (the session user on `POST /api/tickets/{id}/comments`), and the backend refuses unknown assignees with 400.
 
 ### 3.4 Technician Candidates & Assignment Rules
-- **Frontend BFF**: `frontend/web/server/utils/technicianRulesStore.ts`
-- **Backend API**: `backend/App.Backend.Api/Controllers/V1/TechnicianController.cs`
-- Creating rules or absence delegations ensures `technicianId` and `backupTechnicianId` profiles in `auth.user`.
-- If candidates are queried on an unseeded environment, the backend automatically seeds the candidate pool into `db.AuthUsers`.
+- **Backend API**: `backend/App.Backend.Api/Controllers/V1/TechnicianController.cs` stores the rules; the BFF route `POST /api/technicians/rules` checks the dedication governance (`server/utils/technicianRulesStore.ts`) and forwards. The BFF keeps no rules or absences of its own.
+- Rules name existing people only: the backend refuses unknown `technicianId` / `backupTechnicianId` with 400.
 
 ### 3.5 Pipeline & Database Initialization
 - **Seed Pipeline**: `seed_data/seed_pipeline.py`
