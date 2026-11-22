@@ -63,14 +63,4 @@ describe("Authentication Logic", () => {
     }
   });
 
-  it("should require ENABLE_DEV_HTTP_SEED in development", () => {
-    const isSeedAllowed = (nodeEnv: string, enableFlag?: string) => {
-      return nodeEnv === "development" && enableFlag === "true";
-    };
-
-    expect(isSeedAllowed("development", undefined)).toBe(false);
-    expect(isSeedAllowed("development", "false")).toBe(false);
-    expect(isSeedAllowed("production", "true")).toBe(false);
-    expect(isSeedAllowed("development", "true")).toBe(true);
-  });
 });

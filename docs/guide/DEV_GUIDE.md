@@ -24,7 +24,6 @@ heimdall/
 ├── fixtures/                # Canonical enterprise plant dataset (JSON)
 ├── seed_data/               # Enterprise seed pipeline and the "Nordvik NV1" demo dataset (demo/)
 ├── simulators/
-│   ├── active_directory/    # Standalone mock Active Directory / Graph server (port 5088)
 │   └── fleet/               # Edge fleet simulator (MQTT 5), mock CMI runner & simulated PC Docker containers
 ├── infra/
 │   ├── database/            # PostgreSQL 18, Redis 7.4, pgAdmin, TLS entrypoint and init scripts
@@ -171,8 +170,8 @@ bun run dev
 Access the application at `http://localhost:3000`.
 
 `just start frontend` (and `just dev`) additionally exports the dev feature flags from the repository's
-`.env.dev`: `HEIMDALL_ENABLE_DEV`, `HEIMDALL_ENABLE_DEBUG`, `HEIMDALL_DEBUG`, `NUXT_PUBLIC_ENABLE_DEV_FEATURES`,
-`NUXT_PUBLIC_ENABLE_DEBUG_FEATURES` and `ENABLE_DEV_HTTP_SEED`. These enable the dev conveniences (the BFF's
+`.env.dev`: `HEIMDALL_ENABLE_DEV`, `HEIMDALL_ENABLE_DEBUG`, `HEIMDALL_DEBUG`, `NUXT_PUBLIC_ENABLE_DEV_FEATURES`
+and `NUXT_PUBLIC_ENABLE_DEBUG_FEATURES`. These enable the dev conveniences (the BFF's
 anonymous "System Administrator" fallback, the demo kiosk tokens and the kiosk terminal's dev auth bypass, the
 debug features). It also exports `HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS=127.0.0.1`: the remote-desktop gateway
 is off in dev, and with `HEIMDALL_REMOTE_DESKTOP_GATEWAY=true just start frontend` it may then relay to the Windows
@@ -526,7 +525,7 @@ the seeded data). A station's ClientPc, in SQL:
 ```bash
 # second Nuxt server on :3100 next to the main one (from src/frontend/web, same backend)
 HEIMDALL_ENABLE_DEV=true HEIMDALL_ENABLE_DEBUG=true HEIMDALL_DEBUG=true NUXT_PUBLIC_ENABLE_DEV_FEATURES=true \
-NUXT_PUBLIC_ENABLE_DEBUG_FEATURES=true ENABLE_DEV_HTTP_SEED=true HEIMDALL_TERMINAL_DEV_BYPASS=false \
+NUXT_PUBLIC_ENABLE_DEBUG_FEATURES=true HEIMDALL_TERMINAL_DEV_BYPASS=false \
 HEIMDALL_TERMINAL_TOKENS='e2e-kiosk-l01-op020-token@<clientPcId of LINE-01-OP020>' \
   nice -n 10 bun x nuxt dev --host 127.0.0.1 --port 3100
 

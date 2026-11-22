@@ -194,7 +194,6 @@ heimdall/
 │   ├── database/            # PostgreSQL 18 + Redis Docker Compose, TLS entrypoint, init scripts
 │   └── windows/             # Windows 10 IoT VM container for agent tests, kiosk overlay launcher
 ├── simulators/
-│   ├── active_directory/    # Standalone mock Active Directory / Graph server (port 5088)
 │   └── fleet/               # Edge fleet simulator, mock CMI runner & simulated PC Docker containers
 ├── tools/
 │   ├── cad/                 # Synthetic DXF CAD floor plan generator
@@ -483,7 +482,7 @@ cd src/frontend/web && bun x playwright test
 
 Heimdall includes built-in enterprise tooling for manufacturing IT/OT environments:
 - **Canonical Plant Dataset:** Driven by `fixtures/enterprise_plant_dataset.json`, defining 16 tenant organizations, 10 directory security groups, 60 consolidated users, 14 VLAN-partitioned OUs (VLANs 10–60), 56 edge IPC controllers, and 100 plant machines across 8 automated lines.
-- **Simulated Directory & Mock Graph:** Emulates directory query protocols (`/api/ad-mock/v1.0/*`) and RFC 4511 LDAP directory search endpoints, plus a standalone Python server on port 5088 (`simulators/active_directory/mock_ad_server.py`).
+- **Simulated Directory & Mock Graph:** Emulates directory query protocols (`/api/ad-mock/v1.0/*`, served by the web BFF in dev builds) and RFC 4511 LDAP directory search endpoints.
 - **Mock CMI Runner & Edge PC Containers:** Emulates Windows WMI (`wmic`) and PowerShell (`Get-CimInstance`) queries on Linux edge containers (`simulators/fleet/docker-compose.simulated-pc.yml`), exposing hardware diagnostics on port 8080.
 - **Better-Auth & Directory Security Group Org Governance:** Evaluates directory claims to dynamically provision organizations and assign tenant roles (`owner`, `admin`, `member`) via `/dashboard/security-groups`.
 - **MFA Policy & PKI Certificate Assignment:** Enforces configurable MFA timeout rules per role (e.g., sys admin always, engineers weekly, technicians monthly) and assigns project root CA certificates to hosts by Active Directory OU.

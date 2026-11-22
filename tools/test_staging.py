@@ -4,7 +4,7 @@ Heimdall Staging Environment Verification Test Suite
 =====================================================
 Validates that the staging environment is strictly isolated and correctly configured:
 1. Seed data referential integrity (100 stations, 16 organizations, 56 PCs, 550 serialized spares).
-2. Strict dev features suppression (HEIMDALL_ENABLE_DEV=false, NUXT_PUBLIC_ENABLE_DEV_FEATURES=false, ENABLE_DEV_HTTP_SEED=false).
+2. Strict dev features suppression (HEIMDALL_ENABLE_DEV=false, NUXT_PUBLIC_ENABLE_DEV_FEATURES=false).
 3. Debug diagnostic features enablement (HEIMDALL_ENABLE_DEBUG=true, NUXT_PUBLIC_ENABLE_DEBUG_FEATURES=true) on
    dev-feature builds: debug features are compiled only into dev builds, so docker-compose.staging.yml builds its
    images with HEIMDALL_DEV_FEATURES=true / HEIMDALL_DEV_BUILD=true (dev features stay off at run time).
@@ -48,7 +48,6 @@ def test_env_staging_file():
     print("   • Checking dev/debug feature flags...")
     assert env.get("HEIMDALL_ENABLE_DEV") == "false", f"HEIMDALL_ENABLE_DEV must be 'false' in staging! Got: {env.get('HEIMDALL_ENABLE_DEV')}"
     assert env.get("NUXT_PUBLIC_ENABLE_DEV_FEATURES") == "false", "NUXT_PUBLIC_ENABLE_DEV_FEATURES must be 'false' in staging!"
-    assert env.get("ENABLE_DEV_HTTP_SEED") == "false", "ENABLE_DEV_HTTP_SEED must be 'false' in staging!"
     assert env.get("HEIMDALL_ENABLE_DEBUG") == "true", "HEIMDALL_ENABLE_DEBUG must be 'true' in staging!"
     assert env.get("NUXT_PUBLIC_ENABLE_DEBUG_FEATURES") == "true", "NUXT_PUBLIC_ENABLE_DEBUG_FEATURES must be 'true' in staging!"
 

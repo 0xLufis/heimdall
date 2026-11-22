@@ -240,7 +240,7 @@ start-service TARGET:
                 # (HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS: the dev remote-desktop target, for HEIMDALL_REMOTE_DESKTOP_GATEWAY=true)
                 while IFS='=' read -r key value; do
                     case "$key" in
-                        HEIMDALL_ENABLE_DEV|HEIMDALL_ENABLE_DEBUG|HEIMDALL_DEBUG|NUXT_PUBLIC_ENABLE_DEV_FEATURES|NUXT_PUBLIC_ENABLE_DEBUG_FEATURES|ENABLE_DEV_HTTP_SEED|HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS)
+                        HEIMDALL_ENABLE_DEV|HEIMDALL_ENABLE_DEBUG|HEIMDALL_DEBUG|NUXT_PUBLIC_ENABLE_DEV_FEATURES|NUXT_PUBLIC_ENABLE_DEBUG_FEATURES|HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS)
                             if [ -z "${!key+x}" ]; then export "$key=$value"; fi
                             ;;
                     esac

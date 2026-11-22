@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Integration test for Simulated PC Daemon and Mock Active Directory
+Integration test for the Simulated PC Daemon
 """
 
 import unittest
@@ -8,23 +8,9 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../active_directory'))
-
-from mock_ad_server import MockActiveDirectoryService
 from simulated_pc_daemon import SimulatedPcState, build_system_info_request
 
 class TestSimulatedPcIntegration(unittest.TestCase):
-    def setUp(self):
-        self.ad_service = MockActiveDirectoryService()
-
-    def test_mock_ad_directory_and_devices(self):
-        devices = self.ad_service.get_devices()
-        self.assertGreaterEqual(len(devices), 10)
-        hostnames = [d['deviceHostName'] for d in devices]
-        self.assertIn('IPC-L01-OP030-DEDICATED', hostnames)
-        self.assertIn('IPC-L01-CONVEYOR-MAIN', hostnames)
-        self.assertIn('IPC-L01-ROB-ALPHA', hostnames)
-
     def test_simulated_pc_state_and_cmi(self):
         s = SimulatedPcState('IPC-L01-ROB-ALPHA')
         self.assertEqual(s.pc.get('machineType'), 'IndustrialController')

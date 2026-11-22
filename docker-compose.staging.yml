@@ -127,7 +127,6 @@ services:
       - HEIMDALL_ENABLE_DEBUG=true
       - NUXT_PUBLIC_ENABLE_DEV_FEATURES=false
       - NUXT_PUBLIC_ENABLE_DEBUG_FEATURES=true
-      - ENABLE_DEV_HTTP_SEED=false
       - BACKEND_API_URL=http://backend:5099
       # Browser-facing: same origin, routed to the backend by the reverse proxy (/hubs/) or the BFF.
       - SIGNALR_HUB_URL=/hubs/maintenance
