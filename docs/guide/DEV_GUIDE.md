@@ -66,7 +66,7 @@ just db-up
 ### 3.2 Applying Database Migrations
 Migrations are stored in `src/shared/App.Shared/Migrations`:
 ```bash
-dotnet ef database update \
+DOTNET_ROLL_FORWARD=Major dotnet ef database update \
   --project src/shared/App.Shared \
   --startup-project src/backend/App.Backend.Api
 ```
@@ -86,15 +86,44 @@ psql -v ON_ERROR_STOP=1 "postgresql://ef_admin:migrate@127.0.0.1:5432/heimdall_d
 ```
 A database on an older migration is first brought to `20261118194559_AuditLogImmutability` with a pre-squash
 checkout (commit `75f8fb42`: `dotnet ef database update`), then baselined. Alternatively, rebuild the dev database
-from scratch (this deletes its data; stop the backend first):
+from scratch with `just db-rebuild` (below; this deletes its data).
+
+#### Rebuilding the dev database from scratch (`just db-rebuild`)
 ```bash
-PG_USER=$(cat infra/database/secrets/pg_user.txt)
-docker exec postgres_heimdall psql -U "$PG_USER" -d postgres \
-  -c "DROP DATABASE heimdall_dev_db WITH (FORCE)" -c "CREATE DATABASE heimdall_dev_db"
-docker exec -u postgres -e POSTGRES_USER="$PG_USER" -e POSTGRES_DB=heimdall_dev_db \
-  postgres_heimdall bash /docker-entrypoint-initdb.d/01-init-roles.sh   # roles, schemas, grants
-just dev-setup   # EF baseline, Drizzle auth schema, grants on the new tables, seed
+just stop backend && just stop frontend   # required: the command refuses while either runs
+just db-rebuild                           # schema only (DATASET none)
+just db-rebuild enterprise                # + the enterprise dataset (just db-seed)
+just db-rebuild demo                      # + the Nordvik NV1 demo dataset (just demo-seed)
+SKIP_BACKUP=1 just db-rebuild demo        # without the backup
 ```
+`tools/db_rebuild.py`, dev database only: it refuses unless the database is `heimdall_dev_db` (`POSTGRES_DB`, if set)
+and the backend and frontend dev services are stopped (their PID files under `/tmp/heimdall_dev_pids`, as `just stop`
+uses them; a service started by hand outside `just` is not detected). Then it
+
+1. writes a `pg_dump -Fc` backup to `.backups/heimdall_dev_db-<timestamp>.dump` (git-ignored; the command prints the
+   `pg_restore` line) unless `SKIP_BACKUP=1`;
+2. drops `heimdall_dev_db` (`WITH (FORCE)`: open connections, e.g. pgAdmin, are closed) and creates it again;
+3. runs `infra/database/init/01-init-roles.sh` (roles, `backend` / `auth` schemas, grants), then the EF Core migrations
+   (`DOTNET_ROLL_FORWARD=Major dotnet ef database update ...`, as above) and the Drizzle auth migrations, with the same
+   code as `just dev-setup` (`run_migrations` in `tools/dev_setup.py`);
+4. seeds the dataset through `just db-seed` or `just demo-seed`.
+
+The demo dataset's templates extend the backend's built-in generic templates by code (`extends_code` in
+`seed_data/demo/templates.json`), and the backend inserts its built-ins only on its first `GET /api/v1/templates`.
+After `just db-rebuild demo` the links are therefore still empty; once the backend runs, finish with the command it prints:
+```bash
+just start backend
+curl -fsS http://127.0.0.1:5099/api/v1/templates >/dev/null && just demo-seed && just demo-runtime
+```
+(`demo-seed` is idempotent; the second run links the templates, `demo-runtime` registers the demo Lua scripts and
+replays the demo telemetry.) Then start the frontend and the simulator (`just start frontend`, `just sim-reset demo` or
+`just sim-demo`). On a `none` rebuild the frontend's dev plugin `ensureAdminUser` creates the sign-in account `admin`
+(`admin@heimdall.dev`) when the frontend starts.
+
+`HEIMDALL_PG_CONTAINER`, `HEIMDALL_PG_HOST`, `HEIMDALL_PG_PORT` and `HEIMDALL_PID_DIR` (defaults `postgres_heimdall`,
+`127.0.0.1`, `5432`, `/tmp/heimdall_dev_pids`) point the command at another postgres container, e.g. a throwaway
+`postgres:18` with `infra/database/init` mounted at `/docker-entrypoint-initdb.d`, to test it; `just db-seed` and
+`just demo-seed` honour `HEIMDALL_PG_CONTAINER` as well. The database name is always `heimdall_dev_db`.
 
 To create a new migration after modifying domain models:
 ```bash

@@ -189,15 +189,25 @@ def check_ports():
     return port_status
 
 
-def run_migrations():
+def run_migrations(container="postgres_heimdall", pg_user=None, ef_connection=None, drizzle_url=None):
+    """EF Core migrations, Drizzle auth migrations, then the role script again (grants on the new tables).
+
+    Defaults: the dev container and the dev connection settings (appsettings.Development.json, DATABASE_URL or
+    the drizzle_admin URL below). tools/db_rebuild.py passes them explicitly.
+    """
     print(">> Applying EF Core database migrations...")
+    ef_env = dict(os.environ)
+    ef_env.setdefault("DOTNET_ROLL_FORWARD", "Major")
+    if ef_connection:
+        ef_env["ConnectionStrings__DefaultConnection"] = ef_connection
+    ef_args = [
+        "dotnet", "ef", "database", "update",
+        "--project", "src/shared/App.Shared",
+        "--startup-project", "src/backend/App.Backend.Api",
+    ]
     try:
         subprocess.run(["dotnet", "tool", "restore"], cwd=ROOT_DIR, check=True)
-        subprocess.run([
-            "dotnet", "ef", "database", "update",
-            "--project", "src/shared/App.Shared",
-            "--startup-project", "src/backend/App.Backend.Api",
-        ], cwd=ROOT_DIR, check=True)
+        subprocess.run(ef_args, cwd=ROOT_DIR, env=ef_env, check=True)
     except subprocess.CalledProcessError as e:
         print(f"Error applying database migrations: {e}")
         return False
@@ -206,6 +216,8 @@ def run_migrations():
     print(">> Applying Drizzle auth-schema migrations...")
     web_dir = os.path.join(ROOT_DIR, "src", "frontend", "web")
     drizzle_env = dict(os.environ)
+    if drizzle_url:
+        drizzle_env["DATABASE_URL"] = drizzle_url
     drizzle_env.setdefault(
         "DATABASE_URL", "postgresql://drizzle_admin:migrate@127.0.0.1:5432/heimdall_dev_db"
     )
@@ -216,16 +228,17 @@ def run_migrations():
         # Tables created by ef_admin / drizzle_admin are not covered by the default privileges set
         # at init time, so re-run the (idempotent) role script to grant the runtime roles access.
         # The database superuser is whatever the container was initialised with.
-        pg_user = "postgres"
-        try:
-            with open(os.path.join(ROOT_DIR, "infra", "database", "secrets", "pg_user.txt")) as f:
-                pg_user = f.read().strip() or pg_user
-        except OSError:
-            pass
+        if not pg_user:
+            pg_user = "postgres"
+            try:
+                with open(os.path.join(ROOT_DIR, "infra", "database", "secrets", "pg_user.txt")) as f:
+                    pg_user = f.read().strip() or pg_user
+            except OSError:
+                pass
         subprocess.run([
             "docker", "exec", "-u", "postgres",
             "-e", f"POSTGRES_USER={pg_user}", "-e", "POSTGRES_DB=heimdall_dev_db",
-            "postgres_heimdall", "bash", "/docker-entrypoint-initdb.d/01-init-roles.sh",
+            container, "bash", "/docker-entrypoint-initdb.d/01-init-roles.sh",
         ], cwd=ROOT_DIR, check=True, stdout=subprocess.DEVNULL)
     except (subprocess.CalledProcessError, FileNotFoundError) as e:
         print(f"Error applying Drizzle auth-schema migrations: {e}")

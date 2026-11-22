@@ -453,25 +453,34 @@ db-down:
     @if [ -d "infra/database" ]; then (cd infra/database && docker compose down 2>/dev/null || true); fi
     @echo "✓ Database containers stopped."
 
-# Seed development database with full enterprise dataset
+# Seed development database with full enterprise dataset (HEIMDALL_PG_CONTAINER: another postgres container, tests only)
 db-seed:
     #!/usr/bin/env bash
     set -euo pipefail
-    just db-up
+    container="${HEIMDALL_PG_CONTAINER:-postgres_heimdall}"
+    if [ "$container" = "postgres_heimdall" ]; then just db-up; fi
     echo ">> Validating & applying seed data pipeline..."
     python3 seed_data/seed_pipeline.py --generate-all --validate
-    if docker ps | grep -q "postgres_heimdall"; then
-        docker exec -i postgres_heimdall psql -v ON_ERROR_STOP=1 -U postgres -d heimdall_dev_db < seed_data/incremental_seed.sql >/dev/null
-        echo "✓ Enterprise reference data (100 machines, 56 IPCs, 26 machine groups, 16 orgs, 107 users, 550 spares) applied to heimdall_dev_db."
-        echo "  No tickets / telemetry are seeded: run the simulator (just sim-reset) to produce plant activity."
+    if ! docker ps --format '{{{{.Names}}' | grep -qx "$container"; then
+        echo "✗ postgres container $container is not running: nothing was seeded." >&2
+        exit 1
     fi
+    docker exec -i "$container" psql -v ON_ERROR_STOP=1 -U postgres -d heimdall_dev_db < seed_data/incremental_seed.sql >/dev/null
+    echo "✓ Enterprise reference data (100 machines, 56 IPCs, 26 machine groups, 16 orgs, 107 users, 550 spares) applied to heimdall_dev_db."
+    echo "  No tickets / telemetry are seeded: run the simulator (just sim-reset) to produce plant activity."
+
+# Backup to .backups/ (SKIP_BACKUP=1: none), drop + recreate heimdall_dev_db, roles, EF + Drizzle migrations, seed.
+# Stop the backend and frontend first. See tools/db_rebuild.py and docs/guide/DEV_GUIDE.md section 3.2.
+# Rebuild the dev database from scratch and seed DATASET (none | enterprise | demo)
+db-rebuild DATASET="none":
+    @python3 tools/db_rebuild.py {{DATASET}}
 
 # ARGS go to scripts/seed_demo_data.py, e.g. `just demo-seed --reset --unpin-conflicts` (see seed_data/demo/README.md)
 # Load the story-driven Nordvik NV1 demo dataset into the dev DB (idempotent, dev-only, demo logins)
 demo-seed *ARGS:
     #!/usr/bin/env bash
     set -euo pipefail
-    just db-up
+    if [ "${HEIMDALL_PG_CONTAINER:-postgres_heimdall}" = "postgres_heimdall" ]; then just db-up; fi
     python3 scripts/seed_demo_data.py --with-logins {{ARGS}}
 
 # Validate the demo dataset offline (JSON, references, enums, SQL plan) and against the dev DB (rolled back)
