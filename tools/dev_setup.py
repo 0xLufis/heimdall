@@ -18,7 +18,6 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 PREREQUISITE_PORTS = [
     {"port": 3000, "service": "Nuxt 4 Web Frontend", "role": "Frontend Web Application"},
-    {"port": 5000, "service": "Legacy / Alt Backend", "role": "Diagnostic Port"},
     {"port": 5001, "service": "Backend API (secondary)", "role": "Cleartext HTTP (containers)"},
     {"port": 1883, "service": "Embedded MQTT Broker", "role": "Agent / Simulator Telemetry Ingestion"},
     {"port": 5099, "service": "Backend REST API (V1)", "role": "Core API Gateway"},
@@ -78,26 +77,22 @@ def check_aspnet_runtime(min_major=10):
 def check_prerequisites():
     print("\n[1/3] Verifying System Prerequisites...")
     print("-" * 73)
-    results = {}
     all_passed = True
 
     # 1. .NET 10 SDK
     dotnet_ok, dotnet_msg = check_tool_version("dotnet", ".NET SDK", "--version", r"(\d+\.\d+\.\d+)", "10.0.0")
     print(f"  • .NET 10 SDK:          {'[PASS]' if dotnet_ok else '[FAIL]'} {dotnet_msg}")
-    results["dotnet"] = dotnet_ok
     if not dotnet_ok: all_passed = False
 
     # 1b. ASP.NET Core shared runtime. The SDK alone is not enough: the backend (and its Swagger UI)
     # targets Microsoft.AspNetCore.App, which some distributions package separately from the SDK.
     aspnet_ok, aspnet_msg = check_aspnet_runtime() if dotnet_ok else (False, "Skipped (.NET SDK check failed)")
     print(f"  • ASP.NET Core Runtime: {'[PASS]' if aspnet_ok else '[FAIL]'} {aspnet_msg}")
-    results["aspnet"] = aspnet_ok
     if not aspnet_ok: all_passed = False
 
     # 2. Bun
     bun_ok, bun_msg = check_tool_version("bun", "Bun", "--version", r"(\d+\.\d+\.\d+)", "1.0.0")
     print(f"  • Bun Runtime:          {'[PASS]' if bun_ok else '[FAIL]'} {bun_msg}")
-    results["bun"] = bun_ok
     if not bun_ok: all_passed = False
 
     # 3. Docker & Docker Compose
@@ -112,7 +107,6 @@ def check_prerequisites():
             docker_ok = False
             docker_msg += " (Failed to communicate with Docker daemon)"
     print(f"  • Docker Daemon:        {'[PASS]' if docker_ok else '[FAIL]'} {docker_msg}")
-    results["docker"] = docker_ok
     if not docker_ok: all_passed = False
 
     # 4. Python 3.12+
@@ -123,29 +117,14 @@ def check_prerequisites():
         py_msg += " (Requires Python 3.12+)"
         all_passed = False
     print(f"  • Python 3.12+:         {'[PASS]' if py_ok else '[FAIL]'} {py_msg}")
-    results["python"] = py_ok
 
-    # 5. PostgreSQL client tools
+    # 5. PostgreSQL client: optional, the seed and migrations run psql inside the postgres container (docker exec).
     psql_ok, psql_msg = check_tool_version("psql", "PostgreSQL Client", "--version")
     if not psql_ok:
-        # Check if Docker container postgres is available as client fallback
-        try:
-            d_psql = subprocess.run(["docker", "run", "--rm", "postgres:18", "psql", "--version"],
-                                    capture_output=True, text=True, timeout=5)
-            if d_psql.returncode == 0:
-                psql_ok = True
-                psql_msg = f"Available via containerized PostgreSQL runtime ({d_psql.stdout.strip()})"
-            else:
-                psql_msg = "psql not in host PATH (Fallback container will be utilized during seed)"
-                psql_ok = True  # Tolerated via docker exec
-        except Exception:
-            psql_msg = "psql not found locally; Docker postgres container execution will be used"
-            psql_ok = True
+        psql_msg = "not on the host PATH (optional: seeding runs psql in the postgres container)"
+    print(f"  • PostgreSQL Client:    {'[PASS]' if psql_ok else '[INFO]'} {psql_msg}")
 
-    print(f"  • PostgreSQL Client:    {'[PASS]' if psql_ok else '[WARN]'} {psql_msg}")
-    results["psql"] = psql_ok
-
-    return all_passed, results
+    return all_passed
 
 
 def check_ports():
@@ -189,6 +168,15 @@ def check_ports():
     return port_status
 
 
+def pg_superuser():
+    """The superuser the postgres container was initialised with (infra/database/secrets/pg_user.txt, else postgres)."""
+    try:
+        with open(os.path.join(ROOT_DIR, "infra", "database", "secrets", "pg_user.txt")) as f:
+            return f.read().strip() or "postgres"
+    except OSError:
+        return "postgres"
+
+
 def run_migrations(container="postgres_heimdall", pg_user=None, ef_connection=None, drizzle_url=None):
     """EF Core migrations, Drizzle auth migrations, then the role script again (grants on the new tables).
 
@@ -228,13 +216,7 @@ def run_migrations(container="postgres_heimdall", pg_user=None, ef_connection=No
         # Tables created by ef_admin / drizzle_admin are not covered by the default privileges set
         # at init time, so re-run the (idempotent) role script to grant the runtime roles access.
         # The database superuser is whatever the container was initialised with.
-        if not pg_user:
-            pg_user = "postgres"
-            try:
-                with open(os.path.join(ROOT_DIR, "infra", "database", "secrets", "pg_user.txt")) as f:
-                    pg_user = f.read().strip() or pg_user
-            except OSError:
-                pass
+        pg_user = pg_user or pg_superuser()
         subprocess.run([
             "docker", "exec", "-u", "postgres",
             "-e", f"POSTGRES_USER={pg_user}", "-e", "POSTGRES_DB=heimdall_dev_db",
@@ -336,12 +318,11 @@ def main():
     parser = argparse.ArgumentParser(description="Heimdall Dev Setup & Environment Automation")
     parser.add_argument("--check-only", action="store_true", help="Run prerequisite and port diagnostics without modifying DB")
     parser.add_argument("--skip-seed", action="store_true", help="Initialize database containers and apply migrations without running enterprise seed")
-    parser.add_argument("--non-interactive", action="store_true", help="Run without interactive prompts")
     args = parser.parse_args()
 
     print_banner()
 
-    prereqs_ok, prereqs = check_prerequisites()
+    prereqs_ok = check_prerequisites()
     check_ports()  # prints the port report
 
     if args.check_only:

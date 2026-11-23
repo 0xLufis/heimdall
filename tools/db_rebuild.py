@@ -30,7 +30,7 @@ import sys
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from dev_setup import run_migrations  # noqa: E402
+from dev_setup import pg_superuser, run_migrations  # noqa: E402
 
 DEV_DB = "heimdall_dev_db"
 DATASETS = ("none", "enterprise", "demo")
@@ -42,14 +42,7 @@ def fail(message):
 
 
 def superuser():
-    user = os.environ.get("POSTGRES_USER")
-    if user:
-        return user
-    try:
-        with open(os.path.join(ROOT_DIR, "infra", "database", "secrets", "pg_user.txt")) as f:
-            return f.read().strip() or "postgres"
-    except OSError:
-        return "postgres"
+    return os.environ.get("POSTGRES_USER") or pg_superuser()
 
 
 def container_running(name):
