@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { controllerPath, machinePath } from '~/utils/entityLinks'
+import { machinePath } from '~/utils/entityLinks'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { computed, onMounted, ref, watch } from 'vue'

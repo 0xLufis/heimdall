@@ -19,11 +19,8 @@ const fallbackLabels = ref<Record<string, string>>({})
 /** Request-scoped under Nuxt (no cross-request leak on the server); a module ref in unit tests. */
 export function breadcrumbLabels(): Ref<Record<string, string>> {
   // `useState` is a Nuxt auto-import; under vitest it does not exist.
-  // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-  // @ts-ignore - guarded global
   if (typeof useState === 'function') {
     try {
-      // @ts-ignore - guarded global
       return useState<Record<string, string>>('page-breadcrumb-labels', () => ({}))
     } catch {
       // Outside a Nuxt context.
@@ -103,10 +100,8 @@ export function usePageBreadcrumb(label: MaybeRefOrGetter<string | null | undefi
     const base = (explicit || text.value || '').trim()
     return base ? `${base} · Heimdall` : 'Heimdall'
   })
-  // @ts-ignore - guarded global (Nuxt auto-import)
   if (typeof useHead === 'function') {
     try {
-      // @ts-ignore - guarded global
       useHead({ title: documentTitle })
     } catch {
       // Outside a Nuxt context.

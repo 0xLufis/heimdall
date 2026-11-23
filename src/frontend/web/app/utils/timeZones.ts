@@ -13,7 +13,7 @@ const FALLBACK_ZONES = ['Europe/Berlin', 'Europe/Budapest', 'Europe/London', 'Am
 
 /** Every IANA zone the runtime knows, `UTC` first; `current` is kept even when the runtime does not list it. */
 export function ianaTimeZones(current?: string | null): string[] {
-  let zones: string[] = []
+  let zones: string[]
   try {
     zones = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') ?? []
   } catch {

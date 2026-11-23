@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { Search, RotateCcw, Factory, Layers, Cpu, Activity, Sliders, X, Check } from 'lucide-vue-next'
+import { Search, RotateCcw, Factory, Layers, Cpu, Activity, Sliders, X, Check, Rows3 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { SegmentedControl, type ChoiceOption } from '~/components/ui/segmented-control'
 import { ChipGroup } from '~/components/ui/chip'
 import { Input } from '~/components/ui/input'
 import { useOrganizationMachineTypes } from '~/composables/useOrganizationMachineTypes'
-import { Rows3 } from 'lucide-vue-next'
 
 /** `table` (default): sortable rows grouped by line; `machines`: the card grid. */
 export type MachineView = 'table' | 'machines' | 'lines' | 'technologies' | 'schematic'

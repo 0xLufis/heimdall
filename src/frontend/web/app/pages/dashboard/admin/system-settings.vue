@@ -37,7 +37,6 @@ import {
   FolderTreeIcon,
   ShieldCheckIcon,
   ClockIcon,
-  SparklesIcon,
   Trash2Icon,
   LayersIcon,
 } from 'lucide-vue-next'

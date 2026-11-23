@@ -3,7 +3,6 @@ import { ref, computed, watch } from 'vue'
 import {
   X,
   Bot,
-  Sparkles,
   Layers,
   CheckCircle2,
   AlertTriangle,

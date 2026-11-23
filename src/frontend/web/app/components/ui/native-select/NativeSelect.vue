@@ -27,7 +27,7 @@ const props = withDefaults(defineProps<{
   class?: HTMLAttributes["class"]
   wrapperClass?: HTMLAttributes["class"]
 }>(), {
-  modelValue: "",
+  modelValue: () => "",
   modelModifiers: () => ({}),
   size: 'md',
   block: false,

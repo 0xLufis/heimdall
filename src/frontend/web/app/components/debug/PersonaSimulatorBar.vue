@@ -4,7 +4,6 @@
  * a dev / debug feature, compiled only into dev builds (`__HEIMDALL_DEV__`; DelegationsManager loads it lazily
  * and a production build drops it).
  */
-import { Sparkles } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import { useAuthSession, DEMO_PERSONAS } from '~/composables/useAuthSession'
 

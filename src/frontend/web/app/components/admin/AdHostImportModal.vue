@@ -18,7 +18,6 @@ import {
   EyeIcon,
   CheckCircle2Icon,
   AlertCircleIcon,
-  SparklesIcon,
   DownloadIcon,
   PlusIcon,
   Trash2Icon,

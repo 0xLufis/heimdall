@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { controllerPath, machinePath } from '~/utils/entityLinks'
+import { controllerPath } from '~/utils/entityLinks'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, watch } from 'vue'
 import {

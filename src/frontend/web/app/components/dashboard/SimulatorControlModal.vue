@@ -8,7 +8,6 @@ import {
   X,
   CheckCircle2,
   AlertTriangle,
-  Sparkles,
   Plus,
   Factory,
   Gauge,

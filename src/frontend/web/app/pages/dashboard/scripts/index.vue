@@ -11,7 +11,7 @@ import { useLuaExtensions } from '~/composables/useLuaExtensions'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { useBrowserLua } from '~/composables/useBrowserLua'
 import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
-import type { LuaScriptRecord, LuaScriptRun, LuaScriptTriggerType } from '~/types/lua'
+import type { LuaScriptRecord, LuaScriptRun, LuaScriptTriggerType, LuaAccessRequest } from '~/types/lua'
 import type { ClientLuaRunResult } from '~/utils/lua/browser/sandbox'
 import LuaKpiWizard from '~/components/lua/LuaKpiWizard.vue'
 import LuaApiReferencePanel from '~/components/lua/LuaApiReferencePanel.vue'
@@ -30,7 +30,6 @@ import LuaRunAsNote from '~/components/lua/LuaRunAsNote.vue'
 import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
 import { useLuaAccess, useLuaApprovalCount } from '~/composables/useLuaAccess'
 import { invalidatedByEdit, rightLabel } from '~/utils/lua/access'
-import type { LuaAccessRequest } from '~/types/lua'
 import {
   CodeIcon,
   PlayIcon,

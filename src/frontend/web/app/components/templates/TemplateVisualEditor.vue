@@ -24,7 +24,6 @@ import {
   Search,
   CheckCircle2,
   AlertTriangle,
-  Sparkles,
   Sliders,
   Eye,
   FolderTree,

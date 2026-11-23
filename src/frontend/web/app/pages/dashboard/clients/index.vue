@@ -5,7 +5,6 @@ import { useRouter, useRoute } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import {
   RefreshCw,
-  Map,
   Grid,
   X,
   Layers,

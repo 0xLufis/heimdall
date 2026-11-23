@@ -172,7 +172,7 @@ function directoryProviders(): string[] {
  * user administrator stands behind, gives an invited account the role its invitation names and a
  * directory account the role its directory groups map to (./directoryRoleMapping.ts).
  */
-export async function gateAccountCreation(user: { email?: string | null; emailVerified?: boolean | null }, ctx: EndpointContext): Promise<{ data: Record<string, unknown> } | void> {
+export async function gateAccountCreation(user: { email?: string | null; emailVerified?: boolean | null }, ctx: EndpointContext): Promise<{ data: Record<string, unknown> } | undefined> {
   const route = classifyAccountCreation({
     path: ctx?.path,
     viaHttp: !!ctx?.request,

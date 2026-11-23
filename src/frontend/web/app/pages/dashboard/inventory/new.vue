@@ -15,7 +15,6 @@ import {
   AlertTriangle,
   Building,
   Barcode,
-  Sparkles,
   Plus,
   Trash2,
   Hash,

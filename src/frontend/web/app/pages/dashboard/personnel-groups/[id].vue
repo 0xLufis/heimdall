@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { controllerPath, machinePath } from '~/utils/entityLinks'
+import { machinePath } from '~/utils/entityLinks'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { computed, onMounted, ref, watch } from 'vue'

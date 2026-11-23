@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { controllerPath, machinePath } from '~/utils/entityLinks'
+import { machinePath } from '~/utils/entityLinks'
 /**
  * Maintenance summary of the fleet (backend `FleetSummaryDto`, GET /api/analytics/fleet-summary).
  * Every figure comes from stored tickets, stock items and client PCs for the selected look-back

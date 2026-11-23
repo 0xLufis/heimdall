@@ -55,8 +55,8 @@ export async function createWasmoonRuntime(options: { wasmUri?: string } = {}): 
         return values[0]
       } catch (caught) {
         const message = caught instanceof Error ? caught.message : String(caught)
-        if (/timeout exceeded/i.test(message)) throw new Error(`Script exceeded its ${limits.timeoutMs} ms time limit.`)
-        if (/not enough memory/i.test(message)) throw new Error(`Script exceeded its ${Math.round(limits.memoryBytes / 1024)} KB memory limit.`)
+        if (/timeout exceeded/i.test(message)) throw new Error(`Script exceeded its ${limits.timeoutMs} ms time limit.`, { cause: caught })
+        if (/not enough memory/i.test(message)) throw new Error(`Script exceeded its ${Math.round(limits.memoryBytes / 1024)} KB memory limit.`, { cause: caught })
         throw caught instanceof Error ? caught : new Error(message)
       } finally {
         engine.global.close()

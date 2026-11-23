@@ -11,7 +11,6 @@ import {
   Wrench,
   Camera,
   Layers,
-  Sparkles,
   Flame,
   Paperclip,
   UserCheck,

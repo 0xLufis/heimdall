@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { controllerPath, machinePath } from '~/utils/entityLinks'
+import { controllerPath } from '~/utils/entityLinks'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   AlertOctagon, AlarmClock, UserX, CheckCheck, Ticket, MonitorOff, Pin, ExternalLink,

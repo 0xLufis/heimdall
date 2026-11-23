@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { controllerPath, machinePath } from '~/utils/entityLinks'
+import { machinePath } from '~/utils/entityLinks'
 import { canOpenCommandDialog } from '~/utils/agentCommandAccess'
 import { agentStatusLabel, agentLifecycleSummary } from '~/utils/agentLifecycle'
 import type { IndustrialController } from '~/types/domain'

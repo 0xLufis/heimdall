@@ -19,7 +19,6 @@ import {
   Lock,
   Cpu,
   Layers,
-  Sparkles,
   Trash2,
   Plus,
 } from 'lucide-vue-next'

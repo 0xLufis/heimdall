@@ -3,7 +3,7 @@ import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, onMounted } from 'vue'
 import {
-  FolderTree, Plus, X, Layers, Cpu, Sparkles, Building2, Check
+  FolderTree, Plus, X, Layers, Cpu, Building2, Check
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
