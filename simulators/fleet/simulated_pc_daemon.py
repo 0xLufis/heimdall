@@ -31,7 +31,6 @@ from report_coverage import coverage as report_coverage
 
 SIMULATED_HOSTNAME = os.environ.get('SIMULATED_HOSTNAME', 'IPC-L01-OP030-DEDICATED')
 # The backend ingests over its embedded MQTT broker (MQTT_BROKER_HOST / MQTT_BROKER_PORT).
-# BACKEND_GRPC_HOST is no longer used: there is no gRPC ingestion endpoint.
 MQTT_BROKER_HOST, MQTT_BROKER_PORT = broker_from_env()
 AD_SERVICE_URL = os.environ.get('AD_SERVICE_URL', 'http://localhost:3000/api/ad-mock')
 DIAGNOSTIC_PORT = int(os.environ.get('DIAGNOSTIC_PORT', '8080'))

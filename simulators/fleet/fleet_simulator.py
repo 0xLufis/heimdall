@@ -801,8 +801,6 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Heimdall Edge Fleet Simulator (MQTT)")
     parser.add_argument("--broker", default=os.environ.get("MQTT_BROKER") or None,
                         help="MQTT broker host[:port] (default: MQTT_BROKER_HOST/MQTT_BROKER_PORT or 127.0.0.1:1883)")
-    parser.add_argument("--grpc-host", default=None,
-                        help="Deprecated and ignored: the backend no longer exposes gRPC ingestion; use --broker")
     parser.add_argument("--dataset", choices=("enterprise", "demo", "all"),
                         default=os.environ.get("SIM_DATASET", "enterprise"),
                         help="Plant to impersonate: enterprise (db-seed), demo (Nordvik NV1, demo-seed) or all")
@@ -838,10 +836,6 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 if __name__ == "__main__":
     args = build_arg_parser().parse_args()
-    if args.grpc_host or os.environ.get("GRPC_HOST"):
-        print("Note: --grpc-host / GRPC_HOST is ignored. Heimdall ingests over MQTT; "
-              "set --broker or MQTT_BROKER_HOST / MQTT_BROKER_PORT.")
-
     try:
         simulator = IndustrialFleetSimulator(
             broker=args.broker, fault_rate=args.fault_rate, client=args.client, dataset=args.dataset,
