@@ -6,6 +6,7 @@ WORKDIR /src
 # Copy Directory.Build.props and project files for layer caching
 COPY Directory.Build.props ./
 COPY src/shared/App.Contracts/App.Contracts.csproj ./src/shared/App.Contracts/
+COPY src/shared/lua-sandbox/App.Lua.Sandbox.csproj ./src/shared/lua-sandbox/
 COPY src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj ./src/agent/App.Agent.Daemon/
 
 # Restore dependencies

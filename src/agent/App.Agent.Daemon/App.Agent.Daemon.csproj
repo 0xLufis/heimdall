@@ -33,5 +33,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\shared\App.Contracts\App.Contracts.csproj" />
+    <!-- The hardened MoonSharp sandbox shared with the backend (Lua plugins, docs/api/LUA_AGENT_API.md). -->
+    <ProjectReference Include="..\..\shared\lua-sandbox\App.Lua.Sandbox.csproj" />
   </ItemGroup>
 </Project>

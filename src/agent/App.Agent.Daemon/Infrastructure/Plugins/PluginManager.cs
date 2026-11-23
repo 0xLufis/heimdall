@@ -28,6 +28,7 @@ public class PluginManager : IPluginManager
     private readonly ILogger<PluginManager> _logger;
     private readonly IPluginStore _store;
     private readonly IReadOnlyDictionary<string, IBuiltInPlugin> _builtIns;
+    private readonly Lua.ILuaPluginEngine? _luaEngine;
     private readonly PluginVersion _agentVersion;
     private readonly ConcurrentDictionary<string, StoredPlugin> _installedPlugins = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _installLock = new();
@@ -39,8 +40,10 @@ public class PluginManager : IPluginManager
         ILogger<PluginManager> logger,
         IPluginStore? store = null,
         IEnumerable<IBuiltInPlugin>? builtInPlugins = null,
-        string? agentVersion = null)
+        string? agentVersion = null,
+        Lua.ILuaPluginEngine? luaEngine = null)
     {
+        _luaEngine = luaEngine;
         _configService = configService;
         _sandboxService = sandboxService;
         _extensionRegistry = extensionRegistry;
@@ -343,9 +346,15 @@ public class PluginManager : IPluginManager
 
     private sealed record InstallProblem(string Message, ErrorCode Code);
 
-    /// <summary>Why this host and policy cannot run the manifest's declared confinement (null = it can).</summary>
-    private string? ConfinementRefusal(PluginManifest manifest) =>
-        _sandboxService.PlanConfinement(manifest).Refusal is { } refusal ? "Confinement: " + refusal : null;
+    /// <summary>
+    /// Why this host and policy cannot run the manifest's declared confinement (null = it can). A Lua plugin runs inside
+    /// the agent in the Lua sandbox, where no OS confinement applies; it needs the Lua runtime instead.
+    /// </summary>
+    private string? ConfinementRefusal(PluginManifest manifest)
+    {
+        if (PluginRuntimes.IsLua(manifest)) return _luaEngine == null ? "This agent has no Lua plugin runtime." : null;
+        return _sandboxService.PlanConfinement(manifest).Refusal is { } refusal ? "Confinement: " + refusal : null;
+    }
 
     /// <summary>Manifest validity, agent compatibility, dependencies and the capability policy.</summary>
     private InstallProblem? CheckInstallable(PluginManifest manifest)
@@ -511,6 +520,12 @@ public class PluginManager : IPluginManager
             return new PluginExecutionResult(false, safeId, -1, string.Empty, blocked, !descriptor.IsSigned, ErrorCode.PluginExecutionDenied);
         }
 
+        if (PluginRuntimes.IsLua(descriptor.Manifest))
+        {
+            // GetBlockingReason has checked the configuration and the runtime: neither is missing here.
+            var configuration = ResolveConfiguration(descriptor, new List<string>());
+            return await _luaEngine!.ExecuteCommandAsync(stored.Current, configuration, arguments);
+        }
         return await _sandboxService.ExecuteSandboxedAsync(stored.Current, arguments);
     }
 

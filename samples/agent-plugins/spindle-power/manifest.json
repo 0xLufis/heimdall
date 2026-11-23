@@ -1,0 +1,21 @@
+{
+  "pluginId": "spindle-power",
+  "name": "Spindle power",
+  "version": "1.0.0",
+  "description": "Derives the spindle power from the PLC's speed and torque, reports it and warns above a limit.",
+  "entrypoint": "main.lua",
+  "runtimeType": "Lua",
+  "targetOs": "Any",
+  "manifestSchemaVersion": 2,
+  "kind": "Service",
+  "capabilities": ["plc.read", "localapi"],
+  "service": { "restartPolicy": "Always", "autoStart": true },
+  "lua": { "tickIntervalMs": 1000, "callBudgetMs": 500, "memoryMb": 16 },
+  "configurationSchema": {
+    "properties": {
+      "speedSymbol":  { "type": "string", "default": "Line1/SpindleRpm", "description": "PLC symbol of the spindle speed (rpm)" },
+      "torqueSymbol": { "type": "string", "default": "Line1/SpindleTorqueNm", "description": "PLC symbol of the spindle torque (Nm)" },
+      "limitKw":      { "type": "number", "default": 15, "minimum": 0, "description": "Power above which a warning event is raised" }
+    }
+  }
+}

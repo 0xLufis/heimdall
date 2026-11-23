@@ -154,6 +154,11 @@ public record PluginStatusReport
     /// <summary>Version kept for rollback (null when there is none).</summary>
     public string? PreviousVersion { get; init; }
     public string Kind { get; init; } = PluginKinds.Command;
+    /// <summary>
+    /// How the agent runs it (<see cref="PluginRuntimes"/>): <c>process</c>, <c>lua</c> (details in
+    /// <see cref="Extra"/><c>.lua</c>: last error, last tick, budget overruns) or <c>builtin</c>.
+    /// </summary>
+    public string Runtime { get; init; } = PluginRuntimes.Process;
     public bool IsBuiltIn { get; init; }
     public bool IsSigned { get; init; }
     public bool IsSandboxed { get; init; }

@@ -93,6 +93,23 @@ public sealed record PluginConfinementSummary(
         bool display = names.Contains(PluginCapabilityNames.Display);
 
         var implies = new List<string>();
+        if (PluginRuntimes.IsLua(manifest))
+        {
+            // A Lua plugin is no process: the agent's Lua sandbox and capability checks confine it, at every level.
+            implies.Add("Lua plugin: runs inside the agent in the Lua sandbox (no os / io / debug / load, time and memory budget per call); no OS confinement applies, the declared level is not used.");
+            implies.Add(network switch
+            {
+                "unrestricted" => "Network: http.request to any host (capability 'network').",
+                "loopback" => "Network: http.request to the local host only.",
+                _ => "Network: none."
+            });
+            var readScoped = read.Where(p => p != "*").ToList();
+            var writeScoped = write.Where(p => p != "*").ToList();
+            implies.Add(readScoped.Count + writeScoped.Count == 0
+                ? "File system: its own data directory only (kv store, relative fs paths)."
+                : $"File system: its own data directory{(readScoped.Count > 0 ? "; read " + string.Join(", ", readScoped) : string.Empty)}{(writeScoped.Count > 0 ? "; write " + string.Join(", ", writeScoped) : string.Empty)} (scoped grants only; the agent's own directories stay closed).");
+            return new PluginConfinementSummary(level, !string.IsNullOrWhiteSpace(manifest.Confinement?.Level), network, readScoped, writeScoped, false, false, implies);
+        }
         if (level == PluginConfinementLevels.None)
         {
             implies.Add("No OS confinement: the process can do what the agent's account can. Runs only on agents that opted in (AllowUnconfinedPlugins).");

@@ -129,7 +129,11 @@ public static class PluginManifestRules
 
         if (manifest.Confinement != null && PluginConfinementLevels.Normalize(manifest.Confinement.Level) == null)
             problems.Add($"Confinement.Level '{manifest.Confinement.Level}' is unknown ({string.Join(", ", PluginConfinementLevels.All)}).");
-        if (PluginConfinementLevels.Effective(manifest) != PluginConfinementLevels.None)
+        bool lua = PluginRuntimes.IsLua(manifest);
+        if (lua) problems.AddRange(LuaProblems(manifest));
+        // A Lua plugin's file scopes are checked by the agent's Lua runtime itself, at every level, so they follow the
+        // same rule as a confined process plugin's.
+        if (lua || PluginConfinementLevels.Effective(manifest) != PluginConfinementLevels.None)
         {
             // A confined process gets its paths from the scopes: they have to be absolute and free of '..'.
             foreach (var capability in EffectiveCapabilities(manifest))
@@ -180,6 +184,37 @@ public static class PluginManifestRules
             }
         }
         return problems;
+    }
+
+    /// <summary>
+    /// What is wrong with a Lua plugin's manifest beyond the general rules: the entrypoint must be a relative <c>.lua</c>
+    /// file of the package, capabilities without a Lua use are refused, and the budgets must be within their ranges.
+    /// </summary>
+    private static IEnumerable<string> LuaProblems(PluginManifest manifest)
+    {
+        string entrypoint = manifest.Entrypoint?.Trim() ?? string.Empty;
+        if (!entrypoint.EndsWith(PluginRuntimes.LuaEntrypointExtension, StringComparison.OrdinalIgnoreCase))
+            yield return $"A Lua plugin's Entrypoint must be a '{PluginRuntimes.LuaEntrypointExtension}' file of the package (got '{entrypoint}').";
+        else if (IsAbsoluteScope(entrypoint) || entrypoint.StartsWith('/') || entrypoint.StartsWith('\\')
+                 || entrypoint.Replace('\\', '/').Split('/').Any(segment => segment == ".."))
+            yield return $"A Lua plugin's Entrypoint must be a relative path inside the package without '..' (got '{entrypoint}').";
+
+        foreach (var capability in EffectiveCapabilities(manifest))
+        {
+            var (name, _) = PluginCapabilityNames.Parse(capability);
+            if (PluginRuntimes.CapabilitiesWithoutLuaUse.Contains(name))
+                yield return $"Capability '{capability}' has no use in a Lua plugin (it runs inside the agent and cannot start processes or show windows).";
+        }
+
+        if (manifest.Lua is { } options)
+        {
+            if (options.TickIntervalMs != 0 && options.TickIntervalMs is < PluginLuaOptions.MinTickIntervalMs or > PluginLuaOptions.MaxTickIntervalMs)
+                yield return $"Lua.TickIntervalMs {options.TickIntervalMs} is outside {PluginLuaOptions.MinTickIntervalMs} to {PluginLuaOptions.MaxTickIntervalMs} (0 = the agent default).";
+            if (options.CallBudgetMs != 0 && options.CallBudgetMs is < PluginLuaOptions.MinCallBudgetMs or > PluginLuaOptions.MaxCallBudgetMs)
+                yield return $"Lua.CallBudgetMs {options.CallBudgetMs} is outside {PluginLuaOptions.MinCallBudgetMs} to {PluginLuaOptions.MaxCallBudgetMs} (0 = the agent default).";
+            if (options.MemoryMb is < 0 or > PluginLuaOptions.MaxMemoryMb)
+                yield return $"Lua.MemoryMb {options.MemoryMb} is outside 1 to {PluginLuaOptions.MaxMemoryMb} (0 = the agent default).";
+        }
     }
 
     /// <summary>

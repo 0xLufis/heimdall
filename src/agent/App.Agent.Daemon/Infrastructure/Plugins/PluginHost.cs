@@ -53,6 +53,7 @@ public sealed class PluginHost : BackgroundService, IPluginHost
     private readonly TimeProvider _time;
     private readonly Func<PluginSupervisorOptions, PluginSupervisorOptions>? _tuneOptions;
     private readonly App.Agent.Daemon.Extensions.IExtensionApiKey? _extensionKey;
+    private readonly Lua.ILuaPluginEngine? _luaEngine;
     private readonly SemaphoreSlim _reconcileLock = new(1, 1);
     private readonly SemaphoreSlim _wake = new(0, int.MaxValue);
     private readonly object _gate = new();
@@ -73,8 +74,10 @@ public sealed class PluginHost : BackgroundService, IPluginHost
         string? dataRoot = null,
         TimeProvider? time = null,
         Func<PluginSupervisorOptions, PluginSupervisorOptions>? tuneOptions = null,
-        App.Agent.Daemon.Extensions.IExtensionApiKey? extensionKey = null)
+        App.Agent.Daemon.Extensions.IExtensionApiKey? extensionKey = null,
+        Lua.ILuaPluginEngine? luaEngine = null)
     {
+        _luaEngine = luaEngine;
         _manager = manager;
         _configService = configService;
         _sandbox = sandbox;
@@ -275,6 +278,8 @@ public sealed class PluginHost : BackgroundService, IPluginHost
         if (_manager.GetBlockingReason(descriptor) is { } blocked) throw new InvalidOperationException(blocked);
         var context = CreateContext(descriptor);
         if (descriptor.BuiltIn != null) return descriptor.BuiltIn.CreateRuntime(context);
+        if (PluginRuntimes.IsLua(descriptor.Manifest))
+            return (_luaEngine ?? throw new InvalidOperationException("This agent has no Lua plugin runtime.")).CreateServiceRuntime(descriptor.Bundle!, context);
 
         var config = _configService.Config;
         // The key the extension API requires of every caller (generated on the first start when none is configured).
@@ -474,6 +479,7 @@ public sealed class PluginHost : BackgroundService, IPluginHost
             Version = descriptor.Manifest.Version,
             PreviousVersion = descriptor.PreviousVersion,
             Kind = descriptor.Manifest.Kind ?? PluginKinds.Command,
+            Runtime = descriptor.IsBuiltIn ? PluginRuntimes.BuiltIn : PluginRuntimes.Of(descriptor.Manifest),
             IsBuiltIn = descriptor.IsBuiltIn,
             IsSigned = descriptor.IsSigned,
             IsSandboxed = descriptor.IsSandboxed,
@@ -504,7 +510,12 @@ public sealed class PluginHost : BackgroundService, IPluginHost
 
         // A command plugin has no supervisor: its status says what confinement each execution gets (review ui-11: the
         // dashboard read the missing field as "not a separate process").
-        if (report.Extra == null && descriptor.BuiltIn == null && PluginKinds.Normalize(descriptor.Manifest.Kind) == PluginKinds.Command)
+        if (report.Extra == null && descriptor.BuiltIn == null && PluginRuntimes.IsLua(descriptor.Manifest))
+        {
+            // A Lua plugin between runs (a command plugin, a service that is not running): its counters and sandbox.
+            report = report with { Extra = _luaEngine?.DescribeStatus(descriptor.Manifest) ?? new JsonObject { ["runtime"] = PluginRuntimes.Lua } };
+        }
+        else if (report.Extra == null && descriptor.BuiltIn == null && PluginKinds.Normalize(descriptor.Manifest.Kind) == PluginKinds.Command)
         {
             try
             {

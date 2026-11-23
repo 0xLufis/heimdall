@@ -25,7 +25,11 @@ public record PluginManifest
     /// <summary>Relative entrypoint script or executable (e.g. "main.py", "run.sh", "monitor.exe").</summary>
     public string Entrypoint { get; init; } = string.Empty;
 
-    /// <summary>Target execution runtime: Python, Shell, Executable, DotNet.</summary>
+    /// <summary>
+    /// Target execution runtime: Python, Shell, Executable, DotNet (informational for process plugins: the entrypoint's
+    /// extension picks the interpreter), or <see cref="PluginRuntimes.Lua"/>: the plugin is a Lua script that the agent
+    /// runs in-process in its Lua sandbox (<see cref="PluginRuntimes"/>, <c>docs/api/LUA_AGENT_API.md</c>).
+    /// </summary>
     public string RuntimeType { get; init; } = "Python";
 
     /// <summary>Target operating system: Windows, Linux, Any.</summary>
@@ -85,6 +89,12 @@ public record PluginManifest
     /// run unconfined, and <see cref="PluginConfinementLevels.None"/> needs the agent's own opt-in.
     /// </summary>
     public PluginConfinementOptions? Confinement { get; init; }
+
+    /// <summary>
+    /// Budgets and the tick interval of a Lua plugin (<see cref="RuntimeType"/> <see cref="PluginRuntimes.Lua"/>); ignored
+    /// for other runtimes. Absent = the agent's defaults (<see cref="PluginLuaOptions"/>).
+    /// </summary>
+    public PluginLuaOptions? Lua { get; init; }
 }
 
 /// <summary>

@@ -125,13 +125,29 @@ builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.KioskBrows
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.KioskBrowser.IInteractiveSessionProbe, App.Agent.Daemon.Infrastructure.Plugins.KioskBrowser.InteractiveSessionProbe>();
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.KioskBrowser.KioskBrowserPlugin>();
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IBuiltInPlugin>(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.KioskBrowser.KioskBrowserPlugin>());
+// Lua plugins (RuntimeType "Lua"): run in-process in the shared MoonSharp sandbox with the native API of
+// docs/api/LUA_AGENT_API.md, gated by each plugin's granted capabilities. The agent's own directories stay closed to fs.*.
+builder.Services.AddSingleton(sp => new App.Agent.Daemon.Infrastructure.Plugins.Lua.LuaPluginServices(
+    sp.GetRequiredService<App.Agent.Daemon.Interfaces.IConfigurationService>())
+{
+    Plc = sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plc.IPlcDriverHost>(),
+    Extensions = sp.GetRequiredService<App.Agent.Daemon.Extensions.IExtensionRegistry>(),
+    MachineIdentifier = () => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity>().MachineIdentifier,
+    ProtectedDirectories = new[] { agentPaths.ConfigDirectory, agentPaths.StateDirectory, agentPaths.SpoolDirectory, AppContext.BaseDirectory }
+});
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.Lua.ILuaPluginEngine>(sp => new App.Agent.Daemon.Infrastructure.Plugins.Lua.LuaPluginEngine(
+    sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.Lua.LuaPluginServices>(),
+    agentPaths.PluginsDirectory,
+    sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>(),
+    sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.IPluginSecretProvider>()));
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IPluginManager>(sp => new App.Agent.Daemon.Infrastructure.Plugins.PluginManager(
     sp.GetRequiredService<App.Agent.Daemon.Interfaces.IConfigurationService>(),
     sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.IPluginSandboxService>(),
     sp.GetRequiredService<App.Agent.Daemon.Extensions.IExtensionRegistry>(),
     sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<App.Agent.Daemon.Infrastructure.Plugins.PluginManager>>(),
     sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.IPluginStore>(),
-    sp.GetServices<App.Agent.Daemon.Infrastructure.Plugins.IBuiltInPlugin>()));
+    sp.GetServices<App.Agent.Daemon.Infrastructure.Plugins.IBuiltInPlugin>(),
+    luaEngine: sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.Lua.ILuaPluginEngine>()));
 builder.Services.AddSingleton(sp => new App.Agent.Daemon.Infrastructure.Plugins.PluginHost(
     sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.IPluginManager>(),
     sp.GetRequiredService<App.Agent.Daemon.Interfaces.IConfigurationService>(),
@@ -141,7 +157,8 @@ builder.Services.AddSingleton(sp => new App.Agent.Daemon.Infrastructure.Plugins.
     sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.IPluginProcessLauncher>(),
     sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.IPluginSecretProvider>(),
     dataRoot: agentPaths.PluginsDirectory,
-    extensionKey: sp.GetRequiredService<App.Agent.Daemon.Extensions.IExtensionApiKey>()));
+    extensionKey: sp.GetRequiredService<App.Agent.Daemon.Extensions.IExtensionApiKey>(),
+    luaEngine: sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.Lua.ILuaPluginEngine>()));
 builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plugins.IPluginHost>(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.PluginHost>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plugins.PluginHost>());
 
