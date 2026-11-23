@@ -1,4 +1,3 @@
-import { getCachedJson, setCachedJson } from './redis'
 export interface TelemetryMetricDefinition {
   id: string
   key: string
@@ -300,27 +299,11 @@ export const BUILTIN_METRICS: TelemetryMetricDefinition[] = [
   }
 ]
 
-// In-memory fallback store
+/** User-defined metrics: install-wide, in process memory (lost on restart). */
 const inMemoryCustomMetrics: TelemetryMetricDefinition[] = []
 
-const CUSTOM_METRICS_REDIS_KEY = 'heimdall:telemetry:custom_metrics'
-
 export async function getAllTelemetryMetrics(): Promise<TelemetryMetricDefinition[]> {
-  let customMetrics: TelemetryMetricDefinition[]
-
-  try {
-    const cached = await getCachedJson<TelemetryMetricDefinition[]>(CUSTOM_METRICS_REDIS_KEY)
-    if (cached && Array.isArray(cached)) {
-      customMetrics = cached
-    } else {
-      customMetrics = inMemoryCustomMetrics
-    }
-  } catch {
-    customMetrics = inMemoryCustomMetrics
-  }
-
-  // Combine built-in with user-defined
-  return [...BUILTIN_METRICS, ...customMetrics]
+  return [...BUILTIN_METRICS, ...inMemoryCustomMetrics]
 }
 
 export async function findTelemetryMetricByKey(key: string): Promise<TelemetryMetricDefinition | undefined> {
@@ -339,12 +322,6 @@ export async function saveCustomTelemetryMetric(metric: TelemetryMetricDefinitio
     allCustom.push({ ...metric, isUserDefined: true, createdAt: new Date().toISOString() })
   }
 
-  try {
-    await setCachedJson(CUSTOM_METRICS_REDIS_KEY, allCustom, 86400 * 30) // 30 day TTL
-  } catch {
-    // Retain in memory
-  }
-
   return metric
 }
 
@@ -354,12 +331,7 @@ export async function deleteCustomTelemetryMetric(key: string): Promise<boolean>
     inMemoryCustomMetrics.splice(idx, 1)
   }
 
-  try {
-    await setCachedJson(CUSTOM_METRICS_REDIS_KEY, inMemoryCustomMetrics, 86400 * 30)
-    return true
-  } catch {
-    return true
-  }
+  return true
 }
 
 /**
