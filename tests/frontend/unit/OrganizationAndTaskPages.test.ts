@@ -210,7 +210,10 @@ describe('task page /dashboard/tasks/<id | key>', () => {
     await flushPromises()
     const put = fetchMock.mock.calls.find(([, o]) => o?.method === 'PUT')!
     expect(put[0]).toBe(`/api/tasks/${tasks[0]!.id}`)
-    expect(put[1].body).toMatchObject({ title: 'Replace both gripper pads', priority: 'High', severity: 'Major', assignee: 'Anna Tech', clearDueAt: false })
+    expect(put[1].body).toMatchObject({ title: 'Replace both gripper pads', priority: 'High', severity: 'Major', clearDueAt: false })
+    // An unchanged assignee is not sent (a person's name sent back as text would turn them into free text).
+    expect(put[1].body).not.toHaveProperty('assignee')
+    expect(put[1].body).not.toHaveProperty('assigneeUserId')
 
     await wrapper.find('[data-testid="task-move"]').findAll('[role="radio"]').find(b => b.text() === 'Done')!.trigger('click')
     await flushPromises()

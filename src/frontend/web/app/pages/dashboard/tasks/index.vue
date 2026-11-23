@@ -16,10 +16,15 @@ import { priorityOptions, severityOptions } from '~/utils/levelOptions'
 import SkeletonPageHeader from '~/components/skeletons/SkeletonPageHeader.vue'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
+import { useAuthSession } from '~/composables/useAuthSession'
+import { useTaskAssignees } from '~/composables/useTaskAssignees'
+import TaskAssigneeSelect from '~/components/tasks/TaskAssigneeSelect.vue'
+import TaskAssigneeAvatar from '~/components/tasks/TaskAssigneeAvatar.vue'
+import { assigneeChange, assigneeValue } from '~/utils/taskAssignee'
 import { fetchErrorMessage } from '~/utils/fetchError'
 import {
   TASK_BOARD_COLUMNS, blockerList, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage,
-  type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity
+  type TaskBoardStatus, type TaskBoardTask, type TaskBoardTaskInput, type TaskPriority, type TaskSeverity
 } from '~/utils/taskTracking'
 import {
   TASK_PRIORITIES, TASK_SEVERITIES, TASK_SORT_OPTIONS, SEVERITY_HINTS, UNASSIGNED,
@@ -53,6 +58,9 @@ const emptyDraft = () => ({ title: '', description: '', assignee: '', dueAt: '',
 const draft = ref(emptyDraft())
 const edit = ref({ title: '', description: '', assignee: '', dueAt: '', priority: 'Medium' as TaskPriority, severity: 'Moderate' as TaskSeverity })
 const saving = ref(false)
+// Assignee pickers: the user directory; "My tasks": the signed-in user.
+const { userIds } = useTaskAssignees()
+const { user: viewer, activeOrg } = useAuthSession()
 
 // The URL wins (shared links); otherwise the browser's last choice (applied on mount, the server cannot read it).
 const queryPrefs = () => ({ view: route.query.view, sort: route.query.sort, dir: route.query.dir })
@@ -61,7 +69,7 @@ const prefs = ref<TaskBoardViewPrefs>(parseViewPrefs(queryPrefs()))
 const { showSkeleton, track: trackInitialLoad } = useInitialLoad(() => tasks.value.length > 0)
 
 const now = ref(Date.now())
-const visible = computed(() => tasks.value.filter(t => matchesFilters(t, filters.value, now.value)))
+const visible = computed(() => tasks.value.filter(t => matchesFilters(t, filters.value, now.value, viewer.value)))
 const filterCount = computed(() => activeFilterCount(filters.value))
 const assignees = computed(() => assigneesOf(tasks.value))
 const sorted = computed(() => sortTasks(visible.value, prefs.value.sort, prefs.value.dir))
@@ -155,7 +163,7 @@ function select(task: TaskBoardTask) {
   edit.value = {
     title: task.title,
     description: task.description ?? '',
-    assignee: task.assignee ?? '',
+    assignee: assigneeValue(task),
     dueAt: task.dueAt ? task.dueAt.slice(0, 10) : '',
     priority: task.priority ?? 'Medium',
     severity: task.severity ?? 'Moderate'
@@ -201,17 +209,20 @@ async function move(task: TaskBoardTask, status: TaskBoardStatus) {
   }
 }
 
-/** Quick edit of one field (list view): optimistic, rolled back when the backend refuses. */
-async function patch(task: TaskBoardTask, body: { priority?: TaskPriority; severity?: TaskSeverity; assignee?: string }) {
-  if (body.assignee !== undefined && body.assignee.trim() === (task.assignee ?? '')) return
+/**
+ * Quick edit of one field (list view): priority and severity optimistic, rolled back when the backend refuses; the
+ * assignee shows once the server has resolved it (a typed e-mail can become a person).
+ */
+async function patch(task: TaskBoardTask, body: Pick<TaskBoardTaskInput, 'priority' | 'severity' | 'assignee' | 'assigneeUserId'>) {
   const before = task
-  replace({ ...task, ...body, assignee: body.assignee !== undefined ? (body.assignee.trim() || null) : task.assignee })
+  if (body.priority || body.severity) replace({ ...task, ...(body.priority ? { priority: body.priority } : {}), ...(body.severity ? { severity: body.severity } : {}) })
   try {
-    replace(await taskBoardApi.update(task.id, body))
+    const updated = await taskBoardApi.update(task.id, body)
+    replace(updated)
     if (selectedId.value === task.id) {
       if (body.priority) edit.value.priority = body.priority
       if (body.severity) edit.value.severity = body.severity
-      if (body.assignee !== undefined) edit.value.assignee = body.assignee.trim()
+      if (body.assignee !== undefined || body.assigneeUserId !== undefined) edit.value.assignee = assigneeValue(updated)
     }
   } catch (err) {
     replace(before)
@@ -237,6 +248,11 @@ function dueText(task: TaskBoardTask) {
   return { text: new Date(task.dueAt).toLocaleDateString(), overdue: isOverdue(task, now.value) }
 }
 
+function patchAssignee(task: TaskBoardTask, value: string) {
+  const change = assigneeChange(value, task, userIds.value)
+  if (change) void patch(task, change)
+}
+
 async function createTask() {
   if (!draft.value.title.trim()) return
   saving.value = true
@@ -244,7 +260,7 @@ async function createTask() {
     const created = await taskBoardApi.create({
       title: draft.value.title.trim(),
       description: draft.value.description.trim() || undefined,
-      assignee: draft.value.assignee.trim() || undefined,
+      ...(assigneeChange(draft.value.assignee, null, userIds.value) ?? {}),
       dueAt: draft.value.dueAt ? new Date(`${draft.value.dueAt}T12:00:00Z`).toISOString() : null,
       priority: draft.value.priority,
       severity: draft.value.severity
@@ -268,7 +284,7 @@ async function saveEdit() {
     const updated = await taskBoardApi.update(task.id, {
       title: edit.value.title.trim(),
       description: edit.value.description,
-      assignee: edit.value.assignee,
+      ...(assigneeChange(edit.value.assignee, task, userIds.value) ?? {}),
       dueAt: edit.value.dueAt ? new Date(`${edit.value.dueAt}T12:00:00Z`).toISOString() : undefined,
       clearDueAt: !edit.value.dueAt,
       priority: edit.value.priority,
@@ -382,6 +398,10 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
         <ChipGroup v-model="filters.linked" :options="LINK_FILTER_OPTIONS" deselectable empty-value="" size="sm" aria-label="Filter by ticket link" data-testid="task-filter-linked" />
         <ChipGroup v-model="filters.blocked" :options="BLOCKED_FILTER_OPTIONS" deselectable empty-value="" size="sm" aria-label="Filter by blockers" data-testid="task-filter-blocked" />
         <Chip v-model="filters.overdueOnly" size="sm" data-testid="task-filter-overdue">Overdue only</Chip>
+        <Chip
+          v-model="filters.mine" size="sm" :disabled="!viewer?.id" data-testid="task-filter-mine"
+          title="Assigned to you (or, for tasks assigned as text, to your name or e-mail)"
+        >My tasks</Chip>
         <Button v-if="filterCount" variant="ghost" size="sm" class="h-8 gap-1 text-xs" data-testid="task-filter-clear" @click="filters = emptyFilters()">
           <FilterX class="size-3.5" /> Clear {{ filterCount }} filter{{ filterCount === 1 ? '' : 's' }}
         </Button>
@@ -392,7 +412,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
       <div v-if="showCreate" class="rounded-lg border border-border bg-card p-4 space-y-3 max-w-3xl" data-testid="task-board-create">
         <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
           <Input v-model="draft.title" placeholder="Title" aria-label="Title" class="h-8 text-xs md:col-span-4" @keydown.enter="createTask" />
-          <Input v-model="draft.assignee" placeholder="Assignee" aria-label="Assignee" class="h-8 text-xs md:col-span-2" />
+          <TaskAssigneeSelect v-model="draft.assignee" :organization-id="activeOrg?.id ?? null" size="sm" class="md:col-span-2" data-testid="task-create-assignee" />
           <Input v-model="draft.dueAt" type="date" class="h-8 text-xs md:col-span-2" aria-label="Due date" />
           <div class="md:col-span-2 flex items-center gap-2">
             <span class="text-xs text-muted-foreground w-14 shrink-0">Priority</span>
@@ -490,7 +510,11 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                   ><Lock class="size-2.5" aria-hidden="true" /> Blocked<span class="sr-only">: {{ blockedTitle(task) }}</span></span>
                 </div>
                 <div class="flex items-center gap-3 flex-wrap text-2xs text-muted-foreground">
-                  <span v-if="task.assignee" class="flex items-center gap-1"><User class="size-3" />{{ task.assignee }}</span>
+                  <span v-if="task.assignee" class="flex items-center gap-1" data-testid="task-assignee">
+                    <TaskAssigneeAvatar v-if="task.assigneeUserId" :name="task.assignee" />
+                    <User v-else class="size-3" aria-hidden="true" />
+                    {{ task.assignee }}
+                  </span>
                   <span
                     v-if="dueText(task)"
                     class="flex items-center gap-1"
@@ -605,15 +629,16 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                   </NativeSelect>
                 </td>
                 <td class="px-2 py-1.5" @click.stop>
-                  <input
-                    :value="task.assignee ?? ''"
-                    placeholder="Unassigned"
-                    class="h-7 w-28 rounded-md border border-border bg-background px-1.5 text-2xs"
+                  <TaskAssigneeSelect
+                    :model-value="assigneeValue(task)"
+                    :organization-id="task.organizationId"
+                    :current="task"
+                    size="sm"
+                    class="w-40"
                     :aria-label="`Assignee of ${task.taskKey}`"
                     data-testid="task-row-assignee"
-                    @keydown.enter="($event.target as HTMLInputElement).blur()"
-                    @blur="patch(task, { assignee: ($event.target as HTMLInputElement).value })"
-                  >
+                    @update:model-value="patchAssignee(task, $event)"
+                  />
                 </td>
                 <td class="px-2 py-1.5 whitespace-nowrap" :class="dueText(task)?.overdue ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-muted-foreground'">
                   <template v-if="dueText(task)">{{ dueText(task)!.overdue ? 'Overdue ' : '' }}{{ dueText(task)!.text }}</template>
@@ -666,7 +691,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
               <span class="text-xs text-muted-foreground">Severity</span>
               <SegmentedControl v-model="edit.severity" :options="SEVERITY_OPTIONS" block aria-label="Severity" data-testid="task-detail-severity" />
             </div>
-            <Input v-model="edit.assignee" placeholder="Assignee" aria-label="Assignee" class="h-8 text-xs" />
+            <TaskAssigneeSelect v-model="edit.assignee" :organization-id="selected.organizationId" :current="selected" size="sm" data-testid="task-detail-assignee" />
             <Input v-model="edit.dueAt" type="date" class="h-8 text-xs" aria-label="Due date" />
           </div>
           <p class="text-2xs text-muted-foreground">Severity {{ edit.severity }}: {{ SEVERITY_HINTS[edit.severity] }}.</p>

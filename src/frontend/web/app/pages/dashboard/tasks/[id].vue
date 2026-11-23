@@ -29,6 +29,10 @@ import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { priorityOptions, severityOptions } from '~/utils/levelOptions'
 import { SEVERITY_HINTS, isOverdue } from '~/utils/taskBoardView'
 import TaskBlockersPanel from '~/components/tasks/TaskBlockersPanel.vue'
+import TaskAssigneeSelect from '~/components/tasks/TaskAssigneeSelect.vue'
+import TaskAssigneeAvatar from '~/components/tasks/TaskAssigneeAvatar.vue'
+import { useTaskAssignees } from '~/composables/useTaskAssignees'
+import { assigneeChange, assigneeValue } from '~/utils/taskAssignee'
 import { TASK_BOARD_COLUMNS, blockerList, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage, type LinkedTicketRef, type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity } from '~/utils/taskTracking'
 import { ticketStatus } from '~/utils/stationStatus'
 import { formatDateTime } from '~/utils/dateFormat'
@@ -78,7 +82,7 @@ const fill = (t: TaskBoardTask) => {
   edit.value = {
     title: t.title,
     description: t.description ?? '',
-    assignee: t.assignee ?? '',
+    assignee: assigneeValue(t),
     dueAt: t.dueAt ? t.dueAt.slice(0, 10) : '',
     priority: t.priority ?? 'Medium',
     severity: t.severity ?? 'Moderate'
@@ -87,11 +91,12 @@ const fill = (t: TaskBoardTask) => {
 // The form follows the task it shows (not every reload of the same task: that would drop typing).
 watch(() => task.value?.id, () => { if (task.value) fill(task.value) }, { immediate: true })
 
+const { userIds } = useTaskAssignees()
 const dirty = computed(() => {
   const t = task.value
   if (!t) return false
   const e = edit.value
-  return e.title.trim() !== t.title || e.description !== (t.description ?? '') || e.assignee.trim() !== (t.assignee ?? '')
+  return e.title.trim() !== t.title || e.description !== (t.description ?? '') || assigneeChange(e.assignee, t, userIds.value) !== null
     || e.dueAt !== (t.dueAt ? t.dueAt.slice(0, 10) : '') || e.priority !== t.priority || e.severity !== t.severity
 })
 
@@ -126,7 +131,7 @@ async function save() {
     const updated = await taskBoardApi.update(t.id, {
       title: edit.value.title.trim(),
       description: edit.value.description,
-      assignee: edit.value.assignee,
+      ...(assigneeChange(edit.value.assignee, t, userIds.value) ?? {}),
       dueAt: edit.value.dueAt ? new Date(`${edit.value.dueAt}T12:00:00Z`).toISOString() : undefined,
       clearDueAt: !edit.value.dueAt,
       priority: edit.value.priority,
@@ -230,7 +235,10 @@ onMounted(() => { void track(load()) })
         </template>
         <template #meta>
           <span class="font-mono text-[13px]">{{ task.taskKey }}</span>
-          <span>{{ task.assignee || 'Unassigned' }}</span>
+          <span class="inline-flex items-center gap-1" data-testid="task-assignee">
+            <TaskAssigneeAvatar v-if="task.assigneeUserId && task.assignee" :name="task.assignee" />
+            {{ task.assignee || 'Unassigned' }}
+          </span>
           <span v-if="task.linkedTickets.length">{{ task.linkedTickets.length }} linked ticket{{ task.linkedTickets.length === 1 ? '' : 's' }}</span>
         </template>
         <template #actions>
@@ -278,7 +286,7 @@ onMounted(() => { void track(load()) })
               </div>
               <div class="space-y-1.5">
                 <Label for="task-assignee" class="text-xs text-muted-foreground">Assignee</Label>
-                <Input id="task-assignee" v-model="edit.assignee" placeholder="Unassigned" class="h-9 text-sm bg-background" />
+                <TaskAssigneeSelect id="task-assignee" v-model="edit.assignee" :organization-id="task.organizationId" :current="task" data-testid="task-assignee-select" />
               </div>
               <div class="space-y-1.5">
                 <Label for="task-due" class="text-xs text-muted-foreground">Due date</Label>

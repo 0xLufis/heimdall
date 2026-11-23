@@ -142,6 +142,7 @@ describe('task board page: list view, sorting and quick edit', () => {
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) })
     fetchMock = vi.fn(async (url: string, options?: { method?: string; body?: any }) => {
       if (url === '/api/tasks' && !options?.method) return rows()
+      if (url === '/api/users') return { success: true, users: [] }
       if (url === '/api/tasks/b' && options?.method === 'PUT') return { ...rows()[1], ...options.body }
       throw new Error(`unexpected ${options?.method ?? 'GET'} ${url}`)
     })
