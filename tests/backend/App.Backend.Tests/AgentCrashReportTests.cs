@@ -21,6 +21,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
+using App.Contracts.Diagnostics;
 
 namespace App.Backend.Tests;
 
@@ -330,7 +331,7 @@ public class AgentCrashReportTests : IDisposable
     private static void WriteDump(AgentPaths paths, string name, string machineIdentifier, DateTimeOffset at)
     {
         Directory.CreateDirectory(paths.CrashDumpDirectory);
-        var record = new CrashDumpRecord { Hostname = "ipc-l1-07", MachineIdentifier = machineIdentifier, TimestampUtc = at, ExitCode = 139, Reason = "test" };
+        var record = new CrashTelemetryReportDto { Hostname = "ipc-l1-07", MachineIdentifier = machineIdentifier, TimestampUtc = at, ExitCode = 139, Reason = "test" };
         File.WriteAllText(Path.Combine(paths.CrashDumpDirectory, name), System.Text.Json.JsonSerializer.Serialize(record));
     }
 

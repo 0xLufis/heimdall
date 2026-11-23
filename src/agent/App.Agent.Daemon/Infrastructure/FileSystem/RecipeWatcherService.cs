@@ -10,24 +10,12 @@ using System.Threading.Tasks;
 using App.Agent.Daemon.Interfaces;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-
-public class RecipeChangedEvent
-{
-    public string MachineIdentifier { get; set; } = string.Empty;
-    public string FilePath { get; set; } = string.Empty;
-    public string FileName { get; set; } = string.Empty;
-    public string ChecksumSha256 { get; set; } = string.Empty;
-    public string? PreviousChecksumSha256 { get; set; }
-    public string ChangeType { get; set; } = "Modified";
-    public DateTimeOffset TimestampUtc { get; set; } = DateTimeOffset.UtcNow;
-    public string Actor { get; set; } = "SystemWatcher";
-    public long FileSizeBytes { get; set; }
-}
+using App.Contracts.Diagnostics;
 
 public interface IRecipeWatcherService
 {
     Task<string> ComputeChecksumSha256Async(string filePath);
-    Task DispatchRecipeChangeEventAsync(RecipeChangedEvent changeEvent);
+    Task DispatchRecipeChangeEventAsync(RecipeChangedEventDto changeEvent);
     IReadOnlyDictionary<string, string> GetBaselineChecksums();
 }
 
@@ -49,7 +37,7 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
     private readonly ConfigurationService _configService;
     private readonly ISystemInfoService? _systemInfoService;
     private readonly ILogger<RecipeWatcherService> _logger;
-    private readonly Func<RecipeChangedEvent, Task>? _sink;
+    private readonly Func<RecipeChangedEventDto, Task>? _sink;
     private readonly List<FileSystemWatcher> _watchers = new();
     private readonly ConcurrentDictionary<string, string> _checksumCache = new();
     private readonly Dictionary<string, PendingChange> _pending = new(StringComparer.Ordinal);
@@ -69,7 +57,7 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
         ConfigurationService configService,
         ILogger<RecipeWatcherService> logger,
         ISystemInfoService? systemInfoService = null,
-        Func<RecipeChangedEvent, Task>? sink = null,
+        Func<RecipeChangedEventDto, Task>? sink = null,
         TimeSpan? quietPeriod = null,
         RecipeEventOutbox? outbox = null)
     {
@@ -205,7 +193,7 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
         // Never the host name (not an identity, SECURITY_AND_COMPLIANCE 3.4): the outbox stamps the agent's identity at send time.
         string machineId = _systemInfoService?.GetSystemInfo()?.MachineIdentifier ?? string.Empty;
 
-        _ = PublishAsync(new RecipeChangedEvent
+        _ = PublishAsync(new RecipeChangedEventDto
         {
             MachineIdentifier = machineId,
             FilePath = e.FullPath,
@@ -291,7 +279,7 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
         // Never the host name (not an identity, SECURITY_AND_COMPLIANCE 3.4): the outbox stamps the agent's identity at send time.
         string machineId = _systemInfoService?.GetSystemInfo()?.MachineIdentifier ?? string.Empty;
 
-        await PublishAsync(new RecipeChangedEvent
+        await PublishAsync(new RecipeChangedEventDto
         {
             MachineIdentifier = machineId,
             FilePath = fullPath,
@@ -339,7 +327,7 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
         }
     }
 
-    private Task PublishAsync(RecipeChangedEvent changeEvent) =>
+    private Task PublishAsync(RecipeChangedEventDto changeEvent) =>
         _sink != null ? _sink(changeEvent) : DispatchRecipeChangeEventAsync(changeEvent);
 
     public async Task<string> ComputeChecksumSha256Async(string filePath)
@@ -384,7 +372,7 @@ public sealed class RecipeWatcherService : IHostedService, IRecipeWatcherService
     /// <c>{BackendUrl}/api/v1/DiagnosticSnapshot/recipe-changed</c> (HTTP, not MQTT) in order, retried with back-off
     /// while the backend is unreachable.
     /// </summary>
-    public Task DispatchRecipeChangeEventAsync(RecipeChangedEvent changeEvent)
+    public Task DispatchRecipeChangeEventAsync(RecipeChangedEventDto changeEvent)
     {
         _logger.LogInformation(
             "Recipe change event detected: {FileName} ({Type}), Checksum: {Checksum}",

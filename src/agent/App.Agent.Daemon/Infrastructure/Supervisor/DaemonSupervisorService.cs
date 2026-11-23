@@ -11,20 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-
-public class CrashDumpRecord
-{
-    public string Hostname { get; set; } = string.Empty;
-    public string MachineIdentifier { get; set; } = string.Empty;
-    public DateTimeOffset TimestampUtc { get; set; } = DateTimeOffset.UtcNow;
-    public int ExitCode { get; set; }
-    public string Reason { get; set; } = string.Empty;
-    public string? ExceptionType { get; set; }
-    public string? StackTrace { get; set; }
-    public long WorkingSetBytes { get; set; }
-    public int ThreadCount { get; set; }
-    public string? EnvironmentInfo { get; set; }
-}
+using App.Contracts.Diagnostics;
 
 public interface IDaemonSupervisor
 {
@@ -43,7 +30,7 @@ public interface IDaemonSupervisor
     bool EvaluateMemoryPressure();
 
     void GenerateCrashDump(string reason, Exception? ex = null, int exitCode = 1);
-    IReadOnlyList<CrashDumpRecord> GetPendingCrashDumps();
+    IReadOnlyList<CrashTelemetryReportDto> GetPendingCrashDumps();
     Task<int> FlushPendingCrashTelemetryAsync(string backendUrl, HttpClient? client = null);
     bool CheckMemoryLimit();
 }
@@ -265,7 +252,7 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
             Directory.CreateDirectory(_dumpDirectory);
             using var process = Process.GetCurrentProcess();
 
-            var record = new CrashDumpRecord
+            var record = new CrashTelemetryReportDto
             {
                 Hostname = _hostname,
                 MachineIdentifier = _machineIdentifier,
@@ -295,9 +282,9 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
         }
     }
 
-    public IReadOnlyList<CrashDumpRecord> GetPendingCrashDumps()
+    public IReadOnlyList<CrashTelemetryReportDto> GetPendingCrashDumps()
     {
-        var list = new List<CrashDumpRecord>();
+        var list = new List<CrashTelemetryReportDto>();
         if (!Directory.Exists(_dumpDirectory)) return list;
 
         foreach (var file in Directory.GetFiles(_dumpDirectory, "*.json"))
@@ -305,7 +292,7 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
             try
             {
                 string json = File.ReadAllText(file);
-                var dump = JsonSerializer.Deserialize<CrashDumpRecord>(json);
+                var dump = JsonSerializer.Deserialize<CrashTelemetryReportDto>(json);
                 if (dump != null) list.Add(dump);
             }
             catch (Exception ex)
@@ -356,10 +343,10 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
             try
             {
                 string json = await File.ReadAllTextAsync(file);
-                CrashDumpRecord? dump;
+                CrashTelemetryReportDto? dump;
                 try
                 {
-                    dump = JsonSerializer.Deserialize<CrashDumpRecord>(json);
+                    dump = JsonSerializer.Deserialize<CrashTelemetryReportDto>(json);
                 }
                 catch (JsonException ex)
                 {
@@ -453,7 +440,7 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
     }
 
     /// <summary>The dump's own identifier, or null when it has none: empty, or the host name an older agent wrote instead.</summary>
-    private static string? UsableIdentifier(CrashDumpRecord dump)
+    private static string? UsableIdentifier(CrashTelemetryReportDto dump)
     {
         string id = dump.MachineIdentifier?.Trim() ?? string.Empty;
         if (id.Length == 0) return null;
@@ -463,7 +450,7 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
     }
 
     /// <summary>A report the backend answered 404 for: kept for the next flush, set aside once it is too old.</summary>
-    private void KeepOrSetAsideUnknown(string file, CrashDumpRecord dump, DateTimeOffset now)
+    private void KeepOrSetAsideUnknown(string file, CrashTelemetryReportDto dump, DateTimeOffset now)
     {
         if (now - dump.TimestampUtc > UnknownIdentifierRetention)
         {

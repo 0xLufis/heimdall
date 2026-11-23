@@ -6,6 +6,7 @@ using App.Agent.Daemon.Infrastructure.Spooling;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
+using App.Contracts.Diagnostics;
 
 namespace App.Backend.Tests;
 
@@ -119,7 +120,7 @@ public sealed class RecipeEventOutboxTests : IDisposable
         Assert.Equal(1, outbox.PendingEvents);
     }
 
-    private static RecipeChangedEvent Event(string name) => new()
+    private static RecipeChangedEventDto Event(string name) => new()
     {
         MachineIdentifier = "TEST-LINE1-OP10",
         FilePath = "/recipes/" + name,

@@ -11,6 +11,7 @@ using App.Agent.Daemon.Infrastructure.Persistence;
 using App.Agent.Daemon.Infrastructure.Spooling;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using App.Contracts.Diagnostics;
 
 /// <summary>
 /// Durable delivery of recipe change events to <c>{BackendUrl}/api/v1/DiagnosticSnapshot/recipe-changed</c> (HTTP,
@@ -99,7 +100,7 @@ public sealed class RecipeEventOutbox : BackgroundService
     public DateTimeOffset NotBefore => _notBefore;
 
     /// <summary>Queues an event durably and wakes the delivery loop. Never throws.</summary>
-    public bool Enqueue(RecipeChangedEvent changeEvent)
+    public bool Enqueue(RecipeChangedEventDto changeEvent)
     {
         string stored;
         try
@@ -190,10 +191,10 @@ public sealed class RecipeEventOutbox : BackgroundService
                     _queue.SetAside(file, FileDefect.Invalid, decryptError);
                     continue;
                 }
-                RecipeChangedEvent? changeEvent;
+                RecipeChangedEventDto? changeEvent;
                 try
                 {
-                    changeEvent = JsonSerializer.Deserialize<RecipeChangedEvent>(stored, Json);
+                    changeEvent = JsonSerializer.Deserialize<RecipeChangedEventDto>(stored, Json);
                 }
                 catch (JsonException ex)
                 {
@@ -289,7 +290,7 @@ public sealed class RecipeEventOutbox : BackgroundService
     /// The identifier to send <paramref name="changeEvent"/> under: the agent's identity now; without an identity service,
     /// the stored one unless it is empty or the host name. Null when there is none.
     /// </summary>
-    private string? SendingIdentity(RecipeChangedEvent changeEvent)
+    private string? SendingIdentity(RecipeChangedEventDto changeEvent)
     {
         if (_identity != null)
         {

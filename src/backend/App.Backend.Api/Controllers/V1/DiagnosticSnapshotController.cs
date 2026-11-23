@@ -72,7 +72,7 @@ public partial class DiagnosticSnapshotController : ControllerBase
     [EnableRateLimiting(RateLimitPolicies.Reports)]
     [RequestSizeLimit(MaxCrashReportBytes)]
     public async Task<IActionResult> IngestCrashTelemetry(
-        [FromBody] App.Backend.Api.Dtos.CrashTelemetryReportDto report,
+        [FromBody] App.Contracts.Diagnostics.CrashTelemetryReportDto report,
         [FromHeader(Name = AgentCredentials.HttpHeaderName)] string? agentKey)
     {
         if (!IsAuthenticatedAgent(agentKey))
@@ -146,7 +146,7 @@ public partial class DiagnosticSnapshotController : ControllerBase
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.Reports)]
     public IActionResult IngestRecipeChangeEvent(
-        [FromBody] App.Backend.Api.Dtos.RecipeChangedEventDto changeEvent,
+        [FromBody] App.Contracts.Diagnostics.RecipeChangedEventDto changeEvent,
         [FromHeader(Name = AgentCredentials.HttpHeaderName)] string? agentKey)
     {
         if (!IsAuthenticatedAgent(agentKey))

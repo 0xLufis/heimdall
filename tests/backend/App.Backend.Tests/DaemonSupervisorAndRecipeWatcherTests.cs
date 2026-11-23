@@ -16,6 +16,7 @@ using App.Agent.Daemon.Interfaces;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
+using App.Contracts.Diagnostics;
 
 public class DaemonSupervisorAndRecipeWatcherTests : IDisposable
 {
@@ -135,9 +136,9 @@ public class DaemonSupervisorAndRecipeWatcherTests : IDisposable
         while (!condition() && DateTime.UtcNow < deadline) await Task.Delay(25);
     }
 
-    private (RecipeWatcherService Watcher, System.Collections.Concurrent.ConcurrentQueue<RecipeChangedEvent> Events) RecordingWatcher(TimeSpan quietPeriod)
+    private (RecipeWatcherService Watcher, System.Collections.Concurrent.ConcurrentQueue<RecipeChangedEventDto> Events) RecordingWatcher(TimeSpan quietPeriod)
     {
-        var events = new System.Collections.Concurrent.ConcurrentQueue<RecipeChangedEvent>();
+        var events = new System.Collections.Concurrent.ConcurrentQueue<RecipeChangedEventDto>();
         var watcher = new RecipeWatcherService(new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig()),
             NullLogger<RecipeWatcherService>.Instance, new MockSystemInfoService(),
             sink: e => { events.Enqueue(e); return Task.CompletedTask; }, quietPeriod: quietPeriod);
@@ -148,7 +149,7 @@ public class DaemonSupervisorAndRecipeWatcherTests : IDisposable
     public async Task RecipeWatcher_WithoutAnIdentity_NeverNamesTheHostName()
     {
         // Package Y3 (recipe-identity): ProcessChangeAsync fell back to Environment.MachineName.
-        var events = new System.Collections.Concurrent.ConcurrentQueue<RecipeChangedEvent>();
+        var events = new System.Collections.Concurrent.ConcurrentQueue<RecipeChangedEventDto>();
         var watcher = new RecipeWatcherService(new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig()),
             NullLogger<RecipeWatcherService>.Instance, systemInfoService: null,
             sink: e => { events.Enqueue(e); return Task.CompletedTask; }, quietPeriod: TimeSpan.FromMilliseconds(50));
@@ -244,9 +245,9 @@ public class DaemonSupervisorAndRecipeWatcherTests : IDisposable
         await watcherService.StopAsync(CancellationToken.None);
     }
 
-    private (RecipeWatcherService Watcher, System.Collections.Concurrent.ConcurrentQueue<RecipeChangedEvent> Events) RecordingWatcher(string watchDirectory)
+    private (RecipeWatcherService Watcher, System.Collections.Concurrent.ConcurrentQueue<RecipeChangedEventDto> Events) RecordingWatcher(string watchDirectory)
     {
-        var events = new System.Collections.Concurrent.ConcurrentQueue<RecipeChangedEvent>();
+        var events = new System.Collections.Concurrent.ConcurrentQueue<RecipeChangedEventDto>();
         var config = new AgentConfig { RecipeWatchDirectories = new() { watchDirectory } };
         var watcher = new RecipeWatcherService(new ConfigurationService(NullLogger<ConfigurationService>.Instance, config),
             NullLogger<RecipeWatcherService>.Instance, new MockSystemInfoService(),
@@ -346,7 +347,7 @@ public class DaemonSupervisorAndRecipeWatcherTests : IDisposable
             new App.Agent.Daemon.Infrastructure.Spooling.SpoolPayloadProtector(Path.Combine(_testSandboxDir, "spool.key")), logger, httpClient: http);
         using var watcher = new RecipeWatcherService(configService, NullLogger<RecipeWatcherService>.Instance,
             new MockSystemInfoService(), outbox: outbox);
-        var changed = new RecipeChangedEvent { MachineIdentifier = "TEST-LINE1-OP10", FileName = "laser_weld.json", ChecksumSha256 = Sha256Hex("x") };
+        var changed = new RecipeChangedEventDto { MachineIdentifier = "TEST-LINE1-OP10", FileName = "laser_weld.json", ChecksumSha256 = Sha256Hex("x") };
 
         await watcher.DispatchRecipeChangeEventAsync(changed);
         await outbox.DeliverPendingAsync(); // unreachable: warning, the event stays queued
