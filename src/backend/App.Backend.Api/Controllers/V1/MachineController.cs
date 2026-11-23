@@ -54,7 +54,7 @@ public class MachineController : ControllerBase
     /// </summary>
     private async Task<(string? OrgId, bool Allowed)> ResolveTargetOrganizationAsync(string? requestedOrgId)
     {
-        var callerOrg = User?.FindFirst("OrgId")?.Value;
+        var callerOrg = User?.FindFirst(App.Backend.Api.Security.TenantScopeMiddleware.OrgClaimType)?.Value;
         if (string.IsNullOrWhiteSpace(requestedOrgId) || string.Equals(requestedOrgId, callerOrg, StringComparison.Ordinal))
             return (callerOrg ?? "default", true);
 

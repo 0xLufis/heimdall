@@ -419,7 +419,7 @@ public class InventoryController : ControllerBase
         }
 
         // The caller's organisation (Better-Auth active organisation), as for machine creation.
-        var organizationId = User?.FindFirst("OrgId")?.Value ?? "default";
+        var organizationId = User?.FindFirst(App.Backend.Api.Security.TenantScopeMiddleware.OrgClaimType)?.Value ?? "default";
         MachineImportResultDto result;
         try
         {

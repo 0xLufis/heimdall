@@ -22,8 +22,6 @@ using App.Shared.Data;
 [Authorize]
 public class GenericTemplatesController : ControllerBase
 {
-    internal const string OrgClaimType = "OrgId";
-
     private readonly IGenericTemplateService _templateService;
     private readonly AppDbContext _context;
     private readonly IAuthorizationService _authorizationService;
@@ -38,7 +36,7 @@ public class GenericTemplatesController : ControllerBase
         _authorizationService = authorizationService;
     }
 
-    private string? CallerOrganizationId => User.FindFirstValue(OrgClaimType);
+    private string? CallerOrganizationId => User.FindFirstValue(App.Backend.Api.Security.TenantScopeMiddleware.OrgClaimType);
 
     private async Task<bool> IsPlatformAdminAsync() =>
         (await _authorizationService.AuthorizeAsync(User, AuthorizationPolicies.PlantWideAccess)).Succeeded;
