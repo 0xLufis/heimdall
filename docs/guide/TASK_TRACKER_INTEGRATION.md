@@ -125,6 +125,26 @@ These describe the board's behaviour; the REST contract is in the
 6. **Notifications.** Heimdall does not notify a mentioned person or a new assignee yet (there is no per-user
    notification channel); see `docs/TODO/ticketing.TODO.md`.
 
+**In the web app** (`/dashboard/tasks`, a task's page `/dashboard/tasks/<key>`, `/dashboard/tasks/overview`):
+
+* *Blocked by* / *Blocks* are on the task's page; *Add a blocker* offers the board's tasks of the same organisation
+  except the task itself, its blockers and the tasks already waiting for it (a longer loop is refused by the server
+  with its message, as are a duplicate and another organisation's task). Cards and list rows of a blocked task carry a
+  **Blocked** badge whose tooltip names the open blockers; the board refuses a move to Done before asking the server
+  and names them, the server's 409 being the fallback.
+* The assignee picker lists the members of the task's organisation who are not suspended (the user directory); a
+  stored free-text assignee stays selectable and is not changed by saving other fields. *My tasks* uses the rule of
+  the *mine* overview (user id, or a free-text assignee equal to your name or e-mail).
+* Typing `@` and two characters in a description or comment opens the picker (`GET /api/tasks/mention-targets`,
+  queried 250 ms after the last keystroke; kind chips narrow it). Saved text is rendered with resolved mentions as
+  links (icon and current name), unresolved tokens as grey text without a link, and `` `code` `` literally (a token
+  inside code is not a mention). The right-click menu of a mention has *Show tasks mentioning this*
+  (`/dashboard/tasks?mentions=<kind>:<id>`); tickets and stations list *Mentioned in tasks*.
+* The overview's scope and grouping are kept in the URL (`?scope=team&groupBy=personnelGroup`, default team by
+  assignee) and the page states the *team* rule.
+* The board, the task page and the overview listen to `TaskBoardChanged`; events of one burst are collected for a
+  moment and the named tasks re-read once (a burst of more than 20 reloads the list once).
+
 ### Scripting the board (Lua)
 
 Scripts reach the board through the `tasks` global ([Lua reference 4.11](../api/LUA_REFERENCE.md#411-tasks)): list with

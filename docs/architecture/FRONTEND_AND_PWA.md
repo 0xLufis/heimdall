@@ -448,7 +448,7 @@ A list page shows many entities; one entity is always opened on its own route, n
 | Station / machine | `/dashboard/machines/<ref>` (`machines/[id].vue`) | id, custom identifier, name, floor-plan handle | overview, tickets, hardware, twin, coverage, lifecycle |
 | Client PC / controller | `/dashboard/clients/<ref>` (`clients/[id].vue`) | id, hostname | overview, agent, software, commands |
 | Organisation | `/dashboard/organizations/<ref>` | id, slug | – |
-| Task | `/dashboard/tasks/<ref>` | id, task key | – |
+| Task | `/dashboard/tasks/<ref>` | id, task key | – (fields, description with mentions, blockers, linked tickets, comments; the board's overview is `/dashboard/tasks/overview`) |
 | Lua script | `/dashboard/scripts/<id>` | id | – |
 | Ticket template (error definition) | `/dashboard/tickets/templates/<ref>` | id, error code | – (definition, scope, PLC state, version history) |
 | Alert rule | `/dashboard/analytics/alert-rules/<id>` | id | – (definition and the rule's own alerts, asked for with `?ruleId=`: its latest 200, however busy other rules are) |
@@ -462,6 +462,12 @@ A list page shows many entities; one entity is always opened on its own route, n
 - The query links that used to open a station or controller inside its list (`/dashboard/machines?id=|tree=|decommission=`, `/dashboard/clients?selected=|hostname=`) are redirected by the list pages (`machinesRedirect`, `clientsRedirect` in `app/utils/deepLinkQueries.ts`).
 - Each detail page registers its entity's name with `usePageBreadcrumb`, which names the last level of the layout's breadcrumb (the only breadcrumb of a page) and sets the document title. The sidebar keeps the list's entry active on its detail routes (`activeNavLink`).
 - Shared layout pieces live in `app/components/common/`: `PageHeader`, `PageTabs` (with `useTabQuery`), `DetailLayout` (main column plus facts rail), `PageSection`, `PropertyList`, `DataTable` (sortable, grouped, stacks into rows below 640 px), `StatusBadge`, `EntityLink`, `EmptyState`, `PageState` (not found / no access / error) and `Timeline`. Their props are documented at the top of each file.
+
+### 10.1.2 User text with entity references (mentions)
+Task descriptions and comments carry mentions as tokens `@[label](kind:id)` (API reference 1.16). They are shown with `components/tasks/MentionText.vue`, which renders the segments of `utils/taskMentions.ts` as text nodes and components: never `v-html` on user text. A resolved mention becomes `MentionChip` (kind icon, the server's current name, a link built from `entityLinks.ts`, a right-click menu through `v-ctx` with *Show tasks mentioning this*); a token the server did not resolve stays muted text without a link; code spans are literal. Editors use `MentionTextarea.vue` (the `@` picker). Other user text that refers to entities should follow the same split: parse in a Vue-free util, render nodes.
+
+### 10.1.3 Live lists from hub events that carry ids only
+An event that only names what changed (`TaskBoardChanged`) is subscribed through a composable (`useTaskBoardLive`) that collects a burst in a fixed window (`utils/taskBoardLive.ts`) and hands over one batch; the page re-reads the named records once each, and reloads the list once when the batch is large. A form the user is editing is never refilled from a live update.
 
 ### 10.2 Interactive Hero Metrics Filtering (`TicketMetricsOverview.vue`)
 - Incident metric cards (Total Open, Critical, Pending Parts, Overdue SLA, Resolved, SLA Health) serve as accessible toggle buttons (`role="button"`, `tabindex="0"`, Enter/Space keybindings).

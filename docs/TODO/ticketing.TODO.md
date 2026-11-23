@@ -47,8 +47,7 @@ Decisions:
 - [ ] The poller reads one issue per request; Jira `search` with `key in (...)` would batch 50 per call for large
   link counts.
 - [ ] Task board: no ordering within a column by drag position (moves append), no attachments on tasks. Comments
-  exist since 2026-11-23, and the backend announces every task change on the hub (`TaskBoardChanged`, see *Task board
-  relations* below); the board page does not subscribe yet (reload or refresh).
+  exist since 2026-11-23; the board, the task page and the overview follow `TaskBoardChanged` live.
 - [ ] Per-organization default for auto-close (today per connection; native tasks always auto-close).
 - [x] Live end-to-end on the dev stack (2026-11-14) against a fake Jira Cloud on loopback (`/rest/api/3/issue/{key}`):
   link `HEIM-42` (In Progress) to a Resolved ticket, close refused with 409 `TicketClosureBlocked` naming the task,
@@ -74,8 +73,20 @@ migration `TaskBoardRelations` (`task_board_task_dependencies`, `task_board_comm
 - [x] Comments with mentions; author or moderator edits / deletes.
 - [x] Organisational overview (mine / team / organization by assignee, personnel group or status).
 - [x] SignalR `TaskBoardChanged` (ids only, to the task's organization and platform administrators) after every saved
-  task change; the web board still has to subscribe and refetch.
-- [ ] Web UI for all of the above (built by the web stream from API_REFERENCE section 1.16).
+  task change.
+- [x] Web UI (2026-11-23): blockers on the task page (lists, picker, remove), Blocked badge / filter and the Done
+  refusal on the board; assignee picker over the user directory, avatars, *My tasks*; `@` mention picker, mentions as
+  links (no `v-html`), *Show tasks mentioning this*, *Mentioned in tasks* on ticket and station pages; comments;
+  `/dashboard/tasks/overview`; live updates (coalesced). Code: `pages/dashboard/tasks/*`, `components/tasks/*`,
+  `utils/taskMentions.ts`, `taskAssignee.ts`, `taskOverview.ts`, `taskBoardLive.ts`. Tests: `TaskMentions`,
+  `TaskMentionsUi`, `TaskBoardRelationsUi`, `TaskBoardPeopleAndComments`, `TaskOverviewAndLive` (unit). Not yet run
+  in a browser against the migrated backend (click-through in the round's report).
+- [ ] The overview's *due soon* window is the default three days; the page has no control for `dueSoonDays` /
+  `openTasks`.
+- [ ] The assignee picker reads the whole user directory (`GET /api/users`) once per page load; very large directories
+  would want a search endpoint limited to the task's organisation.
+- [ ] The board's *My tasks* and assignee filters work on the loaded list (as all board filters do); only the mentions
+  filter asks the server.
 - [ ] No notification of mentioned users or new assignees: the backend has no per-user notification channel
   (SignalR groups are per organization only, no user-addressed hub method, no notification entity or inbox). Needs a
   notification design (in-app inbox and / or e-mail) first.
