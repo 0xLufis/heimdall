@@ -51,7 +51,7 @@ pgadmin ACTION="up":
     set -euo pipefail
     # pgAdmin must join the compose project (= docker network) of the PostgreSQL container that is
     # actually running: `just db-up` uses infra/database, the all-in-docker stack uses the root file.
-    if docker ps --format '{{ '{{' }}.Names{{ '}}' }}' 2>/dev/null | grep -qx heimdall_postgres; then
+    if docker ps --format '{{{{.Names}}' 2>/dev/null | grep -qx heimdall_postgres; then
         COMPOSE_DIR="."
     else
         COMPOSE_DIR="infra/database"
@@ -153,20 +153,11 @@ logs SERVICE="all":
     #!/usr/bin/env bash
     # -F follows the file name across rotations (logpipe / the backend file logger rename the full file).
     case "{{SERVICE}}" in
-        backend)
-            tail -n 60 -F {{LOG_DIR}}/backend.log
+        backend|frontend|agent|simulator)
+            tail -n 60 -F {{LOG_DIR}}/{{SERVICE}}.log
             ;;
         backend-file)
             tail -n 60 -F {{LOG_DIR}}/backend/backend.log
-            ;;
-        frontend)
-            tail -n 60 -F {{LOG_DIR}}/frontend.log
-            ;;
-        agent)
-            tail -n 60 -F {{LOG_DIR}}/agent.log
-            ;;
-        simulator)
-            tail -n 60 -F {{LOG_DIR}}/simulator.log
             ;;
         windows|winagent)
             docker compose --profile windows logs -f --tail=60 windows-agent
@@ -432,20 +423,19 @@ windows-test:
 db-up:
     #!/usr/bin/env bash
     set -euo pipefail
-    if [ -d "infra/database" ]; then
-        python3 -c "import socket; s = socket.socket(); s.settimeout(0.5); res = s.connect_ex(('127.0.0.1', 5432)); s.close(); exit(0 if res == 0 else 1)" 2>/dev/null && \
-        python3 -c "import socket; s = socket.socket(); s.settimeout(0.5); res = s.connect_ex(('127.0.0.1', 6379)); s.close(); exit(0 if res == 0 else 1)" 2>/dev/null || {
-            echo ">> Booting PostgreSQL & Redis databases via Docker..."
-            (cd infra/database && docker compose up -d 2>/dev/null || true)
-            for i in {1..20}; do
-                if python3 -c "import socket; s = socket.socket(); s.settimeout(0.5); res = s.connect_ex(('127.0.0.1', 5432)); s.close(); exit(0 if res == 0 else 1)" 2>/dev/null && \
-                   python3 -c "import socket; s = socket.socket(); s.settimeout(0.5); res = s.connect_ex(('127.0.0.1', 6379)); s.close(); exit(0 if res == 0 else 1)" 2>/dev/null; then
-                    echo "✓ Database containers healthy."
-                    break
-                fi
-                sleep 0.5
-            done
-        }
+    # Something accepts connections on 127.0.0.1:<port> (0.5 s connect timeout).
+    listening() { timeout 0.5 bash -c "exec 3<>/dev/tcp/127.0.0.1/$1" 2>/dev/null; }
+    databases_up() { listening 5432 && listening 6379; }
+    if [ -d "infra/database" ] && ! databases_up; then
+        echo ">> Booting PostgreSQL & Redis databases via Docker..."
+        (cd infra/database && docker compose up -d 2>/dev/null || true)
+        for i in {1..20}; do
+            if databases_up; then
+                echo "✓ Database containers healthy."
+                break
+            fi
+            sleep 0.5
+        done
     fi
 
 # Stop PostgreSQL & Redis containers
@@ -588,12 +578,7 @@ staging-status:
 
 # View staging logs
 staging-logs SERVICE="all":
-    #!/usr/bin/env bash
-    if [ "{{SERVICE}}" = "all" ]; then
-        docker compose -f docker-compose.staging.yml logs -f --tail=60
-    else
-        docker compose -f docker-compose.staging.yml logs -f --tail=60 "{{SERVICE}}"
-    fi
+    docker compose -f docker-compose.staging.yml logs -f --tail=60 {{ if SERVICE == "all" { "" } else { quote(SERVICE) } }}
 
 # Run comprehensive test suite against the staging environment
 test-staging:
@@ -640,12 +625,7 @@ prod-status:
 
 # View production logs
 prod-logs SERVICE="all":
-    #!/usr/bin/env bash
-    if [ "{{SERVICE}}" = "all" ]; then
-        docker compose -f docker-compose.prod.yml logs -f --tail=60
-    else
-        docker compose -f docker-compose.prod.yml logs -f --tail=60 "{{SERVICE}}"
-    fi
+    docker compose -f docker-compose.prod.yml logs -f --tail=60 {{ if SERVICE == "all" { "" } else { quote(SERVICE) } }}
 
 # ------------------------------------------------------------------------------
 # Verification & Testing Suites
