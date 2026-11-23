@@ -101,7 +101,6 @@ builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.ITelemetrySpooler>(sp 
     agentPaths.SpoolDirectory,
     recoveryJournal,
     sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Spooling.ISpoolPayloadProtector>()));
-builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Spooling.LocalTelemetrySpooler>(sp => (App.Agent.Daemon.Infrastructure.Spooling.LocalTelemetrySpooler)sp.GetRequiredService<App.Agent.Daemon.Interfaces.ITelemetrySpooler>());
 
 builder.Services.AddSingleton<App.Agent.Daemon.Extensions.IExtensionRegistry, App.Agent.Daemon.Extensions.ExtensionRegistry>();
 // Extension API: every caller presents the key (agent.json, HEIMDALL_EXTENSION_KEY, or <state>/extension-api.key generated
@@ -187,7 +186,6 @@ builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.ISystemInfoService, Sy
 builder.Services.AddSingleton<SystemInfoService>(sp => (SystemInfoService)sp.GetRequiredService<App.Agent.Daemon.Interfaces.ISystemInfoService>());
 
 builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.IMqttAgentClient, App.Agent.Daemon.Infrastructure.MqttAgentClient>();
-builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.MqttAgentClient>(sp => (App.Agent.Daemon.Infrastructure.MqttAgentClient)sp.GetRequiredService<App.Agent.Daemon.Interfaces.IMqttAgentClient>());
 
 builder.Services.AddSingleton<TelemetrySanityFilter>();
 builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.ISystemInfoReporter, SystemInfoReporter>();
