@@ -43,7 +43,6 @@ resolution and closure (maintenance.py, backend_client.py).
 import argparse
 import signal
 import concurrent.futures
-import csv
 import datetime
 import json
 import math
@@ -76,7 +75,7 @@ from backend_client import dispatcher_from_env
 from maintenance import MaintenanceDesk
 from plc_encoding import build_station_block
 from report_coverage import coverage as report_coverage
-from station_model import DRIFT_PROFILES, FAULTED, MAINTENANCE, SCENARIOS, PlantModel, StationSpec, stable_seed
+from station_model import DRIFT_PROFILES, FAULTED, MAINTENANCE, SCENARIOS, PlantModel, stable_seed
 
 
 class DeviceProfile(Enum):
@@ -366,7 +365,7 @@ def start_control_server(simulator, port: int = 5055, host: str | None = None):
 
 
 class IndustrialFleetSimulator:
-    def __init__(self, broker: str | None = None, csv_path: str = None, fault_rate: float = 0.0,
+    def __init__(self, broker: str | None = None, fault_rate: float = 0.0,
                  client: str = None, dataset: str = "enterprise", seed: int | None = None,
                  station_interval: float = 2.0, heartbeat_interval: float = 10.0,
                  stations_enabled: bool = True, speed: float = 1.0, station_fault_rate: float = 0.0,
@@ -380,14 +379,6 @@ class IndustrialFleetSimulator:
         self.station_interval = max(0.2, station_interval)
         self.heartbeat_interval = max(1.0, heartbeat_interval)
         self.lock = threading.Lock()
-        candidate_paths = [
-            os.environ.get("CSV_PATH"),
-            csv_path,
-            os.path.join(os.path.dirname(__file__), '../../seed_data/inventory_seed.csv'),
-            '/workspace/seed_data/inventory_seed.csv',
-            'seed_data/inventory_seed.csv'
-        ]
-        self.csv_path = next((p for p in candidate_paths if p and os.path.exists(p)), None)
 
         self.nodes, station_specs = self.load_nodes()
         if self.client:
@@ -448,72 +439,25 @@ class IndustrialFleetSimulator:
 
     # ------------------------------------------------------------------ dataset
     def load_nodes(self):
-        nodes: list[IndustrialDeviceNode] = []
-        stations: list[StationSpec] = []
+        """The dataset's controllers and stations (topology.py). A dataset that cannot be loaded is an error:
+        reporting for invented IPCs would make the backend auto-register client PCs that no dataset has."""
         try:
-            ctrl, stations = topology.load(self.dataset)
-            for c in ctrl:
-                nodes.append(IndustrialDeviceNode(
-                    hostname=c.hostname,
-                    machine_identifier=c.machine_identifier,
-                    mac_address=c.mac_address,
-                    ip_address=c.ip_address,
-                    profile=_profile_from_label(c.profile),
-                    os_name=c.os_name,
-                    extra_metadata=c.metadata
-                ))
-            if nodes:
-                return nodes, stations
+            controllers, stations = topology.load(self.dataset)
         except Exception as e:
-            print(f"  Dataset '{self.dataset}' could not be loaded ({e}); falling back to CSV / canonical fleet.")
-            stations = []
-
-        if self.csv_path and os.path.exists(self.csv_path):
-            with open(self.csv_path, encoding='utf-8') as f:
-                reader = csv.DictReader(f)
-                for row in reader:
-                    if row['Type'] == 'ClientPc':
-                        item_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, row['Name']))
-                        meta = json.loads(row['Metadata']) if row['Metadata'] else {}
-                        mac = meta.get("MACAddress") or \
-                            f"02:{item_id[0:2]}:{item_id[2:4]}:{item_id[4:6]}:{item_id[6:8]}:{item_id[9:11]}".upper()
-                        os_name = meta.get("OperatingSystem", "Windows 10 IoT")
-                        hostname = row['ClientPcHostname'] or row['Name']
-
-                        profile = DeviceProfile.TWINCAT_IPC if "Beckhoff" in row['Manufacturer'] else \
-                                  DeviceProfile.SIMATIC_IPC if "Siemens" in row['Manufacturer'] else \
-                                  DeviceProfile.LINUX_EDGE
-
-                        nodes.append(IndustrialDeviceNode(
-                            hostname=hostname,
-                            machine_identifier=meta.get("MachineIdentifier") or f"HW-{hostname}",
-                            mac_address=mac,
-                            ip_address=meta.get("IPAddress", "10.0.1.10"),
-                            profile=profile,
-                            os_name=os_name
-                        ))
-        if not nodes:
-            # Canonical 56 plant IPCs across 8 lines (7 per line)
-            for l_num in range(1, 9):
-                vlan = 100 + l_num
-                line_specs = [
-                    (f"IPC-L{l_num:02d}-OP030-DEDICATED", DeviceProfile.TWINCAT_IPC, "Windows 10 IoT Enterprise 2021 LTSC"),
-                    (f"IPC-L{l_num:02d}-CONVEYOR-MAIN", DeviceProfile.SIMATIC_IPC, "Windows 11 IoT Enterprise LTSC 2024"),
-                    (f"IPC-L{l_num:02d}-ROB-ALPHA", DeviceProfile.ROBOT_CELL, "Windows 10 IoT Enterprise"),
-                    (f"IPC-L{l_num:02d}-ROB-BETA", DeviceProfile.ROBOT_CELL, "Windows 10 IoT Enterprise"),
-                    (f"IPC-L{l_num:02d}-OP060-PLC", DeviceProfile.TWINCAT_IPC, "Windows 11 IoT Enterprise"),
-                    (f"IPC-L{l_num:02d}-OP060-VISION", DeviceProfile.VISION_SENSOR, "Windows 10 IoT Enterprise"),
-                    (f"IPC-L{l_num:02d}-OP060-MES-GATE", DeviceProfile.LINUX_EDGE, "Debian 12 Bookworm Industrial")
-                ]
-                for idx, (hn, prof, os_n) in enumerate(line_specs, start=1):
-                    nodes.append(IndustrialDeviceNode(
-                        hostname=hn,
-                        machine_identifier=f"HW-{hn}",
-                        mac_address=f"02:65:54:{l_num:02X}:{vlan:02X}:{idx:02X}",
-                        ip_address=f"192.168.{vlan}.{10 + idx}",
-                        profile=prof,
-                        os_name=os_n
-                    ))
+            raise DatasetUnavailableError(f"dataset '{self.dataset}' could not be loaded: {e}") from e
+        if not controllers:
+            raise DatasetUnavailableError(
+                f"dataset '{self.dataset}' has no controllers (fixtures/enterprise_plant_dataset.json, "
+                "seed_data/production_topology.json or seed_data/demo/plant.json missing?)")
+        nodes = [IndustrialDeviceNode(
+            hostname=c.hostname,
+            machine_identifier=c.machine_identifier,
+            mac_address=c.mac_address,
+            ip_address=c.ip_address,
+            profile=_profile_from_label(c.profile),
+            os_name=c.os_name,
+            extra_metadata=c.metadata
+        ) for c in controllers]
         return nodes, stations
 
     # ------------------------------------------------------------------ transport
@@ -796,6 +740,10 @@ class UnknownClientError(ValueError):
     """--client names no controller of the dataset (and --allow-unknown-client was not given)."""
 
 
+class DatasetUnavailableError(RuntimeError):
+    """The dataset to impersonate could not be loaded or has no controllers."""
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Heimdall Edge Fleet Simulator (MQTT)")
     parser.add_argument("--broker", default=os.environ.get("MQTT_BROKER") or None,
@@ -843,7 +791,7 @@ if __name__ == "__main__":
             activity=args.activity and not args.smoke_test, incident_rate=args.incident_rate,
             backend_url=args.backend_url, api_token=args.api_token,
             lifecycle=args.lifecycle and not args.smoke_test, allow_unknown_client=args.allow_unknown_client)
-    except UnknownClientError as e:
+    except (UnknownClientError, DatasetUnavailableError) as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(2)
     if args.smoke_test:

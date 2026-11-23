@@ -575,6 +575,18 @@ class ClientSelectionTests(unittest.TestCase):
         self.assertEqual(res.returncode, 2)
         self.assertIn("is not a controller of dataset 'demo'", res.stderr)
 
+    def test_a_dataset_that_cannot_be_loaded_is_an_error_not_an_invented_fleet(self):
+        import fleet_simulator
+        from unittest import mock
+
+        def broken(dataset):
+            raise FileNotFoundError("plant.json")
+        for load, expected in ((broken, "could not be loaded"), (lambda dataset: ([], []), "has no controllers")):
+            with mock.patch.object(fleet_simulator.topology, "load", load):
+                with self.assertRaises(fleet_simulator.DatasetUnavailableError) as ctx:
+                    self.sim()
+            self.assertIn(expected, str(ctx.exception))
+
 
 # ----------------------------------------------------------------------------- control API
 class ControlApiTests(unittest.TestCase):
