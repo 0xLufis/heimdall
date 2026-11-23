@@ -1286,21 +1286,10 @@ Design, not implemented: an integrated OPC UA Server allowing industrial SCADA p
 * **Security Policies** (planned): `Basic256Sha256` (Sign & Encrypt), `Aes128_Sha256_RsaOaep`
 * **Authentication** (planned): X.509 Certificate or User Credentials
 
-What exists today: the backend's `OpcUaGatewayService` keeps an in-memory address space behind a C# interface (browse, read, write, subscribe). It is registered for dependency injection but has no network listener and no controller. The agent's `MinimalOpcServer` (dev features only, port 4840) answers the binary HEL/ACK handshake without security policies or user authentication. Both address spaces are shown below.
+What exists today: only the agent's `MinimalOpcServer` (dev features only, port 4840), which answers the binary HEL/ACK handshake without security policies or user authentication. The backend has no OPC UA server or gateway (an earlier in-memory `OpcUaGatewayService` with invented node values was never wired to a listener or controller and was removed).
 
 ### Address Space Node Layout:
 ```
-Backend OpcUaGatewayService: in-memory address space (browse / read / write / subscribe API,
-no network listener of its own; written unknown nodes are added under HeimdallFleet)
-Root (ns=2;s=Root, Folder)
-└── Objects (ns=2;s=Root.Objects, Folder)
-    └── HeimdallFleet (ns=2;s=Root.Objects.HeimdallFleet, Folder)
-        ├── CycleTime (ns=2;s=Heimdall.Line01.CycleTime, Double, ms)
-        ├── SpindleSpeed (ns=2;s=Heimdall.Line01.SpindleRPM, Int32, RPM)
-        ├── LaserPower (ns=2;s=Heimdall.Line01.LaserPower, Double, kW)
-        ├── EmergencyStopActive (ns=2;s=Heimdall.Line01.EStopState, Boolean)
-        └── CoolantTemperature (ns=2;s=Heimdall.Line01.CoolantTemp, Double, °C)
-
 Agent MinimalOpcServer (dev features, opc.tcp://0.0.0.0:4840, HEL/ACK handshake, simulated values)
 ├── ns=0;i=2256  Server_ServerArray = "Heimdall OPC UA Embedded Server"
 ├── ns=0;i=2259  Server_ServerStatus_State = "Running"

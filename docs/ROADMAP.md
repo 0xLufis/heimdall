@@ -50,7 +50,7 @@ The following subagents are defined for specialized execution of upcoming roadma
 ---
 
 ## Milestone 6: Upcoming Milestones
-- [x] Implement live OPC UA server node manager in `backend/App.Backend.Api/Services/OpcUaGatewayService.cs`.
+- [ ] Implement a live OPC UA server node manager (the in-memory `OpcUaGatewayService` placeholder had no listener or caller and was removed in refactoring round r5).
 - [x] Implement Copia Git webhook handler in `backend/App.Backend.Api/Services/CopiaIntegrationService.cs`.
 - [x] Build `/dashboard/telemetry` live SignalR gauge visualizer in Nuxt 4.
 - [x] Build ClosedXML / EPPlus mass `.xlsx` and `.xlsb` streaming export endpoints.

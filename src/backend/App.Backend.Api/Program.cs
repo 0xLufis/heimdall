@@ -120,8 +120,6 @@ builder.Services.AddScoped<IAssetRepository, AssetRepository>();
 builder.Services.AddScoped<IMaintenanceTicketRepository, MaintenanceTicketRepository>();
 builder.Services.AddScoped<IMachineGroupRepository, MachineGroupRepository>();
 builder.Services.AddScoped<ITechnicianRepository, TechnicianRepository>();
-builder.Services.AddScoped<IOpcUaGatewayService, OpcUaGatewayService>();
-builder.Services.AddScoped<OpcUaGatewayService>(sp => (OpcUaGatewayService)sp.GetRequiredService<IOpcUaGatewayService>());
 builder.Services.AddScoped<ICopiaIntegrationService, CopiaIntegrationService>();
 builder.Services.AddScoped<CopiaIntegrationService>(sp => (CopiaIntegrationService)sp.GetRequiredService<ICopiaIntegrationService>());
 builder.Services.AddHttpContextAccessor();
