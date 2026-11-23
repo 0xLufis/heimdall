@@ -1057,7 +1057,7 @@ interface TaskBoardTask {
 }
 interface TaskRef { id: string; key: string | null; title: string; status: 'ToDo' | 'InProgress' | 'Done'; assignee: string | null }
 interface TaskMention { kind: MentionKind; id: string; label: string; url: string | null } // label: the target's name at save time; url only for kind task
-interface UnresolvedMention { kind: string; id: string; label: string; token: string }   // kind / id / label as written
+interface UnresolvedMention { kind: string; id: string; label: string; token: string }   // kind: canonical when known, else as written; id / label as written
 type MentionKind = 'user' | 'ticket' | 'machine' | 'part' | 'task' | 'client' | 'machine-group' | 'personnel-group'
 ```
 
