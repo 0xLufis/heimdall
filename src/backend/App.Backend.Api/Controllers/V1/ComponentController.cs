@@ -70,41 +70,7 @@ public class ComponentController : ControllerBase
             .OrderBy(r => r.RecipeCode)
             .ToListAsync();
 
-        var dtos = recipes.Select(r =>
-        {
-            JsonDocument? schema = null;
-            if (!string.IsNullOrWhiteSpace(r.SpecificationSchemaJson))
-            {
-                try { schema = JsonDocument.Parse(r.SpecificationSchemaJson); } catch (JsonException) { /* unreadable stored schema: returned as null */ }
-            }
-
-            EplanCadReference? eplanDefaults = null;
-            if (!string.IsNullOrWhiteSpace(r.EplanCadDefaultsJson))
-            {
-                try { eplanDefaults = JsonSerializer.Deserialize<EplanCadReference>(r.EplanCadDefaultsJson); } catch (JsonException) { /* unreadable stored defaults: returned as null */ }
-            }
-
-            return new ComponentRecipeDto
-            {
-                Id = r.Id,
-                OrganizationId = r.OrganizationId,
-                RecipeCode = r.RecipeCode,
-                Name = r.Name,
-                Description = r.Description,
-                Category = r.Category,
-                ExtendsRecipeId = r.ExtendsRecipeId,
-                Manufacturer = r.Manufacturer,
-                ModelNumber = r.ModelNumber,
-                BaseCostEur = r.BaseCostEur,
-                SpecificationSchema = schema,
-                AutoTags = r.AutoTags,
-                EplanCadDefaults = eplanDefaults,
-                CreatedAt = r.CreatedAt,
-                UpdatedAt = r.UpdatedAt
-            };
-        }).ToList();
-
-        return Ok(dtos);
+        return Ok(recipes.Select(ToDto).ToList());
     }
 
     [HttpPost("recipes")]
@@ -158,7 +124,12 @@ public class ComponentController : ControllerBase
     {
         var r = await _context.ComponentRecipes.FirstOrDefaultAsync(x => x.Id == id);
         if (r == null) return NotFound();
+        return Ok(ToDto(r));
+    }
 
+    /// <summary>The recipe as the API returns it; a stored schema or EPLAN default that no longer parses is returned as null.</summary>
+    private static ComponentRecipeDto ToDto(ComponentRecipe r)
+    {
         JsonDocument? schema = null;
         if (!string.IsNullOrWhiteSpace(r.SpecificationSchemaJson))
         {
@@ -171,7 +142,7 @@ public class ComponentController : ControllerBase
             try { eplanDefaults = JsonSerializer.Deserialize<EplanCadReference>(r.EplanCadDefaultsJson); } catch (JsonException) { /* unreadable stored defaults: returned as null */ }
         }
 
-        return Ok(new ComponentRecipeDto
+        return new ComponentRecipeDto
         {
             Id = r.Id,
             OrganizationId = r.OrganizationId,
@@ -188,6 +159,6 @@ public class ComponentController : ControllerBase
             EplanCadDefaults = eplanDefaults,
             CreatedAt = r.CreatedAt,
             UpdatedAt = r.UpdatedAt
-        });
+        };
     }
 }

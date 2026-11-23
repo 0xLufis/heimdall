@@ -101,20 +101,7 @@ public class MachineController : ControllerBase
             SubMachineIndex = m.SubMachineIndex,
             CellType = m.CellType,
             IsCellOrRoundtable = m.IsCellOrRoundtable,
-            SubMachines = m.SubMachines.Select(sm => new App.Backend.Api.Dtos.SubMachineSummaryDto
-            {
-                Id = sm.Id,
-                Name = sm.Name,
-                DisplayName = sm.DisplayName,
-                CustomIdentifier = sm.CustomIdentifier,
-                SubMachineIndex = sm.SubMachineIndex,
-                CellType = sm.CellType,
-                MachineType = sm.MachineType,
-                Status = sm.Status ?? "active",
-                Spoc = sm.Spoc,
-                Owner = sm.Owner,
-                PreferredTechnicianName = sm.PreferredTechnicianName
-            }).ToList(),
+            SubMachines = m.SubMachines.Select(App.Backend.Api.Dtos.SubMachineSummaryDto.From).ToList(),
             Controllers = m.Controllers.Select(c => new App.Backend.Api.Dtos.ClientPcSummaryDto
             {
                 Id = c.Id,
@@ -240,22 +227,7 @@ public class MachineController : ControllerBase
         var targetGuid = Guid.TryParse(id, out var g) ? g : await FindMachineIdByIdentifierAsync(id);
         if (!targetGuid.HasValue) return Ok(new List<App.Backend.Api.Dtos.SubMachineSummaryDto>());
         var subMachines = await _stationRepository.GetSubMachinesAsync(targetGuid.Value);
-        var dtos = subMachines.Select(sm => new App.Backend.Api.Dtos.SubMachineSummaryDto
-        {
-            Id = sm.Id,
-            Name = sm.Name,
-            DisplayName = sm.DisplayName,
-            CustomIdentifier = sm.CustomIdentifier,
-            SubMachineIndex = sm.SubMachineIndex,
-            CellType = sm.CellType,
-            MachineType = sm.MachineType,
-            Status = sm.Status ?? "active",
-            Spoc = sm.Spoc,
-            Owner = sm.Owner,
-            PreferredTechnicianName = sm.PreferredTechnicianName
-        }).ToList();
-
-        return Ok(dtos);
+        return Ok(subMachines.Select(App.Backend.Api.Dtos.SubMachineSummaryDto.From).ToList());
     }
 
     [HttpPost("{id}/sub-machines")]

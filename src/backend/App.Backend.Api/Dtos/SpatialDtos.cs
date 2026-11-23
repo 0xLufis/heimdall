@@ -173,6 +173,22 @@ public class SubMachineSummaryDto
     public string? Spoc { get; set; }
     public string? Owner { get; set; }
     public string? PreferredTechnicianName { get; set; }
+
+    /// <summary>The summary of <paramref name="sm"/>; a sub-machine without a status is <c>active</c>.</summary>
+    public static SubMachineSummaryDto From(App.Shared.Entities.Machine sm) => new()
+    {
+        Id = sm.Id,
+        Name = sm.Name,
+        DisplayName = sm.DisplayName,
+        CustomIdentifier = sm.CustomIdentifier,
+        SubMachineIndex = sm.SubMachineIndex,
+        CellType = sm.CellType,
+        MachineType = sm.MachineType,
+        Status = sm.Status ?? "active",
+        Spoc = sm.Spoc,
+        Owner = sm.Owner,
+        PreferredTechnicianName = sm.PreferredTechnicianName
+    };
 }
 
 public class MachineDecommissionDto

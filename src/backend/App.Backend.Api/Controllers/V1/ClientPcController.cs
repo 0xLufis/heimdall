@@ -486,19 +486,7 @@ public partial class ClientPcController : ControllerBase
             _logger.LogInformation("Captured diagnostic snapshot '{SnapshotId}' for ClientPc '{ClientPcId}' ({Hostname})",
                 snapshot.Id, id, snapshot.Hostname);
 
-            return Ok(new App.Backend.Api.Dtos.DiagnosticSnapshotDetailDto
-            {
-                Id = snapshot.Id,
-                ClientPcId = snapshot.ClientPcId,
-                Hostname = snapshot.Hostname,
-                MachineIdentifier = snapshot.MachineIdentifier,
-                CapturedByUserId = snapshot.CapturedByUserId,
-                CapturedByUserName = snapshot.CapturedByUserName,
-                CapturedAtUtc = snapshot.CapturedAtUtc,
-                PayloadHashSha256 = snapshot.PayloadHashSha256,
-                PayloadSizeBytes = System.Text.Encoding.UTF8.GetByteCount(snapshot.SnapshotPayloadJson),
-                SnapshotPayloadJson = snapshot.SnapshotPayloadJson
-            });
+            return Ok(App.Backend.Api.Dtos.DiagnosticSnapshotDetailDto.From(snapshot));
         }
         catch (KeyNotFoundException)
         {
@@ -519,20 +507,7 @@ public partial class ClientPcController : ControllerBase
     public async Task<ActionResult<IEnumerable<App.Backend.Api.Dtos.DiagnosticSnapshotSummaryDto>>> GetDiagnosticSnapshots(Guid id)
     {
         var snapshots = await _repository.GetSnapshotsByClientPcIdAsync(id);
-        var dtos = snapshots.Select(s => new App.Backend.Api.Dtos.DiagnosticSnapshotSummaryDto
-        {
-            Id = s.Id,
-            ClientPcId = s.ClientPcId,
-            Hostname = s.Hostname,
-            MachineIdentifier = s.MachineIdentifier,
-            CapturedByUserId = s.CapturedByUserId,
-            CapturedByUserName = s.CapturedByUserName,
-            CapturedAtUtc = s.CapturedAtUtc,
-            PayloadHashSha256 = s.PayloadHashSha256,
-            PayloadSizeBytes = System.Text.Encoding.UTF8.GetByteCount(s.SnapshotPayloadJson)
-        }).ToList();
-
-        return Ok(dtos);
+        return Ok(snapshots.Select(App.Backend.Api.Dtos.DiagnosticSnapshotSummaryDto.From).ToList());
     }
 
     /// <summary>
@@ -549,18 +524,6 @@ public partial class ClientPcController : ControllerBase
             return NotFound(new { message = $"Snapshot '{snapshotId}' was not found for this node." });
         }
 
-        return Ok(new App.Backend.Api.Dtos.DiagnosticSnapshotDetailDto
-        {
-            Id = snapshot.Id,
-            ClientPcId = snapshot.ClientPcId,
-            Hostname = snapshot.Hostname,
-            MachineIdentifier = snapshot.MachineIdentifier,
-            CapturedByUserId = snapshot.CapturedByUserId,
-            CapturedByUserName = snapshot.CapturedByUserName,
-            CapturedAtUtc = snapshot.CapturedAtUtc,
-            PayloadHashSha256 = snapshot.PayloadHashSha256,
-            PayloadSizeBytes = System.Text.Encoding.UTF8.GetByteCount(snapshot.SnapshotPayloadJson),
-            SnapshotPayloadJson = snapshot.SnapshotPayloadJson
-        });
+        return Ok(App.Backend.Api.Dtos.DiagnosticSnapshotDetailDto.From(snapshot));
     }
 }
