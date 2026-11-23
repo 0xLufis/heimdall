@@ -1,6 +1,6 @@
 # Heimdall Mobile Application, PWA & Android Packaging Guide
 
-This document defines the Progressive Web App (PWA) configuration, Trusted Web Activity (TWA) / Capacitor Android wrapper setup, and containerized build pipelines for generating release-ready APKs.
+This document describes the Progressive Web App (PWA) capabilities and the two ways to wrap it in an Android app (Trusted Web Activity / Capacitor). Neither wrapper exists in the repository yet: there is no APK build.
 
 ---
 
@@ -33,29 +33,9 @@ npx cap add android
 
 ---
 
-## 3. Justfile Automation Recipes
+## 3. Building
 
-The following recipes are provided in the root `justfile`:
-
-```just
-# Build the mobile PWA frontend bundle
-mobile-build:
-    cd frontend/web && npm run build
-
-# Package Android APK via containerized Gradle environment
-mobile-apk:
-    docker build -t heimdall-android-builder -f deployment/android/Dockerfile.android-build .
-    docker run --rm -v $(pwd)/dist/mobile:/out heimdall-android-builder cp /app/app-release-unsigned.apk /out/
-```
-
----
-
-## 4. Containerized Build Verification
-
-The containerized Android build environment (`deployment/android/Dockerfile.android-build`) encapsulates:
-- Eclipse Temurin JDK 17
-- Android SDK Command-line Tools (cmdline-tools 11.0)
-- Android API Level 34 (Android 14) and Build-Tools 34.0.0
-- Gradle 8.5
-
-This eliminates the need for field engineers or CI runners to maintain local Android Studio installations.
+The PWA is the web frontend's production build (`cd src/frontend/web && bun x nuxi build`; never next to a
+running `nuxt dev`, which shares `.nuxt`: build in a worktree, Developer Guide section 3.8). An Android package
+needs one of the wrappers above first (a Bubblewrap / Capacitor project and its signing key); the repository has
+no Android build recipe or container until then.

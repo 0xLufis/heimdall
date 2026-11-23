@@ -761,13 +761,3 @@ sim-protos PYTHON=SIM_PYTHON:
 test-simulator:
     @cd simulators/fleet && ../../{{SIM_PYTHON}} -m unittest discover -p "test_*.py"
 
-# Build mobile PWA production assets
-mobile-build:
-    @echo ">> Building Mobile PWA Production Assets..."
-    @(cd src/frontend/web && npm run build)
-
-# Package release Android APK via containerized build environment
-mobile-apk:
-    @echo ">> Packaging Android APK via Containerized Build..."
-    @docker build -t heimdall-android-builder -f deployment/android/Dockerfile.android-build .
-
