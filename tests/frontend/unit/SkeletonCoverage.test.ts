@@ -119,6 +119,7 @@ const COMPONENT_ALLOW_LIST: Record<string, string> = {
   'components/machines/MachineToolbar.vue': 'Loads only the organisation types of a filter dropdown',
   'components/lua/LuaAccessGrantsPanel.vue': 'Rendered only after the script loaded behind the page\'s detail skeleton; shows its own loading line',
   'components/tickets/MachineSearchCombobox.vue': 'Loads the options of a search dropdown, shown when it opens',
+  'components/tasks/MentionedInTasksPanel.vue': 'Rendered only after the ticket / station loaded behind the page\'s detail skeleton; shows its own loading line',
   'components/tickets/TicketLinkedTasksPanel.vue': 'Rendered only after the ticket loaded behind the page\'s detail skeleton; shows its own loading state',
   'components/tickets/TicketMetricsOverview.vue': 'Rendered behind the tickets page\'s stat-tile skeleton; the stoppage figures update in place'
 }
