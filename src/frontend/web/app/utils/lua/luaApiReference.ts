@@ -1,14 +1,19 @@
 /**
- * Functions the Lua sandbox exposes, one entry per `table["name"]` registered in
- * src/shared/lua/Apis/*.cs. A unit test parses those files and fails when this list and the
- * backend drift apart, so the inline reference on the scripts page stays truthful.
+ * Functions the server's Lua sandbox exposes, one entry per `table["name"]` registered in
+ * src/shared/lua/Apis/*.cs. Unit tests parse those files and fail when this list and the backend drift
+ * apart (names, and `mutates` against the writes a dry run records), so the inline reference on the
+ * scripts page stays truthful. The full reference (arguments, return shapes, refusals, rights) is
+ * docs/api/LUA_REFERENCE.md section 4.
  */
 
 export interface LuaApiFunction {
   name: string
   signature: string
   description: string
-  /** Changes plant data (tickets, tasks, machines, groupings, events); a test run executes it for real. */
+  /**
+   * Changes plant data: a dry (test) run records it instead of applying it (`DryRunLuaPlantDataProvider`), a real run
+   * needs the matching write right of the script's run-as user.
+   */
   mutates?: boolean
 }
 
@@ -23,25 +28,25 @@ export const LUA_API_REFERENCE: LuaApiGroup[] = [
     global: 'machines',
     description: 'Stations: id, name, display_name, custom_identifier, machine_type, status, operational_state, criticality, group_id, technologies …',
     functions: [
-      { name: 'get', signature: 'machines.get(id)', description: 'One station as a table, nil when unknown.' },
+      { name: 'get', signature: 'machines.get(id)', description: 'One station (by id, custom identifier or name), nil when unknown.' },
       { name: 'list', signature: "machines.list({ status = 'active' })", description: 'Stations, optionally filtered.' },
       { name: 'is_operational', signature: 'machines.is_operational(id)', description: 'true when the station runs.' },
       { name: 'get_property', signature: 'machines.get_property(id, key)', description: 'A custom property value.' },
       { name: 'set_property', signature: 'machines.set_property(id, key, value)', description: 'Stores a custom property.', mutates: true },
-      { name: 'update_status', signature: 'machines.update_status(id, status, reason)', description: 'Changes the station status.', mutates: true }
+      { name: 'update_status', signature: 'machines.update_status(id, status, reason)', description: 'Sets status and operational_state; true, false when unknown or refused.', mutates: true }
     ]
   },
   {
     global: 'telemetry',
-    description: 'Station signals by metric name (e.g. parts_produced, scrap_parts, cycle_time_s, target_cycle_time_s, availability_pct).',
+    description: 'Recent station signals by metric name (e.g. parts_produced, scrap_parts, cycle_time_s, availability_pct): the newest 200 points per series, kept in memory. Pass the station id (m.id, context_machine_id).',
     functions: [
       { name: 'get_latest', signature: 'telemetry.get_latest(machine_id, metric)', description: 'Latest value (number) or nil.' },
-      { name: 'get_history', signature: 'telemetry.get_history(machine_id, metric, count)', description: 'Newest points as { value, timestamp } tables.' },
+      { name: 'get_history', signature: 'telemetry.get_history(machine_id, metric, count)', description: 'The newest `count` points (default 20) as { value, timestamp }, oldest first.' },
       { name: 'moving_average', signature: 'telemetry.moving_average(history, window)', description: 'Average of the last `window` points.' },
       { name: 'detect_spike', signature: 'telemetry.detect_spike(value, history, sigma)', description: '{ is_spike, … } against the history.' },
       { name: 'process_change', signature: 'telemetry.process_change(machine_id, metric, old, new)', description: 'Runs the registered on_change handlers.' },
       { name: 'on_change', signature: 'telemetry.on_change(metric, function(evt) … end)', description: 'Handler for telemetry change triggers.' },
-      { name: 'emit', signature: 'telemetry.emit(machine_id, metric, value, tags)', description: 'Publishes a derived data point.', mutates: true }
+      { name: 'emit', signature: 'telemetry.emit(machine_id, metric, value)', description: 'Adds a derived point to the Lua telemetry buffer (seen by Lua reads only, not by dashboards or history).', mutates: true }
     ]
   },
   {
@@ -50,8 +55,8 @@ export const LUA_API_REFERENCE: LuaApiGroup[] = [
     functions: [
       { name: 'get', signature: 'tickets.get(id)', description: 'One ticket or nil.' },
       { name: 'list', signature: "tickets.list({ machine_id = id, status = 'Open' })", description: 'Tickets filtered by status, machine_id, priority, is_escalated.' },
-      { name: 'check_sla', signature: 'tickets.check_sla(id, max_hours)', description: '{ is_breached, elapsed_minutes, remaining_minutes }.' },
-      { name: 'create', signature: "tickets.create({ title = '…', machine_id = id, priority = 'High' })", description: 'Opens a ticket.', mutates: true },
+      { name: 'check_sla', signature: 'tickets.check_sla(id, max_hours)', description: '{ is_breached, elapsed_minutes, remaining_minutes, allowed_hours, priority, status }; hours by priority unless max_hours > 0.' },
+      { name: 'create', signature: "tickets.create({ title = '…', machine_id = id, priority = 'High', alarm_code = '…' })", description: 'Opens a ticket; a refused create ends the run with an error.', mutates: true },
       { name: 'update_status', signature: 'tickets.update_status(id, status, notes)', description: 'Changes the ticket status.', mutates: true },
       { name: 'escalate', signature: 'tickets.escalate(id, reason, by, target)', description: 'Escalates a ticket one escalation-matrix level up (target DedicatedEngineer / Management picks that level; other text is an external target).', mutates: true },
       { name: 'escalation', signature: 'tickets.escalation(id)', description: '{ level, level_name, is_escalated, target, handover, row, next = { level, name, due_at, minutes_until_due, target }, ladder, history } or nil.' },
@@ -89,11 +94,11 @@ export const LUA_API_REFERENCE: LuaApiGroup[] = [
   },
   {
     global: 'groupings',
-    description: "Machine groups (group_type 'machine').",
+    description: "Machine groups (group_type 'machine', the default) and personnel groups ('user'); ids or names.",
     functions: [
       { name: 'get', signature: "groupings.get(id, 'machine')", description: 'One group.' },
       { name: 'list', signature: "groupings.list('machine')", description: 'All groups.' },
-      { name: 'get_members', signature: "groupings.get_members(group_id, 'machine')", description: 'Member stations.' },
+      { name: 'get_members', signature: "groupings.get_members(group_id, 'machine')", description: 'Member ids (stations of a machine group, users of a personnel group).' },
       { name: 'is_member', signature: "groupings.is_member(group_id, machine_id, 'machine')", description: 'Membership check.' },
       { name: 'define_rule', signature: "groupings.define_rule(name, 'machine', function(m) … end)", description: 'Named membership predicate.' },
       { name: 'evaluate_rule', signature: 'groupings.evaluate_rule(name)', description: 'Stations matching a rule.' },
@@ -103,29 +108,38 @@ export const LUA_API_REFERENCE: LuaApiGroup[] = [
   },
   {
     global: 'events',
-    description: 'Script-level events.',
+    description: 'An event bus inside one run (nothing reaches other scripts or later runs).',
     functions: [
-      { name: 'on', signature: 'events.on(name, function(payload) … end)', description: 'Subscribes a handler.' },
-      { name: 'trigger', signature: 'events.trigger(name, payload)', description: 'Runs the handlers of an event.', mutates: true }
+      { name: 'on', signature: 'events.on(name, function(payload) … end)', description: "Subscribes a handler ('*' receives every event)." },
+      { name: 'trigger', signature: 'events.trigger(name, payload)', description: 'Runs the handlers of an event; the number that ran.' }
     ]
   },
   {
     global: 'ui',
-    description: 'Dynamic UI extensions (scripts with the UI Extension trigger).',
+    description: 'Dynamic UI extensions (scripts with the UI Extension trigger). Keep the top level free of writes: an action re-runs the whole script.',
     functions: [
       { name: 'register_action', signature: "ui.register_action({ id, title, target = 'machine', handler = function(ctx) … end })", description: 'Adds an action button.' },
       { name: 'register_badge', signature: "ui.register_badge({ id, title, target = 'ticket', color })", description: 'Adds a badge.' },
-      { name: 'register_banner', signature: 'ui.register_banner({ id, title, … })', description: 'Adds a banner.' },
+      { name: 'register_banner', signature: "ui.register_banner({ id, message = '…', level = 'amber', target = 'dashboard' })", description: 'Adds a banner.' },
       { name: 'get_extensions', signature: "ui.get_extensions('machine')", description: 'Registered extensions of a target.' },
       { name: 'invoke_action', signature: 'ui.invoke_action(id, ctx)', description: 'Runs an action handler.' }
     ]
   }
 ]
 
-/** Globals a script receives from the run context (test run station picker, telemetry triggers). */
+/** Globals a script receives from the run context (docs/api/LUA_REFERENCE.md section 4.1). */
 export const LUA_CONTEXT_GLOBALS: Array<{ name: string; description: string }> = [
-  { name: 'context_machine_id', description: 'Station id of a test run or telemetry trigger.' },
+  { name: 'context_machine_id', description: 'Station id of a telemetry trigger, or the test station of a test run.' },
   { name: 'context_metric', description: 'Metric that changed (telemetry trigger).' },
   { name: 'context_value', description: 'New value (telemetry trigger).' },
-  { name: 'context_test_mode', description: 'true during a test run.' }
+  { name: 'context_test_mode', description: 'true during a test run from this page.' },
+  { name: 'context_simulated_time', description: 'ISO time of a test run from this page (the sandbox has no clock).' },
+  { name: 'context_dry_run', description: 'true in a dry run (writes are recorded, not applied).' },
+  { name: 'context_trigger', description: "'Scheduled' in a scheduled run." },
+  { name: 'context_run_trigger', description: 'Schedule, CatchUp or RunNow (scheduled run).' },
+  { name: 'context_run_id', description: 'Id of the scheduled run in the run history.' },
+  { name: 'context_scheduled_for', description: 'ISO time of the occurrence (nil for run now).' },
+  { name: 'context_schedule_time_zone', description: 'IANA time zone of the schedule.' },
+  { name: 'context_target_station_ids', description: 'Target stations of the schedule (array, may be empty).' },
+  { name: 'context_target_machine_group_ids', description: 'Target machine groups of the schedule (array, may be empty).' }
 ]
