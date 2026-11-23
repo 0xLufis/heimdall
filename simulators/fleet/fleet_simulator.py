@@ -75,6 +75,7 @@ from backend_client import dispatcher_from_env
 from maintenance import MaintenanceDesk
 from plc_encoding import build_station_block
 from report_coverage import coverage as report_coverage
+from sim_env import env_flag
 from station_model import DRIFT_PROFILES, FAULTED, MAINTENANCE, SCENARIOS, PlantModel, stable_seed
 
 
@@ -688,7 +689,7 @@ class IndustrialFleetSimulator:
             pass  # not the main thread
 
         if self.dispatcher is not None:
-            if os.environ.get("SIM_CLEANUP_TICKETS", "1").lower() not in ("0", "false", "no"):
+            if env_flag("SIM_CLEANUP_TICKETS", True):
                 # A restart forgets the simulated faults; their tickets would otherwise stay open forever.
                 self.dispatcher.sweep_orphaned_tickets(list(self.plant.stations.keys()))
             self.dispatcher.start()
@@ -762,7 +763,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--allow-unknown-client", action="store_true",
                         help="With --client: simulate a hostname that is in no dataset (the backend registers it as a new client PC)")
     parser.add_argument("--fault-rate", type=float, default=0.0, help="Random IPC heartbeat anomaly rate (0.0 to 1.0; default 0: only via the control API)")
-    parser.add_argument("--activity", dest="activity", action="store_true", default=os.environ.get("SIM_ACTIVITY", "1") not in ("0", "false", "no"),
+    parser.add_argument("--activity", dest="activity", action="store_true", default=env_flag("SIM_ACTIVITY", True),
                         help="Turn station faults into tickets / spare-part use through the backend REST API (default; SIM_ACTIVITY=0 disables)")
     parser.add_argument("--no-activity", dest="activity", action="store_false", help="Telemetry and heartbeats only")
     parser.add_argument("--incident-rate", type=float, default=float(os.environ.get("SIM_INCIDENT_RATE", "0.05")),
@@ -780,7 +781,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--scenario", choices=SCENARIOS, default=None, help="Scenario to apply at start-up")
     parser.add_argument("--no-stations", action="store_true", help="Only send IPC heartbeats")
     parser.add_argument("--no-lifecycle", dest="lifecycle", action="store_false",
-                        default=os.environ.get("SIM_LIFECYCLE", "1").lower() not in ("0", "false", "no"),
+                        default=env_flag("SIM_LIFECYCLE", True),
                         help="Do not emit agent lifecycle reports / last wills (default on; SIM_LIFECYCLE=0 disables)")
     parser.add_argument("--smoke-test", action="store_true", help="Publish one round to the broker and exit")
     parser.add_argument("--count", type=int, default=10, help="Number of nodes / stations for the smoke test")

@@ -24,11 +24,12 @@ import paho.mqtt.client as mqtt
 from paho.mqtt.packettypes import PacketTypes
 from paho.mqtt.properties import Properties
 
+import sim_env
+
 ROOT_PREFIX = "heimdall/devices"
 SYSTEM_INFO_CHANNEL = "system_info"
 PLC_MEMORY_CHANNEL = "plc_memory"
 EVENTS_CHANNEL = "events"
-DEFAULT_AGENT_KEY = "heimdall-dev-agent-key"
 AGENT_USER_PREFIX = "heimdall_agent:"
 LEGACY_AGENT_USER = "heimdall_agent"
 
@@ -94,7 +95,7 @@ class MqttPublisher:
         self.host = host
         self.port = port
         self.machine_identifier = machine_identifier or (will[0] if will else None)
-        self.agent_key = agent_key if agent_key is not None else os.environ.get("HEIMDALL_AGENT_KEY", DEFAULT_AGENT_KEY)
+        self.agent_key = sim_env.agent_key(agent_key)
         self.connected = threading.Event()
         self.last_error: str | None = None
         self.connection_count = 0

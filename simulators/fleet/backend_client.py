@@ -40,13 +40,13 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
+import sim_env
 from maintenance import Action
 
 PENDING_PARTS = 1            # App.Contracts.Enums.PendingReason.Parts
 HANDOVER_NOTIFICATION = 1    # EscalationHandoverState.Notification
 AGENT_KEY_HEADER = "X-Heimdall-Agent-Key"   # App.Contracts.Security.AgentCredentials.HttpHeaderName
 MACHINE_IDENTIFIER_HEADER = "X-Heimdall-Machine-Identifier"   # AgentCredentials.MachineIdentifierHeaderName
-DEFAULT_AGENT_KEY = "heimdall-dev-agent-key"  # AgentCredentials.DevelopmentKey (same default as mqtt_transport)
 SWAP_FAILURE = 1             # PartSwapReason.FailureBreakdown
 DISPOSITION_SENT_FOR_REPAIR = 5
 
@@ -70,7 +70,7 @@ class BackendApi:
         self.base = base_url.rstrip("/")
         self.token = token
         self.timeout = timeout
-        self.agent_key = agent_key if agent_key is not None else os.environ.get("HEIMDALL_AGENT_KEY", DEFAULT_AGENT_KEY)
+        self.agent_key = sim_env.agent_key(agent_key)
 
     def call(self, method: str, path: str, body: Any = None, as_agent: bool = False,
              machine_identifier: str | None = None) -> Any:
@@ -333,5 +333,5 @@ class ActionDispatcher:
 def dispatcher_from_env(speed_getter=lambda: 1.0, base_url: str | None = None, token: str | None = None) -> ActionDispatcher:
     base = base_url or os.environ.get("BACKEND_API_URL") or "http://127.0.0.1:5099"
     api = BackendApi(base, token=token or os.environ.get("HEIMDALL_SIM_API_TOKEN") or None,
-                     allow_remote=os.environ.get("SIM_ALLOW_REMOTE_BACKEND", "").lower() in ("1", "true", "yes"))
+                     allow_remote=sim_env.env_flag("SIM_ALLOW_REMOTE_BACKEND", False))
     return ActionDispatcher(api, speed_getter=speed_getter)
