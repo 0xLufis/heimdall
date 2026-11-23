@@ -10,9 +10,9 @@ using Xunit;
 namespace App.Backend.Tests;
 
 /// <summary>
-/// The EF migrations are one baseline (<c>InitialSchema</c>). The model snapshot does not know the hand-written
-/// database objects (<see cref="App.Shared.Data.DatabaseObjects"/>), so these tests check that the baseline still
-/// creates them, after the tables they attach to, and removes them again in <c>Down</c>.
+/// The EF migrations start with one baseline (<c>InitialSchema</c>); later migrations add to it. The model snapshot does
+/// not know the hand-written database objects (<see cref="App.Shared.Data.DatabaseObjects"/>), so these tests check
+/// that the baseline still creates them, after the tables they attach to, and removes them again in <c>Down</c>.
 /// </summary>
 public class InitialSchemaMigrationTests
 {
@@ -24,7 +24,8 @@ public class InitialSchemaMigrationTests
     private static Migration Baseline(AppDbContext db)
     {
         var assembly = db.GetService<IMigrationsAssembly>();
-        var (id, type) = Assert.Single(assembly.Migrations);
+        // The first migration (ids sort by their timestamp) is the baseline.
+        var (id, type) = assembly.Migrations.OrderBy(m => m.Key, StringComparer.Ordinal).First();
         Assert.EndsWith("_InitialSchema", id);
         return assembly.CreateMigration(type, Provider);
     }
