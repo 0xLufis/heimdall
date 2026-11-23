@@ -7,6 +7,8 @@
  *   ticket     -> /dashboard/tickets/<id>
  *   user       -> /dashboard/users/<id>
  *   inventory  -> /dashboard/inventory/<id>
+ *   machine group / personnel group / board task -> /dashboard/machine-groups/<id>, /dashboard/personnel-groups/<id>,
+ *              /dashboard/tasks/<id | key> (`groupPath`, `taskPath`)
  * The query-parameter forms these replaced (`/dashboard/machines?tree=<id>`,
  * `/dashboard/clients?selected=<id>`) are redirected by the list pages (`deepLinkQueries.ts`).
  */
@@ -58,6 +60,16 @@ export function machinePath(ref: string, tab?: MachinePageTab | null): string {
 /** The controller's own page; `ref` is the client PC id (or its hostname). */
 export function controllerPath(ref: string, tab?: ControllerPageTab | null): string {
   return withTab(`/dashboard/clients/${encodeURIComponent(ref)}`, tab && tab !== 'overview' ? tab : null)
+}
+
+/** A machine group's (line, project, fleet) or a personnel group's (team, crew) own page. */
+export function groupPath(kind: 'machine-group' | 'personnel-group', id: string): string {
+  return `/dashboard/${kind === 'machine-group' ? 'machine-groups' : 'personnel-groups'}/${encodeURIComponent(id)}`
+}
+
+/** A board task's own page; `ref` is the task id or its key (TASK-000012). */
+export function taskPath(ref: string): string {
+  return `/dashboard/tasks/${encodeURIComponent(ref)}`
 }
 
 /** Link to one entity's page. `name` is used when the id is missing (hostname, station name). */

@@ -51,9 +51,10 @@ const tasks = [
   {
     id: '7b0f3b0e-0000-4000-8000-000000000001', taskKey: 'TASK-000001', title: 'Replace gripper pads', description: 'Both sides', status: 'ToDo', priority: 'High', severity: 'Major',
     assignee: 'Anna Tech', dueAt: '2020-01-01T12:00:00Z', sortOrder: 1, organizationId: 'org-line-01', createdBy: 'anna', createdAt: '2026-11-10T08:00:00Z', updatedAt: '2026-11-11T08:00:00Z', completedAt: null,
-    linkedTickets: [{ ticketId: 't-42', ticketNumber: 'TKT-000042', title: 'Gripper fault', status: 'Open', blocksClosure: true }]
+    linkedTickets: [{ ticketId: 't-42', ticketNumber: 'TKT-000042', title: 'Gripper fault', status: 'Open', blocksClosure: true }],
+    assigneeUserId: null, blockedBy: [], blocks: [], isBlocked: false, mentions: [], unresolvedMentions: [], commentCount: 0, 
   },
-  { id: '7b0f3b0e-0000-4000-8000-000000000002', taskKey: 'TASK-000002', title: 'Order spare belt', description: null, status: 'Done', priority: 'Low', severity: 'Minor', assignee: null, dueAt: null, sortOrder: 2, organizationId: null, createdBy: null, createdAt: '2026-11-10T08:00:00Z', updatedAt: '2026-11-11T08:00:00Z', completedAt: '2026-11-12T08:00:00Z', linkedTickets: [] }
+  { id: '7b0f3b0e-0000-4000-8000-000000000002', taskKey: 'TASK-000002', title: 'Order spare belt', description: null, status: 'Done', priority: 'Low', severity: 'Minor', assignee: null, dueAt: null, sortOrder: 2, organizationId: null, createdBy: null, createdAt: '2026-11-10T08:00:00Z', updatedAt: '2026-11-11T08:00:00Z', completedAt: '2026-11-12T08:00:00Z', linkedTickets: [], assigneeUserId: null, blockedBy: [], blocks: [], isBlocked: false, mentions: [], unresolvedMentions: [], commentCount: 0 }
 ]
 
 const scripts = [

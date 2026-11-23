@@ -28,10 +28,11 @@ import { useInitialLoad } from '~/composables/useInitialLoad'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { priorityOptions, severityOptions } from '~/utils/levelOptions'
 import { SEVERITY_HINTS, isOverdue } from '~/utils/taskBoardView'
-import { TASK_BOARD_COLUMNS, taskBoardApi, type LinkedTicketRef, type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity } from '~/utils/taskTracking'
+import TaskBlockersPanel from '~/components/tasks/TaskBlockersPanel.vue'
+import { TASK_BOARD_COLUMNS, blockerList, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage, type LinkedTicketRef, type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity } from '~/utils/taskTracking'
 import { ticketStatus } from '~/utils/stationStatus'
 import { formatDateTime } from '~/utils/dateFormat'
-import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage, fetchErrorStatus } from '~/utils/fetchError'
 
 definePageMeta({ layout: 'shadcn-dashboard' })
 
@@ -96,6 +97,26 @@ const dirty = computed(() => {
 
 const replace = (updated: TaskBoardTask) => { tasks.value = tasks.value.map(t => (t.id === updated.id ? updated : t)) }
 
+/** Re-reads some tasks (the other side of a dependency); one that is gone or unreadable leaves the list. */
+async function refreshTasks(ids: Iterable<string>) {
+  await Promise.all([...new Set(ids)].map(async (id) => {
+    try {
+      const fresh = await taskBoardApi.get(id)
+      tasks.value = tasks.value.some(t => t.id === id) ? tasks.value.map(t => (t.id === id ? fresh : t)) : [...tasks.value, fresh]
+    } catch (err) {
+      if (fetchErrorStatus(err) === 404) tasks.value = tasks.value.filter(t => t.id !== id)
+    }
+  }))
+}
+
+/** A blocker was added or removed: the task, and the blocker whose "Blocks" list changed with it. */
+function onBlockersChanged(updated: TaskBoardTask) {
+  const before = new Set((task.value?.blockedBy ?? []).map(b => b.id))
+  const after = new Set(updated.blockedBy.map(b => b.id))
+  replace(updated)
+  void refreshTasks([...before, ...after].filter(id => before.has(id) !== after.has(id)))
+}
+
 const saving = ref(false)
 async function save() {
   const t = task.value
@@ -124,6 +145,12 @@ async function save() {
 async function move(status: TaskBoardStatus) {
   const t = task.value
   if (!t || t.status === status) return
+  // A blocked task cannot be done: say why before asking (the server's 409 stays the authority).
+  const refusal = status === 'Done' ? doneRefusalReason(t) : null
+  if (refusal) {
+    toast.error(refusal)
+    return
+  }
   const before = t
   replace({ ...t, status })
   try {
@@ -133,7 +160,7 @@ async function move(status: TaskBoardStatus) {
     if (closed.length) toast.success(`Closed ${closed.map(c => c.ticketNumber ?? c.title).join(', ')}: all blocking tasks done.`)
   } catch (err) {
     replace(before)
-    toast.error(fetchErrorMessage(err, 'The task could not be moved.'))
+    toast.error(taskMoveErrorMessage(err, 'The task could not be moved.'))
   }
 }
 
@@ -199,6 +226,7 @@ onMounted(() => { void track(load()) })
         <template #status>
           <StatusBadge :tone="STATUS_TONE[task.status]" :label="statusLabel(task.status)" data-testid="task-status" />
           <StatusBadge v-if="overdue" tone="bad" label="Overdue" />
+          <StatusBadge v-if="task.isBlocked" tone="warn" label="Blocked" :title="`Waiting for ${blockerList(openBlockers(task))}`" data-testid="task-blocked" />
         </template>
         <template #meta>
           <span class="font-mono text-[13px]">{{ task.taskKey }}</span>
@@ -272,6 +300,8 @@ onMounted(() => { void track(load()) })
             <template #cell-blocksClosure="{ row }">{{ row.blocksClosure ? 'Blocks closure' : 'Does not block' }}</template>
           </DataTable>
         </PageSection>
+
+        <TaskBlockersPanel :task="task" :tasks="tasks" @updated="onBlockersChanged" />
 
         <template #rail>
           <PageSection title="Details" plain :level="3">

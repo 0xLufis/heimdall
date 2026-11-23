@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import {
   SquareKanban, Plus, RefreshCw, Trash2, CalendarClock, User, Link2, X, Search, Flag, Activity,
-  LayoutGrid, List, ArrowDownWideNarrow, ArrowUpNarrowWide, FilterX, AlertTriangle
+  LayoutGrid, List, ArrowDownWideNarrow, ArrowUpNarrowWide, FilterX, AlertTriangle, Lock
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -18,12 +18,12 @@ import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { fetchErrorMessage } from '~/utils/fetchError'
 import {
-  TASK_BOARD_COLUMNS, taskBoardApi,
+  TASK_BOARD_COLUMNS, blockerList, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage,
   type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity
 } from '~/utils/taskTracking'
 import {
   TASK_PRIORITIES, TASK_SEVERITIES, TASK_SORT_OPTIONS, SEVERITY_HINTS, UNASSIGNED,
-  activeFilterCount, assigneesOf, emptyFilters, isOverdue, loadViewPrefs, matchesFilters, naturalDir, parseViewPrefs,
+  activeFilterCount, assigneesOf, emptyFilters, isOverdue, isTaskBlocked, loadViewPrefs, matchesFilters, naturalDir, parseViewPrefs,
   priorityBadge, saveViewPrefs, severityBadge, sortTasks,
   type TaskBoardViewPrefs, type TaskSortKey
 } from '~/utils/taskBoardView'
@@ -82,6 +82,9 @@ const VIEW_OPTIONS = [
 const PRIORITY_OPTIONS = priorityOptions<TaskPriority>()
 const SEVERITY_OPTIONS = severityOptions<TaskSeverity>()
 const LINK_FILTER_OPTIONS = [{ value: 'linked', label: 'Linked to a ticket' }, { value: 'unlinked', label: 'Not linked' }]
+const BLOCKED_FILTER_OPTIONS = [{ value: 'blocked', label: 'Blocked' }, { value: 'unblocked', label: 'Not blocked' }]
+/** Tooltip of a card's "Blocked" badge: the blockers that are not done. */
+const blockedTitle = (task: TaskBoardTask) => `Blocked: waiting for ${blockerList(openBlockers(task))}`
 const assigneeOptions = computed(() => [
   { id: UNASSIGNED, label: 'Unassigned' },
   ...assignees.value.map(a => ({ id: a, label: a }))
@@ -173,8 +176,18 @@ function closedTicketsNote(before: TaskBoardTask, after: TaskBoardTask) {
   if (closed.length) toast.success(`Closed ${closed.map(c => c.ticketNumber ?? c.title).join(', ')}: all blocking tasks done.`)
 }
 
+/** Bumped when a move is refused: the state selects re-render with the task's real state (a native select keeps the picked one). */
+const resetStateSelects = ref(0)
+
 async function move(task: TaskBoardTask, status: TaskBoardStatus) {
   if (task.status === status) return
+  // A blocked task cannot be done: say why before asking (the server's 409 TaskBlocked stays the authority).
+  const refusal = status === 'Done' ? doneRefusalReason(task) : null
+  if (refusal) {
+    toast.error(refusal)
+    resetStateSelects.value++
+    return
+  }
   const before = { ...task, linkedTickets: [...task.linkedTickets] }
   replace({ ...task, status })
   try {
@@ -183,7 +196,8 @@ async function move(task: TaskBoardTask, status: TaskBoardStatus) {
     closedTicketsNote(before, updated)
   } catch (err) {
     replace(before)
-    toast.error(fetchErrorMessage(err, 'The task could not be moved.'))
+    resetStateSelects.value++
+    toast.error(taskMoveErrorMessage(err, 'The task could not be moved.'))
   }
 }
 
@@ -366,6 +380,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
           <ChipGroup v-model="filters.severity" :options="SEVERITY_OPTIONS" deselectable empty-value="" size="sm" aria-label="Filter by severity" data-testid="task-filter-severity" />
         </div>
         <ChipGroup v-model="filters.linked" :options="LINK_FILTER_OPTIONS" deselectable empty-value="" size="sm" aria-label="Filter by ticket link" data-testid="task-filter-linked" />
+        <ChipGroup v-model="filters.blocked" :options="BLOCKED_FILTER_OPTIONS" deselectable empty-value="" size="sm" aria-label="Filter by blockers" data-testid="task-filter-blocked" />
         <Chip v-model="filters.overdueOnly" size="sm" data-testid="task-filter-overdue">Overdue only</Chip>
         <Button v-if="filterCount" variant="ghost" size="sm" class="h-8 gap-1 text-xs" data-testid="task-filter-clear" @click="filters = emptyFilters()">
           <FilterX class="size-3.5" /> Clear {{ filterCount }} filter{{ filterCount === 1 ? '' : 's' }}
@@ -443,6 +458,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                 <div class="flex items-center justify-between gap-2">
                   <NuxtLink :to="`/dashboard/tasks/${encodeURIComponent(task.taskKey || task.id)}`" class="font-mono text-xs font-semibold text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground" title="Open the task's page" @click.stop>{{ task.taskKey }}</NuxtLink>
                   <NativeSelect
+                    :key="`${task.id}-${resetStateSelects}`"
                     :model-value="task.status"
                     size="xs"
                     aria-label="Move task"
@@ -466,6 +482,12 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                     :title="severityBadge(task.severity).title"
                     data-testid="task-severity"
                   ><Activity class="size-2.5" aria-hidden="true" /><span class="sr-only">Severity:</span> {{ severityBadge(task.severity).label }}</span>
+                  <span
+                    v-if="isTaskBlocked(task)"
+                    class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-2xs font-semibold bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-500/40"
+                    :title="blockedTitle(task)"
+                    data-testid="task-blocked"
+                  ><Lock class="size-2.5" aria-hidden="true" /> Blocked<span class="sr-only">: {{ blockedTitle(task) }}</span></span>
                 </div>
                 <div class="flex items-center gap-3 flex-wrap text-2xs text-muted-foreground">
                   <span v-if="task.assignee" class="flex items-center gap-1"><User class="size-3" />{{ task.assignee }}</span>
@@ -536,9 +558,18 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                 @click="select(task)"
               >
                 <td class="px-2 py-1.5 font-mono font-semibold whitespace-nowrap"><NuxtLink :to="`/dashboard/tasks/${encodeURIComponent(task.taskKey || task.id)}`" class="text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground" title="Open the task's page" @click.stop>{{ task.taskKey }}</NuxtLink></td>
-                <td class="px-2 py-1.5 font-medium text-foreground min-w-48">{{ task.title }}</td>
+                <td class="px-2 py-1.5 font-medium text-foreground min-w-48">
+                  {{ task.title }}
+                  <span
+                    v-if="isTaskBlocked(task)"
+                    class="ml-1 inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-2xs font-semibold bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-500/40 align-middle"
+                    :title="blockedTitle(task)"
+                    data-testid="task-blocked"
+                  ><Lock class="size-2.5" aria-hidden="true" /> Blocked<span class="sr-only">: {{ blockedTitle(task) }}</span></span>
+                </td>
                 <td class="px-2 py-1.5" @click.stop>
                   <NativeSelect
+                    :key="`${task.id}-${resetStateSelects}`"
                     :model-value="task.status"
                     size="xs"
                     :aria-label="`State of ${task.taskKey}`"
@@ -650,6 +681,28 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
               <span class="font-mono">{{ ticket.ticketNumber }}</span> {{ ticket.title }}
               <span class="text-muted-foreground">({{ ticket.status }}{{ ticket.blocksClosure ? ', blocking' : '' }})</span>
             </NuxtLink>
+          </div>
+          <div v-if="selected.blockedBy.length || selected.blocks.length" class="space-y-1 text-xs" data-testid="task-detail-blockers">
+            <div v-if="selected.blockedBy.length">
+              <span class="font-medium text-muted-foreground">Blocked by</span>
+              <NuxtLink
+                v-for="b in selected.blockedBy"
+                :key="b.id"
+                :to="`/dashboard/tasks/${encodeURIComponent(b.key || b.id)}`"
+                class="block hover:underline"
+                :class="b.status === 'Done' ? 'text-muted-foreground line-through' : ''"
+              ><span class="font-mono">{{ b.key }}</span> {{ b.title }} <span class="text-muted-foreground">({{ statusLabel(b.status) }})</span></NuxtLink>
+            </div>
+            <div v-if="selected.blocks.length">
+              <span class="font-medium text-muted-foreground">Blocks</span>
+              <NuxtLink
+                v-for="b in selected.blocks"
+                :key="b.id"
+                :to="`/dashboard/tasks/${encodeURIComponent(b.key || b.id)}`"
+                class="block hover:underline"
+              ><span class="font-mono">{{ b.key }}</span> {{ b.title }} <span class="text-muted-foreground">({{ statusLabel(b.status) }})</span></NuxtLink>
+            </div>
+            <p class="text-2xs text-muted-foreground">Add or remove blockers on the task's page.</p>
           </div>
           <div class="flex items-center justify-between pt-1">
             <Button

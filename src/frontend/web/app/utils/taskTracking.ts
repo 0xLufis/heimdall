@@ -68,6 +68,139 @@ export interface TaskBoardTask {
   updatedAt: string
   completedAt: string | null
   linkedTickets: LinkedTicketRef[]
+  /** The assignee as a person (`auth.user.id` of a member of the task's organisation); null for free text. */
+  assigneeUserId: string | null
+  /** Tasks that must be Done first (Done ones included), ordered by key. */
+  blockedBy: TaskRef[]
+  /** Tasks waiting for this one, ordered by key. */
+  blocks: TaskRef[]
+  /** A blocker is not Done: a move to Done answers 409 `TaskBlocked`. */
+  isBlocked: boolean
+  /** Resolved mentions of the description. */
+  mentions: TaskMention[]
+  /** Mention tokens of the description that stay plain text. */
+  unresolvedMentions: UnresolvedMention[]
+  commentCount: number
+}
+
+/** Another board task as a task refers to it (blocker, blocked task, open blocker of a refused move). */
+export interface TaskRef {
+  id: string
+  key: string | null
+  title: string
+  status: TaskBoardStatus
+  assignee: string | null
+}
+
+/** Kinds of objects a description or comment can mention (`TaskMentionKinds`). */
+export type MentionKind = 'user' | 'ticket' | 'machine' | 'part' | 'task' | 'client' | 'machine-group' | 'personnel-group'
+
+/** A resolved mention: label = the target's name at save time; url only for kind task. */
+export interface TaskMention {
+  kind: MentionKind
+  id: string
+  label: string
+  url: string | null
+}
+
+/** A token that stays plain text (unknown kind, unknown / invisible target): kind canonical when known. */
+export interface UnresolvedMention {
+  kind: string
+  id: string
+  label: string
+  token: string
+}
+
+export interface TaskComment {
+  id: string
+  taskId: string
+  authorUserId: string | null
+  authorName: string | null
+  body: string
+  createdAt: string
+  editedAt: string | null
+  mentions: TaskMention[]
+  unresolvedMentions: UnresolvedMention[]
+  /** The caller may edit / delete it (author or comment moderator). */
+  canEdit: boolean
+}
+
+/** A mention picker candidate; `token` is ready to insert. */
+export interface MentionCandidate {
+  kind: MentionKind
+  id: string
+  label: string
+  detail: string | null
+  url: string | null
+  score: number
+  token: string
+}
+
+export type TaskOverviewScope = 'mine' | 'team' | 'organization'
+export type TaskOverviewGroupBy = 'assignee' | 'personnelGroup' | 'status'
+
+export interface TaskOverviewCounts {
+  total: number
+  toDo: number
+  inProgress: number
+  done: number
+  /** Not Done. */
+  open: number
+  /** Open, due date in the past. */
+  overdue: number
+  /** Open, due within `dueSoonDays` (not overdue). */
+  dueSoon: number
+  /** Open with a blocker that is not Done. */
+  blocked: number
+  /** Open without an assignee. */
+  unassigned: number
+}
+
+export interface TaskOverviewTask {
+  id: string
+  key: string | null
+  title: string
+  status: string
+  priority: string
+  severity: string
+  assignee: string | null
+  assigneeUserId: string | null
+  dueAt: string | null
+  isOverdue: boolean
+  isDueSoon: boolean
+  isBlocked: boolean
+}
+
+export interface TaskOverviewGroup {
+  /** User id, `name:<text>` for a free-text assignee, a personnel group id, a status; null for the catch-all buckets. */
+  key: string | null
+  label: string
+  counts: TaskOverviewCounts
+  openTasks: TaskOverviewTask[]
+  openTasksTruncated: boolean
+}
+
+export interface TaskBoardOverview {
+  scope: TaskOverviewScope
+  groupBy: TaskOverviewGroupBy
+  generatedAt: string
+  dueSoonDays: number
+  /** mine / team: whose tasks are counted; [] for organization. */
+  people: Array<{ userId: string; name: string }>
+  totals: TaskOverviewCounts
+  groups: TaskOverviewGroup[]
+  /** More than the 10000 tasks the overview reads existed. */
+  truncated: boolean
+}
+
+/** Body of a refused move / edit to Done (409 `TaskBlocked`). */
+export interface TaskBlockedError {
+  code: number
+  codeName: 'TaskBlocked'
+  message: string
+  taskId: string
+  taskKey: string | null
+  openBlockers: TaskRef[]
 }
 
 export interface TaskTrackerConnection {
@@ -197,6 +330,57 @@ export function closureBlockedTasks(caught: unknown): OpenBlockingTask[] | null 
   return null
 }
 
+/** The body of a 409 `TaskBlocked` (a move / edit to Done while a blocker is open), or null for any other error. */
+export function taskBlockedError(caught: unknown): TaskBlockedError | null {
+  if (fetchErrorStatus(caught) !== 409) return null
+  const e = asFetchError(caught)
+  const bodies = [e.data, (e.data as { data?: unknown } | undefined)?.data, e.response?._data]
+  for (const body of bodies) {
+    const b = body as Partial<TaskBlockedError> | undefined
+    if (b && (b.codeName === 'TaskBlocked' || Array.isArray(b.openBlockers))) {
+      return { code: b.code ?? 2009, codeName: 'TaskBlocked', message: b.message ?? '', taskId: b.taskId ?? '', taskKey: b.taskKey ?? null, openBlockers: b.openBlockers ?? [] }
+    }
+  }
+  return null
+}
+
+/** Blockers of a task that are not Done (the ones that hold it). */
+export function openBlockers(task: Pick<TaskBoardTask, 'blockedBy'>): TaskRef[] {
+  return (task.blockedBy ?? []).filter(b => b.status !== 'Done')
+}
+
+/** "TASK-000011 (In progress), TASK-000014 (To do)": open blockers named for a tooltip or a toast. */
+export function blockerList(blockers: readonly TaskRef[]): string {
+  return blockers.map(b => `${b.key ?? b.title} (${statusCategoryLabel(b.status)})`).join(', ')
+}
+
+/**
+ * Why `task` cannot move to Done (its open blockers), or null when nothing holds it. Mirrors the backend's move
+ * rule so the board refuses before the request; the 409 stays the authority.
+ */
+export function doneRefusalReason(task: Pick<TaskBoardTask, 'taskKey' | 'title' | 'blockedBy' | 'isBlocked'>): string | null {
+  const open = openBlockers(task)
+  if (!task.isBlocked && open.length === 0) return null
+  const name = task.taskKey ?? task.title
+  if (open.length === 0) return `${name} cannot be done while a task blocking it is not done.`
+  return open.length === 1
+    ? `${name} cannot be done while its blocker ${blockerList(open)} is not done.`
+    : `${name} cannot be done while its blockers ${blockerList(open)} are not done.`
+}
+
+/** A user-facing message for a failed task move / edit: the open blockers of a 409 `TaskBlocked`, else the server's message. */
+export function taskMoveErrorMessage(caught: unknown, fallback = 'The task could not be moved.'): string {
+  const blocked = taskBlockedError(caught)
+  if (blocked) {
+    if (blocked.openBlockers.length === 0) return blocked.message || fetchErrorMessage(caught, fallback)
+    const name = blocked.taskKey ?? 'The task'
+    return blocked.openBlockers.length === 1
+      ? `${name} cannot be done while its blocker ${blockerList(blocked.openBlockers)} is not done.`
+      : `${name} cannot be done while its blockers ${blockerList(blocked.openBlockers)} are not done.`
+  }
+  return fetchErrorMessage(caught, fallback)
+}
+
 /** A user-facing message for a failed status change: the gate's reason when it refused closure. */
 export function statusChangeErrorMessage(caught: unknown, fallback = 'Failed to update status.'): string {
   const blocked = closureBlockedTasks(caught)
@@ -238,20 +422,63 @@ export interface TaskBoardListQuery {
   severity?: TaskSeverity
   linked?: boolean
   ticketId?: string
+  /** Exact user id of the assignee. */
+  assigneeUserId?: string
+  /** true: tasks with a blocker that is not Done; false: the others. */
+  blocked?: boolean
+  /** `kind:id`: tasks whose description or a comment mentions the target. */
+  mentions?: string
+  limit?: number
   /** manual (default), priority, severity, status, due, created, key, title. */
   sort?: string
   dir?: 'asc' | 'desc'
 }
 
+/**
+ * Fields of a task write. Assignee: `assigneeUserId` names a person (wins), `assignee` free text; `''` in either
+ * unassigns, leaving both out keeps the assignee.
+ */
+export interface TaskBoardTaskInput {
+  title?: string
+  description?: string
+  assignee?: string
+  assigneeUserId?: string
+  dueAt?: string | null
+  clearDueAt?: boolean
+  status?: TaskBoardStatus
+  priority?: TaskPriority
+  severity?: TaskSeverity
+}
+
+const taskPath = (id: string) => `/api/tasks/${encodeURIComponent(id)}`
+
 export const taskBoardApi = {
   list: (query?: TaskBoardListQuery) => $fetch<TaskBoardTask[]>('/api/tasks', { query }),
-  create: (body: { title: string; description?: string; assignee?: string; dueAt?: string | null; status?: TaskBoardStatus; priority?: TaskPriority; severity?: TaskSeverity }) =>
+  get: (id: string) => $fetch<TaskBoardTask>(taskPath(id)),
+  create: (body: TaskBoardTaskInput & { title: string }) =>
     $fetch<TaskBoardTask>('/api/tasks', { method: 'POST', body }),
-  update: (id: string, body: { title?: string; description?: string; assignee?: string; dueAt?: string | null; clearDueAt?: boolean; status?: TaskBoardStatus; priority?: TaskPriority; severity?: TaskSeverity }) =>
-    $fetch<TaskBoardTask>(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PUT', body }),
+  update: (id: string, body: TaskBoardTaskInput) =>
+    $fetch<TaskBoardTask>(taskPath(id), { method: 'PUT', body }),
   move: (id: string, status: TaskBoardStatus, sortOrder?: number) =>
-    $fetch<TaskBoardTask>(`/api/tasks/${encodeURIComponent(id)}/move`, { method: 'POST', body: { status, sortOrder } }),
-  remove: (id: string) => $fetch(`/api/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    $fetch<TaskBoardTask>(`${taskPath(id)}/move`, { method: 'POST', body: { status, sortOrder } }),
+  remove: (id: string) => $fetch(taskPath(id), { method: 'DELETE' }),
+  /** `task` now waits for `blocker` (id or key); answers the blocked task. */
+  addBlocker: (id: string, blocker: string) =>
+    $fetch<TaskBoardTask>(`${taskPath(id)}/blockers`, { method: 'POST', body: { blocker } }),
+  removeBlocker: (id: string, blockerId: string) =>
+    $fetch<TaskBoardTask>(`${taskPath(id)}/blockers/${encodeURIComponent(blockerId)}`, { method: 'DELETE' }),
+  comments: (id: string) => $fetch<TaskComment[]>(`${taskPath(id)}/comments`),
+  addComment: (id: string, body: string) =>
+    $fetch<TaskComment>(`${taskPath(id)}/comments`, { method: 'POST', body: { body } }),
+  editComment: (id: string, commentId: string, body: string) =>
+    $fetch<TaskComment>(`${taskPath(id)}/comments/${encodeURIComponent(commentId)}`, { method: 'PUT', body: { body } }),
+  removeComment: (id: string, commentId: string) =>
+    $fetch(`${taskPath(id)}/comments/${encodeURIComponent(commentId)}`, { method: 'DELETE' }),
+  /** Mention picker candidates (`q` of at least two characters, else `[]`); `kinds` narrows, `limit` per kind. */
+  mentionTargets: (q: string, kinds?: readonly MentionKind[], limit?: number) =>
+    $fetch<MentionCandidate[]>('/api/tasks/mention-targets', { query: { q, kinds: kinds?.length ? kinds.join(',') : undefined, limit } }),
+  overview: (query: { scope?: TaskOverviewScope; groupBy?: TaskOverviewGroupBy; dueSoonDays?: number; openTasks?: number }) =>
+    $fetch<TaskBoardOverview>('/api/tasks/overview', { query })
 }
 
 export interface ConnectionInput {

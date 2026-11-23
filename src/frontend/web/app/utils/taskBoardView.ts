@@ -1,5 +1,5 @@
 import { getAndonPriorityStyle } from './andonColors'
-import type { TaskBoardStatus, TaskBoardTask, TaskPriority, TaskSeverity } from './taskTracking'
+import { openBlockers, type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity } from './taskTracking'
 
 /**
  * Task board view state: sort keys and comparator (mirrors `TaskBoardSort` in the backend, so the board orders cards
@@ -105,16 +105,27 @@ export interface TaskBoardFilters {
   /** '' any, 'linked' only tasks linked to a ticket, 'unlinked' only tasks without one. */
   linked: '' | 'linked' | 'unlinked'
   overdueOnly: boolean
+  /** '' any, 'blocked' only tasks with a blocker that is not done, 'unblocked' the others (API `blocked=`). */
+  blocked: '' | 'blocked' | 'unblocked'
+  /** Only the caller's tasks ("My tasks", see {@link isMine}). */
+  mine: boolean
+}
+
+/** Who "My tasks" means: the signed-in user's id, name and e-mail. */
+export interface TaskBoardViewer {
+  id?: string | null
+  name?: string | null
+  email?: string | null
 }
 
 export const UNASSIGNED = '__none__'
 
 export function emptyFilters(): TaskBoardFilters {
-  return { text: '', assignee: '', priority: '', severity: '', linked: '', overdueOnly: false }
+  return { text: '', assignee: '', priority: '', severity: '', linked: '', overdueOnly: false, blocked: '', mine: false }
 }
 
 export function activeFilterCount(f: TaskBoardFilters): number {
-  return [f.text.trim(), f.assignee, f.priority, f.severity, f.linked, f.overdueOnly ? 'y' : ''].filter(Boolean).length
+  return [f.text.trim(), f.assignee, f.priority, f.severity, f.linked, f.overdueOnly ? 'y' : '', f.blocked, f.mine ? 'y' : ''].filter(Boolean).length
 }
 
 /** Open (not Done) and past its due date. */
@@ -122,7 +133,24 @@ export function isOverdue(task: Pick<TaskBoardTask, 'dueAt' | 'status'>, now = D
   return !!task.dueAt && task.status !== 'Done' && new Date(task.dueAt).getTime() < now
 }
 
-export function matchesFilters(task: TaskBoardTask, f: TaskBoardFilters, now = Date.now()): boolean {
+/**
+ * Whether the task is the viewer's: assigned to their user id, or (a free-text assignee from before people could be
+ * assigned) whose text is their name or e-mail, case-insensitive. The overview's `mine` scope uses the same rule.
+ */
+export function isMine(task: Pick<TaskBoardTask, 'assignee' | 'assigneeUserId'>, viewer: TaskBoardViewer | null | undefined): boolean {
+  if (!viewer?.id) return false
+  if (task.assigneeUserId) return task.assigneeUserId === viewer.id
+  const text = (task.assignee ?? '').trim().toLowerCase()
+  if (!text) return false
+  return text === (viewer.name ?? '').trim().toLowerCase() || text === (viewer.email ?? '').trim().toLowerCase()
+}
+
+/** A blocker is not done (the server's `isBlocked`; derived from `blockedBy` when an older payload lacks it). */
+export function isTaskBlocked(task: Pick<TaskBoardTask, 'isBlocked' | 'blockedBy'>): boolean {
+  return task.isBlocked ?? openBlockers(task).length > 0
+}
+
+export function matchesFilters(task: TaskBoardTask, f: TaskBoardFilters, now = Date.now(), viewer?: TaskBoardViewer | null): boolean {
   const q = f.text.trim().toLowerCase()
   if (q) {
     const haystack = [task.title, task.taskKey ?? '', task.description ?? '', task.assignee ?? '',
@@ -136,7 +164,21 @@ export function matchesFilters(task: TaskBoardTask, f: TaskBoardFilters, now = D
   if (f.linked === 'linked' && !linked) return false
   if (f.linked === 'unlinked' && linked) return false
   if (f.overdueOnly && !isOverdue(task, now)) return false
+  if (f.blocked === 'blocked' && !isTaskBlocked(task)) return false
+  if (f.blocked === 'unblocked' && isTaskBlocked(task)) return false
+  if (f.mine && !isMine(task, viewer)) return false
   return true
+}
+
+/**
+ * Tasks `task` may wait for: board tasks of the same organisation except itself, its current blockers and the tasks
+ * already waiting for it (those would close a loop at once; longer loops are refused by the server).
+ */
+export function blockerCandidates(task: Pick<TaskBoardTask, 'id' | 'organizationId' | 'blockedBy' | 'blocks'>, tasks: readonly TaskBoardTask[]): TaskBoardTask[] {
+  const excluded = new Set([task.id, ...(task.blockedBy ?? []).map(b => b.id), ...(task.blocks ?? []).map(b => b.id)])
+  return tasks
+    .filter(t => !excluded.has(t.id) && (t.organizationId ?? null) === (task.organizationId ?? null))
+    .sort((a, b) => (a.taskKey ?? '').localeCompare(b.taskKey ?? '') || a.title.localeCompare(b.title))
 }
 
 /** Distinct assignees, alphabetical (case-insensitive). */
