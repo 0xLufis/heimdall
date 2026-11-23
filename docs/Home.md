@@ -63,6 +63,11 @@ Welcome to the Heimdall technical documentation suite. The documentation is orga
 
 ## Interface & API Reference
 
+* [Lua Reference](api/LUA_REFERENCE.md): scripting and plugin design in one place
+  * Which interface to use (server script, schedule, UI extension, browser script, agent Lua plugin, REST for external systems and reporting).
+  * The three runtimes (MoonSharp on the backend and the edge agent, wasmoon in the browser): limits, libraries, dialect differences.
+  * Every function of the server API (`machines`, `groupings`, `telemetry`, `tickets`, `escalation`, `tasks`, `events`, `ui`) with arguments, results, refusals, rights and dry-run behaviour; browser client scripts; the agent chapter [Lua API of the edge agent](api/LUA_AGENT_API.md).
+  * Plugin design guide with a reviewer checklist, a cookbook of complete scripts, and an index of every function.
 * [API & Interface Reference](api/API_REFERENCE.md)
   * REST Web API (`/api/v1/*`): Complete endpoints, query parameters, request bodies, and response JSON schemas for Stations, Controllers, Maintenance Tickets, Inventory, Dashboard, Commands, and Diagnostic Snapshots.
   * Edge Extension REST API (`/api/v1/extensions/*`): Dynamic hardware sensor registration, telemetry, and event ingestion.

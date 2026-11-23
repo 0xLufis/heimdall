@@ -302,3 +302,16 @@ IT administrators (Settings → **Certificates & Trust**):
 * **Trust store**: add AD / other CA certificates (PEM, several blocks at once), disable a CA to stop trusting it, enable it again. Rows are kept for the audit trail.
 * **Distribute the trust bundle to agents** (system governance roles): queues the current bundle for every agent of the active organisation (system administrators: optionally every organisation). Do this after a new root, a subordinate CA or a trust store change.
 * **Issued certificates**: issue a computer (hostname, machine identifier) or user (UPN, e-mail) certificate, optionally from a CSR; without a CSR the key is shown once as a `.p12` with its password. Revoke with a second click. Heimdall publishes no CRL; revocation is enforced by Heimdall's own validation.
+
+## 10. Lua Scripts (`/dashboard/scripts`)
+
+Plant engineers (`EngineeringAdministration`) write automation rules, scheduled checks, KPIs and UI extensions in Lua
+on the scripts page; users with `RemoteExecution` read and run them.
+* **Editor**: syntax check and lint while typing, the API reference next to the editor (click a signature to insert it),
+  starter templates per trigger and the **New KPI** wizard (OEE, availability, scrap rate, MTBF, cycle-time deviation).
+* **Test run**: dry by default: reads see live data, writes are listed as recorded instead of applied; **Run for real**
+  applies them after a confirmation. **Run in browser** runs the code in the browser sandbox of UI extensions.
+* **Trigger**: Manual, Telemetry Change, Scheduled (with the schedule editor, run history and *Schedules* overview) or
+  UI Extension; a script runs as the user who last saved it, **Request access** asks for a right that user lacks, and
+  **Access requests** lists the requests (managers decide them there).
+* The functions, triggers, limits and a cookbook of complete scripts are in the [Lua Reference](../api/LUA_REFERENCE.md).

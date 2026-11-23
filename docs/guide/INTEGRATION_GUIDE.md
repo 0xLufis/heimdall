@@ -16,6 +16,11 @@ are in the [API Reference](../api/API_REFERENCE.md); the security model is in
 | A Git / version-control system (Copia) | `POST /api/v1/Copia/webhook` | HMAC-SHA256 in `X-Copia-Signature-256` with `COPIA_WEBHOOK_SECRET` |
 | Anything validating a Heimdall-issued certificate | CRL / OCSP | none (public CA data) |
 | BI tools (Grafana, Excel / PowerQuery) | report export endpoints | a session token ([BI Integration](../architecture/BI_INTEGRATION_AND_EXPORTS.md)) |
+| A report that needs plant logic Heimdall already runs as a Lua script | `POST /api/v1/lua/scripts/{id}/run?dryRun=true` (the script's `returnValue`; dry, so it never writes) | a session token of a user with `RemoteExecution` |
+
+Logic that runs **inside** Heimdall (rules on station telemetry, scheduled checks, UI extensions, edge-agent
+plugins) is written in Lua instead: [Lua Reference](../api/LUA_REFERENCE.md), whose section 1 compares the two with
+the same report done both ways. REST stays the interface for external systems and custom reporting.
 
 Everything a user sees is tenant-scoped: requests act within the caller's active organisation; platform
 administrators see all organisations. Use a dedicated user with the least role that covers the job, and
