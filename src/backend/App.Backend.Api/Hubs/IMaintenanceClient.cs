@@ -36,4 +36,9 @@ public interface IMaintenanceClient
     Task LuaScriptRunFinished(App.Backend.Api.Dtos.LuaScriptRunDto run);
     /// <summary>A Lua access request was filed, decided, revoked or invalidated (to the script's organisation and platform administrators).</summary>
     Task LuaAccessRequestChanged(App.Backend.Api.Services.LuaAccess.LuaAccessRequestDto request);
+    /// <summary>
+    /// A board task changed (created, edited / moved, deleted, its blockers or comments), to the task's organization and
+    /// platform administrators (tasks without an organization: administrators only). Ids only: open boards refetch.
+    /// </summary>
+    Task TaskBoardChanged(App.Backend.Api.Dtos.TaskBoardChangeDto change);
 }

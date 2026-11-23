@@ -623,6 +623,30 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
         _taskBoard == null || Denied(LuaAccessRights.TasksWrite, ScopeOrganization, "tasks.link")
             ? Task.FromResult<TicketTaskLink?>(null) : _taskBoard.LinkTaskAsync(ticketIdOrNumber, taskIdOrKey, blocksClosure, cancellationToken);
 
+    public Task<LuaTask?> AddBlockerAsync(string idOrKey, string blockerIdOrKey, CancellationToken cancellationToken = default) =>
+        _taskBoard == null || Denied(LuaAccessRights.TasksWrite, ScopeOrganization, "tasks.block")
+            ? Task.FromResult<LuaTask?>(null) : _taskBoard.AddBlockerAsync(idOrKey, blockerIdOrKey, cancellationToken);
+
+    public Task<LuaTask?> RemoveBlockerAsync(string idOrKey, string blockerIdOrKey, CancellationToken cancellationToken = default) =>
+        _taskBoard == null || Denied(LuaAccessRights.TasksWrite, ScopeOrganization, "tasks.unblock")
+            ? Task.FromResult<LuaTask?>(null) : _taskBoard.RemoveBlockerAsync(idOrKey, blockerIdOrKey, cancellationToken);
+
+    public Task<IReadOnlyList<TaskBoardTaskRef>?> ListBlockersAsync(string idOrKey, CancellationToken cancellationToken = default) =>
+        _taskBoard?.ListBlockersAsync(idOrKey, cancellationToken) ?? Task.FromResult<IReadOnlyList<TaskBoardTaskRef>?>(null);
+
+    public Task<IReadOnlyList<LuaTaskComment>?> ListCommentsAsync(string idOrKey, CancellationToken cancellationToken = default) =>
+        _taskBoard?.ListCommentsAsync(idOrKey, cancellationToken) ?? Task.FromResult<IReadOnlyList<LuaTaskComment>?>(null);
+
+    public Task<LuaTaskComment?> AddCommentAsync(string idOrKey, string body, CancellationToken cancellationToken = default) =>
+        _taskBoard == null || Denied(LuaAccessRights.TasksWrite, ScopeOrganization, "tasks.comment")
+            ? Task.FromResult<LuaTaskComment?>(null) : _taskBoard.AddCommentAsync(idOrKey, body, cancellationToken);
+
+    public Task<string?> ResolveMentionAsync(string kind, string id, CancellationToken cancellationToken = default) =>
+        _taskBoard?.ResolveMentionAsync(kind, id, cancellationToken) ?? Task.FromResult<string?>(null);
+
+    public Task<TaskBoardOverview?> OverviewAsync(TaskBoardOverviewRequest request, CancellationToken cancellationToken = default) =>
+        _taskBoard?.OverviewAsync(request, cancellationToken) ?? Task.FromResult<TaskBoardOverview?>(null);
+
     // --- ESCALATIONS (read-only) ---
     public async Task<App.Shared.Escalations.TicketEscalationState?> GetTicketEscalationAsync(Guid ticketId, CancellationToken cancellationToken = default) =>
         await new App.Infrastructure.Services.Escalations.TicketEscalationService(_context).GetTicketStateAsync(ticketId, cancellationToken);

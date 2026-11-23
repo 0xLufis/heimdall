@@ -56,12 +56,18 @@ public sealed partial class HeimdallTaskBoardProvider : ITaskTrackerProvider
         var now = DateTimeOffset.UtcNow;
         var maxOrder = await _db.TaskBoardTasks.Where(t => t.Status == TaskBoardStatuses.ToDo)
             .Select(t => (double?)t.SortOrder).MaxAsync(cancellationToken) ?? 0;
+        // An assignee naming a member of the ticket's organization (id or e-mail) is stored as that user, as on the board.
+        var people = new TaskBoardPeople(_db);
+        var person = string.IsNullOrWhiteSpace(task.Assignee) ? null
+            : await people.FindAsync(task.Assignee, people.PeopleScope(task.OrganizationId), cancellationToken);
         var entity = new TaskBoardTask
         {
             OrganizationId = task.OrganizationId,
             Title = App.Contracts.Sanitization.StringSanitizer.Truncate(task.Title, 255),
             Description = task.Description,
-            Assignee = string.IsNullOrWhiteSpace(task.Assignee) ? null : task.Assignee.Trim(),
+            Assignee = person != null ? (string.IsNullOrWhiteSpace(person.Name) ? person.Email : person.Name.Trim())
+                : string.IsNullOrWhiteSpace(task.Assignee) ? null : task.Assignee.Trim(),
+            AssigneeUserId = person?.UserId,
             DueAt = task.DueAt,
             Priority = TaskBoardPriorities.NormalizeOrDefault(task.Priority),
             Severity = TaskBoardSeverities.Normalize(task.Severity) ?? TaskBoardSeverities.Default,
@@ -72,6 +78,7 @@ public sealed partial class HeimdallTaskBoardProvider : ITaskTrackerProvider
             UpdatedAt = now
         };
         _db.TaskBoardTasks.Add(entity);
+        await new Mentions.TaskMentionService(_db).RewriteAsync(entity, null, entity.Description, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
         return Snapshot(entity);
     }

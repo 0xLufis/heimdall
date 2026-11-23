@@ -49,6 +49,13 @@ public class TestMaintenanceClient : IMaintenanceClient
     }
 
     public Task ReceiveNotification(string message) => Task.CompletedTask;
+    public List<App.Backend.Api.Dtos.TaskBoardChangeDto> TaskBoardChanges { get; } = new();
+
+    public Task TaskBoardChanged(App.Backend.Api.Dtos.TaskBoardChangeDto change)
+    {
+        lock (TaskBoardChanges) TaskBoardChanges.Add(change);
+        return Task.CompletedTask;
+    }
     public List<App.Backend.Api.Dtos.LuaScriptRunDto> LuaRuns { get; } = new();
 
     public Task LuaScriptRunFinished(App.Backend.Api.Dtos.LuaScriptRunDto run)

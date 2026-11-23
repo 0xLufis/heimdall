@@ -117,6 +117,27 @@ public sealed class CountingLuaPlantDataProvider : ILuaPlantDataProvider
     public async Task<TicketTaskLink?> LinkTaskAsync(string ticketIdOrNumber, string taskIdOrKey, bool blocksClosure, CancellationToken cancellationToken = default) =>
         Counted(await _inner.LinkTaskAsync(ticketIdOrNumber, taskIdOrKey, blocksClosure, cancellationToken));
 
+    public async Task<LuaTask?> AddBlockerAsync(string idOrKey, string blockerIdOrKey, CancellationToken cancellationToken = default) =>
+        Counted(await _inner.AddBlockerAsync(idOrKey, blockerIdOrKey, cancellationToken));
+
+    public async Task<LuaTask?> RemoveBlockerAsync(string idOrKey, string blockerIdOrKey, CancellationToken cancellationToken = default) =>
+        Counted(await _inner.RemoveBlockerAsync(idOrKey, blockerIdOrKey, cancellationToken));
+
+    public Task<IReadOnlyList<TaskBoardTaskRef>?> ListBlockersAsync(string idOrKey, CancellationToken cancellationToken = default) =>
+        _inner.ListBlockersAsync(idOrKey, cancellationToken);
+
+    public Task<IReadOnlyList<LuaTaskComment>?> ListCommentsAsync(string idOrKey, CancellationToken cancellationToken = default) =>
+        _inner.ListCommentsAsync(idOrKey, cancellationToken);
+
+    public async Task<LuaTaskComment?> AddCommentAsync(string idOrKey, string body, CancellationToken cancellationToken = default) =>
+        Counted(await _inner.AddCommentAsync(idOrKey, body, cancellationToken));
+
+    public Task<string?> ResolveMentionAsync(string kind, string id, CancellationToken cancellationToken = default) =>
+        _inner.ResolveMentionAsync(kind, id, cancellationToken);
+
+    public Task<TaskBoardOverview?> OverviewAsync(TaskBoardOverviewRequest request, CancellationToken cancellationToken = default) =>
+        _inner.OverviewAsync(request, cancellationToken);
+
     private T? Counted<T>(T? result) where T : class
     {
         Count(result != null);

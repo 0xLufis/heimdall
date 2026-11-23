@@ -26,6 +26,9 @@ public class InMemoryPlantDataProvider : ILuaPlantDataProvider
     private readonly ConcurrentDictionary<Guid, MaintenanceTicket> _tickets = new();
     private readonly ConcurrentDictionary<Guid, TaskBoardTask> _tasks = new();
     private readonly List<TicketTaskLink> _taskLinks = new();
+    private readonly List<TaskBoardTaskDependency> _dependencies = new();
+    private readonly List<TaskBoardComment> _comments = new();
+    private readonly List<TaskBoardMention> _mentionRows = new();
     private readonly object _taskGate = new();
     private long _taskSequence;
 
@@ -491,8 +494,41 @@ public class InMemoryPlantDataProvider : ILuaPlantDataProvider
                 .Select(l => _tickets.TryGetValue(l.MaintenanceTicketId, out var t)
                     ? new LuaTaskTicketRef(t.Id, t.TicketNumber, t.Title, t.Status, l.BlocksClosure) : null)
                 .Where(r => r != null).Select(r => r!).ToList();
-            return new LuaTask(task, tickets);
+            var blockedBy = _dependencies.Where(d => d.BlockedTaskId == task.Id && _tasks.ContainsKey(d.BlockingTaskId))
+                .Select(d => TaskBoardTaskRef.From(_tasks[d.BlockingTaskId])).OrderBy(r => r.Key, StringComparer.Ordinal).ToList();
+            var blocks = _dependencies.Where(d => d.BlockingTaskId == task.Id && _tasks.ContainsKey(d.BlockedTaskId))
+                .Select(d => TaskBoardTaskRef.From(_tasks[d.BlockedTaskId])).OrderBy(r => r.Key, StringComparer.Ordinal).ToList();
+            var mentions = _mentionRows.Where(m => m.TaskId == task.Id && m.CommentId == null)
+                .Select(m => new TaskMentionRef(m.Kind, m.TargetId, m.Label, TaskMentions.Url(m.Kind, m.TargetId))).ToList();
+            return new LuaTask(task, tickets, new TaskBoardRelations(blockedBy, blocks, mentions, _comments.Count(c => c.TaskId == task.Id)));
         }
+    }
+
+    /// <summary>The mention targets this provider knows: tasks (label: key) and machines (label: name).</summary>
+    private string? MentionLabel(string kind, string id)
+    {
+        if (!Guid.TryParse(id, out var guid)) return null;
+        return kind switch
+        {
+            TaskMentionKinds.Task => _tasks.TryGetValue(guid, out var t) ? t.TaskKey ?? t.Title : null,
+            TaskMentionKinds.Machine => _machines.Values.FirstOrDefault(m => m.Id == guid)?.Name,
+            _ => null
+        };
+    }
+
+    /// <summary>Replaces the mention rows of a task's description or comment (caller holds the gate).</summary>
+    private List<TaskMentionRef> RewriteMentions(TaskBoardTask task, Guid? commentId, string? text)
+    {
+        _mentionRows.RemoveAll(m => m.TaskId == task.Id && m.CommentId == commentId);
+        var resolved = new List<TaskMentionRef>();
+        foreach (var token in TaskMentions.Parse(text))
+        {
+            if (token.Kind == null || TaskMentions.NormalizeId(token.Kind, token.Id) is not { } id || resolved.Any(r => r.Kind == token.Kind && r.Id == id)) continue;
+            if (MentionLabel(token.Kind, id) is not { } label) continue;
+            resolved.Add(new TaskMentionRef(token.Kind, id, label, TaskMentions.Url(token.Kind, id), commentId));
+            _mentionRows.Add(new TaskBoardMention { OrganizationId = task.OrganizationId, TaskId = task.Id, CommentId = commentId, Kind = token.Kind, TargetId = id, Label = label });
+        }
+        return resolved;
     }
 
     /// <summary>Linked tickets see the task's new state; a Resolved ticket whose blocking tasks are all done closes.</summary>
@@ -525,7 +561,8 @@ public class InMemoryPlantDataProvider : ILuaPlantDataProvider
         List<TaskBoardTask> tasks;
         lock (_taskGate)
         {
-            tasks = TaskBoardQueries.Apply(_tasks.Values.ToList().AsQueryable(), filter ?? new TaskBoardFilter(), _taskLinks.ToList().AsQueryable()).ToList();
+            tasks = TaskBoardQueries.Apply(_tasks.Values.ToList().AsQueryable(), filter ?? new TaskBoardFilter(), _taskLinks.ToList().AsQueryable(),
+                _dependencies.ToList().AsQueryable(), _mentionRows.ToList().AsQueryable()).ToList();
         }
         return Task.FromResult<IReadOnlyList<LuaTask>>(tasks.Select(View).ToList());
     }
@@ -549,6 +586,7 @@ public class InMemoryPlantDataProvider : ILuaPlantDataProvider
         if (task == null) return Task.FromResult<LuaTask?>(null);
         task.OrganizationId = ticket?.OrganizationId;
         Store(task);
+        lock (_taskGate) RewriteMentions(task, null, task.Description);
         if (ticket != null)
         {
             lock (_taskGate) _taskLinks.Add(NativeLink(ticket, task, draft.BlocksClosure));
@@ -561,10 +599,12 @@ public class InMemoryPlantDataProvider : ILuaPlantDataProvider
         var task = FindTask(idOrKey);
         if (task == null || changes == null) return Task.FromResult<LuaTask?>(null);
         string? error;
+        if (TaskBoardDependencyRules.MovesToDone(task, changes) && View(task).View.IsBlocked) return Task.FromResult<LuaTask?>(null);
         lock (_taskGate)
         {
             var before = task.Status;
             error = TaskBoardRules.Apply(task, changes, DateTimeOffset.UtcNow);
+            if (error == null && changes.Description != null) RewriteMentions(task, null, task.Description);
             if (error == null && before != task.Status)
             {
                 task.SortOrder = _tasks.Values.Where(t => t.Status == task.Status && t.Id != task.Id).Select(t => t.SortOrder).DefaultIfEmpty(0).Max() + 1;
@@ -607,6 +647,96 @@ public class InMemoryPlantDataProvider : ILuaPlantDataProvider
             _taskLinks.Add(link);
             return Task.FromResult<TicketTaskLink?>(link);
         }
+    }
+
+    public async Task<LuaTask?> AddBlockerAsync(string idOrKey, string blockerIdOrKey, CancellationToken cancellationToken = default)
+    {
+        var task = FindTask(idOrKey);
+        var blocker = FindTask(blockerIdOrKey);
+        if (task == null || blocker == null) return null;
+        List<Guid> existing;
+        lock (_taskGate) existing = _dependencies.Where(d => d.BlockedTaskId == task.Id).Select(d => d.BlockingTaskId).ToList();
+        var refusal = await TaskBoardDependencyRules.CheckAsync(task, blocker, existing, ids =>
+        {
+            lock (_taskGate)
+            {
+                return Task.FromResult<IReadOnlyCollection<Guid>>(_dependencies.Where(d => ids.Contains(d.BlockedTaskId)).Select(d => d.BlockingTaskId).ToList());
+            }
+        });
+        if (refusal != TaskDependencyRefusal.None) return null;
+        lock (_taskGate)
+        {
+            _dependencies.Add(new TaskBoardTaskDependency { OrganizationId = task.OrganizationId, BlockedTaskId = task.Id, BlockingTaskId = blocker.Id, CreatedBy = "Lua" });
+        }
+        return View(task);
+    }
+
+    public Task<LuaTask?> RemoveBlockerAsync(string idOrKey, string blockerIdOrKey, CancellationToken cancellationToken = default)
+    {
+        var task = FindTask(idOrKey);
+        var blocker = FindTask(blockerIdOrKey);
+        if (task == null || blocker == null) return Task.FromResult<LuaTask?>(null);
+        int removed;
+        lock (_taskGate) removed = _dependencies.RemoveAll(d => d.BlockedTaskId == task.Id && d.BlockingTaskId == blocker.Id);
+        return Task.FromResult(removed == 0 ? null : View(task));
+    }
+
+    public Task<IReadOnlyList<TaskBoardTaskRef>?> ListBlockersAsync(string idOrKey, CancellationToken cancellationToken = default)
+    {
+        var task = FindTask(idOrKey);
+        return Task.FromResult(task == null ? null : (IReadOnlyList<TaskBoardTaskRef>?)View(task).View.BlockedBy);
+    }
+
+    public Task<IReadOnlyList<LuaTaskComment>?> ListCommentsAsync(string idOrKey, CancellationToken cancellationToken = default)
+    {
+        var task = FindTask(idOrKey);
+        if (task == null) return Task.FromResult<IReadOnlyList<LuaTaskComment>?>(null);
+        lock (_taskGate)
+        {
+            return Task.FromResult<IReadOnlyList<LuaTaskComment>?>(_comments.Where(c => c.TaskId == task.Id).OrderBy(c => c.CreatedAt)
+                .Select(c => new LuaTaskComment(c, _mentionRows.Where(m => m.CommentId == c.Id)
+                    .Select(m => new TaskMentionRef(m.Kind, m.TargetId, m.Label, TaskMentions.Url(m.Kind, m.TargetId), c.Id)).ToList()))
+                .ToList());
+        }
+    }
+
+    public Task<LuaTaskComment?> AddCommentAsync(string idOrKey, string body, CancellationToken cancellationToken = default)
+    {
+        var task = FindTask(idOrKey);
+        var text = body?.Trim() ?? string.Empty;
+        if (task == null || text.Length == 0 || text.Length > TaskBoardRules.MaxCommentLength) return Task.FromResult<LuaTaskComment?>(null);
+        lock (_taskGate)
+        {
+            var comment = new TaskBoardComment { OrganizationId = task.OrganizationId, TaskId = task.Id, AuthorName = "Lua script", Body = text };
+            _comments.Add(comment);
+            return Task.FromResult<LuaTaskComment?>(new LuaTaskComment(comment, RewriteMentions(task, comment.Id, text)));
+        }
+    }
+
+    public Task<string?> ResolveMentionAsync(string kind, string id, CancellationToken cancellationToken = default)
+    {
+        var canonical = TaskMentionKinds.Normalize(kind);
+        var target = canonical == null ? null : TaskMentions.NormalizeId(canonical, id);
+        return Task.FromResult(canonical == null || target == null ? null : MentionLabel(canonical, target));
+    }
+
+    /// <summary>The organization overview grouped by assignee text or status (this provider knows no people: mine / team answer null).</summary>
+    public Task<TaskBoardOverview?> OverviewAsync(TaskBoardOverviewRequest request, CancellationToken cancellationToken = default)
+    {
+        var scope = request?.Scope ?? TaskBoardOverviewScopes.Organization;
+        var groupBy = request?.GroupBy ?? TaskBoardOverviewGroupings.Assignee;
+        if (request == null || scope != TaskBoardOverviewScopes.Organization || groupBy == TaskBoardOverviewGroupings.PersonnelGroup) return Task.FromResult<TaskBoardOverview?>(null);
+        List<TaskBoardTask> tasks;
+        HashSet<Guid> blocked;
+        lock (_taskGate)
+        {
+            tasks = _tasks.Values.ToList();
+            blocked = _dependencies.Where(d => _tasks.TryGetValue(d.BlockingTaskId, out var b) && b.Status != TaskBoardStatuses.Done).Select(d => d.BlockedTaskId).ToHashSet();
+        }
+        var (dueSoonDays, open) = TaskBoardOverviewBuilder.Limits(request);
+        return Task.FromResult<TaskBoardOverview?>(TaskBoardOverviewBuilder.Build(tasks, blocked, scope, groupBy,
+            t => t.Assignee == null ? Array.Empty<TaskBoardOverviewKey>() : new[] { new TaskBoardOverviewKey("name:" + t.Assignee.ToLowerInvariant(), t.Assignee) },
+            DateTimeOffset.UtcNow, dueSoonDays, open));
     }
 
     /// <summary>Adds a link to an external tracker issue (tests: <c>tasks.links</c> lists them with their cached status).</summary>

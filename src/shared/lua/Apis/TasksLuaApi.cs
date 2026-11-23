@@ -158,6 +158,84 @@ public class TasksLuaApi
             return link == null ? DynValue.Nil : DynValue.NewTable(LinkToTable(script, link));
         });
 
+        // tasks.block(id, blocker_id): id waits for blocker_id; the task, or nil (unknown, self, other organization, duplicate, cycle).
+        table["block"] = (Func<DynValue, DynValue, DynValue>)((idOrKey, blocker) =>
+        {
+            var key = Text(idOrKey);
+            var blocking = Text(blocker);
+            if (key == null || blocking == null) return DynValue.Nil;
+            return Result(script, _board.AddBlockerAsync(key, blocking).GetAwaiter().GetResult());
+        });
+
+        // tasks.unblock(id, blocker_id): removes the dependency; the task, or nil when it did not exist.
+        table["unblock"] = (Func<DynValue, DynValue, DynValue>)((idOrKey, blocker) =>
+        {
+            var key = Text(idOrKey);
+            var blocking = Text(blocker);
+            if (key == null || blocking == null) return DynValue.Nil;
+            return Result(script, _board.RemoveBlockerAsync(key, blocking).GetAwaiter().GetResult());
+        });
+
+        // tasks.blockers(id): the tasks id waits for (Done ones included), or nil for an unknown task.
+        table["blockers"] = (Func<DynValue, DynValue>)((idOrKey) =>
+        {
+            var key = Text(idOrKey);
+            if (key == null) return DynValue.Nil;
+            var blockers = _board.ListBlockersAsync(key).GetAwaiter().GetResult();
+            return blockers == null ? DynValue.Nil : DynValue.NewTable(RefsToTable(script, blockers));
+        });
+
+        // tasks.comment(id, body): adds a comment (mentions resolved); the comment, or nil.
+        table["comment"] = (Func<DynValue, DynValue, DynValue>)((idOrKey, body) =>
+        {
+            var key = Text(idOrKey);
+            var text = Text(body);
+            if (key == null || text == null) return DynValue.Nil;
+            var comment = _board.AddCommentAsync(key, text).GetAwaiter().GetResult();
+            return comment == null ? DynValue.Nil : DynValue.NewTable(CommentToTable(script, comment));
+        });
+
+        // tasks.comments(id): the comments, oldest first, or nil for an unknown task.
+        table["comments"] = (Func<DynValue, DynValue>)((idOrKey) =>
+        {
+            var key = Text(idOrKey);
+            if (key == null) return DynValue.Nil;
+            var comments = _board.ListCommentsAsync(key).GetAwaiter().GetResult();
+            if (comments == null) return DynValue.Nil;
+            var result = new Table(script);
+            int idx = 1;
+            foreach (var comment in comments) result[idx++] = CommentToTable(script, comment);
+            return DynValue.NewTable(result);
+        });
+
+        // tasks.mention(kind, id[, label]): the token "@[label](kind:id)" for a description or comment. Without a label the
+        // target's name is looked up (nil when the kind is unknown or the target unknown / invisible).
+        table["mention"] = (Func<DynValue, DynValue, DynValue, DynValue>)((kind, id, label) =>
+        {
+            var canonical = TaskMentionKinds.Normalize(Text(kind));
+            var target = canonical == null ? null : TaskMentions.NormalizeId(canonical, Text(id));
+            if (canonical == null || target == null) return DynValue.Nil;
+            var name = Text(label) ?? _board.ResolveMentionAsync(canonical, target).GetAwaiter().GetResult();
+            var token = name == null ? null : TaskMentions.Token(canonical, target, name);
+            return token == null ? DynValue.Nil : DynValue.NewString(token);
+        });
+
+        // tasks.overview({ scope = 'mine' | 'team' | 'organization', group_by = 'assignee' | 'personnel_group' | 'status',
+        //                  due_soon_days, open_tasks }): counts per group and the open tasks; nil for unknown values, or
+        // mine / team in a run without a run-as user.
+        table["overview"] = (Func<Table, DynValue>)((opts) =>
+        {
+            var request = new TaskBoardOverviewRequest();
+            var scope = Text(opts?.Get("scope"));
+            var groupBy = Text(opts?.Get("group_by"));
+            if (scope != null && (request.Scope = TaskBoardOverviewScopes.Normalize(scope)) == null) return DynValue.Nil;
+            if (groupBy != null && (request.GroupBy = TaskBoardOverviewGroupings.Normalize(groupBy)) == null) return DynValue.Nil;
+            if (opts?.Get("due_soon_days") is { Type: DataType.Number } days) request.DueSoonDays = (int)Math.Clamp(days.Number, 1, TaskBoardOverviewBuilder.MaxDueSoonDays);
+            if (opts?.Get("open_tasks") is { Type: DataType.Number } open) request.OpenTasksPerGroup = (int)Math.Clamp(open.Number, 0, TaskBoardOverviewBuilder.MaxOpenTasksPerGroup);
+            var overview = _board.OverviewAsync(request).GetAwaiter().GetResult();
+            return overview == null ? DynValue.Nil : DynValue.NewTable(OverviewToTable(script, overview));
+        });
+
         script.Globals["tasks"] = table;
     }
 
@@ -183,6 +261,14 @@ public class TasksLuaApi
         var limit = filter.Get("limit");
         if (limit.Type == DataType.Number) query.Limit = (int)Math.Clamp(limit.Number, 1, TaskBoardQueries.MaxResults);
         if (Text(filter.Get("ticket_id")) is { } ticket && Guid.TryParse(ticket, out var ticketId)) query.TicketId = ticketId;
+        query.AssigneeUserId = Text(filter.Get("assignee_user_id"));
+        var blocked = filter.Get("blocked");
+        if (blocked.Type == DataType.Boolean) query.Blocked = blocked.Boolean;
+        if (Text(filter.Get("mentions")) is { } mention)
+        {
+            if (TaskMentions.ParseFilter(mention) is not { } target) return null;
+            (query.MentionKind, query.MentionTargetId) = target;
+        }
         return query;
     }
 
@@ -241,6 +327,7 @@ public class TasksLuaApi
         tbl["severity"] = t.Severity;
         tbl["severity_rank"] = TaskBoardSeverities.Rank(t.Severity);
         tbl["assignee"] = t.Assignee == null ? DynValue.Nil : DynValue.NewString(t.Assignee);
+        tbl["assignee_user_id"] = t.AssigneeUserId == null ? DynValue.Nil : DynValue.NewString(t.AssigneeUserId);
         tbl["due_at"] = Date(t.DueAt);
         tbl["is_overdue"] = t.DueAt.HasValue && t.Status != TaskBoardStatuses.Done && t.DueAt.Value < DateTimeOffset.UtcNow;
         tbl["sort_order"] = t.SortOrder;
@@ -262,6 +349,132 @@ public class TasksLuaApi
             tickets[idx++] = ticket;
         }
         tbl["tickets"] = tickets;
+        var relations = view.View;
+        tbl["blocked_by"] = RefsToTable(script, relations.BlockedBy);
+        tbl["blocks"] = RefsToTable(script, relations.Blocks);
+        tbl["is_blocked"] = relations.IsBlocked;
+        tbl["mentions"] = MentionsToTable(script, relations.Mentions);
+        tbl["comment_count"] = relations.CommentCount;
+        return tbl;
+    }
+
+    /// <summary>Task references (blockers, blocked tasks): id, key, title, status, assignee, is_done.</summary>
+    private static Table RefsToTable(Script script, IEnumerable<TaskBoardTaskRef> refs)
+    {
+        var result = new Table(script);
+        int idx = 1;
+        foreach (var r in refs)
+        {
+            var row = new Table(script);
+            row["id"] = r.Id.ToString();
+            row["key"] = r.Key ?? string.Empty;
+            row["title"] = r.Title;
+            row["status"] = r.Status;
+            row["assignee"] = r.Assignee == null ? DynValue.Nil : DynValue.NewString(r.Assignee);
+            row["is_done"] = !r.IsOpen;
+            result[idx++] = row;
+        }
+        return result;
+    }
+
+    /// <summary>Resolved mentions: kind, id, label, url (nil when the backend has none).</summary>
+    private static Table MentionsToTable(Script script, IEnumerable<TaskMentionRef> mentions)
+    {
+        var result = new Table(script);
+        int idx = 1;
+        foreach (var m in mentions)
+        {
+            var row = new Table(script);
+            row["kind"] = m.Kind;
+            row["id"] = m.Id;
+            row["label"] = m.Label;
+            row["url"] = m.Url == null ? DynValue.Nil : DynValue.NewString(m.Url);
+            result[idx++] = row;
+        }
+        return result;
+    }
+
+    private static Table CommentToTable(Script script, LuaTaskComment view)
+    {
+        var c = view.Comment;
+        var tbl = new Table(script);
+        tbl["id"] = c.Id.ToString();
+        tbl["task_id"] = c.TaskId.ToString();
+        tbl["author"] = c.AuthorName ?? string.Empty;
+        tbl["author_user_id"] = c.AuthorUserId == null ? DynValue.Nil : DynValue.NewString(c.AuthorUserId);
+        tbl["body"] = c.Body;
+        tbl["created_at"] = c.CreatedAt.ToString("o");
+        tbl["edited_at"] = Date(c.EditedAt);
+        tbl["mentions"] = MentionsToTable(script, view.Mentions);
+        return tbl;
+    }
+
+    private static Table CountsToTable(Script script, TaskBoardOverviewCounts c)
+    {
+        var tbl = new Table(script);
+        tbl["total"] = c.Total;
+        tbl["to_do"] = c.ToDo;
+        tbl["in_progress"] = c.InProgress;
+        tbl["done"] = c.Done;
+        tbl["open"] = c.Open;
+        tbl["overdue"] = c.Overdue;
+        tbl["due_soon"] = c.DueSoon;
+        tbl["blocked"] = c.Blocked;
+        tbl["unassigned"] = c.Unassigned;
+        return tbl;
+    }
+
+    private static Table OverviewToTable(Script script, TaskBoardOverview overview)
+    {
+        var tbl = new Table(script);
+        tbl["scope"] = overview.Scope;
+        tbl["group_by"] = overview.GroupBy;
+        tbl["generated_at"] = overview.GeneratedAt.ToString("o");
+        tbl["due_soon_days"] = overview.DueSoonDays;
+        tbl["truncated"] = overview.Truncated;
+        tbl["totals"] = CountsToTable(script, overview.Totals);
+        var people = new Table(script);
+        int p = 1;
+        foreach (var person in overview.People)
+        {
+            var row = new Table(script);
+            row["user_id"] = person.UserId;
+            row["name"] = person.Name;
+            people[p++] = row;
+        }
+        tbl["people"] = people;
+        var groups = new Table(script);
+        int g = 1;
+        foreach (var group in overview.Groups)
+        {
+            var row = new Table(script);
+            row["key"] = group.Key == null ? DynValue.Nil : DynValue.NewString(group.Key);
+            row["label"] = group.Label;
+            row["counts"] = CountsToTable(script, group.Counts);
+            row["open_tasks_truncated"] = group.OpenTasksTruncated;
+            var open = new Table(script);
+            int o = 1;
+            foreach (var t in group.OpenTasks)
+            {
+                var task = new Table(script);
+                task["id"] = t.Id.ToString();
+                task["key"] = t.Key ?? string.Empty;
+                task["title"] = t.Title;
+                task["status"] = t.Status;
+                task["priority"] = t.Priority;
+                task["severity"] = t.Severity;
+                task["assignee"] = t.Assignee == null ? DynValue.Nil : DynValue.NewString(t.Assignee);
+                task["assignee_user_id"] = t.AssigneeUserId == null ? DynValue.Nil : DynValue.NewString(t.AssigneeUserId);
+                task["due_at"] = Date(t.DueAt);
+                task["is_overdue"] = t.IsOverdue;
+                task["is_due_soon"] = t.IsDueSoon;
+                task["is_blocked"] = t.IsBlocked;
+                open[o++] = task;
+            }
+            row["open_tasks"] = open;
+            groups[g++] = row;
+        }
+        tbl["groups"] = groups;
         return tbl;
     }
 

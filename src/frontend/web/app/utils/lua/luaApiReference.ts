@@ -63,14 +63,21 @@ export const LUA_API_REFERENCE: LuaApiGroup[] = [
     global: 'tasks',
     description: 'Task board: id, key, title, status (ToDo, InProgress, Done), priority (Low…Critical), severity (Minor, Moderate, Major, Critical), assignee, due_at, is_overdue, tickets … Unknown ids and refused writes return nil.',
     functions: [
-      { name: 'list', signature: "tasks.list({ status = 'ToDo', priority = 'High', ticket_id = id, sort = 'priority', desc = true, limit = 20 })", description: 'Tasks filtered by status, assignee, priority, severity, ticket_id, linked, text; sort by priority, severity, status, due, created, key, title or manual.' },
+      { name: 'list', signature: "tasks.list({ status = 'ToDo', priority = 'High', ticket_id = id, blocked = true, mentions = 'machine:<id>', sort = 'priority', desc = true, limit = 20 })", description: 'Tasks filtered by status, assignee, assignee_user_id, priority, severity, ticket_id, linked, blocked, mentions (kind:id), text; sort by priority, severity, status, due, created, key, title or manual. Each task carries blocked_by, blocks, is_blocked, mentions, comment_count.' },
       { name: 'get', signature: "tasks.get('TASK-000012')", description: 'One task by id or key, nil when unknown.' },
       { name: 'links', signature: 'tasks.links(ticket_id)', description: "A ticket's linked tasks (board, Jira, generic) with status_category, is_done, blocks_closure." },
       { name: 'create', signature: "tasks.create({ title = '…', priority = 'High', severity = 'Major', assignee, due_at = '2026-12-01', ticket_id = id })", description: 'Creates a board task (with ticket_id: linked, inherits its priority).', mutates: true },
       { name: 'update', signature: "tasks.update(id, { priority = 'Critical', severity = 'Major', due_at = false })", description: 'Edits fields (false clears assignee / due_at).', mutates: true },
-      { name: 'move', signature: "tasks.move(id, 'Done')", description: 'Moves to a column; Done may auto-close a Resolved ticket.', mutates: true },
-      { name: 'assign', signature: "tasks.assign(id, 'name')", description: 'Sets the assignee (nil unassigns).', mutates: true },
-      { name: 'link', signature: 'tasks.link(ticket_id, task, { blocks_closure = true })', description: 'Links a board task to a ticket.', mutates: true }
+      { name: 'move', signature: "tasks.move(id, 'Done')", description: 'Moves to a column; Done may auto-close a Resolved ticket, and is refused (nil) while a blocker is not Done.', mutates: true },
+      { name: 'assign', signature: "tasks.assign(id, 'name')", description: 'Sets the assignee (nil unassigns); a user id or e-mail of a member is stored as that user.', mutates: true },
+      { name: 'link', signature: 'tasks.link(ticket_id, task, { blocks_closure = true })', description: 'Links a board task to a ticket.', mutates: true },
+      { name: 'block', signature: 'tasks.block(id, blocker_id)', description: 'id waits for blocker_id (ids or keys); nil for self, another organization, a duplicate or a cycle.', mutates: true },
+      { name: 'unblock', signature: 'tasks.unblock(id, blocker_id)', description: 'Removes the dependency; nil when it did not exist.', mutates: true },
+      { name: 'blockers', signature: 'tasks.blockers(id)', description: 'The tasks id waits for ({ id, key, title, status, assignee, is_done }), nil when unknown.' },
+      { name: 'comment', signature: "tasks.comment(id, 'Waiting for ' .. tasks.mention('task', other_id))", description: 'Adds a comment (mentions resolved); nil when refused.', mutates: true },
+      { name: 'comments', signature: 'tasks.comments(id)', description: 'The comments, oldest first ({ id, author, body, created_at, mentions }).' },
+      { name: 'mention', signature: "tasks.mention('machine', station_id)", description: "The token @[label](kind:id) for a description or comment; kinds user, ticket, machine, part, task, client, machine-group, personnel-group. nil when the target is unknown or not visible (unless a label is given)." },
+      { name: 'overview', signature: "tasks.overview({ scope = 'organization', group_by = 'assignee' })", description: 'Counts (open, overdue, due_soon, blocked, unassigned ...) and open tasks per assignee, personnel_group or status; scope mine / team need the run-as user.' }
     ]
   },
   {

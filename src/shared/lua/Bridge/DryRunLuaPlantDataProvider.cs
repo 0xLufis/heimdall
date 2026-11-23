@@ -231,15 +231,114 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
         return changed;
     }
 
-    /// <summary>The task with the changes applied to a copy, or null when it is unknown or a value is invalid.</summary>
+    /// <summary>
+    /// The task with the changes applied to a copy, or null when it is unknown, a value is invalid or the change moves a
+    /// task with an open blocker to Done (refused like the real board).
+    /// </summary>
     private async Task<LuaTask?> ChangedCopyAsync(string idOrKey, TaskBoardChanges changes, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(idOrKey)) return null;
         var current = await GetTaskAsync(idOrKey, cancellationToken);
         if (current == null) return null;
+        if (TaskBoardDependencyRules.MovesToDone(current.Task, changes) && current.View.IsBlocked) return null;
         var copy = TaskBoardRules.Copy(current.Task);
         return TaskBoardRules.Apply(copy, changes, DateTimeOffset.UtcNow) == null ? current with { Task = copy } : null;
     }
+
+    // --- TASK DEPENDENCIES, COMMENTS, MENTIONS ---
+
+    public async Task<LuaTask?> AddBlockerAsync(string idOrKey, string blockerIdOrKey, CancellationToken cancellationToken = default)
+    {
+        var task = string.IsNullOrWhiteSpace(idOrKey) ? null : await GetTaskAsync(idOrKey, cancellationToken);
+        var blocker = string.IsNullOrWhiteSpace(blockerIdOrKey) ? null : await GetTaskAsync(blockerIdOrKey, cancellationToken);
+        var refusal = TaskDependencyRefusal.None;
+        if (task != null && blocker != null)
+        {
+            refusal = await TaskBoardDependencyRules.CheckAsync(task.Task, blocker.Task, task.View.BlockedBy.Select(b => b.Id).ToList(), BlockersOfAsync);
+        }
+        bool ok = task != null && blocker != null && refusal == TaskDependencyRefusal.None
+                  && task.View.BlockedBy.Count < TaskBoardDependencyRules.MaxBlockersPerTask;
+        Record("tasks.block", task?.Task.TaskKey ?? idOrKey, ok, ("blocker", blocker?.Task.TaskKey ?? blockerIdOrKey),
+            ("refusal", refusal == TaskDependencyRefusal.None ? null : refusal.ToString()));
+        if (!ok) return null;
+        var view = task!.View;
+        return task with { Relations = view with { BlockedBy = view.BlockedBy.Append(TaskBoardTaskRef.From(blocker!.Task)).ToList() } };
+    }
+
+    public async Task<LuaTask?> RemoveBlockerAsync(string idOrKey, string blockerIdOrKey, CancellationToken cancellationToken = default)
+    {
+        var task = string.IsNullOrWhiteSpace(idOrKey) ? null : await GetTaskAsync(idOrKey, cancellationToken);
+        var blocker = string.IsNullOrWhiteSpace(blockerIdOrKey) ? null : await GetTaskAsync(blockerIdOrKey, cancellationToken);
+        bool ok = task != null && blocker != null && task.View.BlockedBy.Any(b => b.Id == blocker.Task.Id);
+        Record("tasks.unblock", task?.Task.TaskKey ?? idOrKey, ok, ("blocker", blocker?.Task.TaskKey ?? blockerIdOrKey));
+        if (!ok) return null;
+        var view = task!.View;
+        return task with { Relations = view with { BlockedBy = view.BlockedBy.Where(b => b.Id != blocker!.Task.Id).ToList() } };
+    }
+
+    public async Task<IReadOnlyList<TaskBoardTaskRef>?> ListBlockersAsync(string idOrKey, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            if (idOrKey != null && _createdTasks.TryGetValue(idOrKey.Trim(), out var created)) return created.View.BlockedBy;
+        }
+        return await _inner.ListBlockersAsync(idOrKey!, cancellationToken);
+    }
+
+    /// <summary>One step of the dry run's cycle walk: the stored blockers (tasks created in the run have none).</summary>
+    private async Task<IReadOnlyCollection<Guid>> BlockersOfAsync(IReadOnlyCollection<Guid> taskIds)
+    {
+        var result = new List<Guid>();
+        foreach (var id in taskIds)
+        {
+            var blockers = await ListBlockersAsync(id.ToString());
+            if (blockers != null) result.AddRange(blockers.Select(b => b.Id));
+        }
+        return result;
+    }
+
+    public async Task<IReadOnlyList<LuaTaskComment>?> ListCommentsAsync(string idOrKey, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            if (idOrKey != null && _createdTasks.ContainsKey(idOrKey.Trim())) return Array.Empty<LuaTaskComment>();
+        }
+        return await _inner.ListCommentsAsync(idOrKey!, cancellationToken);
+    }
+
+    public async Task<LuaTaskComment?> AddCommentAsync(string idOrKey, string body, CancellationToken cancellationToken = default)
+    {
+        var task = string.IsNullOrWhiteSpace(idOrKey) ? null : await GetTaskAsync(idOrKey, cancellationToken);
+        var text = body?.Trim() ?? string.Empty;
+        bool ok = task != null && text.Length > 0 && text.Length <= TaskBoardRules.MaxCommentLength;
+        Record("tasks.comment", task?.Task.TaskKey ?? idOrKey, ok, ("body", text.Length > 200 ? text[..200] : text));
+        if (!ok) return null;
+        var mentions = new List<TaskMentionRef>();
+        foreach (var token in TaskMentions.Parse(text))
+        {
+            if (token.Kind == null || TaskMentions.NormalizeId(token.Kind, token.Id) is not { } id) continue;
+            if (mentions.Any(m => m.Kind == token.Kind && m.Id == id)) continue;
+            if (await _inner.ResolveMentionAsync(token.Kind, id, cancellationToken) is { } label)
+            {
+                mentions.Add(new TaskMentionRef(token.Kind, id, label, TaskMentions.Url(token.Kind, id)));
+            }
+        }
+        var comment = new TaskBoardComment
+        {
+            OrganizationId = task!.Task.OrganizationId,
+            TaskId = task.Task.Id,
+            AuthorName = "Lua dry run",
+            Body = text,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        return new LuaTaskComment(comment, mentions.Select(m => m with { CommentId = comment.Id }).ToList());
+    }
+
+    public Task<string?> ResolveMentionAsync(string kind, string id, CancellationToken cancellationToken = default) =>
+        _inner.ResolveMentionAsync(kind, id, cancellationToken);
+
+    public Task<TaskBoardOverview?> OverviewAsync(TaskBoardOverviewRequest request, CancellationToken cancellationToken = default) =>
+        _inner.OverviewAsync(request, cancellationToken);
 
     public Task<IReadOnlyList<TicketTaskLink>?> ListTaskLinksAsync(string ticketIdOrNumber, CancellationToken cancellationToken = default) =>
         _inner.ListTaskLinksAsync(ticketIdOrNumber, cancellationToken);
