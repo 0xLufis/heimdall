@@ -66,6 +66,11 @@ def _repo_path(*parts: str) -> list[str]:
     ]
 
 
+def _read_json(path: str) -> Any:
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
 def _parse_seconds(value: Any) -> float | None:
     """Accepts 24, '24', '24s'."""
     if value is None:
@@ -125,8 +130,7 @@ def load_enterprise() -> tuple[list[ControllerNode], list[StationSpec]]:
     stations: list[StationSpec] = []
     topo_path = _first_existing([os.environ.get("TOPOLOGY_PATH")] + _repo_path("seed_data", "production_topology.json"))
     if topo_path:
-        with open(topo_path, encoding="utf-8") as f:
-            topo = json.load(f)
+        topo = _read_json(topo_path)
         for line in topo.get("production_hall", {}).get("lines", []):
             line_key = f"L{int(line.get('line_num', 0)):02d}" if line.get("line_num") else (line.get("id") or "")
             for st in line.get("stations", []):
@@ -177,12 +181,15 @@ def load_enterprise_profile() -> PlantProfile:
 
 
 # ---------------------------------------------------------------------------- demo (Nordvik NV1)
-def load_demo(path: str | None = None) -> tuple[list[ControllerNode], list[StationSpec]]:
+def _demo_plant_path(path: str | None) -> str:
     plant_path = _first_existing([path, os.environ.get("DEMO_PLANT_PATH")] + _repo_path("seed_data", "demo", "plant.json"))
     if not plant_path:
         raise FileNotFoundError("seed_data/demo/plant.json not found (set DEMO_PLANT_PATH)")
-    with open(plant_path, encoding="utf-8") as f:
-        plant = json.load(f)
+    return plant_path
+
+
+def load_demo(path: str | None = None) -> tuple[list[ControllerNode], list[StationSpec]]:
+    plant = _read_json(_demo_plant_path(path))
 
     nodes: list[ControllerNode] = []
     by_key: dict[str, ControllerNode] = {}
@@ -240,13 +247,9 @@ def load_demo(path: str | None = None) -> tuple[list[ControllerNode], list[Stati
 
 
 def load_demo_profile(path: str | None = None) -> PlantProfile:
-    plant_path = _first_existing([path, os.environ.get("DEMO_PLANT_PATH")] + _repo_path("seed_data", "demo", "plant.json"))
-    if not plant_path:
-        raise FileNotFoundError("seed_data/demo/plant.json not found (set DEMO_PLANT_PATH)")
-    with open(plant_path, encoding="utf-8") as f:
-        plant = json.load(f)
-    with open(os.path.join(os.path.dirname(plant_path), "people.json"), encoding="utf-8") as f:
-        people = json.load(f)
+    plant_path = _demo_plant_path(path)
+    plant = _read_json(plant_path)
+    people = _read_json(os.path.join(os.path.dirname(plant_path), "people.json"))
     members: dict[str, list[dict[str, str]]] = {}
     for m in people.get("personnel_group_members", []):
         members.setdefault(m["personnel_group_id"], []).append({"id": m["user_id"], "name": m.get("user_name") or m["user_id"]})
