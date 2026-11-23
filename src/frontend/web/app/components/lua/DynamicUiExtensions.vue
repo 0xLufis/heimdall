@@ -8,7 +8,7 @@ import { useLuaExtensions } from '~/composables/useLuaExtensions'
 import { useBrowserLua } from '~/composables/useBrowserLua'
 import { clientScriptOf, type ClientLuaContextInput, type ClientLuaRunResult } from '~/utils/lua/browser/sandbox'
 import type { LuaUiTargetZone, LuaUiExtension } from '~/types/lua'
-import { SparklesIcon, AlertCircleIcon, CheckCircle2Icon, Loader2Icon, MonitorIcon } from 'lucide-vue-next'
+import { AlertCircleIcon, CheckCircle2Icon, Loader2Icon, MonitorIcon } from 'lucide-vue-next'
 
 /**
  * Renders the UI extensions Lua scripts registered for a zone. An extension with a `client_script` property runs

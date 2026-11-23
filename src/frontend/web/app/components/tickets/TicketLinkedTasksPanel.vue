@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { NativeSelect } from '~/components/ui/native-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
-import { priorityOptions } from '~/utils/levelOptions'
-import { severityOptions } from '~/utils/levelOptions'
+import { priorityOptions, severityOptions } from '~/utils/levelOptions'
 import { computed, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { Link2, Plus, RefreshCw, Trash2, ExternalLink, Lock, LockOpen, ListChecks } from 'lucide-vue-next'
@@ -22,7 +21,7 @@ import {
   type TaskTrackerConnection,
   type TicketTaskLink
 } from '~/utils/taskTracking'
-import { SEVERITY_HINTS, TASK_PRIORITIES, TASK_SEVERITIES } from '~/utils/taskBoardView'
+import { SEVERITY_HINTS, TASK_PRIORITIES } from '~/utils/taskBoardView'
 
 /**
  * "Linked tasks" of a maintenance ticket: native board tasks, Jira issues and generic tracker issues
