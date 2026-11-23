@@ -55,7 +55,7 @@ local tools that are not Lua.
 
 The same report, "who has overdue open tasks", both ways. Both read `GET /api/v1/tasks/overview` semantics
 ([API Reference 1.16](API_REFERENCE.md#116-task-tracking-linked-tasks-task-board-tracker-connections)); the counts are
-identical for the same scope.
+identical when the script's run-as user and the REST caller are the same person in the same organisation.
 
 Lua (a `Manual` or `Scheduled` server script; runs as the script's run-as user in its organisation):
 
@@ -158,9 +158,12 @@ error:
   refused: there is no "refused" ticket to return ([4.9](#49-tickets)).
 * `ui.register_*` with an id that is not 1 to 64 characters of `[A-Za-z0-9_.:-]`, and the 51st extension of a script.
 * `string.rep` beyond 1,000,000 characters; budget overruns (time, memory, callback depth) on every runtime.
+* A machine, group or ticket write outside the owner's write scope in a trigger or scheduled run ([4.3](#43-identity-scope-rights-and-access-requests)).
 * On the agent: `require` of a name that is not a file of the package.
-* Calling a function with an argument of the wrong Lua type (a table where an id string is expected) is outside the
-  conventions; pass the documented types.
+* Calling a function with an argument of the wrong Lua type (a table where an id string is expected), or leaving out a
+  numeric argument of a server function (`get_history`'s count, `moving_average`'s window, `detect_spike`'s
+  sensitivity, `check_sla`'s hours: they are typed numbers, so pass `0` for "the default") is outside the conventions;
+  pass the documented types.
 
 ### 3.3 Ids, keys and numbers
 
@@ -168,7 +171,7 @@ error:
 |---|---|---|
 | Machine (station) | id (GUID), custom identifier (`L01-CNC-01`) or name | `machines.*`, `groupings.*` members, `tickets.list{ machine_id }`, `tickets.create{ machine_id }`. **Telemetry functions need the id** ([4.8](#48-telemetry)). |
 | Ticket | id (GUID) | `tickets.get`, `update_status`, `escalate`, `escalation`, `check_sla`. The ticket number (`TKT-000042`) is accepted by the task functions (`tasks.links`, `tasks.link`, `tasks.list{ ticket_id }`, `tasks.create{ ticket_id }`). |
-| Task | id (GUID) or key (`TASK-000012`) | every `tasks.*` function |
+| Task | id (GUID) or key (`TASK-000012`) | every `tasks.*` function except `tasks.mention('task', id)`, which takes the id |
 | Machine group, personnel group | id (GUID) or name | `groupings.*` |
 | User | the user id (`auth.user.id`) | `groupings` personnel members, `tasks.mention('user', id)`; `tasks.assign` also takes an e-mail |
 
@@ -184,8 +187,8 @@ library. Durations are minutes or hours as the field name says.
 
 ### 3.5 Limits instead of paging
 
-Lua lists are not paged: they are capped. `machines.list`, `tickets.list`, `groupings.list` and each member list return
-at most 1,000 rows; `tasks.list` at most 1,000 (`limit` 1 to 1,000); `telemetry.get_history` at most 1,000 points of
+Lua lists are not paged: they are capped. `machines.list`, `tickets.list`, the personnel-group list and each member list return at
+most 1,000 rows (the machine-group list is not capped); `tasks.list` at most 1,000 (`limit` 1 to 1,000); `telemetry.get_history` at most 1,000 points of
 which the buffer holds 200 ([4.8](#48-telemetry)); `tasks.overview` reads at most 10,000 tasks and says `truncated`.
 A report over more rows than that belongs to REST, which pages ([1](#1-which-interface-to-use)).
 
@@ -195,7 +198,9 @@ A **dry run** executes the script against live reads and records its writes inst
 the editor and `POST /api/v1/lua/execute` are dry unless `dryRun: false`; `POST /api/v1/lua/scripts/{id}/run?dryRun=true`
 dry-runs a stored script; the UI extension registry runs extension scripts dry when it registers them. The script sees
 the global `context_dry_run = true`. A recorded write answers what the real one would answer when its target exists
-(checked by a read), so branches behave as in a real run. Reads do not see recorded writes, except that a ticket or task
+(checked by a read), so branches behave as in a real run, with one difference: a dry run checks no rights, schedule
+targets or write scope, so a write a real run would refuse is recorded as succeeding (`groupings.add_member` checks only
+that the group exists). A ticket created in a dry run has no `ticket_number` (`''`). Reads do not see recorded writes, except that a ticket or task
 created in the run can be read back by its id (a task also by its placeholder key `TASK-DRYRUN-<n>`), and a task write
 answers the changed task as a copy.
 
@@ -221,13 +226,13 @@ schedule editor, the run history and the access requests.
 
 ### 4.1 Triggers and context variables
 
-A run receives its context as **global variables** named `context_*` (a caller cannot shadow an API table or a standard
-global with them). What each trigger passes:
+A run receives its context as **global variables**, by convention named `context_*` (every key of a caller's context
+becomes a global; it cannot shadow an API table or a standard global). What each trigger passes:
 
 | Trigger | Runs when | Context globals |
 |---|---|---|
-| `Manual` | `POST /api/v1/lua/scripts/{id}/run` (scripts page "Run", API), test runs | whatever the caller sends as the JSON body; the scripts page's test run sends `context_test_mode = true`, `context_simulated_time` (ISO) and `context_machine_id` (the picked test station) |
-| `TelemetryChange` | every numeric station metric the backend ingests (and `POST /api/v1/lua/telemetry/evaluate`); global scripts and the station's organisation's scripts | `context_machine_id` (the station's id), `context_metric`, `context_value` |
+| `Manual` | `POST /api/v1/lua/scripts/{id}/run` (API), test runs | whatever the caller sends as the JSON body; the scripts page's test run and "Run for real" (both `POST /api/v1/lua/execute` with the editor's code; "Run for real" runs with the caller's own rights, not the script's run-as user) send `context_test_mode = true`, `context_simulated_time` (ISO) and `context_machine_id` (the picked test station) |
+| `TelemetryChange` | every numeric station metric the backend ingests: global scripts and the station's organisation's scripts; `POST /api/v1/lua/telemetry/evaluate`: global scripts and those of the caller's organisation | `context_machine_id` (ingestion: the station's id; the endpoint: the `machineId` as sent), `context_metric`, `context_value` |
 | `Scheduled` | its schedule ([4.4](#44-schedules-and-run-history)), "Run now" | `context_trigger = "Scheduled"`, `context_run_trigger` (`Schedule`, `CatchUp`, `RunNow`), `context_run_id`, `context_scheduled_for` (ISO; nil for run now), `context_schedule_time_zone`, `context_target_station_ids`, `context_target_machine_group_ids` (arrays, empty = the script decides) |
 | `UiExtension` | registration: when the script is saved and when the registry is first built after a start (dry); an action: `POST /api/v1/lua/ui-extensions/{id}/invoke` | none as globals; an action's handler receives the request's context as its argument ([4.13](#413-ui)) |
 | `SlaPreventiveCheck` | only `POST /api/v1/lua/sla/evaluate` (nothing calls it periodically, [10](#10-known-limitations-and-open-items)) | none |
@@ -244,11 +249,13 @@ duration, logs, dryRun, recordedWrites, droppedWrites }`:
 * `returnValue`: the chunk's return value converted to JSON data (tables become objects or arrays, at most 10,000
   values, nesting 32, cycles cut; functions become `"<function>"`). A table with only keys 1..n is an array.
 * `output` / `logs`: the `print` lines (arguments joined with a tab), at most 500 lines and 100,000 characters, then
-  `[output truncated]`; followed by `[access] ...` lines for writes the run's access refused.
+  `[output truncated]`; followed by up to 20 distinct `[access] ...` lines for writes the run's access refused (none in
+  dry runs, which check no access).
 * `error`: `Lua error: <message with line>` for a script error (`error('...')`, calling nil), `Script execution timed
   out after exceeding 5.0s limit.`, `Script exceeded the memory allocation budget of 128 MB.`, `Script exceeded the
   maximum nested callback depth of 8.`, `Lua error: stack overflow (recursion too deep).`, `Run refused: ...` (the
-  run-as user may not run it, [4.3](#43-identity-scope-rights-and-access-requests)) or `Execution error: <message>` (a
+  run-as user may not run it, [4.3](#43-identity-scope-rights-and-access-requests)) `Script exceeded the maximum call nesting depth.`, `Script execution was cancelled.`, the refusal of a script
+  longer than 65,536 characters or of precompiled bytecode, or `Execution error: <message>` (a
   host refusal such as a refused `tickets.create`, or a write outside the owner's scope).
 
 The script row keeps `lastExecutedAt`, `lastExecutionSuccess` and `lastExecutionError` of real runs (dry runs leave them).
@@ -265,9 +272,12 @@ card ([8.7](#87-kpi-scrap-rate-of-a-station)).
   reuse a resolved user for up to 15 s. A script without a run-as user (saved before identities existed, or by a caller
   without an account) runs restricted: machine-group writes only on groups without an organisation, other writes as
   before.
-* **Scope.** Reads see the rows of the script's organisation and shared rows (a global script: every organisation; a
-  run started by an organisation user: that user's organisation). Trigger and scheduled runs write only rows of the
-  owner's scope; a write outside it ends the run (`Execution error: ... outside the write scope ...`).
+* **Scope.** Trigger runs without a calling user (ingestion) and scheduled runs execute in the script owner's scope:
+  they read the owner's rows and shared rows (a global script: every organisation) and write only rows of that scope;
+  a trigger run started by an organisation user's request runs in that user's organisation. Manual runs, test runs and
+  UI actions run in the calling user's scope (a platform administrator's run reads every organisation) without that
+  write-scope check. In the owner-scoped runs a machine, group or ticket write outside the scope ends the run
+  (`Execution error: ... outside the write scope ...`); a task write outside it answers `nil`.
 * **Rights per write**, the same the REST API asks for the same write, in the row's organisation:
 
   | Right | Needed by | REST policy |
@@ -282,13 +292,15 @@ card ([8.7](#87-kpi-scrap-rate-of-a-station)).
   run-as user '<name>' (role <role>) lacks it and the script has no grant. File an access request.` to the output.
 * **Access requests.** When the run-as user lacks a right, an engineer files a request for the script
   (`POST /api/v1/lua/scripts/{id}/access-requests { right, reason }`, scripts page "Request access"); a manager of the script's
-  organisation or a platform administrator approves it. The grant applies to writes in the script's own scope, for the
+  organisation or a platform administrator approves it; the approver must hold the right in that scope and may be
+  neither the requester nor the script's run-as user. The grant applies to writes in the script's own scope, for the
   exact source it was approved for (SHA-256): saving other code invalidates it. Endpoints and states:
   [API Reference 1.14](API_REFERENCE.md#114-lua-automation-apiv1lua).
 * **Schedule targets.** A scheduled run whose schedule names target stations or machine groups is **confined**: it sees
-  and changes only those stations, the members of the target groups, their tickets and the target groups; everything
-  else reads as unknown (`nil`) and writes answer `false` with an `[access] ... outside the schedule's targets` line. The
-  task board is not station-bound and stays unconfined.
+  only those stations (and the members of the target groups) and their tickets: other stations and their tickets read
+  as unknown (`nil`, left out of lists), and writes to them or to groups other than the targets answer `false` with an
+  `[access] ... outside the schedule's targets` line (`tickets.create` ends the run). Group reads (`groupings.*`, so
+  `get_members` can name stations outside the targets), `tickets.escalation` and the task board are not confined.
 
 ### 4.4 Schedules and run history
 
@@ -318,7 +330,7 @@ Each section lists every function of one global. Columns: **Function** (signatur
 | `machines.list([filter])` | `filter.status` (exact, e.g. `'active'`), `filter.machine_type` (alias `machineType`, exact), `filter.line_group_id` (alias `groupId`: a GUID matches the line or sub-line group, other text the machine's `group_id`) | array of machine records, ordered by name, at most 1,000 | empty array | read | - |
 | `machines.is_operational(id)` | `id` as `get` | `true` when `status` is `active` or `operational_state` is `Running` (case-insensitive) | `false` for unknown | read | - |
 | `machines.get_property(id, key)` | `key`: custom field name | the stored value (string, number, boolean or table) | `nil`: unknown machine or key | read | - |
-| `machines.set_property(id, key, value)` | `key` 1 to 64 characters; `value` any data value, at most 8 KiB as JSON | `true` | `false`: unknown machine, key empty or too long, value too large, 100 fields already and `key` is new, refused | `machines.write` | `machines.set_property` |
+| `machines.set_property(id, key, value)` | `key` 1 to 64 characters; `value` any data value (tables cut to 256 values), at most 8,192 JSON characters | `true` | `false`: unknown machine, key empty or too long, value too large, 100 fields already and `key` is new, refused | `machines.write` | `machines.set_property` |
 | `machines.update_status(id, status[, reason])` | `status`: text, stored as both `status` and `operational_state` (not validated); `reason`: stored as the decommission reason when `status` is `decommissioned` | `true` | `false`: unknown, refused | `machines.write` | `machines.update_status` |
 
 **Machine record**: `{ id, name, display_name, custom_identifier, machine_type, status, operational_state, criticality,
@@ -342,13 +354,13 @@ personnel groups). Any other type has no store: lists are empty, reads `nil`, wr
 | Function | Arguments | Returns | nil / false when | Right | Dry run |
 |---|---|---|---|---|---|
 | `groupings.get(id[, group_type])` | `id`: id or name | machine group: `{ id, name, description, color, parent_id, group_type = 'machine' }` (`''` when not set); personnel group: `{ id, name, description, group_type = 'user' }` | `nil`: unknown, other type | read | - |
-| `groupings.list([group_type])` | | machine groups: array of `{ id, name, group_type }`; personnel groups: `{ id, name, description, group_type }` by name; at most 1,000 | empty array | read | - |
+| `groupings.list([group_type])` | | machine groups: array of `{ id, name, group_type }` (all of them); personnel groups: `{ id, name, description, group_type }` by name, at most 1,000 | empty array | read | - |
 | `groupings.get_members(group_id[, group_type])` | | array of member ids: for a machine group the machines placed in it by the hierarchy (line, sub-line, project or business-unit group) and its explicit members, without duplicates (at most 1,000 of each); for a personnel group the user ids | empty array | read | - |
 | `groupings.is_member(group_id, member_id[, group_type])` | `member_id`: a machine id, custom identifier or name; a user id | boolean | `false` | read | - |
 | `groupings.add_member(group_id, member_id[, group_type])` | as `is_member` (user id at most 128 characters) | `true` (also when the user was already a member) | `false`: unknown group or machine, refused | `machine_groups.write` / `personnel_groups.write` | `groupings.add_member` |
 | `groupings.remove_member(group_id, member_id[, group_type])` | as `is_member` | `true` | `false`: not a member, unknown, refused | as `add_member` | `groupings.remove_member` |
 | `groupings.define_rule(name, group_type, predicate)` | `predicate`: `function(m) return <boolean> end`; `group_type` nil = `'machine'` | `true` (a name may be redefined) | `false`: empty name, no function, 100 rules already | - | - (lives in this run only) |
-| `groupings.evaluate_rule(name)` | | array of the ids of the visible machines (at most 1,000) for which the predicate returned a truthy value; the predicate gets `{ id, name, status, machine_type }` | empty array: unknown rule, or a rule whose type is not `'machine'`. A predicate that raises a Lua error counts as no match | read | - |
+| `groupings.evaluate_rule(name)` | | array of the ids of the visible machines (at most 1,000) for which the predicate returned `true` (the result is read as a boolean: return `true` / `false`, not a string or table); the predicate gets `{ id, name, status, machine_type }` | empty array: unknown rule, or a rule whose type is not `'machine'`. A predicate that raises a Lua error counts as no match | read | - |
 
 Machine-group writes with a run-as user follow the REST rule (`machine_groups.write` in the group's organisation); a
 script without a run-as user changes only groups without an organisation; a confined scheduled run only its target
@@ -376,10 +388,10 @@ it can see.
 | Function | Arguments | Returns | nil / false when | Right | Dry run |
 |---|---|---|---|---|---|
 | `telemetry.get_latest(machine_id, metric)` | | the newest value (number) | `nil`: no point, machine not visible | read | - |
-| `telemetry.get_history(machine_id, metric[, count])` | `count` default 20 (0 or less: 20), at most 1,000; the buffer holds 200 | array of `{ value, timestamp }`, **oldest first** (the newest is `h[#h]`) | empty array | read | - |
-| `telemetry.emit(machine_id, metric[, value[, metadata]])` | `machine_id`, `metric` at most 128 characters; `metadata` is accepted and not stored | `true` | `false`: empty `machine_id` or `metric`. Answers `true` also when the point is dropped (machine not visible, too long, buffer full) | none | `telemetry.emit` |
-| `telemetry.moving_average(values[, window])` | `values`: array of numbers or of `{ value = n }` (as `get_history` returns); `window` nil or 0 or less = all | the mean of the numbers among the last `window` entries | `nil`: empty array or no number in the window | - | - |
-| `telemetry.detect_spike(current, history[, sensitivity])` | `history` as `values` above; `sensitivity` in standard deviations, nil or 0 or less = 2.5 | `{ is_spike, deviation, mean, std_dev }`: `deviation` = distance of `current` from the mean of `history` in (population) standard deviations, 0 when the deviation is below 0.0001; `is_spike` when it reaches `sensitivity`. Fewer than 3 numbers: `{ is_spike = false, deviation = 0, mean = current }` (no `std_dev`) | - | - | - |
+| `telemetry.get_history(machine_id, metric, count)` | `count`: 0 or less = 20, at most 1,000; the buffer holds 200 | array of `{ value, timestamp }`, **oldest first** (the newest is `h[#h]`) | empty array | read | - |
+| `telemetry.emit(machine_id, metric, value[, metadata])` | `machine_id`, `metric` at most 128 characters; `metadata` is accepted and not stored | `true` | `false`: empty `machine_id` or `metric`. Answers `true` also when the point is dropped (machine not visible, too long, buffer full) | none | `telemetry.emit` |
+| `telemetry.moving_average(values, window)` | `values`: array of numbers or of `{ value = n }` (as `get_history` returns); `window` 0 or less = all | the mean of the numbers among the last `window` entries | `nil`: empty array or no number in the window | - | - |
+| `telemetry.detect_spike(current, history, sensitivity)` | `history` as `values` above; `sensitivity` in standard deviations, 0 or less = 2.5 | `{ is_spike, deviation, mean, std_dev }`: `deviation` = distance of `current` from the mean of `history` in (population) standard deviations, 0 when the standard deviation is 0.0001 or less (a flat history never spikes); `is_spike` when it reaches `sensitivity`. Fewer than 3 numbers: `{ is_spike = false, deviation = 0, mean = current }` (no `std_dev`) | - | - | - |
 | `telemetry.on_change(metric, handler)` | `handler(event)`; `metric` `'*'` = fallback for metrics without a handler | `true` | `false`: empty metric, no function, 100 handlers already | - | - (this run only) |
 | `telemetry.process_change(machine_id, metric, old_value, new_value)` | | the event `{ machine_id, metric, old_value, new_value, delta, timestamp }` after calling the handlers of `metric` (or, when it has none, those of `'*'`); a handler's Lua error is skipped | `nil`: no handler for `metric` or `'*'` | - | - |
 
@@ -403,11 +415,11 @@ return { current = current, avg10 = telemetry.moving_average(history, 10), spike
 |---|---|---|---|---|---|
 | `tickets.get(id)` | `id`: the ticket id (GUID) | ticket record | `nil`: not a GUID, unknown, not visible, outside a confined run's targets | read | - |
 | `tickets.list([filter])` | `filter.status` (exact: `Open`, `InProgress`, `Pending`, `Resolved`, `Closed`), `filter.machine_id` (alias `machineId`; id, custom identifier or name; unknown = empty list), `filter.priority` (exact: `Low`, `Medium`, `High`, `Critical`), `filter.is_escalated` (boolean) | array of ticket records, newest first, at most 1,000 | empty array | read | - |
-| `tickets.create(opts)` | `title` (default `Automated Maintenance Ticket`), `description` (default `Automated ticket generated via Lua rule. Alarm: <alarm_code or N/A>`), `machine_id` (alias `machineId`; an unknown machine leaves the ticket without one), `priority` (default `Medium`), `issue_type` (default `Maintenance`), `is_line_stop` (default false), `alarm_code`, `error_number`, `catalog_version` (numbers: the reported error and catalog revision, resolved like every ticket's), `assigned_to` (default `Unassigned`), `sla_hours` (echoed, not stored) | the new ticket record: status `Open`, originator `MachineAutomatic`, organisation = the run's scope | `nil` when `opts` is nil. **Raises** (the run fails) when refused: no `tickets.write`, or a confined run and the machine is not a target | `tickets.write` | `tickets.create` |
+| `tickets.create(opts)` | `title` (default `Automated Maintenance Ticket`), `description` (default `Automated ticket generated via Lua rule. Alarm: <alarm_code or N/A>`), `machine_id` (alias `machineId`; a GUID is stored as given, a custom identifier or name that does not resolve leaves the ticket without a machine), `priority` (default `Medium`), `issue_type` (default `Maintenance`), `is_line_stop` (default false), `alarm_code`, `error_number`, `catalog_version` (numbers: the reported error and catalog revision, resolved like every ticket's), `assigned_to` (default `Unassigned`), `sla_hours` (echoed, not stored) | the new ticket record: status `Open`, originator `MachineAutomatic`, organisation = the run's scope | `nil` when `opts` is nil. **Raises** (the run fails) when refused: no `tickets.write`, or a confined run and the machine is not a target | `tickets.write` | `tickets.create` |
 | `tickets.update_status(id, status[, notes])` | `status`: text (not validated); `notes` appended to the description as `[Status Updated to <status>]: <notes>`; `Closed` / `Resolved` set the resolution time, `InProgress` the start time | `true` | `false`: not a GUID, unknown, outside targets, refused, and `Closed` while blocking linked tasks are open (closure gate) | `tickets.write` | `tickets.update_status` |
-| `tickets.escalate(id, reason[, escalated_by[, target]])` | `escalated_by` default `LuaAutomation`; `target` nil = one matrix level up, `DedicatedEngineer` / `Management` = that level, other text = an external target; history source `Lua` | `true` | `false`: unknown, outside targets, refused, the escalation service refused | `tickets.write` | `tickets.escalate` |
+| `tickets.escalate(id, reason[, escalated_by[, target]])` | `escalated_by` default `LuaAutomation`; `target` nil = one matrix level up, `DedicatedEngineer` / `Management` = that level, other text = an external target; history source `Lua` | `true` | `false`: unknown, refused, the escalation service refused; outside the targets of a confined run (checked only for scripts with a run-as user) | `tickets.write` | `tickets.escalate` |
 | `tickets.escalation(id)` | | escalation state (below) | `nil`: not a GUID, unknown, not visible | read | - |
-| `tickets.check_sla(id[, max_hours])` | `max_hours` greater than 0 overrides; else by priority: Critical 2, High 4, Medium 8, Low 24, other 8 hours | `{ is_breached, elapsed_minutes, remaining_minutes, allowed_hours, priority, status }`: minutes since creation, rounded to 0.1; `is_breached` is false for `Resolved` / `Closed` | for an unknown ticket `{ is_breached = false, elapsed_minutes = 0, remaining_minutes = 0 }` without `allowed_hours` (test `allowed_hours` to tell) | read | - |
+| `tickets.check_sla(id, max_hours)` | `max_hours` greater than 0 overrides; 0 = by priority: Critical 2, High 4, Medium 8, Low 24, other 8 hours | `{ is_breached, elapsed_minutes, remaining_minutes, allowed_hours, priority, status }`: minutes since creation, rounded to 0.1; `is_breached` is false for `Resolved` / `Closed` | for an unknown ticket `{ is_breached = false, elapsed_minutes = 0, remaining_minutes = 0 }` without `allowed_hours` (test `allowed_hours` to tell) | read | - |
 | `tickets.trigger_preventive_maintenance(machine_id, reason[, opts])` | `opts.title` (default `[SLA-PM] Preventive Maintenance: <reason>`), `opts.priority` (default `Medium`), `opts.sla_hours` (default 24, echoed), `opts.assigned_group` (alias `assigned_to`, default `Maintenance Team`) | a ticket as `create` with the description `Preventive maintenance triggered via SLA rule. Reason: <reason>` | as `create` | `tickets.write` | `tickets.create` |
 | `tickets.create_from_analytics(data)` | `machine_id`, `anomaly_type` (default `Anomaly Detected`), `confidence` (default 0.85), `recommended_action` (default `Inspect component`), `severity` (default `High`, becomes the priority) | a ticket `[ANALYTICS] <anomaly_type> on <machine_id>` whose description states the confidence in percent and the recommended action; `sla_hours` 2 for Critical, else 6 (echoed) | `nil` when `data` is nil; raises as `create` | `tickets.write` | `tickets.create` |
 
@@ -436,7 +448,7 @@ end
 local t = open_ticket_for(context_machine_id, 'ALM-VIB-092') or tickets.create({
   title = 'Spindle vibration above limit', machine_id = context_machine_id,
   priority = 'High', alarm_code = 'ALM-VIB-092' })
-local sla = tickets.check_sla(t.id)
+local sla = tickets.check_sla(t.id, 0)
 print(t.ticket_number .. ': ' .. sla.remaining_minutes .. ' min left')
 ```
 
@@ -472,7 +484,7 @@ Scales: status `ToDo`, `InProgress`, `Done`; priority (urgency) `Low`, `Medium`,
 
 | Function | Arguments | Returns | nil / false when | Right | Dry run |
 |---|---|---|---|---|---|
-| `tasks.list([filter])` | `status`, `priority`, `severity` (scales above), `assignee` (display text), `assignee_user_id`, `ticket_id` (id or number), `linked` (boolean), `blocked` (boolean: with / without an open blocker), `mentions` (`'kind:id'`, e.g. `'machine:<id>'`), `text`, `sort` (`manual` default, `priority`, `severity`, `status` / `state`, `due`, `created`, `key`, `title`), `desc` (boolean; default: the key's natural direction), `limit` (1 to 1,000) | array of task records. Ties: priority, severity, due date, then creation | empty array: a value outside a scale, an unknown sort, a malformed `mentions`, a ticket number without links | read | - |
+| `tasks.list([filter])` | `status`, `priority`, `severity` (scales above), `assignee` (display text), `assignee_user_id`, `ticket_id` (id or number), `linked` (boolean), `blocked` (boolean: with / without an open blocker), `mentions` (`'kind:id'`, e.g. `'machine:<id>'`), `text`, `sort` (`manual` default, `priority`, `severity`, `status` / `state`, `due`, `created`, `key`, `title`), `desc` (boolean; default: the key's natural direction), `limit` (1 to 1,000) | array of task records. Ties: `priority` / `severity` / `status` sorts fall back to the other ranks and the due date, `due` to the priority, `manual` is column then board order; always creation last | empty array: a value outside a scale, an unknown sort, a malformed `mentions`, a ticket number without links | read | - |
 | `tasks.get(id_or_key)` | | task record | `nil`: unknown, not visible | read | - |
 | `tasks.create(opts)` | `title` (required), `description`, `priority` (default `Medium`, or the ticket's), `severity` (default `Moderate`; `Critical` for a line-stop ticket), `assignee`, `due_at` (ISO or Unix seconds), `status` (default `ToDo`), `ticket_id` (id or number: links the task, which then belongs to the ticket's organisation), `blocks_closure` (default true) | the new task record; mentions in `description` are resolved | `nil`: no title, a bad date, unknown ticket, a value outside a scale, refused | `tasks.write` | `tasks.create` |
 | `tasks.update(id_or_key, fields)` | fields as `create` without `ticket_id`; `assignee = false` or `''` unassigns; `due_at = false` or `''` clears; a new `description` rewrites its mentions | the changed task | `nil`: unknown, bad value, a move to Done while a blocker is open, refused | `tasks.write` | `tasks.update` |
@@ -485,8 +497,8 @@ Scales: status `ToDo`, `InProgress`, `Done`; priority (urgency) `Low`, `Medium`,
 | `tasks.blockers(id)` | | array of the tasks `id` waits for (Done ones included) as task refs | `nil`: unknown task | read | - |
 | `tasks.comment(id, body)` | `body` 1 to 10,000 characters; mentions are resolved | comment record; the author is `Lua script` (`Lua script (<run-as user>)` with a run-as user) | `nil`: unknown task, empty or too long, refused | `tasks.write` | `tasks.comment` |
 | `tasks.comments(id)` | | array of comment records, oldest first | `nil`: unknown task | read | - |
-| `tasks.mention(kind, id[, label])` | `kind`: `user`, `ticket`, `machine` (alias `station`), `part`, `task`, `client`, `machine-group`, `personnel-group` (and the REST aliases); `id`: the target's id (a GUID; the user id for users), not a key | the token `@[label](kind:id)` for a description or comment; without `label` the target's name is looked up | `nil`: unknown kind, unknown or invisible target, a target of another organisation (a script without organisation resolves only targets without one) | read | - |
-| `tasks.overview([opts])` | `scope`: `organization` (default), `mine`, `team` (need a run-as user; nil for the system user); `group_by`: `assignee` (default), `personnel_group`, `status`; `due_soon_days` 1 to 90 (default 3); `open_tasks` per group 0 to 100 (default 10) | overview (below), as REST `GET /api/v1/tasks/overview` | `nil`: unknown value, `mine` / `team` without a person | read | - |
+| `tasks.mention(kind, id[, label])` | `kind`: `user`, `ticket`, `machine` (alias `station`), `part`, `task`, `client`, `machine-group`, `personnel-group` (and the REST aliases); `id`: the target's id (a GUID; the user id for users), not a key | the token `@[label](kind:id)` for a description or comment; without `label` the target's name is looked up (with a label nothing is checked: the server resolves the token when the text is saved) | `nil`: an unknown kind or an id that is not well-formed; without `label` also an unknown or invisible target, a target of another organisation (a script without organisation resolves only targets without one) | read | - |
+| `tasks.overview([opts])` | `scope`: `organization` (default), `mine`, `team` (need a run-as user; nil for the system user and in every dry run, test runs included); `group_by`: `assignee` (default), `personnel_group`, `status`; `due_soon_days` 1 to 90 (default 3); `open_tasks` per group 0 to 100 (default 10) | overview (below), as REST `GET /api/v1/tasks/overview` | `nil`: unknown value, `mine` / `team` without a person | read | - |
 
 **Task record**: `{ id, key, title, description, status, priority, priority_rank (1-4), severity, severity_rank (1-4),
 assignee, assignee_user_id, due_at, is_overdue, sort_order, created_by, created_at, updated_at, completed_at, url,
@@ -551,7 +563,7 @@ runs that script in the browser instead ([5](#5-browser-client-scripts)).
 | `ui.register_action(def)` | `id` (1 to 64 of `[A-Za-z0-9_.:-]`; default random), `title` (at most 200, default `Custom Action`), `description` (at most 1,000), `target` (default `machine`), `icon` (`i-<set>-<name>`, default `i-lucide-sparkles`), `color` (a lowercase colour name, optionally `-NNN`: `indigo`, `red-500`), `handler` (`function(ctx) ... end`), `props` | `true` | `false`: `def` nil. Raises: unsafe id, more than 50 extensions | - | - |
 | `ui.register_badge(def)` | `id`, `title` (default `Status`), `target` (default `machine`), `icon`, `color` (default `blue`), `props` | `true` | as above | - | - |
 | `ui.register_banner(def)` | `id`, `message` (the text, at most 200; else `title`, else `Notice`), `level` (the colour, default `amber`; `color` is ignored), `target` (default `dashboard`), `icon`, `props` | `true` | as above | - | - |
-| `ui.get_extensions([target])` | | array of `{ id, title, type, icon, color }` declared in this run for that zone; `type` `ActionButton`, `Badge` or `BannerAlert` | empty array | - | - |
+| `ui.get_extensions([target])` | | array of `{ id, title, type, icon, color }` declared in this run for that zone (no target: the `machine` zone); `type` `ActionButton`, `Badge` or `BannerAlert` | empty array | - | - |
 | `ui.invoke_action(id[, ctx])` | | the return value of the handler `id` declared in this run | `nil`: unknown id or no handler | - | - |
 
 **Targets** (zones): `machine` / `machines` (station details), `ticket` / `tickets`, `telemetry`, `dashboard` /
@@ -560,7 +572,7 @@ zone today** (station page and station workbench); extensions of other zones are
 `GET /api/v1/lua/ui-extensions` but not shown ([10](#10-known-limitations-and-open-items)).
 
 **`props`**: at most 32 keys of plain data, returned as the extension's `properties`. `props.client_script` (a string)
-makes the web app run that script in the browser sandbox. An invalid icon becomes the default, an invalid colour none.
+makes the web app run that script in the browser sandbox. An invalid icon becomes the default; an invalid colour becomes none for an action, `blue` for a badge, `amber` for a banner.
 
 **The handler** gets one table: the context the web app sends, `{ machine_id = <station id or custom identifier> }` on
 the station page. Its return value is the action's result; the web app shows a returned string, or the `status` field of
@@ -779,7 +791,7 @@ local breached, at_risk = {}, {}
 
 for _, status in ipairs({ 'Open', 'InProgress', 'Pending' }) do
   for _, t in ipairs(tickets.list({ status = status })) do
-    local sla = tickets.check_sla(t.id)
+    local sla = tickets.check_sla(t.id, 0)
     if sla.allowed_hours ~= nil then
       local row = { number = t.ticket_number, title = t.title, priority = t.priority, remaining = sla.remaining_minutes }
       local e = tickets.escalation(t.id)
@@ -1187,16 +1199,16 @@ section of [LUA_AGENT_API.md](LUA_AGENT_API.md).
 | `tasks.overview([opts])` | S | [4.11](#411-tasks) |
 | `tasks.unblock(id, blocker)` | S | [4.11](#411-tasks) |
 | `tasks.update(id, fields)` | S | [4.11](#411-tasks) |
-| `telemetry.detect_spike(current, history[, sensitivity])` | S, A | [4.8](#48-telemetry), [agent 4.7](LUA_AGENT_API.md#47-telemetry) |
+| `telemetry.detect_spike(current, history, sensitivity)` | S, A | [4.8](#48-telemetry), [agent 4.7](LUA_AGENT_API.md#47-telemetry) |
 | `telemetry.emit(machine_id, metric, value[, metadata])` | S | [4.8](#48-telemetry) |
 | `telemetry.emit(key, value[, meta])` | A | [agent 4.7](LUA_AGENT_API.md#47-telemetry) |
-| `telemetry.get_history(machine_id, metric[, count])` | S | [4.8](#48-telemetry) |
+| `telemetry.get_history(machine_id, metric, count)` | S | [4.8](#48-telemetry) |
 | `telemetry.get_latest(machine_id, metric)` | S | [4.8](#48-telemetry) |
 | `telemetry.latest(key)` | A | [agent 4.7](LUA_AGENT_API.md#47-telemetry) |
-| `telemetry.moving_average(values[, window])` | S, A | [4.8](#48-telemetry), [agent 4.7](LUA_AGENT_API.md#47-telemetry) |
+| `telemetry.moving_average(values, window)` | S, A | [4.8](#48-telemetry), [agent 4.7](LUA_AGENT_API.md#47-telemetry) |
 | `telemetry.on_change(metric, handler)` | S | [4.8](#48-telemetry) |
 | `telemetry.process_change(machine_id, metric, old_value, new_value)` | S | [4.8](#48-telemetry) |
-| `tickets.check_sla(id[, max_hours])` | S | [4.9](#49-tickets) |
+| `tickets.check_sla(id, max_hours)` | S | [4.9](#49-tickets) |
 | `tickets.create(opts)` | S | [4.9](#49-tickets) |
 | `tickets.create_from_analytics(data)` | S | [4.9](#49-tickets) |
 | `tickets.escalate(id, reason[, escalated_by[, target]])` | S | [4.9](#49-tickets) |

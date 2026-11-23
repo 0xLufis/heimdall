@@ -221,7 +221,7 @@ end
 * `telemetry.latest(key)`: in memory only (forgotten when the agent restarts), at most 10,000 keys.
 * `moving_average` and `detect_spike` give the backend's result for arrays of numbers (and of `{ value = n }`). With
   other entries mixed in, the agent skips them before taking the window, the backend counts the window over array
-  positions.
+  positions. The agent's `window` and `sensitivity` are optional; the backend's must be passed (`0` for the default).
 
 ### 4.8 `events`
 
