@@ -210,7 +210,7 @@ Every environment requires specific variables defined in `.env` (or `/etc/heimda
 | `DATABASE_URL` | `postgresql://...:5432/heimdall_staging_db` | `postgresql://...:5432/heimdall_db?sslmode=require` | Connection URI used by Drizzle ORM and Nitro BFF. |
 | `ConnectionStrings__DefaultConnection` | `Host=...;Database=heimdall_staging_db;...` | `Host=...;Database=heimdall_db;SslMode=Require;...` | Connection string used by ASP.NET Core EF Core. |
 | `REDIS_PASSWORD` | Strong password | Cryptographically random password | Redis authentication secret (`requirepass`; Redis holds the backend's L2 cache). |
-| `REDIS_CONNECTION_STRING` | `redis:6379,password=...` | `redis:6379,password=...,ssl=true` | StackExchange.Redis connection string for backend. The Nitro BFF does not use Redis (the compose files still set an unused `REDIS_URL`). |
+| `REDIS_CONNECTION_STRING` | `redis:6379,password=...` | `redis:6379,password=...,ssl=true` | StackExchange.Redis connection string for backend. The Nitro BFF does not use Redis. |
 
 ---
 

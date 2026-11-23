@@ -93,7 +93,6 @@ services:
       - BACKEND_API_URL=http://backend:5001
       # Browser-facing: same origin, routed to the backend by the reverse proxy (/hubs/) or the BFF.
       - SIGNALR_HUB_URL=/hubs/maintenance
-      - REDIS_URL=redis://:${REDIS_PASSWORD:-heimdall_redis_secure_password_change_me}@redis:6379
       # Required, unique per installation (openssl rand -hex 32): signs sessions and keys the Identity Studio cookie.
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET (openssl rand -hex 32, unique per installation)}
       # Encrypts MFA secrets / backup-code digests in the auth schema; no default - MFA fails closed without it.
