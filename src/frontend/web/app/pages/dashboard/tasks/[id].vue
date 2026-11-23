@@ -30,6 +30,7 @@ import { priorityOptions, severityOptions } from '~/utils/levelOptions'
 import { SEVERITY_HINTS, isOverdue } from '~/utils/taskBoardView'
 import TaskBlockersPanel from '~/components/tasks/TaskBlockersPanel.vue'
 import MentionText from '~/components/tasks/MentionText.vue'
+import TaskComments from '~/components/tasks/TaskComments.vue'
 import MentionTextarea from '~/components/tasks/MentionTextarea.vue'
 import { unresolvedSummary } from '~/utils/taskMentions'
 import TaskAssigneeSelect from '~/components/tasks/TaskAssigneeSelect.vue'
@@ -118,6 +119,12 @@ async function refreshTasks(ids: Iterable<string>) {
       if (fetchErrorStatus(err) === 404) tasks.value = tasks.value.filter(t => t.id !== id)
     }
   }))
+}
+
+const commentsPanel = ref<InstanceType<typeof TaskComments> | null>(null)
+function onCommentCount(count: number) {
+  const t = task.value
+  if (t && t.commentCount !== count) replace({ ...t, commentCount: count })
 }
 
 /** A blocker was added or removed: the task, and the blocker whose "Blocks" list changed with it. */
@@ -333,6 +340,8 @@ onMounted(() => { void track(load()) })
         </PageSection>
 
         <TaskBlockersPanel :task="task" :tasks="tasks" @updated="onBlockersChanged" />
+
+        <TaskComments ref="commentsPanel" :task-id="task.id" @count="onCommentCount" />
 
         <template #rail>
           <PageSection title="Details" plain :level="3">

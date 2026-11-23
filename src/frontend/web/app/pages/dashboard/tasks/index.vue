@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import {
   SquareKanban, Plus, RefreshCw, Trash2, CalendarClock, User, Link2, X, Search, Flag, Activity,
-  LayoutGrid, List, ArrowDownWideNarrow, ArrowUpNarrowWide, FilterX, AlertTriangle, Lock
+  LayoutGrid, List, ArrowDownWideNarrow, ArrowUpNarrowWide, FilterX, AlertTriangle, Lock, MessageSquare
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -553,6 +553,12 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                     <CalendarClock v-else class="size-3" />
                     {{ dueText(task)!.overdue ? 'Overdue ' : '' }}{{ dueText(task)!.text }}
                   </span>
+                  <span
+                    v-if="task.commentCount"
+                    class="flex items-center gap-1"
+                    :title="`${task.commentCount} comment${task.commentCount === 1 ? '' : 's'}`"
+                    data-testid="task-comment-count"
+                  ><MessageSquare class="size-3" aria-hidden="true" />{{ task.commentCount }}<span class="sr-only"> comment{{ task.commentCount === 1 ? '' : 's' }}</span></span>
                 </div>
                 <div v-if="task.linkedTickets.length" class="flex items-center gap-1 flex-wrap">
                   <Link2 class="size-3 text-muted-foreground" />
@@ -618,6 +624,12 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                     :title="blockedTitle(task)"
                     data-testid="task-blocked"
                   ><Lock class="size-2.5" aria-hidden="true" /> Blocked<span class="sr-only">: {{ blockedTitle(task) }}</span></span>
+                  <span
+                    v-if="task.commentCount"
+                    class="ml-1 inline-flex items-center gap-0.5 text-2xs text-muted-foreground align-middle"
+                    :title="`${task.commentCount} comment${task.commentCount === 1 ? '' : 's'}`"
+                    data-testid="task-comment-count"
+                  ><MessageSquare class="size-3" aria-hidden="true" />{{ task.commentCount }}</span>
                 </td>
                 <td class="px-2 py-1.5" @click.stop>
                   <NativeSelect

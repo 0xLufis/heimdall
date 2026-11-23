@@ -9,6 +9,14 @@ import type { TaskBoardTask } from '~/utils/taskTracking'
 /** Task board people (assignee as a person, "My tasks", avatars) and comments with mentions. */
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }))
 vi.mock('vue-sonner', () => ({ toast: Object.assign(vi.fn(), toast) }))
+vi.mock('~/components/common/ConfirmActionDialog.vue', () => ({
+  default: defineComponent({
+    name: 'ConfirmActionDialog',
+    props: ['open', 'title', 'description', 'confirmLabel'],
+    emits: ['update:open', 'confirm'],
+    setup: (p, { emit }) => () => p.open ? h('div', { 'data-confirm': p.title }, [h('button', { 'data-confirm-yes': '', onClick: () => emit('confirm') }, 'yes')]) : null
+  })
+}))
 vi.mock('~/services/maintenance', () => ({ getMaintenanceService: () => ({ subscribeToEvents: () => () => {} }) }))
 vi.mock('~/composables/useAuthSession', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
@@ -140,5 +148,89 @@ describe('assignee as a person on the board and the task page', () => {
     expect(put[1].body).toMatchObject({ assigneeUserId: 'u-ben' })
     expect(put[1].body).not.toHaveProperty('assignee')
     expect(wrapper.find('[data-testid="task-assignee"]').text()).toContain('Ben Builder')
+  })
+})
+
+describe('task comments', () => {
+  const M1 = '0f1e2d3c-4b5a-4987-8654-3210fedcba98'
+  let fetchMock: ReturnType<typeof vi.fn>
+  let comments: any[]
+  const comment = (id: string, overrides: Record<string, unknown> = {}) => ({
+    id, taskId: ID(1), authorUserId: 'u-ada', authorName: 'Ada Lovelace', body: `Body ${id}`, createdAt: '2026-11-20T08:00:00Z', editedAt: null,
+    mentions: [], unresolvedMentions: [], canEdit: true, ...overrides
+  })
+  beforeEach(() => {
+    resetTaskAssignees()
+    vi.stubGlobal('definePageMeta', vi.fn())
+    vi.stubGlobal('useHead', vi.fn())
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) })
+    comments = [
+      comment('c1', { body: `Bearing for @[Line 1 press](machine:${M1})`, mentions: [{ kind: 'machine', id: M1, label: 'Line 1 press', url: null }] }),
+      comment('c2', { authorUserId: 'u-ben', authorName: 'Ben Builder', canEdit: false, editedAt: '2026-11-21T08:00:00Z' })
+    ]
+    fetchMock = vi.fn(async (url: string, options?: { method?: string; body?: any }) => {
+      const method = options?.method ?? 'GET'
+      if (url === '/api/tasks' && method === 'GET') return [task(1, { commentCount: 2 }), task(2)]
+      if (url === '/api/users') return { success: true, users }
+      if (url === `/api/tasks/${ID(1)}/comments` && method === 'GET') return comments.map(c => ({ ...c }))
+      if (url === `/api/tasks/${ID(1)}/comments` && method === 'POST') return comment('c3', { body: options!.body.body })
+      if (url === `/api/tasks/${ID(1)}/comments/c1` && method === 'PUT') return { ...comments[0], body: options!.body.body, editedAt: '2026-11-22T08:00:00Z' }
+      if (url === `/api/tasks/${ID(1)}/comments/c1` && method === 'DELETE') return null
+      throw new Error(`unexpected ${method} ${url}`)
+    })
+    vi.stubGlobal('$fetch', fetchMock)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function mountTask() {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/dashboard/tasks/:id', component: { render: () => null } }, { path: '/:p(.*)*', component: { render: () => null } }] })
+    await router.push('/dashboard/tasks/TASK-000001')
+    await router.isReady()
+    const wrapper = mount((await import('~/pages/dashboard/tasks/[id].vue')).default, { global: { plugins: [router], stubs: { NuxtLink, Icon: true } } })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('lists the thread with mentions as links; edit / delete only where the server allows', { timeout: 30000 }, async () => {
+    const wrapper = await mountTask()
+    const thread = wrapper.find('[data-testid="task-comments"]')
+    expect(thread.text()).toContain('Ada Lovelace')
+    expect(thread.find(`[data-mention="machine:${M1}"]`).attributes('href')).toBe(`/dashboard/machines/${M1}`)
+    expect(wrapper.find('[data-testid="task-comment-edit-c1"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="task-comment-edit-c2"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="task-comment-c2"] [data-testid="task-comment-edited"]').exists()).toBe(true)
+  })
+
+  it('adds, edits and deletes a comment', async () => {
+    const wrapper = await mountTask()
+    await wrapper.find('[data-testid="task-comment-input"]').setValue('  Ordered @[Ben Builder](user:u-ben)  ')
+    await wrapper.find('[data-testid="task-comment-form"]').trigger('submit')
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledWith(`/api/tasks/${ID(1)}/comments`, { method: 'POST', body: { body: 'Ordered @[Ben Builder](user:u-ben)' } })
+    expect(wrapper.find('[data-testid="task-comment-c3"]').exists()).toBe(true)
+    expect((wrapper.find('[data-testid="task-comment-input"]').element as HTMLTextAreaElement).value).toBe('')
+
+    await wrapper.find('[data-testid="task-comment-edit-c1"]').trigger('click')
+    await wrapper.find('[data-testid="task-comment-input-c1"]').setValue('Bearing arrived')
+    await wrapper.find('[data-testid="task-comment-save-c1"]').trigger('click')
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledWith(`/api/tasks/${ID(1)}/comments/c1`, { method: 'PUT', body: { body: 'Bearing arrived' } })
+    expect(wrapper.find('[data-testid="task-comment-c1"]').text()).toContain('Bearing arrived')
+
+    await wrapper.find('[data-testid="task-comment-delete-c1"]').trigger('click')
+    await wrapper.find('[data-confirm-yes]').trigger('click')
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledWith(`/api/tasks/${ID(1)}/comments/c1`, { method: 'DELETE' })
+    expect(wrapper.find('[data-testid="task-comment-c1"]').exists()).toBe(false)
+  })
+
+  it('board cards show the comment count', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+    await router.push('/dashboard/tasks')
+    const wrapper = mount((await import('~/pages/dashboard/tasks/index.vue')).default, { global: { plugins: [router], stubs: { NuxtLink } } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="task-card-TASK-000001"] [data-testid="task-comment-count"]').text()).toContain('2')
+    expect(wrapper.find('[data-testid="task-card-TASK-000002"] [data-testid="task-comment-count"]').exists()).toBe(false)
   })
 })
