@@ -129,6 +129,28 @@ describe('task tracking BFF routes', () => {
     await expect(trackersPath(event('POST', { path: `${LINK}/secrets` }))).rejects.toMatchObject({ statusCode: 404 })
   })
 
+  it.each([
+    ['GET', 'overview', null], ['GET', 'mention-targets', null], ['GET', `${LINK}/comments`, null],
+    ['POST', `${LINK}/blockers`, 'MaintenanceOperations'], ['DELETE', `${LINK}/blockers/${TICKET}`, 'MaintenanceOperations'],
+    ['DELETE', `${LINK}/blockers/TASK-000012`, 'MaintenanceOperations'], ['POST', `${LINK}/comments`, 'MaintenanceOperations'],
+    ['PUT', `${LINK}/comments/${TICKET}`, 'MaintenanceOperations'], ['DELETE', `${LINK}/comments/${TICKET}`, 'MaintenanceOperations']
+  ])('task board relations %s %s pass through as the caller', async (method, path, policy) => {
+    await expect(tasksPath(event(method, { path }))).resolves.toBe('proxied')
+    expect(proxyToBackend).toHaveBeenLastCalledWith(expect.anything(), 'v1/tasks', path, 'TaskBoardProxy')
+    if (policy) expect(requirePolicy).toHaveBeenLastCalledWith(expect.anything(), policy)
+    else expect(requirePolicy).not.toHaveBeenCalled()
+  })
+
+  it('refuses task board paths outside the allow-list', async () => {
+    for (const [method, path] of [
+      ['POST', 'overview'], ['DELETE', `${LINK}/blockers/../../admin`], ['PATCH', `${LINK}/comments/${TICKET}`],
+      ['GET', `${LINK}/blockers`], ['DELETE', `${LINK}/comments/not-a-guid`]
+    ] as const) {
+      await expect(tasksPath(event(method, { path }))).rejects.toMatchObject({ statusCode: 404 })
+    }
+    expect(proxyToBackend).not.toHaveBeenCalled()
+  })
+
   it('forwards tracker webhooks publicly but without session credentials', async () => {
     expect(isPublicApiPath(`/api/integrations/task-trackers/webhooks/${LINK}`)).toBe(true)
     expect(isPublicApiPath('/api/integrations/task-trackers')).toBe(false)

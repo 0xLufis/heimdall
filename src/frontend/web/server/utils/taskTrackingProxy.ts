@@ -35,14 +35,28 @@ export const TICKET_TASK_LINK_ROUTES: TaskTrackingRoute[] = [
   r('POST', `${GUID}/refresh`, 'MaintenanceOperations')
 ]
 
-/** `/api/tasks/...` -> backend `tasks/...` (native task board). */
+/** A board task key (`TASK-000012`): blockers may be named by key as well as by id. */
+const TASK_KEY = 'TASK-\\d+'
+
+/**
+ * `/api/tasks/...` -> backend `tasks/...` (native task board): tasks, the organisational overview, mention picker
+ * candidates, dependencies (blockers) and comments. Query strings (filters, `scope`, `q` ...) pass through unchanged.
+ */
 export const TASK_BOARD_ROUTES: TaskTrackingRoute[] = [
   r('GET', ''),
   r('POST', '', 'MaintenanceOperations'),
+  r('GET', 'overview'),
+  r('GET', 'mention-targets'),
   r('GET', GUID),
   r('PUT', GUID, 'MaintenanceOperations'),
   r('POST', `${GUID}/move`, 'MaintenanceOperations'),
-  r('DELETE', GUID, 'MaintenanceOperations')
+  r('DELETE', GUID, 'MaintenanceOperations'),
+  r('POST', `${GUID}/blockers`, 'MaintenanceOperations'),
+  r('DELETE', `${GUID}/blockers/(?:${GUID}|${TASK_KEY})`, 'MaintenanceOperations'),
+  r('GET', `${GUID}/comments`),
+  r('POST', `${GUID}/comments`, 'MaintenanceOperations'),
+  r('PUT', `${GUID}/comments/${GUID}`, 'MaintenanceOperations'),
+  r('DELETE', `${GUID}/comments/${GUID}`, 'MaintenanceOperations')
 ]
 
 /** `/api/integrations/task-trackers/...` -> backend `integrations/task-trackers/...` (connections). */
