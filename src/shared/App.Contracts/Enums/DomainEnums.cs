@@ -25,66 +25,6 @@ public enum DeviceOperationalStatus
     Unknown = 6
 }
 
-
-
-/// <summary>
-/// Industrial operational technologies.
-/// </summary>
-public enum IndustrialTechnology
-{
-    Assembly = 1,
-    Testing = 2,
-    Smt = 3,
-    Welding = 4,
-    Dispensing = 5,
-    Fastening = 6,
-    Robotics = 7,
-    Controls = 8,
-    Packaging = 9
-}
-
-/// <summary>
-/// Dynamic runtime registry for custom industrial technology extensions.
-/// </summary>
-public static class TechnologyRegistry
-{
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _customTechnologies = new(System.StringComparer.OrdinalIgnoreCase);
-
-    public static void RegisterTechnology(string name, int code)
-    {
-        if (!string.IsNullOrWhiteSpace(name))
-        {
-            _customTechnologies[name.Trim()] = code;
-        }
-    }
-
-    public static bool TryGetTechnologyCode(string name, out int code)
-    {
-        if (System.Enum.TryParse<IndustrialTechnology>(name, true, out var parsed))
-        {
-            code = (int)parsed;
-            return true;
-        }
-
-        return _customTechnologies.TryGetValue(name, out code);
-    }
-}
-
-/// <summary>
-/// Industrial communication protocol between equipment and controllers.
-/// </summary>
-public enum InterconnectProtocol
-{
-    Ethernet = 1,
-    OpcUa = 2,
-    Profinet = 3,
-    EtherCat = 4,
-    ModbusTcp = 5,
-    ModbusRtu = 6,
-    EtherNetIp = 7,
-    Serial = 8
-}
-
 /// <summary>
 /// Operational status of a maintenance ticket. Strictly 5 canonical states.
 /// </summary>
@@ -123,27 +63,6 @@ public enum EscalationHandoverState
 }
 
 /// <summary>
-/// Originator classification for maintenance tickets.
-/// </summary>
-public enum TicketOriginatorType
-{
-    ManualUser = 1,
-    MachineAutomatic = 2,
-    ScheduledMaintenance = 3
-}
-
-/// <summary>
-/// Nature or category of ticket issue.
-/// </summary>
-public enum TicketIssueType
-{
-    Transient = 1,
-    Maintenance = 2,
-    Improvement = 3,
-    Other = 4
-}
-
-/// <summary>
 /// Priority level of a maintenance ticket.
 /// </summary>
 public enum TicketPriority
@@ -152,63 +71,6 @@ public enum TicketPriority
     Medium = 2,
     High = 3,
     Critical = 4
-}
-
-/// <summary>
-/// Log severity level for agent audit events.
-/// </summary>
-public enum EventSeverity
-{
-    Information = 1,
-    Warning = 2,
-    Error = 3,
-    Critical = 4
-}
-
-/// <summary>
-/// IT Governance access level for Active Directory Organizational Units.
-/// </summary>
-public enum OuAccessLevel
-{
-    Unapproved = 0,
-    ReadOnly = 1,
-    ReadWrite = 2
-}
-
-/// <summary>
-/// Status of an issued X.509 client certificate.
-/// </summary>
-public enum CertificateStatus
-{
-    Active = 1,
-    Revoked = 2,
-    Expired = 3,
-    Superseded = 4
-}
-
-/// <summary>
-/// Target type for Multi-Factor Authentication enforcement rules.
-/// </summary>
-public enum MfaTargetType
-{
-    Role = 1,
-    Group = 2
-}
-
-/// <summary>
-/// Re-authentication timeout thresholds for MFA enforcement.
-/// </summary>
-public enum MfaTimeoutThreshold
-{
-    Always = 1,
-    Hours12 = 2,
-    Hours24 = 3,
-    Days7 = 4,
-    Days14 = 5,
-    Days30 = 6,
-    Days90 = 7,
-    Custom = 8,
-    Never = 9
 }
 
 /// <summary>
@@ -317,29 +179,5 @@ public enum SoftwareAssetType
     Config = 3,
     Program = 4,
     Recipe = 5
-}
-
-/// <summary>
-/// Dynamic operational runtime condition of a machine.
-/// </summary>
-public enum MachineOperationalState
-{
-    Running = 1,
-    Idle = 2,
-    Starved = 3,
-    Blocked = 4,
-    Faulted = 5,
-    Changeover = 6,
-    Offline = 7
-}
-
-/// <summary>
-/// Production criticality classification.
-/// </summary>
-public enum MachineCriticalityTier
-{
-    Tier1_CriticalLineStop = 1,
-    Tier2_Major = 2,
-    Tier3_Auxiliary = 3
 }
 
