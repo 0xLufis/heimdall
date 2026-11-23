@@ -209,3 +209,34 @@ describe('mentions on the board and the task page', () => {
     expect(wrapper.text()).toContain('"planet:1" is not a mention filter')
   })
 })
+
+describe('"Mentioned in tasks" on ticket and station pages', () => {
+  const TICKET = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('lists the tasks mentioning the object with links, and links the filtered board', async () => {
+    const fetchMock = vi.fn(async () => [task(1, { isBlocked: true, assignee: 'Ada' })])
+    vi.stubGlobal('$fetch', fetchMock)
+    const { default: Panel } = await import('~/components/tasks/MentionedInTasksPanel.vue')
+    const wrapper = mount(Panel, { props: { kind: 'ticket', id: TICKET.toUpperCase() }, global: { stubs: { NuxtLink } } })
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledWith('/api/tasks', { query: { mentions: `ticket:${TICKET}`, sort: 'status' } })
+    const panel = wrapper.find('[data-testid="mentioned-in-tasks"]')
+    expect(panel.text()).toContain('Task 1')
+    expect(panel.text()).toContain('Blocked')
+    expect(panel.findAll('a').map(a => a.attributes('href'))).toEqual(expect.arrayContaining(['/dashboard/tasks/TASK-000001', `/dashboard/tasks?mentions=ticket%3A${TICKET}`]))
+  })
+
+  it('renders nothing for an id that cannot be mentioned, and says when the read fails', async () => {
+    const fetchMock = vi.fn(async () => { throw Object.assign(new Error('502'), { statusCode: 502, data: { message: 'The Heimdall backend is currently unavailable.' } }) })
+    vi.stubGlobal('$fetch', fetchMock)
+    const { default: Panel } = await import('~/components/tasks/MentionedInTasksPanel.vue')
+    const local = mount(Panel, { props: { kind: 'ticket', id: 'TKT-local-1' }, global: { stubs: { NuxtLink } } })
+    await flushPromises()
+    expect(local.find('[data-testid="mentioned-in-tasks"]').exists()).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
+    const failed = mount(Panel, { props: { kind: 'machine', id: M1 }, global: { stubs: { NuxtLink } } })
+    await flushPromises()
+    expect(failed.text()).toContain('The Heimdall backend is currently unavailable.')
+  })
+})

@@ -20,6 +20,7 @@ import { SegmentedControl } from '~/components/ui/segmented-control'
 import PageHeader from '~/components/common/PageHeader.vue'
 import PageTabs, { type PageTab } from '~/components/common/PageTabs.vue'
 import PageSection from '~/components/common/PageSection.vue'
+import MentionedInTasksPanel from '~/components/tasks/MentionedInTasksPanel.vue'
 import PageState from '~/components/common/PageState.vue'
 import DetailLayout from '~/components/common/DetailLayout.vue'
 import PropertyList, { type PropertyItem } from '~/components/common/PropertyList.vue'
@@ -552,6 +553,8 @@ onUnmounted(() => {
               <NuxtLink :to="{ path: '/dashboard/tickets', query: { stationId } }" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">Open in the ticket board</NuxtLink>
             </template>
           </PageSection>
+
+          <MentionedInTasksPanel kind="machine" :id="stationId" />
         </div>
 
         <!-- Hardware -->

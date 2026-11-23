@@ -29,6 +29,7 @@ import { toast } from 'vue-sonner'
 import TicketServiceLog from '~/components/tickets/TicketServiceLog.vue'
 import TicketErrorDefinitionCard from '~/components/tickets/TicketErrorDefinitionCard.vue'
 import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
+import MentionedInTasksPanel from '~/components/tasks/MentionedInTasksPanel.vue'
 import { statusChangeErrorMessage } from '~/utils/taskTracking'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -941,6 +942,8 @@ async function handleAddComment() {
             @gate="closureGateState = $event"
             @ticket-changed="loadTicket"
           />
+
+          <MentionedInTasksPanel kind="ticket" :id="localTicket.id" />
 
           <!-- Machine-raised alarm context (PLC / controller) -->
           <Card
