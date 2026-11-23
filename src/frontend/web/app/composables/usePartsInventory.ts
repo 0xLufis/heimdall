@@ -13,6 +13,12 @@ import type {
 } from '~/types/inventory'
 import { useAuthSession } from '~/composables/useAuthSession'
 
+/** BFF answers of the part writes (`server/api/inventory/parts/**`). */
+interface PartResponse { part: InventoryPart }
+/** Writes that also record an audit entry (use, serialize-on-use, lifecycle). */
+interface PartRecordResponse { success: boolean; part: InventoryPart; record: PartAuditRecord }
+interface TemplateResponse { template: AssetTemplateDefinition }
+
 export function usePartsInventory() {
   const { user, userRole, isAdmin, isTechnician, isEngineer, isShiftLeader, isGroupLeader, isEngineeringAdmin, isPlantEngineeringManager, isSeniorEngineeringManager, isOperativePlanner } = useAuthSession()
 
@@ -102,9 +108,6 @@ export function usePartsInventory() {
     name: user.value?.name || 'Technician'
   })
 
-  // -------------------------------------------------------------------------
-  // Parts Fetch & Filtering
-  // -------------------------------------------------------------------------
   // Whether this instance holds the full parts list (fetchParts). Writes refresh it only then: the
   // registry page pages through useInventoryRegistry instead and never loads the whole list.
   let partsLoaded = false
@@ -112,10 +115,25 @@ export function usePartsInventory() {
     if (partsLoaded) await fetchParts()
   }
 
-  const fetchParts = async (filters: Record<string, any> = {}) => {
+  /** Runs a request with `loading` set, then `refresh` (what the write changed); errors reach the caller. */
+  const tracked = async <T>(request: () => Promise<T>, refresh?: () => Promise<unknown>): Promise<T> => {
     loading.value = true
     try {
-      const res = await $fetch<any>('/api/inventory/parts', {
+      const res = await request()
+      if (refresh) await refresh()
+      return res
+    } finally {
+      loading.value = false
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Parts Fetch & Filtering
+  // -------------------------------------------------------------------------
+  const fetchParts = async (filters: Record<string, unknown> = {}) => {
+    loading.value = true
+    try {
+      const res = await $fetch<{ parts?: InventoryPart[]; kpis?: typeof kpis.value }>('/api/inventory/parts', {
         method: 'GET',
         params: {
           ...filters,
@@ -137,118 +155,50 @@ export function usePartsInventory() {
   }
 
   // -------------------------------------------------------------------------
-  // Log Part (Single)
+  // Part writes (each refreshes the loaded list)
   // -------------------------------------------------------------------------
-  const logPart = async (payload: Partial<InventoryPart>) => {
-    loading.value = true
-    try {
-      const res = await $fetch<any>('/api/inventory/parts', {
-        method: 'POST',
-        body: {
-          ...payload,
-          actor: getActor()
-        }
-      })
-      await refreshLoadedParts()
-      return res.part
-    } finally {
-      loading.value = false
-    }
-  }
+  const logPart = async (payload: Partial<InventoryPart>) =>
+    (await tracked(() => $fetch<PartResponse>('/api/inventory/parts', {
+      method: 'POST',
+      body: { ...payload, actor: getActor() }
+    }), refreshLoadedParts)).part
 
-  // -------------------------------------------------------------------------
-  // Bulk Log Parts
-  // -------------------------------------------------------------------------
-  const bulkLogParts = async (items: Array<Partial<InventoryPart>>) => {
-    loading.value = true
-    try {
-      const res = await $fetch<any>('/api/inventory/parts/bulk-log', {
-        method: 'POST',
-        body: {
-          items,
-          actor: getActor()
-        }
-      })
-      await refreshLoadedParts()
-      return res.parts
-    } finally {
-      loading.value = false
-    }
-  }
+  const bulkLogParts = async (items: Array<Partial<InventoryPart>>) =>
+    (await tracked(() => $fetch<{ parts: InventoryPart[] }>('/api/inventory/parts/bulk-log', {
+      method: 'POST',
+      body: { items, actor: getActor() }
+    }), refreshLoadedParts)).parts
 
-  // -------------------------------------------------------------------------
-  // Use Part (Mandatory Cost Center)
-  // -------------------------------------------------------------------------
-  const usePart = async (partId: string, costCenter: PartUsageCostCenter, quantity: number = 1) => {
-    loading.value = true
-    try {
-      const res = await $fetch<any>(`/api/inventory/parts/${partId}/use`, {
-        method: 'POST',
-        body: {
-          costCenter,
-          quantity,
-          actor: getActor()
-        }
-      })
-      await refreshLoadedParts()
-      return res
-    } finally {
-      loading.value = false
-    }
-  }
+  /** Uses up stock against a mandatory cost center. */
+  const usePart = (partId: string, costCenter: PartUsageCostCenter, quantity: number = 1) =>
+    tracked(() => $fetch<PartRecordResponse>(`/api/inventory/parts/${partId}/use`, {
+      method: 'POST',
+      body: { costCenter, quantity, actor: getActor() }
+    }), refreshLoadedParts)
 
-  // -------------------------------------------------------------------------
-  // Update Condition & Operational State
-  // -------------------------------------------------------------------------
+  /** Condition and operational state. */
   const updatePartCondition = async (
     partId: string,
     condition: PartLifecycleCondition,
     operationalState?: PartOperationalState
-  ) => {
-    loading.value = true
-    try {
-      const res = await $fetch<any>(`/api/inventory/parts/${partId}/patch`, {
-        method: 'PATCH',
-        body: {
-          condition,
-          operationalState,
-          actor: getActor()
-        }
-      })
-      await refreshLoadedParts()
-      return res.part
-    } finally {
-      loading.value = false
-    }
-  }
+  ) =>
+    (await tracked(() => $fetch<PartResponse>(`/api/inventory/parts/${partId}/patch`, {
+      method: 'PATCH',
+      body: { condition, operationalState, actor: getActor() }
+    }), refreshLoadedParts)).part
 
-  // -------------------------------------------------------------------------
-  // Update Resell Price & Wear Depreciation
-  // -------------------------------------------------------------------------
+  /** Resell price and wear depreciation. */
   const updateResellPrice = async (
     partId: string,
     params: { wearDepreciationPercentage?: number; resellPriceOverrideEur?: number }
-  ) => {
-    loading.value = true
-    try {
-      const res = await $fetch<any>(`/api/inventory/parts/${partId}/patch`, {
-        method: 'PATCH',
-        body: {
-          ...params,
-          actor: getActor()
-        }
-      })
-      await refreshLoadedParts()
-      return res.part
-    } finally {
-      loading.value = false
-    }
-  }
+  ) =>
+    (await tracked(() => $fetch<PartResponse>(`/api/inventory/parts/${partId}/patch`, {
+      method: 'PATCH',
+      body: { ...params, actor: getActor() }
+    }), refreshLoadedParts)).part
 
-  // -------------------------------------------------------------------------
-  // Serialize On Use (Dynamic Bulk to Serialized Conversion)
-  // -------------------------------------------------------------------------
-  const serializeOnUse = async (
+  /** Uses one unit of a bulk part as a serialized part (bulk to serialized conversion). */
+  const serializeOnUse = (
     partId: string,
     payload: {
       machineId?: string
@@ -259,47 +209,21 @@ export function usePartsInventory() {
       costCenter?: PartUsageCostCenter
       wbsElement?: string
     }
-  ) => {
-    loading.value = true
-    try {
-      const res = await $fetch<any>(`/api/inventory/parts/${partId}/serialize-on-use`, {
-        method: 'POST',
-        body: {
-          ...payload,
-          actor: getActor()
-        }
-      })
-      await refreshLoadedParts()
-      return res
-    } finally {
-      loading.value = false
-    }
-  }
+  ) =>
+    tracked(() => $fetch<PartRecordResponse & { serializedPart: InventoryPart | null }>(`/api/inventory/parts/${partId}/serialize-on-use`, {
+      method: 'POST',
+      body: { ...payload, actor: getActor() }
+    }), refreshLoadedParts)
 
-  // -------------------------------------------------------------------------
-  // Edit Part Post-Intake
-  // -------------------------------------------------------------------------
-  const editPart = async (partId: string, updates: Partial<InventoryPart>) => {
-    loading.value = true
-    try {
-      const res = await $fetch<any>(`/api/inventory/parts/${partId}/edit`, {
-        method: 'PUT',
-        body: {
-          ...updates,
-          actor: getActor()
-        }
-      })
-      await refreshLoadedParts()
-      return res.part
-    } finally {
-      loading.value = false
-    }
-  }
+  /** Edits a part after intake. */
+  const editPart = async (partId: string, updates: Partial<InventoryPart>) =>
+    (await tracked(() => $fetch<PartResponse>(`/api/inventory/parts/${partId}/edit`, {
+      method: 'PUT',
+      body: { ...updates, actor: getActor() }
+    }), refreshLoadedParts)).part
 
-  // -------------------------------------------------------------------------
-  // Lifecycle State Machine Transition
-  // -------------------------------------------------------------------------
-  const transitionLifecycle = async (
+  /** Lifecycle state machine transition. */
+  const transitionLifecycle = (
     partId: string,
     toState: 'in_machine' | 'removed_from_machine' | 'decommissioned' | 'donor' | 'scrap',
     options: {
@@ -308,30 +232,18 @@ export function usePartsInventory() {
       justification?: string
       notes?: string
     } = {}
-  ) => {
-    loading.value = true
-    try {
-      const res = await $fetch<any>(`/api/inventory/parts/${partId}/lifecycle`, {
-        method: 'POST',
-        body: {
-          toState,
-          options,
-          actor: getActor()
-        }
-      })
-      await refreshLoadedParts()
-      return res
-    } finally {
-      loading.value = false
-    }
-  }
+  ) =>
+    tracked(() => $fetch<PartRecordResponse>(`/api/inventory/parts/${partId}/lifecycle`, {
+      method: 'POST',
+      body: { toState, options, actor: getActor() }
+    }), refreshLoadedParts)
 
   // -------------------------------------------------------------------------
   // Field Indexing (Auto-complete for manufacturer, supplier, categories, locations)
   // -------------------------------------------------------------------------
   const fetchIndexedFields = async () => {
     try {
-      const res = await $fetch<any>('/api/inventory/indexing', { method: 'GET' })
+      const res = await $fetch<{ success?: boolean } & Partial<typeof indexedFields.value>>('/api/inventory/indexing', { method: 'GET' })
       if (res && res.success) {
         indexedFields.value = {
           manufacturers: res.manufacturers || [],
@@ -355,7 +267,7 @@ export function usePartsInventory() {
   const fetchTemplates = async () => {
     loading.value = true
     try {
-      const res = await $fetch<any>('/api/inventory/templates/tree', {
+      const res = await $fetch<{ templates?: AssetTemplateDefinition[] }>('/api/inventory/templates/tree', {
         method: 'GET'
       })
       if (res && res.templates) {
@@ -368,55 +280,23 @@ export function usePartsInventory() {
     }
   }
 
-  const createTemplate = async (template: Partial<AssetTemplateDefinition>) => {
-    loading.value = true
-    try {
-      const res = await $fetch<any>('/api/inventory/templates', {
-        method: 'POST',
-        body: {
-          template,
-          actor: getActor()
-        }
-      })
-      await fetchTemplates()
-      return res.template
-    } finally {
-      loading.value = false
-    }
-  }
+  const createTemplate = async (template: Partial<AssetTemplateDefinition>) =>
+    (await tracked(() => $fetch<TemplateResponse>('/api/inventory/templates', {
+      method: 'POST',
+      body: { template, actor: getActor() }
+    }), fetchTemplates)).template
 
-  const updateTemplate = async (templateId: string, updates: Partial<AssetTemplateDefinition>) => {
-    loading.value = true
-    try {
-      const res = await $fetch<any>(`/api/inventory/templates/${templateId}`, {
-        method: 'PATCH',
-        body: {
-          updates,
-          actor: getActor()
-        }
-      })
-      await fetchTemplates()
-      return res.template
-    } finally {
-      loading.value = false
-    }
-  }
+  const updateTemplate = async (templateId: string, updates: Partial<AssetTemplateDefinition>) =>
+    (await tracked(() => $fetch<TemplateResponse>(`/api/inventory/templates/${templateId}`, {
+      method: 'PATCH',
+      body: { updates, actor: getActor() }
+    }), fetchTemplates)).template
 
-  const deleteTemplate = async (templateId: string) => {
-    loading.value = true
-    try {
-      const res = await $fetch<any>(`/api/inventory/templates/${templateId}`, {
-        method: 'DELETE',
-        body: {
-          actor: getActor()
-        }
-      })
-      await fetchTemplates()
-      return res.success
-    } finally {
-      loading.value = false
-    }
-  }
+  const deleteTemplate = async (templateId: string) =>
+    (await tracked(() => $fetch<{ success: boolean }>(`/api/inventory/templates/${templateId}`, {
+      method: 'DELETE',
+      body: { actor: getActor() }
+    }), fetchTemplates)).success
 
   // -------------------------------------------------------------------------
   // Machine Spare Parts & Policies
@@ -424,7 +304,7 @@ export function usePartsInventory() {
   const fetchSpareParts = async () => {
     loading.value = true
     try {
-      const res = await $fetch<any>('/api/inventory/spare-parts', {
+      const res = await $fetch<{ spareParts?: MachineSparePartItem[]; reporting?: SparePartsReportingSummary | null }>('/api/inventory/spare-parts', {
         method: 'GET',
         params: { currency: activeCurrency.value }
       })
@@ -439,37 +319,21 @@ export function usePartsInventory() {
     }
   }
 
-  const updateSparePartPolicy = async (id: string, updates: Partial<MachineSparePartItem>) => {
-    loading.value = true
-    try {
-      const res = await $fetch<any>('/api/inventory/spare-parts/policies', {
-        method: 'POST',
-        body: { id, ...updates }
-      })
-      await fetchSpareParts()
-      return res.sparePart
-    } finally {
-      loading.value = false
-    }
-  }
+  const updateSparePartPolicy = async (id: string, updates: Partial<MachineSparePartItem>) =>
+    (await tracked(() => $fetch<{ sparePart: MachineSparePartItem }>('/api/inventory/spare-parts/policies', {
+      method: 'POST',
+      body: { id, ...updates }
+    }), fetchSpareParts)).sparePart
 
   // -------------------------------------------------------------------------
   // Machine Document Import (ChatGPT / AI JSON / BOM)
   // -------------------------------------------------------------------------
   /** Machine document import into the backend (`dryRun: true` previews without writing). */
-  const importMachineDocument = async (payload: MachineDocumentImportPayload): Promise<MachineDocumentImportResult> => {
-    loading.value = true
-    try {
-      const res = await $fetch<MachineDocumentImportResult>('/api/inventory/machine-import', {
-        method: 'POST',
-        body: payload
-      })
-      if (!payload.dryRun) await refreshLoadedParts()
-      return res
-    } finally {
-      loading.value = false
-    }
-  }
+  const importMachineDocument = (payload: MachineDocumentImportPayload): Promise<MachineDocumentImportResult> =>
+    tracked(() => $fetch<MachineDocumentImportResult>('/api/inventory/machine-import', {
+      method: 'POST',
+      body: payload
+    }), payload.dryRun ? undefined : refreshLoadedParts)
 
   // -------------------------------------------------------------------------
   // Code Scan Lookup (QR / Barcode / RFID)
@@ -477,12 +341,12 @@ export function usePartsInventory() {
   const lookupCode = async (code: string): Promise<InventoryPart | null> => {
     if (!code || !code.trim()) return null
     try {
-      const res = await $fetch<any>('/api/inventory/lookup', {
+      const res = await $fetch<{ part?: InventoryPart | null }>('/api/inventory/lookup', {
         method: 'GET',
         params: { code: code.trim(), currency: activeCurrency.value }
       })
       return res.part || null
-    } catch (err) {
+    } catch {
       return null
     }
   }
@@ -494,7 +358,7 @@ export function usePartsInventory() {
     loading.value = true
     try {
       const endpoint = partId ? `/api/inventory/parts/${partId}/audit` : '/api/inventory/parts/audit'
-      const res = await $fetch<any>(endpoint, { method: 'GET' })
+      const res = await $fetch<{ auditLog?: PartAuditRecord[] }>(endpoint, { method: 'GET' })
       if (res && res.auditLog) {
         auditLogs.value = res.auditLog
       }
