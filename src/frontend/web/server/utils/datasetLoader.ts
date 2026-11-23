@@ -116,14 +116,6 @@ export interface PlantClientPc {
   isOnline?: boolean
 }
 
-export interface PlantMachine {
-  id: string
-  name: string
-  displayName?: string
-  groupId?: string
-  machineType?: string
-}
-
 export interface PlantActiveDirectoryOU {
   ouPath: string
   name: string
@@ -240,26 +232,6 @@ export function getPlantActiveDirectoryOUs(): PlantActiveDirectoryOU[] {
 
 export function getPlantMachineGroups(): PlantMachineGroup[] {
   return getEnterpriseDataset().machineGroups
-}
-
-export function getPlantMachines(): PlantMachine[] {
-  const groups = getPlantMachineGroups()
-  const machines: PlantMachine[] = []
-  for (const g of groups) {
-    for (let i = 0; i < g.machineIds.length; i++) {
-      const id = g.machineIds[i]
-      if (!id) continue
-      const mType = g.machineTypes?.[i % (g.machineTypes?.length || 1)] || 'AutomationStation'
-      machines.push({
-        id,
-        name: id,
-        displayName: `${g.name} - ${id}`,
-        groupId: g.id,
-        machineType: mType
-      })
-    }
-  }
-  return machines
 }
 
 // ---------------------------------------------------------------------------

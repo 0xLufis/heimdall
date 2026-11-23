@@ -23,13 +23,6 @@ import { asFetchError } from '../../app/utils/fetchError'
  * limits: ./remoteDesktopConfig.ts (no Better-Auth import, read at start-up too).
  */
 
-export interface GatewayEndpoint {
-  host: string | null
-  port: number
-  path: string
-  secure: boolean
-}
-
 export interface GatewayAuthorization {
   userId: string
   userName: string

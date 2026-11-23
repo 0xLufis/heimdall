@@ -126,14 +126,6 @@ export function reconcileRolesFromDirectory(
   return result
 }
 
-export function getLastReconciliationResult(): ReconciliationResult | null {
-  return lastResult
-}
-
-export function getAdGroupRoleMap(): Record<string, string> {
-  return { ...AD_GROUP_ROLE_MAP }
-}
-
 export function resetReconciliationState(): void {
   lastReconciliationTimestamp = 0
   lastResult = null

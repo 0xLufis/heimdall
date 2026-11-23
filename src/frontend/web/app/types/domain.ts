@@ -32,15 +32,6 @@ export type SoftwareType =
   | 'Patch' 
   | 'License'
 
-export type InterconnectProtocol = 
-  | 'EtherCAT' 
-  | 'PROFINET' 
-  | 'OPC_UA' 
-  | 'ModbusTCP' 
-  | 'EtherNet_IP' 
-  | 'Serial' 
-  | 'Ethernet'
-
 export interface ResponsibleTeam {
   id: string
   name: string
@@ -214,33 +205,6 @@ export interface SoftwareAsset extends BaseInventoryItem {
   softwareType?: SoftwareType
   copiaRepoUrl?: string
   copiaCommitSha?: string
-}
-
-export interface EquipmentInterconnect {
-  id: string
-  sourceEquipmentId: string
-  sourceEquipmentName?: string
-  targetEquipmentId: string
-  targetEquipmentName?: string
-  interconnectType: string
-  protocol: InterconnectProtocol | string
-  channelInfo?: string
-  portOrAddress?: string
-  status: 'Active' | 'Inactive' | 'Degraded'
-  metadata?: Record<string, any>
-}
-
-export interface FloorPlan {
-  id: string
-  name: string
-  svgContent: string
-  anchors: Array<{
-    handle: string
-    name: string
-    x?: number
-    y?: number
-  }>
-  createdAt: string
 }
 
 export interface AgentEventItem {

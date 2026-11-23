@@ -105,21 +105,3 @@ export function resolvePreferredTechnician(
     backupTechnicianName: absence?.backupTechnicianName ?? resolved.backupTechnicianName,
   }
 }
-
-/**
- * Resolves preferred technician prioritizing technology dedication primarily,
- * while still supporting complete machine dedications and group hierarchy fallback.
- */
-export function resolveTechnologyPrimaryTechnician(
-  machineId: string | undefined,
-  machineType: string | undefined,
-  groupId: string | undefined,
-  rules: TechnicianRule[],
-  absences: ShiftAbsenceRecord[],
-  technology?: string
-): ResolvedTechnician | null {
-  return resolvePreferredTechnician(machineId, machineType, groupId, rules, absences, {
-    prioritizeTechnology: true,
-    technology
-  })
-}

@@ -121,21 +121,3 @@ export interface FleetAgentPolicy {
   assignedTemplateId?: string
   ouTagRules?: OuTagRecipeRule[]
 }
-
-export interface HostTelemetryState {
-  hostname: string
-  macAddress: string
-  machineIdentifier?: string
-  isOnline: boolean
-  lastSeen?: string
-  cpuUsagePercent?: number
-  ramUsagePercent?: number
-  freeDiskGb?: number
-  assignedTemplateName?: string
-  syncStatus: 'Synced' | 'Pending' | 'Not Assigned'
-  adOuPath?: string
-  detectedTags?: string[]
-  matchedRuleId?: string
-  matchedRuleName?: string
-  assignmentMode?: 'rule' | 'manual' | 'default'
-}

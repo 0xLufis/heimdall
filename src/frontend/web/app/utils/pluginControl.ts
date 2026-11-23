@@ -191,8 +191,3 @@ export function parseConfigurationJson(text: string): { configuration: Record<st
   if (!isPlainObject(parsed)) return { error: 'The configuration must be a JSON object, e.g. { "sampleRateHz": 2000 }.' }
   return { configuration: parsed }
 }
-
-/** The names among a configuration that are secret by name or by the schema (shown as "a secret value" in summaries). */
-export function secretNames(configuration: Record<string, unknown>, fields: readonly ConfigurationField[] | null): string[] {
-  return Object.keys(configuration).filter(k => looksSecret(k) || !!fields?.some(f => f.secret && f.name.toLowerCase() === k.toLowerCase()))
-}

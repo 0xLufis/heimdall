@@ -15,12 +15,6 @@ export interface PlatformModuleManifest {
   icon: string
 }
 
-export interface PlatformModulesConfig {
-  enableTicketing: boolean
-  enableInventory: boolean
-  enableTelemetry: boolean
-}
-
 export const PLATFORM_MODULE_MANIFESTS: Record<PlatformModuleId, PlatformModuleManifest> = {
   core: {
     id: 'core',

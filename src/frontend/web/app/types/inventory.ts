@@ -443,12 +443,6 @@ export interface SparePartsReportingSummary {
 }
 
 // --------------------------------------------------------------------------
-// RBAC Roles
-// --------------------------------------------------------------------------
-
-export type InventoryRbacRole = 'use_part' | 'log_part' | 'inventory_manager'
-
-// --------------------------------------------------------------------------
 // 3D CAD & Digital Twin Identities
 // --------------------------------------------------------------------------
 
@@ -498,47 +492,6 @@ export interface EplanCadReference {
   boundingBox3d?: Cad3dBoundingBox
 }
 
-export interface ComponentRecipe {
-  id: string
-  recipeCode: string
-  name: string
-  description?: string
-  category: 'Hardware' | 'Software' | 'Mechanical' | 'Consumable'
-  manufacturer?: string
-  modelNumber?: string
-  baseCostEur?: number
-  autoTags?: string[]
-  eplanCadDefaults?: EplanCadReference
-  createdAt?: string
-  updatedAt?: string
-}
-
-export interface MachineComponentSlot {
-  id: string
-  machineId: string
-  name: string
-  functionalSlotIdentifier: string
-  category: 'Hardware' | 'Software' | 'Mechanical' | 'Consumable'
-  componentRecipeId?: string
-  currentPartId?: string
-  currentPartSerialNumber?: string
-  tags?: string[]
-  attributes?: Record<string, any>
-  eplanCadRef?: EplanCadReference
-  installedAt?: string
-  updatedAt?: string
-}
-
-export interface ComponentPartHistory {
-  id: string
-  componentSlotId: string
-  partId: string
-  serialNumber: string
-  installedAt: string
-  removedAt?: string
-  reason?: string
-}
-
 export interface StationInstalledPartDto {
   id: string
   name: string
@@ -553,17 +506,3 @@ export interface StationInstalledPartDto {
   functionalSlotIdentifier?: string
   cadReference?: EplanCadReference
 }
-
-export interface StationComponentTreeDto {
-  stationId: string
-  stationName: string
-  displayName?: string
-  customIdentifier?: string
-  machineType?: string
-  groupId?: string
-  model3dUrl?: string
-  controllers: any[]
-  installedParts: StationInstalledPartDto[]
-  totalComponentsCount: number
-}
-

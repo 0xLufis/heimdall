@@ -8,12 +8,6 @@ export interface CadViewerOptions {
   enableShadows?: boolean
 }
 
-export interface MeshNodeInfo {
-  name: string
-  slotIdentifier?: string
-  status?: string
-}
-
 export interface Projected3dNode {
   name: string
   x: number

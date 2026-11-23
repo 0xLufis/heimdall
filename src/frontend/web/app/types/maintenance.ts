@@ -222,38 +222,6 @@ export const WorkerScheduleFlag = {
   OnCall: 4
 } as const
 
-export interface DelegationRecipe {
-  id: string
-  name: string
-  description?: string
-  /** Integer DelegationDiscipline value (see DelegationDisciplineValue). */
-  discipline: number
-  triggerEventCategory?: string
-  /** Bitmask of WorkerScheduleFlag values (e.g. 7 = Shift | OfficeTime | OnCall). */
-  allowedSchedules: number
-  requiredSkillIds: string[]
-  requiredSkillCodes: string[]
-  primaryPersonnelGroupId?: string
-  primaryPersonnelGroupName?: string
-  primaryUserId?: string
-  primaryUserName?: string
-  onCallFallbackUserId?: string
-  onCallFallbackUserName?: string
-  escalationGroupId?: string
-  escalationGroupName?: string
-  escalationTimeoutMinutes: number
-  isActive: boolean
-  technology?: string
-  isTechnologyPrimary?: boolean
-  isCompleteMachineDedication?: boolean
-  maintenanceGroupIds?: string[]
-  maintenanceGroupNames?: string[]
-  machineGroupIds?: string[]
-  machineGroupNames?: string[]
-  createdAt?: string
-  updatedAt?: string
-}
-
 export interface DedicatedPerson {
   userId: string
   userName: string
@@ -365,14 +333,6 @@ export interface TechnicianRule {
   assignedByRole?: 'shift_leader' | 'group_leader' | 'manager'
 }
 
-export interface MachineGroupClusterRule {
-  groupId: string
-  groupName: string
-  machineTypes: string[]
-  leadEngineerId?: string
-  leadEngineerName?: string
-}
-
 export interface ShiftAbsenceRecord {
   id: string
   technicianId: string
@@ -384,25 +344,6 @@ export interface ShiftAbsenceRecord {
   backupTechnicianId?: string
   backupTechnicianName?: string
   active: boolean
-}
-
-export interface TeamsPresenceInfo {
-  userId: string
-  displayName: string
-  email: string
-  availability: 'Available' | 'Busy' | 'OutOfOffice' | 'Away'
-  isOutOfOffice: boolean
-  oooMessage?: string
-  returnDate?: string
-}
-
-export interface EscalationInfo {
-  isEscalated: boolean
-  escalationReason?: string | null
-  escalatedAt?: string | null
-  escalatedBy?: string | null
-  escalationClosedAt?: string | null
-  escalationClosedBy?: string | null
 }
 
 /** One telemetry capture attached to a machine-raised ticket (backend `TicketTelemetryProbe`). */
