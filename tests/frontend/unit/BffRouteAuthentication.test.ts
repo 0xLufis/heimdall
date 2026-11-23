@@ -17,6 +17,7 @@ import copiaKeyPostHandler from '~~/server/api/user/copia-key.post'
 import teamsOooPostHandler from '~~/server/api/integrations/teams/ooo.post'
 import dispatchHandler from '~~/server/api/telemetry/dispatch'
 import telemetryConfigHandler from '~~/server/api/telemetry/config'
+import telemetryTemplatesHandler from '~~/server/api/telemetry/templates'
 
 const ORIGINAL_ENV = { ...process.env }
 
@@ -149,5 +150,19 @@ describe('backend calls run as the caller', () => {
     expect(await telemetryConfigHandler(signedInAs('system_admin', { method: 'GET' }))).toEqual({ x: 1 })
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer real-token')
+  })
+
+  it('telemetry/templates answers an empty list when the backend refuses, and stores a PUT body as valueJson', async () => {
+    const refused = vi.fn(async () => new Response(JSON.stringify({ message: 'Forbidden' }), { status: 403, headers: { 'content-type': 'application/json' } }))
+    stubBackend(refused)
+    expect(await telemetryTemplatesHandler(signedInAs('engineer', { method: 'GET' }))).toEqual([])
+
+    const stored = vi.fn(async () => new Response(JSON.stringify({ valueJson: '[]' }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    stubBackend(stored)
+    expect(await telemetryTemplatesHandler(signedInAs('system_admin', { method: 'PUT', body: { id: 't-1' } }))).toEqual({ success: true, res: { valueJson: '[]' } })
+    const [url, init] = stored.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toMatch(/\/api\/v1\/SystemSettings\/TelemetryTemplates$/)
+    expect(init.method).toBe('PUT')
+    expect(JSON.parse(String(init.body))).toEqual({ valueJson: '{"id":"t-1"}' })
   })
 })
