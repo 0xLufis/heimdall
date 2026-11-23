@@ -88,12 +88,51 @@ un-blocking a task never closes a ticket by itself.
 7. **Quick edit**: in the list, state, priority, severity and assignee are edited in place; the detail panel
    (click a card or row) edits every field.
 
+### Blockers, people, mentions, comments and the overview
+
+These describe the board's behaviour; the REST contract is in the
+[API Reference](../api/API_REFERENCE.md#116-task-tracking-linked-tasks-task-board-tracker-connections) (section
+*Task board*), the Lua functions in `src/shared/lua/spec.md`.
+
+1. **Blockers.** A task can wait for other tasks of the same organization ("blocked by"). While any of them is not
+   Done, the task is *blocked*: it can still move between To do and In progress, but moving it to Done is refused
+   with the list of open blockers (as a ticket's close is refused while its blocking tasks are open). A task cannot
+   block itself, the same pair is recorded once, and a dependency that would close a loop (A waits for B, B for C,
+   C for A) is refused. Deleting a task removes its dependencies in both directions. The board can filter blocked
+   and unblocked tasks.
+2. **Assignee as a person.** Assigning a user id or the e-mail address of a member of the task's organization
+   stores that person (the task shows their name and can be found by "my tasks" and in the team overview). Any
+   other text is kept as a free-text assignee, as before; tasks assigned before this change keep their text and
+   are matched to a person by name or e-mail in the overview.
+3. **Mentions.** Descriptions and comments can mention people, tickets, stations, parts (inventory items), other
+   tasks, client PCs, machine groups and personnel groups with the token `@[label](kind:id)`, e.g.
+   `@[Line 1 press](machine:0f1e...)`. The picker offers candidates as you type (at least two characters) and
+   inserts the token. On every save Heimdall checks each mention against what the writer may see and the task's
+   organization; a mention it cannot resolve (unknown, another organization's, not visible) simply stays text and
+   never reveals whether the object exists. Resolved mentions show the object's current name and make the task
+   findable from the object ("tasks mentioning this station": filter `mentions=machine:<id>`).
+4. **Comments.** Every task has a comment thread (newest at the bottom, mentions as in descriptions). The author can
+   edit or delete a comment; so can comment moderators (Heimdall administrators, the plant director, engineering
+   administration and management, group leaders, managers and shift leaders). An edited comment shows when it was
+   edited.
+5. **Organisational overview.** The overview counts tasks per person, per personnel group or per column: open, to
+   do, in progress, done, overdue, due soon (default three days), blocked and unassigned, and lists each group's most
+   pressing open tasks (overdue first, then priority). Its scopes: *mine* (assigned to me), *team* (assigned to me or
+   to anyone who shares a personnel group with me: a shift or group leader sees their crew, a technician their
+   colleagues) and *organization* (every task of the organization). Heimdall has no reporting line, so "team" is
+   defined by personnel groups (managed under personnel / delegations); keep crews in personnel groups for the team
+   view to be useful. The overview only counts tasks the viewer could already see on the board.
+6. **Notifications.** Heimdall does not notify a mentioned person or a new assignee yet (there is no per-user
+   notification channel); see `docs/TODO/ticketing.TODO.md`.
+
 ### Scripting the board (Lua)
 
 Scripts reach the board through the `tasks` global (`src/shared/lua/spec.md`, "Task board API"): list with
 filters and the same sort keys, read, create (optionally for a ticket: linked, with the ticket's priority),
-edit, move, assign, and read or add ticket links. `tasks.move(id, 'Done')` takes the same path as a move on
-the board, so linked tickets update at once and a Resolved ticket closes when its last blocking task is done.
+edit, move, assign, read or add ticket links, block / unblock tasks, comment, build mention tokens
+(`tasks.mention`) and read the overview. `tasks.move(id, 'Done')` takes the same path as a move on the board, so
+linked tickets update at once, a Resolved ticket closes when its last blocking task is done, and a blocked task is
+refused (nil).
 Scripts run in their owner's tenant scope; tasks of other organizations are invisible to them.
 
 ## 4. Jira

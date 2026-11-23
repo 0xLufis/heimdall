@@ -1032,11 +1032,124 @@ Setup and behaviour: [Task Tracker Integration](../guide/TASK_TRACKER_INTEGRATIO
 
 Link writes are recorded in the ticket's `changeHistory` (caller, time, task key and tracker in `note`): `POST` and `POST create` add `{ field: "linkedTask", oldValue: null, newValue: "<key>" }`, `DELETE` adds `{ field: "linkedTask", oldValue: "<key>", newValue: null }`, a `PATCH` that changes `blocksClosure` adds `{ field: "linkedTaskBlocksClosure", oldValue/newValue: "blocking" | "not blocking" }` (an unchanged value adds nothing).
 
-**Task board** (`/api/v1/tasks`; writes: `MaintenanceOperations`)
-* `GET ?status=ToDo|InProgress|Done&assignee=&q=&priority=Low|Medium|High|Critical&severity=Minor|Moderate|Major|Critical&linked=true|false&ticketId=&sort=&dir=asc|desc&limit=` -> `[{ id, taskKey, title, description, status, priority, severity, assignee, dueAt, sortOrder, organizationId, createdBy, createdAt, updatedAt, completedAt, linkedTickets: [{ ticketId, ticketNumber, title, status, blocksClosure }] }]` (at most 1000); `GET {id}`. `sort`: `manual` (default: column, then drag order), `priority`, `severity`, `status` (alias `state`: To do, In progress, Done), `due`, `created`, `key`, `title`. Without `dir` a key uses its natural direction (priority, severity, created: descending; the others ascending); tasks without a due date sort last in both directions; ties: priority -> severity -> due date, then creation time and id. Unknown values answer `400`.
-* `POST` `{ title, description?, status?, priority? (Medium), severity? (Moderate), assignee?, dueAt?, sortOrder? }` -> `201` (key `TASK-000001` per organization). Priority / severity are case-insensitive; other values answer `400`.
-* `PUT {id}` (same fields; null fields unchanged, `assignee: ""` unassigns, `clearDueAt: true` removes the due date), `POST {id}/move` `{ status, sortOrder? }`: a status change updates the linked tickets' links at once and auto-closes Resolved tickets whose last blocking task it was.
-* `DELETE {id}`: `204`, `409` while the task is linked to a ticket.
+**Task board** (`/api/v1/tasks`; reads: any signed-in caller, tenant-scoped; writes: `MaintenanceOperations`). Guide: [Task Tracker Integration](../guide/TASK_TRACKER_INTEGRATION.md#blockers-people-mentions-comments-and-the-overview).
+
+Every route answers `404 EntityNotFound` for a task (or comment) outside the caller's organization, exactly as for an unknown id. Errors are `ApiError` bodies `{ code, codeName, message, timestamp }`.
+
+`TaskBoardTask` (answer of `GET`, `GET {id}`, `POST`, `PUT {id}`, `POST {id}/move`, `POST {id}/blockers`, `DELETE {id}/blockers/{blockerId}`):
+
+```typescript
+interface TaskBoardTask {
+  id: string; taskKey: string | null; title: string; description: string | null;
+  status: 'ToDo' | 'InProgress' | 'Done';
+  priority: 'Low' | 'Medium' | 'High' | 'Critical'; severity: 'Minor' | 'Moderate' | 'Major' | 'Critical';
+  assignee: string | null;          // display name: the user's name when assigneeUserId is set, else free text
+  assigneeUserId: string | null;    // auth.user.id of a member of the task's organization, null for free text
+  dueAt: string | null; sortOrder: number; organizationId: string | null;
+  createdBy: string | null; createdAt: string; updatedAt: string; completedAt: string | null;
+  linkedTickets: Array<{ ticketId: string; ticketNumber: string | null; title: string; status: string; blocksClosure: boolean }>;
+  blockedBy: TaskRef[];             // tasks that must be Done first (Done ones included), ordered by key
+  blocks: TaskRef[];                // tasks waiting for this one, ordered by key
+  isBlocked: boolean;               // a blocker is not Done: moving to Done answers 409 TaskBlocked
+  mentions: TaskMention[];          // resolved mentions of the description
+  unresolvedMentions: UnresolvedMention[]; // tokens of the description that stay plain text
+  commentCount: number;
+}
+interface TaskRef { id: string; key: string | null; title: string; status: 'ToDo' | 'InProgress' | 'Done'; assignee: string | null }
+interface TaskMention { kind: MentionKind; id: string; label: string; url: string | null } // label: the target's name at save time; url only for kind task
+interface UnresolvedMention { kind: string; id: string; label: string; token: string }   // kind / id / label as written
+type MentionKind = 'user' | 'ticket' | 'machine' | 'part' | 'task' | 'client' | 'machine-group' | 'personnel-group'
+```
+
+| Method | Path | Body / query -> answer |
+|---|---|---|
+| `GET` | (none) | `?status=ToDo\|InProgress\|Done&assignee=&assigneeUserId=&q=&priority=&severity=&linked=true\|false&ticketId=&blocked=true\|false&mentions=<kind>:<id>&sort=&dir=asc\|desc&limit=` -> `TaskBoardTask[]` (at most 1000). `assignee` matches the display text (case-insensitive), `assigneeUserId` the user id exactly. `blocked=true`: tasks with a blocker that is not Done; `false`: the others. `mentions`: tasks whose description or any comment mentions the target (kind aliases accepted, e.g. `station:<id>`; GUID ids in any case); a malformed value is `400`. `sort`: `manual` (default: column, then drag order), `priority`, `severity`, `status` (alias `state`), `due`, `created`, `key`, `title`; without `dir` priority / severity / created sort descending, the others ascending; undated tasks last; ties: priority -> severity -> due date, then creation time and id. Unknown values `400`. Relations are loaded for the whole page in four queries (no query per task). |
+| `GET` | `{id}` | -> `TaskBoardTask` |
+| `POST` | (none) | `{ title, description?, status?, priority? (Medium), severity? (Moderate), assignee?, assigneeUserId?, dueAt?, sortOrder? }` -> `201 TaskBoardTask` (key `TASK-000001` per organization). Assignee and mentions: see below. |
+| `PUT` | `{id}` | same fields; null fields unchanged, `assignee: ""` or `assigneeUserId: ""` unassigns, `clearDueAt: true` removes the due date -> `TaskBoardTask`. A `description` rewrites its mentions. `status: "Done"` follows the move rule. |
+| `POST` | `{id}/move` | `{ status, sortOrder? }` -> `TaskBoardTask`. A status change updates the linked tickets' links at once and auto-closes Resolved tickets whose last blocking task it was. **Done is refused while a blocker is not Done**: `409` `TaskBlocked` (below); moves to To do / In progress are always allowed. |
+| `DELETE` | `{id}` | `204`; `409` (`InvalidInput`) while the task is linked to a ticket. Its dependencies (both directions), comments and mention rows go with it. |
+| `POST` | `{id}/blockers` | `{ blocker: "<task id or key>" }` (or `{ blockerId: "<guid>" }`): the task now waits for `blocker` -> `200 TaskBoardTask` (the blocked task). Refusals: `400 InvalidInput` without a blocker, for the task itself, or beyond 100 blockers; `404 EntityNotFound` unknown or invisible blocker; `400 CrossOrganizationReference` the blocker belongs to another organization (also for platform administrators who see both); `409 DuplicateEntity` the pair exists; `409 TaskDependencyCycle` the blocker already waits for this task directly or through other tasks. |
+| `DELETE` | `{id}/blockers/{blockerId}` | `blockerId`: id or key of the blocking task -> `200 TaskBoardTask`; `404` when that dependency does not exist. |
+| `GET` | `{id}/comments` | -> `TaskComment[]`, oldest first. |
+| `POST` | `{id}/comments` | `{ body }` (1-10000 characters after trimming, else `400`) -> `201 TaskComment`, author = the caller. Mentions in the body are resolved like the description's. |
+| `PUT` | `{id}/comments/{commentId}` | `{ body }` -> `TaskComment` (`editedAt` set, mentions rewritten). Only the author or a comment moderator: else `403 AccessDenied`. |
+| `DELETE` | `{id}/comments/{commentId}` | `204`; author or moderator only (`403`). |
+| `GET` | `mention-targets` | `?q=<at least 2 characters>&kinds=<comma-separated kinds or aliases, default all>&limit=<per kind 1-20, default 5>` -> `MentionCandidate[]` (a shorter `q` answers `[]`; an unknown kind `400`). |
+| `GET` | `overview` | `?scope=mine\|team\|organization&groupBy=assignee\|personnelGroup\|status&dueSoonDays=1-90&openTasks=0-100` -> `TaskBoardOverview` (below). Unknown `scope` / `groupBy` `400`; `mine` / `team` without a signed-in user id `400`. |
+
+```typescript
+interface TaskComment {
+  id: string; taskId: string; authorUserId: string | null; authorName: string | null; body: string;
+  createdAt: string; editedAt: string | null;
+  mentions: TaskMention[]; unresolvedMentions: UnresolvedMention[];
+  canEdit: boolean;                 // the caller may edit / delete it
+}
+interface MentionCandidate { kind: MentionKind; id: string; label: string; detail: string | null; url: string | null; score: number; token: string } // token: "@[label](kind:id)", ready to insert
+interface TaskBlockedError {        // 409 of a move / edit to Done
+  code: 2009; codeName: 'TaskBlocked'; message: string; timestamp: string;
+  taskId: string; taskKey: string | null; openBlockers: TaskRef[];
+}
+```
+
+`code` is serialized as the number of `ErrorCode` (`TaskBlocked` = 2009, `TaskDependencyCycle` = 2010, `CrossOrganizationReference` = 2008, `DuplicateEntity` = 2005); `codeName` is the name. Example refusal of `POST {id}/move { "status": "Done" }`:
+
+```json
+{ "code": 2009, "codeName": "TaskBlocked", "message": "TASK-000012 cannot be done while its blocker TASK-000011 (InProgress) is not done.",
+  "timestamp": "2026-11-23T09:00:00+00:00", "taskId": "…", "taskKey": "TASK-000012",
+  "openBlockers": [{ "id": "…", "key": "TASK-000011", "title": "Order spindle bearing", "status": "InProgress", "assignee": "Bob Builder" }] }
+```
+
+**Assignee as a person.** `assigneeUserId` (when given, it wins) must be the id of a member of the task's organization who is not suspended, else `400`; the task stores the user's name as `assignee`. A plain `assignee` value that equals the user id or the e-mail (case-insensitive) of such a member is stored as that user as well; any other text stays free text (`assigneeUserId: null`). A task without an organization (shared task) may name any user; a tenant editing one names members of the tenant's organization. Tasks created from a ticket (`POST /api/v1/tickets/{id}/task-links/create`) and by Lua (`tasks.create`, `tasks.update`, `tasks.assign`) resolve the same way.
+
+**Mentions.** Grammar: `@[label](kind:id)`. `label`: 1-255 characters without `[`, `]` or a line break, display only; `kind`: one of `user`, `ticket`, `machine`, `part`, `task`, `client`, `machine-group`, `personnel-group` or an alias (`station`/`stations` = machine, `inventory`/`item` = part, `controller`/`client-pc` = client, `team` = personnel-group, `person` = user; case-insensitive); `id`: 1-128 characters without whitespace or brackets: a GUID for every kind except `user` (the `auth.user.id`). At most 50 tokens per text are read. On every save of a description or comment the server resolves each token in the caller's tenant scope and stores the resolved ones (`task_board_mentions`, one row per target and text) with the target's current name: tickets by number (else title), stations by display name, parts and clients by name / host name, tasks by key, groups by name, users by name. A target is resolved only when the caller can see it **and** it belongs to the task's organization or to none (users: a member of the task's organization; on a shared task only targets without an organization, users: anyone). Anything else (unknown kind, unknown id, invisible, other organization) stays plain text and is listed in `unresolvedMentions`; it is never an error and does not say whether the target exists. `url` is set only for `task` (`/dashboard/tasks?task=<id>`); the client builds links for the other kinds. Moderators of comments: the roles of `OrganizationManagement` by role (`system_admin`, `heimdall_admin`, `admin`, `plant_director`, `engineering_admin`, `plant_engineering_manager`, `senior_engineering_manager`, `group_leader`, `manager`) plus `shift_leader`. Mention picker sources: stations, controllers, tickets, inventory and users come from the global search (`GET /api/v1/search`, its ranking and typo tolerance; users limited to members of the caller's organization, every user for platform administrators); tasks, machine groups and personnel groups are matched by name / key (substring). No notification is sent to a mentioned user or a new assignee (the backend has no per-user notification channel yet).
+
+**Real-time.** Every saved change of a task (create, edit, move, delete, blockers, comments; through the REST API or Lua) is announced on the maintenance hub as `TaskBoardChanged({ taskId, taskKey, change: 'created' | 'updated' | 'deleted' | 'blockers' | 'comments', relatedTaskIds })` to `org:{organizationId}` and `platform-admins` (a task without an organization: administrators only). It carries ids only; an open board refetches `GET /api/tasks/{id}` (or the list). `relatedTaskIds` names the other task of a dependency change and the former blockers / blocked tasks of a deleted task, whose `blockedBy` / `blocks` changed with it.
+
+**Overview** (`GET /api/v1/tasks/overview`). Heimdall has no reporting line: superiors are a role and teams are personnel groups, which carry no leader. The rule implemented:
+
+* `mine`: tasks whose `assigneeUserId` is the caller's id, plus free-text tasks whose `assignee` equals the caller's name or e-mail (case-insensitive).
+* `team`: the same for the caller and every user who shares a personnel group with the caller (`personnel_group_members`, groups visible in the caller's tenant scope). A leader sees the crew of each group they are a member of; a member sees their colleagues.
+* `organization` (default): every task the caller can list on the board (tenant scope; platform administrators: all).
+
+No extra role is needed for any scope: each only shows tasks the caller could list with `GET /api/v1/tasks`. Grouping: `assignee` (default; key = user id, `name:<text>` for free text, `null` = "Unassigned"), `personnelGroup` (the assignee's visible personnel groups; a task counts in every group of its assignee; `null` keys "No personnel group" and "Unassigned"), `status` (always the three columns). At most 10000 tasks (newest first) are read; `truncated` says more existed.
+
+```typescript
+interface TaskBoardOverview {
+  scope: 'mine' | 'team' | 'organization'; groupBy: 'assignee' | 'personnelGroup' | 'status';
+  generatedAt: string; dueSoonDays: number;       // default 3
+  people: Array<{ userId: string; name: string }>;  // mine / team: whose tasks are counted; [] for organization
+  totals: Counts;                                   // every task of the scope once
+  groups: Array<{ key: string | null; label: string; counts: Counts; openTasks: OverviewTask[]; openTasksTruncated: boolean }>;
+  truncated: boolean;
+}
+interface Counts { total: number; toDo: number; inProgress: number; done: number; open: number; // open = not Done
+  overdue: number;    // open, due date in the past
+  dueSoon: number;    // open, due within dueSoonDays (not overdue)
+  blocked: number;    // open with a blocker that is not Done
+  unassigned: number } // open without assignee
+interface OverviewTask { id: string; key: string | null; title: string; status: string; priority: string; severity: string;
+  assignee: string | null; assigneeUserId: string | null; dueAt: string | null; isOverdue: boolean; isDueSoon: boolean; isBlocked: boolean }
+```
+
+Groups are ordered by open tasks (descending), then label; the `null`-key buckets last. `openTasks` (default 10 per group) lists the most pressing open tasks first: overdue, then priority, severity, due date.
+
+Example: `GET /api/tasks/overview?scope=team&groupBy=assignee`
+
+```json
+{ "scope": "team", "groupBy": "assignee", "generatedAt": "2026-11-23T09:00:00+00:00", "dueSoonDays": 3,
+  "people": [{ "userId": "u-ada", "name": "Ada Lovelace" }, { "userId": "u-bob", "name": "Bob Builder" }],
+  "totals": { "total": 3, "toDo": 2, "inProgress": 1, "done": 0, "open": 3, "overdue": 1, "dueSoon": 1, "blocked": 1, "unassigned": 0 },
+  "groups": [{ "key": "u-ada", "label": "Ada Lovelace",
+               "counts": { "total": 2, "toDo": 1, "inProgress": 1, "done": 0, "open": 2, "overdue": 1, "dueSoon": 0, "blocked": 0, "unassigned": 0 },
+               "openTasks": [{ "id": "…", "key": "TASK-000003", "title": "Replace bearing", "status": "ToDo", "priority": "Medium", "severity": "Major",
+                               "assignee": "Ada Lovelace", "assigneeUserId": "u-ada", "dueAt": "2026-11-22T00:00:00+00:00",
+                               "isOverdue": true, "isDueSoon": false, "isBlocked": false }],
+               "openTasksTruncated": false }],
+  "truncated": false }
+```
+
+Example: `POST /api/tasks/{id}/comments` `{ "body": "Bearing for @[Line 1 press](machine:0f1e…) is in @[Shift 1 crew](personnel-group:7a2c…)" }` -> `201 { "id": "…", "taskId": "…", "authorUserId": "u-ada", "authorName": "Ada Lovelace", "body": "…", "createdAt": "…", "editedAt": null, "mentions": [{ "kind": "machine", "id": "0f1e…", "label": "Line 1 press", "url": null }, …], "unresolvedMentions": [], "canEdit": true }`.
 
 **Tracker connections** (`/api/v1/integrations/task-trackers`; reads: `MaintenanceOperations`, writes: `FunctionalSettingsManagement`)
 * `GET`, `GET {id}` -> `{ id, organizationId, name, provider: jira|generic, enabled, baseUrl, deployment: cloud|datacenter, username, hasApiToken, hasWebhookSecret, defaultProjectKey, defaultIssueType, settingsJson, autoCloseTickets, pollIntervalSeconds, webhooksEnabled, webhookPath, lastPolledAt, nextPollAt, consecutiveFailures, lastError, lastWebhookAt, linkCount, createdAt, updatedAt }`. Tokens and secrets are never returned.
@@ -1045,7 +1158,7 @@ Link writes are recorded in the ticket's `changeHistory` (caller, time, task key
 
 **Webhook** `POST /api/v1/integrations/task-trackers/webhooks/{connectionId}` (anonymous; BFF: `POST /api/integrations/task-trackers/webhooks/{id}`, forwarded without session credentials). Authenticated by the connection secret: `X-Hub-Signature-256` / `X-Hub-Signature` `sha256=<hex HMAC-SHA256 of the body>`, or the secret in `X-Heimdall-Webhook-Token`, `X-Gitlab-Token` or `?secret=`. `401` for unknown / disabled connections, webhooks off or a wrong secret; `413` above 1 MB; `400` for non-JSON. Jira payloads (`webhookEvent`, `issue`) are read directly; generic payloads through the connection's `webhookKeyPath` / `webhookStatusPath`. Answer `{ success, tasks, updatedLinks }`.
 
-BFF routes (as the caller, allow-listed): `/api/tickets/{id}/task-links[/...]`, `/api/tasks[/...]`, `/api/integrations/task-trackers[/...]`.
+BFF routes (as the caller, allow-listed): `/api/tickets/{id}/task-links[/...]`, `/api/tasks[/...]` (every task board route above: `/api/tasks`, `/api/tasks/overview`, `/api/tasks/mention-targets`, `/api/tasks/{id}`, `/api/tasks/{id}/move`, `/api/tasks/{id}/blockers`, `/api/tasks/{id}/blockers/{blockerId}` (id or `TASK-` key), `/api/tasks/{id}/comments`, `/api/tasks/{id}/comments/{commentId}`; writes need `MaintenanceOperations` in the BFF too; query strings pass through), `/api/integrations/task-trackers[/...]`.
 
 ### 1.17 Escalation Matrix and Ticket Escalations (`/api/v1/escalations`)
 
@@ -1098,7 +1211,7 @@ PLC memory blocks pass `PlcMemoryChangeGate` (unchanged blocks dropped, keep-ali
 
 ## 3. SignalR Maintenance Hub (`/hubs/maintenance`)
 
-Group membership (`org:{id}`, `platform-admins`) is assigned by the server from the caller's claims. Station telemetry (`StationTelemetryReceived`, `StationOscillationReceived`) goes to `org-stations:{id}` / `platform-admins-stations`, which every connection joins on connect, and to `station:{stationId}`. Client-invokable methods: `SubscribeStations(Guid[] stationIds)` narrows the connection's station telemetry to those stations (it leaves the scope-wide station group; stations of another organization or unknown ones are skipped; at most 500; returns the subscribed ids) and `Unsubscribe(Guid[]? stationIds)` drops some or (null / empty) all subscriptions, after which the connection receives every station of its scope again. Clients that never subscribe keep receiving every station of their organization. All other events are unchanged. Browsers connect to the hub directly. The server-to-client events and their sources are listed under *Real-time events* in section 1.9 (ticket events, `TelemetryReceived`, `PlcMemoryReceived`, `StationTelemetryReceived`, `StationOscillationReceived`, `AlertRaised` (section 1.13)). Browsers connect with the httpOnly session cookie (no access token from script): same-origin `/hubs/maintenance`, whose HTTP legs (negotiate, SSE, long polling) the BFF forwards with the session bearer (`server/routes/hubs/[...path].ts`) and whose WebSocket the reverse proxy (or Vite in development) sends to the backend. The server-to-client events and their sources are listed under *Real-time events* in section 1.9 (ticket events, `TelemetryReceived`, `PlcMemoryReceived`, `StationTelemetryReceived`, `StationOscillationReceived`).
+Group membership (`org:{id}`, `platform-admins`) is assigned by the server from the caller's claims. Station telemetry (`StationTelemetryReceived`, `StationOscillationReceived`) goes to `org-stations:{id}` / `platform-admins-stations`, which every connection joins on connect, and to `station:{stationId}`. Client-invokable methods: `SubscribeStations(Guid[] stationIds)` narrows the connection's station telemetry to those stations (it leaves the scope-wide station group; stations of another organization or unknown ones are skipped; at most 500; returns the subscribed ids) and `Unsubscribe(Guid[]? stationIds)` drops some or (null / empty) all subscriptions, after which the connection receives every station of its scope again. Clients that never subscribe keep receiving every station of their organization. All other events are unchanged. Browsers connect to the hub directly. The server-to-client events and their sources are listed under *Real-time events* in section 1.9 (ticket events, `TelemetryReceived`, `PlcMemoryReceived`, `StationTelemetryReceived`, `StationOscillationReceived`, `AlertRaised` (section 1.13)), `TaskBoardChanged` (section 1.16). Browsers connect with the httpOnly session cookie (no access token from script): same-origin `/hubs/maintenance`, whose HTTP legs (negotiate, SSE, long polling) the BFF forwards with the session bearer (`server/routes/hubs/[...path].ts`) and whose WebSocket the reverse proxy (or Vite in development) sends to the backend. The server-to-client events and their sources are listed under *Real-time events* in section 1.9 (ticket events, `TelemetryReceived`, `PlcMemoryReceived`, `StationTelemetryReceived`, `StationOscillationReceived`).
 
 ---
 

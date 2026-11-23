@@ -18,6 +18,20 @@ ROOT = Path(__file__).resolve().parent.parent
 SKIP_DIRS = {"node_modules", ".git", ".nuxt", ".output", "bin", "obj", "venv", "dist", "storage", "test-results"}
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 HEADING = re.compile(r"^#{1,6}\s+(.*)")
+INLINE_CODE = re.compile(r"`[^`\n]*`")
+
+
+def prose(text: str) -> str:
+    """The text without fenced code blocks and inline code spans, which are not rendered as links (e.g. the task
+    mention grammar `@[label](kind:id)`)."""
+    lines, in_code = [], False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_code = not in_code
+            continue
+        if not in_code:
+            lines.append(INLINE_CODE.sub("", line))
+    return "\n".join(lines)
 
 
 def slug(heading: str) -> str:
@@ -53,7 +67,7 @@ def main() -> int:
     broken = []
     files = markdown_files()
     for file in files:
-        text = file.read_text(encoding="utf-8", errors="ignore")
+        text = prose(file.read_text(encoding="utf-8", errors="ignore"))
         for match in LINK.finditer(text):
             link = match.group(1)
             if re.match(r"^(https?:|mailto:)", link) or link == "#":

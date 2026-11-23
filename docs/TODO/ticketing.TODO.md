@@ -46,8 +46,9 @@ Decisions:
   card in a list) or custom-field lookups; add dedicated YouTrack / Trello providers if needed.
 - [ ] The poller reads one issue per request; Jira `search` with `key in (...)` would batch 50 per call for large
   link counts.
-- [ ] Task board: no ordering within a column by drag position (moves append), no comments / attachments on tasks,
-  no SignalR push to other open boards (reload or refresh).
+- [ ] Task board: no ordering within a column by drag position (moves append), no attachments on tasks. Comments
+  exist since 2026-11-23, and the backend announces every task change on the hub (`TaskBoardChanged`, see *Task board
+  relations* below); the board page does not subscribe yet (reload or refresh).
 - [ ] Per-organization default for auto-close (today per connection; native tasks always auto-close).
 - [x] Live end-to-end on the dev stack (2026-11-14) against a fake Jira Cloud on loopback (`/rest/api/3/issue/{key}`):
   link `HEIM-42` (In Progress) to a Resolved ticket, close refused with 409 `TicketClosureBlocked` naming the task,
@@ -55,6 +56,36 @@ Decisions:
   there: platform-admin connections were stored without an organization (fixed). Error catalog checked the same way
   (renumber, number reuse, rename, stated `catalogVersion`, legacy string, unknown code). Still not tried against a
   real Jira site.
+
+## Task board relations: blockers, people, mentions, comments, overview (2026-11-23)
+
+Scope: `App.Shared/Data/TaskBoardDependencies.cs`, `TaskMentions.cs`, `TaskBoardOverview.cs` (shared rules),
+`TaskBoardService`, `TaskBoardOverviewService`, `TaskBoardPeople`, `Services/TaskTracking/Mentions/*` (registry),
+`TaskBoardController`, `LuaTaskBoardBridge`, Lua `tasks.block|unblock|blockers|comment|comments|mention|overview`;
+migration `TaskBoardRelations` (`task_board_task_dependencies`, `task_board_comments`, `task_board_mentions`,
+`task_board_tasks.assignee_user_id`); BFF `TASK_BOARD_ROUTES`. Tests: `TaskBoardRelationsTests.cs` (one
+`[PostgresFact]` on the migrated schema), `tests/frontend/unit/TicketTaskLinks.test.ts` (BFF routes).
+
+- [x] Dependencies with the shared rules (self, same organization, duplicate, transitive cycle check); Done refused
+  with 409 `TaskBlocked` naming the open blockers; `blocked` filter; rows go with either task.
+- [x] Assignee as a person (`assigneeUserId`, members of the task's organization by id or e-mail; free text kept).
+- [x] Mentions `@[label](kind:id)` for eight kinds (one registry entry each), tenant- and organization-checked on
+  every save, reverse lookup (`mentions=kind:id`), picker over the global search.
+- [x] Comments with mentions; author or moderator edits / deletes.
+- [x] Organisational overview (mine / team / organization by assignee, personnel group or status).
+- [x] SignalR `TaskBoardChanged` (ids only, to the task's organization and platform administrators) after every saved
+  task change; the web board still has to subscribe and refetch.
+- [ ] Web UI for all of the above (built by the web stream from API_REFERENCE section 1.16).
+- [ ] No notification of mentioned users or new assignees: the backend has no per-user notification channel
+  (SignalR groups are per organization only, no user-addressed hub method, no notification entity or inbox). Needs a
+  notification design (in-app inbox and / or e-mail) first.
+- [ ] Hierarchy is approximated by personnel groups (no reporting line or group leader in the model): "team" = everyone
+  sharing a personnel group with the caller. A leader field on personnel groups (or an org chart) would let a manager
+  see the teams below them without being a member.
+- [ ] Mention labels are the target's name at save time; a renamed station keeps the old label on the task until the
+  text is saved again.
+- [ ] Mentions of a deleted target stay on the task (its rows are not cleaned up when the station, ticket, ... is
+  deleted); the link then leads nowhere.
 
 ## Versioned error catalog (2026-11-14)
 
