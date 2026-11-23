@@ -471,8 +471,7 @@ async function saveRule() {
     showAddRule.value = false
     await loadRules()
   } catch (caught) {
-    const err = asFetchError(caught)
-    ruleError.value = err?.data?.message || err?.message || 'Failed to save rule.'
+    ruleError.value = fetchErrorMessage(caught, 'Failed to save rule.')
   } finally {
     ruleSubmitting.value = false
   }
@@ -634,8 +633,7 @@ async function deleteGroupCluster(groupId: string) {
     await loadGroups()
     toast.success('Machine group cluster deleted')
   } catch (caught) {
-    const err = asFetchError(caught)
-    const msg = err?.data?.message || err?.message || 'Failed to delete cluster.'
+    const msg = fetchErrorMessage(caught, 'Failed to delete cluster.')
     groupError.value = msg
     toast.error(msg)
   } finally {

@@ -60,14 +60,20 @@ export function tooManyRequestsMessage(caught: unknown): string {
   return seconds === null ? 'Too many requests. Try again in a moment.' : `Too many requests. Try again in ${seconds} s.`
 }
 
+/** HTTP status of a request body over the BFF's limit (`server/utils/requestBodyLimit.ts`). */
+const PAYLOAD_TOO_LARGE = 413
+
 /**
  * The most specific message a failed BFF / backend request carries, or `fallback`. A rate-limited
  * request (429) always reads as one, with the wait when the response names it, instead of the
- * caller's "could not be loaded" fallback.
+ * caller's "could not be loaded" fallback; a body over the limit (413) reads as the limit it broke
+ * (the error's `message`), not as the bare status text "Payload Too Large".
  */
 export function fetchErrorMessage(caught: unknown, fallback: string): string {
   const e = asFetchError(caught)
-  if (fetchErrorStatus(caught) === 429) return tooManyRequestsMessage(caught)
+  const status = fetchErrorStatus(caught)
+  if (status === 429) return tooManyRequestsMessage(caught)
+  if (status === PAYLOAD_TOO_LARGE && e.data?.message) return e.data.message
   return e.data?.statusMessage || e.data?.message || e.statusMessage || e.message || fallback
 }
 

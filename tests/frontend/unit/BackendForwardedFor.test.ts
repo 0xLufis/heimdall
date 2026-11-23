@@ -267,5 +267,7 @@ describe('a rate-limited answer reaches the user as one', () => {
     // Other failures are worded as before.
     expect(fetchErrorMessage({ statusCode: 403, data: { message: 'No.' } }, 'fallback')).toBe('No.')
     expect(fetchErrorMessage({}, 'fallback')).toBe('fallback')
+    // A body over the BFF limit names the limit, not just the status text.
+    expect(fetchErrorMessage({ statusCode: 413, data: { statusMessage: 'Payload Too Large', message: 'The request body is larger than 1048576 bytes.' } }, 'fallback')).toBe('The request body is larger than 1048576 bytes.')
   })
 })

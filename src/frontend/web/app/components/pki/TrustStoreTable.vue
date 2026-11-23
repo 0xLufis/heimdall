@@ -15,7 +15,7 @@ import {
   PLATFORM_TRUST_LABEL, trustOrganizationLabel, trustSourceLabel, type TrustedCa
 } from '~/utils/pki'
 import { downloadText, safeFileName } from '~/utils/fileDownload'
-import { pkiErrorMessage } from '~/composables/usePki'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 /**
  * The trust store (`trusted_ca_certificates`): every CA Heimdall trusts for chain validation of user
@@ -66,7 +66,7 @@ async function submitBind() {
     toast.success(target ? `${row.subject} now vouches only for ${trustOrganizationLabel(target, props.organizations)}.` : `${row.subject} is a platform CA again.`)
     bindRow.value = null
   } catch (e) {
-    bindError.value = pkiErrorMessage(e, 'The organisation could not be changed.')
+    bindError.value = fetchErrorMessage(e, 'The organisation could not be changed.')
   } finally {
     binding.value = false
   }
@@ -80,7 +80,7 @@ async function remove(row: TrustedCa) {
     await props.removeTrustedCa(row.id)
     toast.success(`Removed ${row.subject}; agents get the new trust bundle.`)
   } catch (e) {
-    toast.error(pkiErrorMessage(e, 'The CA could not be removed.'))
+    toast.error(fetchErrorMessage(e, 'The CA could not be removed.'))
   } finally {
     busyId.value = ''
   }
@@ -119,7 +119,7 @@ async function handleImport() {
     importOrganization.value = ''
     showImport.value = false
   } catch (e) {
-    toast.error(pkiErrorMessage(e, 'The CA certificates were refused.'))
+    toast.error(fetchErrorMessage(e, 'The CA certificates were refused.'))
   } finally {
     importing.value = false
   }
@@ -132,7 +132,7 @@ async function toggle(row: TrustedCa) {
     await props.setTrust(row.id, enable)
     toast.success(enable ? `Trusting ${row.subject} again.` : `No longer trusting ${row.subject}.`)
   } catch (e) {
-    toast.error(pkiErrorMessage(e, 'The trust status could not be changed.'))
+    toast.error(fetchErrorMessage(e, 'The trust status could not be changed.'))
   } finally {
     busyId.value = ''
   }

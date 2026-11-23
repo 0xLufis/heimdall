@@ -29,7 +29,7 @@ import type { ErrorCatalogInfo, ErrorTemplate, ErrorTemplateVersion } from '~/ty
 import { listItemContext } from '~/utils/contextMenuActions'
 import RbacButton from '~/components/common/RbacButton.vue'
 import { useRbacPermission } from '~/composables/useRbacPermission'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 
@@ -228,7 +228,7 @@ async function handleSubmitForm() {
     const err = asFetchError(caught)
     formError.value = err?.statusCode === 403
       ? 'Saving error templates needs the functional settings permission.'
-      : err?.data?.message || err?.message || 'Failed to save template.'
+      : fetchErrorMessage(err, 'Failed to save template.')
   } finally {
     isSubmitting.value = false
   }
@@ -269,7 +269,7 @@ async function handleDeleteTemplate() {
     const err = asFetchError(caught)
     formError.value = err?.statusCode === 403
       ? 'This template cannot be deleted with your permissions (shared templates: platform administrators only).'
-      : err?.data?.message || err?.message || 'Failed to delete template.'
+      : fetchErrorMessage(err, 'Failed to delete template.')
   } finally {
     isSubmitting.value = false
   }
@@ -356,7 +356,7 @@ async function openHistory(tmpl: ErrorTemplate) {
     historyVersions.value = await $fetch<ErrorTemplateVersion[]>(`/api/tickets/templates/${encodeURIComponent(tmpl.id)}/versions`)
   } catch (caught) {
     const err = asFetchError(caught)
-    historyError.value = err?.statusCode === 404 ? 'No recorded versions for this template.' : err?.data?.message || err?.message || 'Failed to load the version history.'
+    historyError.value = err?.statusCode === 404 ? 'No recorded versions for this template.' : fetchErrorMessage(err, 'Failed to load the version history.')
   } finally {
     historyLoading.value = false
   }

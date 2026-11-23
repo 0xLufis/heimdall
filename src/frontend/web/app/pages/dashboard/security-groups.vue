@@ -46,7 +46,7 @@ import AutomationApiKeysPanel from '~/components/admin/AutomationApiKeysPanel.vu
 import SkeletonTableRows from '~/components/skeletons/SkeletonTableRows.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import type ClaimsEvaluationSandboxComponent from '~/components/admin/ClaimsEvaluationSandbox.vue'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -207,8 +207,7 @@ async function handleSetOuGovernance(ouPath: string, level: 'read_write' | 'read
     successMsg.value = `OU '${ouPath}' governance set to '${level}'.`
     await fetchOus()
   } catch (caught) {
-    const err = asFetchError(caught)
-    error.value = err.data?.statusMessage || err.data?.message || err.message || 'Failed to update OU governance'
+    error.value = fetchErrorMessage(caught, 'Failed to update OU governance')
   } finally {
     approvingOuPath.value = null
   }

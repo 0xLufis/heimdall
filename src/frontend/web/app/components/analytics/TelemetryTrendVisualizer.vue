@@ -11,7 +11,7 @@ import { formatValue } from '~/utils/chartScale'
 import TimeSeriesChart, { type TimeSeriesPoint } from '~/components/charts/TimeSeriesChart.vue'
 import { Badge } from '~/components/ui/badge'
 import { TrendingUp, RefreshCw, ShieldAlert } from 'lucide-vue-next'
-import { asFetchError } from '~/utils/fetchError'
+import { fetchErrorMessage } from '~/utils/fetchError'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { Skeleton } from '~/components/ui/skeleton'
 
@@ -178,9 +178,8 @@ const fetchTrends = async () => {
       activeMetric.value = (data.metricKey && available.some(m => m.key === data.metricKey)) ? data.metricKey : available[0]!.key
     }
   } catch (caught) {
-    const err = asFetchError(caught)
     trendData.value = { ...emptySeries(), machineId: activeMachineId.value }
-    loadError.value = err?.data?.message || err?.statusMessage || err?.message || 'Trend data is unavailable'
+    loadError.value = fetchErrorMessage(caught, 'Trend data is unavailable')
   } finally {
     hasLoaded.value = true
     isLoading.value = false

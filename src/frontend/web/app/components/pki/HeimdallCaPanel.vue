@@ -9,7 +9,7 @@ import { Input } from '~/components/ui/input'
 import RbacButton from '~/components/common/RbacButton.vue'
 import { certificatePemProblem, daysUntil, expiryState, subjectProblem, trustSourceLabel, type IssuedCertificateRecord, type TrustedCa } from '~/utils/pki'
 import { downloadText, safeFileName } from '~/utils/fileDownload'
-import { pkiErrorMessage } from '~/composables/usePki'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 /**
  * The active Heimdall issuing CA: status, download, a new self-signed root, and the subordinate CA
@@ -61,7 +61,7 @@ async function downloadBundle() {
   try {
     downloadText(await props.fetchTrustBundle(), 'heimdall-trust-bundle.pem', 'application/x-pem-file')
   } catch (e) {
-    toast.error(pkiErrorMessage(e, 'The trust bundle could not be downloaded.'))
+    toast.error(fetchErrorMessage(e, 'The trust bundle could not be downloaded.'))
   } finally {
     busy.value = ''
   }
@@ -74,7 +74,7 @@ async function run(kind: typeof busy.value, action: () => Promise<unknown>, succ
     toast.success(success)
     return true
   } catch (e) {
-    toast.error(pkiErrorMessage(e, failure))
+    toast.error(fetchErrorMessage(e, failure))
     return false
   } finally {
     busy.value = ''

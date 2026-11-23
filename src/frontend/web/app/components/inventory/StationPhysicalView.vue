@@ -16,7 +16,7 @@ import {
 } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 
 /**
  * Hardware schematic of ONE station, built from that station's own component tree
@@ -87,8 +87,7 @@ const loadStationOptions = async () => {
       pickedStationId.value = firstStation.id
     }
   } catch (caught) {
-    const err = asFetchError(caught)
-    loadError.value = err?.data?.message || err?.message || 'Could not load the station list.'
+    loadError.value = fetchErrorMessage(caught, 'Could not load the station list.')
   }
 }
 
@@ -108,7 +107,7 @@ const loadTree = async (stationId: string) => {
     if (mine !== request) return
     loadError.value = err?.statusCode === 404 || err?.response?.status === 404
       ? 'This station is not registered in the machine directory.'
-      : (err?.data?.message || err?.message || 'Could not load the station hardware.')
+      : (fetchErrorMessage(err, 'Could not load the station hardware.'))
   } finally {
     if (mine === request) loading.value = false
   }

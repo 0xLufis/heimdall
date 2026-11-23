@@ -24,7 +24,8 @@ import SkeletonPage from '~/components/skeletons/SkeletonPage.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { usePageAccess } from '~/composables/usePageAccess'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
-import { usePki, pkiErrorMessage } from '~/composables/usePki'
+import { usePki } from '~/composables/usePki'
+import { fetchErrorMessage } from '~/utils/fetchError'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import { buildEntityLink } from '~/utils/entityLinks'
 import { formatDateTime } from '~/utils/dateFormat'
@@ -114,7 +115,7 @@ async function revoke() {
     toast.success(`Revoked ${c.commonName} (${revocationReasonLabel(reason.value)}).`)
     revoking.value = false
   } catch (caught) {
-    toast.error(pkiErrorMessage(caught, 'The certificate could not be revoked.'))
+    toast.error(fetchErrorMessage(caught, 'The certificate could not be revoked.'))
   } finally {
     busy.value = false
   }

@@ -33,7 +33,7 @@ import {
   KeyRoundIcon,
   GitBranchIcon,
 } from 'lucide-vue-next'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 
 const { user, userRole } = useAuthSession()
 
@@ -200,8 +200,7 @@ async function handleVerifyAndEnableMfa() {
     await evaluateUserMfaPolicy()
     setupStep.value = 3
   } catch (caught) {
-    const err = asFetchError(caught)
-    setupError.value = err.data?.message || err.message || 'Invalid verification code.'
+    setupError.value = fetchErrorMessage(caught, 'Invalid verification code.')
   } finally {
     verifyingSetup.value = false
   }
@@ -246,8 +245,7 @@ async function handleVerifyChallenge() {
       challengeSuccess.value = ''
     }, 1800)
   } catch (caught) {
-    const err = asFetchError(caught)
-    challengeError.value = err.data?.message || err.message || 'Verification challenge failed.'
+    challengeError.value = fetchErrorMessage(caught, 'Verification challenge failed.')
   } finally {
     challengingMfa.value = false
   }
@@ -267,8 +265,7 @@ async function openBackupCodesModal() {
     userBackupCodes.value = []
     backupCodesRemaining.value = res.backupCodesRemaining ?? 0
   } catch (caught) {
-    const err = asFetchError(caught)
-    backupCodesError.value = err.data?.message || err.message || 'Failed to retrieve recovery codes.'
+    backupCodesError.value = fetchErrorMessage(caught, 'Failed to retrieve recovery codes.')
   } finally {
     loadingBackupCodes.value = false
   }
@@ -288,8 +285,7 @@ async function handleRegenerateBackupCodes() {
     backupCodesRemaining.value = userBackupCodes.value.length
     await fetchMfaStatus()
   } catch (caught) {
-    const err = asFetchError(caught)
-    backupCodesError.value = err.data?.message || err.message || 'Failed to regenerate recovery codes.'
+    backupCodesError.value = fetchErrorMessage(caught, 'Failed to regenerate recovery codes.')
   } finally {
     regeneratingBackupCodes.value = false
   }
@@ -318,8 +314,7 @@ async function handleDisableMfa() {
     await fetchMfaStatus()
     await evaluateUserMfaPolicy()
   } catch (caught) {
-    const err = asFetchError(caught)
-    disableError.value = err.data?.message || err.message || 'Failed to disable MFA.'
+    disableError.value = fetchErrorMessage(caught, 'Failed to disable MFA.')
   } finally {
     disablingMfa.value = false
   }
@@ -397,8 +392,7 @@ async function handleSaveCopiaKey() {
     personalCopiaKey.value = ''
     copiaKeySuccess.value = res.message || 'Personal Copia API key saved successfully.'
   } catch (caught) {
-    const err = asFetchError(caught)
-    copiaKeyError.value = err.data?.statusMessage || err.message || 'Failed to save Copia key.'
+    copiaKeyError.value = fetchErrorMessage(caught, 'Failed to save Copia key.')
   } finally {
     savingCopiaKey.value = false
   }

@@ -29,7 +29,7 @@ import { useDedications } from '~/composables/useDedications'
 import { useAuthSession } from '~/composables/useAuthSession'
 import type { UserDedications } from '~/types/maintenance'
 import { GRANTABLE_PERMISSIONS, ORGANIZATIONS_MANAGE_PERMISSION, canManageOrganizations, roleSatisfies, roleLabel } from '~/utils/roles'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
 
 definePageMeta({
@@ -67,8 +67,7 @@ async function togglePermission(permission: string) {
     user.value = { ...user.value, permissions: res.permissions }
     toast.success(granted ? 'Permission revoked' : 'Permission granted')
   } catch (caught) {
-    const e = asFetchError(caught)
-    toast.error(e?.data?.statusMessage || e?.statusMessage || e?.message || 'Failed to change the permission')
+    toast.error(fetchErrorMessage(caught, 'Failed to change the permission'))
   } finally {
     savingPermission.value = null
   }

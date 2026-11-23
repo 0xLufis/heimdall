@@ -1,6 +1,6 @@
 import { ref, watch, type Ref } from 'vue'
 import { LIFECYCLE_HISTORY_PAGE, timelineEntryFromStoredEvent, type AgentLifecycleTimelineEntry } from '~/utils/agentLifecycle'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 
 interface HistoryPage {
   entries: AgentLifecycleTimelineEntry[]
@@ -63,7 +63,7 @@ export function useAgentLifecycleHistory(clientPcId: Ref<string | null | undefin
       entries.value = []
       hasMore.value = false
       cursor = null
-      error.value = err?.statusCode === 403 ? null : (err?.data?.message || err?.message || 'Lifecycle history unavailable')
+      error.value = err?.statusCode === 403 ? null : (fetchErrorMessage(err, 'Lifecycle history unavailable'))
     } finally {
       if (run === generation) loading.value = false
     }
@@ -86,7 +86,7 @@ export function useAgentLifecycleHistory(clientPcId: Ref<string | null | undefin
       if (run !== generation) return
       // The entries already shown stay; "Older reports" tries the same page again.
       const err = asFetchError(caught)
-      error.value = err?.data?.message || err?.message || 'Lifecycle history unavailable'
+      error.value = fetchErrorMessage(err, 'Lifecycle history unavailable')
       olderFailed.value = true
     } finally {
       if (run === generation) loading.value = false

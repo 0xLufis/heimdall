@@ -11,7 +11,7 @@ import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import { useAlertRules } from '~/composables/useAlertRules'
 import { WINDOW_OPTIONS } from '~/utils/fleetAnalytics'
 import { Activity, BarChart3, Bell, RefreshCw, Sparkles, Wrench } from 'lucide-vue-next'
-import { asFetchError } from '~/utils/fetchError'
+import { fetchErrorMessage } from '~/utils/fetchError'
 import { useTabQuery } from '~/composables/useTabQuery'
 
 definePageMeta({
@@ -46,9 +46,8 @@ const fetchFleetSummary = async () => {
     summaryData.value = res
     summaryError.value = null
   } catch (caught) {
-    const err = asFetchError(caught)
     if (request !== summaryRequest) return
-    summaryError.value = err?.data?.message || err?.statusMessage || err?.message || 'Fleet summary is unavailable'
+    summaryError.value = fetchErrorMessage(caught, 'Fleet summary is unavailable')
   } finally {
     if (request === summaryRequest) summaryLoading.value = false
   }

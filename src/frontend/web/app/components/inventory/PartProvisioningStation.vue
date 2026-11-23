@@ -24,7 +24,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { InventoryPart, PartUsageCostCenter, PartAuditRecord } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
-import { asFetchError } from '~/utils/fetchError'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 const props = defineProps<{
   parts: InventoryPart[]
@@ -218,8 +218,7 @@ const handleProvision = async () => {
       }
     }
   } catch (caught) {
-    const err = asFetchError(caught)
-    errorMessage.value = err.data?.statusMessage || err.message || 'Failed to provision part.'
+    errorMessage.value = fetchErrorMessage(caught, 'Failed to provision part.')
   } finally {
     isSubmitting.value = false
   }

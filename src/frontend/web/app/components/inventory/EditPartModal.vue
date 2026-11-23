@@ -23,7 +23,7 @@ import type {
   PartOperationalState
 } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
-import { asFetchError } from '~/utils/fetchError'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 const props = defineProps<{
   open: boolean
@@ -170,8 +170,7 @@ const handleSubmit = async () => {
       emit('update:open', false)
     }, 700)
   } catch (caught) {
-    const err = asFetchError(caught)
-    errorMessage.value = err.data?.statusMessage || err.message || 'Failed to update part.'
+    errorMessage.value = fetchErrorMessage(caught, 'Failed to update part.')
   } finally {
     isSubmitting.value = false
   }

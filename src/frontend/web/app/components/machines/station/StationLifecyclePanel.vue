@@ -13,7 +13,7 @@ import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import PageSection from '~/components/common/PageSection.vue'
-import { asFetchError } from '~/utils/fetchError'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 const props = defineProps<{ machine?: any | null }>()
 const emit = defineEmits<{ refresh: [] }>()
@@ -44,9 +44,8 @@ const submit = async () => {
     feedback.value = { ok: true, text: 'Station lifecycle disposition updated successfully.' }
     emit('refresh')
   } catch (caught) {
-    const err = asFetchError(caught)
     // Surface the failure instead of reporting a fake "logged" success.
-    feedback.value = { ok: false, text: `Failed to update lifecycle disposition: ${err?.data?.statusMessage || err?.statusMessage || err?.message || 'unknown error'}` }
+    feedback.value = { ok: false, text: `Failed to update lifecycle disposition: ${fetchErrorMessage(caught, 'unknown error')}` }
   } finally {
     submitting.value = false
   }

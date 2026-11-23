@@ -8,13 +8,7 @@ import {
   type SubordinateCsr,
   type TrustedCa
 } from '~/utils/pki'
-import { asFetchError } from '~/utils/fetchError'
-
-/** Message of an h3 error answered by a BFF route. */
-export function pkiErrorMessage(caught: unknown, fallback: string): string {
-  const e = asFetchError(caught)
-  return e.data?.statusMessage || e.statusMessage || e.data?.message || e.message || fallback
-}
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 /**
  * PKI administration state for the PKI page (`/dashboard/admin/pki`): the Heimdall CA, the trust
@@ -46,7 +40,7 @@ export function usePki() {
     error.value = ''
     const results = await Promise.allSettled([loadCa(), loadTrustStore(), loadCertificates()])
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
-    if (failed) error.value = pkiErrorMessage(failed.reason, 'The PKI state could not be loaded.')
+    if (failed) error.value = fetchErrorMessage(failed.reason, 'The PKI state could not be loaded.')
     loading.value = false
   }
 

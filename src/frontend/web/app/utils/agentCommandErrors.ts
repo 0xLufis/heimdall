@@ -1,6 +1,7 @@
 import { restrictedAgentConfigKeys } from '~/utils/agentConfigUpdatePolicy'
 import { TRUST_BUNDLE_CONFIG_KEY } from '~/utils/agentTrustBundle'
 import { organizationlessRefusalMessage } from '~/utils/organizationlessControl'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 /** HTTP status the backend answers when it cannot sign agent commands (no HEIMDALL_MASTER_PRIVATE_KEY). */
 export const COMMAND_SIGNING_UNAVAILABLE_STATUS = 503
@@ -18,7 +19,7 @@ export function describeAgentCommandError(err: unknown, fallback = 'Failed to qu
   }
   // A client PC without an organisation: system administrators only (backend OrganizationlessClientPcControl).
   if (status === 403) return organizationlessRefusalMessage(err) ?? 'You are not allowed to send this command to agents.'
-  return e?.data?.message || e?.data?.statusMessage || e?.message || fallback
+  return fetchErrorMessage(e, fallback)
 }
 
 /**

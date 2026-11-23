@@ -37,7 +37,7 @@ import {
   Smartphone,
   X,
 } from 'lucide-vue-next'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import { damewareLaunchUri, rdpProfile, remoteClientHost } from '~/utils/remoteClientHost'
 import { ORGANIZATIONLESS_CONTROL_HINT, mayControlClientPc, organizationlessRefusalMessage } from '~/utils/organizationlessControl'
 
@@ -206,7 +206,7 @@ const resolveEndpoint = async (): Promise<boolean> => {
     linkState.value = 'error'
     const organizationless = organizationlessRefusalMessage(caught, props.controller?.organizationId)
     organizationlessRefused.value = !!organizationless
-    linkError.value = organizationless ?? (err?.data?.message || err?.message || 'Could not resolve the remote access link for this controller.')
+    linkError.value = organizationless ?? (fetchErrorMessage(err, 'Could not resolve the remote access link for this controller.'))
     return false
   }
 }
@@ -222,8 +222,7 @@ const handleSaveLink = async () => {
     applyEndpointToForm(access.vnc)
     linkState.value = access.vnc ? 'linked' : 'unlinked'
   } catch (caught) {
-    const err = asFetchError(caught)
-    linkError.value = err?.data?.message || err?.message || 'Could not save the endpoint link.'
+    linkError.value = fetchErrorMessage(caught, 'Could not save the endpoint link.')
   } finally {
     isSavingLink.value = false
   }
@@ -240,8 +239,7 @@ const handleUnlink = async () => {
     applyEndpointToForm(null)
     linkState.value = 'unlinked'
   } catch (caught) {
-    const err = asFetchError(caught)
-    linkError.value = err?.data?.message || err?.message || 'Could not remove the endpoint link.'
+    linkError.value = fetchErrorMessage(caught, 'Could not remove the endpoint link.')
   } finally {
     isSavingLink.value = false
   }

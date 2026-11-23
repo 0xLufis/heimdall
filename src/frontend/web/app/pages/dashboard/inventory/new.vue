@@ -29,7 +29,7 @@ import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import type { InventoryPart, PartLifecycleCondition, PartOperationalState } from '~/types/inventory'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -280,7 +280,7 @@ const handleSubmitSingle = async () => {
   } catch (caught) {
     const err = asFetchError(caught)
     console.error('Failed to log part:', caught)
-    toast.error(err?.data?.message || err?.message || 'Failed to ingest asset. Please check fields and retry.')
+    toast.error(fetchErrorMessage(err, 'Failed to ingest asset. Please check fields and retry.'))
   } finally {
     isSingleSubmitting.value = false
   }
@@ -462,7 +462,7 @@ const handleSubmitBatch = async () => {
   } catch (caught) {
     const err = asFetchError(caught)
     console.error('Batch import failed:', caught)
-    toast.error(err?.data?.message || err?.message || 'Failed to complete batch import.')
+    toast.error(fetchErrorMessage(err, 'Failed to complete batch import.'))
   } finally {
     isBatchSubmitting.value = false
   }

@@ -2,6 +2,7 @@
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { fetchErrorMessage } from '~/utils/fetchError'
 import {
   Activity,
   Flame,
@@ -107,9 +108,6 @@ const stateClass = (state: string) => {
 const fmt = (value: unknown, digits = 1) =>
   typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : '–'
 
-const errorText = (err: any, fallback: string) =>
-  err?.data?.statusMessage || err?.data?.message || err?.statusMessage || err?.message || fallback
-
 async function fetchStatus() {
   try {
     status.value = await $fetch<SimStatus>('/api/simulator/status')
@@ -117,7 +115,7 @@ async function fetchStatus() {
     // 403 (simulation disabled) or BFF failure: show it as offline instead of stale numbers.
     status.value = {
       sim_offline: true,
-      error: errorText(err, 'Simulator status unavailable'),
+      error: fetchErrorMessage(err, 'Simulator status unavailable'),
       active_fleet: 0,
       total_dispatched: 0,
       total_errors: 0,
@@ -147,7 +145,7 @@ async function simAction(action: string, body: Record<string, unknown>, fallback
     await fetchStatus()
   } catch (err) {
     actionFailed.value = true
-    actionMessage.value = errorText(err, 'Simulator command failed')
+    actionMessage.value = fetchErrorMessage(err, 'Simulator command failed')
   } finally {
     loading.value = false
   }
@@ -203,7 +201,7 @@ async function generateInstantDevTicket() {
     emit('ticketCreated')
   } catch (err) {
     actionFailed.value = true
-    actionMessage.value = errorText(err, 'Error creating dev ticket.')
+    actionMessage.value = fetchErrorMessage(err, 'Error creating dev ticket.')
   } finally {
     loading.value = false
   }

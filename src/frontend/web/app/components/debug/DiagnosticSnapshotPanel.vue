@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '~/components/ui/dialog'
 import RbacButton from '@/components/common/RbacButton.vue'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import { ORGANIZATIONLESS_CONTROL_HINT, mayControlClientPc, organizationlessRefusalMessage } from '~/utils/organizationlessControl'
 import { useRbacPermission } from '~/composables/useRbacPermission'
 
@@ -58,7 +58,7 @@ async function triggerDiagnosticSnapshot() {
   } catch (caught) {
     const err = asFetchError(caught)
     snapshotError.value = organizationlessRefusalMessage(caught, props.controller?.organizationId)
-      ?? (err?.data?.message || err?.message || 'Failed to capture diagnostic snapshot')
+      ?? (fetchErrorMessage(err, 'Failed to capture diagnostic snapshot'))
   } finally {
     isCapturingSnapshot.value = false
   }

@@ -49,7 +49,7 @@ import { controllerPath, machinePath, type MachinePageTab } from '~/utils/entity
 import { ticketIsOpen, stationStatus, ticketPriorityTone, ticketStatus } from '~/utils/stationStatus'
 import { formatDate, formatDateTime, relativeTimeLabel } from '~/utils/dateFormat'
 import { slaState } from '~/utils/dashboardFormat'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import type { TableSort } from '~/utils/dataTable'
 import type { MaintenanceTicket, MaintenanceEvent } from '~/types/maintenance'
 import type { TicketEscalationState } from '~/utils/escalationMatrix'
@@ -88,7 +88,7 @@ async function loadMachines() {
     const status = err?.statusCode ?? (caught as any)?.response?.status
     loadError.value = status === 401 || status === 403
       ? { kind: 'forbidden', message: '' }
-      : { kind: 'error', message: err?.data?.statusMessage || err?.statusMessage || err?.message || '' }
+      : { kind: 'error', message: fetchErrorMessage(err, '') }
   } finally {
     loaded.value = true
   }
@@ -268,8 +268,7 @@ async function setStatus(next: 'active' | 'maintenance') {
     await $fetch(`/api/machines/${encodeURIComponent(stationId.value)}/status`, { method: 'PATCH', body: { status: next } })
     await refresh()
   } catch (caught) {
-    const err = asFetchError(caught)
-    statusError.value = err?.data?.statusMessage || err?.statusMessage || err?.message || 'The status could not be changed.'
+    statusError.value = fetchErrorMessage(caught, 'The status could not be changed.')
   } finally {
     statusBusy.value = false
   }

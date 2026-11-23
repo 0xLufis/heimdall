@@ -18,7 +18,7 @@ import { Badge } from '~/components/ui/badge'
 import { useMaintenance } from '~/composables/useMaintenance'
 import { authClient } from '~/utils/auth-client'
 import { isQrAction, type QrAction } from '~/utils/qrActionGenerator'
-import { asFetchError } from '~/utils/fetchError'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 definePageMeta({
   layout: false // Standalone lightweight mobile layout
@@ -117,8 +117,7 @@ async function handleCheckIn() {
     checkInSuccess.value = true
     toast.success(`Check-in registered for ${stationId.value || 'Station'}`)
   } catch (caught) {
-    const err = asFetchError(caught)
-    toast.error('Failed to complete check-in: ' + (err?.data?.message || err?.message || 'Network error'))
+    toast.error('Failed to complete check-in: ' + (fetchErrorMessage(caught, 'Network error')))
   } finally {
     isExecuting.value = false
   }

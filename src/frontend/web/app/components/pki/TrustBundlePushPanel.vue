@@ -6,9 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '~/com
 import { Input } from '~/components/ui/input'
 import RbacButton from '~/components/common/RbacButton.vue'
 import { useAuthSession } from '~/composables/useAuthSession'
-import { pkiErrorMessage } from '~/composables/usePki'
 import { isPlatformAdminRole } from '~/utils/roles'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 
 /**
  * Re-pushes the current trust bundle to the agents (`POST /api/pki/trust-bundle/push` → the backend's
@@ -40,7 +39,7 @@ async function push() {
     toast.error(status === 503
       ? 'Command signing is unavailable (HEIMDALL_MASTER_PRIVATE_KEY is not configured).'
       : status === 409 ? 'The trust store holds no trusted CA certificate; nothing to push.'
-        : pkiErrorMessage(caught, 'The trust bundle could not be pushed.'))
+        : fetchErrorMessage(caught, 'The trust bundle could not be pushed.'))
   } finally {
     pushing.value = false
   }

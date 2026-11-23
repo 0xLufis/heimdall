@@ -38,7 +38,7 @@ import SkeletonPage from '~/components/skeletons/SkeletonPage.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { formatDate, formatDateTime } from '~/utils/dateFormat'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import type { TableSort } from '~/utils/dataTable'
 
 definePageMeta({ layout: 'shadcn-dashboard' })
@@ -78,11 +78,6 @@ const { showSkeleton, track } = useInitialLoad(() => !!org.value)
 
 usePageBreadcrumb(() => org.value?.name ?? '', { title: () => (org.value ? `${org.value.name} · Organizations` : 'Organizations') })
 
-const errorText = (e: unknown, fallback: string) => {
-  const err = asFetchError(e)
-  return err?.data?.statusMessage || err?.statusMessage || err?.data?.message || err?.message || fallback
-}
-
 async function loadOrgs() {
   try {
     const res = await $fetch<{ organizations: Organisation[] }>('/api/organizations')
@@ -90,7 +85,7 @@ async function loadOrgs() {
     loadError.value = null
   } catch (caught) {
     const status = asFetchError(caught)?.statusCode
-    loadError.value = status === 401 || status === 403 ? { kind: 'forbidden', message: '' } : { kind: 'error', message: errorText(caught, '') }
+    loadError.value = status === 401 || status === 403 ? { kind: 'forbidden', message: '' } : { kind: 'error', message: fetchErrorMessage(caught, '') }
   }
 }
 
@@ -112,7 +107,7 @@ async function loadMembers() {
     members.value = []
     membersError.value = asFetchError(caught)?.statusCode === 403
       ? 'Only members of this organisation can see its roster.'
-      : errorText(caught, 'The roster could not be loaded.')
+      : fetchErrorMessage(caught, 'The roster could not be loaded.')
   } finally {
     membersLoaded.value = true
   }
@@ -133,7 +128,7 @@ async function changeRole(member: Member, role: Role) {
     toast.success(`${member.user.name} is now ${role}`)
     member.role = role
   } catch (e) {
-    toast.error(errorText(e, 'Role change failed'))
+    toast.error(fetchErrorMessage(e, 'Role change failed'))
     // Re-read so the control shows the role that is really stored.
     await loadMembers()
   }
@@ -149,7 +144,7 @@ async function removeMember() {
     members.value = members.value.filter(m => m.id !== member.id)
     void loadOrgs()
   } catch (e) {
-    toast.error(errorText(e, 'Remove failed'))
+    toast.error(fetchErrorMessage(e, 'Remove failed'))
   } finally {
     removing.value = null
   }
@@ -191,7 +186,7 @@ async function invite() {
     inviteEmail.value = ''
     await Promise.all([loadMembers(), loadOrgs(), loadInvitations()])
   } catch (e) {
-    toast.error(errorText(e, 'Invite failed'))
+    toast.error(fetchErrorMessage(e, 'Invite failed'))
   } finally {
     inviting.value = false
   }
@@ -214,7 +209,7 @@ async function loadInvitations() {
     invitationsError.value = ''
   } catch (caught) {
     invitations.value = []
-    invitationsError.value = errorText(caught, 'The invitations could not be loaded.')
+    invitationsError.value = fetchErrorMessage(caught, 'The invitations could not be loaded.')
   } finally {
     invitationsLoaded.value = true
   }
@@ -237,7 +232,7 @@ async function reissue(invitation: OrganisationInvitation) {
     issued.value = await $fetch<IssuedInvitation>(`/api/organizations/${org.value.id}/invitations/${invitation.id}/reissue`, { method: 'POST' })
     toast.success(`New link for ${invitation.email}. The previous link no longer works.`)
   } catch (e) {
-    toast.error(errorText(e, 'The link could not be renewed'))
+    toast.error(fetchErrorMessage(e, 'The link could not be renewed'))
   } finally {
     reissuing.value = ''
     await loadInvitations()
@@ -254,7 +249,7 @@ async function withdraw() {
     toast.success(`Invitation for ${invitation.email} withdrawn`)
     if (issued.value?.invitation.id === invitation.id) issued.value = null
   } catch (e) {
-    toast.error(errorText(e, 'The invitation could not be withdrawn'))
+    toast.error(fetchErrorMessage(e, 'The invitation could not be withdrawn'))
   } finally {
     await loadInvitations()
   }
@@ -284,7 +279,7 @@ async function saveName() {
     renaming.value = false
     await loadOrgs()
   } catch (e) {
-    toast.error(errorText(e, 'Update failed'))
+    toast.error(fetchErrorMessage(e, 'Update failed'))
   } finally {
     saving.value = false
   }
@@ -298,7 +293,7 @@ async function deleteOrg() {
     toast.success(`Organization "${org.value.name}" deleted`)
     router.push('/dashboard/organizations')
   } catch (e) {
-    toast.error(errorText(e, 'Delete failed'))
+    toast.error(fetchErrorMessage(e, 'Delete failed'))
   } finally {
     confirmDelete.value = false
   }

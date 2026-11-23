@@ -5,7 +5,7 @@ import {
   type FleetStation,
   type FleetStationsMeta
 } from '~/utils/fleetAnalytics'
-import { asFetchError } from '~/utils/fetchError'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 /**
  * Fleet analytics station rows (GET /api/analytics/fleet-stations → backend
@@ -33,9 +33,8 @@ export function useFleetAnalytics() {
       error.value = null
       hasLoaded.value = true
     } catch (caught) {
-      const err = asFetchError(caught)
       if (sequence !== requestSequence) return
-      error.value = err?.data?.message || err?.statusMessage || err?.message || 'Fleet data is unavailable'
+      error.value = fetchErrorMessage(caught, 'Fleet data is unavailable')
     } finally {
       if (sequence === requestSequence) isLoading.value = false
     }

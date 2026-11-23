@@ -10,7 +10,7 @@ import { Input } from '~/components/ui/input'
 import RbacButton from '~/components/common/RbacButton.vue'
 import { REVOCATION_REASONS, buildIssueRequest, crlDownloadPath, expiryState, revocationReasonLabel, type IssuedCertificateRecord, type IssuedCertificateResult, type IssueKind } from '~/utils/pki'
 import { downloadBase64, downloadText, safeFileName } from '~/utils/fileDownload'
-import { pkiErrorMessage } from '~/composables/usePki'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 /**
  * Certificates issued by the Heimdall CA: issue a user (UPN / e-mail SAN) or computer (hostname +
@@ -80,7 +80,7 @@ async function handleIssue() {
     toast.success(`Certificate issued for ${issued.value.record.commonName}.`)
     csrPem.value = ''
   } catch (e) {
-    toast.error(pkiErrorMessage(e, 'The certificate could not be issued.'))
+    toast.error(fetchErrorMessage(e, 'The certificate could not be issued.'))
   } finally {
     issuing.value = false
   }
@@ -100,7 +100,7 @@ async function handleRevoke(c: IssuedCertificateRecord) {
     await props.revoke(c.id, revokeReason.value)
     toast.success(`Revoked ${c.commonName} (${revocationReasonLabel(revokeReason.value)}).`)
   } catch (e) {
-    toast.error(pkiErrorMessage(e, 'The certificate could not be revoked.'))
+    toast.error(fetchErrorMessage(e, 'The certificate could not be revoked.'))
   } finally {
     confirmRevokeId.value = ''
   }

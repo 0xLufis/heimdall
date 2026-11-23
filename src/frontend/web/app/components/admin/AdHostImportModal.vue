@@ -22,7 +22,7 @@ import {
   PlusIcon,
   Trash2Icon,
 } from 'lucide-vue-next'
-import { asFetchError } from '~/utils/fetchError'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 const props = defineProps<{
   open: boolean
@@ -192,8 +192,7 @@ async function generatePreview() {
       totalFound.value = res.totalFound || previewResults.value.length
     }
   } catch (caught) {
-    const err = asFetchError(caught)
-    errorMessage.value = err?.data?.message || err?.message || 'Failed to evaluate ingestion preview.'
+    errorMessage.value = fetchErrorMessage(caught, 'Failed to evaluate ingestion preview.')
   } finally {
     previewLoading.value = false
   }
@@ -229,8 +228,7 @@ async function executeImport() {
       emit('close')
     }, 1500)
   } catch (caught) {
-    const err = asFetchError(caught)
-    errorMessage.value = err?.data?.message || err?.message || 'Failed to ingest hosts into fleet.'
+    errorMessage.value = fetchErrorMessage(caught, 'Failed to ingest hosts into fleet.')
   } finally {
     importing.value = false
   }

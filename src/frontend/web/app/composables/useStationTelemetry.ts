@@ -1,6 +1,6 @@
 import { ref, shallowRef, shallowReactive, computed, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import type { MaintenanceEvent, MaintenanceTicket } from '~/types/maintenance'
-import { asFetchError } from '~/utils/fetchError'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 /**
  * Station-level production KPIs.
@@ -455,9 +455,8 @@ export const useStationTelemetry = () => {
       stationKpisError.value = null
       lastRefreshedAt.value = new Date()
     } catch (caught) {
-      const err = asFetchError(caught)
       // Keep the last known-good data; surface the failure instead of inventing values.
-      stationKpisError.value = err?.data?.message || err?.message || 'Station telemetry unavailable'
+      stationKpisError.value = fetchErrorMessage(caught, 'Station telemetry unavailable')
     } finally {
       isLoading.value = false
     }

@@ -12,7 +12,7 @@ import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Badge } from '~/components/ui/badge'
 import { ShieldCheckIcon, UploadCloudIcon, KeyIcon, AlertCircleIcon, FileCodeIcon } from 'lucide-vue-next'
-import { asFetchError } from '~/utils/fetchError'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 defineProps<{
   open: boolean
@@ -117,8 +117,7 @@ async function submitImport() {
     emit('close')
     rawPem.value = ''
   } catch (caught) {
-    const err = asFetchError(caught)
-    errorMessage.value = err?.data?.message || err?.message || 'Failed to parse and import root certificate.'
+    errorMessage.value = fetchErrorMessage(caught, 'Failed to parse and import root certificate.')
   } finally {
     importing.value = false
   }

@@ -21,7 +21,7 @@ import {
   machineGroupSubtreeIds,
   machineTypeOptions
 } from '~/utils/machineGroupTree'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
@@ -102,7 +102,7 @@ async function fetchGroups() {
     const err = asFetchError(caught)
     console.error('Failed to load machine groups', caught)
     // Keep the last list; an empty tree would read as "no groups configured".
-    loadError.value = err?.data?.message || err?.statusMessage || err?.message || 'Machine groups could not be loaded'
+    loadError.value = fetchErrorMessage(err, 'Machine groups could not be loaded')
   } finally {
     isLoading.value = false
   }
@@ -210,7 +210,7 @@ async function saveGroup() {
   } catch (caught) {
     const err = asFetchError(caught)
     console.error('Failed to save machine group', caught)
-    toast.error(err?.data?.message || err?.statusMessage || err?.message || 'Failed to save machine group')
+    toast.error(fetchErrorMessage(err, 'Failed to save machine group'))
   } finally {
     isSaving.value = false
   }
@@ -241,7 +241,7 @@ async function confirmDelete() {
   } catch (caught) {
     const err = asFetchError(caught)
     console.error('Failed to delete group', caught)
-    toast.error(err?.data?.message || err?.statusMessage || err?.message || 'Failed to delete group')
+    toast.error(fetchErrorMessage(err, 'Failed to delete group'))
   } finally {
     isDeleting.value = false
   }

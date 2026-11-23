@@ -17,6 +17,7 @@ import TimeZoneSelect from '~/components/common/TimeZoneSelect.vue'
 import { DEFAULT_TIME_ZONE, timeZoneLabel } from '~/utils/timeZones'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
 import { formatDate } from '~/utils/dateFormat'
+import { fetchErrorMessage } from '~/utils/fetchError'
 import type { TableSort } from '~/utils/dataTable'
 
 definePageMeta({
@@ -28,11 +29,6 @@ definePageMeta({
 // users create organizations and manage the ones they are a member of (delete: owners only).
 // Better-Auth's organization plugin only lets an organization's own owners / admins act.
 const canCreate = ref(false)
-
-/** Message of an h3 error answered by a BFF route. */
-function errorMessage(e: any, fallback: string): string {
-  return e?.data?.statusMessage || e?.statusMessage || e?.data?.message || e?.message || fallback
-}
 
 const loading = ref(true)
 const creating = ref(false)
@@ -80,7 +76,7 @@ async function handleSubmitOrg() {
     editingOrg.value = null
     await fetchOrgs()
   } catch (e) {
-    toast.error(errorMessage(e, 'Operation failed'))
+    toast.error(fetchErrorMessage(e, 'Operation failed'))
   } finally {
     creating.value = false
   }
@@ -113,7 +109,7 @@ async function handleDeleteOrg(org: any) {
     toast.success(`Organization "${org.name}" deleted`)
     await fetchOrgs()
   } catch (e) {
-    toast.error(errorMessage(e, 'Delete failed'))
+    toast.error(fetchErrorMessage(e, 'Delete failed'))
   }
 }
 
