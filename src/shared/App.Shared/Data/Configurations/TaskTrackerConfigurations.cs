@@ -30,6 +30,51 @@ internal sealed class TaskBoardTaskConfiguration : IEntityTypeConfiguration<Task
         builder.Property(e => e.Severity).HasDefaultValue(TaskBoardSeverities.Default);
         // Unique per organization; tasks without one share the global sequence.
         builder.HasIndex(e => new { e.OrganizationId, e.TaskKey }).IsUnique().AreNullsDistinct(false).HasFilter("task_key IS NOT NULL");
+        // "My tasks", the team overview and the assignee filter look tasks up by person.
+        builder.HasIndex(e => e.AssigneeUserId);
+    }
+}
+
+internal sealed class TaskBoardTaskDependencyConfiguration : IEntityTypeConfiguration<TaskBoardTaskDependency>
+{
+    public void Configure(EntityTypeBuilder<TaskBoardTaskDependency> builder)
+    {
+        builder.ToTable("task_board_task_dependencies");
+        builder.HasKey(e => e.Id);
+        builder.HasIndex(e => e.OrganizationId);
+        // One row per pair; the unique index also serves "blockers of a task".
+        builder.HasIndex(e => new { e.BlockedTaskId, e.BlockingTaskId }).IsUnique();
+        // "Tasks this one blocks".
+        builder.HasIndex(e => e.BlockingTaskId);
+        builder.HasOne<TaskBoardTask>().WithMany().HasForeignKey(e => e.BlockedTaskId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<TaskBoardTask>().WithMany().HasForeignKey(e => e.BlockingTaskId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class TaskBoardCommentConfiguration : IEntityTypeConfiguration<TaskBoardComment>
+{
+    public void Configure(EntityTypeBuilder<TaskBoardComment> builder)
+    {
+        builder.ToTable("task_board_comments");
+        builder.HasKey(e => e.Id);
+        builder.HasIndex(e => e.OrganizationId);
+        builder.HasIndex(e => new { e.TaskId, e.CreatedAt });
+        builder.HasOne<TaskBoardTask>().WithMany().HasForeignKey(e => e.TaskId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class TaskBoardMentionConfiguration : IEntityTypeConfiguration<TaskBoardMention>
+{
+    public void Configure(EntityTypeBuilder<TaskBoardMention> builder)
+    {
+        builder.ToTable("task_board_mentions");
+        builder.HasKey(e => e.Id);
+        builder.HasIndex(e => e.OrganizationId);
+        builder.HasIndex(e => new { e.TaskId, e.CommentId });
+        // Reverse lookup: tasks mentioning a target.
+        builder.HasIndex(e => new { e.Kind, e.TargetId });
+        builder.HasOne<TaskBoardTask>().WithMany().HasForeignKey(e => e.TaskId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<TaskBoardComment>().WithMany().HasForeignKey(e => e.CommentId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

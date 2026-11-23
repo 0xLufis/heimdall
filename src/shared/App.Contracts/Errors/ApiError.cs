@@ -55,6 +55,8 @@ public class ApiError
         ErrorCode.TicketClosureBlocked => "The ticket cannot be closed while blocking linked tasks are not done.",
         ErrorCode.TaskTrackerUnavailable => "The external task tracker could not be reached or refused the request.",
         ErrorCode.CrossOrganizationReference => "The change would leave references between organisations.",
+        ErrorCode.TaskBlocked => "The task cannot be done while tasks blocking it are not done.",
+        ErrorCode.TaskDependencyCycle => "The task dependency would form a cycle.",
         ErrorCode.AuthenticationRequired => "Authentication credentials are required.",
         ErrorCode.InvalidCredentials => "The provided credentials are invalid.",
         ErrorCode.InvalidAgentKey => "The agent authentication key is invalid or rejected.",

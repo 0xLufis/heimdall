@@ -29,6 +29,10 @@ public enum ErrorCode
     TaskTrackerUnavailable = 2007,
     /// <summary>The change would leave rows of one organisation referencing rows of another (e.g. a client PC move).</summary>
     CrossOrganizationReference = 2008,
+    /// <summary>A board task cannot be moved to Done while tasks blocking it are not Done.</summary>
+    TaskBlocked = 2009,
+    /// <summary>The task dependency would form a cycle (the blocker already waits for the task).</summary>
+    TaskDependencyCycle = 2010,
 
     // Security, Authentication & Governance (3000 - 3999)
     AuthenticationRequired = 3000,

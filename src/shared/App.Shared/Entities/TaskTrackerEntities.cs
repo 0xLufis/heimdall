@@ -110,8 +110,19 @@ public class TaskBoardTask
     [Required, MaxLength(16)]
     public string Severity { get; set; } = TaskBoardSeverities.Default;
 
+    /// <summary>
+    /// Who does the task, as shown: the user's name when <see cref="AssigneeUserId"/> is set, else free text (rows from
+    /// before people were resolved, Lua <c>tasks.assign(id, "name")</c> with a name that is no user).
+    /// </summary>
     [MaxLength(255)]
     public string? Assignee { get; set; }
+
+    /// <summary>
+    /// The assignee as a user (Better-Auth <c>auth.user.id</c>, like <see cref="DelegationRecipe.PrimaryUserId"/>), set
+    /// when the assigned value named a user id or e-mail of a member of the task's organisation; null for free text.
+    /// </summary>
+    [MaxLength(128)]
+    public string? AssigneeUserId { get; set; }
 
     public DateTimeOffset? DueAt { get; set; }
 
@@ -123,6 +134,98 @@ public class TaskBoardTask
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? CompletedAt { get; set; }
+}
+
+/// <summary>
+/// "<see cref="BlockedTaskId"/> is blocked by <see cref="BlockingTaskId"/>" (<c>task_board_task_dependencies</c>): the
+/// blocked task cannot be moved to Done while the blocking one is not Done. Both tasks belong to the same organization
+/// (<see cref="OrganizationId"/> is theirs); the graph has no cycles (<c>TaskBoardDependencyRules</c>). Rows go with
+/// either task.
+/// </summary>
+[Table("task_board_task_dependencies")]
+public class TaskBoardTaskDependency
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>The organization of both tasks (null: shared tasks).</summary>
+    [MaxLength(128)]
+    public string? OrganizationId { get; set; }
+
+    /// <summary>The task that waits.</summary>
+    public Guid BlockedTaskId { get; set; }
+
+    /// <summary>The task that has to be Done first.</summary>
+    public Guid BlockingTaskId { get; set; }
+
+    [MaxLength(255)]
+    public string? CreatedBy { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>
+/// A comment on a board task (<c>task_board_comments</c>); its body may carry mentions (<c>TaskMentions</c>), recorded
+/// in <see cref="TaskBoardMention"/> with the comment's id. Deleted with the task.
+/// </summary>
+[Table("task_board_comments")]
+public class TaskBoardComment
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>The task's organization (copied on create, for tenant filtering).</summary>
+    [MaxLength(128)]
+    public string? OrganizationId { get; set; }
+
+    public Guid TaskId { get; set; }
+
+    /// <summary>Author (<c>auth.user.id</c>); null for comments written by a Lua script without a run-as user.</summary>
+    [MaxLength(128)]
+    public string? AuthorUserId { get; set; }
+
+    /// <summary>Author's display name when the comment was written.</summary>
+    [MaxLength(255)]
+    public string? AuthorName { get; set; }
+
+    [Required]
+    public string Body { get; set; } = string.Empty;
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Last edit; null when never edited.</summary>
+    public DateTimeOffset? EditedAt { get; set; }
+}
+
+/// <summary>
+/// A resolved mention (<c>@[label](kind:id)</c>) in a task's description (<see cref="CommentId"/> null) or in one of
+/// its comments (<c>task_board_mentions</c>), for reverse lookup ("tasks mentioning station X"). Rewritten on every
+/// save of the text; only targets visible to the writer and compatible with the task's organization are stored.
+/// </summary>
+[Table("task_board_mentions")]
+public class TaskBoardMention
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>The task's organization (for tenant filtering).</summary>
+    [MaxLength(128)]
+    public string? OrganizationId { get; set; }
+
+    public Guid TaskId { get; set; }
+
+    /// <summary>The comment whose body holds the mention; null for the task's description.</summary>
+    public Guid? CommentId { get; set; }
+
+    /// <summary>Target kind (<c>TaskMentionKinds</c>): user, ticket, machine, part, task, client, machine-group, personnel-group.</summary>
+    [Required, MaxLength(32)]
+    public string Kind { get; set; } = string.Empty;
+
+    /// <summary>Target id as the token names it (a GUID, or a user id).</summary>
+    [Required, MaxLength(128)]
+    public string TargetId { get; set; } = string.Empty;
+
+    /// <summary>The target's name as the server resolved it at save time (not the token's label).</summary>
+    [Required, MaxLength(255)]
+    public string Label { get; set; } = string.Empty;
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 /// <summary>

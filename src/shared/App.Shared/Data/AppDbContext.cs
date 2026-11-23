@@ -141,6 +141,9 @@ public class AppDbContext : DbContext
     public DbSet<TaskTrackerConnection> TaskTrackerConnections { get; set; }
     public DbSet<TaskBoardTask> TaskBoardTasks { get; set; }
     public DbSet<TicketTaskLink> TicketTaskLinks { get; set; }
+    public DbSet<TaskBoardTaskDependency> TaskBoardTaskDependencies { get; set; }
+    public DbSet<TaskBoardComment> TaskBoardComments { get; set; }
+    public DbSet<TaskBoardMention> TaskBoardMentions { get; set; }
     public DbSet<ComponentTelemetryBinding> ComponentTelemetryBindings { get; set; }
     public DbSet<OuCertificateRule> OuCertificateRules { get; set; }
     public DbSet<TrustedCaCertificate> TrustedCaCertificates { get; set; }
@@ -319,6 +322,13 @@ public class AppDbContext : DbContext
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == CurrentOrganizationId);
         // Board tasks follow the ticket rule: tasks without an organization are shared.
         modelBuilder.Entity<TaskBoardTask>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+        // Dependencies, comments and mentions carry their task's organization and follow the task's rule.
+        modelBuilder.Entity<TaskBoardTaskDependency>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+        modelBuilder.Entity<TaskBoardComment>()
+            .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
+        modelBuilder.Entity<TaskBoardMention>()
             .HasQueryFilter(e => CurrentOrganizationId == null || e.OrganizationId == null || e.OrganizationId == CurrentOrganizationId);
 
         modelBuilder.Entity<PersonnelGroup>()

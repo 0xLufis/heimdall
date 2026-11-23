@@ -21,6 +21,13 @@ public sealed class TaskBoardFilter
     public bool? Linked { get; set; }
     /// <summary>Only tasks linked to this ticket.</summary>
     public Guid? TicketId { get; set; }
+    /// <summary>Exact assignee user id (<see cref="TaskBoardTask.AssigneeUserId"/>).</summary>
+    public string? AssigneeUserId { get; set; }
+    /// <summary>true: only tasks with a blocker that is not Done; false: only tasks without one.</summary>
+    public bool? Blocked { get; set; }
+    /// <summary>With <see cref="MentionTargetId"/>: only tasks whose description or comments mention this target (canonical kind).</summary>
+    public string? MentionKind { get; set; }
+    public string? MentionTargetId { get; set; }
     /// <summary>A <see cref="TaskBoardSort"/> key; null = <see cref="TaskBoardSort.Manual"/>.</summary>
     public string? Sort { get; set; }
     /// <summary>Reverses the sort key's natural direction when set (null = the natural direction).</summary>
@@ -116,9 +123,12 @@ public static class TaskBoardQueries
 
     /// <summary>
     /// Filters and orders <paramref name="tasks"/>. <paramref name="links"/> are the ticket links the linked / ticket
-    /// filters look at (native links only are considered); without them those filters match nothing.
+    /// filters look at (native links only are considered); <paramref name="dependencies"/> the dependency rows of the
+    /// blocked filter (a blocker's status is read from <paramref name="tasks"/>); <paramref name="mentions"/> the mention
+    /// rows of the mention filter. Without them those filters match nothing (blocked = false matches everything).
     /// </summary>
-    public static IQueryable<TaskBoardTask> Apply(IQueryable<TaskBoardTask> tasks, TaskBoardFilter filter, IQueryable<TicketTaskLink>? links = null)
+    public static IQueryable<TaskBoardTask> Apply(IQueryable<TaskBoardTask> tasks, TaskBoardFilter filter, IQueryable<TicketTaskLink>? links = null,
+        IQueryable<TaskBoardTaskDependency>? dependencies = null, IQueryable<TaskBoardMention>? mentions = null)
     {
         var query = tasks;
         if (!string.IsNullOrWhiteSpace(filter.Status)) query = query.Where(t => t.Status == filter.Status);
@@ -128,6 +138,26 @@ public static class TaskBoardQueries
         {
             var assignee = filter.Assignee.Trim().ToLower();
             query = query.Where(t => t.Assignee != null && t.Assignee.ToLower() == assignee);
+        }
+        if (!string.IsNullOrWhiteSpace(filter.AssigneeUserId))
+        {
+            var userId = filter.AssigneeUserId.Trim();
+            query = query.Where(t => t.AssigneeUserId == userId);
+        }
+        if (filter.Blocked is { } blocked)
+        {
+            var rows = dependencies ?? Enumerable.Empty<TaskBoardTaskDependency>().AsQueryable();
+            var openBlockerStatus = TaskBoardStatuses.Done;
+            var blockedIds = rows.Where(d => tasks.Any(b => b.Id == d.BlockingTaskId && b.Status != openBlockerStatus)).Select(d => d.BlockedTaskId);
+            query = blocked ? query.Where(t => blockedIds.Contains(t.Id)) : query.Where(t => !blockedIds.Contains(t.Id));
+        }
+        if (!string.IsNullOrWhiteSpace(filter.MentionKind) && !string.IsNullOrWhiteSpace(filter.MentionTargetId))
+        {
+            var kind = filter.MentionKind;
+            var target = filter.MentionTargetId.Trim();
+            var mentioning = (mentions ?? Enumerable.Empty<TaskBoardMention>().AsQueryable())
+                .Where(m => m.Kind == kind && m.TargetId == target).Select(m => m.TaskId);
+            query = query.Where(t => mentioning.Contains(t.Id));
         }
         if (!string.IsNullOrWhiteSpace(filter.Text))
         {
@@ -165,6 +195,8 @@ public sealed class TaskBoardDraft
     /// <summary>Null: <see cref="TaskBoardSeverities.Default"/> (Critical when the linked ticket is a line stop).</summary>
     public string? Severity { get; set; }
     public string? Assignee { get; set; }
+    /// <summary>The user <see cref="Assignee"/> was resolved to (set by the host, which checks the user is visible).</summary>
+    public string? AssigneeUserId { get; set; }
     public DateTimeOffset? DueAt { get; set; }
     /// <summary>Null: To do.</summary>
     public string? Status { get; set; }
@@ -182,6 +214,11 @@ public sealed class TaskBoardChanges
     public string? Severity { get; set; }
     /// <summary>Empty / whitespace removes the assignee.</summary>
     public string? Assignee { get; set; }
+    /// <summary>
+    /// The user <see cref="Assignee"/> was resolved to (set by the host after checking the user is visible); applied
+    /// together with <see cref="Assignee"/>, so a free-text assignee clears a previous user.
+    /// </summary>
+    public string? AssigneeUserId { get; set; }
     public DateTimeOffset? DueAt { get; set; }
     public bool ClearDueAt { get; set; }
     public string? Status { get; set; }
@@ -191,6 +228,8 @@ public sealed class TaskBoardChanges
 public static class TaskBoardRules
 {
     public const int MaxTitleLength = 255;
+    /// <summary>Longest task comment body.</summary>
+    public const int MaxCommentLength = 10_000;
 
     public static string UnknownStatus(string? value) => $"Unknown status '{value}' (ToDo, InProgress, Done).";
     public static string UnknownPriority(string? value) => $"Unknown priority '{value}' ({string.Join(", ", TaskBoardPriorities.All)}).";
@@ -229,6 +268,7 @@ public static class TaskBoardRules
             Priority = priority,
             Severity = severity,
             Assignee = Assignee(draft.Assignee),
+            AssigneeUserId = Assignee(draft.Assignee) == null ? null : UserId(draft.AssigneeUserId),
             DueAt = draft.DueAt,
             CreatedBy = createdBy,
             CreatedAt = now,
@@ -258,7 +298,11 @@ public static class TaskBoardRules
         if (changes.Description != null) task.Description = changes.Description;
         if (priority != null) task.Priority = priority;
         if (severity != null) task.Severity = severity;
-        if (changes.Assignee != null) task.Assignee = Assignee(changes.Assignee);
+        if (changes.Assignee != null)
+        {
+            task.Assignee = Assignee(changes.Assignee);
+            task.AssigneeUserId = task.Assignee == null ? null : UserId(changes.AssigneeUserId);
+        }
         if (changes.ClearDueAt) task.DueAt = null;
         else if (changes.DueAt != null) task.DueAt = changes.DueAt;
         if (status != null && status != task.Status)
@@ -274,8 +318,9 @@ public static class TaskBoardRules
     public static TaskBoardTask Copy(TaskBoardTask t) => new()
     {
         Id = t.Id, OrganizationId = t.OrganizationId, TaskKey = t.TaskKey, Title = t.Title, Description = t.Description,
-        Status = t.Status, Priority = t.Priority, Severity = t.Severity, Assignee = t.Assignee, DueAt = t.DueAt,
-        SortOrder = t.SortOrder, CreatedBy = t.CreatedBy, CreatedAt = t.CreatedAt, UpdatedAt = t.UpdatedAt, CompletedAt = t.CompletedAt
+        Status = t.Status, Priority = t.Priority, Severity = t.Severity, Assignee = t.Assignee, AssigneeUserId = t.AssigneeUserId,
+        DueAt = t.DueAt, SortOrder = t.SortOrder, CreatedBy = t.CreatedBy, CreatedAt = t.CreatedAt, UpdatedAt = t.UpdatedAt,
+        CompletedAt = t.CompletedAt
     };
 
     private static string? Assignee(string? value)
@@ -284,4 +329,30 @@ public static class TaskBoardRules
         var trimmed = value.Trim();
         return trimmed.Length > 255 ? trimmed[..255] : trimmed;
     }
+
+    private static string? UserId(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var trimmed = value.Trim();
+        return trimmed.Length > MaxUserIdLength ? null : trimmed;
+    }
+
+    /// <summary>Longest user id stored (<see cref="TaskBoardTask.AssigneeUserId"/>).</summary>
+    public const int MaxUserIdLength = 128;
+}
+
+/// <summary>
+/// What a board view shows around a task: its blockers and the tasks it blocks, the resolved mentions of its
+/// description and the number of comments. Loaded for a whole listing at once (no query per task).
+/// </summary>
+public sealed record TaskBoardRelations(
+    IReadOnlyList<TaskBoardTaskRef> BlockedBy,
+    IReadOnlyList<TaskBoardTaskRef> Blocks,
+    IReadOnlyList<TaskMentionRef> Mentions,
+    int CommentCount)
+{
+    public static TaskBoardRelations Empty { get; } = new(Array.Empty<TaskBoardTaskRef>(), Array.Empty<TaskBoardTaskRef>(), Array.Empty<TaskMentionRef>(), 0);
+
+    /// <summary>A blocker is not Done (<see cref="TaskBoardDependencyRules.IsBlocked"/>).</summary>
+    public bool IsBlocked => TaskBoardDependencyRules.IsBlocked(BlockedBy);
 }

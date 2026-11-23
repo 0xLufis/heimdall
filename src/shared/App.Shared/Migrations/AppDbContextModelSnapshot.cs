@@ -4714,6 +4714,117 @@ namespace App.Shared.Migrations
                     b.ToTable("system_settings", "backend");
                 });
 
+            modelBuilder.Entity("App.Shared.Entities.TaskBoardComment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AuthorName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("author_name");
+
+                    b.Property<string>("AuthorUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("author_user_id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("EditedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_at");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_board_comments");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_task_board_comments_organization_id");
+
+                    b.HasIndex("TaskId", "CreatedAt")
+                        .HasDatabaseName("ix_task_board_comments_task_id_created_at");
+
+                    b.ToTable("task_board_comments", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.TaskBoardMention", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("CommentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("comment_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("label");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("TargetId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("target_id");
+
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_board_mentions");
+
+                    b.HasIndex("CommentId")
+                        .HasDatabaseName("ix_task_board_mentions_comment_id");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_task_board_mentions_organization_id");
+
+                    b.HasIndex("Kind", "TargetId")
+                        .HasDatabaseName("ix_task_board_mentions_kind_target_id");
+
+                    b.HasIndex("TaskId", "CommentId")
+                        .HasDatabaseName("ix_task_board_mentions_task_id_comment_id");
+
+                    b.ToTable("task_board_mentions", "backend");
+                });
+
             modelBuilder.Entity("App.Shared.Entities.TaskBoardTask", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4725,6 +4836,11 @@ namespace App.Shared.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
                         .HasColumnName("assignee");
+
+                    b.Property<string>("AssigneeUserId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("assignee_user_id");
 
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("timestamp with time zone")
@@ -4796,6 +4912,9 @@ namespace App.Shared.Migrations
                     b.HasKey("Id")
                         .HasName("pk_task_board_tasks");
 
+                    b.HasIndex("AssigneeUserId")
+                        .HasDatabaseName("ix_task_board_tasks_assignee_user_id");
+
                     b.HasIndex("OrganizationId")
                         .HasDatabaseName("ix_task_board_tasks_organization_id");
 
@@ -4810,6 +4929,51 @@ namespace App.Shared.Migrations
                     NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("OrganizationId", "TaskKey"), false);
 
                     b.ToTable("task_board_tasks", "backend");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.TaskBoardTaskDependency", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BlockedTaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("blocked_task_id");
+
+                    b.Property<Guid>("BlockingTaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("blocking_task_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("OrganizationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("organization_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_board_task_dependencies");
+
+                    b.HasIndex("BlockingTaskId")
+                        .HasDatabaseName("ix_task_board_task_dependencies_blocking_task_id");
+
+                    b.HasIndex("OrganizationId")
+                        .HasDatabaseName("ix_task_board_task_dependencies_organization_id");
+
+                    b.HasIndex("BlockedTaskId", "BlockingTaskId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_task_board_task_dependencies_blocked_task_id_blocking_task_");
+
+                    b.ToTable("task_board_task_dependencies", "backend");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.TaskTrackerConnection", b =>
@@ -6440,6 +6604,49 @@ namespace App.Shared.Migrations
                     b.Navigation("ClientPc");
 
                     b.Navigation("Machine");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.TaskBoardComment", b =>
+                {
+                    b.HasOne("App.Shared.Entities.TaskBoardTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_board_comments_task_board_tasks_task_id");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.TaskBoardMention", b =>
+                {
+                    b.HasOne("App.Shared.Entities.TaskBoardComment", null)
+                        .WithMany()
+                        .HasForeignKey("CommentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_task_board_mentions_task_board_comments_comment_id");
+
+                    b.HasOne("App.Shared.Entities.TaskBoardTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_board_mentions_task_board_tasks_task_id");
+                });
+
+            modelBuilder.Entity("App.Shared.Entities.TaskBoardTaskDependency", b =>
+                {
+                    b.HasOne("App.Shared.Entities.TaskBoardTask", null)
+                        .WithMany()
+                        .HasForeignKey("BlockedTaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_board_task_dependencies_task_board_tasks_blocked_task_");
+
+                    b.HasOne("App.Shared.Entities.TaskBoardTask", null)
+                        .WithMany()
+                        .HasForeignKey("BlockingTaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_board_task_dependencies_task_board_tasks_blocking_task");
                 });
 
             modelBuilder.Entity("App.Shared.Entities.TicketAttachment", b =>
