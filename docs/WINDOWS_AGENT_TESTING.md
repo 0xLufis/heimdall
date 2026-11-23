@@ -84,20 +84,20 @@ infra/windows/
 ### Step 1: Check Prerequisites & Compile Agent for Windows
 ```bash
 python3 tools/test_windows_agent.py --check-prereqs
-python3 tools/test_windows_agent.py --build-agent
+just windows-build
 ```
-This builds a self-contained `win-x64` executable `heimdall-agent.exe` (the project's `AssemblyName`) directly into `infra/windows/shared/agent/`.
+This builds a self-contained `win-x64` executable `heimdall-agent.exe` (the project's `AssemblyName`) directly into `infra/windows/shared/agent/`, with the dev features (`-p:HeimdallDevFeatures=true`): the VM runs the agent's ADS / OPC UA simulation servers, which a plain Release build does not contain.
 
 ### Step 2: Start the Windows Container
-The Windows container is gated under the `windows` profile in `docker-compose.yml`:
+The Windows container is gated under the `windows` profile in `docker-compose.yml`; `just windows-start` builds the agent first when `heimdall-agent.exe` is missing:
 ```bash
-docker compose --profile windows up -d windows-agent
+just windows-start
 ```
 *Note: First boot will download the official Windows 10 LTSC image and execute the automated unattended setup. You can observe progress in your web browser at `http://localhost:8006`.*
 
 ### Step 3: Check Container Status
 ```bash
-python3 tools/test_windows_agent.py --status
+just windows-status      # = python3 tools/test_windows_agent.py --status
 ```
 
 ---

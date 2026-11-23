@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
 Heimdall Windows Agent Orchestrator & Test Runner
-Automates building the self-contained win-x64 agent binary, managing the
-Windows 10 LTSC Docker container, and executing the Windows endpoint test suite.
+Checks the host prerequisites, shows the Windows 10 LTSC VM's ports and runs the Windows endpoint test suite;
+building the agent and starting / stopping the VM delegate to the just recipes (windows-build, windows-start,
+windows-stop). Without flags: prerequisites, build, start, status, tests.
 """
 
 import sys
@@ -13,7 +14,6 @@ import socket
 import shutil
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SHARED_AGENT_DIR = os.path.join(ROOT_DIR, "infra", "windows", "shared", "agent")
 WINDOWS_HOST = "127.0.0.1"
 
 
@@ -58,43 +58,15 @@ def check_prerequisites():
     return all_ok
 
 
-def build_agent_win64():
-    print("\n>> Building Heimdall Agent for Windows (win-x64, self-contained)...")
-    os.makedirs(SHARED_AGENT_DIR, exist_ok=True)
-    cmd = [
-        "dotnet", "publish",
-        "src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj",
-        "-r", "win-x64",
-        "-c", "Release",
-        "--self-contained", "true",
-        "-o", SHARED_AGENT_DIR
-    ]
-    ok = run_cmd(cmd)
-    if ok:
-        exe_path = os.path.join(SHARED_AGENT_DIR, "heimdall-agent.exe")
-        if os.path.exists(exe_path):
-            size_mb = round(os.path.getsize(exe_path) / (1024 * 1024), 2)
-            print(f"  ✓ Windows binary generated: {exe_path} ({size_mb} MB)")
-            return True
-    return False
+def just(recipe):
+    """Build, start and stop go through the justfile, so there is one definition of each (the agent build
+    must carry the dev features: the VM runs the ADS / OPC UA simulation servers)."""
+    return run_cmd(["just", recipe])
 
 
 def build_container_image():
     print("\n>> Building Windows Agent Docker Image...")
-    cmd = ["docker", "compose", "--profile", "windows", "build", "windows-agent"]
-    return run_cmd(cmd)
-
-
-def start_container():
-    print("\n>> Starting Windows Agent Container (Windows 10 LTSC)...")
-    cmd = ["docker", "compose", "--profile", "windows", "up", "-d", "windows-agent"]
-    return run_cmd(cmd)
-
-
-def stop_container():
-    print("\n>> Stopping Windows Agent Container...")
-    cmd = ["docker", "compose", "--profile", "windows", "stop", "windows-agent"]
-    return run_cmd(cmd)
+    return run_cmd(["docker", "compose", "--profile", "windows", "build", "windows-agent"])
 
 
 def check_port(host, port, timeout=1.0):
@@ -134,10 +106,10 @@ def run_tests():
 def main():
     parser = argparse.ArgumentParser(description="Heimdall Windows Agent Orchestrator")
     parser.add_argument("--check-prereqs", action="store_true", help="Check host prerequisites")
-    parser.add_argument("--build-agent", action="store_true", help="Compile win-x64 agent binary into shared folder")
+    parser.add_argument("--build-agent", action="store_true", help="just windows-build: win-x64 agent with dev features into infra/windows/shared/agent")
     parser.add_argument("--build-image", action="store_true", help="Build Windows container Dockerfile")
-    parser.add_argument("--up", action="store_true", help="Start the Windows agent container")
-    parser.add_argument("--down", action="store_true", help="Stop the Windows agent container")
+    parser.add_argument("--up", action="store_true", help="just windows-start")
+    parser.add_argument("--down", action="store_true", help="just windows-stop")
     parser.add_argument("--status", action="store_true", help="Show Windows container port status")
     parser.add_argument("--test", action="store_true", help="Run Windows endpoint integration tests")
 
@@ -147,8 +119,8 @@ def main():
     if not any(vars(args).values()):
         if not check_prerequisites():
             sys.exit(1)
-        build_agent_win64()
-        start_container()
+        just("windows-build")
+        just("windows-start")
         show_status()
         run_tests()
         return
@@ -157,17 +129,17 @@ def main():
         sys.exit(0 if check_prerequisites() else 1)
 
     if args.build_agent:
-        build_agent_win64()
+        just("windows-build")
 
     if args.build_image:
         build_container_image()
 
     if args.up:
-        start_container()
+        just("windows-start")
         show_status()
 
     if args.down:
-        stop_container()
+        just("windows-stop")
 
     if args.status:
         show_status()

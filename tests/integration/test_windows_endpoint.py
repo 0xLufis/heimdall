@@ -153,7 +153,7 @@ def main():
     if not ports_ok:
         print("\n⚠️ Windows Agent HTTP port 5998 is not currently reachable.")
         print("If the Windows container is currently booting or installing, please allow a few minutes.")
-        print("Run 'python3 tools/test_windows_agent.py' to launch and orchestrate the environment.")
+        print("Run 'just windows-start' (or 'python3 tools/test_windows_agent.py' for build, start and tests).")
         sys.exit(1)
 
     # 2. Agent Configurator API
