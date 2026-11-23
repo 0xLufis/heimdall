@@ -4,7 +4,6 @@ import UsePartModal from '../../../src/frontend/web/app/components/inventory/Use
 import AssetTemplatesManager from '../../../src/frontend/web/app/components/inventory/AssetTemplatesManager.vue'
 import MachineDocumentImportModal from '../../../src/frontend/web/app/components/inventory/MachineDocumentImportModal.vue'
 import SparePartsPolicyManager from '../../../src/frontend/web/app/components/inventory/SparePartsPolicyManager.vue'
-import InventoryCodeScannerModal from '../../../src/frontend/web/app/components/inventory/InventoryCodeScannerModal.vue'
 import type { InventoryPart, AssetTemplateDefinition, MachineSparePartItem, SparePartsReportingSummary } from '../../../src/frontend/web/app/types/inventory'
 import { pickSearchable } from './helpers/choiceControls'
 
@@ -224,24 +223,6 @@ describe('Parts Inventory UI & Component Integration Tests', () => {
       expect(wrapper.text()).toContain('100%')
       expect(wrapper.text()).toContain('Line 1 - OP10 CNC Cell')
       expect(wrapper.text()).toContain('Max 2 qty')
-    })
-  })
-
-  // -------------------------------------------------------------------------
-  // InventoryCodeScannerModal Tests
-  // -------------------------------------------------------------------------
-  describe('InventoryCodeScannerModal.vue', () => {
-    it('provides Look-up, Use Up, and Log Part workflows with quick simulation codes', () => {
-      const wrapper = mount(InventoryCodeScannerModal, {
-        props: { open: true }
-      })
-
-      expect(wrapper.text()).toContain('Code Scan Interface')
-      expect(wrapper.text()).toContain('Look-up')
-      expect(wrapper.text()).toContain('Use Up')
-      expect(wrapper.text()).toContain('Log Part')
-      expect(wrapper.text()).toContain('Beckhoff IPC (IPC-1001)')
-      expect(wrapper.text()).toContain('RFID Tag Payload')
     })
   })
 })

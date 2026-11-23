@@ -21,8 +21,6 @@ function expectDevGated(relative: string, declaration: string) {
 
 describe('sample literals are compiled into dev builds only', () => {
   it.each([
-    ['server/api/inventory/tree.get.ts', 'const SEED_MACHINES'],
-    ['server/api/inventory/tree.get.ts', 'const SEED_CLIENTS'],
     ['server/api/inventory/filter.ts', 'const SEED_INVENTORY'],
     ['server/utils/partsInventoryStore.ts', 'const DEV_SEED_TAGS'],
     ['server/utils/technicianRulesStore.ts', 'export const SEEDED_CANDIDATES'],

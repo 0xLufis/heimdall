@@ -299,31 +299,13 @@ To avoid switching between analytics tabs and the shop-floor geography, the map 
 
 **Station 3D model link.** Endpoint managers set a station's glTF model in the 3D twin tab (`StationModelLinkEditor.vue` → `PUT /api/machines/{id}/model-3d` → backend `PUT /api/v1/Machine/{id}/model-3d`, stored as `metadata.model3dUrl`). Same-origin `.glb` / `.gltf` paths only, as the viewer loads nothing else (`app/utils/stationModelUrl.ts`); while the backend has no such endpoint the BFF answers 501. There is no upload yet: the file has to be served by the web UI (e.g. `public/models/`).
 
-## 6. Dynamic 5-Tab Asset Template Engine (`AssetTabbedEditor.vue`)
+## 6. Asset Templates
 
-Managing diverse industrial equipment (sensors, servo drives, IPCs, software licenses, dispensing nozzles) requires flexible data input without hardcoding rigid database columns.
-
-`AssetTabbedEditor.vue` organizes asset configuration across 5 tabs:
-
-| Tab | Purpose | Fields & Functionality |
-| :--- | :--- | :--- |
-| **1. Identity** | Core Identification | Asset Name, Display Label, Equipment Type, Manufacturer (with inline modal creation), Model Number, Serial Number (with auto-generation button), Responsible Teams. |
-| **2. Topology** | Spatial & Network Graph | Assigned Station (`LINE-A-OP10`), Managing IPC / Controller, Parent Assembly (recursive tree), Lateral Interconnects. |
-| **3. Commercial** | Financial Asset Tracking | Procurement Cost in HUF (`costInHUF`), Quantity, Supplier Vendor, Purchase Date, Calculated Total Valuation. |
-| **4. Specs** | Semi-Structured Attributes | Dynamic key-value pairs stored in PostgreSQL JSONB `metadata`. Supports types: `string`, `number`, `boolean`, `json`. Autocomplete suggests keys from `useAssetReferenceCache`. |
-| **5. Templates** | Templating & Batch Provisioning | Reusable property templates categorized by equipment domain (`Sensor`, `Vision`, `Motion`, `Dispenser`, `Safety`). Supports variable interpolation and JSON import/export. |
-
-### 6.1 Template Variable Interpolation & Filter Pipeline
-Templates support dynamic token replacement during asset provisioning:
-* Syntax: `{{variable | filter}}`
-* Supported Filters:
-  * `uppercase`: Converts string to uppercase.
-  * `slugify`: Converts text to URL/system slug format.
-  * `padzero(length)`: Left-pads numeric strings with zeroes.
-* Dynamic System Tokens:
-  * `$uuid`: Generates a fresh RFC 4122 v4 UUID.
-  * `$timestamp`: Inserts current ISO 8601 UTC timestamp.
-  * `$randomSerial(prefix)`: Generates an alphanumeric serial string.
+Asset templates are the backend's parts catalogue (`/api/v1/parts-catalogue/asset-templates`, BFF
+`server/utils/partsCatalogueBackend.ts`), managed on the inventory page (`AssetTemplatesManager.vue`,
+`CreateEditTemplateModal.vue`). An earlier client-side five-tab asset editor with `{{variable | filter}}`
+interpolation (`AssetTabbedEditor.vue`, `useJsonTemplateEngine`, `useAssetReferenceCache`) was never mounted on
+any page and was removed (2026-11-23).
 
 ---
 
@@ -418,15 +400,13 @@ threshold, condition and installed-in station. Paging reaches `MaxOffset` (500).
   * `addComment(id, text)`: Appends a comment to a ticket.
 * **`useLauncher()`**, **`useLauncherProviders()`**: Open the global launcher and register launcher runners (section 7).
 * **`useGlobalContextMenu()`**: Manages application-wide right-click context menu state, viewport bounding, and target entity context data.
-* **`useAssetReferenceCache()`**: Caches manufacturers, suppliers, and known metadata keys across form modals.
 * **`useOpsDashboard()`**: The operations dashboard (`/dashboard`): `GET /api/dashboard/summary` (BFF, `server/utils/dashboardSummary.ts`) computes line stops, SLA breaches, unassigned work, the urgency-ranked "needs attention" list, stations with open tickets, the caller's own tickets, controllers not reporting (5 min), spares below minimum and a 7-day opened/resolved trend from the caller's own data; refreshed every 20 s while visible.
 
 ### Core Components:
 * **`InteractiveMapCanvas.vue`**: AutoCAD DXF vector map renderer with zoom/pan, context menus, and clickable anchor pins.
 * **`GlobalContextMenu.vue`**: Viewport-clamped context menu providing deep entity navigation and native browser menu pass-through.
 * **`TicketMetricsOverview.vue`**: Interactive hero metrics banner with accessible click-to-filter, active rings, and clear toggling.
-* **`AssetTabbedEditor.vue`**: 5-tab dynamic asset creation and editing modal.
-* **`QrScannerModal.vue`**: Camera-based barcode and QR code scanner for mobile floor inspections.
+* **`ui/qr-scanner/QrScanner.vue`**: Camera-based barcode and QR code scanner for mobile floor inspections.
 * **`LauncherDialog.vue`** / **`LauncherTrigger.vue`**: The global launcher and the field-like buttons that open it (sidebar, overview).
 
 ---

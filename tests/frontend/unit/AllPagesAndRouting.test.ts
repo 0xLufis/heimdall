@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import InteractiveMap from '~/components/dashboard/InteractiveMap.vue'
-import InventoryTreeTable from '~/components/dashboard/InventoryTreeTable.vue'
 import UserTable from '~/components/dashboard/UserTable.vue'
 
 describe('All Pages, Components, and Table Selectors Test Suite', () => {
@@ -25,23 +24,6 @@ describe('All Pages, Components, and Table Selectors Test Suite', () => {
         return Promise.resolve({
           ok: true,
           text: () => Promise.resolve(`0\nSECTION\n2\nENTITIES\n0\nINSERT\n2\nCNC_MACHINE\n5\nCNC-MC-12\n10\n10.0\n20\n20.0\n0\nCIRCLE\n5\nC-TANK-4\n10\n50.0\n20\n50.0\n40\n10.0\n0\nENDSEC\n0\nEOF`)
-        })
-      }
-      if (url.includes('/api/inventory/tree')) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({
-            tree: [
-              {
-                id: 'm-1',
-                name: 'OP10-Load',
-                displayName: 'Station 10 - Loading',
-                organizationId: 'Production Floor A',
-                responsibleTeams: [{ id: 't-1', name: 'Controls Engineering' }],
-                children: []
-              }
-            ]
-          })
         })
       }
       if (url.includes('/api/inventory/teams')) {
@@ -91,15 +73,6 @@ describe('All Pages, Components, and Table Selectors Test Suite', () => {
     })
     await new Promise(r => setTimeout(r, 50))
     expect(wrapper.exists()).toBe(true)
-  })
-
-  it('renders InventoryTreeTable with team filter selectors and table headers', async () => {
-    const wrapper = mount(InventoryTreeTable, {
-      props: { primaryKey: 'machine' }
-    })
-    await new Promise(r => setTimeout(r, 50))
-    expect(wrapper.text()).toContain('All Teams')
-    expect(wrapper.text()).toContain('Columns')
   })
 
   it('renders UserTable with user entries and role selectors', async () => {
