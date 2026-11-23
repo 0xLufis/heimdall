@@ -27,6 +27,9 @@ const props = withDefaults(defineProps<{
   class?: HTMLAttributes["class"]
   wrapperClass?: HTMLAttributes["class"]
 }>(), {
+  // The value may be a list (multiple), so the rule wants an array default; an empty string is the
+  // single-select default this component always had (a factory, since the type includes arrays).
+  // eslint-disable-next-line vue/require-valid-default-prop
   modelValue: () => "",
   modelModifiers: () => ({}),
   size: 'md',
