@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
 """
-Heimdall Dev Manager & Service Health Monitor
-Orchestrates backend, agent daemon, web frontend, fleet simulator, Windows agent, and database services.
+Heimdall dev service health monitor: `just status` (one report, --json) and `just watch` (live refresh).
+Probes the ports of the database, backend, MQTT broker, frontend, agent, simulator and the Windows test VM.
+Starting and stopping services is the justfile's job (`just start|stop|restart`, `just windows ...`).
 """
 
 import sys
-import os
 import socket
 import urllib.request
-import subprocess
 import argparse
 import time
 import json
 
-ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 CORE_SERVICES = [
     {"name": "PostgreSQL Database", "host": "127.0.0.1", "port": 5432, "type": "tcp", "cat": "Data Storage"},
@@ -115,89 +113,20 @@ def watch_status(interval=2.0, include_windows=True):
         print("\n\033[93mMonitor stopped.\033[0m")
 
 
-def run_tests():
-    python_bin = "venv/bin/python" if os.path.exists("venv/bin/python") else sys.executable
-
-    print("\n>>> 1. Running Seed Data Integrity Pipeline...")
-    res = subprocess.run([python_bin, "seed_data/seed_pipeline.py", "--validate"], cwd=ROOT_DIR)
-    if res.returncode != 0:
-        print("❌ Seed data validation failed.")
-        return False
-
-    print("\n>>> 2. Running .NET Backend Test Suite (xUnit, 162 tests)...")
-    res = subprocess.run(["dotnet", "test", "Heimdall.sln"], cwd=ROOT_DIR)
-    if res.returncode != 0:
-        print("❌ Backend tests failed.")
-        return False
-
-    print("\n>>> 3. Running Frontend Test Suite (Vitest, 275 tests)...")
-    res = subprocess.run(["bun", "run", "test"], cwd=os.path.join(ROOT_DIR, "src", "frontend", "web"))
-    if res.returncode != 0:
-        print("❌ Frontend tests failed.")
-        return False
-
-    print("\n>>> 4. Running Fleet Simulator Smoke Test...")
-    res = subprocess.run([python_bin, "simulators/fleet/fleet_simulator.py", "--smoke-test", "--count", "5"], cwd=ROOT_DIR)
-    if res.returncode != 0:
-        print("ℹ️ Note: Fleet simulator smoke test requires the backend's embedded MQTT broker on port 1883.")
-
-    print("\n✅ Verification Suite Execution Finished.")
-    return True
-
-
-def run_windows_command(subcmd):
-    script = os.path.join(ROOT_DIR, "tools", "test_windows_agent.py")
-    if subcmd in ("start", "up"):
-        subprocess.run([sys.executable, script, "--up"])
-    elif subcmd in ("stop", "down"):
-        subprocess.run([sys.executable, script, "--down"])
-    elif subcmd == "restart":
-        subprocess.run([sys.executable, script, "--down"])
-        time.sleep(1)
-        subprocess.run([sys.executable, script, "--up"])
-    elif subcmd == "status":
-        subprocess.run([sys.executable, script, "--status"])
-    elif subcmd == "build":
-        subprocess.run([sys.executable, script, "--build-agent"])
-        subprocess.run([sys.executable, script, "--build-image"])
-    elif subcmd == "test":
-        subprocess.run([sys.executable, script, "--test"])
-    elif subcmd == "launch":
-        launch_script = os.path.join(ROOT_DIR, "tools", "launch_agent_win.py")
-        subprocess.run([sys.executable, launch_script])
-    else:
-        print(f"Unknown windows subcommand: {subcmd}")
-        print("Available: start, stop, restart, status, build, test, launch")
-
-
 def main():
-    parser = argparse.ArgumentParser(description="Heimdall Dev Manager & Service Health Monitor")
-    parser.add_argument("command", nargs="?", default="status",
-                        choices=["status", "watch", "check-health", "test", "test-windows", "tui", "windows"],
-                        help="Dev manager command")
-    parser.add_argument("subcommand", nargs="?", default="status", help="Subcommand for windows command")
+    parser = argparse.ArgumentParser(description="Heimdall dev service health monitor (just status / just watch)")
+    parser.add_argument("command", nargs="?", default="status", choices=["status", "watch"],
+                        help="status: one report; watch: refresh until Ctrl+C")
     parser.add_argument("--interval", type=float, default=2.0, help="Refresh interval in seconds for watch mode")
     parser.add_argument("--json", action="store_true", help="Output status in JSON format")
     parser.add_argument("--no-windows", action="store_true", help="Exclude Windows container services from check")
 
     args = parser.parse_args()
 
-    if args.command == "status":
-        get_status(include_windows=not args.no_windows, output_json=args.json)
-    elif args.command in ("watch", "monitor"):
+    if args.command == "watch":
         watch_status(interval=args.interval, include_windows=not args.no_windows)
-    elif args.command == "check-health":
-        ok = get_status(include_windows=False, output_json=args.json)
-        sys.exit(0 if ok else 1)
-    elif args.command == "test":
-        run_tests()
-    elif args.command == "test-windows":
-        run_windows_command("test")
-    elif args.command == "windows":
-        run_windows_command(args.subcommand)
-    elif args.command == "tui":
-        from tools.tui import main as run_tui
-        run_tui()
+    else:
+        get_status(include_windows=not args.no_windows, output_json=args.json)
 
 
 if __name__ == "__main__":

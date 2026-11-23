@@ -198,7 +198,7 @@ heimdall/
 ├── tools/
 │   ├── cad/                 # Synthetic DXF CAD floor plan generator
 │   ├── completions/         # Shell completions (bash/zsh)
-│   ├── dev_manager.py       # Unified development service orchestrator & monitor
+│   ├── dev_manager.py       # Service health monitor (just status / just watch)
 │   └── generate_sequence_diagrams.py # Code-to-Mermaid sequence diagram generator
 ├── tests/                   # Unified Verification Suites
 │   ├── backend/             # xUnit integration & unit tests (backend + agent)
