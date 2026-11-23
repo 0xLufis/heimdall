@@ -255,9 +255,7 @@ class SimulatorHttpHandler(BaseHTTPRequestHandler):
                 })
 
             if path == "/api/clear-faults":
-                for n in sim.nodes:
-                    n.is_faulty = False
-                    n.crc_errors = 0
+                sim.clear_node_faults()
                 with sim.lock:
                     plant.recover()
                 return self._ok("All faults cleared")
@@ -291,9 +289,7 @@ class SimulatorHttpHandler(BaseHTTPRequestHandler):
                 if not targets and (payload.get("station") or payload.get("line")):
                     return self._fail(404, "No matching station or line")
                 if not payload.get("station") and not payload.get("line"):
-                    for n in sim.nodes:
-                        n.is_faulty = False
-                        n.crc_errors = 0
+                    sim.clear_node_faults()
                 return self._ok(f"Recovered {len(targets)} station(s)", targets=targets)
 
             if path == "/api/line/stop":
@@ -382,9 +378,9 @@ class IndustrialFleetSimulator:
 
         self.nodes, station_specs = self.load_nodes()
         if self.client:
-            matched = [n for n in self.nodes if n.hostname.upper() == self.client.upper()]
+            matched = self.find_node(self.client)
             if matched:
-                self.nodes = matched
+                self.nodes = [matched]
             elif not allow_unknown_client:
                 # An invented client would be auto-registered by the backend as a client PC that no dataset has.
                 known = sorted(n.hostname for n in self.nodes)
@@ -498,8 +494,20 @@ class IndustrialFleetSimulator:
             return 0
         return self.lifecycle.stop(reason="service_stop", initiator="operator", signal=signal_name)
 
+    def find_node(self, hostname: str | None) -> IndustrialDeviceNode | None:
+        """The simulated IPC with this hostname (case-insensitive), or None."""
+        if not hostname:
+            return None
+        wanted = str(hostname).upper()
+        return next((n for n in self.nodes if n.hostname.upper() == wanted), None)
+
+    def clear_node_faults(self) -> None:
+        for n in self.nodes:
+            n.is_faulty = False
+            n.crc_errors = 0
+
     def power_loss(self, hostname: str | None, duration_s: float = 30.0) -> IndustrialDeviceNode | None:
-        node = next((n for n in self.nodes if hostname and n.hostname.upper() == str(hostname).upper()), None)
+        node = self.find_node(hostname)
         if node is None or self.lifecycle is None:
             return None
         return node if self.lifecycle.power_loss(node.machine_identifier, duration_s) else None
@@ -541,9 +549,7 @@ class IndustrialFleetSimulator:
             self.send_station_block(station)
 
     def inject_node_fault(self, hostname: str | None) -> IndustrialDeviceNode | None:
-        matched = None
-        if hostname:
-            matched = next((n for n in self.nodes if n.hostname.upper() == str(hostname).upper()), None)
+        matched = self.find_node(hostname)
         if not matched and self.nodes:
             matched = random.choice(self.nodes)
         if matched:
