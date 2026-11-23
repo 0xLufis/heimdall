@@ -1,3 +1,4 @@
+using App.Backend.Api.Security;
 using App.Backend.Api.Security.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using App.Backend.Api.Hubs;
@@ -188,7 +189,7 @@ public class MaintenanceTicketController : ControllerBase
         if (!IdempotentCreation.TryRead(HttpContext?.Request, out var idempotencyKey)) return IdempotentCreation.InvalidKey(this);
         if (idempotencyKey == null) return await CreateTicketCoreAsync(ticket);
 
-        var caller = $"user:{User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? CallerName()}" +
+        var caller = $"user:{User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? User.DisplayNameOrId()}" +
                      $"|org:{App.Backend.Api.Security.TenantScopeMiddleware.RequestScope(HttpContext) ?? "-"}";
         return await IdempotentCreation.RunAsync(_cache, this, caller, idempotencyKey,
             async () =>
@@ -212,7 +213,7 @@ public class MaintenanceTicketController : ControllerBase
         }
 
         // The reporter is the caller, never the body.
-        ticket.CreatedBy = CallerName();
+        ticket.CreatedBy = User.DisplayNameOrId();
         // The creation time is the server's: the SLA due date and the escalation matrix count from it, so a body
         // value would let any ticket user start those clocks in the past (instant escalation, breached SLA) or
         // in the future (never escalated). Only platform administrators (imports and migrations acting for
@@ -438,7 +439,7 @@ public class MaintenanceTicketController : ControllerBase
     {
         var actor = request.ControllerId ?? request.MachineId ?? "Machine PLC";
         var reason = request.ClearedReason ?? "Machine condition cleared automatically";
-        var updated = await _repository.AutoCloseAsync(id, actor, reason, request.ResolutionNotes, CallerName());
+        var updated = await _repository.AutoCloseAsync(id, actor, reason, request.ResolutionNotes, User.DisplayNameOrId());
         if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
@@ -454,12 +455,12 @@ public class MaintenanceTicketController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> RetractTicket(Guid id, [FromBody] RetractTicketRequest request)
     {
-        var retractedBy = string.IsNullOrWhiteSpace(request.RetractedBy) ? CallerName() ?? "Kiosk Operator" : request.RetractedBy;
+        var retractedBy = string.IsNullOrWhiteSpace(request.RetractedBy) ? User.DisplayNameOrId() ?? "Kiosk Operator" : request.RetractedBy;
         var reason = string.IsNullOrWhiteSpace(request.Reason) ? "Retracted from terminal kiosk" : request.Reason;
         MaintenanceTicket? updated;
         try
         {
-            updated = await _repository.RetractAsync(id, retractedBy, reason, CallerName());
+            updated = await _repository.RetractAsync(id, retractedBy, reason, User.DisplayNameOrId());
         }
         catch (TicketClosureBlockedException ex)
         {
@@ -488,7 +489,7 @@ public class MaintenanceTicketController : ControllerBase
             return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput,
                 "reason is required (5 to 1000 characters): it is recorded in the ticket history."));
         }
-        var updated = await _repository.ForceCloseAsync(id, CallerName() ?? "Administrator", reason);
+        var updated = await _repository.ForceCloseAsync(id, User.DisplayNameOrId() ?? "Administrator", reason);
         if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
@@ -552,7 +553,7 @@ public class MaintenanceTicketController : ControllerBase
             return BadRequest(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.InvalidInput,
                 $"content is required (at most {App.Backend.Api.Dtos.CreateTicketCommentDto.MaxContentLength} characters)."));
         }
-        var comment = await _repository.AddCommentAsync(id, CallerName() ?? "unknown", content);
+        var comment = await _repository.AddCommentAsync(id, User.DisplayNameOrId() ?? "unknown", content);
         if (comment == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
@@ -590,7 +591,7 @@ public class MaintenanceTicketController : ControllerBase
 
     private string ActorOr(string? requested)
     {
-        var caller = CallerName();
+        var caller = User.DisplayNameOrId();
         var mayNameAnother = User != null && HeimdallRoles.PlatformAdministration.Any(User.IsInRole);
         if (string.IsNullOrWhiteSpace(caller) || (mayNameAnother && !string.IsNullOrWhiteSpace(requested)))
         {
@@ -598,12 +599,6 @@ public class MaintenanceTicketController : ControllerBase
         }
         return caller;
     }
-
-    /// <summary>The authenticated caller's display name (or id), recorded in ticket history.</summary>
-    private string? CallerName()
-        => User?.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value
-           ?? User?.FindFirst("name")?.Value
-           ?? User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 
     /// <summary>Drops every tenant's ticket lists and dashboard aggregates (namespace generations, all instances).</summary>
     private async Task InvalidateTicketCachesAsync()

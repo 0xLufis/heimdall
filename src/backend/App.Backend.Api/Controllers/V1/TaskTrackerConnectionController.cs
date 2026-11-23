@@ -81,7 +81,7 @@ public sealed class TaskTrackerConnectionController : ControllerBase
         {
             OrganizationId = organizationId,
             Provider = (request.Provider ?? TaskTrackerProviders.Jira).Trim().ToLowerInvariant(),
-            CreatedBy = CallerName(),
+            CreatedBy = User.DisplayNameOrId(),
             WebhookSecret = NewSecret()
         };
         var error = Apply(connection, request, creating: true);
@@ -297,9 +297,4 @@ public sealed class TaskTrackerConnectionController : ControllerBase
         => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     private NotFoundObjectResult ConnectionNotFound() => NotFound(new ApiError(ErrorCode.EntityNotFound, "Task tracker connection was not found.", null));
-
-    private string? CallerName()
-        => User?.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value
-           ?? User?.FindFirst("name")?.Value
-           ?? User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 }
