@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import {
@@ -18,13 +18,16 @@ import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { useTaskAssignees } from '~/composables/useTaskAssignees'
+import { useTaskBoardLive } from '~/composables/useTaskBoardLive'
+import { LIVE_RELOAD_THRESHOLD, type TaskBoardChangeBatch } from '~/utils/taskBoardLive'
+import TaskBoardNav from '~/components/tasks/TaskBoardNav.vue'
 import TaskAssigneeSelect from '~/components/tasks/TaskAssigneeSelect.vue'
 import TaskAssigneeAvatar from '~/components/tasks/TaskAssigneeAvatar.vue'
 import { assigneeChange, assigneeValue } from '~/utils/taskAssignee'
 import MentionChip from '~/components/tasks/MentionChip.vue'
 import MentionTextarea from '~/components/tasks/MentionTextarea.vue'
 import { MENTION_KIND_LABELS, parseMentionFilter } from '~/utils/taskMentions'
-import { fetchErrorMessage } from '~/utils/fetchError'
+import { fetchErrorMessage, fetchErrorStatus } from '~/utils/fetchError'
 import {
   TASK_BOARD_COLUMNS, blockerList, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage,
   type TaskBoardStatus, type TaskBoardTask, type TaskBoardTaskInput, type TaskPriority, type TaskSeverity
@@ -150,6 +153,30 @@ onMounted(() => {
 })
 watch(() => route.query.task, selectFromQuery)
 watch(() => route.query.mentions, () => { void load() })
+
+/**
+ * Live updates (hub `TaskBoardChanged`, coalesced): the named tasks are re-read one by one (a deleted or no longer
+ * visible one leaves the board, a new one joins it); a large burst, or a board filtered by the server (mentions),
+ * reloads the list once instead.
+ */
+async function applyLive(batch: TaskBoardChangeBatch) {
+  if (mentionFilter.value || batch.ids.size > LIVE_RELOAD_THRESHOLD) {
+    await load()
+    return
+  }
+  if (batch.deleted.size) tasks.value = tasks.value.filter(t => !batch.deleted.has(t.id))
+  await Promise.all([...batch.ids].filter(id => !batch.deleted.has(id)).map(async (id) => {
+    try {
+      const fresh = await taskBoardApi.get(id)
+      tasks.value = tasks.value.some(t => t.id === fresh.id) ? tasks.value.map(t => (t.id === fresh.id ? fresh : t)) : [...tasks.value, fresh]
+    } catch (err) {
+      if (fetchErrorStatus(err) === 404) tasks.value = tasks.value.filter(t => t.id !== id)
+    }
+  }))
+  if (selectedId.value && !tasks.value.some(t => t.id === selectedId.value)) closeDetail()
+}
+const live = useTaskBoardLive((batch) => { void applyLive(batch) })
+onBeforeUnmount(() => live.stop())
 
 function setPrefs(next: Partial<TaskBoardViewPrefs>) {
   prefs.value = { ...prefs.value, ...next }
@@ -352,7 +379,8 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
             Follow-up work outside the SLA ticket. A ticket linked to a task closes only once its blocking tasks are done.
           </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <TaskBoardNav current="board" />
           <div class="relative">
             <Search class="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
             <Input v-model="filters.text" placeholder="Search tasks" aria-label="Search tasks" class="h-8 pl-7 text-xs w-48" data-testid="task-board-search" />

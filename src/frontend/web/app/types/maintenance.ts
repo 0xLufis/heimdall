@@ -525,6 +525,7 @@ export interface MaintenanceEvent {
     | 'AlertRaised'
     | 'LuaScriptRunFinished'
     | 'LuaAccessRequestChanged'
+    | 'TaskBoardChanged'
   ticketId?: string
   ticket?: MaintenanceTicket
   status?: TicketStatus
@@ -545,7 +546,18 @@ export interface MaintenanceEvent {
   luaRun?: import('./lua').LuaScriptRun
   /** LuaAccessRequestChanged: backend `LuaAccessRequestDto` (a request was filed, decided, revoked or invalidated). */
   luaAccessRequest?: import('./lua').LuaAccessRequest
+  /** TaskBoardChanged: backend `TaskBoardChangeDto` (which task changed and how; ids only). */
+  taskBoardChange?: TaskBoardChangeEvent
   timestamp: string
+}
+
+/** Payload of the hub's `TaskBoardChanged` (backend `TaskBoardChangeDto`, API reference section 1.16). */
+export interface TaskBoardChangeEvent {
+  taskId: string
+  taskKey: string | null
+  change: 'created' | 'updated' | 'deleted' | 'blockers' | 'comments'
+  /** The other task of a dependency change; the former blockers / blocked tasks of a deleted task. */
+  relatedTaskIds: string[]
 }
 
 /** Payload of the hub's `AgentLifecycleChanged` (backend `AgentLifecycleBroadcastDto`), normalized. */

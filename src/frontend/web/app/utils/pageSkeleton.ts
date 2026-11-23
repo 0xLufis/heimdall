@@ -21,6 +21,7 @@ const ROUTE_SKELETONS: ReadonlyArray<readonly [pattern: string, variant: PageSke
   ['/dashboard/personnel-groups/:id', 'detail'],
   ['/dashboard/dedications', 'table'],
   ['/dashboard/tasks', 'cards'],
+  ['/dashboard/tasks/overview', 'overview'],
   ['/dashboard/tasks/:id', 'detail'],
   ['/dashboard/escalations', 'cards'],
   ['/dashboard/escalations/matrix', 'table'],

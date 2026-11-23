@@ -7,7 +7,7 @@
  * Data: the task board list (`/api/tasks`, which resolves a task key as well as an id); writes go
  * through `taskBoardApi` like the board's.
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { ListTodo, Pencil, RefreshCw, Trash2 } from 'lucide-vue-next'
@@ -36,6 +36,8 @@ import { unresolvedSummary } from '~/utils/taskMentions'
 import TaskAssigneeSelect from '~/components/tasks/TaskAssigneeSelect.vue'
 import TaskAssigneeAvatar from '~/components/tasks/TaskAssigneeAvatar.vue'
 import { useTaskAssignees } from '~/composables/useTaskAssignees'
+import { useTaskBoardLive } from '~/composables/useTaskBoardLive'
+import { LIVE_RELOAD_THRESHOLD, type TaskBoardChangeBatch } from '~/utils/taskBoardLive'
 import { assigneeChange, assigneeValue } from '~/utils/taskAssignee'
 import { TASK_BOARD_COLUMNS, blockerList, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage, type LinkedTicketRef, type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity } from '~/utils/taskTracking'
 import { ticketStatus } from '~/utils/stationStatus'
@@ -229,6 +231,26 @@ async function refresh() {
     refreshing.value = false
   }
 }
+
+/**
+ * Live updates (hub `TaskBoardChanged`, coalesced): the tasks the page holds that changed are re-read (the task, its
+ * blockers and dependents, the picker's list), the thread when its comments changed. The form follows a remote
+ * change only while nothing is being edited here.
+ */
+async function applyLive(batch: TaskBoardChangeBatch) {
+  const current = task.value
+  const clean = !dirty.value && !editingDescription.value
+  if (batch.ids.size > LIVE_RELOAD_THRESHOLD) await load()
+  else {
+    if (batch.deleted.size) tasks.value = tasks.value.filter(t => !batch.deleted.has(t.id))
+    const held = new Set(tasks.value.map(t => t.id))
+    await refreshTasks([...batch.ids].filter(id => !batch.deleted.has(id) && (held.has(id) || batch.created.has(id))))
+  }
+  if (current && batch.comments.has(current.id)) void commentsPanel.value?.reload()
+  if (current && clean && task.value?.id === current.id && batch.ids.has(current.id)) fill(task.value)
+}
+const live = useTaskBoardLive((batch) => { void applyLive(batch) })
+onBeforeUnmount(() => live.stop())
 
 onMounted(() => { void track(load()) })
 </script>

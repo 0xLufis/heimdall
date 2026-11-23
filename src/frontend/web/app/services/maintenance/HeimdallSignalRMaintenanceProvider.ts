@@ -16,7 +16,8 @@ import type {
   TicketComment,
   PendingReason,
   TicketPriority,
-  EscalationHandoverState
+  EscalationHandoverState,
+  TaskBoardChangeEvent
 } from '~/types/maintenance'
 
 /** Same-origin hub path: the BFF (HTTP legs) and the reverse proxy (WebSocket) route it to the backend. */
@@ -211,6 +212,17 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         this.notifyListeners({
           type: 'LuaAccessRequestChanged',
           luaAccessRequest: request,
+          timestamp: new Date().toISOString()
+        })
+      })
+
+      // A board task changed (created, edited, moved, deleted, blockers, comments; REST or Lua): ids only, sent to
+      // the task's organisation and platform administrators. The task board, the task page and the overview
+      // re-read the tasks it names (composables/useTaskBoardLive.ts).
+      this.hubConnection.on('TaskBoardChanged', (change: unknown) => {
+        this.notifyListeners({
+          type: 'TaskBoardChanged',
+          taskBoardChange: change as TaskBoardChangeEvent,
           timestamp: new Date().toISOString()
         })
       })
