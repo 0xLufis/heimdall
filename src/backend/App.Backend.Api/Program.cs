@@ -115,18 +115,14 @@ builder.Services.AddStackExchangeRedisCache(options =>
 builder.Services.AddSingleton<ICacheService, CacheService>();
 builder.Services.AddScoped<IStationRepository, StationRepository>();
 builder.Services.AddScoped<IControllerRepository, ControllerRepository>();
-builder.Services.AddScoped<ControllerRepository>();
 builder.Services.AddScoped<IAssetRepository, AssetRepository>();
 builder.Services.AddScoped<IMaintenanceTicketRepository, MaintenanceTicketRepository>();
 builder.Services.AddScoped<IMachineGroupRepository, MachineGroupRepository>();
 builder.Services.AddScoped<ITechnicianRepository, TechnicianRepository>();
 builder.Services.AddScoped<ICopiaIntegrationService, CopiaIntegrationService>();
-builder.Services.AddScoped<CopiaIntegrationService>(sp => (CopiaIntegrationService)sp.GetRequiredService<ICopiaIntegrationService>());
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IReportExportService, ReportExportService>();
-builder.Services.AddScoped<ReportExportService>(sp => (ReportExportService)sp.GetRequiredService<IReportExportService>());
 builder.Services.AddScoped<IPredictiveMaintenanceService, PredictiveMaintenanceService>();
-builder.Services.AddScoped<PredictiveMaintenanceService>(sp => (PredictiveMaintenanceService)sp.GetRequiredService<IPredictiveMaintenanceService>());
 builder.Services.AddScoped<IComponentInventoryBridge, ComponentInventoryBridge>();
 builder.Services.AddScoped<IAssetTemplateNumbering, AssetTemplateNumbering>();
 builder.Services.AddScoped<IInventoryStockService, InventoryStockService>();
