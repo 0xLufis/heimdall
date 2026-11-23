@@ -20,7 +20,7 @@ behaviour verified on a real service is in [WINDOWS_AGENT_TESTING](../WINDOWS_AG
 - Spools data while the broker is unreachable (encrypted at rest) and drains it afterwards.
 - Runs signed plugins: processes (Python, shell, executables) under OS confinement, and **Lua plugins** inside the
   agent, which call its native functions (PLC values, telemetry, events, state, files, HTTP) gated by their
-  capabilities ([Lua API of the edge agent](../api/LUA_AGENT_API.md), model in
+  capabilities ([Lua API of the edge agent](../api/LUA_AGENT_API.md), part of the [Lua reference](../api/LUA_REFERENCE.md); model in
   [Agent plugins](../architecture/AGENT_PLUGINS.md#7-lua-plugins); a sample is `samples/agent-plugins/spindle-power/`).
 
 Reports, PLC values, lifecycle events, command results and the commands themselves go over MQTT 5 to the

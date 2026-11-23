@@ -35,7 +35,7 @@ contracts), `src/agent/App.Agent.Daemon/LocalApi/PluginLocalApi.cs` (local API),
   `IBuiltInPlugin` in `Program.cs`. Built-in ids (`heimdall.*`) cannot be taken by an installed bundle.
 * **Lua plugins** (`runtimeType: "Lua"`) are installed bundles whose entrypoint is a Lua script: the agent runs it
   in-process in its Lua sandbox, with a native API (PLC values, telemetry, events, state, files, HTTP) gated by the
-  plugin's capabilities, as a command or a service plugin (section 7, reference `docs/api/LUA_AGENT_API.md`). Every
+  plugin's capabilities, as a command or a service plugin (section 7, reference [`docs/api/LUA_AGENT_API.md`](../api/LUA_AGENT_API.md)). Every
   other runtime type is a process plugin, as before.
 
 ## 2. Manifest schema 2
@@ -459,8 +459,9 @@ A Lua plugin is an installed, double-signed bundle whose manifest says `"runtime
 (`src/agent/App.Agent.Daemon/Infrastructure/Plugins/Lua/`) runs the script in-process, in the hardened MoonSharp sandbox
 the backend's automation scripts use (`src/shared/lua-sandbox`, project `App.Lua.Sandbox`, shared by `App.Shared.Lua` and
 the agent), and gives it a native API whose every privileged function checks the plugin's granted capabilities. The
-complete API, with arguments, results, capabilities and failure behaviour, is `docs/api/LUA_AGENT_API.md`; this section
-is the model.
+complete API, with arguments, results, capabilities and failure behaviour, is [`docs/api/LUA_AGENT_API.md`](../api/LUA_AGENT_API.md),
+the agent chapter of the [Lua reference](../api/LUA_REFERENCE.md) (design guide and reviewer checklist: its section 7);
+this section is the model.
 
 **Why.** Plant-specific logic on the edge (derived values from PLC points, local plausibility checks, small
 integrations) no longer needs an interpreter on the client PC, a process per plugin or the local HTTP API: the script

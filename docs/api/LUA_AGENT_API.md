@@ -1,27 +1,33 @@
 # Lua API of the edge agent (Lua plugins)
 
-The edge agent (`src/agent/App.Agent.Daemon`) runs **Lua plugins**: signed plugin packages whose entrypoint is a Lua
-script. The script runs inside the agent, in the same hardened MoonSharp sandbox as the backend's automation scripts
-(`src/shared/lua-sandbox`), and reaches the agent's native functions (PLC values, telemetry, events, system metrics,
-its own state, files, HTTP) through the tables below. Every privileged function is gated by the plugin's
-**capabilities**: declared in its signed manifest and allowed by the agent's `AllowedPluginCapabilities`.
+The agent chapter of the [Heimdall Lua reference](LUA_REFERENCE.md). The edge agent (`src/agent/App.Agent.Daemon`) runs
+**Lua plugins**: signed plugin packages whose entrypoint is a Lua script. The script runs inside the agent, in the same
+hardened MoonSharp sandbox as the backend's automation scripts (`src/shared/lua-sandbox`), and reaches the agent's
+native functions (PLC values, telemetry, events, system metrics, its own state, files, HTTP) through the tables below.
+Every privileged function is gated by the plugin's **capabilities**: declared in its signed manifest and allowed by the
+agent's `AllowedPluginCapabilities`.
 
-This page is the complete reference of that API. The plugin model (manifest, lifecycle, supervision, security) is in
-[`architecture/AGENT_PLUGINS.md` section 7](../architecture/AGENT_PLUGINS.md#7-lua-plugins); the backend's script API
-(machines, tickets, tasks, ...) in [`src/shared/lua/spec.md`](../../src/shared/lua/spec.md). The agent's local REST API
-and the backend REST API stay as they are ([API Reference](API_REFERENCE.md) sections 6 and 1).
+This page is the complete reference of that API. The other chapters of the reference cover what is shared: which
+interface to pick, the three runtimes side by side, the conventions, the plugin design guide, the cookbook (agent
+recipes [8.9 to 8.12](LUA_REFERENCE.md#89-agent-plugin-a-metric-derived-from-two-plc-symbols)) and the
+[index of every function](LUA_REFERENCE.md#9-function-index). The plugin model (manifest, lifecycle, supervision,
+security) is in [`architecture/AGENT_PLUGINS.md` section 7](../architecture/AGENT_PLUGINS.md#7-lua-plugins). The agent's
+local REST API and the backend REST API stay as they are ([API Reference](API_REFERENCE.md) sections 6 and 1).
 
 Code: `src/agent/App.Agent.Daemon/Infrastructure/Plugins/Lua/` (engine, instance, service runtime, `Apis/`), tests:
 `tests/backend/App.Backend.Tests/LuaAgentPluginTests.cs`, sample: `samples/agent-plugins/spindle-power/`.
 
 ## 1. Conventions
 
+The conventions of all three runtimes are in [reference section 3](LUA_REFERENCE.md#3-conventions-shared-by-all-apis);
+for the agent:
+
 * **Lua dialect**: Lua 5.2 as MoonSharp implements it (the backend's dialect): no `//` integer division, no bitwise
-  operators (use `bit32`), no `<const>`.
+  operators (use `bit32`), no `<const>` ([reference 2.1](LUA_REFERENCE.md#21-dialect-differences-that-bite)).
 * **Nothing raises.** A refused or failed call answers `nil, "<reason>"` (two return values): a missing capability
   (`capability 'plc.read' is not granted`), a bad argument, an unknown symbol, a full queue, an I/O error. Scripts that
-  only look at the first value see `nil`, as in the backend API. Only the script's own errors (`error()`, calling `nil`)
-  raise.
+  only look at the first value see `nil`, as in the backend API. Only the script's own errors (`error()`, calling `nil`),
+  `require` of a file that is not in the package and budget overruns raise.
 * **A missing capability is logged once** per function and capability in the agent log (category `Plugin.<id>`) and
   counted in the status (`extra.lua.deniedCalls`); it never ends the plugin. Use `agent.has(capability)` to branch
   without the log line.
@@ -33,6 +39,9 @@ Code: `src/agent/App.Agent.Daemon/Infrastructure/Plugins/Lua/` (engine, instance
   name and result as the backend on purpose (`telemetry.moving_average`, `telemetry.detect_spike`), so a calculation
   can move between the two. Everything else exists only on the agent; where a name exists in both with a different
   signature this page says so (`telemetry.emit`, `events`).
+
+Tables below: **Function** (signature, optional arguments in brackets), **Arguments**, **Returns**, **`nil, reason`
+when** and **Capability** ("none" = always available).
 
 ## 2. What a script has
 
@@ -55,7 +64,8 @@ Code: `src/agent/App.Agent.Daemon/Infrastructure/Plugins/Lua/` (engine, instance
 Not available: `os`, `io`, `debug`, `package`, `load`, `loadstring`, `loadfile`, `dofile`, `coroutine`, `pcall`,
 `xpcall`, `getmetatable` / `setmetatable`, `rawget` / `rawset` / `rawequal` / `rawlen`, `collectgarbage`,
 `string.dump`. There is no way to start a process, open a socket, load native code or reach CLR objects: data crosses
-as plain Lua values and fresh tables only.
+as plain Lua values and fresh tables only. A Lua plugin may not declare the capabilities `process` and `display` (no
+Lua function uses them).
 
 ## 3. Sandbox and budgets
 
@@ -77,7 +87,7 @@ its next check. A call that overran its budget leaves the instance **dead**: a s
 **`require(name)`** loads another `.lua` file of the plugin's **own signed package**, once (later calls return the
 cached value): `require('lib.filters')` runs `lib/filters.lua` and returns what it returns (`true` when it returns
 nothing). There is no search path, no file system access and no C module; a name with `..`, a backslash or a leading
-`/` raises.
+`/`, or one that is not a file of the package, raises.
 
 **`print(...)`**: a command run's output (returned as the command result); in a service plugin a log line at level
 Information (rate-limited like `log.info`).
@@ -86,13 +96,13 @@ Information (rate-limited like `log.info`).
 
 ### 4.1 `agent`
 
-| Function | Capability | Returns |
-|---|---|---|
-| `agent.info()` | none | `{ id, hostname, version, os, os_description, architecture, environment, plugin = { id, version, kind, runtime }, clock = { utc, unix, uptime_s } }` |
-| `agent.config([key])` | none | the plugin's effective configuration value for `key` (schema defaults merged with `Plugins.<id>.Configuration`), or the whole table without a key; `nil, "'<key>' is not set"` |
-| `agent.secret(name)` | `secret:<name>` | the named agent secret (`HEIMDALL_<NAME>` from the agent's environment, e.g. `terminal-token`); `nil, reason` when not granted or not set |
-| `agent.capabilities()` | none | array of the granted capabilities (declared and allowed), sorted |
-| `agent.has(capability)` | none | `true` when the granted capabilities cover `capability` (a scoped one included); never logs |
+| Function | Arguments | Returns | `nil, reason` when | Capability |
+|---|---|---|---|---|
+| `agent.info()` | | `{ id, hostname, version, os, os_description, architecture, environment, plugin = { id, version, kind, runtime }, clock = { utc, unix, uptime_s } }` | never | none |
+| `agent.config([key])` | `key`: a configuration property name (case-insensitive) | the plugin's effective configuration value for `key` (schema defaults merged with `Plugins.<id>.Configuration`), or the whole table without a key | `key` is not a string; `'<key>' is not set` | none |
+| `agent.secret(name)` | `name`, e.g. `terminal-token` | the named agent secret: `HEIMDALL_<NAME>` from the agent's environment (upper case, dashes as underscores) | not granted; not set on this agent | `secret:<name>` |
+| `agent.capabilities()` | | array of the granted capabilities (declared and allowed), sorted | never | none |
+| `agent.has(capability)` | | `true` when the granted capabilities cover `capability` (a scoped one included); never logs | never (`false`) | none |
 
 * `id` is the machine identifier the agent reports to the backend (`nil` while it is not known); `os` is `Windows`,
   `Linux`, `MacOS` or `Unknown`; `architecture` e.g. `x64`, `arm64`; `environment` the agent's `Environment`
@@ -110,9 +120,9 @@ if agent.has('localapi') then telemetry.emit('alive', 1) end
 
 ### 4.2 `log`
 
-| Function | Capability | Returns |
-|---|---|---|
-| `log.debug(...)`, `log.info(...)`, `log.warn(...)`, `log.error(...)` | none | nothing |
+| Function | Arguments | Returns | `nil, reason` when | Capability |
+|---|---|---|---|---|
+| `log.debug(...)`, `log.info(...)`, `log.warn(...)`, `log.error(...)` | any values | nothing | never | none |
 
 The arguments are converted with `tostring` and joined with a tab, written to the agent log under the category
 `Plugin.<id>` as `[lua:<id>] <text>` (so the agent's log configuration, journald / Windows Event Log, applies). Each
@@ -122,61 +132,62 @@ configuration filters out costs nothing.
 
 ### 4.3 `time`
 
-| Function | Capability | Returns |
-|---|---|---|
-| `time.now()` | none | the current UTC time, ISO 8601 |
-| `time.unix()` | none | Unix seconds (with milliseconds) |
-| `time.monotonic()` | none | milliseconds since the plugin instance was created; never jumps with the wall clock (use it for intervals) |
-| `time.parse(iso)` | none | Unix seconds of an ISO 8601 text (no offset = UTC); `nil, reason` |
-| `time.iso(unix)` | none | ISO 8601 UTC text of Unix seconds; `nil, reason` |
+| Function | Arguments | Returns | `nil, reason` when | Capability |
+|---|---|---|---|---|
+| `time.now()` | | the current UTC time, ISO 8601 | never | none |
+| `time.unix()` | | Unix seconds (with milliseconds) | never | none |
+| `time.monotonic()` | | milliseconds since the plugin instance was created; never jumps with the wall clock (use it for intervals) | never | none |
+| `time.parse(iso)` | ISO 8601 text; no offset = UTC | Unix seconds | not a string; not a date | none |
+| `time.iso(unix)` | Unix seconds | ISO 8601 UTC text | not a finite number in the representable range | none |
 
 There is no `sleep`: a plugin is driven by its events (`on_tick`), and a busy wait only spends its budget.
 
 ### 4.4 `json`
 
-| Function | Capability | Returns |
-|---|---|---|
-| `json.encode(value)` | none | JSON text (at most 1 MiB); functions become `"<function>"`, non-finite numbers `null`; a table with only keys 1..n is an array, an empty table `{}` |
-| `json.decode(text)` | none | the Lua value (objects and arrays become tables, `null` becomes `nil`); `nil, "invalid JSON: ..."`; at most 1 MiB, nesting 32 |
+| Function | Arguments | Returns | `nil, reason` when | Capability |
+|---|---|---|---|---|
+| `json.encode(value)` | any value | JSON text; functions become `"<function>"`, non-finite numbers `null`; a table with only keys 1..n is an array, an empty table `{}` | no argument; longer than 1 MiB | none |
+| `json.decode(text)` | JSON text, at most 1 MiB, nesting 32 | the Lua value (objects and arrays become tables, `null` becomes `nil`) | not a string; too long; `invalid JSON: ...` | none |
 
 Agent only (the backend sandbox has no `json`).
 
-### 4.5 `kv`: persistent plugin state
+### 4.5 `kv`
 
-| Function | Capability | Returns |
-|---|---|---|
-| `kv.get(key)` | none | the stored value, or `nil` when the key is not set |
-| `kv.set(key, value)` | none | `true`; `value = nil` removes the key; `nil, reason` when refused |
-| `kv.delete(key)` | none | `true` when the key existed, `false` when not |
-| `kv.keys()` | none | array of the keys, sorted |
+Persistent plugin state.
 
-Values: `nil`, booleans, finite numbers, strings and tables of those (stored as JSON: a table comes back as a new
-table, functions inside become `"<function>"`). Bounds: keys 1 to 128 characters without control characters, at most
-1,024 keys, each value at most 64 Ki JSON characters, 1 MiB in all. The store is `<data dir>/lua-kv.json`, written
-atomically on every change (previous file kept as `.bak`, mode 0600 on Linux), and survives restarts, upgrades and
-rollbacks; an uninstall deletes it. A damaged file is set aside as `lua-kv.json.corrupt-<time>` and the store starts
-empty. Writes are synchronous: keep frequently changing values in Lua variables and store them now and then.
+| Function | Arguments | Returns | `nil, reason` when | Capability |
+|---|---|---|---|---|
+| `kv.get(key)` | `key`: 1 to 128 characters, no control characters | the stored value, or `nil` (one value) when the key is not set | invalid key | none |
+| `kv.set(key, value)` | `value`: nil, boolean, finite number, string or a table of those; `nil` removes the key | `true` | invalid key; a function or other non-data value; a non-finite number; the value is larger than 64 Ki JSON characters; 1,024 keys already; the store would exceed 1 MiB | none |
+| `kv.delete(key)` | | `true` when the key existed, `false` when not | invalid key | none |
+| `kv.keys()` | | array of the keys, sorted | never | none |
+
+Values are stored as JSON: a table comes back as a new table, functions inside become `"<function>"`. The store is
+`<data dir>/lua-kv.json`, written atomically on every change (previous file kept as `.bak`, mode 0600 on Linux), and
+survives restarts, upgrades and rollbacks; an uninstall deletes it. A damaged file is set aside as
+`lua-kv.json.corrupt-<time>` and the store starts empty. Writes are synchronous: keep frequently changing values in Lua
+variables and store them now and then.
 
 ```lua
 local starts = (kv.get('starts') or 0) + 1
 kv.set('starts', starts)
 ```
 
-### 4.6 `plc`: PLC values
+### 4.6 `plc`
 
-The agent's PLC drivers (`AgentConfig.PlcDrivers`: OPC UA, Modbus TCP, ADS, OPC UA PubSub; Edge Agent Guide) read
-their configured points continuously; the `plc` table reads the **latest value each driver holds**. It does not start
-reads of its own and cannot address points that are not configured. A **symbol** is `<driver name>/<field>`
+PLC values. The agent's PLC drivers (`AgentConfig.PlcDrivers`: OPC UA, Modbus TCP, ADS, OPC UA PubSub; Edge Agent
+Guide) read their configured points continuously; the `plc` table reads the **latest value each driver holds**. It does
+not start reads of its own and cannot address points that are not configured. A **symbol** is `<driver name>/<field>`
 (`Line1/SpindleRpm`), or the field alone when exactly one driver has it.
 
-| Function | Capability | Returns |
-|---|---|---|
-| `plc.read(symbol)` | `plc.read` | the value (number, string or boolean, after the point's scale and offset); `nil, reason` when the symbol is unknown or ambiguous, the point was never read, or its last reading has bad quality |
-| `plc.sample(symbol)` | `plc.read` | `{ symbol, driver, field, kind, value, good, timestamp }`, also for a bad reading (`good = false`, `value` = the last value the driver holds, `timestamp` = its source or read time); `nil, reason` for an unknown symbol |
-| `plc.read_many(symbols)` | `plc.read` | two tables: `values[symbol] = value` for each readable symbol, `missing[symbol] = reason` for the others (at most 1,000 symbols) |
-| `plc.symbols()` | `plc.read` | array of samples (as `plc.sample`) of every point the running drivers have read at least once (at most 1,000) |
-| `plc.drivers()` | `plc.read` | array of `{ name, kind, endpoint, state, connected, last_read_at, last_error, points_configured, points_good }` |
-| `plc.write(symbol, value)` | `plc.write` | always `nil, "PLC writes are not supported by the agent's <kind> driver yet"` (after the capability and symbol checks) |
+| Function | Arguments | Returns | `nil, reason` when | Capability |
+|---|---|---|---|---|
+| `plc.read(symbol)` | | the value (number, string or boolean, after the point's scale and offset) | unknown or ambiguous symbol; never read; the last reading has bad quality | `plc.read` |
+| `plc.sample(symbol)` | | sample `{ symbol, driver, field, kind, value, good, timestamp }`, also for a bad reading (`good = false`, `value` = the last value the driver holds, `timestamp` = its source or read time) | unknown or ambiguous symbol | `plc.read` |
+| `plc.read_many(symbols)` | array of symbols (at most 1,000 are read) | two tables: `values[symbol] = value` for each readable symbol, `missing[symbol] = reason` for the others | not a table | `plc.read` |
+| `plc.symbols()` | | array of samples (as `plc.sample`) of every point the running drivers have read at least once (at most 1,000) | not granted | `plc.read` |
+| `plc.drivers()` | | array of `{ name, kind, endpoint, state, connected, last_read_at, last_error, points_configured, points_good }` | not granted | `plc.read` |
+| `plc.write(symbol, value)` | | never succeeds | **always**: `PLC writes are not supported by the agent's <kind> driver yet` (after the capability and symbol checks) | `plc.write` |
 
 `plc.write` is never in the default `AllowedPluginCapabilities`. No driver writes values yet (agent TODO); the function
 exists so that the capability gate and the call shape are fixed.
@@ -193,58 +204,58 @@ end
 
 ### 4.7 `telemetry`
 
-| Function | Capability | Returns |
-|---|---|---|
-| `telemetry.emit(key, value[, meta])` | `localapi` | `true`; `nil, reason` |
-| `telemetry.latest(key)` | `localapi` | `{ key, source, value, unit, timestamp }` of the latest value a Lua plugin emitted since the agent started; `nil, reason` |
-| `telemetry.moving_average(values, window)` | none | the mean of the last `window` numbers of `values` (0 or less = all); `nil` for an empty array. Same as the backend |
-| `telemetry.detect_spike(current, history, sensitivity)` | none | `{ is_spike, deviation, mean, std_dev }`: `deviation` = distance from the mean of `history` in standard deviations, `is_spike` when it reaches `sensitivity` (0 or less = 2.5); fewer than 3 values: `{ is_spike = false, deviation = 0, mean = current }`. Same as the backend |
+| Function | Arguments | Returns | `nil, reason` when | Capability |
+|---|---|---|---|---|
+| `telemetry.emit(key, value[, meta])` | `key` 1 to 200 characters without control characters; `value` a finite number (`true` / `false` are sent as 1 / 0); `meta.unit` (longer than 32 characters is cut), `meta.timestamp` (Unix seconds or ISO 8601; default now) | `true` | not granted; no key; not a finite number; a bad timestamp; `rate limit: ...`; the queue refused it | `localapi` |
+| `telemetry.latest(key)` | a bare key = the plugin's own metric; `<plugin id>:<key>` another Lua plugin's | `{ key, source, value, unit, timestamp }` of the latest value a Lua plugin emitted since the agent started | not granted; nothing emitted under that key | `localapi` |
+| `telemetry.moving_average(values[, window])` | array of numbers or of `{ value = n }`; `window` nil or 0 or less = all | the mean of the last `window` numbers | `nil` (one value) for an empty array | none |
+| `telemetry.detect_spike(current, history[, sensitivity])` | `sensitivity` in standard deviations, nil or 0 or less = 2.5 | `{ is_spike, deviation, mean, std_dev }`: `deviation` = distance from the mean of `history` in standard deviations, `is_spike` when it reaches `sensitivity`; fewer than 3 values: `{ is_spike = false, deviation = 0, mean = current }` | never | none |
 
-* `telemetry.emit`: `key` 1 to 200 characters without control characters; `value` a finite number (`true` / `false` are
-  sent as 1 / 0); `meta.unit` (at most 32 characters), `meta.timestamp` (Unix seconds or ISO 8601; default now). The
-  point goes the way of the local extension API (`POST /api/v1/extensions/telemetry`, API Reference 6.1): queued in the
-  agent's bounded extension queue (10,000 points / 4 MiB, the oldest dropped first while the broker is unreachable; it
-  is **not** written to the disk spool) and forwarded on the device's MQTT `telemetry` topic as metric
-  `Extension:<plugin id>:<key>`; the backend stores it as `dp.<key>` of the controller's station. **Rate limit** per
-  plugin: 50 points per second, bursts of 500 (`nil, "rate limit: ..."` beyond).
+* `telemetry.emit`: the point goes the way of the local extension API (`POST /api/v1/extensions/telemetry`, API
+  Reference 6.1): queued in the agent's bounded extension queue (10,000 points / 4 MiB, the oldest dropped first while
+  the broker is unreachable; it is **not** written to the disk spool) and forwarded on the device's MQTT `telemetry`
+  topic as metric `Extension:<plugin id>:<key>`; the backend stores it as `dp.<key>` of the controller's station.
+  **Rate limit** per plugin: 50 points per second, bursts of 500.
 * Unlike the backend's `telemetry.emit(machine_id, metric, value, metadata)` there is no machine argument: the agent is
   the machine.
-* `telemetry.latest(key)`: a bare key reads the plugin's own metric, `<plugin id>:<key>` another Lua plugin's. In
-  memory only (forgotten when the agent restarts), at most 10,000 keys.
+* `telemetry.latest(key)`: in memory only (forgotten when the agent restarts), at most 10,000 keys.
+* `moving_average` and `detect_spike` give the backend's result for arrays of numbers (and of `{ value = n }`). With
+  other entries mixed in, the agent skips them before taking the window, the backend counts the window over array
+  positions.
 
 ### 4.8 `events`
 
-| Function | Capability | Returns |
-|---|---|---|
-| `events.emit(level, message[, payload])` | `localapi` | `true`; `nil, reason` |
+| Function | Arguments | Returns | `nil, reason` when | Capability |
+|---|---|---|---|---|
+| `events.emit(level, message[, payload])` | `level`: `Info`, `Warning`, `High` or `Critical` (case-insensitive); `message` 1 to 4,000 characters; `payload` any data value (sent as JSON) | `true` | not granted; no level or message; an unknown level; a message too long; `rate limit: ...` | `localapi` |
 
-`level` is `Info`, `Warning`, `High` or `Critical` (case-insensitive); `message` 1 to 4,000 characters; `payload` any
-data value (sent as JSON). The event is queued like `POST /api/v1/extensions/events` (1,000 events / 4 MiB) and forwarded
-on the device's `events` topic with source `Extension.<plugin id>`. **Rate limit**: 5 events per second, bursts of 50.
-The backend's `events` table (`events.on`, `events.trigger`) is a script-internal event bus; the agent's sends events to
-the backend.
+The event is queued like `POST /api/v1/extensions/events` (1,000 events / 4 MiB) and forwarded on the device's `events`
+topic with source `Extension.<plugin id>`. **Rate limit**: 5 events per second, bursts of 50. The backend's `events`
+table (`events.on`, `events.trigger`) is a script-internal event bus; the agent's sends events to the backend.
 
 ### 4.9 `system`
 
-| Function | Capability | Returns |
-|---|---|---|
-| `system.metrics()` | none | `{ cpu_percent, memory = { total_bytes, available_bytes, used_percent }, disk = { path, total_bytes, free_bytes, used_percent }, uptime_s, agent_process = { working_set_bytes } }` |
+| Function | Arguments | Returns | `nil, reason` when | Capability |
+|---|---|---|---|---|
+| `system.metrics()` | | `{ cpu_percent, memory = { total_bytes, available_bytes, used_percent }, disk = { path, total_bytes, free_bytes, used_percent }, uptime_s, agent_process = { working_set_bytes } }` | never | none |
 
 Linux reads `/proc/stat` and `/proc/meminfo`, Windows `GetSystemTimes` and `GlobalMemoryStatusEx`; `disk` is the volume
 holding the plugin's data directory; `uptime_s` the host's uptime. `cpu_percent` is the busy share of all CPUs between
 two readings: the first call answers `nil`, and calls less than 250 ms apart repeat the last value (the readings are
 shared by all Lua plugins). Every value the platform does not provide is `nil`.
 
-### 4.10 `fs`: files
+### 4.10 `fs`
 
-| Function | Capability | Returns |
-|---|---|---|
-| `fs.read(path)` | own data directory: none; else `fs.read:<dir>` or `fs.write:<dir>` covering it | the file's text (UTF-8, at most 1 MiB) |
-| `fs.write(path, text)` | own data directory: none; else `fs.write:<dir>` | `true` (replaces the file, creates missing directories) |
-| `fs.append(path, text)` | as `fs.write` | `true` (the file may grow to 16 MiB) |
-| `fs.exists(path)` | as `fs.read` | `true` / `false` |
-| `fs.list([dir])` | as `fs.read` | array of `{ name, type = "file" \| "dir" \| "link", size, modified }`, sorted, at most 1,000 (default: the data directory) |
-| `fs.remove(path)` | as `fs.write` | `true`, `false` when there was no file (files only) |
+Files.
+
+| Function | Arguments | Returns | `nil, reason` when | Capability |
+|---|---|---|---|---|
+| `fs.read(path)` | | the file's text (UTF-8, at most 1 MiB) | no such file; larger than 1 MiB; refused path; I/O error | own data directory: none; else `fs.read:<dir>` or `fs.write:<dir>` covering it |
+| `fs.write(path, text)` | `text`: a string (a number is written as its text), at most 1 MiB | `true` (replaces the file, creates missing directories) | not a string; too large; a directory; refused path; I/O error | own data directory: none; else `fs.write:<dir>` |
+| `fs.append(path, text)` | as `fs.write` | `true` (the file may grow to 16 MiB) | as `fs.write`; the file would grow beyond 16 MiB | as `fs.write` |
+| `fs.exists(path)` | | `true` / `false` (file or directory) | refused path | as `fs.read` |
+| `fs.list([dir])` | default: the data directory | array of `{ name, type = "file" \| "dir" \| "link", size, modified }`, sorted, at most 1,000 (`size` nil for directories and links) | no such directory; refused path | as `fs.read` |
+| `fs.remove(path)` | | `true`; `false` when there was no file (files only) | refused path; I/O error | as `fs.write` |
 
 * A **relative path** is inside the plugin's own data directory (`<state>/plugins/<id>/data`), which is always allowed;
   a relative path that leaves it (`../`) is refused.
@@ -255,18 +266,13 @@ shared by all Lua plugins). Every value the platform does not provide is `nil`.
 * The agent's own directories stay closed whatever a scope covers: its configuration directory (`agent.json`), its
   state directory (keys, identity, other plugins' data), the spool and the install directory.
 * No **link** below the granted directory is followed (a symbolic link or junction anywhere on the way is refused).
-* Content is text: `write` takes a string (a number is written as its text); `nil, reason` for anything else, for files
-  over the limits, for I/O errors (the reason is the system's message).
+* The reason of an I/O error is the system's message.
 
 ### 4.11 `http`
 
-| Function | Capability | Returns |
-|---|---|---|
-| `http.request(options)` or `http.request(url)` | `network`: any host; `network.loopback` or `localapi`: the local host only | `{ status, ok, headers, body, truncated }`; `nil, reason` |
-
-`options`: `url` (absolute `http://` or `https://`), `method` (`GET` default, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`),
-`headers` (table of strings; no CR / LF), `body` (string, at most 1 MiB; `Content-Type` from `headers`, default
-`text/plain`), `timeout_ms` (default 5,000, at most 30,000, and never longer than what is left of the call's budget).
+| Function | Arguments | Returns | `nil, reason` when | Capability |
+|---|---|---|---|---|
+| `http.request(options)` or `http.request(url)` | `url` (absolute `http://` or `https://`), `method` (`GET` default, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`), `headers` (table of strings; no CR / LF), `body` (string, at most 1 MiB; `Content-Type` from `headers`, default `text/plain`), `timeout_ms` (default 5,000, at most 30,000, and never longer than what is left of the call's budget) | `{ status, ok, headers, body, truncated }` | not granted; a bad option; a header refused; the budget is spent; `timed out after <n> ms`; connection or TLS errors; with the loopback-only grant, a host that is not a loopback address | `network`: any host; `network.loopback` or `localapi`: the local host only |
 
 * The answer: `status` (number), `ok` (2xx), `headers` (names lower-cased, repeated headers joined with `, `), `body`
   (text, the first 1 MiB; `truncated = true` when it was longer).
@@ -341,7 +347,8 @@ run.
 
 The sample `samples/agent-plugins/spindle-power/` reads two PLC symbols, derives the spindle power, sends it as a metric,
 keeps its peak in `kv`, raises a warning above a limit and answers two actions. It is used by the tests
-(`LuaAgentPluginTests.TheSamplePlugin_DerivesTheSpindlePower_FromTwoPlcSymbols`).
+(`LuaAgentPluginTests.TheSamplePlugin_DerivesTheSpindlePower_FromTwoPlcSymbols`). Design advice and the reviewer's
+checklist: [reference section 7](LUA_REFERENCE.md#72-an-agent-lua-plugin).
 
 1. **Manifest** (`manifest.json`): `runtimeType: "Lua"`, a `.lua` entrypoint, schema 2, the capabilities the script
    uses, optional `lua` budgets and a configuration schema.
@@ -415,27 +422,6 @@ keeps its peak in `kv`, raises a warning above a limit and answers two actions. 
 
 ## 8. Function index
 
-| Function | Capability | Agent only |
-|---|---|---|
-| `agent.info()` | none | yes |
-| `agent.config([key])` | none | yes |
-| `agent.secret(name)` | `secret:<name>` | yes |
-| `agent.capabilities()` | none | yes |
-| `agent.has(capability)` | none | yes |
-| `log.debug/info/warn/error(...)` | none | yes |
-| `time.now()`, `time.unix()`, `time.monotonic()`, `time.parse(iso)`, `time.iso(unix)` | none | yes |
-| `json.encode(value)`, `json.decode(text)` | none | yes |
-| `kv.get(key)`, `kv.set(key, value)`, `kv.delete(key)`, `kv.keys()` | none | yes |
-| `plc.read(symbol)`, `plc.sample(symbol)`, `plc.read_many(symbols)`, `plc.symbols()`, `plc.drivers()` | `plc.read` | yes |
-| `plc.write(symbol, value)` | `plc.write` (answers "not supported") | yes |
-| `telemetry.emit(key, value[, meta])` | `localapi` | name shared, signature differs from the backend |
-| `telemetry.latest(key)` | `localapi` | yes |
-| `telemetry.moving_average(values, window)` | none | no: same as the backend |
-| `telemetry.detect_spike(current, history, sensitivity)` | none | no: same as the backend |
-| `events.emit(level, message[, payload])` | `localapi` | yes (the backend's `events` is a script-internal bus) |
-| `system.metrics()` | none | yes |
-| `fs.read`, `fs.exists`, `fs.list` | data directory: none; else `fs.read:<dir>` / `fs.write:<dir>` | yes |
-| `fs.write`, `fs.append`, `fs.remove` | data directory: none; else `fs.write:<dir>` | yes |
-| `http.request(options)` | `network`, or `network.loopback` / `localapi` (local host) | yes |
-| `require(name)` | none (own package) | yes |
-| `print(...)` | none | same name; output goes to the command result / the agent log |
+The index of every Lua function of the three runtimes, with a link to its table, is
+[reference section 9](LUA_REFERENCE.md#9-function-index). This chapter has 39 functions in 11 tables, plus `require`
+and `print`.

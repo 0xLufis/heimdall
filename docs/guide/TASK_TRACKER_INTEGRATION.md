@@ -92,7 +92,7 @@ un-blocking a task never closes a ticket by itself.
 
 These describe the board's behaviour; the REST contract is in the
 [API Reference](../api/API_REFERENCE.md#116-task-tracking-linked-tasks-task-board-tracker-connections) (section
-*Task board*), the Lua functions in `src/shared/lua/spec.md`.
+*Task board*), the Lua functions in the [Lua reference, section 4.11](../api/LUA_REFERENCE.md#411-tasks).
 
 1. **Blockers.** A task can wait for other tasks of the same organization ("blocked by"). While any of them is not
    Done, the task is *blocked*: it can still move between To do and In progress, but moving it to Done is refused
@@ -127,7 +127,7 @@ These describe the board's behaviour; the REST contract is in the
 
 ### Scripting the board (Lua)
 
-Scripts reach the board through the `tasks` global (`src/shared/lua/spec.md`, "Task board API"): list with
+Scripts reach the board through the `tasks` global ([Lua reference 4.11](../api/LUA_REFERENCE.md#411-tasks)): list with
 filters and the same sort keys, read, create (optionally for a ticket: linked, with the ticket's priority),
 edit, move, assign, read or add ticket links, block / unblock tasks, comment, build mention tokens
 (`tasks.mention`) and read the overview. `tasks.move(id, 'Done')` takes the same path as a move on the board, so
