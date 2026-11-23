@@ -188,7 +188,7 @@ const handleProvision = async () => {
       notes: notes.value.trim() ? (ticketNumber.value.trim() ? `[${ticketNumber.value.trim()}] ${notes.value.trim()}` : notes.value.trim()) : (ticketNumber.value.trim() ? `Ticket: ${ticketNumber.value.trim()}` : undefined)
     }
 
-    let res: any
+    let res: { record: PartAuditRecord }
     if (isSerializeOnUse.value && selectedPart.value.trackingType === 'bulk') {
       const targetMachine = indexedFields.value.machines.find(m => m.id === targetMachineId.value)
       res = await serializeOnUse(selectedPart.value.id, {
@@ -204,9 +204,9 @@ const handleProvision = async () => {
       res = await usePart(selectedPart.value.id, costCenterPayload, quantityToUse.value)
     }
 
-    lastAuditRecord.value = res.auditRecord
+    lastAuditRecord.value = res.record
     showSuccessBanner.value = true
-    emit('partProvisioned', res.auditRecord)
+    emit('partProvisioned', res.record)
     await fetchParts()
 
     // Update selected part reference with newly fetched data
