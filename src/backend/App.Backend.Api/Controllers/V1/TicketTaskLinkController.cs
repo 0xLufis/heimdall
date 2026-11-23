@@ -1,3 +1,4 @@
+using App.Backend.Api.Security;
 using App.Backend.Api.Dtos;
 using App.Backend.Api.Services.TaskTracking;
 using App.Contracts.Errors;
@@ -95,8 +96,5 @@ public sealed class TicketTaskLinkController : ControllerBase
     private NotFoundObjectResult TicketNotFound() => NotFound(new ApiError(ErrorCode.TicketNotFound));
     private NotFoundObjectResult LinkNotFound() => NotFound(new ApiError(ErrorCode.EntityNotFound, "The ticket or the task link was not found.", null));
 
-    private string? CallerName()
-        => User?.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value
-           ?? User?.FindFirst("name")?.Value
-           ?? User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    private string? CallerName() => User.DisplayNameOrId();
 }

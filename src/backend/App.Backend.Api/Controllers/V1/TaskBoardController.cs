@@ -380,8 +380,5 @@ public sealed class TaskBoardController : ControllerBase
 
     private string? CallerId() => User?.FindFirstValue(ClaimTypes.NameIdentifier);
 
-    private string? CallerName()
-        => User?.FindFirst(ClaimTypes.Name)?.Value
-           ?? User?.FindFirst("name")?.Value
-           ?? User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    private string? CallerName() => User.DisplayNameOrId();
 }
