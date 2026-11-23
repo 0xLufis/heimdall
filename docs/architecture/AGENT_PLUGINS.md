@@ -33,6 +33,10 @@ contracts), `src/agent/App.Agent.Daemon/LocalApi/PluginLocalApi.cs` (local API),
 * **Built-in plugins** are first-party features compiled into the agent (trusted like the agent binary, no
   bundle signature) that use the same manifest, settings, supervision and reporting. Register an
   `IBuiltInPlugin` in `Program.cs`. Built-in ids (`heimdall.*`) cannot be taken by an installed bundle.
+* **Lua plugins** (`runtimeType: "Lua"`) are installed bundles whose entrypoint is a Lua script: the agent runs it
+  in-process in its Lua sandbox, with a native API (PLC values, telemetry, events, state, files, HTTP) gated by the
+  plugin's capabilities, as a command or a service plugin (section 7, reference `docs/api/LUA_AGENT_API.md`). Every
+  other runtime type is a process plugin, as before.
 
 ## 2. Manifest schema 2
 
@@ -81,6 +85,8 @@ an id. Dependency ids follow the same rule.
 | `dependencies` | none | Other plugins (installed or built-in) with a minimum version. |
 | `service` | defaults | Restart policy `Always` / `OnFailure` (default) / `Never`, auto start, health check interval (0 = the agent default, at most 86,400 s) and unhealthy threshold (0 = the default, at most 1,000); values outside are refused at registration and install. |
 | `configurationSchema` | none | Types `string`, `integer`, `number`, `boolean`, `array` (of strings); `default`, `enum`, `minimum`, `maximum`, `secret`, `required`. Without a schema the values are passed through unchecked (schema 1). |
+| `runtimeType` | `Python` | Informational for process plugins (the entrypoint's extension picks the interpreter); `Lua` (case-insensitive) makes it a Lua plugin (section 7). |
+| `lua` | defaults | Lua plugins only: `tickIntervalMs` (100 to 86,400,000; 0 = 1,000), `callBudgetMs` (10 to 30,000; 0 = 1,000), `memoryMb` (0 to 256; 0 = 32). Values outside are refused at registration and install. |
 
 **The signed manifest is authoritative.** For a double-signed bundle the agent takes the manifest and files
 from the signed package (`PayloadBase64`), not from the unsigned copy next to it, at install and again at every
@@ -120,6 +126,8 @@ Enforcement points:
 4. **Process plugins**: the environment is scrubbed (`HEIMDALL_AGENT_KEY`, `HEIMDALL_MASTER_PRIVATE_KEY`,
    `HEIMDALL_ENCRYPTION_KEY`, `HEIMDALL_LOCAL_API_KEY`, `HEIMDALL_EXTENSION_KEY`, `HEIMDALL_TERMINAL_TOKEN`);
    the extension key is handed over only with `localapi`.
+5. **Lua plugins**: every function of the Lua API checks the granted capabilities at the call and answers `nil, reason`
+   without one (section 7).
 
 ### OS-level confinement of process plugins
 
@@ -443,3 +451,92 @@ Example (enable the headless kiosk on a client PC):
 
 or remotely: `POST api/v1/AgentCommand/{clientPcId}/plugin-control` with
 `{ "pluginId": "heimdall.kiosk-browser", "operation": "configure", "enabled": true, "configuration": { ... } }`.
+
+## 7. Lua plugins
+
+A Lua plugin is an installed, double-signed bundle whose manifest says `"runtimeType": "Lua"` and whose entrypoint is a
+`.lua` file of the package. The agent does not start a process for it: `LuaPluginEngine`
+(`src/agent/App.Agent.Daemon/Infrastructure/Plugins/Lua/`) runs the script in-process, in the hardened MoonSharp sandbox
+the backend's automation scripts use (`src/shared/lua-sandbox`, project `App.Lua.Sandbox`, shared by `App.Shared.Lua` and
+the agent), and gives it a native API whose every privileged function checks the plugin's granted capabilities. The
+complete API, with arguments, results, capabilities and failure behaviour, is `docs/api/LUA_AGENT_API.md`; this section
+is the model.
+
+**Why.** Plant-specific logic on the edge (derived values from PLC points, local plausibility checks, small
+integrations) no longer needs an interpreter on the client PC, a process per plugin or the local HTTP API: the script
+calls the agent's functions directly, the agent bounds its time and memory per call, and the capability policy applies
+function by function. The local REST API (`/api/plugins`, the extension API) and the backend REST API stay as they are,
+for process plugins and custom reporting.
+
+### Manifest
+
+| Field | Lua plugin |
+|---|---|
+| `runtimeType` | `Lua` (case-insensitive). Any other value, or none, is a process plugin: every existing manifest keeps its meaning. |
+| `entrypoint` | A relative `.lua` path inside the package, without `..` (`main.lua`). Other modules are `require`d from the package. |
+| `kind` | `Command` (one run per `EXECUTE_PLUGIN`) or `Service` (supervised, event handlers). |
+| `capabilities` | As for every plugin (section 3). `process` and `display` are refused for a Lua plugin (no Lua function uses them); file scopes must be absolute without `..` at every confinement level. |
+| `lua` | Optional budgets: `tickIntervalMs`, `callBudgetMs`, `memoryMb` (section 2). |
+| `confinement` | Not used: no OS confinement applies to a script inside the agent; the Lua sandbox does. The status says so (`mechanism: "lua-sandbox"`). |
+
+`PluginManifestRules.Validate` checks these at registration (`POST /api/v1/plugin/signed`, `/inspect`) and at install;
+`PluginConfinementSummary` describes a Lua plugin's network and file access for the reviewer before countersigning.
+
+### Lifecycle
+
+* **Install, upgrade, rollback, uninstall, settings, dependencies, compatibility**: exactly as every installed plugin
+  (sections 4 and 5). The OS confinement check is skipped for Lua plugins; an agent without the Lua runtime refuses them.
+* **Command plugins**: `EXECUTE_PLUGIN` loads the entrypoint, calls `main(args)` when it is defined and returns the
+  print output plus the JSON of the return value. One run per plugin at a time; budget `PluginExecutionTimeoutSeconds`.
+* **Service plugins**: `PluginHost` supervises them like process and built-in service plugins (`SupervisedPlugin`:
+  restart policy, back-off, crash-loop limit, health checks, stop on disable / uninstall / revoked capability / agent
+  shutdown). `LuaServicePluginRuntime` runs the top-level code, `on_start()`, then `on_tick(dt)` every
+  `lua.tickIntervalMs`, `on_telemetry(sample)` for changed PLC points (`plc.read`), `on_action(name, args)` for plugin
+  actions (`POST /api/plugins/{id}/actions/{action}`, `PLUGIN_CONTROL action`), and `on_stop()` (at most 2 s) when it is
+  stopped. Calls never overlap.
+* **Failures**: an error while loading or in `on_start`, and every budget overrun (time, memory, a host call that does
+  not return within the budget plus 2 s), end the run as a crash: back-off and restart, then `Failed` as a crash loop
+  after `PluginMaxConsecutiveFailures`. The health check reports a dead or stuck instance as unhealthy. A Lua error in
+  `on_tick`, `on_telemetry` or `on_action` is reported and the plugin keeps running.
+* **Stop**: a stop cancels a running call at its next instruction check (every 1,024 instructions); a call blocked in a
+  host call (an HTTP request) ends with its own timeout, which never exceeds the call budget. A run that does not end is
+  abandoned after the stop timeout (`Kill`): its instance is dead and nothing runs on it again.
+
+### Security
+
+* **Only signed code.** A Lua plugin comes from a verified bundle; its script is the signed package's file (section 2,
+  "The signed manifest is authoritative"), loaded from memory, not from the sandbox directory. An unsigned bundle runs
+  only in plugin dev mode of a dev build, as a process plugin would; release builds contain no other path that runs Lua
+  (no "run this snippet" endpoint).
+* **Sandbox** (shared with the backend): no `os`, `io`, `debug`, `package`, `load*`, `dofile`, `coroutine`, `pcall`,
+  metatables, raw access, `collectgarbage`, `string.dump`; no CLR object reaches the script (plain values and fresh
+  tables only); precompiled bytecode refused; time, allocation and callback-depth budget per call (`LuaSandboxGuard`),
+  bounded `string.rep`. `require` loads only the plugin's own package files.
+* **Capabilities, per function.** `plc.*` needs `plc.read` (`plc.write` for writes, which no driver supports yet);
+  `telemetry.emit`, `telemetry.latest`, `events.emit` need `localapi` (they take the extension API's path: its bounded
+  queues and MQTT forwarding) and are rate-limited per plugin; `http.request` needs `network` (any host) or
+  `network.loopback` / `localapi` (the local host, checked on the resolved address at connect, no redirects);
+  `agent.secret(name)` needs `secret:<name>`. A missing capability answers `nil, reason` and is logged once; nothing
+  raises. `agent`, `log`, `time`, `json`, `kv`, `system` and the plugin's own data directory need none.
+* **Files.** A Lua plugin runs with the agent's rights and no OS confinement, so it is narrower than a process plugin:
+  only **scoped** `fs.read:<dir>` / `fs.write:<dir>` grants open paths beyond its data directory (the unscoped forms open
+  nothing), the agent's configuration, state, spool and install directories stay closed whatever a scope covers, and no
+  link below a granted directory is followed.
+* **What a script cannot do**: start a process, open a socket other than through `http.request`, load native code, use
+  reflection, read another plugin's data or the agent's keys, write PLC values.
+* **Bounds on shared resources**: log lines (20/s, burst 200), telemetry points (50/s, burst 500), events (5/s, burst
+  50), `kv` (1,024 keys, 1 MiB), files (1 MiB per read / write, 16 MiB per appended file), HTTP bodies (1 MiB), JSON
+  (1 MiB).
+
+### Status
+
+The status of a Lua plugin (local API `/api/plugins`, inventory component `plugin:<id>`) has `runtime: "lua"` (process
+plugins `process`, built-ins `builtin`) and `extra = { runtime, confinement: { mechanism: "lua-sandbox", ... }, lua: {
+calls, errors, budgetOverruns, ticks, telemetrySamples, droppedSamples, droppedLogLines, deniedCalls, lastError,
+lastErrorUtc, lastTickUtc, lastRunUtc, lastCallMs } }`. The counters survive restarts of the plugin (not of the agent).
+
+### Not done yet
+
+PLC writes through the drivers; a debugger or step-through for Lua plugins; the web UI shows `runtime` only through the
+manifest's `runtimeType` and treats `extra.confinement` like a process plugin's (the push dialog may mark a Lua plugin
+"Will refuse" on Windows for its declared level, although no OS confinement applies); `docs/TODO/agent.TODO.md`.

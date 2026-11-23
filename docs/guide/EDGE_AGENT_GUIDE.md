@@ -18,6 +18,10 @@ behaviour verified on a real service is in [WINDOWS_AGENT_TESTING](../WINDOWS_AG
 - Executes commands the backend signs (configuration updates, file checks, plugin installs) after verifying
   the signature, target and validity window.
 - Spools data while the broker is unreachable (encrypted at rest) and drains it afterwards.
+- Runs signed plugins: processes (Python, shell, executables) under OS confinement, and **Lua plugins** inside the
+  agent, which call its native functions (PLC values, telemetry, events, state, files, HTTP) gated by their
+  capabilities ([Lua API of the edge agent](../api/LUA_AGENT_API.md), model in
+  [Agent plugins](../architecture/AGENT_PLUGINS.md#7-lua-plugins); a sample is `samples/agent-plugins/spindle-power/`).
 
 Reports, PLC values, lifecycle events, command results and the commands themselves go over MQTT 5 to the
 broker embedded in the backend (`:1883`, or `:8883` with TLS). Crash reports and recipe change events go over
@@ -55,7 +59,7 @@ log file: its log goes to the systemd journal (`journalctl -u heimdall-agent`). 
 `agent.json.migrated`). Confined process plugins run as the system account `heimdall-plugin`, which the script
 creates; confinement needs an agent running as root, which this unit is not, so process plugins are refused here
 unless `AllowUnconfinedPlugins` runs them unconfined (Configuration Reference section 4; the Arch package's root unit
-confines them).
+confines them). Lua plugins run inside the agent and need neither.
 
 ### Windows (service)
 

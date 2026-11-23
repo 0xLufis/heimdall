@@ -1409,6 +1409,23 @@ bundle sent with `INSTALL_PLUGIN` (manifest, files, user signature, server count
 They survive backend restarts and are shared by every backend instance; a row whose JSON no longer matches the hash is
 refused (not listed for push, logged as an error).
 
+### 6.3 Lua plugins and the plugin status contract
+
+A plugin whose manifest says `"runtimeType": "Lua"` (case-insensitive; entrypoint a `.lua` file of the package, optional
+`"lua": { "tickIntervalMs", "callBudgetMs", "memoryMb" }`) runs inside the agent in its Lua sandbox; its script reaches
+the agent's native functions through the Lua API, not through HTTP. The full Lua API (every function, its capability,
+results and failures) is **[`LUA_AGENT_API.md`](LUA_AGENT_API.md)**; the model is `architecture/AGENT_PLUGINS.md`
+section 7. Registration (`POST /api/v1/plugin/signed`, `/inspect`) validates these fields with the manifest rules and
+describes a Lua plugin's access in the `confinement` summary.
+
+`PluginStatusReport` (local API `GET /api/plugins`, `GET /api/plugins/{id}`, inventory component `plugin:<id>`, the
+`PLUGIN_CONTROL` result) has a field **`runtime`**: `process`, `lua` or `builtin`. For a Lua plugin `extra` is
+`{ runtime: "lua", confinement: { level, mechanism: "lua-sandbox", applied: true, unconfinedByPolicy: false,
+notEnforced }, lua: { calls, errors, budgetOverruns, ticks, telemetrySamples, droppedSamples, droppedLogLines,
+deniedCalls, lastError, lastErrorUtc, lastTickUtc, lastRunUtc, lastCallMs } }`. A Lua service plugin's actions
+(`POST /api/plugins/{id}/actions/{action}`, `PLUGIN_CONTROL action`) are answered by its `on_action(name, args)`; the
+return value is the result's `data`.
+
 ---
 
 ## 7. Enterprise Notifications & Unified Audit Logging API
