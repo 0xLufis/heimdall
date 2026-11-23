@@ -18,7 +18,6 @@ import math
 import random
 import zlib
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
 
 RUNNING = "RUNNING"
 IDLE = "IDLE"
@@ -45,15 +44,15 @@ class MachineProfile:
     vibration_mms: float
     vib_warn_mms: float
     vib_alarm_mms: float
-    spindle_rpm: Optional[float] = None
-    frequency_hz: Optional[float] = 50.0
+    spindle_rpm: float | None = None
+    frequency_hz: float | None = 50.0
     scrap_rate: float = 0.012
     thermal_tau_s: float = 240.0   # first-order thermal time constant
-    power_warn_low_ratio: Optional[float] = None   # WARNING when power falls below nominal * ratio
-    power_alarm_low_ratio: Optional[float] = None  # FAULTED when power falls below nominal * ratio
+    power_warn_low_ratio: float | None = None   # WARNING when power falls below nominal * ratio
+    power_alarm_low_ratio: float | None = None  # FAULTED when power falls below nominal * ratio
 
 
-PROFILES: Dict[str, MachineProfile] = {
+PROFILES: dict[str, MachineProfile] = {
     "ConveyorTransfer": MachineProfile(16.0, 2.2, 0.3, 38.0, 55.0, 65.0, 0.9, 2.8, 4.5, spindle_rpm=1450.0, scrap_rate=0.002),
     "CncMachining": MachineProfile(48.0, 11.5, 1.4, 46.0, 62.0, 72.0, 1.8, 3.5, 4.5, spindle_rpm=12000.0, frequency_hz=200.0, scrap_rate=0.015),
     "Dispenser": MachineProfile(22.0, 1.6, 0.4, 41.0, 52.0, 60.0, 0.5, 1.8, 2.8, scrap_rate=0.018),
@@ -71,7 +70,7 @@ PROFILES: Dict[str, MachineProfile] = {
 DEFAULT_PROFILE = MachineProfile(24.0, 3.0, 0.5, 40.0, 55.0, 65.0, 1.0, 3.0, 4.5, spindle_rpm=1500.0)
 
 
-def profile_for(machine_type: Optional[str]) -> MachineProfile:
+def profile_for(machine_type: str | None) -> MachineProfile:
     return PROFILES.get(machine_type or "", DEFAULT_PROFILE)
 
 
@@ -81,7 +80,7 @@ def profile_for(machine_type: Optional[str]) -> MachineProfile:
 #   vibration_ratio relative vibration increase at full drift
 #   cycle_ratio     relative cycle time increase at full drift
 #   scrap           additional scrap probability at full drift
-DRIFT_PROFILES: Dict[str, Dict[str, float]] = {
+DRIFT_PROFILES: dict[str, dict[str, float]] = {
     # The Nordvik demo story: protective glass contamination - laser power sags, glass heats up.
     "laser_drift": {"power_ratio": -0.07, "temp_c": 11.0, "scrap": 0.06},
     "bearing_wear": {"vibration_ratio": 3.2, "temp_c": 9.0, "cycle_ratio": 0.06, "scrap": 0.02},
@@ -91,14 +90,14 @@ DRIFT_PROFILES: Dict[str, Dict[str, float]] = {
 
 
 # Alarm a station raises when it faults, by fault reason. Machine types refine the generic codes.
-ALARM_CODES: Dict[str, str] = {
+ALARM_CODES: dict[str, str] = {
     "power below minimum": "ALM-LSR-217",
     "temperature alarm": "ALM-TMP-301",
     "vibration alarm": "ALM-VIB-045",
     "injected fault": "ALM-GEN-001",
     "spontaneous fault": "ALM-GEN-002",
 }
-ALARM_CODES_BY_TYPE: Dict[str, Dict[str, str]] = {
+ALARM_CODES_BY_TYPE: dict[str, dict[str, str]] = {
     "LaserWelder": {"temperature alarm": "ALM-LSR-218"},
     "LaserSource": {"temperature alarm": "ALM-LSR-218"},
     "CncMachining": {"vibration alarm": "ALM-SPN-045"},
@@ -106,7 +105,7 @@ ALARM_CODES_BY_TYPE: Dict[str, Dict[str, str]] = {
 STANDSTILL_LOAD = 0.02   # below this the drives are off: no process noise, constant readings
 
 
-def alarm_code_for(machine_type: Optional[str], reason: str) -> str:
+def alarm_code_for(machine_type: str | None, reason: str) -> str:
     return ALARM_CODES_BY_TYPE.get(machine_type or "", {}).get(reason) or ALARM_CODES.get(reason) or "ALM-GEN-001"
 
 
@@ -132,18 +131,18 @@ class StationSpec:
     """Identity of one simulated station, taken from the loaded dataset."""
     station_id: str                      # value sent as block metadata StationId (custom identifier / name)
     name: str
-    machine_type: Optional[str]
+    machine_type: str | None
     controller_machine_identifier: str   # ClientPc.machine_identifier whose plc_memory topic carries the block
-    handle: Optional[str] = None         # floor-plan handle, informational
-    line: Optional[str] = None
-    technology: Optional[str] = None
-    cycle_time_target_s: Optional[float] = None
-    nominal_power_kw: Optional[float] = None
-    temp_alarm_c: Optional[float] = None
-    power_alarm_low_kw: Optional[float] = None
-    parent_station_id: Optional[str] = None      # sub-machine of a cell: stops when the cell stops
-    custom_identifier: Optional[str] = None      # stations.custom_identifier when it differs from station_id
-    components: List[Dict[str, str]] = field(default_factory=list)   # [{slot, partClass, name}]
+    handle: str | None = None         # floor-plan handle, informational
+    line: str | None = None
+    technology: str | None = None
+    cycle_time_target_s: float | None = None
+    nominal_power_kw: float | None = None
+    temp_alarm_c: float | None = None
+    power_alarm_low_kw: float | None = None
+    parent_station_id: str | None = None      # sub-machine of a cell: stops when the cell stops
+    custom_identifier: str | None = None      # stations.custom_identifier when it differs from station_id
+    components: list[dict[str, str]] = field(default_factory=list)   # [{slot, partClass, name}]
 
 
 def stable_seed(global_seed: int, key: str) -> int:
@@ -166,7 +165,7 @@ class StationProcess:
         self.temp_warn_c = min(p.temp_warn_c, self.temp_alarm_c - 2.0)
         self.power_warn_low_kw = self.nominal_power_kw * p.power_warn_low_ratio if p.power_warn_low_ratio else None
         if spec.power_alarm_low_kw:
-            self.power_alarm_low_kw: Optional[float] = float(spec.power_alarm_low_kw)
+            self.power_alarm_low_kw: float | None = float(spec.power_alarm_low_kw)
         else:
             self.power_alarm_low_kw = self.nominal_power_kw * p.power_alarm_low_ratio if p.power_alarm_low_ratio else None
         self.target_parts_per_hour = round(3600.0 / self.target_cycle_s, 1)
@@ -174,13 +173,13 @@ class StationProcess:
         # --- state machine ---
         self.state = RUNNING
         self.state_reason = "auto"
-        self.alarm_code: Optional[str] = None   # set while FAULTED
+        self.alarm_code: str | None = None   # set while FAULTED
         self.sim_time_s = 0.0
         self._idle_remaining_s = 0.0        # short starved/blocked pauses
-        self._fault_remaining_s: Optional[float] = None   # None = latched until recover()
-        self._hold: Optional[str] = None    # "fault" | "maintenance" | "line_stop"
-        self._hold_remaining_s: Optional[float] = None
-        self.drift: Optional[Drift] = None
+        self._fault_remaining_s: float | None = None   # None = latched until recover()
+        self._hold: str | None = None    # "fault" | "maintenance" | "line_stop"
+        self._hold_remaining_s: float | None = None
+        self.drift: Drift | None = None
 
         # --- dynamics (start at the steady operating point) ---
         self.temperature_c = p.temperature_c + self.rng.uniform(-1.5, 1.5)
@@ -206,18 +205,18 @@ class StationProcess:
         self._pph_ema = self.target_parts_per_hour * perf0
 
     # ------------------------------------------------------------------ scenarios
-    def inject_fault(self, duration_s: Optional[float] = None, reason: str = "injected fault",
-                     alarm_code: Optional[str] = None) -> None:
+    def inject_fault(self, duration_s: float | None = None, reason: str = "injected fault",
+                     alarm_code: str | None = None) -> None:
         self._hold = "fault"
         self._hold_remaining_s = float(duration_s) if duration_s else None
         self._enter(FAULTED, reason, alarm_code)
 
-    def start_maintenance(self, duration_s: Optional[float] = None) -> None:
+    def start_maintenance(self, duration_s: float | None = None) -> None:
         self._hold = "maintenance"
         self._hold_remaining_s = float(duration_s) if duration_s else None
         self._enter(MAINTENANCE, "maintenance")
 
-    def line_stop(self, duration_s: Optional[float] = None, reason: str = "line stop") -> None:
+    def line_stop(self, duration_s: float | None = None, reason: str = "line stop") -> None:
         if self._hold in ("fault", "maintenance"):
             return
         self._hold = "line_stop"
@@ -246,7 +245,7 @@ class StationProcess:
         self._enter(RUNNING, "recovered")
 
     @property
-    def scenario(self) -> Optional[str]:
+    def scenario(self) -> str | None:
         if self._hold:
             return self._hold
         if self.drift:
@@ -254,7 +253,7 @@ class StationProcess:
         return None
 
     # ------------------------------------------------------------------ simulation
-    def _enter(self, state: str, reason: str, alarm_code: Optional[str] = None) -> None:
+    def _enter(self, state: str, reason: str, alarm_code: str | None = None) -> None:
         self.state = state
         self.state_reason = reason
         # A faulted station raises an alarm; any other state clears it.
@@ -420,9 +419,9 @@ class StationProcess:
             return 100.0
         return round(100.0 * (self.parts_produced - self.scrap_parts) / self.parts_produced, 2)
 
-    def sample(self) -> Dict[str, object]:
+    def sample(self) -> dict[str, object]:
         """Current PLC-side values. Keys are model names; plc_encoding maps them to PLC symbols."""
-        out: Dict[str, object] = {
+        out: dict[str, object] = {
             "state": self.state,
             "vibration_mms": round(self.vibration_mms, 3),
             "cycle_time_ms": round(self.cycle_time_s * 1000.0, 1),
@@ -444,7 +443,7 @@ class StationProcess:
             out["frequency_hz"] = round(float(self.frequency_hz or 0.0), 3)
         return out
 
-    def describe(self) -> Dict[str, object]:
+    def describe(self) -> dict[str, object]:
         """Status entry for the control API."""
         s = self.spec
         return {
@@ -466,16 +465,16 @@ class StationProcess:
 class PlantModel:
     """All simulated stations plus the plant-level scenarios (line stop, demo story, speed)."""
 
-    def __init__(self, specs: List[StationSpec], seed: int = 0, random_fault_rate: float = 0.0):
+    def __init__(self, specs: list[StationSpec], seed: int = 0, random_fault_rate: float = 0.0):
         self.seed = seed
         self.speed = 1.0
-        self.stations: Dict[str, StationProcess] = {}
+        self.stations: dict[str, StationProcess] = {}
         for spec in specs:
             key = spec.station_id.upper()
             if key not in self.stations:
                 self.stations[key] = StationProcess(spec, seed=seed, random_fault_rate=random_fault_rate)
 
-    def get(self, station_id: Optional[str]) -> Optional[StationProcess]:
+    def get(self, station_id: str | None) -> StationProcess | None:
         if not station_id:
             return None
         key = str(station_id).strip().upper()
@@ -486,10 +485,10 @@ class PlantModel:
                 return st
         return None
 
-    def lines(self) -> List[str]:
+    def lines(self) -> list[str]:
         return sorted({st.spec.line for st in self.stations.values() if st.spec.line})
 
-    def line_stations(self, line: Optional[str]) -> List[StationProcess]:
+    def line_stations(self, line: str | None) -> list[StationProcess]:
         if not line:
             return []
         key = str(line).strip().upper()
@@ -517,7 +516,7 @@ class PlantModel:
             else:
                 st.release_line_stop("cell stopped")
 
-    def recover(self, station: Optional[str] = None, line: Optional[str] = None) -> List[str]:
+    def recover(self, station: str | None = None, line: str | None = None) -> list[str]:
         if station:
             st = self.get(station)
             targets = [st] if st else []
@@ -529,9 +528,9 @@ class PlantModel:
             st.recover()
         return [st.spec.station_id for st in targets]
 
-    def apply_scenario(self, name: str) -> List[str]:
+    def apply_scenario(self, name: str) -> list[str]:
         """Named presets. Returns a human-readable list of what was applied."""
-        applied: List[str] = []
+        applied: list[str] = []
         if name == "demo_story":
             # Nordvik NV1: the rotor laser welding cell loses power while the protective glass heats up,
             # the housing CNC spindle slowly wears, resin flow on L1 slows the dispenser.

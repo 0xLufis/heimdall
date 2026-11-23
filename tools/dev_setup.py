@@ -39,7 +39,7 @@ def check_tool_version(cmd, name, version_arg="--version", version_pattern=None,
         return False, f"Not found in PATH (executable '{cmd}' missing)"
     
     try:
-        res = subprocess.run([cmd, version_arg], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=5)
+        res = subprocess.run([cmd, version_arg], capture_output=True, text=True, timeout=5)
         raw_out = (res.stdout + " " + res.stderr).strip()
         first_line = raw_out.splitlines()[0] if raw_out else "unknown"
         
@@ -63,7 +63,7 @@ def check_tool_version(cmd, name, version_arg="--version", version_pattern=None,
 def check_aspnet_runtime(min_major=10):
     """The backend needs the Microsoft.AspNetCore.App shared framework, not just the SDK."""
     try:
-        res = subprocess.run(["dotnet", "--list-runtimes"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10)
+        res = subprocess.run(["dotnet", "--list-runtimes"], capture_output=True, text=True, timeout=10)
     except Exception as e:
         return False, str(e)
     versions = re.findall(r"^Microsoft\.AspNetCore\.App (\d+)\.(\d+)\.(\d+)", res.stdout, flags=re.MULTILINE)
@@ -131,7 +131,7 @@ def check_prerequisites():
         # Check if Docker container postgres is available as client fallback
         try:
             d_psql = subprocess.run(["docker", "run", "--rm", "postgres:18", "psql", "--version"],
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=5)
+                                    capture_output=True, text=True, timeout=5)
             if d_psql.returncode == 0:
                 psql_ok = True
                 psql_msg = f"Available via containerized PostgreSQL runtime ({d_psql.stdout.strip()})"
@@ -319,8 +319,7 @@ def bootstrap_databases(skip_seed=False):
                 apply_res = subprocess.run(
                     ["docker", "exec", "-i", target_container, "psql", "-U", "postgres", "-d", "heimdall_dev_db"],
                     input=f.read(),
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE
+                    capture_output=True
                 )
             if apply_res.returncode == 0:
                 print("Enterprise dataset (100 machines, 16 orgs, 550 spare parts) applied successfully.")

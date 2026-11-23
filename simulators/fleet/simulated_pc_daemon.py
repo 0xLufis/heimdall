@@ -87,7 +87,7 @@ def check_ad_domain(ad_url: str):
         state.ad_joined = True
 
 def build_system_info_request():
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     ts = Timestamp()
     ts.FromDatetime(now)
 
@@ -168,7 +168,7 @@ def telemetry_loop(interval: int = 10):
         except Exception:
             ok = False
         state.last_heartbeat_success = bool(ok)
-        state.last_heartbeat_time = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        state.last_heartbeat_time = datetime.datetime.now(datetime.UTC).isoformat()
         if ok:
             state.total_heartbeats += 1
             print(f"[SimPC-{state.hostname}] Heartbeat #{state.total_heartbeats} -> broker acknowledged")

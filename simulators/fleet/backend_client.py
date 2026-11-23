@@ -38,7 +38,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from maintenance import Action
 
@@ -60,8 +60,8 @@ class BackendRejected(Exception):
 
 
 class BackendApi:
-    def __init__(self, base_url: str = "http://127.0.0.1:5099", token: Optional[str] = None, allow_remote: bool = False, timeout: float = 15.0,
-                 agent_key: Optional[str] = None):
+    def __init__(self, base_url: str = "http://127.0.0.1:5099", token: str | None = None, allow_remote: bool = False, timeout: float = 15.0,
+                 agent_key: str | None = None):
         parsed = urllib.parse.urlparse(base_url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             raise ValueError(f"bad backend URL {base_url!r}")
@@ -73,7 +73,7 @@ class BackendApi:
         self.agent_key = agent_key if agent_key is not None else os.environ.get("HEIMDALL_AGENT_KEY", DEFAULT_AGENT_KEY)
 
     def call(self, method: str, path: str, body: Any = None, as_agent: bool = False,
-             machine_identifier: Optional[str] = None) -> Any:
+             machine_identifier: str | None = None) -> Any:
         """as_agent: send the agent key (machine endpoints) instead of relying on a user session, with the
         calling device's machine identifier when given."""
         data = json.dumps(body).encode("utf-8") if body is not None else None
@@ -108,17 +108,17 @@ class ActionDispatcher:
         self.api = api
         self.speed = speed_getter
         self.retry_s = retry_s
-        self.queue: "queue.Queue[Action]" = queue.Queue()
-        self.tickets: Dict[str, str] = {}            # incident key -> ticket id
+        self.queue: queue.Queue[Action] = queue.Queue()
+        self.tickets: dict[str, str] = {}            # incident key -> ticket id
         self.dropped: set = set()                    # incidents the backend rejected
-        self.stats: Dict[str, int] = {}
-        self.last_error: Optional[str] = None
-        self.recent: List[Dict[str, Any]] = []
-        self._machines: Optional[Dict[str, Dict[str, Any]]] = None
-        self._components: Dict[str, List[Dict[str, Any]]] = {}
+        self.stats: dict[str, int] = {}
+        self.last_error: str | None = None
+        self.recent: list[dict[str, Any]] = []
+        self._machines: dict[str, dict[str, Any]] | None = None
+        self._components: dict[str, list[dict[str, Any]]] = {}
         self._used_parts: set = set()
-        self._open_tickets: Optional[Dict[tuple, str]] = None
-        self._thread: Optional[threading.Thread] = None
+        self._open_tickets: dict[tuple, str] | None = None
+        self._thread: threading.Thread | None = None
         self._stop = threading.Event()
 
     # ------------------------------------------------------------------ lifecycle
@@ -129,7 +129,7 @@ class ActionDispatcher:
     def stop(self) -> None:
         self._stop.set()
 
-    def submit(self, actions: List[Action]) -> None:
+    def submit(self, actions: list[Action]) -> None:
         for a in actions:
             self.queue.put(a)
 
@@ -170,9 +170,9 @@ class ActionDispatcher:
             self.queue.task_done()
 
     # ------------------------------------------------------------------ directory (ids come from the API, not from the seed files)
-    def _machine(self, station: str) -> Dict[str, Any]:
+    def _machine(self, station: str) -> dict[str, Any]:
         if self._machines is None or station.upper() not in self._machines:
-            index: Dict[str, Dict[str, Any]] = {}
+            index: dict[str, dict[str, Any]] = {}
             for m in self.api.call("GET", "/api/v1/machine") or []:
                 for key in (m.get("customIdentifier"), m.get("name"), m.get("pinnedObjectHandle")):
                     if key:
@@ -182,12 +182,12 @@ class ActionDispatcher:
             raise BackendRejected(f"station {station} is not in the database (is this dataset seeded?)")
         return self._machines[station.upper()]
 
-    def _component(self, machine_id: str, slot: str) -> Optional[Dict[str, Any]]:
+    def _component(self, machine_id: str, slot: str) -> dict[str, Any] | None:
         if machine_id not in self._components:
             self._components[machine_id] = self.api.call("GET", f"/api/v1/component/machine/{machine_id}") or []
         return next((c for c in self._components[machine_id] if c.get("functionalSlotIdentifier") == slot), None)
 
-    def _adopt_open_ticket(self, machine_id: str, alarm_code: str) -> Optional[str]:
+    def _adopt_open_ticket(self, machine_id: str, alarm_code: str) -> str | None:
         """A ticket for the same machine + alarm that is still open (e.g. from before a simulator restart)."""
         if self._open_tickets is None:
             self._open_tickets = {}
@@ -196,12 +196,12 @@ class ActionDispatcher:
                     self._open_tickets.setdefault((t["machineId"], t["alarmCode"]), t["id"])
         return self._open_tickets.pop((machine_id, alarm_code), None)
 
-    def _stock_item(self, consumable_class: str) -> Optional[Dict[str, Any]]:
+    def _stock_item(self, consumable_class: str) -> dict[str, Any] | None:
         items = [i for i in self.api.call("GET", "/api/v1/inventory/stock") or []
                  if (i.get("metadata") or {}).get("consumableClass") == consumable_class]
         return max(items, key=lambda i: i.get("stockQuantity") or 0) if items else None
 
-    def _spare(self, part_class: str) -> Optional[Dict[str, Any]]:
+    def _spare(self, part_class: str) -> dict[str, Any] | None:
         for i in self.api.call("GET", "/api/v1/inventory/parts") or []:
             if (i.get("equipmentStatus") == "InStorage" and not i.get("isStockItem") and not i.get("machineId")
                     and (i.get("metadata") or {}).get("partClass") == part_class and i["id"] not in self._used_parts):
@@ -211,12 +211,12 @@ class ActionDispatcher:
     # ------------------------------------------------------------------ restart cleanup
     SWEEP_REASON = "Simulator restarted: the simulated fault is no longer active"
 
-    def sweep_orphaned_tickets(self, stations: List[str]) -> None:
+    def sweep_orphaned_tickets(self, stations: list[str]) -> None:
         """Queues the auto-close of machine-raised tickets a previous simulator run left open on these stations."""
         self.queue.put(Action(kind="sweep", incident="", station="", at_s=0.0, data={"stations": list(stations)}))
 
-    def _sweep(self, stations: List[str]) -> int:
-        machine_ids: Dict[str, str] = {}
+    def _sweep(self, stations: list[str]) -> int:
+        machine_ids: dict[str, str] = {}
         for station in stations:
             try:
                 m = self._machine(station)
@@ -256,7 +256,7 @@ class ActionDispatcher:
         if a.kind == "raise":
             ticket_id = self._adopt_open_ticket(machine["id"], str(d["alarm_code"]))
             if ticket_id is None:
-                now = datetime.datetime.now(datetime.timezone.utc)
+                now = datetime.datetime.now(datetime.UTC)
                 speed = max(0.1, float(self.speed()))
                 probes = [{
                     "probeId": f"{a.station}:{p['metric']}", "datapointKey": f"{a.station}.{p['metric']}", "metricName": p["metric"],
@@ -300,7 +300,7 @@ class ActionDispatcher:
             self._consume(a, machine, ticket_id)
         return self._done(a, ticket=ticket_id)
 
-    def _consume(self, a: Action, machine: Dict[str, Any], ticket_id: str) -> None:
+    def _consume(self, a: Action, machine: dict[str, Any], ticket_id: str) -> None:
         d = a.data
         if d["resource"] == "consumable":
             item = self._stock_item(str(d["part_class"]))
@@ -319,18 +319,18 @@ class ActionDispatcher:
             "notes": f"Replaced during {a.incident}"})
         self._components.pop(machine["id"], None)
 
-    def _done(self, a: Action, ticket: Optional[str] = None) -> None:
+    def _done(self, a: Action, ticket: str | None = None) -> None:
         self.stats[a.kind] = self.stats.get(a.kind, 0) + 1
         self.recent.append({"action": a.kind, "station": a.station, "incident": a.incident, "ticket": ticket,
-                            "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")})
+                            "at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")})
         del self.recent[:-25]
 
-    def describe(self) -> Dict[str, Any]:
+    def describe(self) -> dict[str, Any]:
         return {"backend": self.api.base, "authenticated": bool(self.api.token), "queued": self.queue.qsize(),
                 "done": dict(sorted(self.stats.items())), "last_error": self.last_error, "recent": self.recent[-10:]}
 
 
-def dispatcher_from_env(speed_getter=lambda: 1.0, base_url: Optional[str] = None, token: Optional[str] = None) -> ActionDispatcher:
+def dispatcher_from_env(speed_getter=lambda: 1.0, base_url: str | None = None, token: str | None = None) -> ActionDispatcher:
     base = base_url or os.environ.get("BACKEND_API_URL") or "http://127.0.0.1:5099"
     api = BackendApi(base, token=token or os.environ.get("HEIMDALL_SIM_API_TOKEN") or None,
                      allow_remote=os.environ.get("SIM_ALLOW_REMOTE_BACKEND", "").lower() in ("1", "true", "yes"))

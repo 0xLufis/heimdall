@@ -62,7 +62,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from pathlib import Path
 from typing import Any
 
@@ -250,7 +250,7 @@ def demo_uuid(key: str) -> str:
 
 
 def iso(dt: datetime) -> str:
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 def parse_rel_time(token: str, now: datetime) -> str:
@@ -409,7 +409,7 @@ class Dataset:
         except json.JSONDecodeError as exc:
             raise DemoError(f"{path}: invalid JSON ({exc})") from exc
 
-    def build(self) -> "Dataset":
+    def build(self) -> Dataset:
         plant = self._load("plant.json")
         people = self._load("people.json")
         tickets = self._load("tickets.json")
@@ -1338,8 +1338,8 @@ def main(argv: list[str]) -> int:
     db_name = env.get("POSTGRES_DB", "heimdall_dev_db")
     now_raw = args.now or env.get("HEIMDALL_DEMO_NOW")
     try:
-        now = (datetime.fromisoformat(now_raw.replace("Z", "+00:00")).astimezone(timezone.utc) if now_raw
-               else datetime.now(timezone.utc)).replace(microsecond=0)
+        now = (datetime.fromisoformat(now_raw.replace("Z", "+00:00")).astimezone(UTC) if now_raw
+               else datetime.now(UTC)).replace(microsecond=0)
     except ValueError:
         raise DemoError(f"bad --now value {now_raw!r}") from None
     password = env.get("HEIMDALL_DEMO_PASSWORD") or DEFAULT_DEMO_PASSWORD

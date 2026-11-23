@@ -10,7 +10,7 @@ import os
 import re
 import json
 import argparse
-from typing import Dict, List, Any, Optional
+from typing import Any
 
 try:
     from dataset_loader import get_client_pc_by_hostname, get_all_client_pcs
@@ -18,7 +18,7 @@ except ImportError:
     from .dataset_loader import get_client_pc_by_hostname, get_all_client_pcs
 
 class MockCmiEngine:
-    def __init__(self, hostname: Optional[str] = None):
+    def __init__(self, hostname: str | None = None):
         self.hostname = (hostname or os.environ.get('SIMULATED_HOSTNAME') or 'IPC-L01-OP030-DEDICATED').strip()
         self.pc = get_client_pc_by_hostname(self.hostname)
         if not self.pc:
@@ -70,7 +70,7 @@ class MockCmiEngine:
                 get_idx = i
                 break
 
-        requested_props: List[str] = []
+        requested_props: list[str] = []
         if get_idx != -1 and get_idx + 1 < len(tokens):
             prop_str = tokens[get_idx + 1]
             requested_props = [p.strip() for p in prop_str.split(',') if not p.startswith('/')]
@@ -95,7 +95,7 @@ class MockCmiEngine:
 
         # If specific properties requested, filter them
         if requested_props:
-            filtered: Dict[str, Any] = {}
+            filtered: dict[str, Any] = {}
             for p in requested_props:
                 # Case-insensitive match
                 for k, v in data.items():
@@ -139,7 +139,7 @@ class MockCmiEngine:
         lines = [f"{k.ljust(25)} : {v}" for k, v in data.items()]
         return "\n".join(lines) + "\n"
 
-    def _get_os_data(self) -> Dict[str, Any]:
+    def _get_os_data(self) -> dict[str, Any]:
         os_info = self.cmi.get('os', {})
         return {
             "Caption": os_info.get('Caption', self.pc.get('osVersion', 'Windows 10 IoT Enterprise')),
@@ -150,7 +150,7 @@ class MockCmiEngine:
             "Status": "OK"
         }
 
-    def _get_cpu_data(self) -> Dict[str, Any]:
+    def _get_cpu_data(self) -> dict[str, Any]:
         cpu_info = self.cmi.get('cpu', {})
         return {
             "Name": cpu_info.get('Name', 'Intel(R) Core(TM) i7-11700E CPU @ 2.80GHz'),
@@ -160,7 +160,7 @@ class MockCmiEngine:
             "Status": "OK"
         }
 
-    def _get_memory_data(self) -> Dict[str, Any]:
+    def _get_memory_data(self) -> dict[str, Any]:
         mem_info = self.cmi.get('memory', {})
         return {
             "Capacity": mem_info.get('Capacity', 34359738368),
@@ -169,7 +169,7 @@ class MockCmiEngine:
             "PartNumber": mem_info.get('PartNumber', 'MTA18ASF4G72AZ-2G6E1')
         }
 
-    def _get_logicaldisk_data(self) -> Dict[str, Any]:
+    def _get_logicaldisk_data(self) -> dict[str, Any]:
         disks = self.cmi.get('disks', [])
         d0 = disks[0] if disks else {"Caption": "C:", "Size": 512110190592, "FreeSpace": 342110190592, "FileSystem": "NTFS"}
         return {
@@ -180,7 +180,7 @@ class MockCmiEngine:
             "Description": "Local Fixed Disk"
         }
 
-    def _get_bios_data(self) -> Dict[str, Any]:
+    def _get_bios_data(self) -> dict[str, Any]:
         bios = self.cmi.get('bios', {})
         return {
             "Manufacturer": bios.get('Manufacturer', 'American Megatrends Inc.'),
@@ -188,7 +188,7 @@ class MockCmiEngine:
             "SerialNumber": bios.get('SerialNumber', f"BIOS-{self.hostname}")
         }
 
-    def _get_computersystem_data(self) -> Dict[str, Any]:
+    def _get_computersystem_data(self) -> dict[str, Any]:
         cs = self.cmi.get('computerSystem', {})
         return {
             "Name": cs.get('Name', self.hostname),
@@ -198,7 +198,7 @@ class MockCmiEngine:
             "Domain": cs.get('Domain', 'factory.corp')
         }
 
-    def _get_nicconfig_data(self) -> Dict[str, Any]:
+    def _get_nicconfig_data(self) -> dict[str, Any]:
         net = self.cmi.get('network', {})
         return {
             "Description": net.get('Description', 'Intel(R) I210 Gigabit Network Connection'),

@@ -48,7 +48,7 @@ setting up the stack is in the [Developer Guide](docs/guide/DEV_GUIDE.md).
 | Frontend unit | `cd src/frontend/web && bun x vitest run --maxWorkers=2` | `ServerImportCycles.test.ts` guards against BFF import cycles; DB tests use `useTestDatabase()` |
 | Frontend types | `vue-tsc -b --noEmit` (per `.nuxt/tsconfig.app.json` / `tsconfig.server.json`) | 0 errors |
 | Simulator | `just test-simulator` | |
-| Python lint | `just lint-python` | ruff (pyflakes, bugbear) |
+| Python lint | `just lint-python` | ruff (pyflakes, bugbear, pyupgrade for py311) |
 | Frontend lint | `just lint-frontend` | ESLint, 0 errors (explicit `any` is a warning to work down) |
 | Docs | `just docs-check` | relative links and anchors |
 | Release builds | `just check-release-backend`, `just check-release-frontend` | no dev features in `-c Release` / a production `.output` (Developer Guide 3.8) |

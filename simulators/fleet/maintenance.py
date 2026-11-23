@@ -20,7 +20,6 @@ from __future__ import annotations
 import random
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Deque, Dict, List, Optional, Tuple
 
 from station_model import FAULTED, PlantModel, StationProcess, stable_seed
 from topology import PlantProfile
@@ -33,10 +32,10 @@ class FaultMode:
     description: str
     priority: str = "High"                      # Critical | High | Medium | Low
     line_stop: bool = False
-    drift: Optional[str] = None                 # reach the fault through this drift profile instead of faulting at once
-    slot: Optional[str] = None                  # component slot the alarm points at
-    resources: Tuple[Tuple[str, str], ...] = () # ("slot" | "consumable", class) in order of preference
-    repair_min: Tuple[float, float] = (10.0, 25.0)
+    drift: str | None = None                 # reach the fault through this drift profile instead of faulting at once
+    slot: str | None = None                  # component slot the alarm points at
+    resources: tuple[tuple[str, str], ...] = () # ("slot" | "consumable", class) in order of preference
+    repair_min: tuple[float, float] = (10.0, 25.0)
     weight: float = 1.0
 
 
@@ -46,7 +45,7 @@ def _m(code, title, description, **kw) -> FaultMode:
 
 # Failure modes per machine type. Resource classes are the partClass / consumableClass values of the datasets;
 # a class the loaded dataset does not stock is skipped, so the same catalogue serves both plants.
-FAULT_MODES: Dict[str, Tuple[FaultMode, ...]] = {
+FAULT_MODES: dict[str, tuple[FaultMode, ...]] = {
     "ConveyorTransfer": (
         _m("ALM-CNV-101", "Pallet jam at stopper", "Pallet did not leave the stopper position within the monitoring time.",
            priority="Medium", slot="CONVEYOR-01", resources=(("consumable", "PROX-SENSOR"), ("consumable", "PNEU-FITTING")), repair_min=(6, 15), weight=2),
@@ -108,7 +107,7 @@ FAULT_MODES: Dict[str, Tuple[FaultMode, ...]] = {
            resources=(("consumable", "PROX-SENSOR"),), repair_min=(15, 30), weight=2),
     ),
 }
-DEFAULT_MODES: Tuple[FaultMode, ...] = (
+DEFAULT_MODES: tuple[FaultMode, ...] = (
     _m("ALM-GEN-010", "Station fault", "The station stopped with a general fault.", priority="Medium", repair_min=(10, 25)),
 )
 # Faults that were not planned by the desk (control API, drift scenarios, spontaneous faults).
@@ -120,12 +119,12 @@ REASON_TITLES = {
 SLA_HOURS = {"Critical": 2, "High": 4, "Medium": 8, "Low": 24}
 
 
-def modes_for(machine_type: Optional[str]) -> Tuple[FaultMode, ...]:
+def modes_for(machine_type: str | None) -> tuple[FaultMode, ...]:
     return FAULT_MODES.get(machine_type or "", DEFAULT_MODES)
 
 
-def resource_classes() -> Dict[str, set]:
-    out: Dict[str, set] = {"slot": set(), "consumable": set()}
+def resource_classes() -> dict[str, set]:
+    out: dict[str, set] = {"slot": set(), "consumable": set()}
     for modes in FAULT_MODES.values():
         for m in modes:
             for kind, cls in m.resources:
@@ -140,7 +139,7 @@ class Action:
     incident: str              # stable incident key, "" for store bookings
     station: str               # station id (custom identifier / name)
     at_s: float
-    data: Dict[str, object] = field(default_factory=dict)
+    data: dict[str, object] = field(default_factory=dict)
 
     def log_line(self) -> str:
         return f"{self.at_s:10.1f} {self.kind:10s} {self.station:16s} {self.incident:22s} {sorted(self.data.items())}"
@@ -155,10 +154,10 @@ class Incident:
     priority: str
     stage: str = "open"        # open -> reserved -> in_progress -> (waiting_parts) -> repairing -> verifying
     due_s: float = 0.0
-    technician: Optional[Dict[str, str]] = None
-    resource: Optional[Tuple[str, str]] = None
+    technician: dict[str, str] | None = None
+    resource: tuple[str, str] | None = None
     repair_s: float = 0.0
-    escalate_at_s: Optional[float] = None
+    escalate_at_s: float | None = None
     escalated: bool = False
 
 
@@ -170,18 +169,18 @@ class MaintenanceDesk:
         self.rng = random.Random(stable_seed(seed, "maintenance-desk"))
         self._fault_rng = {k: random.Random(stable_seed(seed, "faults:" + k)) for k in plant.stations}
         self.now_s = 0.0
-        self._next_fault_s: Dict[str, float] = {k: self._draw_gap(k) for k in plant.stations}
-        self._planned: Dict[str, FaultMode] = {}
-        self._planned_at: Dict[str, float] = {}
-        self._seq: Dict[str, int] = {}
-        self.incidents: Dict[str, Incident] = {}            # by station key
-        self._busy: Dict[str, str] = {}                     # technician id -> station key
+        self._next_fault_s: dict[str, float] = {k: self._draw_gap(k) for k in plant.stations}
+        self._planned: dict[str, FaultMode] = {}
+        self._planned_at: dict[str, float] = {}
+        self._seq: dict[str, int] = {}
+        self.incidents: dict[str, Incident] = {}            # by station key
+        self._busy: dict[str, str] = {}                     # technician id -> station key
         self.stock_serialized = dict(profile.serialized)
         self.stock_consumables = dict(profile.consumables)
-        self._restocks: List[Tuple[float, str, int]] = []   # (due, consumable class, quantity)
-        self._history: Dict[str, Deque[Tuple[float, Dict[str, float]]]] = {k: deque(maxlen=12) for k in plant.stations}
-        self.log: List[Action] = []
-        self.counts: Dict[str, int] = {}
+        self._restocks: list[tuple[float, str, int]] = []   # (due, consumable class, quantity)
+        self._history: dict[str, deque[tuple[float, dict[str, float]]]] = {k: deque(maxlen=12) for k in plant.stations}
+        self.log: list[Action] = []
+        self.counts: dict[str, int] = {}
 
     # ------------------------------------------------------------------ helpers
     def _draw_gap(self, key: str) -> float:
@@ -195,13 +194,13 @@ class MaintenanceDesk:
             self._next_fault_s[k] = self.now_s + self._draw_gap(k)
         return self.rate
 
-    def _emit(self, out: List[Action], kind: str, inc: Optional[Incident], station: str, **data) -> None:
+    def _emit(self, out: list[Action], kind: str, inc: Incident | None, station: str, **data) -> None:
         action = Action(kind=kind, incident=inc.key if inc else "", station=station, at_s=round(self.now_s, 1), data=data)
         out.append(action)
         self.log.append(action)
         self.counts[kind] = self.counts.get(kind, 0) + 1
 
-    def _crew(self, st: StationProcess, alarm_code: str) -> List[Dict[str, str]]:
+    def _crew(self, st: StationProcess, alarm_code: str) -> list[dict[str, str]]:
         code = alarm_code.upper()
         if any(t in code for t in ("PLC", "NET", "COMM")) and self.profile.crews.get("Controls"):
             return self.profile.crews["Controls"]
@@ -209,13 +208,13 @@ class MaintenanceDesk:
             return self.profile.crews["Electrical"]
         return self.profile.crew_for(st.spec.technology)
 
-    def _pick_resource(self, mode: FaultMode) -> Optional[Tuple[str, str]]:
+    def _pick_resource(self, mode: FaultMode) -> tuple[str, str] | None:
         for kind, cls in mode.resources:
             if cls in (self.stock_serialized if kind == "slot" else self.stock_consumables):
                 return kind, cls
         return None
 
-    def _probes(self, key: str, alarm_code: str) -> List[Dict[str, object]]:
+    def _probes(self, key: str, alarm_code: str) -> list[dict[str, object]]:
         metrics = ("vibration_mms",) if any(t in alarm_code for t in ("VIB", "SPN", "ROB-410", "PRS-090")) else ("power_kw", "temperature_c")
         units = {"vibration_mms": "mm/s", "power_kw": "kW", "temperature_c": "C"}
         out = []
@@ -227,9 +226,9 @@ class MaintenanceDesk:
         return out
 
     # ------------------------------------------------------------------ simulation
-    def step(self, dt_s: float) -> List[Action]:
+    def step(self, dt_s: float) -> list[Action]:
         """Advances the desk by `dt_s` simulated seconds (call right after PlantModel.step)."""
-        out: List[Action] = []
+        out: list[Action] = []
         self.now_s += dt_s
         for key, st in self.plant.stations.items():
             sample = st.sample()
@@ -266,7 +265,7 @@ class MaintenanceDesk:
                 self._advance(out, key, st, inc)
         return out
 
-    def _open(self, out: List[Action], key: str, st: StationProcess) -> Incident:
+    def _open(self, out: list[Action], key: str, st: StationProcess) -> Incident:
         mode = self._planned.pop(key, None)
         alarm = mode.code if mode else (st.alarm_code or "ALM-GEN-001")
         st.alarm_code = alarm                       # the station reports the alarm its ticket carries
@@ -286,7 +285,7 @@ class MaintenanceDesk:
                    controller=st.spec.controller_machine_identifier, probes=self._probes(key, alarm))
         return inc
 
-    def _advance(self, out: List[Action], key: str, st: StationProcess, inc: Incident) -> None:
+    def _advance(self, out: list[Action], key: str, st: StationProcess, inc: Incident) -> None:
         sid = st.spec.station_id
         if inc.escalate_at_s is not None and not inc.escalated and self.now_s >= inc.escalate_at_s and inc.stage in ("repairing", "waiting_parts"):
             inc.escalated = True
@@ -351,11 +350,11 @@ class MaintenanceDesk:
             self._emit(out, "close", inc, sid, cleared_reason="Station producing again; alarm cleared", transient=False)
             self._finish(key, inc)
 
-    def _stock(self, resource: Tuple[str, str]) -> int:
+    def _stock(self, resource: tuple[str, str]) -> int:
         kind, cls = resource
         return (self.stock_serialized if kind == "slot" else self.stock_consumables).get(cls, 0)
 
-    def _start_repair(self, out: List[Action], st: StationProcess, inc: Incident) -> None:
+    def _start_repair(self, out: list[Action], st: StationProcess, inc: Incident) -> None:
         if inc.resource:
             kind, cls = inc.resource
             store = self.stock_serialized if kind == "slot" else self.stock_consumables
@@ -378,7 +377,7 @@ class MaintenanceDesk:
         self._next_fault_s[key] = self.now_s + self._draw_gap(key)
 
     # ------------------------------------------------------------------ status
-    def describe(self) -> Dict[str, object]:
+    def describe(self) -> dict[str, object]:
         return {
             "incidents_per_station_hour": self.rate,
             "open_incidents": [{"incident": i.key, "alarm": i.alarm_code, "stage": i.stage, "priority": i.priority,

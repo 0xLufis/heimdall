@@ -18,7 +18,7 @@ import os
 import threading
 import time
 import uuid
-from typing import Callable, Dict, List, Optional, Tuple
+from collections.abc import Callable
 
 import paho.mqtt.client as mqtt
 from paho.mqtt.packettypes import PacketTypes
@@ -33,7 +33,7 @@ AGENT_USER_PREFIX = "heimdall_agent:"
 LEGACY_AGENT_USER = "heimdall_agent"
 
 
-def agent_user_name(machine_identifier: Optional[str]) -> str:
+def agent_user_name(machine_identifier: str | None) -> str:
     """Same rule as MqttClientCredentials.AgentUserName (legacy name without an identifier)."""
     if not machine_identifier or not machine_identifier.strip():
         return LEGACY_AGENT_USER
@@ -51,7 +51,7 @@ def topic(machine_identifier: str, channel: str) -> str:
     return f"{ROOT_PREFIX}/{sanitize(machine_identifier)}/{channel}"
 
 
-def parse_broker(value: Optional[str], default_port: int = 1883) -> Tuple[str, int]:
+def parse_broker(value: str | None, default_port: int = 1883) -> tuple[str, int]:
     """'host', 'host:port', 'mqtt://host:port' or 'tcp://host:port'."""
     v = (value or "").strip()
     for prefix in ("mqtt://", "tcp://"):
@@ -68,7 +68,7 @@ def parse_broker(value: Optional[str], default_port: int = 1883) -> Tuple[str, i
     return v, default_port
 
 
-def broker_from_env() -> Tuple[str, int]:
+def broker_from_env() -> tuple[str, int]:
     host = os.environ.get("MQTT_BROKER_HOST") or "127.0.0.1"
     try:
         port = int(os.environ.get("MQTT_BROKER_PORT") or 1883)
@@ -87,16 +87,16 @@ class MqttPublisher:
     broker refuses its publishes on any other device's topics.
     """
 
-    def __init__(self, host: str, port: int, agent_key: Optional[str] = None, client_name: str = "fleet_simulator",
-                 will: Optional[Tuple[str, str, Callable[[int], bytes]]] = None,
-                 on_connected: Optional[Callable[[int], None]] = None,
-                 machine_identifier: Optional[str] = None):
+    def __init__(self, host: str, port: int, agent_key: str | None = None, client_name: str = "fleet_simulator",
+                 will: tuple[str, str, Callable[[int], bytes]] | None = None,
+                 on_connected: Callable[[int], None] | None = None,
+                 machine_identifier: str | None = None):
         self.host = host
         self.port = port
         self.machine_identifier = machine_identifier or (will[0] if will else None)
         self.agent_key = agent_key if agent_key is not None else os.environ.get("HEIMDALL_AGENT_KEY", DEFAULT_AGENT_KEY)
         self.connected = threading.Event()
-        self.last_error: Optional[str] = None
+        self.last_error: str | None = None
         self.connection_count = 0
         self._will = will
         self._on_connected = on_connected
@@ -199,7 +199,7 @@ class MqttPublisher:
 class _AnyConnected:
     """`connected` of a MqttFleetTransport: set while at least one device connection is up."""
 
-    def __init__(self, transport: "MqttFleetTransport"):
+    def __init__(self, transport: MqttFleetTransport):
         self._transport = transport
 
     def is_set(self) -> bool:
@@ -214,29 +214,29 @@ class MqttFleetTransport:
     which carry the last will) are adopted instead of opening a second one for the device.
     """
 
-    def __init__(self, host: str, port: int, agent_key: Optional[str] = None,
-                 publisher_factory: Optional[Callable[[str], "MqttPublisher"]] = None):
+    def __init__(self, host: str, port: int, agent_key: str | None = None,
+                 publisher_factory: Callable[[str], MqttPublisher] | None = None):
         self.host = host
         self.port = port
         self._factory = publisher_factory or (lambda machine_identifier: MqttPublisher(
             host, port, agent_key=agent_key, client_name=f"sim_{sanitize(machine_identifier)}",
             machine_identifier=machine_identifier))
-        self._links: Dict[str, "MqttPublisher"] = {}
-        self._owned: Dict[str, bool] = {}
+        self._links: dict[str, MqttPublisher] = {}
+        self._owned: dict[str, bool] = {}
         self._lock = threading.Lock()
         self.connected = _AnyConnected(self)
 
-    def links(self) -> List["MqttPublisher"]:
+    def links(self) -> list[MqttPublisher]:
         with self._lock:
             return list(self._links.values())
 
-    def adopt(self, machine_identifier: str, publisher: "MqttPublisher") -> None:
+    def adopt(self, machine_identifier: str, publisher: MqttPublisher) -> None:
         """Uses an existing (already started) connection for this device; stop() leaves it to its owner."""
         with self._lock:
             self._links[machine_identifier] = publisher
             self._owned[machine_identifier] = False
 
-    def link(self, machine_identifier: str) -> "MqttPublisher":
+    def link(self, machine_identifier: str) -> MqttPublisher:
         with self._lock:
             existing = self._links.get(machine_identifier)
             if existing is not None:
@@ -261,7 +261,7 @@ class MqttFleetTransport:
         return bool(links)
 
     @property
-    def last_error(self) -> Optional[str]:
+    def last_error(self) -> str | None:
         return next((link.last_error for link in self.links() if link.last_error), None)
 
     def connected_count(self) -> int:

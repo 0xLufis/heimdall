@@ -78,7 +78,7 @@ class RotatingLog:
             self.fd = None
 
     def _backup(self, index):
-        return "%s.%d" % (self.path, index)
+        return f"{self.path}.{index}"
 
     def _shift_backups(self):
         """LOGFILE -> LOGFILE.1 -> LOGFILE.2 ...; the oldest beyond --backups is deleted."""

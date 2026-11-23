@@ -37,7 +37,7 @@ def check_tcp(host, port, timeout=1.0):
     try:
         with socket.create_connection((host, int(port)), timeout=timeout):
             return True, round((time.time() - t0) * 1000, 1)
-    except (socket.timeout, ConnectionRefusedError, OSError):
+    except (TimeoutError, ConnectionRefusedError, OSError):
         return False, 0.0
 
 

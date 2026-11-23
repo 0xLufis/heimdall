@@ -23,7 +23,7 @@ import datetime
 import json
 import os
 import sys
-from typing import Any, Dict, List
+from typing import Any
 
 _here = os.path.dirname(os.path.abspath(__file__))
 if _here not in sys.path:
@@ -33,7 +33,7 @@ from plc_encoding import FIELD_MAP, build_station_block  # noqa: E402
 from station_model import StationProcess, StationSpec  # noqa: E402
 
 FIXTURE_PATH = os.path.normpath(os.path.join(_here, "..", "..", "tests", "fixtures", "simulator", "station_blocks.json"))
-FIXED_TIME = datetime.datetime(2026, 1, 15, 8, 30, 0, tzinfo=datetime.timezone.utc)
+FIXED_TIME = datetime.datetime(2026, 1, 15, 8, 30, 0, tzinfo=datetime.UTC)
 SEED = 20260115
 
 # (station id, machine type, steps before sampling, scenario applied before the last step)
@@ -46,8 +46,8 @@ CASES = [
 ]
 
 
-def build_cases() -> List[Dict[str, Any]]:
-    out: List[Dict[str, Any]] = []
+def build_cases() -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
     for station_id, machine_type, steps, scenario in CASES:
         spec = StationSpec(
             station_id=station_id,

@@ -7,13 +7,13 @@ Reads the enterprise plant dataset (fixtures/enterprise_plant_dataset.json) for 
 
 import os
 import json
-from typing import Dict, List, Any, Optional
+from typing import Any
 
 _DATASET_RELATIVE = os.path.join("fixtures", "enterprise_plant_dataset.json")
-_CACHED_DATASET: Optional[Dict[str, Any]] = None
+_CACHED_DATASET: dict[str, Any] | None = None
 
 
-def _dataset_path() -> Optional[str]:
+def _dataset_path() -> str | None:
     repo_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
     for base in (repo_root, os.getcwd(), "/workspace", "/app"):
         path = os.path.abspath(os.path.join(base, _DATASET_RELATIVE))
@@ -22,21 +22,21 @@ def _dataset_path() -> Optional[str]:
     return None
 
 
-def load_enterprise_dataset() -> Dict[str, Any]:
+def load_enterprise_dataset() -> dict[str, Any]:
     global _CACHED_DATASET
     if _CACHED_DATASET is None:
         path = _dataset_path()
         if path is None:
             raise FileNotFoundError(f"Cannot find {_DATASET_RELATIVE} in the checkout, the working directory, /workspace or /app.")
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             _CACHED_DATASET = json.load(f)
     return _CACHED_DATASET
 
 
-def get_all_client_pcs() -> List[Dict[str, Any]]:
+def get_all_client_pcs() -> list[dict[str, Any]]:
     return load_enterprise_dataset().get('clientPcs', [])
 
 
-def get_client_pc_by_hostname(hostname: str) -> Optional[Dict[str, Any]]:
+def get_client_pc_by_hostname(hostname: str) -> dict[str, Any] | None:
     target = hostname.upper().strip()
     return next((pc for pc in get_all_client_pcs() if pc.get('hostname', '').upper() == target), None)

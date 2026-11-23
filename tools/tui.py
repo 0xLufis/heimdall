@@ -298,7 +298,7 @@ def log_tail_worker():
                 file_offsets[log_path + "#ino"] = st.st_ino
                 last_offset = file_offsets.get(log_path, max(0, curr_size - 4096))
                 if curr_size > last_offset:
-                    with open(log_path, "r", encoding="utf-8", errors="replace") as f:
+                    with open(log_path, encoding="utf-8", errors="replace") as f:
                         f.seek(last_offset)
                         lines = f.readlines()
                         file_offsets[log_path] = f.tell()
@@ -793,7 +793,7 @@ def main():
             else:
                 continue
         try:
-            with open(log_path, "r", encoding="utf-8", errors="replace") as f:
+            with open(log_path, encoding="utf-8", errors="replace") as f:
                 f.seek(max(0, os.path.getsize(log_path) - 64 * 1024))  # the tail only, not the whole file
                 lines = f.readlines()[-50:]
                 for line in lines:

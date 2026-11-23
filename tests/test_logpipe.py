@@ -31,7 +31,7 @@ class LogPipeTests(unittest.TestCase):
         return sorted(os.listdir(os.path.dirname(self.log)))
 
     def test_rotates_by_size_at_line_boundaries_and_keeps_n_backups(self):
-        lines = [("line %05d " % i + "x" * 90 + "\n").encode() for i in range(2000)]  # ~200 KB
+        lines = [(f"line {i:05d} " + "x" * 90 + "\n").encode() for i in range(2000)]  # ~200 KB
         run_pipe(self.log, b"".join(lines), "--max-mb", str(16 / 1024), "--backups", "3")
 
         self.assertEqual(self.files(), ["service.log", "service.log.1", "service.log.2", "service.log.3"])
@@ -84,7 +84,7 @@ class LogPipeTests(unittest.TestCase):
     def test_deletes_backups_older_than_the_age_limit(self):
         os.makedirs(os.path.dirname(self.log))
         for index, age_days in ((1, 1), (2, 10), (3, 30)):
-            path = "%s.%d" % (self.log, index)
+            path = f"{self.log}.{index}"
             with open(path, "w") as f:
                 f.write("old\n")
             stamp = time.time() - age_days * 86400

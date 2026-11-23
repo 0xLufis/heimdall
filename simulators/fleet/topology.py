@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from station_model import StationSpec
 
@@ -34,31 +34,31 @@ class ControllerNode:
     profile: str = "Beckhoff TwinCAT 3 IPC"
     # Seeded system_metadata, echoed in the heartbeat's OS component: the backend replaces the
     # stored document with what the "agent" reports, so dataset fields would otherwise vanish.
-    metadata: Optional[Dict[str, Any]] = None
+    metadata: dict[str, Any] | None = None
 
 
 @dataclass
 class PlantProfile:
     """Who maintains the plant and what the spare-part store holds (read by the maintenance desk)."""
-    crews: Dict[str, List[Dict[str, str]]] = field(default_factory=dict)   # technology -> [{id, name}]
-    default_crew: List[Dict[str, str]] = field(default_factory=list)
-    escalation: List[Dict[str, str]] = field(default_factory=list)
-    serialized: Dict[str, int] = field(default_factory=dict)               # part class -> spares in storage
-    consumables: Dict[str, int] = field(default_factory=dict)              # consumable class -> stock quantity
-    consumable_minimum: Dict[str, int] = field(default_factory=dict)
+    crews: dict[str, list[dict[str, str]]] = field(default_factory=dict)   # technology -> [{id, name}]
+    default_crew: list[dict[str, str]] = field(default_factory=list)
+    escalation: list[dict[str, str]] = field(default_factory=list)
+    serialized: dict[str, int] = field(default_factory=dict)               # part class -> spares in storage
+    consumables: dict[str, int] = field(default_factory=dict)              # consumable class -> stock quantity
+    consumable_minimum: dict[str, int] = field(default_factory=dict)
 
-    def crew_for(self, technology: Optional[str]) -> List[Dict[str, str]]:
+    def crew_for(self, technology: str | None) -> list[dict[str, str]]:
         return self.crews.get(technology or "") or self.default_crew
 
 
-def _first_existing(candidates: List[Optional[str]]) -> Optional[str]:
+def _first_existing(candidates: list[str | None]) -> str | None:
     for c in candidates:
         if c and os.path.exists(c):
             return os.path.abspath(c)
     return None
 
 
-def _repo_path(*parts: str) -> List[str]:
+def _repo_path(*parts: str) -> list[str]:
     return [
         os.path.join(FLEET_DIR, "..", "..", *parts),
         os.path.join("/workspace", *parts),
@@ -66,7 +66,7 @@ def _repo_path(*parts: str) -> List[str]:
     ]
 
 
-def _parse_seconds(value: Any) -> Optional[float]:
+def _parse_seconds(value: Any) -> float | None:
     """Accepts 24, '24', '24s'."""
     if value is None:
         return None
@@ -91,8 +91,8 @@ def _profile_for(text: str, machine_type: str = "") -> str:
 
 
 # ---------------------------------------------------------------------------- enterprise
-def load_enterprise() -> Tuple[List[ControllerNode], List[StationSpec]]:
-    nodes: List[ControllerNode] = []
+def load_enterprise() -> tuple[list[ControllerNode], list[StationSpec]]:
+    nodes: list[ControllerNode] = []
     try:
         from dataset_loader import get_all_client_pcs
         for pc in get_all_client_pcs():
@@ -114,7 +114,7 @@ def load_enterprise() -> Tuple[List[ControllerNode], List[StationSpec]]:
     csv_path = _first_existing([os.environ.get("CSV_PATH")] + _repo_path("seed_data", "inventory_seed.csv"))
     if csv_path:
         import csv
-        with open(csv_path, "r", encoding="utf-8", newline="") as f:
+        with open(csv_path, encoding="utf-8", newline="") as f:
             seeded = {r["Name"].upper(): r["Metadata"] for r in csv.DictReader(f) if r.get("Type") == "ClientPc"}
         for n in nodes:
             try:
@@ -122,10 +122,10 @@ def load_enterprise() -> Tuple[List[ControllerNode], List[StationSpec]]:
             except ValueError:
                 pass
     by_host = {n.hostname.upper(): n for n in nodes}
-    stations: List[StationSpec] = []
+    stations: list[StationSpec] = []
     topo_path = _first_existing([os.environ.get("TOPOLOGY_PATH")] + _repo_path("seed_data", "production_topology.json"))
     if topo_path:
-        with open(topo_path, "r", encoding="utf-8") as f:
+        with open(topo_path, encoding="utf-8") as f:
             topo = json.load(f)
         for line in topo.get("production_hall", {}).get("lines", []):
             line_key = f"L{int(line.get('line_num', 0)):02d}" if line.get("line_num") else (line.get("id") or "")
@@ -177,15 +177,15 @@ def load_enterprise_profile() -> PlantProfile:
 
 
 # ---------------------------------------------------------------------------- demo (Nordvik NV1)
-def load_demo(path: Optional[str] = None) -> Tuple[List[ControllerNode], List[StationSpec]]:
+def load_demo(path: str | None = None) -> tuple[list[ControllerNode], list[StationSpec]]:
     plant_path = _first_existing([path, os.environ.get("DEMO_PLANT_PATH")] + _repo_path("seed_data", "demo", "plant.json"))
     if not plant_path:
         raise FileNotFoundError("seed_data/demo/plant.json not found (set DEMO_PLANT_PATH)")
-    with open(plant_path, "r", encoding="utf-8") as f:
+    with open(plant_path, encoding="utf-8") as f:
         plant = json.load(f)
 
-    nodes: List[ControllerNode] = []
-    by_key: Dict[str, ControllerNode] = {}
+    nodes: list[ControllerNode] = []
+    by_key: dict[str, ControllerNode] = {}
     for c in plant.get("controllers", []):
         meta = c.get("system_metadata") or {}
         node = ControllerNode(
@@ -202,13 +202,13 @@ def load_demo(path: Optional[str] = None) -> Tuple[List[ControllerNode], List[St
 
     machines = {f"@{m['_key']}": m for m in plant.get("machines", [])}
     part_class = {f"@{x['_key']}": (x.get("metadata") or {}).get("partClass") for x in plant.get("parts", [])}
-    components: Dict[str, List[Dict[str, Any]]] = {}
+    components: dict[str, list[dict[str, Any]]] = {}
     for mc in plant.get("machine_components", []):
         components.setdefault(mc.get("machine_id"), []).append(
             {"slot": mc.get("functional_slot_identifier"), "partClass": part_class.get(mc.get("current_part_id")), "name": mc.get("name")})
     # One reporting controller per station: Primary wins over Secondary.
     links = sorted(plant.get("station_controllers", []), key=lambda l: 0 if l.get("role") == "Primary" else 1)
-    stations: List[StationSpec] = []
+    stations: list[StationSpec] = []
     seen = set()
     for link in links:
         m = machines.get(link.get("machine_id"))
@@ -239,15 +239,15 @@ def load_demo(path: Optional[str] = None) -> Tuple[List[ControllerNode], List[St
     return nodes, stations
 
 
-def load_demo_profile(path: Optional[str] = None) -> PlantProfile:
+def load_demo_profile(path: str | None = None) -> PlantProfile:
     plant_path = _first_existing([path, os.environ.get("DEMO_PLANT_PATH")] + _repo_path("seed_data", "demo", "plant.json"))
     if not plant_path:
         raise FileNotFoundError("seed_data/demo/plant.json not found (set DEMO_PLANT_PATH)")
-    with open(plant_path, "r", encoding="utf-8") as f:
+    with open(plant_path, encoding="utf-8") as f:
         plant = json.load(f)
-    with open(os.path.join(os.path.dirname(plant_path), "people.json"), "r", encoding="utf-8") as f:
+    with open(os.path.join(os.path.dirname(plant_path), "people.json"), encoding="utf-8") as f:
         people = json.load(f)
-    members: Dict[str, List[Dict[str, str]]] = {}
+    members: dict[str, list[dict[str, str]]] = {}
     for m in people.get("personnel_group_members", []):
         members.setdefault(m["personnel_group_id"], []).append({"id": m["user_id"], "name": m.get("user_name") or m["user_id"]})
     profile = PlantProfile()
@@ -288,7 +288,7 @@ def load_profile(dataset: str) -> PlantProfile:
     return profile
 
 
-def load(dataset: str) -> Tuple[List[ControllerNode], List[StationSpec]]:
+def load(dataset: str) -> tuple[list[ControllerNode], list[StationSpec]]:
     """dataset: 'enterprise' | 'demo' | 'all' (both; they use disjoint identifiers)."""
     if dataset == "demo":
         return load_demo()

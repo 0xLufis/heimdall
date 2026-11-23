@@ -11,7 +11,7 @@ import json
 import os
 import sys
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -71,7 +71,7 @@ class EnterpriseDatasetTests(unittest.TestCase):
 
 
 class DemoDatasetTests(unittest.TestCase):
-    NOW = datetime(2026, 11, 9, 20, 0, tzinfo=timezone.utc)
+    NOW = datetime(2026, 11, 9, 20, 0, tzinfo=UTC)
 
     def build(self, mutate=None):
         ds = seed_demo_data.Dataset(self.NOW, with_logins=False, demo_password=None)
@@ -146,7 +146,7 @@ class FakeLuaBackend:
 
 
 class DemoRuntimePushTests(unittest.TestCase):
-    NOW = datetime(2026, 11, 9, 20, 0, tzinfo=timezone.utc)
+    NOW = datetime(2026, 11, 9, 20, 0, tzinfo=UTC)
 
     @classmethod
     def setUpClass(cls):

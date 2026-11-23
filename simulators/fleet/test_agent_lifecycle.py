@@ -52,7 +52,7 @@ def assert_backend_accepts(test, msg):
 
 
 def session():
-    return lc.NodeSession("HW-IPC-1", "IPC-1", "boot-1", datetime.datetime(2026, 11, 13, tzinfo=datetime.timezone.utc))
+    return lc.NodeSession("HW-IPC-1", "IPC-1", "boot-1", datetime.datetime(2026, 11, 13, tzinfo=datetime.UTC))
 
 
 class Node:

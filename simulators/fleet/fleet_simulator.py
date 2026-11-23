@@ -56,7 +56,6 @@ import uuid
 from dataclasses import dataclass, field
 from enum import Enum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Dict, List, Optional
 
 # Add proto and fleet directory to path
 fleet_dir = os.path.dirname(os.path.abspath(__file__))
@@ -108,13 +107,13 @@ class IndustrialDeviceNode:
     tick_count: int = 0
     crc_errors: int = 0
     is_faulty: bool = False
-    extra_metadata: Optional[dict] = None
+    extra_metadata: dict | None = None
     rng: random.Random = field(default_factory=random.Random, repr=False)
     stations: list = field(default_factory=list, repr=False)   # StationProcess objects this IPC reports
 
     def generate_telemetry(self, fault_rate: float = 0.0):
         self.tick_count += 1
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         ts = Timestamp()
         ts.FromDatetime(now)
 
@@ -182,7 +181,7 @@ class IndustrialDeviceNode:
 
 class SimulatorHttpHandler(BaseHTTPRequestHandler):
     simulator: "IndustrialFleetSimulator" = None
-    cors_origin: Optional[str] = None
+    cors_origin: str | None = None
 
     def log_message(self, format, *args):
         pass
@@ -218,7 +217,7 @@ class SimulatorHttpHandler(BaseHTTPRequestHandler):
             return {}
 
     @staticmethod
-    def _duration(payload: dict) -> Optional[float]:
+    def _duration(payload: dict) -> float | None:
         v = payload.get("duration_s")
         try:
             return float(v) if v not in (None, "", 0) and float(v) > 0 else None
@@ -350,7 +349,7 @@ class SimulatorHttpHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
 
-def start_control_server(simulator, port: int = 5055, host: Optional[str] = None):
+def start_control_server(simulator, port: int = 5055, host: str | None = None):
     """
     The control API has no authentication, so it listens on loopback only unless HTTP_HOST is set
     (the docker compose service sets 0.0.0.0 inside its private network). Browsers reach it through
@@ -367,12 +366,12 @@ def start_control_server(simulator, port: int = 5055, host: Optional[str] = None
 
 
 class IndustrialFleetSimulator:
-    def __init__(self, broker: Optional[str] = None, csv_path: str = None, fault_rate: float = 0.0,
-                 client: str = None, dataset: str = "enterprise", seed: Optional[int] = None,
+    def __init__(self, broker: str | None = None, csv_path: str = None, fault_rate: float = 0.0,
+                 client: str = None, dataset: str = "enterprise", seed: int | None = None,
                  station_interval: float = 2.0, heartbeat_interval: float = 10.0,
                  stations_enabled: bool = True, speed: float = 1.0, station_fault_rate: float = 0.0,
-                 activity: bool = False, incident_rate: float = 0.05, backend_url: Optional[str] = None,
-                 api_token: Optional[str] = None, lifecycle: bool = False, allow_unknown_client: bool = False):
+                 activity: bool = False, incident_rate: float = 0.05, backend_url: str | None = None,
+                 api_token: str | None = None, lifecycle: bool = False, allow_unknown_client: bool = False):
         self.broker_host, self.broker_port = parse_broker(broker) if broker else broker_from_env()
         self.fault_rate = fault_rate
         self.client = client
@@ -424,7 +423,7 @@ class IndustrialFleetSimulator:
         for n in self.nodes:
             n.rng = random.Random(stable_seed(self.seed, n.hostname))
 
-        self._ip_by_identifier: Dict[str, str] = {n.machine_identifier: n.ip_address for n in self.nodes}
+        self._ip_by_identifier: dict[str, str] = {n.machine_identifier: n.ip_address for n in self.nodes}
         self.plant = PlantModel(station_specs if stations_enabled else [], seed=self.seed,
                                 random_fault_rate=station_fault_rate)
         self.plant.set_speed(speed)
@@ -439,9 +438,9 @@ class IndustrialFleetSimulator:
         self.desk = MaintenanceDesk(self.plant, profile, seed=self.seed, incidents_per_station_hour=incident_rate)
         self.dispatcher = dispatcher_from_env(lambda: self.plant.speed, base_url=backend_url, token=api_token) if activity else None
 
-        self.mqtt: Optional[MqttPublisher] = None
+        self.mqtt: MqttPublisher | None = None
         self.lifecycle_enabled = lifecycle
-        self.lifecycle: Optional[FleetLifecycle] = None
+        self.lifecycle: FleetLifecycle | None = None
         self.total_dispatched = 0
         self.total_errors = 0
         self.station_blocks_dispatched = 0
@@ -449,8 +448,8 @@ class IndustrialFleetSimulator:
 
     # ------------------------------------------------------------------ dataset
     def load_nodes(self):
-        nodes: List[IndustrialDeviceNode] = []
-        stations: List[StationSpec] = []
+        nodes: list[IndustrialDeviceNode] = []
+        stations: list[StationSpec] = []
         try:
             ctrl, stations = topology.load(self.dataset)
             for c in ctrl:
@@ -470,7 +469,7 @@ class IndustrialFleetSimulator:
             stations = []
 
         if self.csv_path and os.path.exists(self.csv_path):
-            with open(self.csv_path, mode='r', encoding='utf-8') as f:
+            with open(self.csv_path, encoding='utf-8') as f:
                 reader = csv.DictReader(f)
                 for row in reader:
                     if row['Type'] == 'ClientPc':
@@ -518,7 +517,7 @@ class IndustrialFleetSimulator:
         return nodes, stations
 
     # ------------------------------------------------------------------ transport
-    def device_identifiers(self) -> List[str]:
+    def device_identifiers(self) -> list[str]:
         """Every machine identifier the simulator publishes for: the IPC nodes and the station controllers."""
         ids = [n.machine_identifier for n in self.nodes]
         for st in self.plant.stations.values():
@@ -536,7 +535,7 @@ class IndustrialFleetSimulator:
         self.mqtt.start(self.device_identifiers())
         return self.mqtt.wait_connected(timeout)
 
-    def start_lifecycle(self) -> Optional[FleetLifecycle]:
+    def start_lifecycle(self) -> FleetLifecycle | None:
         """One MQTT connection per IPC with its last will; start reports with the previous run (agent_lifecycle.py)."""
         if not self.lifecycle_enabled or self.lifecycle is not None:
             return self.lifecycle
@@ -555,7 +554,7 @@ class IndustrialFleetSimulator:
             return 0
         return self.lifecycle.stop(reason="service_stop", initiator="operator", signal=signal_name)
 
-    def power_loss(self, hostname: Optional[str], duration_s: float = 30.0) -> Optional[IndustrialDeviceNode]:
+    def power_loss(self, hostname: str | None, duration_s: float = 30.0) -> IndustrialDeviceNode | None:
         node = next((n for n in self.nodes if hostname and n.hostname.upper() == str(hostname).upper()), None)
         if node is None or self.lifecycle is None:
             return None
@@ -597,7 +596,7 @@ class IndustrialFleetSimulator:
         with self.lock:
             self.send_station_block(station)
 
-    def inject_node_fault(self, hostname: Optional[str]) -> Optional[IndustrialDeviceNode]:
+    def inject_node_fault(self, hostname: str | None) -> IndustrialDeviceNode | None:
         matched = None
         if hostname:
             matched = next((n for n in self.nodes if n.hostname.upper() == str(hostname).upper()), None)
@@ -610,7 +609,7 @@ class IndustrialFleetSimulator:
         return matched
 
     # ------------------------------------------------------------------ status
-    def station_status(self) -> List[dict]:
+    def station_status(self) -> list[dict]:
         with self.lock:
             return [st.describe() for st in self.plant.stations.values()]
 
@@ -705,7 +704,7 @@ class IndustrialFleetSimulator:
             else:
                 next_tick = time.monotonic()
 
-    def run_continuous(self, max_workers: int = None, scenario: Optional[str] = None):
+    def run_continuous(self, max_workers: int = None, scenario: str | None = None):
         if max_workers is None:
             max_workers = max(8, min(64, len(self.nodes)))
         start_control_server(self, port=int(os.environ.get("HTTP_PORT", "5055")))

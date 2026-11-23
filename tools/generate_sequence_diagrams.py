@@ -12,7 +12,6 @@ import sys
 import re
 import argparse
 from pathlib import Path
-from typing import Dict, List
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -22,7 +21,7 @@ class CodebaseAnalyzer:
     def __init__(self, root: Path):
         self.root = root
 
-    def get_csharp_controller_methods(self, filepath: Path) -> List[Dict[str, str]]:
+    def get_csharp_controller_methods(self, filepath: Path) -> list[dict[str, str]]:
         """Parses HTTP attributes and handler names from C# controller files."""
         if not filepath.exists():
             return []
@@ -45,7 +44,7 @@ class CodebaseAnalyzer:
             })
         return methods
 
-    def get_mqtt_topics(self) -> Dict[str, str]:
+    def get_mqtt_topics(self) -> dict[str, str]:
         """Parses channel constants (e.g. SystemInfoChannel = "system_info") from MqttTopics.cs."""
         topics_file = self.root / "src" / "shared" / "App.Contracts" / "Mqtt" / "MqttTopics.cs"
         if not topics_file.exists():
@@ -54,7 +53,7 @@ class CodebaseAnalyzer:
         pattern = re.compile(r'public const string (\w+Channel)\s*=\s*"([^"]+)";')
         return {m.group(1): m.group(2) for m in pattern.finditer(content)}
 
-    def get_mqtt_ingestion_handlers(self) -> List[str]:
+    def get_mqtt_ingestion_handlers(self) -> list[str]:
         """Parses which ingestion service method handles which channel in MqttIngestionHostedService.cs."""
         svc = self.root / "src" / "backend" / "App.Backend.Api" / "Services" / "Mqtt" / "MqttIngestionHostedService.cs"
         if not svc.exists():
@@ -63,7 +62,7 @@ class CodebaseAnalyzer:
         pattern = re.compile(r'case MqttTopics\.(\w+):.*?ingestionService\.(\w+)\(', re.DOTALL)
         return [f"{m.group(1)} -> {m.group(2)}" for m in pattern.finditer(content)]
 
-    def get_signalr_client_events(self) -> List[str]:
+    def get_signalr_client_events(self) -> list[str]:
         """Parses SignalR client broadcast signatures from MaintenanceHub.cs."""
         hub_file = self.root / "src" / "backend" / "App.Backend.Api" / "Hubs" / "MaintenanceHub.cs"
         if not hub_file.exists():

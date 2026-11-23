@@ -29,7 +29,6 @@ import tempfile
 import threading
 import time
 import uuid
-from typing import Dict, Optional
 
 from google.protobuf.timestamp_pb2 import Timestamp
 
@@ -48,20 +47,20 @@ STOP_REASONS = ("os_shutdown", "os_restart", "service_stop", "service_restart", 
 
 
 def utc_now() -> datetime.datetime:
-    return datetime.datetime.now(datetime.timezone.utc)
+    return datetime.datetime.now(datetime.UTC)
 
 
-def iso(value: Optional[datetime.datetime]) -> Optional[str]:
+def iso(value: datetime.datetime | None) -> str | None:
     if value is None:
         return None
-    return value.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return value.astimezone(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def parse_iso(value: Optional[str]) -> Optional[datetime.datetime]:
+def parse_iso(value: str | None) -> datetime.datetime | None:
     if not value:
         return None
     try:
-        return datetime.datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+        return datetime.datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.UTC)
     except ValueError:
         return None
 
@@ -70,7 +69,7 @@ class NodeSession:
     """One simulated agent process of one node: a new session id per simulator run."""
 
     def __init__(self, machine_identifier: str, hostname: str, boot_id: str, booted_at: datetime.datetime,
-                 started_at: Optional[datetime.datetime] = None):
+                 started_at: datetime.datetime | None = None):
         self.machine_identifier = machine_identifier
         self.hostname = hostname
         self.session_id = str(uuid.uuid4())
@@ -95,7 +94,7 @@ class NodeSession:
 def _message(session: NodeSession, event_id: str, level: str, text: str, at: datetime.datetime,
              payload: dict) -> system_info_pb2.AgentEventMessage:
     ts = Timestamp()
-    ts.FromDatetime(at.astimezone(datetime.timezone.utc).replace(tzinfo=None))
+    ts.FromDatetime(at.astimezone(datetime.UTC).replace(tzinfo=None))
     return system_info_pb2.AgentEventMessage(
         machine_identifier=session.machine_identifier,
         hostname=session.hostname,
@@ -117,7 +116,7 @@ _CLASSIFICATION_LEVEL = {
 }
 
 
-def started(session: NodeSession, previous: dict, at: Optional[datetime.datetime] = None) -> system_info_pb2.AgentEventMessage:
+def started(session: NodeSession, previous: dict, at: datetime.datetime | None = None) -> system_info_pb2.AgentEventMessage:
     """The start report; `previous` is the contract's "previous" object (classification required)."""
     if previous.get("classification") not in CLASSIFICATIONS:
         raise ValueError(f"unknown classification {previous.get('classification')!r}")
@@ -136,7 +135,7 @@ def started(session: NodeSession, previous: dict, at: Optional[datetime.datetime
 
 
 def stopping(session: NodeSession, reason: str = "service_stop", initiator: str = "operator", signal: str = "SIGTERM",
-             detail: Optional[str] = None, at: Optional[datetime.datetime] = None) -> system_info_pb2.AgentEventMessage:
+             detail: str | None = None, at: datetime.datetime | None = None) -> system_info_pb2.AgentEventMessage:
     """The best-effort goodbye on a graceful stop."""
     if reason not in STOP_REASONS:
         raise ValueError(f"unknown stop reason {reason!r}")
@@ -150,7 +149,7 @@ def stopping(session: NodeSession, reason: str = "service_stop", initiator: str 
     return _message(session, f"lifecycle:{session.session_id}:stopping", level, text, at, payload)
 
 
-def connection_lost(session: NodeSession, connection: int, at: Optional[datetime.datetime] = None) -> system_info_pb2.AgentEventMessage:
+def connection_lost(session: NodeSession, connection: int, at: datetime.datetime | None = None) -> system_info_pb2.AgentEventMessage:
     """The MQTT last will: built when the connection opens, published by the broker when it is lost."""
     at = at or utc_now()
     return _message(session, f"lifecycle:{session.session_id}:connection_lost:{connection}", "Warning",
@@ -158,7 +157,7 @@ def connection_lost(session: NodeSession, connection: int, at: Optional[datetime
                     "the next start report tells which)", at, session.envelope("connection_lost", at))
 
 
-def online(session: NodeSession, connection: int, at: Optional[datetime.datetime] = None) -> system_info_pb2.AgentEventMessage:
+def online(session: NodeSession, connection: int, at: datetime.datetime | None = None) -> system_info_pb2.AgentEventMessage:
     """The same process reconnected (clears an earlier connection_lost)."""
     at = at or utc_now()
     return _message(session, f"lifecycle:{session.session_id}:online:{connection}", "Info", "Agent reconnected", at,
@@ -184,16 +183,16 @@ class LifecycleStateStore:
     agent's session marker (AgentSessionTracker).
     """
 
-    def __init__(self, path: Optional[str]):
+    def __init__(self, path: str | None):
         self.path = path
         self.lock = threading.Lock()
-        self.records: Dict[str, dict] = self._load()
+        self.records: dict[str, dict] = self._load()
 
-    def _load(self) -> Dict[str, dict]:
+    def _load(self) -> dict[str, dict]:
         if not self.path or not os.path.exists(self.path):
             return {}
         try:
-            with open(self.path, "r", encoding="utf-8") as f:
+            with open(self.path, encoding="utf-8") as f:
                 data = json.load(f)
             return data if isinstance(data, dict) else {}
         except (OSError, ValueError):
@@ -209,7 +208,7 @@ class LifecycleStateStore:
                 json.dump({k: v for k, v in self.records.items() if not k.startswith("__")}, f, indent=1)
             os.replace(tmp, self.path)
 
-    def previous(self, machine_identifier: str, boot_id: str, now: Optional[datetime.datetime] = None) -> dict:
+    def previous(self, machine_identifier: str, boot_id: str, now: datetime.datetime | None = None) -> dict:
         """The contract's "previous" object for this node's last run."""
         now = now or utc_now()
         if "__unreadable__" in self.records:
@@ -255,7 +254,7 @@ class LifecycleStateStore:
         if rec is not None:
             rec["lastSeenAliveAtUtc"] = iso(utc_now())
 
-    def end(self, machine_identifier: str, clean: bool, stop_initiator: Optional[str] = None, power_loss: bool = False) -> None:
+    def end(self, machine_identifier: str, clean: bool, stop_initiator: str | None = None, power_loss: bool = False) -> None:
         rec = self.records.get(machine_identifier)
         if rec is None:
             return
@@ -272,13 +271,13 @@ def host_boot() -> tuple:
     """(boot id, booted at) of the machine running the simulator; the simulated IPCs share it."""
     boot_id = None
     try:
-        with open("/proc/sys/kernel/random/boot_id", "r", encoding="ascii") as f:
+        with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
             boot_id = f.read().strip()
     except OSError:
         pass
     booted_at = utc_now()
     try:
-        with open("/proc/uptime", "r", encoding="ascii") as f:
+        with open("/proc/uptime", encoding="ascii") as f:
             booted_at = utc_now() - datetime.timedelta(seconds=float(f.read().split()[0]))
     except (OSError, ValueError, IndexError):
         pass
@@ -295,16 +294,16 @@ class FleetLifecycle:
     tests pass a fake.
     """
 
-    def __init__(self, nodes, publisher_factory, store: LifecycleStateStore, boot: Optional[tuple] = None):
+    def __init__(self, nodes, publisher_factory, store: LifecycleStateStore, boot: tuple | None = None):
         self.nodes = {n.machine_identifier: n for n in nodes}
         self.publisher_factory = publisher_factory
         self.store = store
         host_boot_id, self.booted_at = boot or host_boot()
         self.host_boot_id = host_boot_id
-        self.sessions: Dict[str, NodeSession] = {}
-        self.links: Dict[str, object] = {}
-        self.boot_ids: Dict[str, tuple] = {}
-        self.powered_off: Dict[str, float] = {}
+        self.sessions: dict[str, NodeSession] = {}
+        self.links: dict[str, object] = {}
+        self.boot_ids: dict[str, tuple] = {}
+        self.powered_off: dict[str, float] = {}
         self.reports_sent = 0
         self.lock = threading.Lock()
 

@@ -14,7 +14,6 @@ from __future__ import annotations
 import datetime
 import os
 import sys
-from typing import Dict, Optional
 
 _proto_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "proto")
 if _proto_dir not in sys.path:
@@ -49,7 +48,7 @@ FIELD_MAP = {
 STATE_FIELD = "eMachineState"
 
 
-def ams_net_id_for(ip_address: Optional[str]) -> str:
+def ams_net_id_for(ip_address: str | None) -> str:
     """TwinCAT convention: AMS Net Id = IPv4 address + '.1.1'."""
     ip = (ip_address or "").strip()
     return f"{ip}.1.1" if ip.count(".") == 3 else "127.0.0.1.1.1"
@@ -62,12 +61,12 @@ def symbol_name_for(station_id: str) -> str:
 
 def build_station_block(
     station_id: str,
-    sample: Dict[str, object],
-    ip_address: Optional[str] = None,
-    timestamp: Optional[datetime.datetime] = None,
-) -> "telemetry_pb2.AdsPlcMemoryBlock":
+    sample: dict[str, object],
+    ip_address: str | None = None,
+    timestamp: datetime.datetime | None = None,
+) -> telemetry_pb2.AdsPlcMemoryBlock:
     ts = Timestamp()
-    ts.FromDatetime(timestamp or datetime.datetime.now(datetime.timezone.utc))
+    ts.FromDatetime(timestamp or datetime.datetime.now(datetime.UTC))
 
     block = telemetry_pb2.AdsPlcMemoryBlock(
         ams_net_id=ams_net_id_for(ip_address),

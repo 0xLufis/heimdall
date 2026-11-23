@@ -24,7 +24,7 @@ def load_env_file(filepath):
     env_vars = {}
     if not os.path.exists(filepath):
         return env_vars
-    with open(filepath, "r", encoding="utf-8") as f:
+    with open(filepath, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line or line.startswith("#"):
@@ -76,7 +76,7 @@ def test_staging_compose_builds_debug_capable_images():
     # Debug features exist only in dev-feature builds (HEIMDALL_DEV / __HEIMDALL_DEV__); a release image would
     # ignore HEIMDALL_ENABLE_DEBUG=true. Staging therefore builds dev-feature images with dev features off.
     import yaml  # PyYAML
-    with open(os.path.join(ROOT_DIR, "docker-compose.staging.yml"), "r", encoding="utf-8") as f:
+    with open(os.path.join(ROOT_DIR, "docker-compose.staging.yml"), encoding="utf-8") as f:
         services = yaml.safe_load(f)["services"]
     expected_args = {"backend": "HEIMDALL_DEV_FEATURES", "agent": "HEIMDALL_DEV_FEATURES", "frontend": "HEIMDALL_DEV_BUILD"}
     for service, arg in expected_args.items():
