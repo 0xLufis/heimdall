@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using App.Lua.Sandbox;
 using App.Shared.Lua.Core;
 using App.Shared.Lua.Models;
 using MoonSharp.Interpreter;

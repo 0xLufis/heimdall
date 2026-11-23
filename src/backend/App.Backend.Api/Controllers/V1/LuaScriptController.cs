@@ -19,7 +19,7 @@ using Microsoft.AspNetCore.Mvc;
 [Authorize]
 public class LuaScriptController : ControllerBase
 {
-    private static readonly int MaxStoredScriptLength = new App.Shared.Lua.Core.LuaSandboxOptions().MaxScriptLength;
+    private static readonly int MaxStoredScriptLength = new App.Lua.Sandbox.LuaSandboxOptions().MaxScriptLength;
     private readonly ILuaAutomationService _luaService;
 
     public LuaScriptController(ILuaAutomationService luaService)

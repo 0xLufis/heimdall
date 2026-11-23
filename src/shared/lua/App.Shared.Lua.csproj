@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\App.Contracts\App.Contracts.csproj" />
     <ProjectReference Include="..\App.Shared\App.Shared.csproj" />
+    <ProjectReference Include="..\lua-sandbox\App.Lua.Sandbox.csproj" />
   </ItemGroup>
 
 </Project>

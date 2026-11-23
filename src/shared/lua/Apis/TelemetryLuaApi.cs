@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using App.Shared.Lua.Bridge;
+using App.Lua.Sandbox;
 using App.Shared.Lua.Core;
 using MoonSharp.Interpreter;
 

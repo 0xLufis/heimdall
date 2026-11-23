@@ -4,6 +4,7 @@ using App.Backend.Api.Services;
 using App.Backend.Api.Services.TaskTracking;
 using App.Infrastructure.Repositories;
 using App.Infrastructure.Services;
+using App.Lua.Sandbox;
 using App.Shared.Data;
 using App.Shared.Entities;
 using App.Shared.Lua.Bridge;

@@ -1,4 +1,4 @@
-namespace App.Shared.Lua.Core;
+namespace App.Lua.Sandbox;
 
 using System;
 using System.Collections.Generic;
@@ -27,14 +27,20 @@ public sealed class LuaSandboxViolationException : Exception
 /// CLR re-entrancy depth (unbounded Lua→CLR→Lua recursion otherwise overflows the .NET stack and
 /// kills the process). Once tripped, the violation is sticky: every subsequent instruction throws
 /// again, so CLR code that swallows exceptions cannot keep the script alive.
+/// <para>
+/// One guard can govern several calls into the same script (the agent's service plugins call
+/// <c>on_tick</c> again and again): each <see cref="Begin"/> starts a new budget (deadline and
+/// allocation baseline); a violation stays sticky across calls, so a script that overran once is dead.
+/// </para>
 /// </summary>
 public sealed class LuaSandboxGuard : IDebugger
 {
     private static readonly ConditionalWeakTable<Script, LuaSandboxGuard> Guards = new();
 
     private readonly LuaSandboxOptions _options;
-    private readonly CancellationToken _cancellationToken;
-    private readonly long _deadlineTicks;
+    private CancellationToken _cancellationToken;
+    private long _deadlineTicks;
+    private TimeSpan _budget;
     private long _allocationBaseline;
     private int _executingThreadId;
     private int _callbackDepth;
@@ -45,6 +51,7 @@ public sealed class LuaSandboxGuard : IDebugger
     {
         _options = options;
         _cancellationToken = cancellationToken;
+        _budget = options.MaxExecutionTime;
         _deadlineTicks = Stopwatch.GetTimestamp() + (long)(options.MaxExecutionTime.TotalSeconds * Stopwatch.Frequency);
     }
 
@@ -73,12 +80,36 @@ public sealed class LuaSandboxGuard : IDebugger
         script.AttachDebugger(this);
     }
 
-    /// <summary>Must be called on the thread that will run the script, right before execution.</summary>
-    public void Begin()
+    /// <summary>
+    /// Must be called on the thread that will run the script, right before execution: starts the time budget
+    /// (<paramref name="budget"/>, else <see cref="LuaSandboxOptions.MaxExecutionTime"/>) and the allocation budget.
+    /// <paramref name="cancellationToken"/>, when given, replaces the one given to the constructor for this and later calls.
+    /// </summary>
+    public void Begin(TimeSpan? budget = null, CancellationToken? cancellationToken = null)
     {
+        if (cancellationToken is { } token) _cancellationToken = token;
+        var time = budget ?? _options.MaxExecutionTime;
+        _budget = time;
+        _deadlineTicks = Stopwatch.GetTimestamp() + (long)(time.TotalSeconds * Stopwatch.Frequency);
         _executingThreadId = Environment.CurrentManagedThreadId;
         _allocationBaseline = GC.GetAllocatedBytesForCurrentThread();
     }
+
+    /// <summary>
+    /// Time left of the current budget (zero once it is spent). Host calls that block (an HTTP request) wait at most
+    /// this long, because the instruction guard cannot interrupt them.
+    /// </summary>
+    public TimeSpan RemainingTime
+    {
+        get
+        {
+            long left = _deadlineTicks - Stopwatch.GetTimestamp();
+            return left <= 0 ? TimeSpan.Zero : TimeSpan.FromSeconds((double)left / Stopwatch.Frequency);
+        }
+    }
+
+    /// <summary>The cancellation of the current call (the caller's token).</summary>
+    public CancellationToken CancellationToken => _cancellationToken;
 
     /// <summary>Requests termination (e.g. the host gave up waiting).</summary>
     public void Abort(string reason) => _violation ??= reason;
@@ -135,7 +166,7 @@ public sealed class LuaSandboxGuard : IDebugger
             }
             if (Stopwatch.GetTimestamp() > _deadlineTicks)
             {
-                Trip($"Script execution timed out after exceeding {_options.MaxExecutionTime.TotalSeconds:F1}s limit.");
+                Trip($"Script execution timed out after exceeding {_budget.TotalSeconds:F1}s limit.");
             }
         }
 

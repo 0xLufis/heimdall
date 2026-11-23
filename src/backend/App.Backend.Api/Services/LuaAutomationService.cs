@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using App.Backend.Api.Security;
 using App.Backend.Api.Services.LuaAccess;
 using App.Infrastructure.Services.LuaAccess;
+using App.Lua.Sandbox;
 using App.Shared.Data;
 using App.Shared.Entities;
 using App.Shared.Lua.Bridge;
