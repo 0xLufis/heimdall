@@ -21,6 +21,9 @@ import { useTaskAssignees } from '~/composables/useTaskAssignees'
 import TaskAssigneeSelect from '~/components/tasks/TaskAssigneeSelect.vue'
 import TaskAssigneeAvatar from '~/components/tasks/TaskAssigneeAvatar.vue'
 import { assigneeChange, assigneeValue } from '~/utils/taskAssignee'
+import MentionChip from '~/components/tasks/MentionChip.vue'
+import MentionTextarea from '~/components/tasks/MentionTextarea.vue'
+import { MENTION_KIND_LABELS, parseMentionFilter } from '~/utils/taskMentions'
 import { fetchErrorMessage } from '~/utils/fetchError'
 import {
   TASK_BOARD_COLUMNS, blockerList, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage,
@@ -102,11 +105,29 @@ const LIST_SORT_COLUMNS = [
   { id: 'priority', label: 'Priority' }, { id: 'severity', label: 'Severity' }
 ] as const
 
+/** `?mentions=kind:id` ("show tasks mentioning this"): the server filters, description and comments alike. */
+const mentionFilter = computed(() => {
+  const raw = typeof route.query.mentions === 'string' ? route.query.mentions : ''
+  return raw ? { raw, target: parseMentionFilter(raw) } : null
+})
+/** The mentioned object's name as the loaded tasks know it, else its kind and id. */
+const mentionFilterLabel = computed(() => {
+  const target = mentionFilter.value?.target
+  if (!target) return ''
+  const hit = tasks.value.flatMap(t => t.mentions).find(m => m.kind === target.kind && m.id.toLowerCase() === target.id.toLowerCase())
+  return `${MENTION_KIND_LABELS[target.kind].one} ${hit?.label ?? target.id}`
+})
+function clearMentionFilter() {
+  router.replace({ query: { ...route.query, mentions: undefined } })
+}
+
 async function load() {
   loading.value = true
   loadError.value = null
   try {
-    tasks.value = await taskBoardApi.list()
+    const filter = mentionFilter.value
+    if (filter && !filter.target) throw new Error(`"${filter.raw}" is not a mention filter (kind:id, e.g. machine:<station id>).`)
+    tasks.value = await taskBoardApi.list(filter?.target ? { mentions: `${filter.target.kind}:${filter.target.id}` } : undefined)
     now.value = Date.now()
     selectFromQuery()
   } catch (err) {
@@ -128,6 +149,7 @@ onMounted(() => {
   trackInitialLoad(load())
 })
 watch(() => route.query.task, selectFromQuery)
+watch(() => route.query.mentions, () => { void load() })
 
 function setPrefs(next: Partial<TaskBoardViewPrefs>) {
   prefs.value = { ...prefs.value, ...next }
@@ -407,6 +429,11 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
         </Button>
       </div>
 
+      <div v-if="mentionFilter" class="flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs" data-testid="task-filter-mentions">
+        <span>Tasks whose description or comments mention <strong>{{ mentionFilterLabel || mentionFilter.raw }}</strong></span>
+        <Button variant="ghost" size="sm" class="h-6 gap-1 text-xs" data-testid="task-filter-mentions-clear" @click="clearMentionFilter"><X class="size-3" />Show all tasks</Button>
+      </div>
+
       <p v-if="loadError" class="text-sm text-rose-600 dark:text-rose-400">{{ loadError }}</p>
 
       <div v-if="showCreate" class="rounded-lg border border-border bg-card p-4 space-y-3 max-w-3xl" data-testid="task-board-create">
@@ -423,12 +450,13 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
             <SegmentedControl v-model="draft.severity" :options="SEVERITY_OPTIONS" block aria-label="Severity" data-testid="task-create-severity" />
           </div>
         </div>
-        <textarea
+        <MentionTextarea
           v-model="draft.description"
-          rows="2"
-          placeholder="Description"
+          :rows="2"
+          placeholder="Description (type @ to mention a person, ticket, station, part, task, controller or group)"
           aria-label="Description"
-          class="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
+          data-testid="task-create-description"
+          @submit="createTask"
         />
         <div class="flex items-center justify-between gap-2">
           <span class="text-2xs text-muted-foreground">Severity {{ draft.severity }}: {{ SEVERITY_HINTS[draft.severity] }}.</span>
@@ -675,13 +703,18 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
             </span>
           </div>
           <Input v-model="edit.title" class="h-8 text-sm font-medium" aria-label="Title" />
-          <textarea
+          <MentionTextarea
             v-model="edit.description"
-            rows="5"
-            placeholder="Description"
+            :rows="5"
+            placeholder="Description (type @ to mention)"
             aria-label="Description"
-            class="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
+            data-testid="task-detail-description"
+            @submit="saveEdit"
           />
+          <div v-if="selected.mentions.length" class="flex flex-wrap items-center gap-1 text-xs" data-testid="task-detail-mentions">
+            <span class="text-muted-foreground">Mentions</span>
+            <MentionChip v-for="m in selected.mentions" :key="`${m.kind}:${m.id}`" :kind="m.kind" :id="m.id" :label="m.label" />
+          </div>
           <div class="grid grid-cols-2 gap-2">
             <div class="col-span-2 space-y-1">
               <span class="text-xs text-muted-foreground">Priority</span>

@@ -10,7 +10,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
-import { ListTodo, RefreshCw, Trash2 } from 'lucide-vue-next'
+import { ListTodo, Pencil, RefreshCw, Trash2 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
@@ -29,6 +29,9 @@ import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { priorityOptions, severityOptions } from '~/utils/levelOptions'
 import { SEVERITY_HINTS, isOverdue } from '~/utils/taskBoardView'
 import TaskBlockersPanel from '~/components/tasks/TaskBlockersPanel.vue'
+import MentionText from '~/components/tasks/MentionText.vue'
+import MentionTextarea from '~/components/tasks/MentionTextarea.vue'
+import { unresolvedSummary } from '~/utils/taskMentions'
 import TaskAssigneeSelect from '~/components/tasks/TaskAssigneeSelect.vue'
 import TaskAssigneeAvatar from '~/components/tasks/TaskAssigneeAvatar.vue'
 import { useTaskAssignees } from '~/composables/useTaskAssignees'
@@ -78,7 +81,10 @@ const STATUS_TONE: Record<TaskBoardStatus, StatusTone> = { ToDo: 'neutral', InPr
 const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.id === status)?.label ?? status
 
 const edit = ref({ title: '', description: '', assignee: '', dueAt: '', priority: 'Medium' as TaskPriority, severity: 'Moderate' as TaskSeverity })
+/** The description shows with its mentions as links until "Edit" turns it into the editor. */
+const editingDescription = ref(false)
 const fill = (t: TaskBoardTask) => {
+  editingDescription.value = false
   edit.value = {
     title: t.title,
     description: t.description ?? '',
@@ -271,8 +277,25 @@ onMounted(() => { void track(load()) })
               <Input id="task-title" v-model="edit.title" class="h-9 text-sm bg-background" />
             </div>
             <div class="space-y-1.5">
-              <Label for="task-description" class="text-xs text-muted-foreground">Description</Label>
-              <textarea id="task-description" v-model="edit.description" rows="7" class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring" />
+              <div class="flex items-center justify-between gap-2">
+                <Label for="task-description" class="text-xs text-muted-foreground">Description</Label>
+                <Button v-if="!editingDescription" type="button" size="sm" variant="ghost" class="h-7 gap-1 text-xs" data-testid="task-description-edit" @click="editingDescription = true">
+                  <Pencil class="size-3" />Edit
+                </Button>
+              </div>
+              <MentionTextarea
+                v-if="editingDescription"
+                id="task-description"
+                v-model="edit.description"
+                :rows="7"
+                placeholder="What has to be done? Type @ to mention a person, ticket, station, part, task, controller or group."
+                data-testid="task-description-input"
+                @submit="save"
+              />
+              <div v-else class="rounded-md border border-border bg-background px-3 py-2 text-sm min-h-16" data-testid="task-description">
+                <MentionText :text="edit.description" :mentions="task.mentions" empty="No description." />
+              </div>
+              <p v-if="!editingDescription && unresolvedSummary(task.unresolvedMentions)" class="text-xs text-muted-foreground" data-testid="task-unresolved-mentions">{{ unresolvedSummary(task.unresolvedMentions) }}</p>
             </div>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div class="space-y-1.5 min-w-0">
