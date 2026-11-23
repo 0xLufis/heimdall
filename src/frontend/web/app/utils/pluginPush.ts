@@ -12,7 +12,7 @@
  * say where the documented rules already predict a refusal, and where the agent itself reported one.
  */
 import type { StatusTone } from '~/components/common/StatusBadge.vue'
-import { effectiveConfinementLevel, reportedPlugins, type PluginManifest, type ReportedPlugin } from '~/utils/agentPlugins'
+import { effectiveConfinementLevel, isLuaPlugin, reportedPlugins, type PluginManifest, type ReportedPlugin } from '~/utils/agentPlugins'
 import { ORGANIZATIONLESS_CONTROL_HINT, mayControlClientPc } from '~/utils/organizationlessControl'
 
 /** A client PC as the push dialog needs it (a subset of `IndustrialController`). */
@@ -45,9 +45,10 @@ export function hostFamily(osVersion: string | null | undefined): HostFamily {
  * - `unconfined`: the same case on an agent that has shown it runs unconfined plugins: it will
  *   install, without the declared confinement;
  * - `confines`: the agent reports a confinement it applied to another plugin and no rule predicts a refusal;
+ * - `sandbox`: a Lua plugin: it runs in the agent's Lua sandbox, no OS confinement applies, nothing to refuse for;
  * - `unknown`: nothing reported yet that tells.
  */
-export type ConfinementOutlook = 'refuses' | 'unconfined' | 'confines' | 'unknown'
+export type ConfinementOutlook = 'refuses' | 'unconfined' | 'confines' | 'sandbox' | 'unknown'
 
 export interface PushTargetAssessment {
   /** What the agent reports for this plugin id now; null when it reports none. */
@@ -70,6 +71,7 @@ export const CONFINEMENT_OUTLOOK_INFO: Record<ConfinementOutlook, { label: strin
   refuses: { label: 'Will refuse', tone: 'warn' },
   unconfined: { label: 'Runs unconfined', tone: 'warn' },
   confines: { label: 'Can confine', tone: 'ok' },
+  sandbox: { label: 'Lua sandbox', tone: 'info' },
   unknown: { label: 'Not known yet', tone: 'neutral' }
 }
 
@@ -90,7 +92,7 @@ function predictedRefusal(plugin: Pick<PluginManifest, 'confinement' | 'capabili
  * administrator, the only one the backend queues a push for on a client PC without an organisation.
  */
 export function assessPushTarget(
-  plugin: Pick<PluginManifest, 'pluginId' | 'confinement' | 'capabilities'>,
+  plugin: Pick<PluginManifest, 'pluginId' | 'confinement' | 'capabilities' | 'runtimeType'>,
   target: PushTarget,
   options: { canAdministerSystem?: boolean } = {}
 ): PushTargetAssessment {
@@ -101,10 +103,14 @@ export function assessPushTarget(
   return { ...assessment, canReceive: !blockedReason, blockedReason }
 }
 
-function assessConfinement(plugin: Pick<PluginManifest, 'pluginId' | 'confinement' | 'capabilities'>, target: PushTarget): Omit<PushTargetAssessment, 'blockedReason'> {
+function assessConfinement(plugin: Pick<PluginManifest, 'pluginId' | 'confinement' | 'capabilities' | 'runtimeType'>, target: PushTarget): Omit<PushTargetAssessment, 'blockedReason'> {
   const plugins = reportedPlugins(target.inventoryItems)
   const reported = plugins.find(p => p.pluginId === plugin.pluginId) ?? null
   const canReceive = !!target.machineIdentifier
+  // A Lua plugin runs inside the agent: its OS confinement level is not applied, so it is never a reason to refuse.
+  if (isLuaPlugin(plugin)) {
+    return { reported, canReceive, outlook: 'sandbox', reason: 'A Lua plugin runs inside the agent in its Lua sandbox: no OS confinement applies, so the agent does not refuse it for its confinement level.' }
+  }
   const allowsUnconfined = plugins.some(p => p.confinement?.unconfinedByPolicy === true)
   const refusedBefore = plugins.find(p => !!p.confinement?.refusal)
   const predicted = predictedRefusal(plugin, hostFamily(target.osVersion))

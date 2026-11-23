@@ -5,7 +5,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import {
   appliedConfinementState, confinementLevelInfo, effectiveConfinementLevel, fileToBase64, mechanismLabel, networkLabel,
-  parseSignatureEnvelope, pathsLabel, pluginRunState, reportedPlugins
+  isLuaPlugin, luaCountersLine, parseSignatureEnvelope, pathsLabel, pluginRunState, reportedPlugins, runtimeLabel
 } from '~/utils/agentPlugins'
 import PluginConfinementSummary from '~/components/plugins/PluginConfinementSummary.vue'
 import PluginAppliedConfinement from '~/components/plugins/PluginAppliedConfinement.vue'
@@ -88,6 +88,34 @@ describe('plugin confinement helpers', () => {
     expect(pluginRunState({ state: 'BackingOff', health: 'Unknown', enabled: true }).tone).toBe('warn')
     expect(pluginRunState({ state: 'Failed', health: 'Unknown', enabled: true }).tone).toBe('bad')
     expect(reportedPlugins(null)).toEqual([])
+  })
+
+  it('reads the runtime and a Lua plugin\'s counters (API reference 6.3)', () => {
+    const [lua, old, proc] = reportedPlugins([
+      {
+        name: 'plugin:a-spindle-power',
+        metadata: {
+          pluginId: 'a-spindle-power', name: 'A spindle power', runtime: 'lua', state: 'Running', health: 'Healthy',
+          extra: { runtime: 'lua', confinement: { level: 'standard', mechanism: 'lua-sandbox', applied: true, unconfinedByPolicy: false, notEnforced: ['OS confinement (the Lua plugin runs inside the agent)'] },
+            lua: { calls: 1204, errors: 1, budgetOverruns: 0, deniedCalls: 2, lastError: 'on_tick: Lua error', lastErrorUtc: '2026-11-23T08:00:00Z' } }
+        }
+      },
+      { name: 'plugin:b-old', metadata: { pluginId: 'b-old', name: 'B old agent', state: 'Running' } },
+      { name: 'plugin:c-proc', metadata: { pluginId: 'c-proc', name: 'C process', Runtime: 'Process', state: 'Running' } }
+    ])
+    expect(lua).toMatchObject({ runtime: 'lua', lua: { calls: 1204, deniedCalls: 2 } })
+    expect(runtimeLabel(lua!)).toBe('Lua (in the agent)')
+    expect(luaCountersLine(lua!.lua)).toBe('1204 calls · 1 error · 0 budget overruns · 2 denied calls')
+    expect(appliedConfinementState(lua!.confinement)).toEqual({ label: 'Lua sandbox, no OS confinement', tone: 'info' })
+    expect(mechanismLabel('lua-sandbox')).toBe('Lua sandbox in the agent')
+    // An agent from before the Lua runtime reports none: nothing is claimed.
+    expect(old).toMatchObject({ runtime: null, lua: null })
+    expect(runtimeLabel(old!)).toBe('Not reported')
+    expect(runtimeLabel({ runtime: null, isBuiltIn: true })).toBe('Built-in')
+    expect(runtimeLabel(proc!)).toBe('Process')
+    expect(luaCountersLine(null)).toBe('')
+    expect(isLuaPlugin({ runtimeType: 'LUA' })).toBe(true)
+    expect(isLuaPlugin({ runtimeType: 'Process' })).toBe(false)
   })
 
   it('reads the upload files: package bytes as Base64, the signature envelope as JSON', async () => {

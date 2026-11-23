@@ -35,7 +35,7 @@ const plugin = (over: Partial<PluginManifest> = {}): PluginManifest => ({ plugin
 const component = (id: string, status: Record<string, unknown>) => ({ name: `plugin:${id}`, metadata: { pluginId: id, name: id, ...status } })
 const target = (over: Partial<PushTarget> = {}): PushTarget => ({ id: 'pc-1', name: 'PRESS-IPC-01', hostname: 'press-ipc-01', machineIdentifier: 'm-1', osVersion: 'Ubuntu 24.04 LTS', lastOnline: new Date().toISOString(), inventoryItems: [], ...over })
 const reported = (over: Partial<ReportedPlugin> = {}): ReportedPlugin => ({
-  pluginId: 'acme.gauge', name: 'Gauge reader', version: '1.2.0', kind: 'Service', isBuiltIn: false, isSigned: true, enabled: true, state: 'Running', health: 'Healthy', restarts: 0, capabilities: [], confinement: null, ...over
+  pluginId: 'acme.gauge', name: 'Gauge reader', version: '1.2.0', kind: 'Service', isBuiltIn: false, isSigned: true, enabled: true, state: 'Running', health: 'Healthy', restarts: 0, capabilities: [], runtime: null, lua: null, confinement: null, ...over
 })
 
 describe('which targets can apply the declared confinement', () => {
@@ -65,6 +65,18 @@ describe('which targets can apply the declared confinement', () => {
     expect(assessPushTarget(plugin({ capabilities: null }), windows).outlook).toBe('unknown')
     // The same plugins on Linux are not predicted to be refused.
     expect(assessPushTarget(plugin({ confinement: { level: 'strict' } }), target()).outlook).toBe('unknown')
+  })
+
+  it('a Lua plugin is never refused for its confinement level: it runs in the agent\'s Lua sandbox', () => {
+    const lua = plugin({ runtimeType: 'Lua', entrypoint: 'main.lua', confinement: { level: 'none' } })
+    const windows = target({ osVersion: 'Microsoft Windows 10 IoT' })
+    const refusedBefore = target({ inventoryItems: [component('other.plugin', { name: 'Other', extra: { confinement: { level: 'standard', applied: false, refusal: 'The agent does not run as root.' } } })] })
+    for (const t of [target(), windows, refusedBefore]) {
+      const a = assessPushTarget(lua, t)
+      expect(a.outlook).toBe('sandbox')
+      expect(a.reason).toContain('no OS confinement applies')
+    }
+    expect(assessPushTarget(plugin({ runtimeType: 'lua', confinement: { level: 'strict' } }), windows).outlook).toBe('sandbox')
   })
 
   it('uses what the agent itself reported: a refusal for another plugin, or a confinement it applied', () => {
@@ -202,6 +214,16 @@ describe('PluginPushDialog', () => {
     await wrapper.get('[data-testid="plugin-push-search"]').setValue('weld')
     expect(wrapper.get('[data-testid="plugin-push-targets"]').text()).not.toContain('PRESS-IPC-01')
     expect(wrapper.get('[data-testid="plugin-push-next"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('a Lua plugin: the dialog names the Lua sandbox and warns no target that it will refuse', async () => {
+    const wrapper = mount(PluginPushDialog, { props: { open: false, plugin: plugin({ runtimeType: 'Lua', entrypoint: 'main.lua', confinement: { level: 'strict' } }) }, global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    const box = wrapper.get('[data-testid="plugin-push-confinement"]')
+    expect(box.attributes('data-runtime')).toBe('lua')
+    expect(box.text()).toMatch(/No OS confinement applies/)
+    expect(wrapper.get('[data-testid="plugin-push-targets"]').text()).not.toMatch(/Will refuse/)
   })
 
   it('confirms with the warnings, queues one command per target and reports queued / delivered / not queued, never installed', async () => {

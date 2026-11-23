@@ -30,7 +30,7 @@ import { fetchErrorMessage } from '~/utils/fetchError'
 import { organizationlessRefusalMessage } from '~/utils/organizationlessControl'
 import { useRbacPermission } from '~/composables/useRbacPermission'
 import { formatDateTime } from '~/utils/dateFormat'
-import { confinementLevelInfo, effectiveConfinementLevel, pluginRunState, reportedPlugins, type PluginManifest, type ReportedPlugin } from '~/utils/agentPlugins'
+import { confinementLevelInfo, effectiveConfinementLevel, isLuaPlugin, pluginRunState, reportedPlugins, type PluginManifest, type ReportedPlugin } from '~/utils/agentPlugins'
 import {
   CONFINEMENT_OUTLOOK_INFO, PUSH_DELIVERY_INFO, agentConfirmation, agentOutcomeDetail, assessPushTarget, commandOfPush, deliveryOf, pushTargetName, pushedCommandId,
   type AgentCommandRow, type PluginPushResponse, type PushDelivery, type PushTarget, type PushTargetAssessment
@@ -47,6 +47,8 @@ const { checkCapability } = useRbacPermission()
 const loadingTargets = ref(false)
 
 const level = computed(() => confinementLevelInfo(effectiveConfinementLevel(props.plugin)))
+/** A Lua plugin runs in the agent's Lua sandbox: its OS confinement level is not applied and never refused. */
+const lua = computed(() => isLuaPlugin(props.plugin))
 const pluginLabel = computed(() => props.plugin ? `${props.plugin.name || props.plugin.pluginId}${props.plugin.version ? ` ${props.plugin.version}` : ''}` : '')
 
 // ── 1 Choose ────────────────────────────────────────────────────────────────
@@ -218,7 +220,14 @@ function commandLine(r: PushResult): string {
           </DialogDescription>
         </DialogHeader>
 
-        <div class="rounded-md border border-border bg-muted/30 px-3 py-2 text-[13px]" data-testid="plugin-push-confinement">
+        <div v-if="lua" class="rounded-md border border-border bg-muted/30 px-3 py-2 text-[13px]" data-testid="plugin-push-confinement" data-runtime="lua">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span class="text-muted-foreground">Runtime</span>
+            <StatusBadge tone="info" label="Lua sandbox in the agent" />
+          </div>
+          <p class="mt-1 text-xs text-muted-foreground">A Lua plugin runs inside the agent; its sandbox and the capabilities it declares limit what the script can do. No OS confinement applies, so no agent refuses it for its confinement level.</p>
+        </div>
+        <div v-else class="rounded-md border border-border bg-muted/30 px-3 py-2 text-[13px]" data-testid="plugin-push-confinement">
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span class="text-muted-foreground">Declared confinement</span>
             <StatusBadge :tone="level.tone" :label="level.label" />

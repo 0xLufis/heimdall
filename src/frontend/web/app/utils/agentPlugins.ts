@@ -1,6 +1,8 @@
 /**
  * Agent plugins in the UI (backend `PluginController`, docs/architecture/AGENT_PLUGINS.md).
  *
+ * A Lua plugin (`runtimeType: "Lua"`) runs inside the agent in its Lua sandbox: no OS confinement applies to it and
+ * an agent never refuses it for its confinement level; its status reports `runtime: "lua"` and counters (`extra.lua`).
  * A process plugin declares its OS confinement in its signed manifest (`Confinement.Level`:
  * standard by default, strict, none). `POST /api/v1/plugin/inspect` reads a package without
  * registering it and says what that level and the capabilities imply; the agent reports what it
@@ -145,6 +147,8 @@ export interface AppliedConfinement {
 /** The applied confinement in one status: applied, refused, unconfined by policy, or not applied. */
 export function appliedConfinementState(confinement: AppliedConfinement | null | undefined): { label: string; tone: StatusTone } {
   if (!confinement) return { label: 'Not reported', tone: 'neutral' }
+  // A Lua plugin runs inside the agent: its sandbox limits the script, no OS confinement applies (nothing to refuse).
+  if (String(confinement.mechanism ?? '').toLowerCase() === 'lua-sandbox' && !confinement.refusal) return { label: 'Lua sandbox, no OS confinement', tone: 'info' }
   if (confinement.refusal) return { label: 'Refused: cannot be confined', tone: 'bad' }
   if (confinement.unconfinedByPolicy) return { label: 'Unconfined by agent policy', tone: 'warn' }
   if (confinement.applied) return { label: confinement.notEnforced?.length ? 'Applied, with gaps' : 'Applied', tone: confinement.notEnforced?.length ? 'warn' : 'ok' }
@@ -152,6 +156,7 @@ export function appliedConfinementState(confinement: AppliedConfinement | null |
 }
 
 const MECHANISMS: Record<string, string> = {
+  'lua-sandbox': 'Lua sandbox in the agent',
   systemd: 'systemd transient unit',
   'systemd-run': 'systemd transient unit',
   'job-object': 'Windows Job object',
@@ -182,11 +187,58 @@ export interface ReportedPlugin {
   lastError?: string | null
   capabilities: string[]
   /**
+   * How the plugin runs, as the agent reports it (`runtime`): `process` (a supervised or per-run process), `lua` (a
+   * script in the agent's Lua sandbox), `builtin` (compiled into the agent). Null when the agent did not report it
+   * (agents from before the Lua runtime).
+   */
+  runtime: string | null
+  /** A Lua plugin's counters (`extra.lua`); null for other runtimes or when not reported. */
+  lua: LuaPluginCounters | null
+  /**
    * What the agent applied to the plugin's process, as it reported it. Null when it reported nothing: built-in
    * plugins are not confined, and agents report it only for supervised service plugins (command plugins are
    * confined per run without a report), so null does not mean "not a separate process".
    */
   confinement: AppliedConfinement | null
+}
+
+/** `extra.lua` of a Lua plugin's status (docs/api/LUA_AGENT_API.md, section 6). */
+export interface LuaPluginCounters {
+  calls?: number
+  errors?: number
+  budgetOverruns?: number
+  ticks?: number
+  telemetrySamples?: number
+  droppedSamples?: number
+  droppedLogLines?: number
+  deniedCalls?: number
+  lastError?: string | null
+  lastErrorUtc?: string | null
+  lastTickUtc?: string | null
+  lastRunUtc?: string | null
+  lastCallMs?: number | null
+}
+
+/** The manifest declares the Lua runtime (`runtimeType: "Lua"`, case-insensitive): the plugin runs in the agent's Lua sandbox. */
+export function isLuaPlugin(manifest: Pick<PluginManifest, 'runtimeType'> | null | undefined): boolean {
+  return String(manifest?.runtimeType ?? '').trim().toLowerCase() === 'lua'
+}
+
+const RUNTIMES: Record<string, string> = { process: 'Process', lua: 'Lua (in the agent)', builtin: 'Built-in' }
+
+/** How a reported plugin runs, in words; an agent that does not report it: built-in or "not reported". */
+export function runtimeLabel(plugin: Pick<ReportedPlugin, 'runtime' | 'isBuiltIn'>): string {
+  const runtime = String(plugin.runtime ?? '').toLowerCase()
+  if (runtime) return RUNTIMES[runtime] ?? runtime
+  return plugin.isBuiltIn ? 'Built-in' : 'Not reported'
+}
+
+/** A Lua plugin's counters in one line ("1204 calls · 1 error · 0 denied"), or '' without counters. */
+export function luaCountersLine(lua: LuaPluginCounters | null | undefined): string {
+  if (!lua) return ''
+  const part = (n: number | undefined, one: string, many = `${one}s`) => (typeof n === 'number' ? `${n} ${n === 1 ? one : many}` : '')
+  return [part(lua.calls, 'call'), part(lua.errors, 'error'), part(lua.budgetOverruns, 'budget overrun'), part(lua.deniedCalls, 'denied call')]
+    .filter(Boolean).join(' · ')
 }
 
 export const PLUGIN_COMPONENT_PREFIX = 'plugin:'
@@ -210,6 +262,8 @@ export function reportedPlugins(items: ReadonlyArray<{ name?: string | null; met
     const extra = (pick(m, 'extra', 'Extra') ?? {}) as Record<string, unknown>
     const confinement = (pick(extra, 'confinement', 'Confinement') ?? pick(m, 'confinement', 'Confinement')) as AppliedConfinement | undefined
     const id = String(pick(m, 'pluginId', 'PluginId') ?? name.slice(PLUGIN_COMPONENT_PREFIX.length))
+    const runtime = pick(m, 'runtime', 'Runtime') ?? pick(extra, 'runtime', 'Runtime')
+    const lua = pick(extra, 'lua', 'Lua')
     out.push({
       pluginId: id,
       name: String(pick(m, 'name', 'Name') ?? id),
@@ -226,6 +280,8 @@ export function reportedPlugins(items: ReadonlyArray<{ name?: string | null; met
       restarts: Number(pick(m, 'restarts', 'Restarts') ?? 0) || 0,
       lastError: (pick(m, 'lastError', 'LastError') as string | undefined) ?? null,
       capabilities: Array.isArray(pick(m, 'capabilities', 'Capabilities')) ? (pick(m, 'capabilities', 'Capabilities') as unknown[]).map(String) : [],
+      runtime: typeof runtime === 'string' && runtime.trim() ? runtime.trim().toLowerCase() : null,
+      lua: lua && typeof lua === 'object' ? lua as LuaPluginCounters : null,
       confinement: confinement && typeof confinement === 'object' ? confinement : null
     })
   }

@@ -37,7 +37,7 @@ import RemoteQuickViewModal from '~/components/controllers/RemoteQuickViewModal.
 import ClientPcOrganizationAction from '~/components/controllers/ClientPcOrganizationAction.vue'
 import PluginAppliedConfinement from '~/components/plugins/PluginAppliedConfinement.vue'
 import PluginControlDialog from '~/components/plugins/PluginControlDialog.vue'
-import { PLUGIN_COMPONENT_PREFIX, pluginRunState, reportedPlugins, type PluginManifest, type ReportedPlugin } from '~/utils/agentPlugins'
+import { PLUGIN_COMPONENT_PREFIX, luaCountersLine, pluginRunState, reportedPlugins, runtimeLabel, type PluginManifest, type ReportedPlugin } from '~/utils/agentPlugins'
 import { PLUGIN_OPERATION_LABELS, pluginControlsFor, type PluginControlOperation } from '~/utils/pluginControl'
 import { ORGANIZATIONLESS_CONTROL_HINT, mayControlClientPc } from '~/utils/organizationlessControl'
 import AgentCrashReportsPanel from '~/components/diagnostics/AgentCrashReportsPanel.vue'
@@ -268,7 +268,8 @@ const pluginColumns: DataTableColumn<ReportedPlugin>[] = [
   { key: 'name', label: 'Plugin', sortable: true },
   { key: 'version', label: 'Version', sortable: true, class: 'whitespace-nowrap' },
   { key: 'state', label: 'State', sortable: true, sortValue: p => pluginRunState(p).label },
-  { key: 'confinement', label: 'OS confinement' }
+  { key: 'runtime', label: 'Runtime', sortable: true, sortValue: p => runtimeLabel(p) },
+  { key: 'confinement', label: 'Confinement' }
 ]
 const pluginSort = ref<TableSort | null>({ key: 'name', dir: 'asc' })
 
@@ -663,7 +664,7 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
           <PageSection title="Registered components" :count="components.length" flush>
             <DataTable :columns="componentColumns" :rows="components" caption="Registered components" empty="The agent has not registered any component." dense />
           </PageSection>
-          <PageSection title="Plugins" :count="plugins.length" description="What the agent reports about its plugins: run state and the OS confinement it applied to each plugin process." flush data-testid="controller-plugins">
+          <PageSection title="Plugins" :count="plugins.length" description="What the agent reports about its plugins: run state, runtime (a process, a Lua script in the agent, or built in) and the confinement it applied (OS confinement for a process, the Lua sandbox for a Lua plugin)." flush data-testid="controller-plugins">
             <EmptyState
               v-if="!plugins.length"
               compact
@@ -685,6 +686,11 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
                 <StatusBadge plain :tone="pluginRunState(row).tone" :label="pluginRunState(row).label" />
                 <span v-if="row.detail || row.lastError || row.healthDetail" class="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{{ row.detail || row.lastError || row.healthDetail }}</span>
                 <span v-if="row.restarts" class="block text-xs text-muted-foreground tabular-nums">{{ row.restarts }} {{ row.restarts === 1 ? 'restart' : 'restarts' }}</span>
+              </template>
+              <template #cell-runtime="{ row }">
+                <span :data-testid="`plugin-runtime-${row.pluginId}`">{{ runtimeLabel(row) }}</span>
+                <span v-if="luaCountersLine(row.lua)" class="block text-xs text-muted-foreground tabular-nums" :data-testid="`plugin-lua-counters-${row.pluginId}`">{{ luaCountersLine(row.lua) }}</span>
+                <span v-if="row.lua?.lastError" class="block text-xs text-rose-800 dark:text-rose-300 [overflow-wrap:anywhere]" :title="row.lua.lastErrorUtc ?? undefined">Last error: {{ row.lua.lastError }}</span>
               </template>
               <template #cell-confinement="{ row }"><PluginAppliedConfinement :confinement="row.confinement" :built-in="row.isBuiltIn" compact /></template>
               <template #cell-controls="{ row }">
