@@ -71,6 +71,14 @@ public sealed class TenantScopeMiddleware
     }
 
     /// <summary>
+    /// The session's active organization (the <see cref="OrgClaimType"/> claim the Better-Auth handler sets only while
+    /// the user is a member of it), or null. For a platform administrator, who is unscoped, this is the organization
+    /// the web app has selected: the value the BFF used to send as <c>X-Organization-Id</c>, which is no longer read.
+    /// </summary>
+    public static string? SessionOrganization(System.Security.Claims.ClaimsPrincipal? user) =>
+        user?.FindFirst(OrgClaimType)?.Value is { } org && !string.IsNullOrWhiteSpace(org) ? org.Trim() : null;
+
+    /// <summary>
     /// The tenant scope this middleware resolved for the request: null for platform administrators and
     /// for requests it did not scope (anonymous), otherwise the organization id or <see cref="NoOrganizationSentinel"/>.
     /// </summary>

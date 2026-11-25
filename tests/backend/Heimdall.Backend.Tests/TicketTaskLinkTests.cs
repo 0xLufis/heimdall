@@ -8,6 +8,7 @@ using Heimdall.Backend.Api.Dtos;
 using Heimdall.Backend.Api.Services;
 using Heimdall.Backend.Api.Services.TaskTracking;
 using Heimdall.Contracts.Errors;
+using Heimdall.Contracts.Security;
 using Heimdall.Infrastructure.Repositories;
 using Heimdall.Infrastructure.Services;
 using Heimdall.Shared.Data;
@@ -943,9 +944,11 @@ public class TicketTaskLinkTests
         // Found on the live dev stack: a platform administrator (unscoped) created a connection with no organization,
         // which no ticket could ever link to ("belongs to another organization than the ticket").
         var w = Create();
-        TaskTrackerConnectionController Admin(string? header = null)
+        // The session's active organization (OrgId claim) supplies the owner; a client X-Organization-Id header is
+        // never read (the browser calls the backend directly).
+        TaskTrackerConnectionController Admin(string? sessionOrganization = null, string? header = null)
         {
-            var c = new TaskTrackerConnectionController(w.Db, w.Links).As(TestSupport.PlatformAdmin("root"));
+            var c = new TaskTrackerConnectionController(w.Db, w.Links).As(TestSupport.Caller(sessionOrganization, "root", HeimdallRoles.SystemAdmin));
             if (header != null) c.HttpContext.Request.Headers["X-Organization-Id"] = header;
             return c;
         }
@@ -960,10 +963,28 @@ public class TicketTaskLinkTests
         };
 
         Assert.IsType<BadRequestObjectResult>((await Admin().Create(Jira(), default)).Result);
+        Assert.IsType<BadRequestObjectResult>((await Admin(header: "org-z").Create(Jira(), default)).Result);
         Assert.IsType<CreatedAtActionResult>((await Admin().Create(Jira("org-a"), default)).Result);
         Assert.IsType<CreatedAtActionResult>((await Admin("org-b").Create(Jira(), default)).Result);
         Assert.Equal(new[] { "org-a", "org-b" },
             await w.Db.TaskTrackerConnections.IgnoreQueryFilters().Select(c => c.OrganizationId!).OrderBy(o => o).ToArrayAsync());
+    }
+
+    [Fact]
+    public async Task PlatformAdmin_TaskBelongsToTheSessionOrganization_NeverToAClientHeader()
+    {
+        var w = Create();
+        TaskBoardController Admin(string? sessionOrganization, string? header)
+        {
+            var c = new TaskBoardController(w.Db, w.Links).As(TestSupport.Caller(sessionOrganization, "root", HeimdallRoles.SystemAdmin));
+            if (header != null) c.HttpContext.Request.Headers["X-Organization-Id"] = header;
+            return c;
+        }
+        async Task<string?> OwnerAsync(TaskBoardController api) =>
+            Assert.IsType<TaskBoardTaskDto>(Assert.IsType<CreatedAtActionResult>((await api.Create(new UpsertTaskBoardTaskRequest { Title = "t" }, default)).Result).Value).OrganizationId;
+
+        Assert.Equal("org-a", await OwnerAsync(Admin("org-a", "org-b")));
+        Assert.Null(await OwnerAsync(Admin(null, "org-b")));
     }
 
     // ------------------------------------------------------------------ PostgreSQL

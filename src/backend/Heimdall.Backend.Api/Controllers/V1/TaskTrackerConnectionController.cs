@@ -70,10 +70,11 @@ public sealed class TaskTrackerConnectionController : ControllerBase
                 "Task tracker connections belong to an organization; select one first.", null));
         }
         // A platform administrator is unscoped (scope null): the connection still needs an owning organization,
-        // otherwise no ticket could ever use it (links require the ticket's organization).
+        // otherwise no ticket could ever use it (links require the ticket's organization): the one named in the
+        // request, else the session's active organization. Never a client header: the browser calls this directly.
         var organizationId = scope
             ?? (string.IsNullOrWhiteSpace(request.OrganizationId) ? null : request.OrganizationId.Trim())
-            ?? (Request.Headers["X-Organization-Id"].FirstOrDefault() is { } header && !string.IsNullOrWhiteSpace(header) ? header.Trim() : null);
+            ?? TenantScopeMiddleware.SessionOrganization(User);
         if (organizationId == null)
         {
             return BadRequest(new ApiError(ErrorCode.MissingRequiredField,

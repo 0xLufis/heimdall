@@ -323,7 +323,7 @@ public sealed class UpsertTaskTrackerConnectionRequest
 {
     /// <summary>
     /// Owning organization when a platform administrator creates the connection (tenant callers always get their own
-    /// organization). Falls back to the <c>X-Organization-Id</c> the BFF derives from the session. Ignored on update.
+    /// organization). Falls back to the session's active organization (never a client header). Ignored on update.
     /// </summary>
     public string? OrganizationId { get; set; }
     public string? Name { get; set; }
