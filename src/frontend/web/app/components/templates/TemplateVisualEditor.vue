@@ -433,6 +433,8 @@ onMounted(() => trackInitialLoad((async () => {
       </div>
     </header>
 
+    <!-- A panel narrower than its content's minimum width (min-w on the scrollers' children) scrolls sideways
+         instead of squeezing the content. -->
     <!-- 3-panel studio: side by side on a wide screen, stacked below `lg`; the user drags the dividers and each
          panel scrolls its own content. Sizes are remembered per direction (localStorage). -->
     <ResizablePanelGroup
@@ -482,7 +484,7 @@ onMounted(() => trackInitialLoad((async () => {
           </div>
 
           <!-- Template Cards List -->
-          <div class="flex-1 min-h-0 overflow-auto p-2 space-y-1.5">
+          <div class="flex-1 min-h-0 overflow-auto p-2 space-y-1.5 [&>*]:min-w-52">
             <div
               v-if="showSkeleton || (isLoading && filteredTemplates.length === 0)"
               class="space-y-1.5"
@@ -662,7 +664,7 @@ onMounted(() => trackInitialLoad((async () => {
             </div>
 
             <!-- Designer Tab Content -->
-            <div class="flex-1 min-h-0 overflow-auto p-4">
+            <div class="flex-1 min-h-0 overflow-auto p-4 [&>*]:min-w-[26rem]">
               <!-- TAB 1: SCHEMA BUILDER -->
               <div v-if="designerTab === 'schema'">
                 <TemplateSchemaBuilder
@@ -815,7 +817,7 @@ onMounted(() => trackInitialLoad((async () => {
           </div>
 
           <!-- Sandbox Body -->
-          <div v-else class="flex-1 min-h-0 overflow-auto p-3.5 space-y-4">
+          <div v-else class="flex-1 min-h-0 overflow-auto p-3.5 space-y-4 [&>*]:min-w-64">
             <!-- SUB-TAB 1: LIVE UI FORM PREVIEW -->
             <div v-if="sandboxTab === 'preview'" class="space-y-3">
               <div class="p-2.5 rounded bg-muted/30 border text-2xs text-muted-foreground flex items-center justify-between">
