@@ -24,6 +24,15 @@ indent_size = 2
 [*.md]
 trim_trailing_whitespace = false
 
+# shfmt reads these (`just fmt-shell`, and LazyVim's default shell formatter).
+[*.sh]
+indent_size = 4
+switch_case_indent = true
+binary_next_line = false
+
+[{justfile,Justfile}]
+indent_size = 4
+
 # .NET analyzers. Policy and rule selection: docs/ENGINEERING_GUIDELINES.md §7 ("Analyzers"). The build must
 # stay at 0 warnings: fix a finding; suppress only here, in a section with its justification.
 [*.cs]

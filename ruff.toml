@@ -1,7 +1,10 @@
-# Python lint for the simulator, tooling, scripts and seed pipeline: `ruff check` (or `just lint-python`).
+# Python lint and format for the simulator, tooling, scripts and seed pipeline: `just lint-python`, `just fmt-python`
+# (docs/guide/LINT_AND_FORMAT.md). The justfile pins the ruff version, so every machine formats the same way.
 # Pyflakes (F), syntax errors (E9), bugbear (B) and pyupgrade (UP: idioms of the target version); generated
 # protobuf bindings are excluded.
 target-version = "py311"
+# The code base uses long lines (C# and TypeScript too); 140 keeps the formatter from re-wrapping most of them.
+line-length = 140
 extend-exclude = ["**/proto/**", "**/*_pb2.py", "venv", "src/frontend", "infra/windows/storage"]
 
 [lint]

@@ -48,8 +48,8 @@ setting up the stack is in the [Developer Guide](docs/guide/DEV_GUIDE.md).
 | Frontend unit | `cd src/frontend/web && bun x vitest run --maxWorkers=2` | `ServerImportCycles.test.ts` guards against BFF import cycles; DB tests use `useTestDatabase()` |
 | Frontend types | `vue-tsc -b --noEmit` (per `.nuxt/tsconfig.app.json` / `tsconfig.server.json`) | 0 errors |
 | Simulator | `just test-simulator` | |
-| Python lint | `just lint-python` | ruff (pyflakes, bugbear, pyupgrade for py311) |
-| Frontend lint | `just lint-frontend` | ESLint, 0 errors (explicit `any` is a warning to work down) |
+| Lint | `just lint` | ESLint for the frontend (0 errors; explicit `any` is a warning to work down) and ruff for Python (pyflakes, bugbear, pyupgrade for py311); the C# analyzers run in the build |
+| Format | `just fmt`, then `just fmt-check` | `dotnet format` per `.editorconfig`, ESLint stylistic rules, ruff format; CI fails on an unformatted file ([Lint and format](docs/guide/LINT_AND_FORMAT.md)) |
 | Docs | `just docs-check` | relative links and anchors |
 | Release builds | `just check-release-backend`, `just check-release-frontend` | no dev features in `-c Release` / a production `.output` (Developer Guide 3.8) |
 | End to end | `just test-e2e` | against the running stack; suites that write data are opt-in (`E2E_ALLOW_MUTATIONS=1`, `E2E_TERMINAL_TOKEN`) |

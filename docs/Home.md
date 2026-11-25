@@ -82,6 +82,7 @@ Welcome to the Heimdall technical documentation suite. The documentation is orga
 ## Operational Guides
 
 * [Developer & Operations Guide](guide/DEV_GUIDE.md)
+* [Lint and format](guide/LINT_AND_FORMAT.md)
   * Monorepo directory structure and development prerequisites.
   * Local development workflow: starting PostgreSQL/Redis, running EF Core database migrations, launching the API and frontend.
   * Running the edge fleet simulator (smoke tests and continuous simulation).

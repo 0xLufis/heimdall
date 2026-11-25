@@ -1,0 +1,6 @@
+# Lua formatting (seed_data/demo/lua, samples/agent-plugins): `just fmt-lua`, or the editor (LazyVim formats Lua with
+# stylua). Server scripts run on MoonSharp (Lua 5.2), so no 5.3+ syntax.
+syntax = "Lua52"
+indent_type = "Spaces"
+indent_width = 4
+column_width = 140

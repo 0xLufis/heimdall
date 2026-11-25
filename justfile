@@ -31,6 +31,11 @@ DEVPROC := "python3 tools/devproc.py"
 DOTNET_WATCH_ENV := "DOTNET_WATCH_PROCESS_CLEANUP_TIMEOUT_MS=15000 MSBUILDDISABLENODEREUSE=1 DOTNET_WATCH_SUPPRESS_EMOJIS=1"
 SHARED_WIN_AGENT_DIR := "infra/windows/shared/agent"
 # Python for the simulators: the project venv (paho-mqtt + protobuf from simulators/fleet/requirements.txt) when present
+# ruff, pinned so that lint and format results do not depend on the machine: through uv when it is installed
+# (nothing to set up), else a `ruff` on PATH (install this version).
+RUFF_VERSION := "0.17.6"
+RUFF := if `command -v uvx >/dev/null 2>&1 && echo yes || echo no` == "yes" { "uvx ruff@" + RUFF_VERSION } else { "ruff" }
+PY_DIRS := "simulators tools scripts seed_data tests"
 SIM_PYTHON := if path_exists("venv/bin/python") == "true" { "venv/bin/python" } else { "python3" }
 
 # Display available commands
@@ -691,9 +696,38 @@ test-e2e *ARGS:
 lint-frontend:
     @(cd src/frontend/web && bun run lint)
 
-# Lint the Python code (simulator, tools, scripts, seed pipeline) with ruff (`pipx install ruff` or any venv)
+# Lint the Python code (simulator, tools, scripts, seed pipeline) with ruff
 lint-python:
-    @ruff check simulators tools scripts seed_data tests
+    @{{RUFF}} check {{PY_DIRS}}
+
+# Every linter: ESLint (frontend, format rules included), ruff (Python). The C# analyzers run in the build.
+lint: lint-frontend lint-python
+
+# Format everything in place: C# (dotnet format, .editorconfig), frontend (ESLint --fix), Python (ruff), Lua, shell
+fmt: fmt-dotnet fmt-frontend fmt-python fmt-lua fmt-shell
+
+# Fail when a file is not formatted (what CI runs); changes nothing
+fmt-check: (fmt-dotnet "--verify-no-changes") lint-frontend (fmt-python "--check") (fmt-lua "--check") (fmt-shell "-d")
+
+# C# whitespace and layout per .editorconfig; it never re-wraps lines and needs no build (a restored solution is enough)
+fmt-dotnet *ARGS:
+    @dotnet format whitespace Heimdall.sln --no-restore {{ARGS}}
+
+# Frontend: ESLint is the formatter (stylistic rules, no Prettier)
+fmt-frontend:
+    @(cd src/frontend/web && bun run format)
+
+# Python: ruff format (line length and target in ruff.toml)
+fmt-python *ARGS:
+    @{{RUFF}} format {{ARGS}} {{PY_DIRS}}
+
+# Lua and shell are formatted when the tool is installed (stylua, shfmt: both come with LazyVim's Mason); CI skips them
+fmt-lua *ARGS:
+    @if command -v stylua >/dev/null; then stylua {{ARGS}} seed_data/demo/lua samples/agent-plugins; else echo "stylua not installed: Lua files skipped"; fi
+
+# Shell scripts: shfmt, settings from .editorconfig
+fmt-shell *ARGS:
+    @if command -v shfmt >/dev/null; then git ls-files '*.sh' | xargs shfmt {{ if ARGS == "" { "-w" } else { ARGS } }}; else echo "shfmt not installed: shell scripts skipped"; fi
 
 # Check that relative links and anchors in the markdown docs resolve
 docs-check:

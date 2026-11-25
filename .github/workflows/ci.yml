@@ -37,6 +37,42 @@ jobs:
       - name: Dependency Vulnerability Audit (.NET)
         run: dotnet list package --vulnerable --include-transitive
 
+  lint-format:
+    name: Lint & Format Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Bun Runtime
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup uv (runs the pinned ruff)
+        uses: astral-sh/setup-uv@v6
+
+      - name: Setup just
+        uses: extractions/setup-just@v3
+
+      - name: Install Frontend Dependencies
+        working-directory: src/frontend/web
+        run: bun install --frozen-lockfile
+
+      - name: C# Format Check (dotnet format, .editorconfig)
+        run: dotnet restore && just fmt-dotnet --verify-no-changes
+
+      - name: Frontend Lint & Format Check (ESLint)
+        run: just lint-frontend
+
+      - name: Python Lint & Format Check (ruff)
+        run: just lint-python && just fmt-python --check
+
   frontend-test:
     name: Frontend CI (Nuxt 4 / Bun)
     runs-on: ubuntu-latest
