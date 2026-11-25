@@ -149,6 +149,12 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 
 ## BFF clean-up (review ssr-bff, 2026-11-25)
 
+- [x] SPA mode (`ssr: false`, loading template, client-only route guard that tells "signed out" from "session check failed"); `/api/auth/get-session` answers 503 instead of `200 null` on a failure.
+- [x] No silent fallbacks: the app makes one call per action and shows its failure (only an unreachable server uses the offline cache / queue); reserve and QR pickup await the backend; stoppage statistics and the telemetry settings pass refusals on.
+- [x] State the BFF kept in memory: the MFA policy (backend only, reads `SystemAdministration`, `GET .../mfa-policy/me` for the user), user-defined telemetry metrics (backend, a system setting per organisation), personal Copia keys (removed with their unused UI and routes), BFF-only tickets and parts (removed). The ticket decoration cache remains (below).
+- [x] One error mapping and timeout for BFF -> backend calls (`server/utils/backendError.ts`); the app reads ProblemDetails too. One session lookup per request (`requestSession.ts`).
+- [x] Caller-less BFF routes deleted (API reference, "BFF routes without a caller"); outdated leftovers removed (stale `deployment/frontend/Dockerfile.prod`, the `/swagger` redirect is dev-only and follows `BACKEND_API_URL`, one `backendBaseUrl`).
+- [ ] Duplicated authorisation (`requirePolicy` in BFF routes that only forward to a backend action with the same policy, review 4.5): left until those routes are replaced by direct `/api/v1` calls.
 - [ ] **No unified audit log.** `GET /api/analytics/audit-logs` was removed: it assembled entries from the BFF's in-memory ticket and parts caches (lost on restart, nothing called it). An audit log belongs in the backend (a table written by the services, `SystemAdministration` read endpoint); until then the audit history is per ticket (change history) and per part (inventory audit drawer).
 
 - [ ] **Ticket decoration cache → backend columns** (kept on purpose for now; the BFF no longer creates tickets of its own, review ssr-bff 4.1). `server/utils/ticketsStore.ts` keeps, per backend ticket id and partitioned by organisation, in process memory (lost on every Nitro restart, not shared between replicas), what `MaintenanceTicket` in the backend has no column for:
