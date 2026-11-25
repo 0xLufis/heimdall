@@ -207,20 +207,6 @@ describe('Lua UI extension hardening', () => {
   })
 })
 
-describe('Lua BFF proxy route', () => {
-  it('delegates to the shared path-validating backend proxy under the v1/lua prefix', async () => {
-    const proxyToBackend = vi.fn().mockResolvedValue('proxied')
-    vi.doMock('~~/server/utils/backendProxy', () => ({ proxyToBackend }))
-    ;(globalThis as any).defineEventHandler = (handler: unknown) => handler
-
-    const { default: handler } = await import('~~/server/api/v1/lua/[...path]')
-    const event = { context: { params: { path: '..%2F..%2Fadmin' } } }
-    await (handler as (e: unknown) => Promise<unknown>)(event)
-
-    expect(proxyToBackend).toHaveBeenCalledWith(event, 'v1/lua', '..%2F..%2Fadmin', 'LuaProxy')
-  })
-})
-
 describe('Lua dry runs', () => {
   it('test-runs dry by default, runs for real only when asked, and dry-runs stored scripts with ?dryRun=true', async () => {
     const calls: Array<{ url: string; opts: any }> = []

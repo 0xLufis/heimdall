@@ -13,10 +13,8 @@ export const PUBLIC_API_ROUTES: ReadonlyArray<{ prefix: string; exact?: boolean;
   { prefix: '/api/health', exact: true, reason: 'Liveness probe for the container orchestrator.' },
   { prefix: '/api/ready', exact: true, reason: 'Readiness probe for the container orchestrator.' },
   { prefix: '/api/terminal', reason: 'Station kiosk: authenticates the workstation itself (session, certificate or token; server/utils/terminalAuth.ts).' },
-  { prefix: '/api/v1/automation', reason: 'Outside-IT automation: the BFF forwards the presented automation API key to the backend, which authenticates it (server/utils/securityGroupBackend.ts).' },
-  { prefix: '/api/v1/certificatemanagement/crl', exact: true, reason: 'Heimdall CA revocation list: public signed data that certificates name as their CRL distribution point (HEIMDALL_PKI_PUBLIC_URL); forwarded without caller credentials (server/utils/pkiPublicProxy.ts).' },
+  { prefix: '/api/v1', reason: 'The .NET backend\'s API on the web origin: passed through with the browser\'s own credentials (server/api/v1/[...path].ts), the backend authenticates, guards (cross-site requests), gates and scopes every call itself. The BFF routes still under it authenticate differently: v1/automation forwards the presented automation API key (server/utils/securityGroupBackend.ts); v1/certificatemanagement/{crl,ocsp} is public signed PKI data relying parties fetch anonymously (server/utils/pkiPublicProxy.ts).' },
   { prefix: '/api/integrations/task-trackers/webhooks', reason: 'Task tracker status webhooks (Jira, generic): authenticated by the connection\'s shared secret (HMAC signature or token) in the backend; forwarded without session credentials (server/api/integrations/task-trackers/webhooks/[id].post.ts).' },
-  { prefix: '/api/v1/certificatemanagement/ocsp', reason: 'Heimdall CA OCSP responder (POST and GET /ocsp/<request>): relying parties ask anonymously by RFC 6960; forwarded without caller credentials (server/utils/pkiPublicProxy.ts).' },
   // Dev builds only (`__HEIMDALL_DEV__`): a production build has neither the routes nor these exceptions.
   ...(__HEIMDALL_DEV__
     ? [

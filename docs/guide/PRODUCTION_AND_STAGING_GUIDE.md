@@ -238,9 +238,26 @@ Every environment requires specific variables defined in `.env` (or `/etc/heimda
 
 **Kiosk terminal authentication**: the proxy verifies the computer certificate (`ssl_verify_client`) and forwards it in `X-Client-Cert`. The Nuxt BFF only trusts that header when `HEIMDALL_TRUST_CLIENT_CERT_HEADER=true` and the peer address is listed in `HEIMDALL_TRUSTED_PROXIES`. Telemetry agents do not use client certificates.
 
-**Direct browser calls to `/api/v1` and `/hubs` (what the backend enforces itself).** The web app reaches these
-backend routes without the BFF, so the backend applies module gating and the cross-site request (CSRF) guard on its own
-(API reference 1.1). For a deployment that routes them to the backend, set:
+**Direct browser calls to `/api/v1` and `/hubs` (what the backend enforces itself).** The web app calls the backend's
+`/api/v1/*` on its own origin for everything the BFF does not own (docs/architecture/FRONTEND_AND_PWA.md, "What Nitro
+still serves"). The backend authenticates the session cookie, applies module gating and the cross-site request (CSRF)
+guard on its own (API reference 1.1). There are two ways the request gets there, and they behave the same:
+
+- **Without a reverse proxy** (the compose files publish only the frontend's port): Nitro passes `/api/v1/**` and
+  `/hubs/**` through unchanged (`server/utils/backendPassThrough.ts`). It forwards the method, the streamed body (up to
+  the largest backend limit, 50 MiB plus overhead; each endpoint enforces its own), the cookie and the browser headers
+  (`Origin`, `Referer`, `Sec-Fetch-*`), adds no credential of its own (no bearer token, service key or
+  `X-Organization-Id`), drops client-sent forwarding headers and sets `X-Forwarded-For` (the received chain plus its
+  socket peer), `X-Forwarded-Host` (the `Host` it was called with) and `X-Forwarded-Proto` (the scheme of its own
+  listener). The backend believes these only from a trusted proxy: the frontend container's fixed address is
+  `RateLimiting__TrustedProxies__0` in both compose files (`HEIMDALL_BFF_ADDRESS`, default `172.30.241.10` in
+  production, `172.30.242.10` in staging). Keep the two in sync if you change the subnet. The backend's answer,
+  refusals included, comes back with its status, headers and body; a read (GET) whose response has not started within
+  10 s is 504, an unreachable backend 502; nothing is retried.
+- **With the nginx snippet below:** `/api/v1/` and `/hubs/` go straight to the backend and never reach Nitro. The
+  only differences are nginx's own limits (`client_max_body_size`, `proxy_read_timeout`), set as in the snippet.
+
+For a deployment that routes them to the backend through a proxy, set:
 
 - `HEIMDALL_REVERSE_PROXY_ADDRESS`: the reverse proxy's address as the backend sees it (a proxy on the docker host: the
   compose network's gateway, `172.30.241.1` in production, `172.30.242.1` in staging). It becomes
@@ -259,7 +276,7 @@ backend routes without the BFF, so the backend applies module gating and the cro
 
 #### Recommended Nginx Reverse Proxy Snippet
 
-Only the backend's own prefixes (`/api/v1/` and `/hubs/`) go to the backend; everything else, including the BFF's `/api/*` routes (`/api/auth`, `/api/proxy`, `/api/tickets`, ...), goes to Nuxt. The upstream port is `5001` for `docker-compose.prod.yml` (`5099` in staging).
+Only the backend's own prefixes (`/api/v1/` and `/hubs/`) go to the backend; everything else, including the BFF's `/api/*` routes (`/api/auth`, `/api/organizations`, `/api/terminal`, ...), goes to Nuxt. The BFF's external-caller routes under `/api/v1/` (`/api/v1/automation/*`, `/api/v1/certificatemanagement/{crl,ocsp}`) are served by the backend directly with this snippet, as they always were here. The upstream port is `5001` for `docker-compose.prod.yml` (`5099` in staging).
 
 The remote-desktop gateway (`HEIMDALL_REMOTE_DESKTOP_GATEWAY=true`) is a WebSocket served by the BFF at `/api/remote-desktop/{controllerId}`: its location must forward the upgrade (`proxy_http_version 1.1`, `Upgrade`, `Connection`), or every session reaches Nitro as a plain GET and is answered 426. The BFF accepts the upgrade only from the web UI's own origin, so forward `Host` as below (or set `BETTER_AUTH_URL` to the public origin). Sessions can be quiet for minutes; the BFF pings the browser every 30 s and closes idle relays itself (`HEIMDALL_REMOTE_DESKTOP_IDLE_MINUTES`), so a long `proxy_read_timeout` is safe.
 
@@ -319,6 +336,8 @@ server {
     # Backend REST API, /api/v1/ only (telemetry arrives over MQTT on port 1883, not through this proxy)
     location /api/v1/ {
         proxy_pass http://127.0.0.1:5001/api/v1/;
+        # The largest upload the backend accepts (a 3D station model, 50 MiB); each endpoint enforces its own limit.
+        client_max_body_size 51m;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $remote_addr;

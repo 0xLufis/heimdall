@@ -32,10 +32,12 @@ describe('API session guard (deny by default)', () => {
   })
 
   it('treats only the listed routes as public', () => {
-    for (const p of ['/api/auth/get-session', '/api/auth/sso/status', '/api/health', '/api/ready/', '/api/terminal/ticket', '/api/terminal/machine/1', '/API/Terminal/x', '/api/v1/automation/security-groups/mappings', '/api/ad-mock/ous', '/api/v1/certificatemanagement/crl', '/api/v1/certificatemanagement/ocsp', '/api/v1/certificatemanagement/ocsp/MEow']) {
+    for (const p of ['/api/auth/get-session', '/api/auth/sso/status', '/api/health', '/api/ready/', '/api/terminal/ticket', '/api/terminal/machine/1', '/API/Terminal/x', '/api/v1/automation/security-groups/mappings', '/api/ad-mock/ous', '/api/v1/certificatemanagement/crl', '/api/v1/certificatemanagement/ocsp', '/api/v1/certificatemanagement/ocsp/MEow',
+      // The backend's API on the web origin: the pass-through adds no credentials, the backend authenticates it.
+      '/api/v1', '/api/v1/templates', '/api/v1/tickets/x', '/API/V1/Machine']) {
       expect(isPublicApiPath(p), p).toBe(true)
     }
-    for (const p of ['/api/tickets', '/api/healthz', '/api/health/x', '/api/dev/seed-admin', '/api/terminalx', '/api/authx', '/api/v1/templates', '/api/analytics/audit-logs', '/api//terminal/x', '/api/v1/certificatemanagement/crl/x', '/api/v1/certificatemanagement', '/api/v1/certificatemanagement/trust-store', '/api/v1/certificatemanagement/crlx']) {
+    for (const p of ['/api/tickets', '/api/healthz', '/api/health/x', '/api/dev/seed-admin', '/api/terminalx', '/api/authx', '/api/v1x', '/api/v10/tickets', '/api/analytics/audit-logs', '/api//terminal/x']) {
       expect(isPublicApiPath(p), p).toBe(false)
     }
   })
