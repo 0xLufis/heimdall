@@ -9,8 +9,6 @@ vi.mock('~~/server/utils/auth', () => ({
 }))
 
 import mfaPolicyPutHandler from '~~/server/api/system/mfa-policy.put'
-import copiaKeyGetHandler from '~~/server/api/user/copia-key.get'
-import copiaKeyPostHandler from '~~/server/api/user/copia-key.post'
 import teamsOooPostHandler from '~~/server/api/integrations/teams/ooo.post'
 import dispatchHandler from '~~/server/api/telemetry/dispatch'
 import telemetryConfigHandler from '~~/server/api/telemetry/config'
@@ -57,12 +55,6 @@ describe('policy checks on BFF-only write routes', () => {
 })
 
 describe('routes bound to the caller\'s own account', () => {
-  it('copia-key refuses another user id and acts on the session user', async () => {
-    await expect(copiaKeyGetHandler(signedInAs('engineer', { method: 'GET', query: '?userId=someone-else' }))).rejects.toMatchObject({ statusCode: 403 })
-    await expect(copiaKeyPostHandler(signedInAs('engineer', { body: { userId: 'someone-else', action: 'clear' } }))).rejects.toMatchObject({ statusCode: 403 })
-    expect(((await copiaKeyGetHandler(signedInAs('engineer', { method: 'GET' }))) as any).hasKey).toBe(false)
-  })
-
   it('teams out-of-office: own status, or anyone\'s with DelegationManagement', async () => {
     await expect(teamsOooPostHandler(signedInAs('technician', { body: { userId: 'someone-else', isOutOfOffice: true } }))).rejects.toMatchObject({ statusCode: 403 })
     expect(((await teamsOooPostHandler(signedInAs('technician', { body: { userId: 'u-technician', isOutOfOffice: true } }))) as any).statuses).toBeDefined()

@@ -30,8 +30,7 @@ import {
   DownloadIcon,
   Trash2Icon,
   ArrowRightIcon,
-  KeyRoundIcon,
-  GitBranchIcon
+  KeyRoundIcon
 } from 'lucide-vue-next'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 
@@ -357,69 +356,6 @@ ${codes.map((c, i) => `${(i + 1).toString().padStart(2, '0')}. ${c}`).join('\n')
   URL.revokeObjectURL(url)
 }
 
-// ── Copia Personal Key & EULA Anti-Pooling State ─────────────────────────────
-const personalCopiaKey = ref('')
-const hasCopiaKey = ref(false)
-const maskedCopiaKey = ref<string | null>(null)
-const savingCopiaKey = ref(false)
-const copiaKeySuccess = ref('')
-const copiaKeyError = ref('')
-
-async function fetchCopiaKeyStatus() {
-  try {
-    const res = await $fetch<{ hasKey: boolean; maskedKey: string | null }>(`/api/user/copia-key?userId=${user.value?.id || 'usr-default'}`)
-    hasCopiaKey.value = res.hasKey
-    maskedCopiaKey.value = res.maskedKey
-  } catch {
-    hasCopiaKey.value = false
-  }
-}
-
-async function handleSaveCopiaKey() {
-  if (!personalCopiaKey.value.trim()) return
-  savingCopiaKey.value = true
-  copiaKeySuccess.value = ''
-  copiaKeyError.value = ''
-  try {
-    const res = await $fetch<{ success: boolean; hasKey: boolean; maskedKey: string; message: string }>('/api/user/copia-key', {
-      method: 'POST',
-      body: {
-        apiKey: personalCopiaKey.value.trim()
-      }
-    })
-    hasCopiaKey.value = res.hasKey
-    maskedCopiaKey.value = res.maskedKey
-    personalCopiaKey.value = ''
-    copiaKeySuccess.value = res.message || 'Personal Copia API key saved successfully.'
-  } catch (caught) {
-    copiaKeyError.value = fetchErrorMessage(caught, 'Failed to save Copia key.')
-  } finally {
-    savingCopiaKey.value = false
-  }
-}
-
-async function handleClearCopiaKey() {
-  savingCopiaKey.value = true
-  copiaKeySuccess.value = ''
-  copiaKeyError.value = ''
-  try {
-    await $fetch('/api/user/copia-key', {
-      method: 'POST',
-      body: {
-        action: 'clear'
-      }
-    })
-    hasCopiaKey.value = false
-    maskedCopiaKey.value = null
-    copiaKeySuccess.value = 'Personal Copia API key removed.'
-  } catch (caught) {
-    const err = asFetchError(caught)
-    copiaKeyError.value = err.message || 'Failed to remove Copia key.'
-  } finally {
-    savingCopiaKey.value = false
-  }
-}
-
 async function fetchSessions() {
   loadingSessions.value = true
   try {
@@ -478,7 +414,6 @@ onMounted(() => {
   trackInitialLoad(Promise.all([fetchSessions(), fetchMfaStatus()]))
   evaluateUserMfaPolicy()
   fetchSsoStatus()
-  fetchCopiaKeyStatus()
 })
 </script>
 
@@ -790,91 +725,6 @@ onMounted(() => {
               <Button variant="outline" size="sm" class="text-xs text-destructive hover:bg-destructive/10 hover:border-destructive/40 cursor-pointer" @click="openDisableMfaModal">
                 <Trash2Icon class="size-3.5 mr-1.5" />
                 Disable 2FA
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <!-- Copia Automation Personal Credentials & EULA Anti-Pooling Card -->
-      <Card class="border-border/80">
-        <CardHeader>
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="space-y-1">
-              <CardTitle class="text-base flex items-center gap-2">
-                <GitBranchIcon class="h-5 w-5 text-indigo-400" />
-                <span>Copia Automation Personal Credentials &amp; EULA Compliance</span>
-              </CardTitle>
-              <CardDescription>
-                Named-user personal API access token (PAT) for pulling/pushing TwinCAT repositories to Copia Cloud.
-              </CardDescription>
-            </div>
-            <Badge
-              variant="outline"
-              class="font-mono text-2xs px-2.5 py-0.5 text-indigo-400 border-indigo-500/40 bg-indigo-500/10"
-            >
-              EULA STRICT 1:1 SEAT ENFORCEMENT
-            </Badge>
-          </div>
-        </CardHeader>
-        <CardContent class="space-y-4">
-          <div class="p-3.5 rounded-lg bg-muted/40 border border-border/60 text-xs text-muted-foreground space-y-2">
-            <div class="flex items-center gap-2 text-foreground font-semibold">
-              <ShieldCheckIcon class="size-4 text-emerald-400" />
-              <span>Anti-User Pooling Architecture</span>
-            </div>
-            <p>
-              To strictly comply with Copia Automation licensing terms (which prohibit service account pooling),
-              Heimdall separates PLC version control into two stages:
-            </p>
-            <ul class="list-disc list-inside space-y-1 pl-1 text-2xs">
-              <li><strong>Local Git Tracking:</strong> ADS download snapshots are captured on-premise using the service identity <code class="text-indigo-400 font-mono">heimdall-probe</code> without cloud calls.</li>
-              <li><strong>Cloud Synchronization:</strong> Pushing or pulling repositories into Copia Cloud requires your personal named API token below.</li>
-            </ul>
-          </div>
-
-          <div v-if="copiaKeySuccess" class="p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs flex items-center gap-2">
-            <CheckCircle2Icon class="h-4 w-4 shrink-0" />
-            <span>{{ copiaKeySuccess }}</span>
-          </div>
-          <div v-if="copiaKeyError" class="p-3 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive text-xs flex items-center gap-2">
-            <AlertCircleIcon class="h-4 w-4 shrink-0" />
-            <span>{{ copiaKeyError }}</span>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-            <div class="sm:col-span-2 space-y-1.5">
-              <label class="text-xs font-semibold text-muted-foreground flex items-center justify-between">
-                <span>My Personal Copia API Key / PAT</span>
-                <span v-if="hasCopiaKey" class="text-emerald-400 font-mono text-2xs lowercase font-normal">Active: {{ maskedCopiaKey }}</span>
-              </label>
-              <Input
-                v-model="personalCopiaKey"
-                type="password"
-                placeholder="copia_pat_..."
-                class="font-mono text-xs"
-              />
-            </div>
-            <div class="flex gap-2">
-              <Button
-                size="sm"
-                class="bg-indigo-600 hover:bg-indigo-700 text-white flex-1 cursor-pointer"
-                :disabled="savingCopiaKey || !personalCopiaKey.trim()"
-                @click="handleSaveCopiaKey"
-              >
-                <RefreshCwIcon v-if="savingCopiaKey" class="h-3.5 w-3.5 mr-2 animate-spin" />
-                <KeyRoundIcon v-else class="h-3.5 w-3.5 mr-2" />
-                Save Key
-              </Button>
-              <Button
-                v-if="hasCopiaKey"
-                size="sm"
-                variant="outline"
-                class="text-destructive hover:bg-destructive/10 cursor-pointer"
-                :disabled="savingCopiaKey"
-                @click="handleClearCopiaKey"
-              >
-                Remove
               </Button>
             </div>
           </div>
