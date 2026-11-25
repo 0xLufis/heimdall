@@ -35,7 +35,7 @@ public enum PlatformModuleId
 /// <item>a per-module switch (<see cref="SwitchVariables"/>, the first variable that is set at all, even empty),
 /// which wins over everything above.</item>
 /// </list>
-/// Every module is on when nothing is set. <c>PlatformModuleParityTests</c> compares these names and values with
+/// Every module is on when nothing is set. <c>PlatformModuleGateTests</c> compares these names and values with
 /// the TypeScript source.
 /// </summary>
 public sealed class PlatformModuleFlags
@@ -97,10 +97,18 @@ public sealed class PlatformModuleFlags
 
     private readonly HashSet<PlatformModuleId> _enabled;
 
-    private PlatformModuleFlags(IEnumerable<PlatformModuleId> enabled)
+    private PlatformModuleFlags(IEnumerable<PlatformModuleId> enabled, IReadOnlyList<string>? unrecognised = null)
     {
         _enabled = new HashSet<PlatformModuleId>(enabled) { PlatformModuleId.Core };
+        Unrecognised = unrecognised ?? Array.Empty<string>();
     }
+
+    /// <summary>
+    /// Settings that were ignored because their value is not a known preset, module name or switch word
+    /// (<c>VARIABLE=value</c>), for a start-up warning. Ignored like the BFF ignores them, so a typo leaves the module
+    /// as the other settings decide (usually on).
+    /// </summary>
+    public IReadOnlyList<string> Unrecognised { get; }
 
     /// <summary>Every module on (the default installation).</summary>
     public static PlatformModuleFlags AllEnabled { get; } = new(AddOns);
@@ -126,12 +134,18 @@ public sealed class PlatformModuleFlags
     {
         ArgumentNullException.ThrowIfNull(valueProvider);
         var enabled = new HashSet<PlatformModuleId>(AddOns);
+        var unrecognised = new List<string>();
+        var knownListNames = new HashSet<string>(ListAliases.Values.SelectMany(a => a).Append(Name(PlatformModuleId.Core)), StringComparer.Ordinal);
 
         // 1. Preset.
         var preset = FirstNonEmpty(valueProvider, PresetVariables)?.Trim().ToLowerInvariant();
         if (preset != null && Presets.TryGetValue(preset, out var presetModules))
         {
             enabled = new HashSet<PlatformModuleId>(presetModules);
+        }
+        else if (preset != null)
+        {
+            unrecognised.Add($"{PresetVariables[0]}={preset}");
         }
 
         // 2. Inclusion list: replaces the preset's choice. Only blanks: ignored; anything else (even ",", or only
@@ -140,11 +154,13 @@ public sealed class PlatformModuleFlags
         if (includedList != null && includedList.Trim().Length > 0)
         {
             var included = ListEntries(includedList);
+            unrecognised.AddRange(included.Where(n => !knownListNames.Contains(n)).Select(n => $"{EnabledListVariables[0]} entry {n}"));
             enabled = new HashSet<PlatformModuleId>(ListAliases.Where(a => a.Value.Any(included.Contains)).Select(a => a.Key));
         }
 
         // 3. Exclusion list.
         var excluded = ListEntries(FirstNonEmpty(valueProvider, DisabledListVariables));
+        unrecognised.AddRange(excluded.Where(n => !knownListNames.Contains(n)).Select(n => $"{DisabledListVariables[0]} entry {n}"));
         foreach (var (module, aliases) in ListAliases)
         {
             if (aliases.Any(excluded.Contains)) enabled.Remove(module);
@@ -158,10 +174,13 @@ public sealed class PlatformModuleFlags
             {
                 case true: enabled.Add(module); break;
                 case false: enabled.Remove(module); break;
+                case null when !string.IsNullOrWhiteSpace(value):
+                    unrecognised.Add($"{names.First(n => valueProvider(n) != null)}={value!.Trim()}");
+                    break;
             }
         }
 
-        return new PlatformModuleFlags(enabled);
+        return new PlatformModuleFlags(enabled, unrecognised);
     }
 
     /// <summary>The BFF's <c>parseEnvBoolean</c>: true / false for a switch word, null for anything else.</summary>

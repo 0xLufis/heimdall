@@ -29,6 +29,12 @@ using Microsoft.Extensions.Options;
 /// token, not the cookie).
 /// </para>
 /// <para>
+/// <b>Dev administrator.</b> A browser request that would run as the dev administrator is accepted only when its
+/// <c>Origin</c> (else <c>Referer</c>) is on <see cref="BrowserOrigins"/> (the dev servers, Swagger UI on the backend
+/// itself): same-origin and own-origin are not enough there, because DNS rebinding makes a hostile page "same origin"
+/// with a backend that needs no credential.
+/// </para>
+/// <para>
 /// <b>Requests without browser headers.</b> For the dev administrator, and for hub GETs, a request with no
 /// <c>Sec-Fetch-Site</c>, <c>Origin</c> or <c>Referer</c> at all is accepted: only a non-browser client (curl, a test,
 /// the .NET SignalR client) sends none, and such a client holds its credentials itself rather than borrowing a
@@ -119,10 +125,22 @@ public sealed class CrossSiteRequestGuard
         var originHeader = request.Headers.Origin.ToString().Trim();
         var referer = request.Headers.Referer.ToString().Trim();
 
-        if (string.Equals(fetchSite, "same-origin", StringComparison.OrdinalIgnoreCase)) return null;
-
         var noBrowserHeaders = fetchSite.Length == 0 && originHeader.Length == 0 && referer.Length == 0;
         if (noBrowserHeaders && (credential == AmbientCredential.DevAdministrator || !unsafeMethod)) return null;
+
+        // SECURITY: the dev administrator needs no credential, so DNS rebinding (a page of evil.example whose name now
+        // resolves to the developer's machine) would make "same origin" and "own origin" true for it: Sec-Fetch-Site,
+        // Origin and Host all say evil.example. A browser request runs as the dev administrator only from a listed
+        // origin (the dev servers). A cookie is bound to its host name, so cookie requests keep the own-origin rule.
+        if (credential == AmbientCredential.DevAdministrator)
+        {
+            var browserOrigin = originHeader.Length > 0 ? originHeader : BrowserOrigins.OriginOf(referer);
+            return browserOrigin != null && _origins.Allows(browserOrigin)
+                ? null
+                : $"the anonymous dev administrator is served to browsers only from the allowed origins, not {Printable(browserOrigin ?? "(none)")}";
+        }
+
+        if (string.Equals(fetchSite, "same-origin", StringComparison.OrdinalIgnoreCase)) return null;
 
         string? origin = originHeader.Length > 0 ? originHeader : BrowserOrigins.OriginOf(referer);
         if (string.IsNullOrEmpty(origin))

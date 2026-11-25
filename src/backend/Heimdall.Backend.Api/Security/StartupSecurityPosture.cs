@@ -47,6 +47,17 @@ public static class StartupSecurityPosture
             logger.LogInformation("Platform modules disabled: {Modules}. Their endpoints answer 503 ModuleDisabled; give the web app the same module variables.", string.Join(", ", disabled));
         }
 
+        if (modules.Unrecognised.Count > 0)
+        {
+            logger.LogWarning("Ignored module settings (not a known preset, module or switch word; the BFF ignores them too): {Settings}.", string.Join("; ", modules.Unrecognised));
+        }
+
+        var origins = app.Services.GetRequiredService<BrowserOrigins>();
+        if (!origins.IsDevelopmentList && origins.Origins.Count == 0 && !permissive)
+        {
+            logger.LogInformation("No ALLOWED_ORIGINS: browser requests with the session cookie to /api/v1 and /hubs are accepted from this server's own origin only, taken from X-Forwarded-Proto / X-Forwarded-Host of a proxy in RateLimiting:TrustedProxies (HEIMDALL_REVERSE_PROXY_ADDRESS) or else from the request. Behind a TLS proxy that is not listed they are refused (403 CrossSiteRequestRejected).");
+        }
+
         if (string.IsNullOrEmpty(configuration["HEIMDALL_AGENT_KEY"]))
         {
             if (permissive)

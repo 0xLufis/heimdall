@@ -251,6 +251,12 @@ public class PlatformModuleGateTests : IClassFixture<CustomWebApplicationFactory
         Assert.Equal("ticketing,inventory,telemetry", Enabled(Resolve(("HEIMDALL_MODULE_TICKETING", ""), ("HEIMDALL_ENABLE_TICKETING", "false"))));
         Assert.Equal("ticketing,inventory,telemetry", Enabled(Resolve(("HEIMDALL_MODULE_TICKETING", "maybe"), ("HEIMDALL_ENABLE_TICKETING", "false"))));
         Assert.Equal("inventory,telemetry", Enabled(Resolve(("HEIMDALL_MODULE_TICKETING", "0"))));
+
+        // Typos are ignored (as by the BFF) but reported for the start-up warning.
+        Assert.Empty(Resolve(("HEIMDALL_MODULES", "core,ticketing"), ("HEIMDALL_MODULE_TELEMETRY", "off")).Unrecognised);
+        var typos = Resolve(("HEIMDALL_MODULE_PRESET", "core_only"), ("HEIMDALL_DISABLED_MODULES", "inventry"), ("HEIMDALL_MODULE_TICKETING", "flase"));
+        Assert.Equal("ticketing,inventory,telemetry", Enabled(typos));
+        Assert.Equal(new[] { "HEIMDALL_MODULE_PRESET=core_only", "HEIMDALL_DISABLED_MODULES entry inventry", "HEIMDALL_MODULE_TICKETING=flase" }, typos.Unrecognised);
     }
 
     // ------------------------------------------------------------------ parity with the BFF (TypeScript source as text)

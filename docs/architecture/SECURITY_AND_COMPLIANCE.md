@@ -669,7 +669,10 @@ Better-Auth session cookie itself (`BetterAuthHandler`). Two checks therefore li
     passes from the web app's origin (dev: `http://localhost:3000` → `:5099`, an allowed dev origin; production: same
     origin). A hub GET without any browser header (the .NET SignalR client) passes.
   * Development: cookie requests get the same rule. An unauthenticated request runs as the dev administrator (dev
-    builds), which a page of any site could otherwise use: such a request is guarded like a cookie request when it
-    carries any browser header (`Sec-Fetch-Site`, `Origin`, `Referer`), and passes without them (curl, tests, scripts).
+    builds), which a page of any site could otherwise use. Such a request with any browser header (`Sec-Fetch-Site`,
+    `Origin`, `Referer`) is accepted only from an origin on the allowed list (the dev servers, Swagger UI on the
+    backend); `same-origin` and the own origin do not count there, because DNS rebinding makes a hostile page "same
+    origin" with a backend that needs no credential (a cookie is bound to its host name, so cookie requests are not
+    affected). Without browser headers (curl, tests, scripts) it passes.
 * **Tenant from the session only.** No endpoint reads a client `X-Organization-Id`; a platform administrator's task
   board task or task tracker connection belongs to the session's active organisation (or the one named in the body).

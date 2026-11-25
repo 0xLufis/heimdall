@@ -154,7 +154,13 @@ public class CrossSiteRequestGuardTests : IClassFixture<CustomWebApplicationFact
         await AssertRefusedAsync("DELETE", UnsafeUrl, ("Origin", "https://evil.example"), ("Sec-Fetch-Site", "cross-site"));
         await AssertRefusedAsync("DELETE", UnsafeUrl, ("Sec-Fetch-Site", "cross-site"));
         await AssertPassesAsync("DELETE", UnsafeUrl, ("Origin", AllowedOrigin));
-        await AssertPassesAsync("DELETE", UnsafeUrl, ("Sec-Fetch-Site", "same-origin"));
+        await AssertPassesAsync("DELETE", UnsafeUrl, ("Referer", AllowedOrigin + "/dashboard"));
+        // DNS rebinding: the hostile page's name resolves to the backend, so the browser calls it "same origin" and
+        // Origin equals Host. Without a credential that is not enough.
+        await AssertRefusedAsync("DELETE", UnsafeUrl, ("Sec-Fetch-Site", "same-origin"));
+        await AssertRefusedAsync("DELETE", UnsafeUrl, ("Origin", "http://localhost"), ("Sec-Fetch-Site", "same-origin"));
+        // A real session cookie is bound to its host name, so the cookie rule keeps same-origin.
+        await AssertPassesAsync("DELETE", UnsafeUrl, ("Cookie", Cookie), ("Origin", "http://localhost"), ("Sec-Fetch-Site", "same-origin"));
         // curl, tests, scripts: no browser headers at all.
         await AssertPassesAsync("DELETE", UnsafeUrl);
     }
