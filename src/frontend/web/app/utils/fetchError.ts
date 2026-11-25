@@ -1,6 +1,6 @@
 /**
  * Typed view of a caught error. What a `catch` receives is `unknown`; in this app it is almost always
- * an ofetch `FetchError` (a `$fetch` call to the BFF), an h3 error (`createError` in a BFF route) or a
+ * an ofetch `FetchError` (a `$fetch` call to the BFF or the backend's `/api/v1`), an h3 error (`createError` in a BFF route) or a
  * plain `Error`. This names the fields those carry, so a catch block reads them with type checking
  * instead of through `any`. Used by the app and, by relative import, by the BFF.
  */
@@ -23,6 +23,13 @@ export interface FetchErrorData {
   message?: string
   /** ASP.NET answers some errors with PascalCase bodies. */
   Message?: string
+  /** `ApiError` fields ({@link ApiErrorBody}). */
+  code?: unknown
+  Code?: unknown
+  codeName?: unknown
+  CodeName?: unknown
+  details?: unknown
+  Details?: unknown
   statusMessage?: string
   error?: string
   title?: string
@@ -60,11 +67,67 @@ export function tooManyRequestsMessage(caught: unknown): string {
   return seconds === null ? 'Too many requests. Try again in a moment.' : `Too many requests. Try again in ${seconds} s.`
 }
 
+/**
+ * The backend's structured error body (`Heimdall.Contracts.Errors.ApiError`): what its own guards and most controllers
+ * answer. ASP.NET validation and framework errors answer a ProblemDetails instead ({@link problemDetailsMessage}).
+ */
+export interface ApiErrorBody {
+  /** Numeric `ErrorCode` (e.g. 5004). */
+  code: number
+  /** The `ErrorCode` name (e.g. `ModuleDisabled`). */
+  codeName: string
+  message: string
+  details?: string
+}
+
+/** `ErrorCode` values the app reacts to (src/shared/Heimdall.Contracts/Errors/ErrorCode.cs). */
+export const API_ERROR_CODES = {
+  /** 403: the backend's cross-site request guard refused a cookie-authenticated request from another origin. */
+  CrossSiteRequestRejected: 3017,
+  /** 503: the endpoint's platform module is disabled on this installation. */
+  ModuleDisabled: 5004
+} as const
+
+/**
+ * The backend's {@link ApiErrorBody} of a failed request (camel or PascalCase), or undefined when the body is
+ * something else (a ProblemDetails, a BFF error, no body).
+ */
+export function apiErrorOf(caught: unknown): ApiErrorBody | undefined {
+  const data = asFetchError(caught).data
+  if (!data || typeof data !== 'object') return undefined
+  const code = data.code ?? data.Code
+  const codeName = data.codeName ?? data.CodeName
+  if (typeof code !== 'number' || typeof codeName !== 'string') return undefined
+  const message = data.message ?? data.Message
+  const details = data.details ?? data.Details
+  return { code, codeName, message: typeof message === 'string' ? message : '', ...(typeof details === 'string' ? { details } : {}) }
+}
+
+/**
+ * The user-facing wording of the backend's own guards, which a caller's "could not be saved" fallback would hide:
+ * a disabled module names the module, a cross-site refusal says what to do. Undefined for any other error.
+ */
+export function guardRefusalMessage(caught: unknown): string | undefined {
+  const apiError = apiErrorOf(caught)
+  if (!apiError) return undefined
+  if (apiError.code === API_ERROR_CODES.ModuleDisabled) {
+    const module = apiError.details?.trim()
+    return module
+      ? `The ${module} module is disabled on this Heimdall installation, so this is not available.`
+      : 'The module this belongs to is disabled on this Heimdall installation, so this is not available.'
+  }
+  if (apiError.code === API_ERROR_CODES.CrossSiteRequestRejected) {
+    return 'The server refused the request because it did not come from the Heimdall web app\'s own address. Reload Heimdall from its usual address and try again; if this keeps happening, the reverse proxy\'s forwarding headers need checking (see the production guide).'
+  }
+  return undefined
+}
+
 /** HTTP status of a request body over the BFF's limit (`server/utils/requestBodyLimit.ts`). */
 const PAYLOAD_TOO_LARGE = 413
 
 /**
- * The most specific message a failed BFF / backend request carries, or `fallback`: a BFF error's `statusMessage`
+ * The most specific message a failed BFF / backend request carries, or `fallback`: the backend guards' wording
+ * ({@link guardRefusalMessage}: a disabled module, a cross-site refusal), a BFF error's `statusMessage`
  * (h3 `createError`, how every BFF route fails, `server/utils/backendError.ts`), an `ApiError.message`, an ASP.NET
  * ProblemDetails `detail` / validation message / `title` ({@link problemDetailsMessage}). A rate-limited
  * request (429) always reads as one, with the wait when the response names it, instead of the
@@ -75,6 +138,8 @@ export function fetchErrorMessage(caught: unknown, fallback: string): string {
   const e = asFetchError(caught)
   const status = fetchErrorStatus(caught)
   if (status === 429) return tooManyRequestsMessage(caught)
+  const guard = guardRefusalMessage(caught)
+  if (guard) return guard
   if (status === PAYLOAD_TOO_LARGE && e.data?.message) return e.data.message
   return e.data?.statusMessage || e.data?.message || problemDetailsMessage(e.data) || e.statusMessage || e.message || fallback
 }
