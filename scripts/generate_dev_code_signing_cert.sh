@@ -13,7 +13,7 @@ echo "Output Directory: ${CERT_DIR}"
 
 # 1. Create OpenSSL configuration for Code Signing
 CONFIG_FILE="${CERT_DIR}/codesign.cnf"
-cat << 'EOF' > "${CONFIG_FILE}"
+cat <<'EOF' >"${CONFIG_FILE}"
 [ req ]
 default_bits        = 2048
 distinguished_name  = req_distinguished_name

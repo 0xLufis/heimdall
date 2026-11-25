@@ -158,7 +158,7 @@ package_frontend() {
 
     (cd "${ROOT_DIR}/src/frontend/web" && bun run build)
     cp -r "${ROOT_DIR}/src/frontend/web/.output" "${out_dir}/"
-    
+
     local versioned_archive="${DIST_DIR}/heimdall-frontend-v${VERSION}.tar.gz"
     local unversioned_archive="${DIST_DIR}/heimdall-frontend.tar.gz"
     tar -czf "${versioned_archive}" -C "${STAGING_DIR}" "heimdall-frontend"
@@ -190,7 +190,7 @@ case "${TARGET}" in
 esac
 
 echo "--> Generating SHA256SUMS manifest..."
-(cd "${DIST_DIR}" && sha256sum *.tar.gz *.zip > SHA256SUMS 2>/dev/null || true)
+(cd "${DIST_DIR}" && sha256sum *.tar.gz *.zip >SHA256SUMS 2>/dev/null || true)
 
 echo "=== Standalone Packaging Completed Successfully ==="
 ls -lh "${DIST_DIR}"/*.tar.gz "${DIST_DIR}"/*.zip "${DIST_DIR}/SHA256SUMS" 2>/dev/null || true

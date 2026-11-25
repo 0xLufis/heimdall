@@ -3,8 +3,8 @@
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then
-   echo "Error: This uninstallation script must be run as root (or with sudo)." >&2
-   exit 1
+    echo "Error: This uninstallation script must be run as root (or with sudo)." >&2
+    exit 1
 fi
 
 SERVICE_NAME="heimdall-agent"

@@ -3,8 +3,8 @@
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then
-   echo "Error: This installation script must be run as root (or with sudo)." >&2
-   exit 1
+    echo "Error: This installation script must be run as root (or with sudo)." >&2
+    exit 1
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,9 +12,9 @@ BINARY_SOURCE="${1:-${SCRIPT_DIR}/heimdall-agent}"
 INSTALL_BIN="/usr/local/bin/heimdall-agent"
 SERVICE_NAME="heimdall-agent"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
-CONFIG_DIR="/etc/heimdall"                 # agent.env: root-owned, read by systemd
+CONFIG_DIR="/etc/heimdall" # agent.env: root-owned, read by systemd
 DATA_DIR="/var/lib/heimdall-agent"
-AGENT_CONFIG_DIR="$DATA_DIR/config"        # agent.json: owned by the service, which rewrites it at runtime
+AGENT_CONFIG_DIR="$DATA_DIR/config" # agent.json: owned by the service, which rewrites it at runtime
 AGENT_USER="heimdall-agent"
 PLUGIN_USER="heimdall-plugin"
 
@@ -73,7 +73,7 @@ if [[ ! -f "$AGENT_CONFIG_DIR/agent.json" ]]; then
         echo "Moving the JSON configuration $CONFIG_DIR/agent.json to $AGENT_CONFIG_DIR/agent.json..."
         install -o "$AGENT_USER" -g "$AGENT_USER" -m 600 "$CONFIG_DIR/agent.json" "$AGENT_CONFIG_DIR/agent.json"
         mv -f "$CONFIG_DIR/agent.json" "$CONFIG_DIR/agent.json.migrated"
-        chmod 600 "$CONFIG_DIR/agent.json.migrated"   # it holds the same credentials
+        chmod 600 "$CONFIG_DIR/agent.json.migrated" # it holds the same credentials
     elif [[ -f "$SCRIPT_DIR/default-config.json" ]]; then
         echo "Installing default JSON configuration to $AGENT_CONFIG_DIR/agent.json..."
         install -o "$AGENT_USER" -g "$AGENT_USER" -m 600 "$SCRIPT_DIR/default-config.json" "$AGENT_CONFIG_DIR/agent.json"
