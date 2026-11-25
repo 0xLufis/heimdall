@@ -64,7 +64,9 @@ export function tooManyRequestsMessage(caught: unknown): string {
 const PAYLOAD_TOO_LARGE = 413
 
 /**
- * The most specific message a failed BFF / backend request carries, or `fallback`. A rate-limited
+ * The most specific message a failed BFF / backend request carries, or `fallback`: a BFF error's `statusMessage`
+ * (h3 `createError`, how every BFF route fails, `server/utils/backendError.ts`), an `ApiError.message`, an ASP.NET
+ * ProblemDetails `detail` / validation message / `title` ({@link problemDetailsMessage}). A rate-limited
  * request (429) always reads as one, with the wait when the response names it, instead of the
  * caller's "could not be loaded" fallback; a body over the limit (413) reads as the limit it broke
  * (the error's `message`), not as the bare status text "Payload Too Large".
@@ -74,7 +76,26 @@ export function fetchErrorMessage(caught: unknown, fallback: string): string {
   const status = fetchErrorStatus(caught)
   if (status === 429) return tooManyRequestsMessage(caught)
   if (status === PAYLOAD_TOO_LARGE && e.data?.message) return e.data.message
-  return e.data?.statusMessage || e.data?.message || e.statusMessage || e.message || fallback
+  return e.data?.statusMessage || e.data?.message || problemDetailsMessage(e.data) || e.statusMessage || e.message || fallback
+}
+
+/**
+ * The message of an ASP.NET ProblemDetails body (`{ type, title, status, detail, errors }`, what the .NET backend
+ * answers when the app calls it directly): the `detail`, else the first validation message of `errors` with the
+ * `title`, else the `title`; undefined for any other body.
+ */
+export function problemDetailsMessage(data: FetchErrorData | null | undefined): string | undefined {
+  if (!data || typeof data !== 'object') return undefined
+  const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
+  const detail = text(data.detail)
+  if (detail) return detail
+  const title = text(data.title)
+  const errors = data.errors
+  if (errors && typeof errors === 'object' && !Array.isArray(errors)) {
+    const first = Object.values(errors as Record<string, unknown>).flat().map(text).find(Boolean)
+    if (first) return title ? `${title} ${first}` : first
+  }
+  return title
 }
 
 /**
@@ -84,7 +105,7 @@ export function fetchErrorMessage(caught: unknown, fallback: string): string {
  */
 export function backendErrorMessage(data: FetchErrorData | null | undefined, fallback: string): string {
   const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
-  return text(data?.message) || text(data?.Message) || text(data?.detail) || text(data?.title) || text(data?.error) || fallback
+  return text(data?.message) || text(data?.Message) || problemDetailsMessage(data) || text(data?.error) || fallback
 }
 
 /** Client errors that a retry cannot fix (401 a new sign-in, 408 / 429 a later attempt can). */

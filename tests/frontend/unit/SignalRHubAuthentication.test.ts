@@ -52,8 +52,7 @@ describe('/hubs/* BFF proxy', () => {
   })
 
   it('refuses a path that escapes /hubs', async () => {
-    const res: any = await hubsHandler(event('better-auth.session_token=tok-1.sig', '..%2F..%2Fapi%2Fv1%2Fusers'))
-    expect(res.statusCode).toBe(400)
+    await expect(hubsHandler(event('better-auth.session_token=tok-1.sig', '..%2F..%2Fapi%2Fv1%2Fusers'))).rejects.toMatchObject({ statusCode: 400 })
     expect(state.proxied).toHaveLength(0)
   })
 })

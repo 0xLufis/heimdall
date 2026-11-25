@@ -1,4 +1,4 @@
-import { defineEventHandler, getRequestURL } from 'h3'
+import { createError, defineEventHandler, getRequestURL } from 'h3'
 import { backendAuthHeaders, sanitizeProxyPath } from '../../utils/backendProxy'
 import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { getAuthenticatedUser } from '../../utils/authHelper'
@@ -23,15 +23,13 @@ import { BODY_LIMITS, proxyWithBodyLimit } from '../../utils/requestBodyLimit'
  */
 export default defineEventHandler(async (event) => {
   const safePath = sanitizeProxyPath(event.context.params?.path)
-  if (safePath === null) {
-    event.node.res.statusCode = 400
-    return { statusCode: 400, error: 'Bad Request', message: 'Invalid hub path.' }
-  }
+  if (safePath === null) throw createError({ statusCode: 400, statusMessage: 'Invalid hub path.' })
   // The hub needs a signed-in user (MaintenanceOperations); refuse anonymous calls before reading anything.
   await getAuthenticatedUser(event, true)
   const target = `${backendBaseUrl()}/hubs/${safePath}${getRequestURL(event).search}`
   const headers = await backendAuthHeaders(event)
   delete event.node.req.headers.cookie
   delete event.node.req.headers['x-organization-id']
+  // No response time limit: a SignalR long-polling request waits for messages by design.
   return proxyWithBodyLimit(event, target, { headers, maxBodyBytes: BODY_LIMITS.hub })
 })

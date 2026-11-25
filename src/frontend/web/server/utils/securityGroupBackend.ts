@@ -1,8 +1,7 @@
 import type { H3Event } from 'h3'
 import { createError, getHeader, getQuery } from 'h3'
 import { sanitizeProxyPath } from './backendProxy'
-import { backendBaseUrl } from './backendBaseUrl'
-import { asFetchError } from '../../app/utils/fetchError'
+import { backendRequest } from './backendFetch'
 
 /**
  * Security-group mappings and outside-IT automation API keys live in the backend
@@ -52,8 +51,8 @@ export function presentedAutomationKey(event: H3Event): string | null {
 /**
  * Forwards an automation call to `/api/v1/automation/security-groups/{path}` with the presented key
  * as `X-Api-Key` and nothing else (no session bearer, cookie or tenant header): the backend
- * authenticates the key, applies its scopes and its organisation. 401 without a key; backend
- * refusals keep their status, an unreachable backend is 502.
+ * authenticates the key, applies its scopes and its organisation. 401 without a key; failures map as every
+ * backend call does (`backendError`: refusals keep their status, 504 on timeout, 502 unreachable).
  */
 export async function automationBackendFetch<T = unknown>(
   event: H3Event,
@@ -68,21 +67,10 @@ export async function automationBackendFetch<T = unknown>(
   if (safePath === null) throw createError({ statusCode: 400, statusMessage: 'Invalid backend path.' })
 
   const query = options.method && options.method !== 'GET' ? undefined : getQuery(event)
-  try {
-    return await $fetch<T>(`${backendBaseUrl()}/api/v1/automation/security-groups/${safePath}`, {
-      method: options.method || 'GET',
-      body: options.body as any,
-      query,
-      headers: { 'X-Api-Key': key },
-      redirect: 'manual',
-      timeout: 10000
-    })
-  } catch (caught) {
-    const err = asFetchError(caught)
-    const statusCode = err?.response?.status || err?.statusCode
-    if (statusCode && statusCode < 500) {
-      throw createError({ statusCode, statusMessage: err?.data?.message || err?.data?.title || 'The backend refused the automation call.', data: err?.data })
-    }
-    throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend is currently unavailable.' })
-  }
+  return backendRequest<T>(event, `automation/security-groups/${safePath}`, { 'X-Api-Key': key }, {
+    method: options.method || 'GET',
+    body: options.body,
+    query,
+    rejectedMessage: 'The backend refused the automation call.'
+  })
 }

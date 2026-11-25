@@ -1,10 +1,11 @@
 import type { H3Event } from 'h3'
-import { getHeader, getMethod, getRequestURL, isError, setResponseStatus } from 'h3'
+import { createError, getHeader, getMethod, getRequestURL, isError } from 'h3'
 import { requestSession } from './requestSession'
 import { BODY_LIMITS, proxyWithBodyLimit } from './requestBodyLimit'
 import { readSessionCookie } from './sessionCookie'
 import { backendBaseUrl } from './backendBaseUrl'
 import { forwardedForHeaders } from './forwardedFor'
+import { BACKEND_FETCH_TIMEOUT_MS, BACKEND_UNAVAILABLE_MESSAGE, backendError } from './backendError'
 
 /**
  * Shared BFF → .NET backend reverse proxy.
@@ -17,7 +18,9 @@ import { forwardedForHeaders } from './forwardedFor'
  *   client-supplied header is never forwarded, so users cannot pivot into another tenant.
  * - Only idempotent methods (GET/HEAD/OPTIONS) are retried; request bodies are single-use
  *   streams and replaying a POST could duplicate side effects.
- * - The 502 response does not disclose the internal backend address.
+ * - Failures are thrown like every backend call's (`backendError`): an invalid path is 400, a backend that
+ *   sends no response headers within `BACKEND_FETCH_TIMEOUT_MS` is 504, an unreachable one 502 (without the
+ *   internal address). A backend response, refusals included, is streamed back as it is (status and body).
  * - `X-Forwarded-For` sent to the backend ends with the address the request's socket came from
  *   (./forwardedFor.ts), so the backend's per-caller rate limits count the client, not the BFF.
  * - Request bodies are streamed to the backend, not buffered, and cut at a limit (413;
@@ -114,10 +117,7 @@ function bodyTooLarge(err: unknown) {
  */
 export async function proxyToBackend(event: H3Event, prefix: string, subPath: string | undefined, label = 'Proxy', maxBodyBytes: number = BODY_LIMITS.backend) {
   const safePath = sanitizeProxyPath(subPath)
-  if (safePath === null) {
-    setResponseStatus(event, 400)
-    return { statusCode: 400, error: 'Bad Request', message: 'Invalid proxy path.' }
-  }
+  if (safePath === null) throw createError({ statusCode: 400, statusMessage: 'Invalid proxy path.' })
 
   const search = getRequestURL(event).search
   const target = `${backendBaseUrl()}/api/${prefix}${safePath ? `/${safePath}` : ''}${search}`
@@ -129,7 +129,7 @@ export async function proxyToBackend(event: H3Event, prefix: string, subPath: st
   // call runs as the session (bearer and organisation above) and nothing else. A browser that sent
   // `X-Heimdall-Agent-Key` / `X-Heimdall-Service-Key` could otherwise reach the backend's machine
   // endpoints (which sit behind the BFF) through `/api/proxy`.
-  const opts = { headers, maxBodyBytes }
+  const opts = { headers, maxBodyBytes, headersTimeoutMs: BACKEND_FETCH_TIMEOUT_MS }
   for (const header of USER_PROXY_DROPPED_HEADERS) delete event.node.req.headers[header]
 
   try {
@@ -137,8 +137,8 @@ export async function proxyToBackend(event: H3Event, prefix: string, subPath: st
   } catch (firstErr: unknown) {
     if (bodyTooLarge(firstErr)) throw firstErr
     let err = firstErr
-    if (RETRYABLE_METHODS.has(getMethod(event))) {
-      // Single retry for transient backend restarts / hot reloads.
+    // Single retry for transient backend restarts / hot reloads; not after a timeout (it would only double the wait).
+    if (RETRYABLE_METHODS.has(getMethod(event)) && !timedOut(err)) {
       await new Promise(resolve => setTimeout(resolve, 250))
       try {
         return await proxyWithBodyLimit(event, target, opts)
@@ -146,15 +146,20 @@ export async function proxyToBackend(event: H3Event, prefix: string, subPath: st
         err = retryErr
       }
     }
-    console.warn(`[${label}] backend unreachable for /api/${prefix}/${safePath}:`, (err as Error)?.message || err)
-    setResponseStatus(event, 502)
-    return {
-      statusCode: 502,
-      error: 'Bad Gateway',
-      message: 'The Heimdall backend is currently unavailable.',
-      timestamp: new Date().toISOString()
-    }
+    throw proxyFailure(err, `[${label}] /api/${prefix}/${safePath}`)
   }
+}
+
+/** True when the proxied call gave up waiting for the backend (sendProxy's 502 wraps the `TimeoutError`). */
+function timedOut(err: unknown): boolean {
+  const cause = (err as { cause?: { name?: string; cause?: { name?: string } } })?.cause
+  return cause?.name === 'TimeoutError' || cause?.cause?.name === 'TimeoutError'
+}
+
+/** The error a failed proxy call throws: 504 after the time limit, else 502 ({@link backendError}). */
+function proxyFailure(err: unknown, what: string) {
+  if (timedOut(err)) return backendError({ name: 'TimeoutError' }, { what, timeoutMs: BACKEND_FETCH_TIMEOUT_MS })
+  return backendError((err as { cause?: unknown })?.cause ?? err, { what, unavailableMessage: BACKEND_UNAVAILABLE_MESSAGE })
 }
 
 /** Headers that carry a caller's identity or tenant; never forwarded on an anonymous proxy call. */
@@ -169,21 +174,16 @@ const CREDENTIAL_HEADERS = ['cookie', 'authorization', 'x-organization-id', 'x-h
  */
 export async function proxyToBackendAnonymous(event: H3Event, prefix: string, subPath: string | undefined, label = 'AnonymousProxy', maxBodyBytes: number = BODY_LIMITS.webhook) {
   const safePath = sanitizeProxyPath(subPath)
-  if (safePath === null) {
-    setResponseStatus(event, 400)
-    return { statusCode: 400, error: 'Bad Request', message: 'Invalid proxy path.' }
-  }
+  if (safePath === null) throw createError({ statusCode: 400, statusMessage: 'Invalid proxy path.' })
   for (const header of CREDENTIAL_HEADERS) delete event.node.req.headers[header]
   const target = `${backendBaseUrl()}/api/${prefix}${safePath ? `/${safePath}` : ''}${getRequestURL(event).search}`
   try {
     // No credentials, but the caller's address: the backend limits these endpoints per client.
     const headers = forwardedForHeaders(event)
     if (!headers['X-Forwarded-For']) delete event.node.req.headers['x-forwarded-for']
-    return await proxyWithBodyLimit(event, target, { headers, maxBodyBytes })
+    return await proxyWithBodyLimit(event, target, { headers, maxBodyBytes, headersTimeoutMs: BACKEND_FETCH_TIMEOUT_MS })
   } catch (err: unknown) {
     if (bodyTooLarge(err)) throw err
-    console.warn(`[${label}] backend unreachable for /api/${prefix}/${safePath}:`, (err as Error)?.message || err)
-    setResponseStatus(event, 502)
-    return { statusCode: 502, error: 'Bad Gateway', message: 'The Heimdall backend is currently unavailable.' }
+    throw proxyFailure(err, `[${label}] /api/${prefix}/${safePath}`)
   }
 }

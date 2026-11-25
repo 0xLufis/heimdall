@@ -86,16 +86,34 @@ export async function limitedRequestBody(event: H3Event, maxBytes: number): Prom
 }
 
 /**
+ * `fetch` that gives up (a `TimeoutError`) when the response headers have not arrived within `timeoutMs`; a
+ * response that has started is streamed for as long as it takes (large model / file downloads).
+ */
+function fetchWithHeadersTimeout(timeoutMs: number): typeof fetch {
+  return async (input, init) => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(new DOMException(`No response within ${timeoutMs} ms`, 'TimeoutError')), timeoutMs)
+    try {
+      return await fetch(input, { ...init, signal: controller.signal })
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+}
+
+/**
  * h3's `proxyRequest` with a streamed, size-limited body ({@link limitedRequestBody}): the client's headers
  * (as `proxyRequest` forwards them) overlaid with `headers`, redirects not followed. Throws 413 when the
- * body is too large, else whatever `sendProxy` throws (502 when the backend cannot be reached).
+ * body is too large, else whatever `sendProxy` throws (502 when the backend cannot be reached, its `cause` a
+ * `TimeoutError` when `headersTimeoutMs` ran out before the backend answered).
  */
-export async function proxyWithBodyLimit(event: H3Event, target: string, options: { headers?: Record<string, string>; maxBodyBytes: number }) {
+export async function proxyWithBodyLimit(event: H3Event, target: string, options: { headers?: Record<string, string>; maxBodyBytes: number; headersTimeoutMs?: number }) {
   const limited = await limitedRequestBody(event, options.maxBodyBytes)
   const headers = new Headers(getProxyRequestHeaders(event) as Record<string, string>)
   for (const [key, value] of Object.entries(options.headers ?? {})) headers.set(key, value)
   try {
     return await sendProxy(event, target, {
+      ...(options.headersTimeoutMs ? { fetch: fetchWithHeadersTimeout(options.headersTimeoutMs) } : {}),
       fetchOptions: {
         method: event.method,
         headers,
