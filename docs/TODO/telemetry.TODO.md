@@ -22,7 +22,7 @@
 ### 2. High-Frequency PLC & IPC Ingestion
 
 - [x] Ring buffer stream visualization (`CircularBuffer.ts`, `useTelemetryStream.ts`).
-- [x] Telemetry metric catalog (built-in + user-defined definitions) in `telemetryCacheStore.ts`.
+- [x] Telemetry metric catalog (built-in + user-defined definitions) in `server/utils/telemetryMetrics.ts`; the user-defined ones are kept per organisation by the backend (`/api/v1/telemetry/user-metrics`, a system setting per organisation; they were in BFF memory until 2026-11-25).
 
 ### 3. Live Telemetry Hub & Dev Simulation
 

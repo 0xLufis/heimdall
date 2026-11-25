@@ -5,7 +5,18 @@ import {
   getAllTelemetryMetrics,
   findTelemetryMetricByKey,
   BUILTIN_METRICS
-} from '../../../src/frontend/web/server/utils/telemetryCacheStore'
+} from '../../../src/frontend/web/server/utils/telemetryMetrics'
+
+// The organisation's user-defined metrics live in the backend (`/api/v1/telemetry/user-metrics`); a fake backend list.
+const backendMetrics = vi.hoisted(() => ({ list: [] as any[] }))
+vi.mock('~~/server/utils/backendFetch', () => ({
+  backendFetch: vi.fn(async (_event: unknown, path: string, opts: { method?: string; body?: any[] } = {}) => {
+    if (path !== 'telemetry/user-metrics') throw new Error(`unexpected backend path ${path}`)
+    if (opts.method === 'PUT') backendMetrics.list = opts.body ?? []
+    return backendMetrics.list
+  })
+}))
+const EV = {} as any
 
 describe('Telemetry Trends & Hub Suite', () => {
   const storageMap = new Map<string, string>()
@@ -23,7 +34,7 @@ describe('Telemetry Trends & Hub Suite', () => {
 
   describe('Dynamic Data-Point Catalog Discovery', () => {
     it('indexes all built-in metrics with strongly-typed properties', async () => {
-      const catalog = await getTelemetryDataPointCatalog()
+      const catalog = await getTelemetryDataPointCatalog(EV)
       expect(catalog.length).toBeGreaterThanOrEqual(10)
 
       const cycleMetric = catalog.find(c => c.key === 'cycle_time')
@@ -43,24 +54,24 @@ describe('Telemetry Trends & Hub Suite', () => {
     })
 
     it('filters catalog by category accurately', async () => {
-      const thermalCatalog = await getTelemetryDataPointCatalog({ category: 'thermal' })
+      const thermalCatalog = await getTelemetryDataPointCatalog(EV, { category: 'thermal' })
       expect(thermalCatalog.length).toBeGreaterThan(0)
       expect(thermalCatalog.every(c => c.category === 'thermal')).toBe(true)
       expect(thermalCatalog[0].unit).toBe('°C')
     })
 
     it('filters catalog by variable data type', async () => {
-      const boolCatalog = await getTelemetryDataPointCatalog({ dataType: 'Boolean' })
+      const boolCatalog = await getTelemetryDataPointCatalog(EV, { dataType: 'Boolean' })
       expect(boolCatalog.length).toBeGreaterThan(0)
       expect(boolCatalog.every(c => c.dataType === 'Boolean')).toBe(true)
 
-      const floatCatalog = await getTelemetryDataPointCatalog({ dataType: 'Float' })
+      const floatCatalog = await getTelemetryDataPointCatalog(EV, { dataType: 'Float' })
       expect(floatCatalog.length).toBeGreaterThan(0)
       expect(floatCatalog.every(c => c.dataType === 'Float')).toBe(true)
     })
 
     it('supports free-text search across key, name, and symbol path', async () => {
-      const results = await getTelemetryDataPointCatalog({ query: 'vibration' })
+      const results = await getTelemetryDataPointCatalog(EV, { query: 'vibration' })
       expect(results.length).toBeGreaterThan(0)
       expect(results[0].key).toBe('vibration_rms_mms')
       expect(results[0].unit).toBe('mm/s')

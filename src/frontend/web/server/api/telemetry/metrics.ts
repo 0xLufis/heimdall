@@ -1,11 +1,12 @@
 import { defineEventHandler, getMethod, readBody, getQuery, createError } from 'h3'
 import {
+  BUILTIN_METRICS,
   getAllTelemetryMetrics,
   findTelemetryMetricByKey,
-  saveCustomTelemetryMetric,
-  deleteCustomTelemetryMetric,
+  loadUserMetrics,
+  saveUserMetrics,
   type TelemetryMetricDefinition
-} from '../../utils/telemetryCacheStore'
+} from '../../utils/telemetryMetrics'
 import { requirePolicy } from '../../utils/authz'
 
 export default defineEventHandler(async (event) => {
@@ -17,15 +18,14 @@ export default defineEventHandler(async (event) => {
     const key = query.key as string | undefined
 
     if (key) {
-      const found = await findTelemetryMetricByKey(key)
+      const found = await findTelemetryMetricByKey(event, key)
       if (!found) {
         throw createError({ statusCode: 404, statusMessage: `Telemetry metric "${key}" not found.` })
       }
       return found
     }
 
-    const all = await getAllTelemetryMetrics()
-    return all
+    return await getAllTelemetryMetrics(event)
   }
 
   // POST: Create or update a user-defined metric
@@ -62,7 +62,16 @@ export default defineEventHandler(async (event) => {
       createdAt: new Date().toISOString()
     }
 
-    const saved = await saveCustomTelemetryMetric(newMetric)
+    if (BUILTIN_METRICS.some(m => m.key === sanitizedKey)) {
+      throw createError({ statusCode: 409, statusMessage: `"${sanitizedKey}" is a built-in metric.` })
+    }
+    // Read, change, replace: the organisation's list in the backend (a refusal or failure is thrown).
+    const current = await loadUserMetrics(event)
+    const existing = current.find(m => m.key === sanitizedKey)
+    const saved: TelemetryMetricDefinition = existing
+      ? { ...newMetric, id: existing.id, createdAt: existing.createdAt, updatedAt: new Date().toISOString() }
+      : newMetric
+    await saveUserMetrics(event, [...current.filter(m => m.key !== sanitizedKey), saved])
     return {
       success: true,
       metric: saved
@@ -79,16 +88,19 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 400, statusMessage: 'Parameter "key" is required.' })
     }
 
-    const found = await findTelemetryMetricByKey(key)
-    if (found && !found.isUserDefined) {
+    if (BUILTIN_METRICS.some(m => m.key === key)) {
       throw createError({
         statusCode: 403,
         statusMessage: 'Cannot delete system built-in telemetry metric.'
       })
     }
 
-    const success = await deleteCustomTelemetryMetric(key)
-    return { success }
+    const current = await loadUserMetrics(event)
+    if (!current.some(m => m.key === key)) {
+      throw createError({ statusCode: 404, statusMessage: `Telemetry metric "${key}" not found.` })
+    }
+    await saveUserMetrics(event, current.filter(m => m.key !== key))
+    return { success: true }
   }
 
   throw createError({ statusCode: 405, statusMessage: 'Method not allowed' })

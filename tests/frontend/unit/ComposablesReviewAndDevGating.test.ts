@@ -1,11 +1,13 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { useLauncher } from '~/composables/useLauncher'
 import { useShortcuts } from '~/composables/useShortcuts'
 import { getFeatureFlags, featureFlags } from '~~/server/utils/featureFlags'
 import { listCachedTickets , SYSTEM_TICKET_SCOPE } from '~~/server/utils/ticketsStore'
 import * as technicianRulesStore from '~~/server/utils/technicianRulesStore'
-import * as telemetryCacheStore from '~~/server/utils/telemetryCacheStore'
+import * as telemetryCacheStore from '~~/server/utils/telemetryMetrics'
 import { ExternalEnterpriseMaintenanceAdapter } from '~/services/maintenance/ExternalEnterpriseMaintenanceAdapter'
+
+vi.mock('~~/server/utils/backendFetch', () => ({ backendFetch: vi.fn(async () => []) }))
 
 describe('Composables Review and Dev Gating Suite', () => {
   const originalEnv = { ...process.env }
@@ -73,9 +75,9 @@ describe('Composables Review and Dev Gating Suite', () => {
       for (const m of telemetryCacheStore.BUILTIN_METRICS) {
         expect(m.activeControllers ?? []).toEqual([])
       }
-      const catalog = await telemetryCacheStore.getTelemetryDataPointCatalog()
+      const catalog = await telemetryCacheStore.getTelemetryDataPointCatalog({} as any)
       expect(catalog.every(c => c.activeControllers.length === 0)).toBe(true)
-      expect(await telemetryCacheStore.getTelemetryDataPointCatalog({ controllerId: 'ctrl-op20-ads' })).toEqual([])
+      expect(await telemetryCacheStore.getTelemetryDataPointCatalog({} as any, { controllerId: 'ctrl-op20-ads' })).toEqual([])
     })
   })
 

@@ -12,6 +12,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { useAlertRules } from '~/composables/useAlertRules'
 import { listItemContext } from '~/utils/contextMenuActions'
 import { useTelemetryMetrics } from '~/composables/useTelemetryMetrics'
+import { toast } from 'vue-sonner'
+import { fetchErrorMessage, asFetchError } from '~/utils/fetchError'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import type { AlertRule, RuleCategory, RuleOperator, AlertSeverity, AlertConditionType } from '~/types/alertRules'
 import type { UserTelemetryMetric, CreateTelemetryMetricInput } from '~/types/telemetryMetrics'
@@ -33,7 +35,6 @@ import {
   ChevronRight,
   Check
 } from 'lucide-vue-next'
-import { asFetchError } from '~/utils/fetchError'
 
 const router = useRouter()
 const {
@@ -169,7 +170,13 @@ const handleMetricSelect = (targetKey: string) => {
 
 const handleCreateCustomMetric = async () => {
   if (!newMetricForm.value.key || !newMetricForm.value.name) return
-  await createCustomMetric({ ...newMetricForm.value })
+  try {
+    await createCustomMetric({ ...newMetricForm.value })
+  } catch (caught) {
+    // Not saved: the dialog stays open with the refusal.
+    toast.error(fetchErrorMessage(caught, 'The metric was not saved.'))
+    return
+  }
   isAddMetricOpen.value = false
   newMetricForm.value = {
     key: '',
@@ -186,7 +193,11 @@ const handleCreateCustomMetric = async () => {
 }
 
 const handleDeleteCustomMetric = async (key: string) => {
-  await deleteCustomMetric(key)
+  try {
+    await deleteCustomMetric(key)
+  } catch (caught) {
+    toast.error(fetchErrorMessage(caught, 'The metric was not deleted.'))
+  }
 }
 
 const openCreateRuleForMetric = (m: UserTelemetryMetric) => {

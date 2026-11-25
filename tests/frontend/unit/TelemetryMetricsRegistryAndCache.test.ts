@@ -4,12 +4,34 @@ import { useTelemetryMetrics } from '../../../src/frontend/web/app/composables/u
 import {
   getAllTelemetryMetrics,
   findTelemetryMetricByKey,
-  saveCustomTelemetryMetric,
-  deleteCustomTelemetryMetric,
+  loadUserMetrics,
+  saveUserMetrics,
   BUILTIN_METRICS
-} from '../../../src/frontend/web/server/utils/telemetryCacheStore'
+} from '../../../src/frontend/web/server/utils/telemetryMetrics'
 import AlertRulesManager from '../../../src/frontend/web/app/components/analytics/AlertRulesManager.vue'
 import TelemetryTrendVisualizer from '../../../src/frontend/web/app/components/analytics/TelemetryTrendVisualizer.vue'
+
+// The organisation's user-defined metrics live in the backend (`/api/v1/telemetry/user-metrics`); a fake backend list.
+const backendMetrics = vi.hoisted(() => ({ list: [] as any[] }))
+vi.mock('~~/server/utils/backendFetch', () => ({
+  backendFetch: vi.fn(async (_event: unknown, path: string, opts: { method?: string; body?: any[] } = {}) => {
+    if (path !== 'telemetry/user-metrics') throw new Error(`unexpected backend path ${path}`)
+    if (opts.method === 'PUT') backendMetrics.list = opts.body ?? []
+    return backendMetrics.list
+  })
+}))
+const EV = {} as any
+
+/** What the BFF route does: replace the metric in the organisation's backend list. */
+async function saveCustomTelemetryMetric(metric: any) {
+  const current = await loadUserMetrics(EV)
+  await saveUserMetrics(EV, [...current.filter(m => m.key !== metric.key), metric])
+  return metric
+}
+async function deleteCustomTelemetryMetric(key: string) {
+  await saveUserMetrics(EV, (await loadUserMetrics(EV)).filter(m => m.key !== key))
+  return true
+}
 
 // Mock $fetch globally for composable and component requests
 globalThis.$fetch = vi.fn(async (url: string, opts?: any) => {
@@ -40,7 +62,7 @@ globalThis.$fetch = vi.fn(async (url: string, opts?: any) => {
       }
       return { success: true }
     }
-    const all = await getAllTelemetryMetrics()
+    const all = await getAllTelemetryMetrics(EV)
     return all
   }
 
@@ -48,7 +70,7 @@ globalThis.$fetch = vi.fn(async (url: string, opts?: any) => {
     const metricKey = opts?.params?.metric || 'cycle_time'
     const machineId = opts?.params?.machineId || 'm-op20'
     const range = opts?.params?.range || '8h'
-    const metricDef = (await findTelemetryMetricByKey(metricKey)) || BUILTIN_METRICS[0]
+    const metricDef = (await findTelemetryMetricByKey(EV, metricKey)) || BUILTIN_METRICS[0]
     const points: Array<{ timestamp: string; value: number; isAnomaly: boolean; zScore: number }> = []
 
     return {
@@ -135,7 +157,7 @@ describe('Telemetry Metrics Registry & Cached Telemetry Store', () => {
     })
   })
 
-  describe('Server Cache Store: telemetryCacheStore', () => {
+  describe('Server metric definitions: telemetryMetrics (user-defined ones in the backend)', () => {
     it('saves and retrieves user-defined metrics alongside built-in metrics', async () => {
       const metric = await saveCustomTelemetryMetric({
         id: 'met-cust-pneumatic-01',
@@ -155,20 +177,20 @@ describe('Telemetry Metrics Registry & Cached Telemetry Store', () => {
 
       expect(metric.key).toBe('nozzle_backpressure_bar')
 
-      const found = await findTelemetryMetricByKey('nozzle_backpressure_bar')
+      const found = await findTelemetryMetricByKey(EV, 'nozzle_backpressure_bar')
       expect(found).toBeDefined()
       expect(found?.nominalValue).toBe(4.8)
       expect(found?.isUserDefined).toBe(true)
 
-      const all = await getAllTelemetryMetrics()
+      const all = await getAllTelemetryMetrics(EV)
       expect(all.some(m => m.key === 'nozzle_backpressure_bar')).toBe(true)
     })
 
-    it('deletes custom metric from server store', async () => {
+    it('deletes a custom metric from the organisation\'s backend list', async () => {
       const res = await deleteCustomTelemetryMetric('nozzle_backpressure_bar')
       expect(res).toBe(true)
 
-      const all = await getAllTelemetryMetrics()
+      const all = await getAllTelemetryMetrics(EV)
       expect(all.some(m => m.key === 'nozzle_backpressure_bar')).toBe(false)
     })
   })

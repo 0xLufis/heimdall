@@ -223,61 +223,26 @@ export const useTelemetryMetrics = () => {
       isUserDefined: true
     }
 
-    try {
-      const res = await $fetch<{ success: boolean; metric: UserTelemetryMetric }>('/api/telemetry/metrics', {
-        method: 'POST',
-        body: payload
-      })
-      if (res && res.metric) {
-        // Upsert into local list
-        const idx = metrics.value.findIndex(m => m.key === res.metric.key)
-        if (idx !== -1) {
-          metrics.value[idx] = res.metric
-        } else {
-          metrics.value.push(res.metric)
-        }
-        return res.metric
-      }
-    } catch {
-      // Fallback local addition if offline
-    }
-
-    const localNewMetric: UserTelemetryMetric = {
-      id: `local-met-${Date.now()}`,
-      key: sanitizedKey,
-      name: input.name,
-      description: input.description,
-      unit: input.unit,
-      category: input.category,
-      sourceType: input.sourceType || 'SystemCim',
-      pathOrSymbol: input.pathOrSymbol,
-      nominalValue: input.nominalValue,
-      upperTolerance: input.upperTolerance,
-      lowerTolerance: input.lowerTolerance,
-      isUserDefined: true,
-      createdAt: new Date().toISOString()
-    }
-
-    const existingIdx = metrics.value.findIndex(m => m.key === sanitizedKey)
-    if (existingIdx !== -1) {
-      metrics.value[existingIdx] = localNewMetric
+    // Stored by the backend for the organisation; a refusal or failure is thrown (no local-only metric).
+    const res = await $fetch<{ success: boolean; metric: UserTelemetryMetric }>('/api/telemetry/metrics', {
+      method: 'POST',
+      body: payload
+    })
+    const idx = metrics.value.findIndex(m => m.key === res.metric.key)
+    if (idx !== -1) {
+      metrics.value[idx] = res.metric
     } else {
-      metrics.value.push(localNewMetric)
+      metrics.value.push(res.metric)
     }
-
-    return localNewMetric
+    return res.metric
   }
 
   const deleteCustomMetric = async (key: string): Promise<boolean> => {
-    try {
-      await $fetch('/api/telemetry/metrics', {
-        method: 'DELETE',
-        query: { key }
-      })
-    } catch {
-      // Fallback
-    }
-
+    // Removed from the list only once the backend removed it; a failure is thrown.
+    await $fetch('/api/telemetry/metrics', {
+      method: 'DELETE',
+      query: { key }
+    })
     metrics.value = metrics.value.filter(m => m.key !== key)
     return true
   }

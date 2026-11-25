@@ -1,3 +1,14 @@
+import type { H3Event } from 'h3'
+import { backendFetch } from './backendFetch'
+
+/**
+ * Telemetry metric definitions: the built-in ones (a product default, below) and each organisation's user-defined
+ * ones, which the backend keeps (`/api/v1/telemetry/user-metrics`). The BFF holds no metric state of its own.
+ */
+
+/** Backend path of the organisation's user-defined metrics. */
+const USER_METRICS_PATH = 'telemetry/user-metrics'
+
 export interface TelemetryMetricDefinition {
   id: string
   key: string
@@ -299,51 +310,44 @@ export const BUILTIN_METRICS: TelemetryMetricDefinition[] = [
   }
 ]
 
-/** User-defined metrics: install-wide, in process memory (lost on restart). */
-const inMemoryCustomMetrics: TelemetryMetricDefinition[] = []
-
-export async function getAllTelemetryMetrics(): Promise<TelemetryMetricDefinition[]> {
-  return [...BUILTIN_METRICS, ...inMemoryCustomMetrics]
+/**
+ * The caller's organisation's user-defined metrics, from the backend (`GET /api/v1/telemetry/user-metrics`, a system
+ * setting per organisation; any signed-in member). A refusal or failure is thrown (`backendError`).
+ */
+export async function loadUserMetrics(event: H3Event): Promise<TelemetryMetricDefinition[]> {
+  const rows = await backendFetch<Array<Partial<TelemetryMetricDefinition>>>(event, USER_METRICS_PATH)
+  return (Array.isArray(rows) ? rows : []).map(r => ({ ...r, isUserDefined: true }) as TelemetryMetricDefinition)
 }
 
-export async function findTelemetryMetricByKey(key: string): Promise<TelemetryMetricDefinition | undefined> {
-  const all = await getAllTelemetryMetrics()
+/** Replaces the organisation's user-defined metrics in the backend (EndpointConfigManagement there). */
+export async function saveUserMetrics(event: H3Event, metrics: TelemetryMetricDefinition[]): Promise<void> {
+  // The flag is implied by where they are stored; the backend list holds only user-defined metrics.
+  const body = metrics.map(({ isUserDefined: _userDefined, ...m }) => m)
+  await backendFetch(event, USER_METRICS_PATH, { method: 'PUT', body })
+}
+
+/** Built-in metrics followed by the organisation's user-defined ones. */
+export async function getAllTelemetryMetrics(event: H3Event): Promise<TelemetryMetricDefinition[]> {
+  return [...BUILTIN_METRICS, ...await loadUserMetrics(event)]
+}
+
+/** The metric with this key (exact match first, then the first key containing it). */
+export async function findTelemetryMetricByKey(event: H3Event, key: string): Promise<TelemetryMetricDefinition | undefined> {
+  const all = await getAllTelemetryMetrics(event)
   const lowerKey = key.toLowerCase()
-  return all.find(m => m.key.toLowerCase() === lowerKey || m.key.toLowerCase().includes(lowerKey))
-}
-
-export async function saveCustomTelemetryMetric(metric: TelemetryMetricDefinition): Promise<TelemetryMetricDefinition> {
-  const allCustom = inMemoryCustomMetrics
-  const existingIdx = allCustom.findIndex(m => m.key === metric.key)
-
-  if (existingIdx !== -1) {
-    allCustom[existingIdx] = { ...metric, updatedAt: new Date().toISOString() }
-  } else {
-    allCustom.push({ ...metric, isUserDefined: true, createdAt: new Date().toISOString() })
-  }
-
-  return metric
-}
-
-export async function deleteCustomTelemetryMetric(key: string): Promise<boolean> {
-  const idx = inMemoryCustomMetrics.findIndex(m => m.key === key)
-  if (idx !== -1) {
-    inMemoryCustomMetrics.splice(idx, 1)
-  }
-
-  return true
+  return all.find(m => m.key.toLowerCase() === lowerKey) ?? all.find(m => m.key.toLowerCase().includes(lowerKey))
 }
 
 /**
  * Queries and indexes available telemetry data-points across controllers, edge schemas, and custom metrics.
  */
-export async function getTelemetryDataPointCatalog(params?: {
+export async function getTelemetryDataPointCatalog(event: H3Event, params?: {
   query?: string
   category?: string
   dataType?: string
   controllerId?: string
 }): Promise<TelemetryDataPointCatalogItem[]> {
-  const metrics = await getAllTelemetryMetrics()
+  const metrics = await getAllTelemetryMetrics(event)
   let catalog: TelemetryDataPointCatalogItem[] = metrics.map(m => ({
     id: m.id,
     key: m.key,
