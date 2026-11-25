@@ -208,6 +208,14 @@ public sealed class AdsDriverOptions
 
     /// <summary><c>Notification</c> (default, ADS device notifications on change) or <c>Poll</c>.</summary>
     public string ReadMode { get; set; } = "Notification";
+
+    /// <summary>
+    /// Instance path of the Heimdall bridge function block on the PLC (<c>FB_HeimdallTelemetryBridge</c>, e.g.
+    /// <c>MAIN.fbBridge</c>): the only place Lua plugins with capability <c>plc.write</c> may write, and only the scalar
+    /// members of its <c>stCommand</c> (docs/plc/FB_HeimdallTelemetryBridge.TcPOU). Unset (default): every write to this
+    /// driver is refused.
+    /// </summary>
+    public string? BridgeInstance { get; set; }
 }
 
 /// <summary>

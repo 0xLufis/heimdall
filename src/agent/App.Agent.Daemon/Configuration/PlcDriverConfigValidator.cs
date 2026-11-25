@@ -41,6 +41,13 @@ public static partial class PlcDriverConfigValidator
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_.\[\]^]*$")]
     private static partial Regex AdsSymbolPattern();
 
+    /// <summary>A plain instance path of at least two identifiers (<c>MAIN.fbBridge</c>): no index, dereference or empty part.</summary>
+    [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$")]
+    private static partial Regex AdsInstancePathPattern();
+
+    /// <summary>Whether <paramref name="path"/> is a usable <see cref="AdsDriverOptions.BridgeInstance"/>.</summary>
+    public static bool IsAdsInstancePath(string? path) => path is { Length: <= 200 } && AdsInstancePathPattern().IsMatch(path);
+
     internal static void Inspect(AgentConfig config, List<ConfigIssue> issues, bool repair)
     {
         if (config.PlcDrivers == null)
@@ -414,6 +421,13 @@ public static partial class PlcDriverConfigValidator
         if (readMode == null) error("Ads.ReadMode", $"'{Printable(options.ReadMode)}' is not one of {string.Join(", ", AdsReadModes)}");
         else options.ReadMode = readMode;
         if (options.TimeoutMs is < 100 or > 60_000) error("Ads.TimeoutMs", $"{options.TimeoutMs} is outside 100..60000");
+        if (options.BridgeInstance != null)
+        {
+            string bridge = options.BridgeInstance.Trim();
+            if (bridge.Length == 0) options.BridgeInstance = null;
+            else if (!IsAdsInstancePath(bridge)) error("Ads.BridgeInstance", $"'{Printable(options.BridgeInstance)}' is not the instance path of the bridge block (e.g. MAIN.fbBridge: identifiers joined by '.', no index or '^', at most 200 characters)");
+            else options.BridgeInstance = bridge;
+        }
 
         if (routerMode == "Embedded" && driver.Enabled)
         {

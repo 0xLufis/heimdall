@@ -130,6 +130,24 @@ public sealed class PlcDriverConfigValidatorTests
         Assert.Contains(errors, i => i.Field == "PlcDrivers[3] (cx-2).Ads.LocalAmsNetId");
     }
 
+    [Theory]
+    [InlineData("MAIN.fbBridge", true)]
+    [InlineData("  GVL_Line.fbHeimdall  ", true)]
+    [InlineData("", true)]                      // blank = unset: writes stay refused
+    [InlineData("fbBridge", false)]             // a root variable is <POU or GVL>.<name>
+    [InlineData("MAIN..fbBridge", false)]
+    [InlineData("MAIN.fbBridge^", false)]
+    [InlineData("MAIN.aBridges[1]", false)]
+    [InlineData("MAIN.stLine.fbBridge", true)]  // nested instance; its type is checked on the PLC
+    public void AdsBridgeInstance_IsAPlainInstancePath(string bridge, bool valid)
+    {
+        var driver = Ads();
+        driver.Ads = new AdsDriverOptions { BridgeInstance = bridge };
+        var errors = Errors(new AgentConfig { PlcDrivers = { driver } });
+        Assert.Equal(valid, !errors.Any(i => i.Field.EndsWith(".Ads.BridgeInstance", StringComparison.Ordinal)));
+        if (valid) Assert.Equal(bridge.Trim().Length == 0 ? null : bridge.Trim(), driver.Ads.BridgeInstance);
+    }
+
     [Fact]
     public void DuplicateNamesAndFields_AreRefused()
     {
