@@ -596,14 +596,13 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
     public async Task<bool> EscalateTicketAsync(Guid ticketId, string reason, string escalatedBy, string? target = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(reason)) return false;
-        if (AccessEnforced)
-        {
-            var visible = await _context.MaintenanceTickets.AsNoTracking()
-                .Where(t => t.Id == ticketId).Select(t => new { t.MachineId, t.OrganizationId }).FirstOrDefaultAsync(cancellationToken);
-            if (visible == null) return false;
-            if (OutsideTargets(visible.MachineId, "tickets.escalate")) return false;
-            if (Denied(LuaAccessRights.TicketsWrite, visible.OrganizationId, "tickets.escalate")) return false;
-        }
+        // Like the other ticket writes: a confined run only escalates tickets of its target stations (with or without a
+        // run-as user), and an identity needs tickets.write for the ticket's organisation.
+        var visible = await _context.MaintenanceTickets.AsNoTracking()
+            .Where(t => t.Id == ticketId).Select(t => new { t.MachineId, t.OrganizationId }).FirstOrDefaultAsync(cancellationToken);
+        if (visible == null) return false;
+        if (OutsideTargets(visible.MachineId, "tickets.escalate")) return false;
+        if (Denied(LuaAccessRights.TicketsWrite, visible.OrganizationId, "tickets.escalate")) return false;
         // One matrix level up (or the level of a legacy keyword target); a free-text target becomes an external
         // escalation target. The history records the script as the source.
         var escalated = await new App.Infrastructure.Services.Escalations.TicketEscalationService(_context)

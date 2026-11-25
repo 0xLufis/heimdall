@@ -149,4 +149,31 @@ return {{ count = #h, avg = avg, spike = spike.is_spike, allowed = sla.allowed_h
         var result = await new LuaScriptEngine(new InMemoryPlantDataProvider()).ExecuteAsync("return telemetry.moving_average({ 1, 2 }, 'two')");
         Assert.False(result.Success);
     }
+
+    // ------------------------------------------------------------------ #20 escalate checks schedule targets
+
+    [Fact]
+    public async Task Escalate_OutsideTheScheduleTargets_IsRefused_EvenWithoutARunAsUser()
+    {
+        var dbName = $"lua-escalate-targets-{Guid.NewGuid():N}";
+        var inside = Guid.NewGuid();
+        var outside = Guid.NewGuid();
+        var ticketId = Guid.NewGuid();
+        await using (var seed = NewDb(dbName))
+        {
+            seed.Machines.AddRange(new Machine { Id = inside, Name = "Inside", Status = "running" }, new Machine { Id = outside, Name = "Outside", Status = "running" });
+            seed.MaintenanceTickets.Add(new MaintenanceTicket { Id = ticketId, Title = "Leak", Status = "Open", Priority = "High", IssueType = "Maintenance", MachineId = outside });
+            await seed.SaveChangesAsync();
+        }
+
+        var access = new App.Infrastructure.Services.LuaAccess.LuaRunAccess();
+        access.Confine(new[] { inside }, Array.Empty<Guid>());   // a confined run of a script without a run-as user (not enforced)
+        await using var db = NewDb(dbName);
+        var provider = new DbPlantDataProvider(db, new MachineGroupRepository(db), new MaintenanceTicketRepository(db), NullLogger<DbPlantDataProvider>.Instance, access: access);
+
+        Assert.False(await provider.EscalateTicketAsync(ticketId, "overdue", "LuaAutomation"));
+        Assert.Contains(access.Refusals, r => r.Contains("tickets.escalate", StringComparison.Ordinal));
+        await using var check = NewDb(dbName);
+        Assert.False((await check.MaintenanceTickets.SingleAsync(t => t.Id == ticketId)).IsEscalated);
+    }
 }

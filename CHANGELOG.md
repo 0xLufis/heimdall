@@ -523,6 +523,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added missing B-tree indexes on `maintenance_tickets(status, priority, created_at, assigned_to, organization_id)` and `agent_events(client_pc_id, timestamp)`.
 
 ### Fixed
+- **Lua `tickets.escalate` respects a schedule's targets for every script** (defect 20 of the Lua reference): a confined scheduled run of a script without a run-as user could escalate tickets of stations outside its targets; it is now refused (`false`, with the refusal in the run's notes) like the other ticket writes.
 - **The numeric arguments of Lua `telemetry.get_history` (count), `moving_average` (window), `detect_spike` (sensitivity) and `tickets.check_sla` (max_hours) are optional** (defect 17 of the Lua reference): leaving one out ended the run with `cannot convert a void to a clr type System.Int32`; nil or a missing value now means the documented default, as on the agent. A value that is not a number still fails the run.
 - **Lua `telemetry.process_change` runs the metric's handlers and the `'*'` handlers** (defect 8 of the Lua reference): the `'*'` handlers ran only for metrics without a handler of their own, unlike `events.trigger`.
 - **Lua `tickets.update_status(id, nil)` and `tickets.escalate(id, nil)` answer `false`** (defect 6 of the Lua reference): a missing or blank status or reason reached the ticket save and ended the run with `Execution error: ...`. The REST API requires both too.
