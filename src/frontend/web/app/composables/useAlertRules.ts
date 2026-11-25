@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { ref, computed } from 'vue'
 import type { AlertRule, AlertEvent, TelemetryMetricSample } from '~/types/alertRules'
 import { getMaintenanceService } from '~/services/maintenance'
@@ -5,8 +6,8 @@ import { fromBackendAlert, fromBackendRule, previewRuleMatches, toBackendRule, w
 import { asFetchError } from '~/utils/fetchError'
 
 /**
- * Alert rules and raised alerts from the backend (`/api/v1/alert-rules`, `/api/v1/alerts`, through
- * the BFF proxy). The backend evaluates the rules (metric thresholds on ingestion, stale telemetry
+ * Alert rules and raised alerts from the backend (`/api/v1/alert-rules`, `/api/v1/alerts`, called
+ * directly on the web origin). The backend evaluates the rules (metric thresholds on ingestion, stale telemetry
  * and open tickets in its sweep) and pushes new alerts as the hub's `AlertRaised`, which this
  * composable prepends. Nothing is evaluated or stored in the browser.
  *
@@ -14,8 +15,8 @@ import { asFetchError } from '~/utils/fetchError'
  * hub subscription.
  */
 
-const RULES_URL = '/api/proxy/v1/alert-rules'
-const ALERTS_URL = '/api/proxy/v1/alerts'
+const RULES_URL = '/api/v1/alert-rules'
+const ALERTS_URL = '/api/v1/alerts'
 /** Most alerts one request returns: the latest of all rules, or (with `ruleId`) the latest of one rule. */
 export const ALERT_PAGE = 200
 
@@ -46,8 +47,8 @@ async function refresh() {
   loadError.value = ''
   try {
     const [ruleRows, alertRows] = await Promise.all([
-      $fetch<unknown[]>(RULES_URL),
-      $fetch<unknown[]>(ALERTS_URL, { query: { limit: ALERT_PAGE } }),
+      apiV1<unknown[]>(RULES_URL),
+      apiV1<unknown[]>(ALERTS_URL, { query: { limit: ALERT_PAGE } }),
       Object.keys(stationNames.value).length ? Promise.resolve() : loadStationNames()
     ])
     rawRules.value = (ruleRows || []).map(r => fromBackendRule(r, {}, stationNames.value))
@@ -81,7 +82,7 @@ function subscribeToHub() {
  * rule before it applies the limit, so this is the rule's own history, not its share of everyone's).
  */
 async function fetchRuleAlerts(ruleId: string): Promise<AlertEvent[]> {
-  const rows = await $fetch<unknown[]>(ALERTS_URL, { query: { ruleId, limit: ALERT_PAGE } })
+  const rows = await apiV1<unknown[]>(ALERTS_URL, { query: { ruleId, limit: ALERT_PAGE } })
   return (rows || []).map(a => fromBackendAlert(a, rawRules.value, stationNames.value))
 }
 
@@ -93,13 +94,13 @@ export const useAlertRules = () => {
   const enabledRulesCount = computed(() => rawRules.value.filter(r => r.enabled).length)
 
   const acknowledgeAlert = async (alertId: string) => {
-    const saved = await $fetch<unknown>(`${ALERTS_URL}/${encodeURIComponent(alertId)}/acknowledge`, { method: 'POST' })
+    const saved = await apiV1<unknown>(`${ALERTS_URL}/${encodeURIComponent(alertId)}/acknowledge`, { method: 'POST' })
     const updated = fromBackendAlert(saved, rawRules.value, stationNames.value)
     alerts.value = alerts.value.map(a => (a.id === alertId ? updated : a))
   }
 
   const saveRule = async (rule: AlertRule) => {
-    const saved = await $fetch<unknown>(`${RULES_URL}/${encodeURIComponent(rule.id)}`, { method: 'PUT', body: toBackendRule(rule) })
+    const saved = await apiV1<unknown>(`${RULES_URL}/${encodeURIComponent(rule.id)}`, { method: 'PUT', body: toBackendRule(rule) })
     const mapped = fromBackendRule(saved, {}, stationNames.value)
     rawRules.value = rawRules.value.map(r => (r.id === rule.id ? { ...mapped, metricLabel: rule.metricLabel, unit: rule.unit } : r))
     return mapped
@@ -113,14 +114,14 @@ export const useAlertRules = () => {
   const updateRule = (updated: AlertRule) => saveRule(updated)
 
   const addRule = async (input: Omit<AlertRule, 'id' | 'triggerCount' | 'category'>) => {
-    const saved = await $fetch<unknown>(RULES_URL, { method: 'POST', body: toBackendRule(input) })
+    const saved = await apiV1<unknown>(RULES_URL, { method: 'POST', body: toBackendRule(input) })
     const mapped = { ...fromBackendRule(saved, {}, stationNames.value), metricLabel: input.metricLabel, unit: input.unit }
     rawRules.value = [...rawRules.value, mapped].sort((a, b) => a.name.localeCompare(b.name))
     return mapped
   }
 
   const deleteRule = async (ruleId: string) => {
-    await $fetch(`${RULES_URL}/${encodeURIComponent(ruleId)}`, { method: 'DELETE' })
+    await apiV1(`${RULES_URL}/${encodeURIComponent(ruleId)}`, { method: 'DELETE' })
     rawRules.value = rawRules.value.filter(r => r.id !== ruleId)
   }
 

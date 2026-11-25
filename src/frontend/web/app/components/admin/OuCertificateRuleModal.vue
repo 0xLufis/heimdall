@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, watch, onMounted } from 'vue'
 import {
@@ -108,7 +109,7 @@ async function saveRule() {
     }
 
     // One write; a refusal is shown, not sent again through another route.
-    const result = await $fetch('/api/proxy/v1/certificatemanagement/ou-rules', {
+    const result = await apiV1('certificatemanagement/ou-rules', {
       method: 'POST',
       body: payload
     })

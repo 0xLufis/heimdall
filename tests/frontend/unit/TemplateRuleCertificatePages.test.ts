@@ -114,11 +114,11 @@ beforeEach(() => {
     if (url === '/api/tickets/templates') return Promise.resolve({ templates })
     if (url === `/api/tickets/templates/${TEMPLATE}/versions`) return Promise.resolve(versions)
     if (/\/api\/tickets\/templates\/.+\/versions$/.test(url)) return Promise.reject({ statusCode: 404 })
-    if (url === '/api/proxy/v1/alert-rules') return Promise.resolve(backendRules)
+    if (url === '/api/v1/alert-rules') return Promise.resolve(backendRules)
     // `ruleId` filters in the backend, before the limit; without it the latest alerts of all rules.
-    if (url === '/api/proxy/v1/alerts') return Promise.resolve(options?.query?.ruleId ? backendAlerts.filter(a => a.ruleId === options.query.ruleId) : backendAlerts)
+    if (url === '/api/v1/alerts') return Promise.resolve(options?.query?.ruleId ? backendAlerts.filter(a => a.ruleId === options.query.ruleId) : backendAlerts)
     if (/\/alerts\/al-1\/acknowledge$/.test(url)) return Promise.resolve({ ...backendAlerts[0], acknowledgedAt: '2026-11-16T09:00:00Z', acknowledgedBy: 'Admin' })
-    if (url === `/api/proxy/v1/alert-rules/${RULE}` && method === 'PUT') return Promise.resolve({ ...backendRules[0], isEnabled: options.body.isEnabled })
+    if (url === `/api/v1/alert-rules/${RULE}` && method === 'PUT') return Promise.resolve({ ...backendRules[0], isEnabled: options.body.isEnabled })
     if (url === '/api/machines') return Promise.resolve([{ id: STATION, displayName: 'L01-OP100 – Cover Fastener' }])
     if (url === '/api/pki/certificates') return Promise.resolve(certificates)
     if (url === '/api/pki/ca') return Promise.resolve(caRecord)
@@ -181,7 +181,7 @@ describe('alert rule page /dashboard/analytics/alert-rules/<id>', () => {
     const own = Array.from({ length: 200 }, (_, i) => ({ ...backendAlerts[1]!, id: `old-${i}`, triggeredAt: new Date(Date.parse('2026-10-01T00:00:00Z') - i * 3_600_000).toISOString() }))
     const others = backendAlerts.filter(a => a.ruleId !== RULE)
     const base = fetchMock.getMockImplementation()!
-    fetchMock.mockImplementation((url: string, options?: any) => url === '/api/proxy/v1/alerts'
+    fetchMock.mockImplementation((url: string, options?: any) => url === '/api/v1/alerts'
       ? Promise.resolve(options?.query?.ruleId === RULE ? own : others)
       : base(url, options))
     const { useAlertRules } = await import('~/composables/useAlertRules')
@@ -209,7 +209,7 @@ describe('alert rule page /dashboard/analytics/alert-rules/<id>', () => {
     expect(rows[0]!.text()).toMatch(/5\.2.*Active/s)
     expect(rows[1]!.text()).toMatch(/Acknowledged.*by Hal/s)
     // The page asks for its own rule's alerts, and words the list as what it now is.
-    expect(fetchMock).toHaveBeenCalledWith('/api/proxy/v1/alerts', { query: { ruleId: RULE, limit: 200 } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/alerts', { query: { ruleId: RULE, limit: 200 } })
     expect(section.text()).toContain('Every alert this rule raised, newest first.')
     expect(section.text()).not.toMatch(/among the latest|of all rules/)
     expect(wrapper.get('[data-testid="alert-rule-active"]').text()).toBe('1 active alert')
@@ -219,13 +219,13 @@ describe('alert rule page /dashboard/analytics/alert-rules/<id>', () => {
 
     await rows[0]!.get('[data-action="acknowledge"]').trigger('click')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith('/api/proxy/v1/alerts/al-1/acknowledge', { method: 'POST' })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/alerts/al-1/acknowledge', { method: 'POST' })
     expect(wrapper.get('[data-testid="alert-rule-active"]').text()).toBe('0 active alerts')
     wrapper.unmount()
   })
 
   it('a rule without alerts says so; an unknown rule is "not found"', async () => {
-    fetchMock.mockImplementation((url: string) => Promise.resolve(url === '/api/proxy/v1/alert-rules' ? backendRules : []))
+    fetchMock.mockImplementation((url: string) => Promise.resolve(url === '/api/v1/alert-rules' ? backendRules : []))
     const { useAlertRules } = await import('~/composables/useAlertRules')
     await useAlertRules().refresh()
     const quiet = await page('rule-2')

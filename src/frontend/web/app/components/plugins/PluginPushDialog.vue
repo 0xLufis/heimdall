@@ -13,9 +13,10 @@
  *     answers the id of the command it queued; the row follows that command (and shows who queued
  *     it). Only a backend without the id is matched by time instead, and the row says so.
  *
- * Data: `POST /api/v1/plugin/{id}/push/agent/{clientPcId}` through the BFF proxy (PluginManagement),
+ * Data: `POST /api/v1/plugin/{id}/push/agent/{clientPcId}` (PluginManagement),
  * `GET /api/clients/{id}/commands` for the delivery state, the client PC list for what agents report.
  */
+import { apiV1 } from '~/utils/apiV1'
 import { computed, ref, watch } from 'vue'
 import { RefreshCw, Search } from 'lucide-vue-next'
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogScrollContent, DialogTitle } from '~/components/ui/dialog'
@@ -149,7 +150,7 @@ async function push() {
   for (const result of results.value) {
     result.pushedAt = Date.now()
     try {
-      const answer = await $fetch<PluginPushResponse>(`/api/proxy/v1/Plugin/${encodeURIComponent(plugin.pluginId)}/push/agent/${encodeURIComponent(result.id)}`, { method: 'POST' })
+      const answer = await apiV1<PluginPushResponse>(`Plugin/${encodeURIComponent(plugin.pluginId)}/push/agent/${encodeURIComponent(result.id)}`, { method: 'POST' })
       result.commandId = pushedCommandId(answer)
       result.delivery = 'queued'
     } catch (caught) {

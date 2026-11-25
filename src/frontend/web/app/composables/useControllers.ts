@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { ref, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import type { IndustrialController } from '~/types/domain'
 import { getMaintenanceService } from '~/services/maintenance'
@@ -39,7 +40,7 @@ export const useControllers = (options: UseControllersOptions = {}) => {
     if (!silent) isLoading.value = true
     error.value = null
     try {
-      const data = await $fetch<any[]>('/api/proxy/ClientPc')
+      const data = await apiV1<any[]>('ClientPc')
       // Merged into the list on screen (reconcileById): the 5 s poll used to replace every
       // controller object and re-render every card of the fleet, whether anything changed or not.
       const fetched: IndustrialController[] = (data || []).map((c: any) => ({
@@ -102,7 +103,7 @@ export const useControllers = (options: UseControllersOptions = {}) => {
    * means it has no signing key - see describeAgentCommandError.
    */
   const queueAgentCommand = async (controllerId: string, payload: unknown) => {
-    return await $fetch(`/api/proxy/AgentCommand/${encodeURIComponent(controllerId)}/update-config`, {
+    return await apiV1(`AgentCommand/${encodeURIComponent(controllerId)}/update-config`, {
       method: 'POST',
       body: { config: payload }
     })
@@ -126,7 +127,7 @@ export const useControllers = (options: UseControllersOptions = {}) => {
     }
     if (machineIds) payload.controlledMachineIds = machineIds
 
-    await $fetch(`/api/proxy/ClientPc/${controllerId}`, {
+    await apiV1(`ClientPc/${controllerId}`, {
       method: 'PUT',
       body: payload
     })

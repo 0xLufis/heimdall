@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Search, Cpu, X, Check, ChevronsUpDown } from 'lucide-vue-next'
 
@@ -48,11 +49,8 @@ async function loadMachines() {
   loading.value = true
   loadError.value = false
   try {
-    const fetchFn = typeof $fetch !== 'undefined' ? $fetch : (globalThis as any).$fetch
-    if (fetchFn) {
-      const data = await fetchFn('/api/proxy/v1/Machine')
-      machines.value = Array.isArray(data) ? data : []
-    }
+    const data = await apiV1('Machine')
+    machines.value = Array.isArray(data) ? data : []
   } catch (err) {
     console.warn('[MachineSearchCombobox] machine list unavailable:', err)
     machines.value = []

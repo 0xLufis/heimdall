@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { ref, watch } from 'vue'
 import {
   Dialog,
@@ -174,7 +175,7 @@ async function generatePreview() {
       tagTemplates: Object.fromEntries(validRules.map(r => [r.keyTemplate, r.valueTemplate]))
     }
 
-    const res = await $fetch<any>('/api/proxy/v1/activedirectory/preview-import', {
+    const res = await apiV1<any>('activedirectory/preview-import', {
       method: 'POST',
       body: payload
     })
@@ -202,7 +203,7 @@ async function executeImport() {
 
   try {
     // One import: a refused or failed import is shown, never sent a second time through another route.
-    const res = await $fetch<any>('/api/proxy/v1/activedirectory/import-hosts', {
+    const res = await apiV1<any>('activedirectory/import-hosts', {
       method: 'POST',
       body: { hosts: previewResults.value }
     })

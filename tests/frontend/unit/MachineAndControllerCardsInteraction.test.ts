@@ -159,7 +159,7 @@ describe('Station hardware schematic', () => {
     await flushPromises()
 
     const text = wrapper.text()
-    expect(fetchMock).toHaveBeenCalledWith('/api/proxy/v1/inventory/station-tree/st-laser')
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/inventory/station-tree/st-laser')
     expect(text).toContain('Rotor Laser Welding Cell')
     expect(text).toContain('nv-ipc-l2-laser')
     expect(text).toContain('Optic Head')

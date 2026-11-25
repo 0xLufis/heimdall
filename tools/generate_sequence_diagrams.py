@@ -169,7 +169,7 @@ sequenceDiagram
     autonumber
     actor Admin as IT Administrator
     participant WebUI as Nuxt 4 Admin Console (System Settings)
-    participant NitroBFF as Nuxt Nitro BFF (/api/proxy/v1/activedirectory/*)
+    participant NitroBFF as Nitro pass-through (/api/v1/activedirectory/*)
     participant ADController as ActiveDirectoryController (REST, ItAdministration policy)
     participant Directory as Simulated plant directory (fixtures/enterprise_plant_dataset.json)
     participant DB as AppDbContext (PostgreSQL)
@@ -177,7 +177,7 @@ sequenceDiagram
     Note over Admin,DB: Flow 3: Active Directory OU Discovery & Batch Import Flow (simulated directory, dev features only)
 
     Admin->>+WebUI: Open the Active Directory section
-    WebUI->>+NitroBFF: GET /api/proxy/v1/activedirectory/ous
+    WebUI->>+NitroBFF: GET /api/v1/activedirectory/ous
     NitroBFF->>+ADController: GET /api/v1/ActiveDirectory/ous (session bearer + X-Organization-Id)
     ADController->>DB: Query existing ClientPc hostnames & AdOuGovernances
     DB-->>ADController: Imported hostnames & OU approvals (read_write / read_only / unapproved)
@@ -191,13 +191,13 @@ sequenceDiagram
     Note over WebUI,NitroBFF: Without the backend the BFF answers /api/activedirectory/* from its own dataset store
 
     Admin->>+WebUI: Select OUs, naming pattern & tag rules, click "Preview"
-    WebUI->>+NitroBFF: POST /api/proxy/v1/activedirectory/preview-import
+    WebUI->>+NitroBFF: POST /api/v1/activedirectory/preview-import
     NitroBFF->>+ADController: POST /api/v1/ActiveDirectory/preview-import
     ADController-->>-NitroBFF: Preview { totalFound, preview: hosts with resolved names and OU tags }
     NitroBFF-->>-WebUI: Preview rows
 
     Admin->>WebUI: Click "Import"
-    WebUI->>+NitroBFF: POST /api/proxy/v1/activedirectory/import-hosts { hosts: [...] }
+    WebUI->>+NitroBFF: POST /api/v1/activedirectory/import-hosts { hosts: [...] }
     NitroBFF->>+ADController: POST /api/v1/ActiveDirectory/import-hosts
     ADController->>DB: Check AdOuGovernance of every target OU (403 unless approved read_write)
     ADController->>DB: Insert or update ClientPc rows (VLAN, OU path, OU tags, certificate from an auto-enroll OU rule)
@@ -213,7 +213,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor SecAdmin as Security Administrator
-    participant Settings as System Settings PKI panel (Nuxt, via /api/proxy/v1/certificatemanagement)
+    participant Settings as System Settings PKI panel (Nuxt, via /api/v1/certificatemanagement)
     participant CertController as CertificateManagementController (ItAdministration policy)
     participant Pki as PkiService (X.509, BCL X509Chain)
     participant DB as PostgreSQL (trusted_ca_certificates, ou_certificate_rules, client_certificates)
@@ -270,7 +270,7 @@ sequenceDiagram
     actor Engineer as Maintenance Engineer / Operator
     participant CadMap as Plant Map (station pin, right-click menu)
     participant Workbench as Station workbench (/dashboard/machines?tree={id})
-    participant NitroBFF as Nuxt Nitro BFF (/api/proxy/v1/*)
+    participant NitroBFF as Nitro pass-through (/api/v1/*)
     participant InvCtrl as InventoryController (REST API)
     participant TptRepo as AssetRepository (EF Core TPT)
     participant DB as PostgreSQL (stations, StationControllers, client_pcs, machine_components, inventory_items)
@@ -280,7 +280,7 @@ sequenceDiagram
     Engineer->>+CadMap: Right-click a station pin (e.g. L01-OP030), "Inspect Component Tree"
     CadMap->>+Workbench: Navigate to /dashboard/machines?search=L01-OP030&tree={id}
     deactivate CadMap
-    Workbench->>+NitroBFF: GET /api/proxy/v1/inventory/station-tree/{id}
+    Workbench->>+NitroBFF: GET /api/v1/inventory/station-tree/{id}
     NitroBFF->>+InvCtrl: GET /api/v1/inventory/station-tree/{id} (session bearer + X-Organization-Id)
     InvCtrl->>+TptRepo: GetStationComponentTreeAsync(id)
 
@@ -304,7 +304,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor Admin as Site Automation Engineer
-    participant WebUI as Nuxt Web Admin Panel (via /api/proxy/AgentCommand)
+    participant WebUI as Nuxt Web Admin Panel (via /api/v1/AgentCommand)
     participant CmdCtrl as AgentCommandController (REST)
     participant DB as PostgreSQL (queued_agent_commands)
     participant Ingest as MqttIngestionHostedService / TelemetryIngestionService

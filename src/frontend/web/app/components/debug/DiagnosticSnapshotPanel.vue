@@ -4,6 +4,7 @@
  * only into dev builds (`__HEIMDALL_DEV__`; the telemetry stream page loads it lazily and a production build drops
  * it) and shown there with HEIMDALL_ENABLE_DEBUG.
  */
+import { apiV1 } from '~/utils/apiV1'
 import { computed, ref } from 'vue'
 import { Zap, AlertTriangle, CheckCircle2, Download, Eye, History, Loader2, Copy, Check, FileText, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
@@ -50,8 +51,8 @@ async function triggerDiagnosticSnapshot() {
   snapshotError.value = null
 
   try {
-    const res = await $fetch<DiagnosticSnapshotSummary>(
-      `/api/proxy/ClientPc/${props.controller.id}/snapshot`,
+    const res = await apiV1<DiagnosticSnapshotSummary>(
+      `/api/v1/ClientPc/${encodeURIComponent(props.controller.id)}/snapshot`,
       { method: 'POST' }
     )
     latestSnapshot.value = res
@@ -68,8 +69,8 @@ async function fetchSnapshotHistory() {
   if (!props.controller) return
   isLoadingHistory.value = true
   try {
-    snapshotHistory.value = await $fetch<DiagnosticSnapshotSummary[]>(
-      `/api/proxy/ClientPc/${props.controller.id}/snapshots`
+    snapshotHistory.value = await apiV1<DiagnosticSnapshotSummary[]>(
+      `/api/v1/ClientPc/${encodeURIComponent(props.controller.id)}/snapshots`
     )
   } catch (err) {
     console.error('Failed to load snapshot history', err)

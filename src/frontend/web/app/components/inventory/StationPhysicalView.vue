@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { controllerPath } from '~/utils/entityLinks'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, watch } from 'vue'
@@ -99,7 +100,7 @@ const loadTree = async (stationId: string) => {
   if (!stationId) return
   loading.value = true
   try {
-    const res = await $fetch<any>(`/api/proxy/v1/inventory/station-tree/${encodeURIComponent(stationId)}`)
+    const res = await apiV1<any>(`inventory/station-tree/${encodeURIComponent(stationId)}`)
     if (mine !== request) return
     tree.value = res ?? null
   } catch (caught) {

@@ -14,7 +14,7 @@ const BASE = '/api/v1/lua'
 const scriptPath = (id: string) => `${BASE}/scripts/${encodeURIComponent(id)}`
 
 /**
- * Schedules and run history of Lua scripts (`LuaScheduleController` through the BFF's `/api/v1/lua` proxy).
+ * Schedules and run history of Lua scripts (`LuaScheduleController`, `/api/v1/lua` on the web origin).
  * Calls throw on failure (the message is in `error`) except `preview`, which answers the backend's 400 reason.
  */
 export function useLuaSchedules() {

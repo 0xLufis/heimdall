@@ -9,6 +9,7 @@
  * Query: `?search=` (alias `?query=`) filters the directory. The links that used to open a station
  * inside this page (`?id=`, `?tree=`, `?decommission=`) are redirected to the station's page.
  */
+import { apiV1 } from '~/utils/apiV1'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -116,7 +117,7 @@ const fetchData = async () => {
     const [machRes, kpiRes] = await Promise.allSettled([
       // Decommissioned stations are part of this page (status filter), so ask for them explicitly.
       $fetch<any[]>('/api/machines', { query: { includeDecommissioned: true } }),
-      $fetch<any[]>('/api/proxy/v1/Analytics/kpis').catch(() => [])
+      apiV1<any[]>('Analytics/kpis').catch(() => [])
     ])
 
     machines.value = machRes.status === 'fulfilled' && Array.isArray(machRes.value) ? machRes.value : []

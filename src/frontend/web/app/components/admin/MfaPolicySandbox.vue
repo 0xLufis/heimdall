@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { NativeSelect } from '~/components/ui/native-select'
 import { ref, onMounted } from 'vue'
 import { Button } from '@/components/ui/button'
@@ -43,7 +44,7 @@ async function runSandboxEvaluation() {
 
     sandboxError.value = ''
     // The backend evaluates against the stored policy (SystemAdministration); there is no other copy.
-    sandboxResult.value = await $fetch('/api/proxy/v1/systemsettings/mfa-policy/evaluate', {
+    sandboxResult.value = await apiV1('systemsettings/mfa-policy/evaluate', {
       method: 'POST',
       body: payload
     })

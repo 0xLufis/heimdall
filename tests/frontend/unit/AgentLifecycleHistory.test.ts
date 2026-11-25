@@ -40,7 +40,7 @@ describe('agent lifecycle history', () => {
     const id = ref<string | null>(PC)
     const history = useAgentLifecycleHistory(id)
     await vi.waitFor(() => expect(history.entries.value).toHaveLength(LIFECYCLE_HISTORY_PAGE))
-    expect(fetchMock).toHaveBeenCalledWith(`/api/proxy/v1/ClientPc/${PC}/agent-events`, { query: { source: 'AgentLifecycle', take: LIFECYCLE_HISTORY_PAGE } })
+    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/ClientPc/${PC}/agent-events`, { query: { source: 'AgentLifecycle', take: LIFECYCLE_HISTORY_PAGE } })
     expect(history.hasMore.value).toBe(true)
     await history.loadOlder()
     expect((fetchMock.mock.calls[1] as any[])[1].query.before).toBe(stored(LIFECYCLE_HISTORY_PAGE - 1).timestamp)

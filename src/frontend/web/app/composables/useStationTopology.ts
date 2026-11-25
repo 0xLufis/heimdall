@@ -1,7 +1,8 @@
+import { apiV1 } from '~/utils/apiV1'
 import { ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
 
 /**
- * One station's hardware topology (`GET /api/v1/inventory/station-tree/{id}` through the BFF proxy):
+ * One station's hardware topology (`GET /api/v1/inventory/station-tree/{id}`):
  * its controllers with their internal components, the installed serialized parts and the linked
  * 3D model. Shared by the station page and the station quick-view drawer.
  *
@@ -65,7 +66,7 @@ export function useStationTopology(
     if (tree.value && String(tree.value.stationId) !== id) tree.value = null
     loading.value = true
     try {
-      const res = await $fetch<StationTree>(`/api/proxy/v1/inventory/station-tree/${encodeURIComponent(id)}`)
+      const res = await apiV1<StationTree>(`inventory/station-tree/${encodeURIComponent(id)}`)
       if (mine !== request) return
       if (res) {
         tree.value = res

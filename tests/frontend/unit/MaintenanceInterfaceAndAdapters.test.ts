@@ -79,7 +79,7 @@ describe('IMaintenanceService & Provider Architecture', () => {
       // A refusal reaches the caller; no second attempt through the backend proxy.
       await expect(provider.createTicket({ title: 'Refused', priority: 'High', stationId: 'OP40' })).rejects.toMatchObject({ statusCode: 400 })
       const calls = vi.mocked($fetch).mock.calls.map(c => `${(c[1] as any)?.method || 'GET'} ${c[0]}`)
-      expect(calls.filter(c => c.startsWith('POST') && c.includes('/api/proxy/MaintenanceTicket'))).toHaveLength(0)
+      expect(calls.filter(c => c.startsWith('POST') && c.includes('/api/v1/MaintenanceTicket'))).toHaveLength(0)
     } finally {
       provider.destroy()
     }

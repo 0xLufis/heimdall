@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { NativeSelect } from '~/components/ui/native-select'
 /**
  * Binds station metrics to the station's components (`GET/PUT /api/machines/{id}/component-telemetry/bindings`),
@@ -32,7 +33,7 @@ async function load() {
   try {
     const [bindings, comps] = await Promise.all([
       $fetch<ComponentTelemetryBinding[]>(`/api/machines/${encodeURIComponent(props.stationId)}/component-telemetry/bindings`),
-      $fetch<any[]>(`/api/proxy/v1/Component/machine/${encodeURIComponent(props.stationId)}`).catch(() => [])
+      apiV1<any[]>(`Component/machine/${encodeURIComponent(props.stationId)}`).catch(() => [])
     ])
     rows.value = (bindings ?? []).map(b => ({ componentId: b.componentId, metric: b.metric, label: b.label ?? '', unit: b.unit ?? '' }))
     components.value = (Array.isArray(comps) ? comps : [])

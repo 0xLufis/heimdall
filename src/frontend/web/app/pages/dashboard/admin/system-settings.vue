@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import ThrottledReportersPanel from '~/components/admin/ThrottledReportersPanel.vue'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
@@ -178,7 +179,7 @@ async function loadAllData() {
   try {
     // 1. System Settings
     try {
-      const res = await $fetch<any[]>('/api/proxy/v1/systemsettings')
+      const res = await apiV1<any[]>('systemsettings')
       if (res && res.length > 0) {
         for (const item of res) {
           if (item.key === 'AgentMasterTemplate') masterPolicy.value = JSON.parse(item.valueJson)
@@ -198,7 +199,7 @@ async function loadAllData() {
     mfaPolicyLoaded.value = false
     mfaPolicyError.value = ''
     try {
-      const mfaRes = await $fetch<typeof mfaPolicy.value>('/api/proxy/v1/systemsettings/mfa-policy')
+      const mfaRes = await apiV1<typeof mfaPolicy.value>('systemsettings/mfa-policy')
       if (mfaRes) {
         mfaPolicy.value = mfaRes
         mfaPolicyLoaded.value = true
@@ -209,7 +210,7 @@ async function loadAllData() {
 
     // 3. Active Directory OUs
     try {
-      const ousRes = await $fetch<any>('/api/proxy/v1/activedirectory/ous')
+      const ousRes = await apiV1<any>('activedirectory/ous')
       if (ousRes) adOus.value = ousRes
     } catch (err) {
       console.warn('[system-settings] Active Directory OUs unavailable:', err)
@@ -217,7 +218,7 @@ async function loadAllData() {
 
     // 5. OU Certificate Rules (counted on the AD tab; the Certificates tab lists them)
     try {
-      const rulesRes = await $fetch<any>('/api/proxy/v1/certificatemanagement/ou-rules')
+      const rulesRes = await apiV1<any>('certificatemanagement/ou-rules')
       if (rulesRes) ouRules.value = rulesRes
     } catch (err) {
       console.warn('[system-settings] OU certificate rules unavailable:', err)
@@ -244,7 +245,7 @@ async function saveCurrentCategory() {
 
   try {
     if (activeTab.value === 'agent-master') {
-      await $fetch('/api/proxy/v1/systemsettings/AgentMasterTemplate', {
+      await apiV1('systemsettings/AgentMasterTemplate', {
         method: 'PUT',
         body: { valueJson: JSON.stringify(masterPolicy.value) }
       })
@@ -254,7 +255,7 @@ async function saveCurrentCategory() {
         ? { kind: 'all-organizations' }
         : { kind: 'active-organization' }
       try {
-        const res = await $fetch<{ dispatchedCount?: number; skippedCount?: number }>('/api/proxy/v1/systemsettings/push-agent-master-policy', {
+        const res = await apiV1<{ dispatchedCount?: number; skippedCount?: number }>('systemsettings/push-agent-master-policy', {
           method: 'POST',
           body: masterPolicyPushBody(masterPolicy.value, scope)
         })
@@ -265,7 +266,7 @@ async function saveCurrentCategory() {
       return
     } else if (activeTab.value === 'auth') {
       // Save global auth policy
-      await $fetch('/api/proxy/v1/systemsettings/AuthPolicy', {
+      await apiV1('systemsettings/AuthPolicy', {
         method: 'PUT',
         body: { valueJson: JSON.stringify(authPolicy.value) }
       })
@@ -273,14 +274,14 @@ async function saveCurrentCategory() {
       // form's starting values. The rest of the tab is still saved; the skipped part is reported below.
       const mfaSkipped = !mfaPolicyLoaded.value
       if (!mfaSkipped) {
-        await $fetch('/api/proxy/v1/systemsettings/mfa-policy', {
+        await apiV1('systemsettings/mfa-policy', {
           method: 'PUT',
           body: mfaPolicy.value
         })
       }
       // Save Admin Role Delegation (always both switches, as explicit booleans)
       try {
-        await $fetch('/api/proxy/v1/systemsettings/admin-role-delegation', {
+        await apiV1('systemsettings/admin-role-delegation', {
           method: 'PUT',
           body: normalizeAdminRoleDelegation(adminRoleDelegation.value)
         })
@@ -293,7 +294,7 @@ async function saveCurrentCategory() {
         return
       }
     } else if (activeTab.value === 'integrations') {
-      await $fetch('/api/proxy/v1/systemsettings/OpcUaConfig', {
+      await apiV1('systemsettings/OpcUaConfig', {
         method: 'PUT',
         body: {
           valueJson: JSON.stringify({

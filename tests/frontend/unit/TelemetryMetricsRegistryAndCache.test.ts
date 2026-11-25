@@ -66,7 +66,7 @@ globalThis.$fetch = vi.fn(async (url: string, opts?: any) => {
     return all
   }
 
-  if (url === '/api/analytics/trends' || url === '/api/proxy/v1/analytics/trends') {
+  if (url === '/api/analytics/trends' || url === '/api/v1/analytics/trends') {
     const metricKey = opts?.params?.metric || 'cycle_time'
     const machineId = opts?.params?.machineId || 'm-op20'
     const range = opts?.params?.range || '8h'

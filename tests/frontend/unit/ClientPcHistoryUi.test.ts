@@ -163,7 +163,7 @@ describe('client PC page: history and commands', () => {
     ] })
     eventsAnswer = () => Promise.resolve([{ id: 'e-1', source: 'AgentLifecycle', level: 'Info', message: 'Agent started', timestamp: '2026-11-16T05:09:39Z' }])
     fetchMock = vi.fn((url: string, options?: any) => {
-      if (url === '/api/proxy/ClientPc') return Promise.resolve([controller])
+      if (url === '/api/v1/ClientPc') return Promise.resolve([controller])
       if (String(url).endsWith('/metrics')) return metricsAnswer(options?.query ?? {})
       if (String(url).endsWith('/commands')) return commandsAnswer(options?.query ?? {})
       if (String(url).includes('/agent-events')) return eventsAnswer()

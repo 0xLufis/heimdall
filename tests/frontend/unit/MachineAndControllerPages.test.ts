@@ -107,11 +107,11 @@ beforeEach(() => {
   fetchMock = vi.fn((url: string) => {
     if (url === '/api/machines') return machinesAnswer()
     if (url === '/api/tickets') return Promise.resolve({ tickets })
-    if (url === '/api/proxy/ClientPc') return controllersAnswer()
+    if (url === '/api/v1/ClientPc') return controllersAnswer()
     if (url === '/api/organizations') return organizationsAnswer()
     if (String(url).includes('/service-logs')) return Promise.resolve([{ id: 'log-1', timestamp: '2026-11-14T20:30:31Z', author: 'MachineController', entryType: 'EmergencyRepair', summary: 'Machine-raised incident ticket created', linkedTicketId: 't-1' }])
     if (String(url).includes('station-tree')) return Promise.resolve({ stationId: ACTIVE, controllers: [{ id: CTRL, hostname: 'IPC-L01-MAIN' }], installedParts: [{ id: 'p-1', name: 'Spindle' }] })
-    if (String(url).includes('/api/proxy/v1/Machine/')) return Promise.resolve({ criticality: 'Tier2_Major', technologies: ['Fastening'] })
+    if (String(url).includes('/api/v1/Machine/')) return Promise.resolve({ criticality: 'Tier2_Major', technologies: ['Fastening'] })
     if (String(url).includes('/api/dedications/coverage/')) return Promise.resolve({ resolved: { effectiveAssigneeId: 'usr-31', effectiveAssigneeName: 'Screwy McTorque', effectiveGroupId: 'grp-1', effectiveGroupName: 'Fastening Crew', recipeName: 'Fastening dispatch' } })
     if (String(url).includes('/api/escalations/matrix/preview')) return Promise.resolve({ ladder: [{ level: 1, levelId: 'l1', name: 'Shift lead', enabled: true, thresholdMinutes: 30, targetLabel: 'Shift leader', handover: 'Notification', recipients: [{ id: 'usr-9', name: 'Hal' }] }, { level: 4, levelId: 'l4', name: 'Plant', enabled: false, thresholdMinutes: 480, targetLabel: 'Director', handover: 'Notification', recipients: [] }] })
     if (String(url).includes('/agent-events')) return Promise.resolve([{ id: 'e-1', source: 'AgentLifecycle', level: 'Info', message: 'Agent started', timestamp: '2026-11-16T05:09:39Z' }])
@@ -335,7 +335,7 @@ describe('controller page /dashboard/clients/<id>', () => {
     await wrapper.find('[data-testid="tab-commands"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-timeline]').text()).toContain('Agent started')
-    expect(fetchMock.mock.calls.some(([url]) => String(url) === `/api/proxy/v1/ClientPc/${CTRL}/agent-events`)).toBe(true)
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === `/api/v1/ClientPc/${CTRL}/agent-events`)).toBe(true)
   })
 
   it('the header actions open the command and remote-view dialogs for this controller', async () => {

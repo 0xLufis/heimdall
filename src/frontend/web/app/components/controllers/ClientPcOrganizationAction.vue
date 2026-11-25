@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
  * System administrators assign a client PC without an organisation to one, or move it to another
- * (`PUT /api/proxy/v1/ClientPc/{id}/organization`, backend policy SystemAdministration). The backend moves the
+ * (`PUT /api/v1/ClientPc/{id}/organization`, backend policy SystemAdministration). The backend moves the
  * PC's stations, hardware and history along and refuses (409) a move that would leave references between
  * organisations: its reasons are shown as the backend wrote them. The page shows this only to system
  * administrators; the backend decides either way.
  */
+import { apiV1 } from '~/utils/apiV1'
 import { computed, ref } from 'vue'
 import { Button } from '~/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '~/components/ui/native-select'
@@ -37,7 +38,7 @@ async function submit() {
   error.value = null
   conflicts.value = null
   try {
-    await $fetch(`/api/proxy/v1/ClientPc/${encodeURIComponent(props.controllerId)}/organization`, {
+    await apiV1(`ClientPc/${encodeURIComponent(props.controllerId)}/organization`, {
       method: 'PUT',
       body: { organizationId: target.value }
     })

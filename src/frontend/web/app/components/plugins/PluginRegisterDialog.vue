@@ -9,6 +9,7 @@
  *
  * A package with manifest problems cannot be registered. Emits `registered` with the response.
  */
+import { apiV1 } from '~/utils/apiV1'
 import { computed, ref, watch } from 'vue'
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogScrollContent, DialogTitle } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
@@ -71,7 +72,7 @@ async function inspect() {
   error.value = ''
   try {
     packageBase64.value = await fileToBase64(packageFile.value)
-    inspection.value = await $fetch<PluginInspection>('/api/proxy/v1/Plugin/inspect', { method: 'POST', body: { packageBase64: packageBase64.value } })
+    inspection.value = await apiV1<PluginInspection>('Plugin/inspect', { method: 'POST', body: { packageBase64: packageBase64.value } })
     acknowledged.value = false
     step.value = 'review'
   } catch (caught) {
@@ -96,7 +97,7 @@ async function register() {
   busy.value = true
   error.value = ''
   try {
-    result.value = await $fetch<PluginRegistration>('/api/proxy/v1/Plugin/signed', { method: 'POST', body: { packageBase64: packageBase64.value, signature: signature.value } })
+    result.value = await apiV1<PluginRegistration>('Plugin/signed', { method: 'POST', body: { packageBase64: packageBase64.value, signature: signature.value } })
     step.value = 'done'
     emit('registered', result.value)
   } catch (caught) {

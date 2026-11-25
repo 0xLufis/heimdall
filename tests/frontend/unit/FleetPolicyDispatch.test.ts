@@ -89,7 +89,7 @@ describe('the telemetry configuration page', () => {
     })
     dispatchAnswer = async () => ({ success: true })
     fetchMock = vi.fn(async (url: string, options?: any) => {
-      if (url === '/api/proxy/ClientPc') return hosts
+      if (url === '/api/v1/ClientPc') return hosts
       if (url === '/api/telemetry/config') return auth.role === 'system_admin' ? { ...POLICY } : null
       if (url === '/api/telemetry/dispatch') return dispatchAnswer(options.body.clientPcId)
       return []

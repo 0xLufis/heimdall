@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { ChipGroup } from '~/components/ui/chip'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
@@ -430,7 +431,7 @@ async function queryScopeTargets(_q: string): Promise<TargetItem[]> {
   }
 
   try {
-    const stns = await $fetch<any[]>('/api/proxy/v1/Machine').catch(() => [])
+    const stns = await apiV1<any[]>('Machine').catch(() => [])
     if (stns && stns.length > 0) {
       return stns.map(s => ({
         id: s.customIdentifier || s.name || s.id,

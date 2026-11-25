@@ -238,7 +238,7 @@ describe('PluginPushDialog', () => {
     await flushPromises()
 
     const posts = fetchMock.mock.calls.filter(c => c[1]?.method === 'POST').map(c => c[0])
-    expect(posts).toEqual(['/api/proxy/v1/Plugin/acme.gauge/push/agent/pc-1', '/api/proxy/v1/Plugin/acme.gauge/push/agent/pc-win'])
+    expect(posts).toEqual(['/api/v1/Plugin/acme.gauge/push/agent/pc-1', '/api/v1/Plugin/acme.gauge/push/agent/pc-win'])
     const ok = wrapper.get('[data-testid="plugin-push-result-pc-1"]')
     expect(ok.attributes('data-delivery')).toBe('delivered')
     expect(ok.text()).toMatch(/Delivered/)

@@ -8,9 +8,10 @@
  * What an agent actually applied is on the client PC's page (Software tab, Plugins).
  *
  * Data: `GET / POST / DELETE /api/v1/plugin` and `POST /api/v1/plugin/{id}/push/agent/{clientPcId}`
- * through the BFF proxy (PluginManagement policy: engineering roles and platform administrators,
+ * (PluginManagement policy: engineering roles and platform administrators,
  * not the plant director).
  */
+import { apiV1 } from '~/utils/apiV1'
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { Plug, Plus, RefreshCw, Send, Trash2 } from 'lucide-vue-next'
@@ -42,7 +43,7 @@ const { showSkeleton, track } = useInitialLoad()
 
 async function load() {
   try {
-    const rows = await $fetch<PluginManifest[]>('/api/proxy/v1/Plugin')
+    const rows = await apiV1<PluginManifest[]>('Plugin')
     plugins.value = Array.isArray(rows) ? rows : []
     loadError.value = null
   } catch (caught) {
@@ -86,7 +87,7 @@ async function remove() {
   deleting.value = null
   if (!target) return
   try {
-    await $fetch(`/api/proxy/v1/Plugin/${encodeURIComponent(target.pluginId)}`, { method: 'DELETE' })
+    await apiV1(`Plugin/${encodeURIComponent(target.pluginId)}`, { method: 'DELETE' })
     toast.success(`Plugin "${target.name || target.pluginId}" removed`)
     await load()
   } catch (caught) {

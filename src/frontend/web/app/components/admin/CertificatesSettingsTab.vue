@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { ref, onMounted } from 'vue'
 import { Button } from '@/components/ui/button'
 import RbacButton from '@/components/common/RbacButton.vue'
@@ -51,7 +52,7 @@ const syncingCerts = ref(false)
 async function loadCertificateData() {
   // 4. PKI Root CA
   try {
-    const rootRes = await $fetch<any>('/api/proxy/v1/certificatemanagement/root-ca')
+    const rootRes = await apiV1<any>('certificatemanagement/root-ca')
     if (rootRes) rootCa.value = rootRes
   } catch (err) {
     console.warn('[system-settings] root CA unavailable:', err)
@@ -59,7 +60,7 @@ async function loadCertificateData() {
 
   // 5. OU Certificate Rules
   try {
-    const rulesRes = await $fetch<any>('/api/proxy/v1/certificatemanagement/ou-rules')
+    const rulesRes = await apiV1<any>('certificatemanagement/ou-rules')
     if (rulesRes) ouRules.value = rulesRes
   } catch (err) {
     console.warn('[system-settings] OU certificate rules unavailable:', err)
@@ -67,7 +68,7 @@ async function loadCertificateData() {
 
   // 6. Issued Client Certificates
   try {
-    const certsRes = await $fetch<any>('/api/proxy/v1/certificatemanagement')
+    const certsRes = await apiV1<any>('certificatemanagement')
     if (certsRes && Array.isArray(certsRes)) certificates.value = certsRes
   } catch (err) {
     console.warn('[system-settings] issued certificates unavailable:', err)
@@ -78,7 +79,7 @@ async function triggerOuCertificateSync() {
   syncingCerts.value = true
   message.value = ''
   try {
-    const res = await $fetch<any>('/api/proxy/v1/certificatemanagement/sync-ou-certificates', { method: 'POST' })
+    const res = await apiV1<any>('certificatemanagement/sync-ou-certificates', { method: 'POST' })
     message.value = res?.message || 'Synchronized certificates across all matching OU rules.'
     await loadCertificateData()
   } catch (err) {
@@ -90,7 +91,7 @@ async function triggerOuCertificateSync() {
 
 async function deleteOuRule(id: string) {
   try {
-    await $fetch(`/api/proxy/v1/certificatemanagement/ou-rules/${id}`, { method: 'DELETE' })
+    await apiV1(`certificatemanagement/ou-rules/${id}`, { method: 'DELETE' })
     ouRules.value = ouRules.value.filter(r => r.id !== id)
   } catch (err) {
     console.warn('[system-settings] OU certificate rule not deleted:', err)
@@ -109,7 +110,7 @@ function openNewOuRule() {
 
 async function revokeCertificate(id: string) {
   try {
-    await $fetch(`/api/proxy/v1/certificatemanagement/${id}/revoke`, { method: 'POST' })
+    await apiV1(`certificatemanagement/${id}/revoke`, { method: 'POST' })
     const c = certificates.value.find(cert => cert.id === id)
     if (c) c.status = 'Revoked'
   } catch (err) {
@@ -133,7 +134,7 @@ async function issueCertificate() {
   if (!newCertCN.value) return
   issuingCert.value = true
   try {
-    const res = await $fetch<any>('/api/proxy/v1/certificatemanagement/generate', {
+    const res = await apiV1<any>('certificatemanagement/generate', {
       method: 'POST',
       body: { commonName: newCertCN.value, validityYears: 1 }
     })

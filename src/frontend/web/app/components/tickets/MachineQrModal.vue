@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { ref, watch } from 'vue'
 import {
   Copy,
@@ -86,7 +87,7 @@ let machinesCache: any[] | null = null
 async function queryStations(q: string): Promise<TargetItem[]> {
   if (!machinesCache) {
     try {
-      const res = await $fetch<any[]>('/api/proxy/v1/Machine')
+      const res = await apiV1<any[]>('Machine')
       machinesCache = Array.isArray(res) ? res : []
     } catch (err) {
       console.warn('Failed to load machines for QR station search:', err)

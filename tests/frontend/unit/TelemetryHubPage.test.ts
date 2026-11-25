@@ -44,7 +44,7 @@ const clientPcs = [
 
 const fetchMock = vi.fn(async (url: string) => {
   if (url.startsWith('/api/telemetry/station-kpis')) return stationKpis
-  if (url.startsWith('/api/proxy/ClientPc')) return clientPcs
+  if (url.startsWith('/api/v1/ClientPc')) return clientPcs
   return []
 })
 

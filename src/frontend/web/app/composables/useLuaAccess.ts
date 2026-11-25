@@ -6,8 +6,8 @@ const BASE = '/api/v1/lua'
 const requestPath = (id: string) => `${BASE}/access-requests/${encodeURIComponent(id)}`
 
 /**
- * Access requests and grants of Lua scripts (`LuaAccessRequestController` through the BFF's
- * `/api/v1/lua` proxy). Calls throw on failure; read the backend's reason with `fetchErrorMessage`.
+ * Access requests and grants of Lua scripts (`LuaAccessRequestController`, `/api/v1/lua`
+ * on the web origin). Calls throw on failure; read the backend's reason with `fetchErrorMessage`.
  */
 export function useLuaAccess() {
   /**

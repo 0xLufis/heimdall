@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { ref, onMounted, watch } from 'vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
@@ -138,7 +139,7 @@ async function evaluateUserMfaPolicy() {
   try {
     // The backend evaluates its stored policy for the session's role (any signed-in user; the policy itself
     // stays with system administrators).
-    mfaEvaluation.value = await $fetch('/api/proxy/v1/systemsettings/mfa-policy/me', {
+    mfaEvaluation.value = await apiV1('systemsettings/mfa-policy/me', {
       query: mfaState.value.lastVerifiedAt ? { lastMfaAt: mfaState.value.lastVerifiedAt } : {}
     })
   } catch (err) {

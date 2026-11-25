@@ -10,6 +10,7 @@
  * Data: the shared fleet store (`useControllers`: 5 s poll plus `TelemetryReceived` /
  * `AgentLifecycleChanged` hub events), the stored agent events and crash reports of this PC.
  */
+import { apiV1 } from '~/utils/apiV1'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Plug, Eye, MapPin, Monitor, RefreshCw, Send } from 'lucide-vue-next'
@@ -294,7 +295,7 @@ const registeredManifests = ref<PluginManifest[]>([])
 async function loadRegisteredManifests() {
   if (!canManagePlugins.value || registeredManifests.value.length) return
   try {
-    const rows = await $fetch<PluginManifest[]>('/api/proxy/v1/Plugin')
+    const rows = await apiV1<PluginManifest[]>('Plugin')
     registeredManifests.value = Array.isArray(rows) ? rows : []
   } catch {
     registeredManifests.value = []
@@ -342,7 +343,7 @@ async function loadEvents() {
   const id = controllerId.value
   if (!id) return
   try {
-    const rows = await $fetch<AgentEvent[]>(`/api/proxy/v1/ClientPc/${encodeURIComponent(id)}/agent-events`, { query: { take: 100 } })
+    const rows = await apiV1<AgentEvent[]>(`ClientPc/${encodeURIComponent(id)}/agent-events`, { query: { take: 100 } })
     if (controllerId.value === id) events.value = Array.isArray(rows) ? rows : []
     eventsError.value = ''
   } catch (caught) {

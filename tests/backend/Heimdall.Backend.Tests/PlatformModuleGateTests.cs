@@ -313,44 +313,4 @@ public class PlatformModuleGateTests : IClassFixture<CustomWebApplicationFactory
         Assert.Contains("['" + string.Join("', '", PlatformModuleFlags.TrueWords) + "'].includes(trimmed)", ts);
         Assert.Contains("['" + string.Join("', '", PlatformModuleFlags.FalseWords) + "'].includes(trimmed)", ts);
     }
-
-    /// <summary>
-    /// Backend route prefixes the backend gates but the BFF's generic proxy does not (its map is per first path segment,
-    /// and these share theirs with core endpoints or are missing): a BFF follow-up, kept exact so it is noticed when
-    /// the BFF catches up. The BFF gates its own routes of the first two (<c>/api/integrations/task-trackers</c>,
-    /// <c>/api/terminal/ticket</c>) in <c>02.moduleGating.ts</c>.
-    /// </summary>
-    private static readonly string[] GatedOnlyByTheBackend = { "escalations", "integrations/task-trackers", "terminal/tickets" };
-
-    [Fact]
-    public void BackendPathMap_AgreesWithTheBffProxy()
-    {
-        var ts = Web("server", "utils", "featureFlags.ts");
-        var block = Regex.Match(ts, @"PROXY_MODULE_SEGMENTS[^{]*\{([^}]*)\}").Groups[1].Value;
-        var bff = Regex.Matches(block, @"'?([A-Za-z-]+)'?\s*:\s*'(ticketing|inventory|telemetry)'")
-            .ToDictionary(m => m.Groups[1].Value.ToLowerInvariant(), m => Enum.Parse<PlatformModuleId>(m.Groups[2].Value, ignoreCase: true));
-        Assert.NotEmpty(bff);
-
-        // The controller-level module of every /api/v1 endpoint, by its path below /api/v1.
-        var routes = Endpoints(_factory.Services).Where(e => Action(e) != null)
-            .Select(e => (Path: (e.RoutePattern.RawText ?? string.Empty).TrimStart('/').ToLowerInvariant(),
-                Module: Action(e)!.ControllerTypeInfo.GetCustomAttributes(typeof(PlatformModuleAttribute), true).Cast<PlatformModuleAttribute>().Single().Module))
-            .Where(r => r.Path.StartsWith("api/v1/", StringComparison.Ordinal))
-            .Select(r => (Path: r.Path["api/v1/".Length..], r.Module))
-            .ToList();
-
-        // Every segment the BFF gates belongs to that module here, for every controller under it.
-        foreach (var (segment, module) in bff)
-        {
-            var under = routes.Where(r => r.Path.Split('/')[0] == segment).ToList();
-            Assert.True(under.Count > 0, $"The BFF gates '{segment}', which is no backend path");
-            Assert.All(under, r => Assert.True(r.Module == module, $"api/v1/{r.Path} is {r.Module} here, {module} in the BFF"));
-        }
-
-        // Every gated backend controller is covered by the BFF, or listed as a known gap.
-        var uncovered = routes.Where(r => r.Module != PlatformModuleId.Core && !bff.ContainsKey(r.Path.Split('/')[0]))
-            .Select(r => GatedOnlyByTheBackend.FirstOrDefault(p => r.Path == p || r.Path.StartsWith(p + "/", StringComparison.Ordinal)) ?? r.Path)
-            .Distinct().OrderBy(p => p).ToList();
-        Assert.Equal(GatedOnlyByTheBackend.OrderBy(p => p), uncovered);
-    }
 }

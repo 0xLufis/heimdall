@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { ref } from 'vue'
 
 export interface OrganizationMachineTypesResponse {
@@ -36,10 +37,10 @@ export function useOrganizationMachineTypes() {
     isLoading.value = true
     try {
       const url = orgId
-        ? `/api/proxy/v1/Machine/organization-types?organizationId=${encodeURIComponent(orgId)}`
-        : '/api/proxy/v1/Machine/organization-types'
+        ? `/api/v1/Machine/organization-types?organizationId=${encodeURIComponent(orgId)}`
+        : '/api/v1/Machine/organization-types'
 
-      const data = await $fetch<OrganizationMachineTypesResponse>(url)
+      const data = await apiV1<OrganizationMachineTypesResponse>(url)
 
       if (data) {
         if (data.allCategories?.length) allCategories.value = data.allCategories
@@ -63,7 +64,7 @@ export function useOrganizationMachineTypes() {
       }
 
       // A refused save is thrown: the categories are shown as saved only after the backend took them.
-      await $fetch('/api/proxy/v1/Machine/organization-types', {
+      await apiV1('Machine/organization-types', {
         method: 'PUT',
         body: payload
       })

@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { ref, onMounted, getCurrentInstance } from 'vue'
 import type { ProductionStation } from '~/types/domain'
 import { asFetchError } from '~/utils/fetchError'
@@ -18,7 +19,7 @@ export const useStations = (options: UseStationsOptions = {}) => {
     isLoading.value = true
     error.value = null
     try {
-      const data = await $fetch<any[]>('/api/proxy/Machine')
+      const data = await apiV1<any[]>('Machine')
       stations.value = (data || []).map((m: any) => ({
         id: m.id || m.Id,
         name: m.name || m.Name || '',
@@ -53,7 +54,7 @@ export const useStations = (options: UseStationsOptions = {}) => {
       pinnedObjectHandle: station.pinnedObjectHandle,
       organizationId: station.organizationId
     }
-    const created = await $fetch<any>('/api/proxy/Machine', {
+    const created = await apiV1<any>('Machine', {
       method: 'POST',
       body: payload
     })
@@ -74,7 +75,7 @@ export const useStations = (options: UseStationsOptions = {}) => {
       controllerIds
     }
 
-    await $fetch(`/api/proxy/Machine/${stationId}`, {
+    await apiV1(`Machine/${stationId}`, {
       method: 'PUT',
       body: payload
     })

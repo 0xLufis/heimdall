@@ -4,7 +4,7 @@ import { createServer, request, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 // The BFF's pass-through proxies stream request bodies and cut them at a limit (413) instead of reading
-// whole bodies into memory first (review remote-13): /api/proxy (proxyToBackend), the task tracker webhook
+// whole bodies into memory first (review remote-13): proxyToBackend, the task tracker webhook
 // relay (proxyToBackendAnonymous) and /hubs/*.
 const state = vi.hoisted(() => ({ session: null as any }))
 vi.mock('~~/server/utils/auth', () => ({ auth: { api: { getSession: vi.fn(async () => state.session) } } }))

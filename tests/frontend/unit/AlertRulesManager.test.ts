@@ -13,12 +13,12 @@ const calls: Array<{ url: string; opts: any }> = []
 
 globalThis.$fetch = vi.fn(async (url: string, opts: any = {}) => {
   calls.push({ url, opts })
-  if (url === '/api/proxy/v1/alert-rules' && !opts.method) return [RULE]
-  if (url === '/api/proxy/v1/alerts') return [ALERT]
+  if (url === '/api/v1/alert-rules' && !opts.method) return [RULE]
+  if (url === '/api/v1/alerts') return [ALERT]
   if (url === '/api/machines') return [{ id: 'm-1', displayName: 'OP20 Laser' }]
-  if (url === '/api/proxy/v1/alert-rules' && opts.method === 'POST') return { ...RULE, ...opts.body, id: 'r-2' }
-  if (url.startsWith('/api/proxy/v1/alert-rules/') && opts.method === 'PUT') return { ...RULE, ...opts.body }
-  if (url.startsWith('/api/proxy/v1/alert-rules/') && opts.method === 'DELETE') return null
+  if (url === '/api/v1/alert-rules' && opts.method === 'POST') return { ...RULE, ...opts.body, id: 'r-2' }
+  if (url.startsWith('/api/v1/alert-rules/') && opts.method === 'PUT') return { ...RULE, ...opts.body }
+  if (url.startsWith('/api/v1/alert-rules/') && opts.method === 'DELETE') return null
   if (url.endsWith('/acknowledge')) return { ...ALERT, acknowledgedAt: '2026-11-13T09:00:00Z', acknowledgedBy: 'Tess' }
   if (url === '/api/telemetry/metrics') return { metrics: [] }
   return []
@@ -70,7 +70,7 @@ describe('useAlertRules (backend-backed)', () => {
     expect(alerts.value).toHaveLength(2)
 
     await acknowledgeAlert('a-1')
-    expect(calls.some(c => c.url === '/api/proxy/v1/alerts/a-1/acknowledge' && c.opts.method === 'POST')).toBe(true)
+    expect(calls.some(c => c.url === '/api/v1/alerts/a-1/acknowledge' && c.opts.method === 'POST')).toBe(true)
     expect(alerts.value.find(a => a.id === 'a-1')).toMatchObject({ status: 'acknowledged', acknowledgedBy: 'Tess' })
   })
 
@@ -81,13 +81,13 @@ describe('useAlertRules (backend-backed)', () => {
       name: 'Air flow', description: '', conditionType: 'MetricThreshold', targetType: 'all', metricKey: 'airflow_lpm', metricLabel: 'Air Flow',
       condition: '<', threshold: 120, unit: 'L/min', severity: 'Warning', enabled: true, cooldownMinutes: 10
     })
-    const post = calls.find(c => c.opts.method === 'POST' && c.url === '/api/proxy/v1/alert-rules')!
+    const post = calls.find(c => c.opts.method === 'POST' && c.url === '/api/v1/alert-rules')!
     expect(post.opts.body).toMatchObject({ metric: 'airflow_lpm', comparison: 'LessThan', threshold: 120, cooldownSeconds: 600 })
     expect(rules.value.some(r => r.id === created.id)).toBe(true)
 
     await toggleRule('r-1')
     const put = calls.find(c => c.opts.method === 'PUT')!
-    expect(put.url).toBe('/api/proxy/v1/alert-rules/r-1')
+    expect(put.url).toBe('/api/v1/alert-rules/r-1')
     expect(put.opts.body.isEnabled).toBe(false)
 
     await deleteRule(created.id)

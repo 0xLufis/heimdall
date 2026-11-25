@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { ref, computed } from 'vue'
 import {
   Dialog,
@@ -92,7 +93,7 @@ async function submitImport() {
   errorMessage.value = ''
 
   try {
-    const result = await $fetch('/api/proxy/v1/certificatemanagement/root-ca/import', {
+    const result = await apiV1('certificatemanagement/root-ca/import', {
       method: 'POST',
       body: {
         rawPem: rawPem.value.trim(),

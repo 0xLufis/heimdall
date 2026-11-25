@@ -1,3 +1,5 @@
+import { apiV1 } from '~/utils/apiV1'
+
 /**
  * Remote desktop links of a controller, resolved through the controller itself.
  *
@@ -84,22 +86,22 @@ export function describeVncEndpoint(endpoint: VncEndpoint | null, pageHostname =
 }
 
 export const useControllerRemoteAccess = () => {
-  const basePath = (controllerId: string) => `/api/proxy/ClientPc/${encodeURIComponent(controllerId)}/remote-access`
+  const basePath = (controllerId: string) => `/api/v1/ClientPc/${encodeURIComponent(controllerId)}/remote-access`
 
   /** Resolves the links of one controller. Throws when the backend cannot be reached. */
   const fetchRemoteAccess = async (controllerId: string): Promise<ControllerRemoteAccess> => {
-    const data = await $fetch<unknown>(basePath(controllerId))
+    const data = await apiV1<unknown>(basePath(controllerId))
     return normalizeRemoteAccess(data, controllerId)
   }
 
   /** Links a VNC endpoint to the controller (requires endpoint-management permission). */
   const saveVncEndpoint = async (controllerId: string, endpoint: VncEndpoint): Promise<ControllerRemoteAccess> => {
-    const data = await $fetch<unknown>(`${basePath(controllerId)}/vnc`, { method: 'PUT', body: endpoint })
+    const data = await apiV1<unknown>(`${basePath(controllerId)}/vnc`, { method: 'PUT', body: endpoint })
     return normalizeRemoteAccess(data, controllerId)
   }
 
   const clearVncEndpoint = async (controllerId: string): Promise<void> => {
-    await $fetch(`${basePath(controllerId)}/vnc`, { method: 'DELETE' })
+    await apiV1(`${basePath(controllerId)}/vnc`, { method: 'DELETE' })
   }
 
   return { fetchRemoteAccess, saveVncEndpoint, clearVncEndpoint }

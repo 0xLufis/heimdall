@@ -11,6 +11,7 @@
  * caller's tickets filtered to this station, the service journal, the coverage resolution and the
  * escalation preview. Live: this station's telemetry only (`useStationLive`), ticket events.
  */
+import { apiV1 } from '~/utils/apiV1'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Factory, MapPin, Plus, RefreshCw, Wrench, Activity, Play } from 'lucide-vue-next'
@@ -97,7 +98,7 @@ async function loadMachines() {
 
 async function loadExtra(id: string) {
   try {
-    const record = await $fetch<Record<string, any>>(`/api/proxy/v1/Machine/${encodeURIComponent(id)}`)
+    const record = await apiV1<Record<string, any>>(`Machine/${encodeURIComponent(id)}`)
     if (machine.value?.id === id) extra.value = record
   } catch {
     // The directory record is enough; these facts stay empty.

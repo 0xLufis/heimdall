@@ -6,7 +6,7 @@ import ClientPcOrganizationAction from '~/components/controllers/ClientPcOrganiz
 
 /**
  * The client PC page's organisation action (Y1 org-assign): system administrators assign an organisation-less
- * PC to an organisation or move it to another through `PUT /api/proxy/v1/ClientPc/{id}/organization`; a
+ * PC to an organisation or move it to another through `PUT /api/v1/ClientPc/{id}/organization`; a
  * refused move (409) shows the backend's reasons.
  */
 const repo = path.resolve(__dirname, '../../..')
@@ -28,7 +28,7 @@ describe('client PC organisation action', () => {
     await wrapper.get('select').setValue('org-b')
     await wrapper.get('[data-testid="controller-organization-submit"]').trigger('click')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith('/api/proxy/v1/ClientPc/pc%201/organization', { method: 'PUT', body: { organizationId: 'org-b' } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/ClientPc/pc%201/organization', { method: 'PUT', body: { organizationId: 'org-b' } })
     expect(wrapper.emitted('moved')).toEqual([['org-b']])
   })
 

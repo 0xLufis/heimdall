@@ -54,5 +54,6 @@ export type ApiV1Options = NonNullable<Parameters<typeof $fetch>[1]>
  */
 export function apiV1<T = unknown>(path: string, options?: ApiV1Options): Promise<T> {
   const url = path === API_V1_PREFIX || path.startsWith(`${API_V1_PREFIX}/`) || path.startsWith(`${API_V1_PREFIX}?`) ? path : apiV1Path(path)
-  return $fetch<T>(url, options as Parameters<typeof $fetch>[1]) as Promise<T>
+  // No options argument when none were given, so a call reads exactly like `$fetch(url)`.
+  return (options === undefined ? $fetch<T>(url) : $fetch<T>(url, options as Parameters<typeof $fetch>[1])) as Promise<T>
 }

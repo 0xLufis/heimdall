@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
@@ -83,7 +84,7 @@ const stations = ref<Array<{ id: string; label: string }>>([])
 const testStationId = ref('')
 async function loadStations() {
   try {
-    const rows = await $fetch<any[]>('/api/proxy/v1/inventory/machines')
+    const rows = await apiV1<any[]>('inventory/machines')
     stations.value = (Array.isArray(rows) ? rows : [])
       .map(m => ({ id: String(m.id), label: String(m.customIdentifier || m.displayName || m.name || m.id) }))
       .sort((a, b) => a.label.localeCompare(b.label))

@@ -184,8 +184,8 @@ describe('PluginRegisterDialog: inspect before register', () => {
   beforeEach(() => {
     inspectAnswer = inspection()
     fetchMock = vi.fn((url: string, options?: any) => {
-      if (url === '/api/proxy/v1/Plugin/inspect') return Promise.resolve(inspectAnswer)
-      if (url === '/api/proxy/v1/Plugin/signed') return Promise.resolve({ manifest: (inspectAnswer as any).manifest, confinement: (inspectAnswer as any).confinement, userSigner: 'verified', serverSignature: {} })
+      if (url === '/api/v1/Plugin/inspect') return Promise.resolve(inspectAnswer)
+      if (url === '/api/v1/Plugin/signed') return Promise.resolve({ manifest: (inspectAnswer as any).manifest, confinement: (inspectAnswer as any).confinement, userSigner: 'verified', serverSignature: {} })
       return Promise.reject(new Error(`unexpected ${options?.method} ${url}`))
     })
     vi.stubGlobal('$fetch', fetchMock)
@@ -218,7 +218,7 @@ describe('PluginRegisterDialog: inspect before register', () => {
     await flushPromises()
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(fetchMock).toHaveBeenCalledWith('/api/proxy/v1/Plugin/inspect', { method: 'POST', body: { packageBase64: btoa(PACKAGE) } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/Plugin/inspect', { method: 'POST', body: { packageBase64: btoa(PACKAGE) } })
     expect(wrapper.get('[data-testid="plugin-register-dialog"]').attributes('data-step')).toBe('review')
     expect(wrapper.get('[data-testid="plugin-confinement-level"]').text()).toBe('Strict')
     expect(wrapper.get('[data-testid="plugin-confinement-implies"]').findAll('li')).toHaveLength(6)
@@ -228,7 +228,7 @@ describe('PluginRegisterDialog: inspect before register', () => {
 
     await wrapper.get('[data-testid="plugin-register"]').trigger('click')
     await flushPromises()
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/proxy/v1/Plugin/signed', {
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/Plugin/signed', {
       method: 'POST', body: { packageBase64: btoa(PACKAGE), signature: { signature: 'c2ln', certificateChainPem: 'PEM', packageSha256: 'ab' } }
     })
     expect(wrapper.get('[data-testid="plugin-registered"]').text()).toMatch(/Spindle monitor 1\.2\.0 is registered and countersigned by the server; your signature was verified/)

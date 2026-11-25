@@ -5,8 +5,9 @@
  * sees a flooding agent. Read-only; the limits themselves are configuration (`RateLimiting`,
  * docs/guide/CONFIGURATION_REFERENCE.md).
  *
- * Data: `GET /api/v1/admin/rate-limits` through the BFF proxy (SystemAdministration).
+ * Data: `GET /api/v1/admin/rate-limits` on the web origin (SystemAdministration).
  */
+import { apiV1 } from '~/utils/apiV1'
 import { computed, onMounted, ref } from 'vue'
 import { RefreshCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
@@ -39,7 +40,7 @@ const { showSkeleton, track } = useInitialLoad()
 
 async function load() {
   try {
-    status.value = await $fetch<RateLimitStatus>('/api/proxy/v1/admin/rate-limits')
+    status.value = await apiV1<RateLimitStatus>('admin/rate-limits')
     error.value = ''
   } catch (caught) {
     error.value = fetchErrorMessage(caught, 'The rate limit status could not be loaded.')

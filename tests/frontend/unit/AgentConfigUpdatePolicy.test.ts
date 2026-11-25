@@ -141,7 +141,7 @@ describe('the agent command dialog', () => {
     await flushPromises()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, options] = fetchMock.mock.calls[0]!
-    expect(url).toBe('/api/proxy/AgentCommand/pc-1/update-config')
+    expect(url).toBe('/api/v1/AgentCommand/pc-1/update-config')
     expect(options).toMatchObject({ method: 'POST', body: { config: { HardwarePollIntervalSeconds: 120 } } })
     expect(Object.keys(options.body.config)).toEqual(['HardwarePollIntervalSeconds'])
   })

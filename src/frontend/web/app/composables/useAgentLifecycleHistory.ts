@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { ref, watch, type Ref } from 'vue'
 import { LIFECYCLE_HISTORY_PAGE, timelineEntryFromStoredEvent, type AgentLifecycleTimelineEntry } from '~/utils/agentLifecycle'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
@@ -11,8 +12,8 @@ interface HistoryPage {
 
 /**
  * The full agent lifecycle history of one client PC, newest first, paged backwards
- * (`GET /api/v1/ClientPc/{id}/agent-events?source=AgentLifecycle&take=50&before=`, through the
- * generic BFF proxy as the caller). Per caller, no shared state.
+ * (`GET /api/v1/ClientPc/{id}/agent-events?source=AgentLifecycle&take=50&before=`, called
+ * directly as the signed-in user). Per caller, no shared state.
  *
  * One caller can switch client PCs (the Clients map peek card is reused): every load belongs to a
  * request generation, and the answer or error of an earlier one (another PC, or a load a newer one
@@ -33,7 +34,7 @@ export function useAgentLifecycleHistory(clientPcId: Ref<string | null | undefin
 
   async function fetchPage(id: string | null | undefined, before: string | null): Promise<HistoryPage> {
     if (!id) return { entries: [], hasMore: false, cursor: null }
-    const rows = await $fetch<any[]>(`/api/proxy/v1/ClientPc/${encodeURIComponent(id)}/agent-events`, {
+    const rows = await apiV1<any[]>(`ClientPc/${encodeURIComponent(id)}/agent-events`, {
       query: { source: 'AgentLifecycle', take: LIFECYCLE_HISTORY_PAGE, ...(before ? { before } : {}) }
     })
     const list = Array.isArray(rows) ? rows : []

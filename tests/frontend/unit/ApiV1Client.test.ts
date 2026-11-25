@@ -42,7 +42,7 @@ describe('apiV1 calls', () => {
     await apiV1(apiV1Url`ClientPc/${'a b'}`)
     expect($fetch.mock.calls).toEqual([
       ['/api/v1/Machine/organization-types', { method: 'PUT', body: { a: 1 } }],
-      ['/api/v1/ClientPc/a%20b', undefined]
+      ['/api/v1/ClientPc/a%20b']
     ])
   })
 

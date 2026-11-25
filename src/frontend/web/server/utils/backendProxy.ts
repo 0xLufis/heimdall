@@ -129,7 +129,7 @@ export async function proxyToBackend(event: H3Event, prefix: string, subPath: st
   // Never forward a client-chosen tenant header, the raw cookie jar or machine credentials upstream: the
   // call runs as the session (bearer and organisation above) and nothing else. A browser that sent
   // `X-Heimdall-Agent-Key` / `X-Heimdall-Service-Key` could otherwise reach the backend's machine
-  // endpoints (which sit behind the BFF) through `/api/proxy`.
+  // endpoints (which sit behind the BFF) through a BFF route.
   // The limit counts until the backend's response headers, which for a request with a body includes the upload and
   // the backend's work on it (a 50 MB model, an AD import): only bodiless reads get it, writes keep none.
   const bodiless = RETRYABLE_METHODS.has(getMethod(event))

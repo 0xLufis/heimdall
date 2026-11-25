@@ -24,7 +24,7 @@ describe('ThrottledReportersPanel', () => {
   it('lists who was turned away, newest first, with the limit each ran into', async () => {
     const wrapper = mount(ThrottledReportersPanel)
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith('/api/proxy/v1/admin/rate-limits')
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/admin/rate-limits')
     const rows = wrapper.findAll('tr[data-row-key]')
     expect(rows).toHaveLength(2)
     expect(rows[0]!.text()).toMatch(/IPC-L04-CONVEYOR-MAIN.*MQTT messages.*600 per 60 s.*1842/s)

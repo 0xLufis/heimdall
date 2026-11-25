@@ -95,17 +95,17 @@ describe('Machine and User Dedications UI & Composable', () => {
       return nuxtStates.get(key)
     })
     vi.stubGlobal('$fetch', vi.fn((url: string, opts?: any) => {
-      if (url.includes('/api/proxy/v1/Delegation/machine/m-laser-01/dedications')) {
+      if (url.includes('/api/v1/Delegation/machine/m-laser-01/dedications')) {
         return Promise.resolve(mockMachineDedications)
       }
-      if (url.includes('/api/proxy/v1/Delegation/user/usr-alex/dedications')) {
+      if (url.includes('/api/v1/Delegation/user/usr-alex/dedications')) {
         return Promise.resolve(mockUserDedications)
       }
-      if (url.includes('/api/proxy/v1/Delegation/machine/m-laser-01/dedicate')) {
+      if (url.includes('/api/v1/Delegation/machine/m-laser-01/dedicate')) {
         if (opts?.method === 'DELETE') return Promise.resolve(true)
         return Promise.resolve(mockMachineDedications)
       }
-      if (url.includes('/api/proxy/v1/Delegation/user/usr-alex/dedicate-machine')) {
+      if (url.includes('/api/v1/Delegation/user/usr-alex/dedicate-machine')) {
         return Promise.resolve(true)
       }
       if (url === '/api/users') {

@@ -191,13 +191,13 @@ describe('All Pages, Components, and Table Selectors Test Suite', () => {
 
   it('scrolls to selected PC in Spatial Anchors sidebar when map object is clicked', async () => {
     vi.stubGlobal('$fetch', vi.fn().mockImplementation((url: string) => {
-      if (url.includes('/api/proxy/ClientPc')) {
+      if (url.includes('/api/v1/ClientPc')) {
         return Promise.resolve([
           { id: 'pc-1', hostname: 'IPC-L01-MAIN', name: 'IPC-L01-MAIN', pinnedObjectHandle: 'L01-OP010' },
           { id: 'pc-2', hostname: 'IPC-L02-MAIN', name: 'IPC-L02-MAIN', pinnedObjectHandle: 'L02-OP020' }
         ])
       }
-      if (url.includes('/api/proxy/Machine')) {
+      if (url.includes('/api/v1/Machine')) {
         return Promise.resolve([
           { id: 'm-1', name: 'Station 10', customIdentifier: 'L01-OP010', pinnedObjectHandle: 'L01-OP010', controllers: [{ id: 'pc-1', controllerId: 'pc-1' }] }
         ])

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { IndustrialController } from '~/types/domain'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '~/components/ui/dialog'
@@ -100,15 +101,15 @@ const handleQueueCommand = async () => {
   const config = configPatch.value
   try {
     // The backend signs every queued command; the client sends only the command itself.
-    const base = `/api/proxy/AgentCommand/${encodeURIComponent(props.controller.id)}`
+    const base = `/api/v1/AgentCommand/${encodeURIComponent(props.controller.id)}`
     if (commandType.value === 'UPDATE_CONFIG') {
-      await $fetch(`${base}/update-config`, {
+      await apiV1(`${base}/update-config`, {
         method: 'POST',
         body: { config }
       })
     } else {
       // file-check takes the path as a bare JSON string.
-      await $fetch(`${base}/file-check`, {
+      await apiV1(`${base}/file-check`, {
         method: 'POST',
         body: JSON.stringify(filePath.value),
         headers: { 'Content-Type': 'application/json' }

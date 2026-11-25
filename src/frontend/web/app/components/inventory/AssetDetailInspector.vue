@@ -157,7 +157,7 @@ const loadAuditLogs = async () => {
   if (!props.part?.id) return
   loadingAudit.value = true
   try {
-    // The backend usage ledger (GET /api/v1/inventory/{id}/usage via the BFF); no invented history.
+    // The backend usage ledger (GET /api/v1/inventory/{id}/usage); no invented history.
     const res = await $fetch<{ auditLog?: PartAuditRecord[] }>(`/api/inventory/parts/${encodeURIComponent(props.part.id)}/audit`)
     localAuditLogs.value = (res?.auditLog || []).map(ledgerRowToAuditLog)
   } catch {

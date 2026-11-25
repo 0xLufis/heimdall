@@ -54,7 +54,7 @@ describe('Frontend Reorganization: Delegations and Machine Groups', () => {
   it('shows only real technicians and no invented scope targets when the lists are empty or fail', async () => {
     vi.stubGlobal('$fetch', vi.fn((url: string) => {
       if (url === '/api/technicians/candidates') return Promise.resolve([])
-      if (url === '/api/machine-groups' || url === '/api/proxy/v1/Machine') return Promise.reject(new Error('502'))
+      if (url === '/api/machine-groups' || url === '/api/v1/Machine') return Promise.reject(new Error('502'))
       return Promise.resolve([])
     }))
     const queryFns: Array<(q: string) => Promise<unknown[]>> = []
