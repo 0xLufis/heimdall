@@ -89,4 +89,4 @@ describe('MFA Policy Governance & Timeout Thresholds', () => {
 // (ActiveDirectoryController; BFF proxy: ActiveDirectoryBackendProxy.test.ts).
 
 // PKI (root CA, OU rules, issuance) lives in the backend only since the trust-store work;
-// see tests/backend/App.Backend.Tests/PkiTrustAndMappingTests.cs and MfaAndActiveDirectoryTests.
+// see tests/backend/Heimdall.Backend.Tests/PkiTrustAndMappingTests.cs and MfaAndActiveDirectoryTests.

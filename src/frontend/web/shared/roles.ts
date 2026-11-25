@@ -6,8 +6,8 @@
  * `app/utils/roles.ts` re-exports this file for the UI (role pickers, capability flags), so the
  * controls the UI offers follow the same sets the BFF and the backend enforce.
  * It mirrors:
- *   - `HeimdallRoles`      in src/shared/App.Contracts/Security/SecurityConstants.cs
- *   - `options.AddPolicy`  in src/backend/App.Backend.Api/Program.cs
+ *   - `HeimdallRoles`      in src/shared/Heimdall.Contracts/Security/SecurityConstants.cs
+ *   - `options.AddPolicy`  in src/backend/Heimdall.Backend.Api/Program.cs
  * `tests/frontend/unit/RoleCatalogConsistency.test.ts` parses both C# files and fails when this
  * file drifts from them, so a role or policy must be changed in both places together.
  */

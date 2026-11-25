@@ -1,0 +1,326 @@
+#if HEIMDALL_DEV
+// Dev-only part of ActiveDirectoryController (HEIMDALL_DEV, Directory.Build.props): the simulated directory
+// (OU discovery, test connection and import preview from the plant dataset fixture; without it, no OUs).
+// A release build does not contain it; OU approval and host import (ActiveDirectoryController.cs) stay.
+// Each endpoint is also gated at run time by HEIMDALL_ENABLE_DEV (BackendFeatureFlags.EnableDevFeatures).
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Heimdall.Backend.Api.Dtos;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Shared.Data;
+
+namespace Heimdall.Backend.Api.Controllers.V1;
+
+public partial class ActiveDirectoryController
+{
+    [HttpGet("ous")]
+    public async Task<IActionResult> GetOrganizationalUnits()
+    {
+        if (!_featureFlags.EnableDevFeatures)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new Heimdall.Contracts.Errors.ApiError(
+                Heimdall.Contracts.Errors.ErrorCode.AccessDenied,
+                "Simulated Active Directory Organizational Unit discovery is disabled in production. Set HEIMDALL_ENABLE_DEV=true to enable."));
+        }
+
+        // Only the caller's client PCs: "already imported" must not reveal other tenants' hostnames.
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
+        var existingHostnames = await db.ClientPcs
+            .Where(p => p.Hostname != null)
+            .Select(p => p.Hostname!.ToLower())
+            .ToListAsync();
+
+        var governances = await ApplicableGovernancesAsync(db);
+        var ous = GetFactoryActiveDirectoryOUs();
+
+        // Mark existing status on candidate hosts and attach IT governance
+        foreach (var ou in ous)
+        {
+            foreach (var h in ou.CandidateHosts)
+            {
+                h.AlreadyImported = existingHostnames.Contains(h.Hostname.ToLower());
+            }
+            ou.HostCount = ou.CandidateHosts.Count;
+
+            var gov = governances.FirstOrDefault(g => g.OuPath.Equals(ou.OuPath, StringComparison.OrdinalIgnoreCase));
+            if (gov != null)
+            {
+                ou.AccessLevel = gov.AccessLevel;
+                ou.IsApproved = gov.IsApproved;
+                ou.ApprovedBy = gov.ApprovedBy;
+                ou.ApprovedAt = gov.ApprovedAt;
+                ou.ApprovalNotes = gov.Notes;
+                ou.OrganizationId = gov.OrganizationId;
+            }
+            else
+            {
+                ou.AccessLevel = "unapproved";
+                ou.IsApproved = false;
+            }
+        }
+
+        return Ok(ous);
+    }
+
+    [HttpPost("test-connection")]
+    public IActionResult TestConnection()
+    {
+        if (!_featureFlags.EnableDevFeatures)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new Heimdall.Contracts.Errors.ApiError(
+                Heimdall.Contracts.Errors.ErrorCode.AccessDenied,
+                "Active Directory mock test connection is disabled in production. Set HEIMDALL_ENABLE_DEV=true to enable."));
+        }
+
+        if (GetFactoryActiveDirectoryOUs().Count == 0)
+        {
+            // No invented directory: without the plant dataset the simulation has nothing to discover.
+            return Ok(new
+            {
+                Status = "NoDataset",
+                Domain = (string?)null,
+                ForestMode = (string?)null,
+                IsMock = true,
+                Message = "The simulated Active Directory has no dataset (fixtures/enterprise_plant_dataset.json not found or without OUs); it lists no OUs."
+            });
+        }
+
+        return Ok(new
+        {
+            Status = "Connected",
+            Domain = "factory.corp",
+            ForestMode = "Windows2016Forest",
+            IsMock = true,
+            Message = "Simulated Active Directory mock integration is healthy."
+        });
+    }
+
+    [HttpPost("preview-import")]
+    public IActionResult PreviewImport([FromBody] AdImportPreviewRequest request)
+    {
+        if (!_featureFlags.EnableDevFeatures)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new Heimdall.Contracts.Errors.ApiError(
+                Heimdall.Contracts.Errors.ErrorCode.AccessDenied,
+                "Active Directory simulated preview and import discovery are disabled in production. Set HEIMDALL_ENABLE_DEV=true to enable."));
+        }
+
+        var allOus = GetFactoryActiveDirectoryOUs();
+        var selectedOus = (request.SelectedOuPaths == null || request.SelectedOuPaths.Count == 0)
+            ? allOus
+            : allOus.Where(ou => request.SelectedOuPaths.Contains(ou.OuPath)).ToList();
+
+        var tagTemplates = request.TagTemplates ?? new Dictionary<string, string>
+        {
+            { "location", "{LOCATION}" },
+            { "purpose", "{PURPOSE}" },
+            { "machine_type", "{MACHINE_TYPE}" },
+            { "vlan", "VLAN-{VLAN_ID}" }
+        };
+
+        var previewItems = new List<AdHostPreviewItem>();
+
+        foreach (var ou in selectedOus)
+        {
+            var ouTokens = ExtractOuTokens(ou.OuPath);
+
+            foreach (var host in ou.CandidateHosts)
+            {
+                var resolvedTags = new Dictionary<string, string>();
+
+                if (request.TagRules != null && request.TagRules.Count > 0)
+                {
+                    foreach (var rule in request.TagRules)
+                    {
+                        if (string.IsNullOrWhiteSpace(rule.KeyTemplate)) continue;
+                        var resolvedKey = ResolvePattern(rule.KeyTemplate, host, ou, ouTokens);
+                        var resolvedValue = ResolvePattern(rule.ValueTemplate ?? string.Empty, host, ou, ouTokens);
+                        if (!string.IsNullOrWhiteSpace(resolvedKey))
+                        {
+                            resolvedTags[resolvedKey] = resolvedValue;
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (var (tagKey, pattern) in tagTemplates)
+                    {
+                        resolvedTags[tagKey] = ResolvePattern(pattern, host, ou, ouTokens);
+                    }
+                }
+
+                previewItems.Add(new AdHostPreviewItem
+                {
+                    Hostname = host.Hostname,
+                    Name = ResolvePattern(request.NamingPattern ?? "{NAME}", host, ou, ouTokens),
+                    MacAddress = host.MacAddress,
+                    IpAddress = host.IpAddress,
+                    MachineIdentifier = host.MachineIdentifier,
+                    OsVersion = host.OsVersion,
+                    VlanId = ou.VlanId,
+                    VlanName = ou.VlanName,
+                    Subnet = ou.Subnet,
+                    AdOuPath = ou.OuPath,
+                    OuTags = resolvedTags
+                });
+            }
+        }
+
+        return Ok(new AdImportPreviewResponse
+        {
+            TotalFound = previewItems.Count,
+            SelectedOusCount = selectedOus.Count,
+            Preview = previewItems
+        });
+    }
+
+    private static string ResolvePattern(string pattern, AdCandidateHost host, AdOrganizationalUnit ou, List<string> ouTokens)
+    {
+        var result = pattern
+            .Replace("{HOSTNAME}", host.Hostname)
+            .Replace("{NAME}", host.Name)
+            .Replace("{IP}", host.IpAddress)
+            .Replace("{MAC}", host.MacAddress)
+            .Replace("{VLAN_ID}", ou.VlanId.ToString(CultureInfo.InvariantCulture))
+            .Replace("{VLAN_NAME}", ou.VlanName)
+            .Replace("{SUBNET}", ou.Subnet)
+            .Replace("{LOCATION}", ou.Location)
+            .Replace("{PURPOSE}", ou.Purpose)
+            .Replace("{MACHINE_TYPE}", ou.MachineType);
+
+        for (int i = 0; i < ouTokens.Count; i++)
+        {
+            result = result.Replace($"{{OU[{i}]}}", ouTokens[i]);
+        }
+
+        return result;
+    }
+
+    private static List<string> ExtractOuTokens(string ouPath)
+    {
+        var matches = Regex.Matches(ouPath, @"OU=([^,]+)");
+        var list = new List<string>();
+        foreach (Match m in matches)
+        {
+            list.Add(m.Groups[1].Value);
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// Where the plant dataset fixture may live: next to the build output or in <c>/app</c> (container
+    /// image), or in the repository's <c>fixtures/</c> relative to the content root. <c>dotnet watch</c>
+    /// runs with <c>src/backend/Heimdall.Backend.Api</c> as working directory, three levels below the
+    /// repository root. No open-ended walk up the tree: a host that finds none of these (a test host,
+    /// working directory in its build output) simulates an empty directory.
+    /// </summary>
+    public static IReadOnlyList<string> PlantDatasetCandidatePaths()
+    {
+        const string fileName = "enterprise_plant_dataset.json";
+        var cwd = Directory.GetCurrentDirectory();
+        return new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "fixtures", fileName),
+            Path.Combine(cwd, "fixtures", fileName),
+            Path.Combine(cwd, "..", "..", "fixtures", fileName),
+            Path.Combine(cwd, "..", "..", "..", "fixtures", fileName),
+            "/app/fixtures/" + fileName,
+        };
+    }
+
+    /// <summary>
+    /// The dataset files the simulated directory reads, first readable one wins; <see cref="PlantDatasetCandidatePaths"/>
+    /// unless set (tests point it at their own dataset).
+    /// </summary>
+    public IReadOnlyList<string>? PlantDatasetPaths { get; init; }
+
+    private List<AdOrganizationalUnit> GetFactoryActiveDirectoryOUs()
+    {
+        return GetFactoryActiveDirectoryOUs(PlantDatasetPaths ?? PlantDatasetCandidatePaths(), _logger);
+    }
+
+    /// <summary>
+    /// The OUs (with their candidate hosts) of the first readable plant dataset among <paramref name="candidatePaths"/>.
+    /// Without one the simulated directory is empty: no built-in sample OUs.
+    /// </summary>
+    internal static List<AdOrganizationalUnit> GetFactoryActiveDirectoryOUs(IEnumerable<string> candidatePaths, ILogger? logger = null)
+    {
+        foreach (var path in candidatePaths)
+        {
+            if (System.IO.File.Exists(path))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(System.IO.File.ReadAllText(path));
+                    if (doc.RootElement.TryGetProperty("activeDirectoryOUs", out var ousProp) &&
+                        doc.RootElement.TryGetProperty("clientPcs", out var pcsProp))
+                    {
+                        var pcsByHost = new Dictionary<string, (string Name, string Ip, string Mac, string Os, string Mid)>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var pc in pcsProp.EnumerateArray())
+                        {
+                            var h = pc.GetProperty("hostname").GetString() ?? "";
+                            var n = pc.GetProperty("name").GetString() ?? h;
+                            var ip = pc.GetProperty("ipAddress").GetString() ?? "";
+                            var mac = pc.GetProperty("macAddress").GetString() ?? "";
+                            var os = pc.GetProperty("osVersion").GetString() ?? "";
+                            var mid = pc.GetProperty("machineIdentifier").GetString() ?? "";
+                            pcsByHost[h] = (n, ip, mac, os, mid);
+                        }
+
+                        var result = new List<AdOrganizationalUnit>();
+                        foreach (var ou in ousProp.EnumerateArray())
+                        {
+                            var adOu = new AdOrganizationalUnit
+                            {
+                                OuPath = ou.GetProperty("ouPath").GetString() ?? "",
+                                Name = ou.GetProperty("name").GetString() ?? "",
+                                VlanId = ou.GetProperty("vlanId").GetInt32(),
+                                VlanName = ou.GetProperty("vlanName").GetString() ?? "",
+                                Subnet = ou.GetProperty("subnet").GetString() ?? "",
+                                Location = ou.GetProperty("location").GetString() ?? "",
+                                Purpose = ou.GetProperty("purpose").GetString() ?? "",
+                                MachineType = ou.GetProperty("machineType").GetString() ?? "",
+                                CandidateHosts = new List<AdCandidateHost>()
+                            };
+
+                            if (ou.TryGetProperty("candidateHostnames", out var hostnamesProp))
+                            {
+                                foreach (var hn in hostnamesProp.EnumerateArray())
+                                {
+                                    var hStr = hn.GetString() ?? "";
+                                    if (pcsByHost.TryGetValue(hStr, out var info))
+                                    {
+                                        adOu.CandidateHosts.Add(new AdCandidateHost
+                                        {
+                                            Hostname = hStr,
+                                            Name = info.Name,
+                                            IpAddress = info.Ip,
+                                            MacAddress = info.Mac,
+                                            OsVersion = info.Os,
+                                            MachineIdentifier = info.Mid
+                                        });
+                                    }
+                                }
+                            }
+                            adOu.HostCount = adOu.CandidateHosts.Count;
+                            result.Add(adOu);
+                        }
+                        if (result.Count > 0) return result;
+                    }
+                }
+                catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    // Try the next candidate.
+                    logger?.LogWarning(ex, "Active Directory seed file {Path} is unreadable", path);
+                }
+            }
+        }
+
+        logger?.LogDebug("No plant dataset found for the simulated Active Directory; it lists no OUs");
+        return new List<AdOrganizationalUnit>();
+    }
+}
+#endif

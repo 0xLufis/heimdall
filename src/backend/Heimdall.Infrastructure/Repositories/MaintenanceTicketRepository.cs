@@ -1,0 +1,495 @@
+using Heimdall.Shared.Data;
+using Heimdall.Shared.Entities;
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Heimdall.Infrastructure.Repositories;
+
+public class MaintenanceTicketRepository : IMaintenanceTicketRepository
+{
+    private readonly AppDbContext _context;
+    private readonly ILogger<MaintenanceTicketRepository> _logger;
+
+    public MaintenanceTicketRepository(AppDbContext context, ILogger<MaintenanceTicketRepository>? logger = null)
+    {
+        _context = context;
+        _logger = logger ?? NullLogger<MaintenanceTicketRepository>.Instance;
+    }
+
+    public async Task<List<MaintenanceTicket>> GetAllAsync()
+    {
+        return await _context.MaintenanceTickets
+            .Include(t => t.Machine)
+            .Include(t => t.TargetComponent)
+            .Include(t => t.ClientPc)
+            .Include(t => t.Equipment)
+            .OrderByDescending(t => t.CreatedAt)
+            .ToListAsync();
+    }
+
+    public async Task<MaintenanceTicket?> GetByIdAsync(Guid id)
+    {
+        var ticket = await _context.MaintenanceTickets
+            .Include(t => t.Machine)
+            .Include(t => t.TargetComponent)
+            .Include(t => t.ClientPc)
+            .Include(t => t.Equipment)
+            .FirstOrDefaultAsync(t => t.Id == id);
+        // The single-ticket read carries the resolved error definition version (immutable snapshot).
+        if (ticket != null) await Heimdall.Infrastructure.Services.ErrorCatalog.ErrorCodeResolver.AttachSnapshotAsync(_context, ticket);
+        return ticket;
+    }
+
+    public async Task<List<MaintenanceTicket>> GetByStatusAsync(string status)
+    {
+        return await _context.MaintenanceTickets
+            .Include(t => t.Machine)
+            .Include(t => t.TargetComponent)
+            .Include(t => t.ClientPc)
+            .Include(t => t.Equipment)
+            .Where(t => t.Status.ToLower() == status.ToLower())
+            .OrderByDescending(t => t.CreatedAt)
+            .ToListAsync();
+    }
+
+    public async Task<List<MaintenanceTicket>> GetByDepartmentAsync(string department)
+    {
+        return await _context.MaintenanceTickets
+            .Include(t => t.Machine)
+            .Include(t => t.TargetComponent)
+            .Include(t => t.ClientPc)
+            .Include(t => t.Equipment)
+            .Where(t => t.ResponsibleDepartment != null && t.ResponsibleDepartment.ToLower() == department.ToLower())
+            .OrderByDescending(t => t.CreatedAt)
+            .ToListAsync();
+    }
+
+    /// <summary>
+    /// The ticket's links must name rows the caller can see (the context's tenant filters; components through
+    /// their machine). Throws <see cref="ArgumentException"/> otherwise, so a ticket cannot be attached to
+    /// another organization's machine, controller, equipment or component.
+    /// </summary>
+    private async Task EnsureLinksVisibleAsync(MaintenanceTicket ticket, MaintenanceTicket? existing = null)
+    {
+        if (ticket.MachineId is { } machineId && machineId != existing?.MachineId && !await _context.Machines.AnyAsync(m => m.Id == machineId))
+            throw new ArgumentException($"Machine '{machineId}' was not found.");
+        if (ticket.ClientPcId is { } pcId && pcId != existing?.ClientPcId && !await _context.ClientPcs.AnyAsync(p => p.Id == pcId))
+            throw new ArgumentException($"Client PC '{pcId}' was not found.");
+        if (ticket.EquipmentId is { } equipmentId && equipmentId != existing?.EquipmentId && !await _context.InventoryItems.AnyAsync(i => i.Id == equipmentId))
+            throw new ArgumentException($"Equipment '{equipmentId}' was not found.");
+        if (ticket.TargetComponentId is { } componentId && componentId != existing?.TargetComponentId &&
+            !await _context.MachineComponents.AnyAsync(c => c.Id == componentId && _context.Machines.Any(m => m.Id == c.MachineId)))
+            throw new ArgumentException($"Component '{componentId}' was not found.");
+    }
+
+    public async Task<MaintenanceTicket> CreateAsync(MaintenanceTicket ticket)
+    {
+        // Request bodies bind to the entity: navigation graphs would be inserted with it (machines, client PCs,
+        // comments ... with any organization) and the ticket number is server-allocated.
+        ticket.Machine = null;
+        ticket.ClientPc = null;
+        ticket.Equipment = null;
+        ticket.TargetComponent = null;
+        ticket.Comments = new();
+        ticket.Attachments = new();
+        ticket.TicketNumber = null;
+        await EnsureLinksVisibleAsync(ticket);
+        if (ticket.Id == Guid.Empty)
+        {
+            ticket.Id = Guid.NewGuid();
+        }
+        if (ticket.CreatedAt == default)
+        {
+            ticket.CreatedAt = DateTimeOffset.UtcNow;
+        }
+        if (ticket.Status.Equals("InProgress", StringComparison.OrdinalIgnoreCase))
+        {
+            ticket.StartedAt ??= ticket.CreatedAt;
+        }
+        // Server-owned: a client-supplied due date is replaced by the policy's.
+        ticket.SlaDueAt = (await Heimdall.Infrastructure.Services.TicketSlaPolicy.LoadAsync(_context)).DueAt(ticket.Priority, ticket.CreatedAt);
+        // Server-owned: the error definition version the reported code (alarm code, number, name, catalog revision) means.
+        await Heimdall.Infrastructure.Services.ErrorCatalog.ErrorCodeResolver.ApplyAsync(_context, ticket);
+        // Server-owned: the escalation level. A ticket that arrives escalated (collision rule) is put on a matrix level.
+        ticket.EscalationLevel = 0;
+        ticket.EscalationLevelReachedAt = null;
+        await new Heimdall.Infrastructure.Services.Escalations.TicketEscalationService(_context).ApplyInitialEscalationAsync(ticket);
+        _context.MaintenanceTickets.Add(ticket);
+        await _context.SaveChangesAsync();
+        return ticket;
+    }
+
+    /// <summary>
+    /// Loads the ticket's comments into <see cref="MaintenanceTicket.Comments"/>, so a
+    /// transition answer (auto-close, retract) carries the comment it just wrote.
+    /// </summary>
+    private async Task<MaintenanceTicket> WithCommentsAsync(MaintenanceTicket ticket)
+    {
+        await _context.Entry(ticket).Collection(t => t.Comments).LoadAsync();
+        return ticket;
+    }
+
+    public async Task<List<TicketComment>?> GetCommentsAsync(Guid ticketId)
+    {
+        // The ticket lookup applies the tenant filter; comments carry no organization of their own.
+        if (!await _context.MaintenanceTickets.AnyAsync(t => t.Id == ticketId)) return null;
+        return await _context.TicketComments.AsNoTracking()
+            .Where(c => c.MaintenanceTicketId == ticketId)
+            .OrderBy(c => c.CreatedAt)
+            .ToListAsync();
+    }
+
+    public async Task<TicketComment?> AddCommentAsync(Guid ticketId, string author, string content)
+    {
+        if (!await _context.MaintenanceTickets.AnyAsync(t => t.Id == ticketId)) return null;
+        var comment = new TicketComment
+        {
+            Id = Guid.NewGuid(),
+            MaintenanceTicketId = ticketId,
+            Author = author,
+            Content = content,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        _context.TicketComments.Add(comment);
+        await _context.SaveChangesAsync();
+        return comment;
+    }
+
+    public async Task<List<MachineServiceLog>?> GetServiceLogsAsync(Guid ticketId)
+    {
+        if (!await _context.MaintenanceTickets.AnyAsync(t => t.Id == ticketId)) return null;
+        return await _context.MachineServiceLogs.AsNoTracking()
+            .Where(l => l.LinkedTicketId == ticketId)
+            .OrderByDescending(l => l.Timestamp)
+            .ToListAsync();
+    }
+
+    public async Task<MaintenanceTicket?> UpdateAsync(MaintenanceTicket ticket)
+    {
+        var existing = await _context.MaintenanceTickets.FindAsync(ticket.Id);
+        if (existing == null) return null;
+        await EnsureLinksVisibleAsync(ticket, existing);
+        // The stored status, not the tracked one: a caller holding the tracked entity (Lua provider) may
+        // already have changed it before calling here.
+        var storedStatus = _context.Entry(existing).Property(e => e.Status).OriginalValue;
+        if (TicketClosureGate.IsClosing(storedStatus, ticket.Status))
+        {
+            await TicketClosureGate.EnsureCanCloseAsync(_context, existing.Id);
+        }
+
+        existing.Title = ticket.Title;
+        existing.Description = ticket.Description;
+        existing.Status = ticket.Status;
+        existing.PendingReason = ticket.PendingReason;
+        existing.PendingDetails = ticket.PendingDetails;
+        // Server-owned: the escalation state (flag, level, target, handover, who and when). It changes through
+        // EscalateAsync / DeescalateAsync and the matrix runner only, each with a history event. A body carries the
+        // copy its sender read earlier: writing it back would silently undo an escalation raised in between (or
+        // open one) without an event, and overwrite the resolved target and the recorded actor.
+        if (!string.Equals(existing.Priority, ticket.Priority, StringComparison.OrdinalIgnoreCase) || existing.SlaDueAt == null)
+        {
+            existing.SlaDueAt = (await Heimdall.Infrastructure.Services.TicketSlaPolicy.LoadAsync(_context)).DueAt(ticket.Priority, existing.CreatedAt);
+        }
+        existing.Priority = ticket.Priority;
+        existing.IsLineStop = ticket.IsLineStop;
+        existing.LineStopDurationMinutes = ticket.LineStopDurationMinutes;
+        existing.ResponsibleDepartment = ticket.ResponsibleDepartment;
+        existing.OriginatorType = ticket.OriginatorType;
+        existing.IssueType = ticket.IssueType;
+        existing.ExternalOperatorId = ticket.ExternalOperatorId;
+        existing.ExternalOperatorName = ticket.ExternalOperatorName;
+        existing.StartedAt = ticket.StartedAt;
+        existing.QrScannedAt = ticket.QrScannedAt;
+        existing.ReactionTimeMinutes = ticket.ReactionTimeMinutes;
+        existing.ReservedBy = ticket.ReservedBy;
+        existing.TelemetrySnapshot = ticket.TelemetrySnapshot;
+        existing.Tags = ticket.Tags;
+        // The history is server-kept as well (auto-close, retract, task-driven close): a body without one
+        // (the BFF never sends it) keeps the stored history instead of erasing it.
+        existing.ChangeHistory = ticket.ChangeHistory ?? existing.ChangeHistory;
+        existing.MachineId = ticket.MachineId;
+        existing.ClientPcId = ticket.ClientPcId;
+        existing.AssetId = ticket.AssetId;
+        existing.AssignedTo = ticket.AssignedTo;
+
+        if (ticket.Status.Equals("InProgress", StringComparison.OrdinalIgnoreCase))
+        {
+            existing.StartedAt ??= DateTimeOffset.UtcNow;
+            if (existing.ReactionTimeMinutes == null)
+            {
+                existing.ReactionTimeMinutes = (existing.StartedAt.Value - existing.CreatedAt).TotalMinutes;
+            }
+        }
+        else if (ticket.Status.Equals("Resolved", StringComparison.OrdinalIgnoreCase) || 
+                 ticket.Status.Equals("Closed", StringComparison.OrdinalIgnoreCase))
+        {
+            existing.ResolvedAt ??= DateTimeOffset.UtcNow;
+            if (existing.IsLineStop && existing.LineStopDurationMinutes == null)
+            {
+                existing.LineStopDurationMinutes = (DateTimeOffset.UtcNow - existing.CreatedAt).TotalMinutes;
+            }
+        }
+
+        await _context.SaveChangesAsync();
+        return existing;
+    }
+
+    public async Task<MaintenanceTicket?> UpdateStatusAsync(Guid id, string status)
+    {
+        var existing = await _context.MaintenanceTickets.FindAsync(id);
+        if (existing == null) return null;
+        if (TicketClosureGate.IsClosing(existing.Status, status))
+        {
+            await TicketClosureGate.EnsureCanCloseAsync(_context, existing.Id);
+        }
+
+        existing.Status = status;
+        if (status.Equals("InProgress", StringComparison.OrdinalIgnoreCase))
+        {
+            existing.StartedAt ??= DateTimeOffset.UtcNow;
+            if (existing.ReactionTimeMinutes == null)
+            {
+                existing.ReactionTimeMinutes = (existing.StartedAt.Value - existing.CreatedAt).TotalMinutes;
+            }
+        }
+        else if (status.Equals("Resolved", StringComparison.OrdinalIgnoreCase) || 
+                 status.Equals("Closed", StringComparison.OrdinalIgnoreCase))
+        {
+            existing.ResolvedAt = DateTimeOffset.UtcNow;
+            if (existing.IsLineStop && existing.LineStopDurationMinutes == null)
+            {
+                existing.LineStopDurationMinutes = (DateTimeOffset.UtcNow - existing.CreatedAt).TotalMinutes;
+            }
+        }
+
+        await _context.SaveChangesAsync();
+        return existing;
+    }
+
+    /// <summary>
+    /// Escalates onto a matrix level (one up, or the level of the legacy target keyword) and records the history
+    /// event; a free-text target becomes an external target (<see cref="Heimdall.Infrastructure.Services.Escalations.TicketEscalationService"/>).
+    /// </summary>
+    public Task<MaintenanceTicket?> EscalateAsync(
+        Guid id,
+        string reason,
+        string escalatedBy,
+        Heimdall.Contracts.Enums.EscalationHandoverState handoverState = Heimdall.Contracts.Enums.EscalationHandoverState.Notification,
+        string? target = null)
+    {
+        return new Heimdall.Infrastructure.Services.Escalations.TicketEscalationService(_context)
+            .EscalateAsync(id, null, reason, escalatedBy, handoverState, legacyTarget: target);
+    }
+
+    /// <summary>Closes the escalation (the reached level stays) and records the history event.</summary>
+    public Task<MaintenanceTicket?> DeescalateAsync(Guid id, string resolvedBy, string? resolutionNotes = null)
+    {
+        return new Heimdall.Infrastructure.Services.Escalations.TicketEscalationService(_context).DeescalateAsync(id, resolvedBy, resolutionNotes);
+    }
+
+    public async Task<MaintenanceTicket?> SetPendingAsync(Guid id, Heimdall.Contracts.Enums.PendingReason reason, string? details)
+    {
+        var existing = await _context.MaintenanceTickets.FindAsync(id);
+        if (existing == null) return null;
+
+        existing.Status = "Pending";
+        existing.PendingReason = reason;
+        existing.PendingDetails = details;
+
+        await _context.SaveChangesAsync();
+        return existing;
+    }
+
+    public async Task<MaintenanceTicket?> ReserveAsync(Guid id, string technician)
+    {
+        var existing = await _context.MaintenanceTickets.FindAsync(id);
+        if (existing == null) return null;
+
+        existing.ReservedBy = technician;
+        existing.AssignedTo = technician;
+
+        await _context.SaveChangesAsync();
+        return existing;
+    }
+
+    public async Task<MaintenanceTicket?> QrPickupAsync(Guid id, string technician)
+    {
+        var existing = await _context.MaintenanceTickets.FindAsync(id);
+        if (existing == null) return null;
+
+        var now = DateTimeOffset.UtcNow;
+        existing.QrScannedAt = now;
+        existing.StartedAt = now;
+        existing.Status = "InProgress";
+        if (!string.IsNullOrWhiteSpace(technician))
+        {
+            existing.AssignedTo = technician;
+            existing.ReservedBy = technician;
+        }
+        existing.ReactionTimeMinutes = (now - existing.CreatedAt).TotalMinutes;
+
+        await _context.SaveChangesAsync();
+        return existing;
+    }
+
+    public async Task<MaintenanceTicket?> AutoCloseAsync(Guid id, string actor, string reason, string? resolutionNotes = null, string? requestedBy = null)
+    {
+        var existing = await _context.MaintenanceTickets.FindAsync(id);
+        if (existing == null) return null;
+
+        var now = DateTimeOffset.UtcNow;
+        string previousStatus = existing.Status;
+        string reportedBy = ReportedBySuffix(requestedBy, actor);
+        // Closure gate: with blocking linked tasks still open the cleared fault resolves the ticket instead,
+        // and it closes once the tasks are done (TicketTaskLinkService auto-close).
+        IReadOnlyList<TicketTaskLink> openTasks = TicketClosureGate.IsClosed(previousStatus)
+            ? Array.Empty<TicketTaskLink>()
+            : await TicketClosureGate.OpenBlockingLinksAsync(_context, existing.Id);
+        string target = openTasks.Count == 0 ? "Closed" : "Resolved";
+        existing.Status = target;
+        existing.ResolvedAt = now;
+        if (existing.IsLineStop)
+        {
+            existing.IsLineStop = false;
+            existing.LineStopDurationMinutes ??= (now - existing.CreatedAt).TotalMinutes;
+        }
+
+        if (openTasks.Count == 0)
+        {
+            TicketAuditTrail.AppendChange(existing, actor, "status", previousStatus, "Closed", $"Auto-closed by machine: {reason}{reportedBy}", now);
+            _context.TicketComments.Add(TicketAuditTrail.Comment(existing, actor,
+                resolutionNotes ?? $"Ticket automatically closed by controller. Fault condition cleared: {reason}", now));
+        }
+        else
+        {
+            var keys = string.Join(", ", openTasks.Select(l => l.ExternalKey));
+            TicketAuditTrail.AppendChange(existing, actor, "status", previousStatus, target,
+                $"Resolved by machine: {reason}{reportedBy}; closure waits for linked tasks {keys}", now);
+            _context.TicketComments.Add(TicketAuditTrail.Comment(existing, actor,
+                (resolutionNotes ?? $"Fault condition cleared: {reason}.") + $" The ticket stays Resolved until the linked tasks {keys} are done.", now));
+        }
+
+        await _context.SaveChangesAsync();
+        return await WithCommentsAsync(existing);
+    }
+
+    public async Task<MaintenanceTicket?> RetractAsync(Guid id, string retractedBy, string reason, string? requestedBy = null)
+    {
+        var existing = await _context.MaintenanceTickets.FindAsync(id);
+        if (existing == null) return null;
+
+        if (TicketClosureGate.IsClosing(existing.Status, "Closed"))
+        {
+            await TicketClosureGate.EnsureCanCloseAsync(_context, existing.Id);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        string previousStatus = existing.Status;
+        existing.Status = "Closed";
+        existing.PendingReason = Heimdall.Contracts.Enums.PendingReason.None;
+        existing.PendingDetails = $"Retracted by {retractedBy}: {reason}";
+        existing.ResolvedAt = now;
+
+        // The authenticated caller is the author of record; the name given in the request is kept in the text.
+        string author = string.IsNullOrWhiteSpace(requestedBy) ? retractedBy : requestedBy;
+        TicketAuditTrail.AppendChange(existing, author, "status", previousStatus, "Closed",
+            $"Ticket retracted: {reason}{ReportedBySuffix(retractedBy, author, "on behalf of")}", now);
+        _context.TicketComments.Add(TicketAuditTrail.Comment(existing, author, $"Ticket retracted by {retractedBy}. Reason: {reason}", now));
+
+        await _context.SaveChangesAsync();
+        return await WithCommentsAsync(existing);
+    }
+
+    public async Task<MaintenanceTicket?> CloseAfterTasksDoneAsync(Guid id, string actor, string summary)
+    {
+        var existing = await _context.MaintenanceTickets.FindAsync(id);
+        if (existing == null) return null;
+        // Only a Resolved ticket is closed by its tasks; every other state is left alone.
+        if (!string.Equals(existing.Status, "Resolved", StringComparison.OrdinalIgnoreCase)) return null;
+        if ((await TicketClosureGate.OpenBlockingLinksAsync(_context, existing.Id)).Count > 0) return null;
+
+        var now = DateTimeOffset.UtcNow;
+        string previousStatus = existing.Status;
+        existing.Status = "Closed";
+        existing.ResolvedAt ??= now;
+        TicketAuditTrail.AppendChange(existing, actor, "status", previousStatus, "Closed", $"Auto-closed: linked tasks done ({summary})", now);
+        _context.TicketComments.Add(TicketAuditTrail.Comment(existing, actor,
+            $"Ticket closed automatically: all blocking linked tasks are done ({summary}).", now));
+
+        await _context.SaveChangesAsync();
+        return await WithCommentsAsync(existing);
+    }
+
+    public Task FillBlockingTaskCountsAsync(IReadOnlyCollection<MaintenanceTicket> tickets, CancellationToken cancellationToken = default)
+        => TicketClosureGate.FillBlockingTaskCountsAsync(_context, tickets, cancellationToken);
+
+    public async Task<MaintenanceTicket?> ForceCloseAsync(Guid id, string actor, string reason)
+    {
+        var existing = await _context.MaintenanceTickets.FindAsync(id);
+        if (existing == null) return null;
+        if (TicketClosureGate.IsClosed(existing.Status)) return await WithCommentsAsync(existing);
+
+        var open = await TicketClosureGate.OpenBlockingLinksAsync(_context, existing.Id);
+        var keys = open.Count == 0 ? "none" : string.Join(", ", open.Select(l => $"{l.ExternalKey} ({l.Status ?? l.StatusCategory})"));
+        var now = DateTimeOffset.UtcNow;
+        string previousStatus = existing.Status;
+        existing.Status = "Closed";
+        existing.ResolvedAt ??= now;
+        TicketAuditTrail.AppendChange(existing, actor, "status", previousStatus, "Closed",
+            $"Force-closed by administrator: {reason}; open blocking tasks: {keys}", now);
+        _context.TicketComments.Add(TicketAuditTrail.Comment(existing, actor,
+            $"Ticket force-closed by {actor} despite open linked tasks ({keys}). Reason: {reason}", now));
+
+        await _context.SaveChangesAsync();
+        return await WithCommentsAsync(existing);
+    }
+
+    /// <summary>" (reported by X)" when <paramref name="other"/> is known and differs from <paramref name="actor"/>.</summary>
+    private static string ReportedBySuffix(string? other, string actor, string verb = "reported by")
+        => string.IsNullOrWhiteSpace(other) || string.Equals(other, actor, StringComparison.Ordinal) ? string.Empty : $" ({verb} {other})";
+
+    public async Task<bool> DeleteAsync(Guid id)
+    {
+        var ticket = await _context.MaintenanceTickets.FindAsync(id);
+        if (ticket == null) return false;
+        _context.MaintenanceTickets.Remove(ticket);
+        await _context.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<int> GetPendingAlertsCountAsync(TimeSpan timeSpan)
+    {
+        var threshold = DateTime.UtcNow.Subtract(timeSpan);
+        try
+        {
+            return await _context.AgentEvents.CountAsync(e => 
+                (e.Level == "Warning" || e.Level == "Error" || e.Level == "Critical") && 
+                e.Timestamp >= threshold);
+        }
+        catch (DbException ex)
+        {
+            // Dashboard tile: degrade to 0 rather than fail the whole dashboard, but say so.
+            _logger.LogWarning(ex, "Counting recent agent warnings failed");
+            return 0;
+        }
+    }
+
+    public async Task<List<AgentEvent>> GetRecentAgentEventsAsync(int count)
+    {
+        try
+        {
+            return await _context.AgentEvents
+                .OrderByDescending(e => e.Timestamp)
+                .Take(count)
+                .ToListAsync();
+        }
+        catch (DbException ex)
+        {
+            // Dashboard tile: degrade to an empty list rather than fail the whole dashboard, but say so.
+            _logger.LogWarning(ex, "Reading recent agent events failed");
+            return new List<AgentEvent>();
+        }
+    }
+}

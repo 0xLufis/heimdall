@@ -49,7 +49,7 @@ describe('client PC organisation action', () => {
   it('is on the client PC page for system administrators only, matching the backend policy', () => {
     const page = fs.readFileSync(path.join(repo, 'src/frontend/web/app/pages/dashboard/clients/[id].vue'), 'utf8')
     expect(page).toMatch(/<ClientPcOrganizationAction\s+v-if="canAdministerSystem"/)
-    const controller = fs.readFileSync(path.join(repo, 'src/backend/App.Backend.Api/Controllers/V1/ClientPcController.cs'), 'utf8')
-    expect(controller).toMatch(/\[HttpPut\("\{id:guid\}\/organization"\)\]\s*\[Authorize\(Policy = App\.Contracts\.Security\.AuthorizationPolicies\.SystemAdministration\)\]/)
+    const controller = fs.readFileSync(path.join(repo, 'src/backend/Heimdall.Backend.Api/Controllers/V1/ClientPcController.cs'), 'utf8')
+    expect(controller).toMatch(/\[HttpPut\("\{id:guid\}\/organization"\)\]\s*\[Authorize\(Policy = Heimdall\.Contracts\.Security\.AuthorizationPolicies\.SystemAdministration\)\]/)
   })
 })

@@ -9,12 +9,12 @@ RUN groupadd -g 10002 agentuser && \
 
 # Copy Directory.Build.props and project files for layer caching
 COPY Directory.Build.props ./
-COPY src/shared/App.Contracts/App.Contracts.csproj ./src/shared/App.Contracts/
-COPY src/shared/lua-sandbox/App.Lua.Sandbox.csproj ./src/shared/lua-sandbox/
-COPY src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj ./src/agent/App.Agent.Daemon/
+COPY src/shared/Heimdall.Contracts/Heimdall.Contracts.csproj ./src/shared/Heimdall.Contracts/
+COPY src/shared/lua-sandbox/Heimdall.Lua.Sandbox.csproj ./src/shared/lua-sandbox/
+COPY src/agent/Heimdall.Agent.Daemon/Heimdall.Agent.Daemon.csproj ./src/agent/Heimdall.Agent.Daemon/
 
 # Restore dependencies
-RUN dotnet restore src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj
+RUN dotnet restore src/agent/Heimdall.Agent.Daemon/Heimdall.Agent.Daemon.csproj
 
 # Copy source code
 COPY src/shared/ ./src/shared/
@@ -24,7 +24,7 @@ RUN chown -R agentuser:agentuser /workspace
 
 USER agentuser
 
-WORKDIR /workspace/src/agent/App.Agent.Daemon
+WORKDIR /workspace/src/agent/Heimdall.Agent.Daemon
 
 ENV DOTNET_ENVIRONMENT=Development
 ENV DOTNET_USE_POLLING_FILE_WATCHER=1

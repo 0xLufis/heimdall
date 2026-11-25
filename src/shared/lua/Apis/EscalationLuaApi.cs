@@ -1,9 +1,9 @@
-namespace App.Shared.Lua.Apis;
+namespace Heimdall.Shared.Lua.Apis;
 
 using System;
 using System.Linq;
-using App.Shared.Escalations;
-using App.Shared.Lua.Bridge;
+using Heimdall.Shared.Escalations;
+using Heimdall.Shared.Lua.Bridge;
 using MoonSharp.Interpreter;
 
 /// <summary>

@@ -5,13 +5,13 @@ WORKDIR /src
 
 # Copy Directory.Build.props and project files for layer caching
 COPY Directory.Build.props ./
-COPY src/shared/App.Contracts/App.Contracts.csproj ./src/shared/App.Contracts/
-COPY src/shared/App.Shared/App.Shared.csproj ./src/shared/App.Shared/
-COPY src/backend/App.Infrastructure/App.Infrastructure.csproj ./src/backend/App.Infrastructure/
-COPY src/backend/App.Backend.Api/App.Backend.Api.csproj ./src/backend/App.Backend.Api/
+COPY src/shared/Heimdall.Contracts/Heimdall.Contracts.csproj ./src/shared/Heimdall.Contracts/
+COPY src/shared/Heimdall.Shared/Heimdall.Shared.csproj ./src/shared/Heimdall.Shared/
+COPY src/backend/Heimdall.Infrastructure/Heimdall.Infrastructure.csproj ./src/backend/Heimdall.Infrastructure/
+COPY src/backend/Heimdall.Backend.Api/Heimdall.Backend.Api.csproj ./src/backend/Heimdall.Backend.Api/
 
 # Restore dependencies
-RUN dotnet restore src/backend/App.Backend.Api/App.Backend.Api.csproj
+RUN dotnet restore src/backend/Heimdall.Backend.Api/Heimdall.Backend.Api.csproj
 
 # Copy application source code
 COPY src/shared/ ./src/shared/
@@ -23,7 +23,7 @@ COPY src/backend/ ./src/backend/
 ARG HEIMDALL_DEV_FEATURES=false
 
 # Publish optimized Release output
-RUN dotnet publish src/backend/App.Backend.Api/App.Backend.Api.csproj \
+RUN dotnet publish src/backend/Heimdall.Backend.Api/Heimdall.Backend.Api.csproj \
     -c Release \
     -p:HeimdallDevFeatures=${HEIMDALL_DEV_FEATURES} \
     -o /app/publish \
@@ -47,4 +47,4 @@ EXPOSE 5001 5099 1883
 ENV ASPNETCORE_ENVIRONMENT=Production
 ENV ASPNETCORE_URLS=http://+:5001;http://+:5099
 
-ENTRYPOINT ["dotnet", "App.Backend.Api.dll"]
+ENTRYPOINT ["dotnet", "Heimdall.Backend.Api.dll"]

@@ -46,7 +46,7 @@ if ($parts[0] -gt 255 -or $parts[1] -gt 255 -or $parts[2] -gt 65535) {
 }
 
 Write-Host ">> Publishing Standalone Windows Edge Agent $Version..."
-dotnet publish (Join-Path $RepoRoot "src\agent\App.Agent.Daemon\App.Agent.Daemon.csproj") `
+dotnet publish (Join-Path $RepoRoot "src\agent\Heimdall.Agent.Daemon\Heimdall.Agent.Daemon.csproj") `
     -c $Configuration `
     -r win-x64 `
     --self-contained true `

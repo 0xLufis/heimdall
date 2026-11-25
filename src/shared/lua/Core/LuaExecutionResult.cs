@@ -1,10 +1,10 @@
-namespace App.Shared.Lua.Core;
+namespace Heimdall.Shared.Lua.Core;
 
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
-using App.Shared.Lua.Bridge;
-using App.Shared.Lua.Models;
+using Heimdall.Shared.Lua.Bridge;
+using Heimdall.Shared.Lua.Models;
 
 /// <summary>
 /// Result of a Lua script execution inside the sandbox.

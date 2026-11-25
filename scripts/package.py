@@ -16,7 +16,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 DIST_DIR = ROOT_DIR / "dist"
 STAGING_DIR = DIST_DIR / "staging"
 VERSION = os.environ.get("VERSION", "1.0.0")
-AGENT_PROJ = ROOT_DIR / "src" / "agent" / "App.Agent.Daemon" / "App.Agent.Daemon.csproj"
+AGENT_PROJ = ROOT_DIR / "src" / "agent" / "Heimdall.Agent.Daemon" / "Heimdall.Agent.Daemon.csproj"
 
 
 def run_cmd(cmd, cwd=None):
@@ -82,7 +82,7 @@ def package_agent_linux():
     ])
 
     # Ensure canonical binary name heimdall-agent
-    original_bin = out_dir / "App.Agent.Daemon"
+    original_bin = out_dir / "Heimdall.Agent.Daemon"
     target_bin = out_dir / "heimdall-agent"
     if original_bin.exists():
         original_bin.rename(target_bin)
@@ -124,7 +124,7 @@ def package_agent_windows():
     ])
 
     # Ensure canonical binary name heimdall-agent.exe
-    original_exe = out_dir / "App.Agent.Daemon.exe"
+    original_exe = out_dir / "Heimdall.Agent.Daemon.exe"
     target_exe = out_dir / "heimdall-agent.exe"
     if original_exe.exists():
         original_exe.rename(target_exe)
@@ -157,7 +157,7 @@ def package_backend():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    backend_proj = ROOT_DIR / "src" / "backend" / "App.Backend.Api" / "App.Backend.Api.csproj"
+    backend_proj = ROOT_DIR / "src" / "backend" / "Heimdall.Backend.Api" / "Heimdall.Backend.Api.csproj"
     run_cmd([
         "dotnet", "publish", str(backend_proj),
         "-c", "Release",

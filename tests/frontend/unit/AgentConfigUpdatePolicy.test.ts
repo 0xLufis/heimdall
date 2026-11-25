@@ -21,7 +21,7 @@ const int = (text: string) => Number(text.replace(/_/g, ''))
 
 /** `OperationalKeys = new HashSet<string>(...) { "A", "B", ... };` -> ['A', 'B', ...] */
 function backendOperationalKeys(): string[] {
-  const source = read('src/backend/App.Backend.Api/Services/AgentConfigUpdatePolicy.cs')
+  const source = read('src/backend/Heimdall.Backend.Api/Services/AgentConfigUpdatePolicy.cs')
   const m = source.match(/OperationalKeys\s*=\s*new HashSet<string>\([^)]*\)\s*\{([\s\S]*?)\};/)
   if (!m) throw new Error('AgentConfigUpdatePolicy.cs has no OperationalKeys set')
   return [...m[1]!.replace(/\/\/.*$/gm, '').matchAll(/"(\w+)"/g)].map(k => k[1]!)
@@ -29,7 +29,7 @@ function backendOperationalKeys(): string[] {
 
 /** `public int Name { get; set; } = 30;` in AgentConfig -> { Name: 30 } (whole-number properties only). */
 function agentConfigIntDefaults(): Record<string, number> {
-  const source = read('src/agent/App.Agent.Daemon/ConfigurationService.cs')
+  const source = read('src/agent/Heimdall.Agent.Daemon/ConfigurationService.cs')
   const body = source.slice(source.indexOf('public class AgentConfig'))
   const defaults: Record<string, number> = {}
   for (const m of body.matchAll(/public int (\w+) \{ get; set; \} = ([\d_]+);/g)) defaults[m[1]!] ??= int(m[2]!)
@@ -38,7 +38,7 @@ function agentConfigIntDefaults(): Record<string, number> {
 
 /** `Range(issues, repair, nameof(AgentConfig.Name), config.Name, min, max, ...)` -> { Name: [min, max] } */
 function agentValidatorRanges(): Record<string, [number, number]> {
-  const source = read('src/agent/App.Agent.Daemon/Configuration/AgentConfigValidator.cs')
+  const source = read('src/agent/Heimdall.Agent.Daemon/Configuration/AgentConfigValidator.cs')
   const ranges: Record<string, [number, number]> = {}
   for (const m of source.matchAll(/Range\(issues, repair, nameof\(AgentConfig\.(\w+)\),\s*config\.\w+,\s*([\d_]+),\s*([\d_]+),/g)) {
     ranges[m[1]!] = [int(m[2]!), int(m[3]!)]

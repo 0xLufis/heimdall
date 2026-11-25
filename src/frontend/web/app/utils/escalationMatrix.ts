@@ -1,7 +1,7 @@
 /**
  * Escalation matrix: types of the backend's `/api/v1/escalations` resources and the pure logic of the matrix
  * editor and the escalation views - validation (mirrors `EscalationMatrixValidator` in
- * `src/shared/App.Shared/Escalations`), level editing, ladder scaling, diffs between versions, countdowns.
+ * `src/shared/Heimdall.Shared/Escalations`), level editing, ladder scaling, diffs between versions, countdowns.
  *
  * The clock of the matrix is the time since the ticket was created; a level is reached once its threshold
  * passed while the ticket is unresolved. Line stop overrides the priority rows while its row is enabled.

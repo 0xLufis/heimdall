@@ -1,12 +1,12 @@
-namespace App.Shared.Lua.Apis;
+namespace Heimdall.Shared.Lua.Apis;
 
 using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
-using App.Shared.Entities;
-using App.Shared.Lua.Bridge;
+using Heimdall.Shared.Entities;
+using Heimdall.Shared.Lua.Bridge;
 using MoonSharp.Interpreter;
 
 /// <summary>

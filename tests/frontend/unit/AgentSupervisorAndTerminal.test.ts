@@ -14,7 +14,7 @@ describe('Agent Supervisor, Recipe Watcher & Terminal Kiosk', () => {
         exitCode: 139,
         reason: 'SIGSEGV from ADS runtime corruption',
         exceptionType: 'System.AccessViolationException',
-        stackTrace: 'at App.Agent.Daemon.Worker.ExecuteAsync()',
+        stackTrace: 'at Heimdall.Agent.Daemon.Worker.ExecuteAsync()',
         workingSetBytes: 524288000,
         threadCount: 14,
         environmentInfo: 'Windows 10 22H2; .NET 10.0.12; CPU=4'

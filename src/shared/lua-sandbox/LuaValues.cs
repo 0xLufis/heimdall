@@ -1,4 +1,4 @@
-namespace App.Lua.Sandbox;
+namespace Heimdall.Lua.Sandbox;
 
 using System;
 using System.Collections;

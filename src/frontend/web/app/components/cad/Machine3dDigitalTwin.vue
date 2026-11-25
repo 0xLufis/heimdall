@@ -71,7 +71,7 @@ const findComponentForNode = (nodeName: string) => {
   ) ?? null
 }
 
-/** Maps backend EquipmentStatus (App.Contracts.Enums.EquipmentStatus) onto a CAD tint. */
+/** Maps backend EquipmentStatus (Heimdall.Contracts.Enums.EquipmentStatus) onto a CAD tint. */
 const equipmentStatusToNodeStatus = (status: unknown): CadNodeStatus | null => {
   switch (String(status ?? '').toLowerCase()) {
     case 'inmachine':

@@ -1,4 +1,4 @@
-namespace App.Shared.Lua.Core;
+namespace Heimdall.Shared.Lua.Core;
 
 using System.Globalization;
 using System;
@@ -10,11 +10,11 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using App.Lua.Sandbox;
-using App.Shared.Entities;
-using App.Shared.Lua.Apis;
-using App.Shared.Lua.Bridge;
-using App.Shared.Lua.Models;
+using Heimdall.Lua.Sandbox;
+using Heimdall.Shared.Entities;
+using Heimdall.Shared.Lua.Apis;
+using Heimdall.Shared.Lua.Bridge;
+using Heimdall.Shared.Lua.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using MoonSharp.Interpreter;

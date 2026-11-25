@@ -364,7 +364,7 @@ export function isGuid(value: unknown): value is string {
 }
 
 /**
- * The backend's `MaintenanceTicket` (App.Shared.Entities) body for a BFF ticket: numeric enums,
+ * The backend's `MaintenanceTicket` (Heimdall.Shared.Entities) body for a BFF ticket: numeric enums,
  * `Guid?` references only when they are GUIDs (station custom identifiers stay BFF-side), tags as
  * the comma-separated string the entity stores, and no BFF-only fields (ticket number, SLA,
  * comments, attachments, change history) that the backend would fail to bind. The id is left

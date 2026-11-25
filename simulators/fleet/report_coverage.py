@@ -4,7 +4,7 @@ Report coverage of a simulated agent's SystemInfoRequest, as a current agent dec
 A current agent lists in `SystemInfoRequest.coverage.complete_families` the inventory families its report carries in
 full; the backend removes a stored inventory item the report does not name only when its family is listed. A report
 without `coverage` is taken as an agent that predates it, and nothing is removed. The family rule is the agent's and
-backend's `App.Contracts.Inventory.ReportedInventoryFamilies.Of`, ported here.
+backend's `Heimdall.Contracts.Inventory.ReportedInventoryFamilies.Of`, ported here.
 
 Pure standard library apart from the generated protobuf module passed in.
 """

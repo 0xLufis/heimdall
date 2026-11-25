@@ -28,7 +28,7 @@ function serverFunctions(): string[] {
 
 /** `global.name` of every `x["name"] = DynValue.NewCallback(...)` / `LogFunction(...)` in the agent's Lua API files. */
 function agentFunctions(): string[] {
-  const dir = 'src/agent/App.Agent.Daemon/Infrastructure/Plugins/Lua/Apis'
+  const dir = 'src/agent/Heimdall.Agent.Daemon/Infrastructure/Plugins/Lua/Apis'
   const names: string[] = []
   for (const file of readdirSync(join(ROOT, dir)).filter(f => f.endsWith('.cs'))) {
     const source = read(`${dir}/${file}`)

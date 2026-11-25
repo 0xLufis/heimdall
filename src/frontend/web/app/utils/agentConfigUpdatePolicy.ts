@@ -6,7 +6,7 @@ import { TRUST_BUNDLE_CONFIG_KEY } from '~/utils/agentTrustBundle'
  * may change, and the settings the web app offers for it.
  *
  * {@link OPERATIONAL_AGENT_CONFIG_KEYS} mirrors `AgentConfigUpdatePolicy.OperationalKeys`
- * (src/backend/App.Backend.Api/Services/AgentConfigUpdatePolicy.cs): an endpoint manager
+ * (src/backend/Heimdall.Backend.Api/Services/AgentConfigUpdatePolicy.cs): an endpoint manager
  * (EndpointConfigManagement) may change these. Every other key needs SystemAdministration and the backend
  * answers 403 naming it: trust and transport anchors (server key, trusted CAs, backend URL, authentication,
  * MQTT / TLS, plugin policy, directories, extension API, encryption and PII switches) and keys the agent does

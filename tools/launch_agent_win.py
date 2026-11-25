@@ -41,12 +41,15 @@ if ($service) {
     Disable-ScheduledTask -TaskName 'HeimdallAgentWatcher' -ErrorAction SilentlyContinue | Out-Null
     Stop-Service -Name 'HeimdallAgent' -Force -ErrorAction SilentlyContinue
 }
+# 'App.Agent.Daemon' is the process name of agents built before the binary was named heimdall-agent.
 Stop-Process -Name 'App.Agent.Daemon' -Force -ErrorAction SilentlyContinue
 Stop-Process -Name 'heimdall-agent' -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 1
 
-Remove-Item -Path 'C:\Heimdall\Agent\App.Agent.Daemon.*' -Force -ErrorAction SilentlyContinue
 Copy-Item -Path 'C:\Users\Docker\Desktop\Shared\agent\*' -Destination 'C:\Heimdall\Agent' -Recurse -Force
+# Files of older builds the current one does not load: the App.Agent.Daemon.* binary of before the heimdall-agent
+# name, and the App.Contracts / App.Lua.Sandbox assemblies of before the projects were renamed to Heimdall.*.
+Remove-Item -Path 'C:\Heimdall\Agent\App.*' -Force -ErrorAction SilentlyContinue
 
 $config = @{
     ConfigSchemaVersion = '1.0.0'

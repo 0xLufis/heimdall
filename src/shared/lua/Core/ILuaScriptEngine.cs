@@ -1,11 +1,11 @@
-namespace App.Shared.Lua.Core;
+namespace Heimdall.Shared.Lua.Core;
 
 using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using App.Shared.Entities;
-using App.Shared.Lua.Bridge;
+using Heimdall.Shared.Entities;
+using Heimdall.Shared.Lua.Bridge;
 
 /// <summary>
 /// Core contract for the Heimdall sandboxed Lua scripting platform.

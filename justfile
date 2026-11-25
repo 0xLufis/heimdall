@@ -216,7 +216,7 @@ start-service TARGET:
                 # dotnet watch can die and leave the backend, and with it the embedded MQTT broker, down until a
                 # manual restart: it exits when a watched directory disappears (a branch switch), and hot reload
                 # has crashed it. The loop starts it again; `just stop backend` ends the whole session, loop included.
-                {{DOTNET_WATCH_ENV}} Logging__File__Path="{{LOG_DIR}}/backend" setsid bash -c 'while :; do dotnet watch --no-hot-reload --project src/backend/App.Backend.Api run; echo ">> dotnet watch exited (code $?); starting it again in 3 s"; sleep 3; done' </dev/null > >(exec setsid -f {{LOGPIPE}} "{{LOG_DIR}}/backend.log" --pidfile {{PID_DIR}}/backend.pid >/dev/null 2>&1) 2>&1 &
+                {{DOTNET_WATCH_ENV}} Logging__File__Path="{{LOG_DIR}}/backend" setsid bash -c 'while :; do dotnet watch --no-hot-reload --project src/backend/Heimdall.Backend.Api run; echo ">> dotnet watch exited (code $?); starting it again in 3 s"; sleep 3; done' </dev/null > >(exec setsid -f {{LOGPIPE}} "{{LOG_DIR}}/backend.log" --pidfile {{PID_DIR}}/backend.pid >/dev/null 2>&1) 2>&1 &
                 echo $! > {{PID_DIR}}/backend.pid
             fi
             ;;
@@ -244,7 +244,7 @@ start-service TARGET:
         agent)
             if ! {{DEVPROC}} running --pidfile {{PID_DIR}}/agent.pid; then
                 echo ">> Starting Host Linux Edge Agent Daemon..."
-                {{DOTNET_WATCH_ENV}} setsid dotnet watch --no-hot-reload --project src/agent/App.Agent.Daemon run </dev/null > >(exec setsid -f {{LOGPIPE}} "{{LOG_DIR}}/agent.log" --pidfile {{PID_DIR}}/agent.pid >/dev/null 2>&1) 2>&1 &
+                {{DOTNET_WATCH_ENV}} setsid dotnet watch --no-hot-reload --project src/agent/Heimdall.Agent.Daemon run </dev/null > >(exec setsid -f {{LOGPIPE}} "{{LOG_DIR}}/agent.log" --pidfile {{PID_DIR}}/agent.pid >/dev/null 2>&1) 2>&1 &
                 echo $! > {{PID_DIR}}/agent.pid
             fi
             ;;
@@ -403,7 +403,9 @@ windows-build:
     set -euo pipefail
     echo ">> Publishing Windows Agent binary (win-x64, self-contained, dev features)..."
     mkdir -p {{SHARED_WIN_AGENT_DIR}}
-    dotnet publish src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj \
+    # Assemblies of builds from before the projects were renamed from App.* to Heimdall.* (not loaded any more).
+    rm -f {{SHARED_WIN_AGENT_DIR}}/App.*
+    dotnet publish src/agent/Heimdall.Agent.Daemon/Heimdall.Agent.Daemon.csproj \
         -r win-x64 \
         -c Release \
         -p:HeimdallDevFeatures=true \
@@ -700,7 +702,7 @@ docs-check:
 # Release builds contain no dev features (CONTRIBUTING.md, "Dev features"). Backend / agent: the reflection
 # test over a -c Release build (dev endpoints, dev administrator, simulation servers absent).
 check-release-backend:
-    dotnet test tests/backend/App.Backend.Tests -c Release --filter "FullyQualifiedName~DevFeatureBuildTests"
+    dotnet test tests/backend/Heimdall.Backend.Tests -c Release --filter "FullyQualifiedName~DevFeatureBuildTests"
 
 # Frontend: grep a production build output for dev routes and markers (build it first, e.g. in a worktree or
 # CI: `cd src/frontend/web && bun x nuxi build`; not next to a running `nuxt dev`, which shares .nuxt).
@@ -723,7 +725,7 @@ test-smoke:
 # Needs grpcio-tools in the given Python, e.g. a throwaway venv:
 #   python3 -m venv /tmp/protoc-venv && /tmp/protoc-venv/bin/pip install grpcio-tools==1.76.0 && just sim-protos /tmp/protoc-venv/bin/python
 # grpcio-tools 1.76 writes protobuf 6.31 code, which the protobuf of requirements.txt runs; SimulatorProtoStubTests checks the result.
-# Regenerate the fleet simulator's protobuf modules (simulators/fleet/proto/*_pb2.py) from src/shared/App.Contracts/Protos
+# Regenerate the fleet simulator's protobuf modules (simulators/fleet/proto/*_pb2.py) from src/shared/Heimdall.Contracts/Protos
 sim-protos PYTHON=SIM_PYTHON:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -732,9 +734,9 @@ sim-protos PYTHON=SIM_PYTHON:
         exit 1
     fi
     include=$("{{PYTHON}}" -c "import grpc_tools, os; print(os.path.join(os.path.dirname(grpc_tools.__file__), '_proto'))")
-    "{{PYTHON}}" -m grpc_tools.protoc -I src/shared/App.Contracts/Protos -I "$include" \
+    "{{PYTHON}}" -m grpc_tools.protoc -I src/shared/Heimdall.Contracts/Protos -I "$include" \
         --python_out=simulators/fleet/proto \
-        src/shared/App.Contracts/Protos/system_info.proto src/shared/App.Contracts/Protos/telemetry.proto
+        src/shared/Heimdall.Contracts/Protos/system_info.proto src/shared/Heimdall.Contracts/Protos/telemetry.proto
     echo ">> Regenerated simulators/fleet/proto/system_info_pb2.py and telemetry_pb2.py"
 
 # Run the fleet simulator unit tests (station model, PLC block encoding, MQTT framing, control API; no backend needed)

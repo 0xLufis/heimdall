@@ -1,0 +1,50 @@
+namespace Heimdall.Backend.Api.Services;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Nodes;
+using Heimdall.Contracts.Security;
+
+/// <summary>
+/// Which settings of the agent configuration (<c>AgentConfig</c> in the agent daemon) an <c>UPDATE_CONFIG</c> may change
+/// for a caller who holds only <c>EndpointConfigManagement</c>. The agent merges exactly the properties a payload names
+/// (case-insensitively) and refuses only payloads that weaken its own command checks (<c>WeakensCommandSecurity</c>);
+/// trust and transport anchors (server key, trusted CAs, backend URL, MQTT / TLS and authentication, plugin policy,
+/// directories, extension API, encryption switches) and every key not listed here need system administration.
+/// </summary>
+public static class AgentConfigUpdatePolicy
+{
+    /// <summary>The trust bundle property: allowed for endpoint managers only with the backend's own current bundle.</summary>
+    public const string TrustBundleKey = "TrustedCaCertificatesPem";
+
+    /// <summary>Operational settings an endpoint manager may change (property names of <c>AgentConfig</c>, any case).</summary>
+    public static readonly IReadOnlySet<string> OperationalKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "HeartbeatIntervalSeconds", "HardwarePollIntervalSeconds", "SessionHeartbeatSeconds",
+        "MaxSpoolDiskMb", "MaxMemoryMb", "MaxReportPayloadBytes", "WatchdogEnabled",
+        "RecipeWatchDirectories", "RecipeChecksumAlgorithm",
+        "PluginExecutionTimeoutSeconds", "PluginRestartBackoffSeconds", "PluginRestartBackoffMaxSeconds", "PluginMaxConsecutiveFailures",
+        "DefaultExtensionTtlSeconds", "ExtensionPayloadMaxBytes",
+        // Per-plugin enabled flag and configuration (as PLUGIN_CONTROL configure) and the PLC connections.
+        "Plugins", "PlcDrivers",
+    };
+
+    /// <summary>
+    /// The keys of <paramref name="config"/> that need system administration: every key outside <see cref="OperationalKeys"/>,
+    /// except <see cref="TrustBundleKey"/> when its value is exactly <paramref name="currentTrustBundlePem"/> (the same
+    /// certificates with the same sources; order and line endings do not matter), which the web app's "Load Heimdall bundle"
+    /// sends. The sources count: a bundle that marks another CA as Heimdall's, or drops the marks, changes what the agent
+    /// accepts as its plugin countersigner and broker.
+    /// </summary>
+    public static IReadOnlyList<string> RestrictedKeys(JsonObject config, string? currentTrustBundlePem) =>
+        config.Where(property => !OperationalKeys.Contains(property.Key) &&
+                                 !(string.Equals(property.Key, TrustBundleKey, StringComparison.OrdinalIgnoreCase) &&
+                                   property.Value is JsonValue value && value.TryGetValue<string>(out var pem) &&
+                                   SameCertificates(pem, currentTrustBundlePem)))
+              .Select(property => property.Key)
+              .ToList();
+
+    /// <summary>True when both PEM bundles hold the same, non-empty set of certificates with the same sources (<see cref="TrustBundle"/>).</summary>
+    public static bool SameCertificates(string? a, string? b) => TrustBundle.SameEntries(a, b);
+}

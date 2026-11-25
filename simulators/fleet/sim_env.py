@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-# App.Contracts.Security.AgentCredentials.DevelopmentKey: what a Development backend and broker accept.
+# Heimdall.Contracts.Security.AgentCredentials.DevelopmentKey: what a Development backend and broker accept.
 DEFAULT_AGENT_KEY = "heimdall-dev-agent-key"
 
 _TRUE = frozenset({"1", "true", "yes", "on"})

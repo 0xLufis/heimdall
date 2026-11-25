@@ -320,7 +320,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       cameraInspection: raw.cameraInspection,
       telemetrySnapshot: parseJsonColumn(raw.telemetrySnapshot ?? raw.TelemetrySnapshot, undefined),
       ...machineAlarmFields(raw),
-      // Numeric on the wire (App.Contracts.Enums), names from the BFF.
+      // Numeric on the wire (Heimdall.Contracts.Enums), names from the BFF.
       pendingReason: pendingReasonName(raw.pendingReason ?? raw.PendingReason) as MaintenanceTicket['pendingReason'],
       escalationHandoverState: escalationHandoverStateName(raw.escalationHandoverState ?? raw.EscalationHandoverState),
       pendingDetails: raw.pendingDetails || raw.PendingDetails || null,

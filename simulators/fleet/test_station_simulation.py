@@ -27,7 +27,7 @@ from station_model import (DRIFT_PROFILES, FAULTED, IDLE, MAINTENANCE, RUNNING, 
                            PlantModel, StationProcess, StationSpec)
 
 # Mirror of StationTelemetryExtractor.BuildAliases()
-# (src/backend/App.Backend.Api/Services/StationTelemetrySnapshot.cs). If the backend alias list
+# (src/backend/Heimdall.Backend.Api/Services/StationTelemetrySnapshot.cs). If the backend alias list
 # changes, update this copy - the simulator must only emit names the extractor recognises.
 EXTRACTOR_ALIASES = {
     "VibrationMmS": ["vibrationmms", "vibrationrms", "vibrationrmsmms", "vibration", "vibrms", "vibrationvelocity"],

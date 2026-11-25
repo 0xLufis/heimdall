@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
 Agent lifecycle / power reports for the simulated IPCs (contract "heimdall.lifecycle/1", the
-comment above AgentEventMessage in src/shared/App.Contracts/Protos/system_info.proto).
+comment above AgentEventMessage in src/shared/Heimdall.Contracts/Protos/system_info.proto).
 
-Mirrors the real agent (src/agent/App.Agent.Daemon/Lifecycle/LifecycleReportBuilder.cs):
+Mirrors the real agent (src/agent/Heimdall.Agent.Daemon/Lifecycle/LifecycleReportBuilder.cs):
 
   topic    heimdall/devices/{machine_identifier}/events     QoS 1, x-agent-key user property
   source   "AgentLifecycle"

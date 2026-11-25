@@ -125,7 +125,7 @@ TABLE_COLUMNS: dict[str, list[str]] = {
     # Added by migration 20261109211514_AddLuaScripts. Optional: loaded only when the table exists.
     "backend.lua_scripts": "id name description trigger_type code is_active created_by created_at updated_at last_executed_at last_execution_success last_execution_error metadata_json run_as_user_id run_as_user_name".split(),
 }
-# The built-in identity premade scripts run as (App.Shared.Entities.LuaSystemUser: Id / DisplayName). Not an account.
+# The built-in identity premade scripts run as (Heimdall.Shared.Entities.LuaSystemUser: Id / DisplayName). Not an account.
 LUA_SYSTEM_USER_ID = "system:lua"
 LUA_SYSTEM_USER_NAME = "System"
 # Tables that may not exist yet on an older dev DB; skipped (with a notice) when absent.
@@ -515,7 +515,7 @@ class Dataset:
                     if not pts:
                         continue
                     last_ts, last_val = pts[-1]
-                    out.append({  # App.Contracts.Telemetry.TicketTelemetryProbe (System.Text.Json default casing)
+                    out.append({  # Heimdall.Contracts.Telemetry.TicketTelemetryProbe (System.Text.Json default casing)
                         "ProbeId": f"{station}:{metric}",
                         "DatapointKey": f"{station}.{metric}",
                         "MetricName": metric,

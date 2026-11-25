@@ -1,12 +1,12 @@
-namespace App.Shared.Lua.Bridge;
+namespace Heimdall.Shared.Lua.Bridge;
 
 using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using App.Shared.Data;
-using App.Shared.Entities;
-using App.Shared.Escalations;
+using Heimdall.Shared.Data;
+using Heimdall.Shared.Entities;
+using Heimdall.Shared.Escalations;
 
 /// <summary>
 /// Pass-through decorator that counts the writes a real (not dry) run applied successfully, for the run history

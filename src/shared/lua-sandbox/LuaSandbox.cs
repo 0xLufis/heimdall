@@ -1,4 +1,4 @@
-namespace App.Lua.Sandbox;
+namespace Heimdall.Lua.Sandbox;
 
 using System;
 using System.Collections.Generic;
@@ -7,7 +7,7 @@ using MoonSharp.Interpreter;
 
 /// <summary>
 /// Builds the hardened MoonSharp <see cref="Script"/> both Lua hosts start from: the backend's script engine
-/// (<c>App.Shared.Lua.Core.LuaScriptEngine</c>) and the edge agent's Lua plugin runtime. The host registers its own API
+/// (<c>Heimdall.Shared.Lua.Core.LuaScriptEngine</c>) and the edge agent's Lua plugin runtime. The host registers its own API
 /// tables on the returned script and attaches a <see cref="LuaSandboxGuard"/>.
 /// <list type="bullet">
 /// <item>Only <see cref="CoreModules.Preset_HardSandbox"/> is loaded (no io / os / debug / load* / metatables /

@@ -25,7 +25,7 @@ import agent_lifecycle as lc
 from mqtt_transport import MqttPublisher
 from test_station_simulation import _read_packet, _string, _varint
 
-# Mirror of AgentLifecycleIngestor (src/backend/App.Backend.Api/Services/AgentLifecycleIngestor.cs).
+# Mirror of AgentLifecycleIngestor (src/backend/Heimdall.Backend.Api/Services/AgentLifecycleIngestor.cs).
 BACKEND_PHASES = {"started", "online", "stopping", "connection_lost"}
 BACKEND_CLASSIFICATIONS = {"first_start", "os_shutdown", "service_stop", "agent_crash", "agent_killed",
                            "unexpected_shutdown", "os_shutdown_unreported", "unknown"}

@@ -1,4 +1,4 @@
-namespace App.Lua.Sandbox;
+namespace Heimdall.Lua.Sandbox;
 
 using System.Collections.Generic;
 
@@ -47,7 +47,7 @@ public sealed class LuaOutputBuffer
                 _truncated = true;
                 return;
             }
-            line = App.Contracts.Sanitization.StringSanitizer.Truncate(line, remaining);
+            line = Heimdall.Contracts.Sanitization.StringSanitizer.Truncate(line, remaining);
             _lines.Add(line);
             _chars += line.Length;
         }

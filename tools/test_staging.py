@@ -145,7 +145,7 @@ def test_staging_feature_flags_guards():
     # Run Backend tests focusing on StagingEnvironment_BlocksDevFeatures_AllowsDebugFeatures
     print("   • Running .NET Backend Staging Gating verification test...")
     dotnet_res = subprocess.run(
-        ["dotnet", "test", "tests/backend/App.Backend.Tests/App.Backend.Tests.csproj",
+        ["dotnet", "test", "tests/backend/Heimdall.Backend.Tests/Heimdall.Backend.Tests.csproj",
          "--filter", "FullyQualifiedName~StagingEnvironment_BlocksDevFeatures_AllowsDebugFeatures"],
         cwd=ROOT_DIR, capture_output=True, text=True
     )

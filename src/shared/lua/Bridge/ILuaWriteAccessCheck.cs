@@ -1,4 +1,4 @@
-namespace App.Shared.Lua.Bridge;
+namespace Heimdall.Shared.Lua.Bridge;
 
 using System;
 using System.Threading;

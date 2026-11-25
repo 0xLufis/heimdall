@@ -35,7 +35,7 @@ describe('who may open the agent command dialog', () => {
   })
 
   it('the backend policies are as the helper says (AgentCommandController)', () => {
-    const controller = fs.readFileSync(path.join(repo, 'src/backend/App.Backend.Api/Controllers/V1/AgentCommandController.cs'), 'utf8')
+    const controller = fs.readFileSync(path.join(repo, 'src/backend/Heimdall.Backend.Api/Controllers/V1/AgentCommandController.cs'), 'utf8')
     expect(controller).toMatch(/update-config"\)\]\s*\[Authorize\(Policy = AuthorizationPolicies\.EndpointConfigManagement\)\]/)
     expect(controller).toMatch(/file-check"\)\]\s*\[Authorize\(Policy = AuthorizationPolicies\.RemoteExecution\)\]/)
     const modal = fs.readFileSync(path.join(repo, 'src/frontend/web/app/components/controllers/ControllerCommandModal.vue'), 'utf8')

@@ -107,14 +107,14 @@ services:
     volumes:
       - ./src/shared:/workspace/src/shared
       - ./src/backend:/workspace/src/backend
-      - /workspace/src/shared/App.Contracts/obj
-      - /workspace/src/shared/App.Contracts/bin
-      - /workspace/src/shared/App.Shared/obj
-      - /workspace/src/shared/App.Shared/bin
-      - /workspace/src/backend/App.Infrastructure/obj
-      - /workspace/src/backend/App.Infrastructure/bin
-      - /workspace/src/backend/App.Backend.Api/obj
-      - /workspace/src/backend/App.Backend.Api/bin
+      - /workspace/src/shared/Heimdall.Contracts/obj
+      - /workspace/src/shared/Heimdall.Contracts/bin
+      - /workspace/src/shared/Heimdall.Shared/obj
+      - /workspace/src/shared/Heimdall.Shared/bin
+      - /workspace/src/backend/Heimdall.Infrastructure/obj
+      - /workspace/src/backend/Heimdall.Infrastructure/bin
+      - /workspace/src/backend/Heimdall.Backend.Api/obj
+      - /workspace/src/backend/Heimdall.Backend.Api/bin
     depends_on:
       postgres:
         condition: service_healthy
@@ -169,10 +169,10 @@ services:
     volumes:
       - ./src/shared:/workspace/src/shared
       - ./src/agent:/workspace/src/agent
-      - /workspace/src/shared/App.Contracts/obj
-      - /workspace/src/shared/App.Contracts/bin
-      - /workspace/src/agent/App.Agent.Daemon/obj
-      - /workspace/src/agent/App.Agent.Daemon/bin
+      - /workspace/src/shared/Heimdall.Contracts/obj
+      - /workspace/src/shared/Heimdall.Contracts/bin
+      - /workspace/src/agent/Heimdall.Agent.Daemon/obj
+      - /workspace/src/agent/Heimdall.Agent.Daemon/bin
     depends_on:
       - backend
     networks:

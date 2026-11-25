@@ -11,7 +11,7 @@
  * the tolerance either way.
  */
 
-/** `CommandEnvelope.MaxClockSkew` (src/shared/App.Contracts/Security/CommandEnvelope.cs) in seconds. */
+/** `CommandEnvelope.MaxClockSkew` (src/shared/Heimdall.Contracts/Security/CommandEnvelope.cs) in seconds. */
 export const AGENT_CLOCK_TOLERANCE_SECONDS = 300
 
 /** The offset as a number of seconds, or null when the backend sent none (or something that is not one). */

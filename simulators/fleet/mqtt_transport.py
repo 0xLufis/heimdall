@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 MQTT transport for the simulators. Mirrors the real edge agent
-(src/agent/App.Agent.Daemon/Infrastructure/MqttAgentClient.cs):
+(src/agent/Heimdall.Agent.Daemon/Infrastructure/MqttAgentClient.cs):
 
   * MQTT 5 over TCP to the backend's embedded broker (default 127.0.0.1:1883)
   * credentials  heimdall_agent:{machineIdentifier} / <agent key>: the broker binds the connection to

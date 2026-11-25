@@ -6,7 +6,7 @@ Standard library only.
 
 * floor plans     DXF block handles the stations and controllers are pinned to
 * digital twin    mesh (node) names a machine component slot binds to
-* role constants  HeimdallRoles in src/shared/App.Contracts/Security/SecurityConstants.cs
+* role constants  HeimdallRoles in src/shared/Heimdall.Contracts/Security/SecurityConstants.cs
 """
 
 import json
@@ -19,7 +19,7 @@ SAMPLE_DIR = os.path.join(REPO_ROOT, 'src', 'frontend', 'web', 'public', 'sample
 FLOOR_PLAN_DXF = os.path.join(SAMPLE_DIR, 'production_hall.dxf')
 DIGITAL_TWIN_GLB = os.path.join(SAMPLE_DIR, 'station_digital_twin.glb')
 DIGITAL_TWIN_URL = "/sample/station_digital_twin.glb"
-SECURITY_CONSTANTS_CS = os.path.join(REPO_ROOT, 'src', 'shared', 'App.Contracts', 'Security', 'SecurityConstants.cs')
+SECURITY_CONSTANTS_CS = os.path.join(REPO_ROOT, 'src', 'shared', 'Heimdall.Contracts', 'Security', 'SecurityConstants.cs')
 
 # Used when SecurityConstants.cs is not available (e.g. a container that only ships seed_data/).
 FALLBACK_ROLES = frozenset({

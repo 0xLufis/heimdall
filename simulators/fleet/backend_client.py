@@ -43,9 +43,9 @@ from typing import Any
 import sim_env
 from maintenance import Action
 
-PENDING_PARTS = 1            # App.Contracts.Enums.PendingReason.Parts
+PENDING_PARTS = 1            # Heimdall.Contracts.Enums.PendingReason.Parts
 HANDOVER_NOTIFICATION = 1    # EscalationHandoverState.Notification
-AGENT_KEY_HEADER = "X-Heimdall-Agent-Key"   # App.Contracts.Security.AgentCredentials.HttpHeaderName
+AGENT_KEY_HEADER = "X-Heimdall-Agent-Key"   # Heimdall.Contracts.Security.AgentCredentials.HttpHeaderName
 MACHINE_IDENTIFIER_HEADER = "X-Heimdall-Machine-Identifier"   # AgentCredentials.MachineIdentifierHeaderName
 SWAP_FAILURE = 1             # PartSwapReason.FailureBreakdown
 DISPOSITION_SENT_FOR_REPAIR = 5

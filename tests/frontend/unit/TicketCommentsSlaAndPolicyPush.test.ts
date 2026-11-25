@@ -155,7 +155,7 @@ describe('master policy push: agent settings only (follow-up configure-page-sett
   it('names only settings the agent has (AgentConfig), which refuses any other key', async () => {
     const { readFileSync } = await import('node:fs')
     const { resolve } = await import('node:path')
-    const agentConfig = readFileSync(resolve(__dirname, '../../../src/agent/App.Agent.Daemon/ConfigurationService.cs'), 'utf-8')
+    const agentConfig = readFileSync(resolve(__dirname, '../../../src/agent/Heimdall.Agent.Daemon/ConfigurationService.cs'), 'utf-8')
     const properties = new Set([...agentConfig.matchAll(/public [\w<>?,. ]+ (\w+) \{ get; set; \}/g)].map(m => m[1]!.toLowerCase()))
     for (const key of MASTER_POLICY_AGENT_SETTINGS) expect(properties.has(key.toLowerCase()), key).toBe(true)
   })

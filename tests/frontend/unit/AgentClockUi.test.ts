@@ -25,10 +25,10 @@ const EIGHT_HOURS_AHEAD = -(7 * 3600 + 59 * 60)
 
 describe('agent clock offset', () => {
   it('uses the backend\'s command tolerance (CommandEnvelope.MaxClockSkew, AgentClock.Tolerance)', () => {
-    const envelope = fs.readFileSync(path.join(repo, 'src/shared/App.Contracts/Security/CommandEnvelope.cs'), 'utf8')
+    const envelope = fs.readFileSync(path.join(repo, 'src/shared/Heimdall.Contracts/Security/CommandEnvelope.cs'), 'utf8')
     const minutes = Number(/MaxClockSkew\s*=\s*TimeSpan\.FromMinutes\((\d+)\)/.exec(envelope)?.[1])
     expect(minutes * 60).toBe(AGENT_CLOCK_TOLERANCE_SECONDS)
-    const clock = fs.readFileSync(path.join(repo, 'src/backend/App.Backend.Api/Services/AgentClock.cs'), 'utf8')
+    const clock = fs.readFileSync(path.join(repo, 'src/backend/Heimdall.Backend.Api/Services/AgentClock.cs'), 'utf8')
     expect(clock).toMatch(/Tolerance\s*=\s*CommandEnvelope\.MaxClockSkew/)
     // Flagged strictly beyond it, either way.
     expect(clock).toMatch(/Offset\.Duration\(\)\s*>\s*Tolerance/)

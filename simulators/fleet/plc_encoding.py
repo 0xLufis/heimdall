@@ -4,7 +4,7 @@ Encodes simulated station samples as `AdsPlcMemoryBlock` protobuf messages - the
 the real agent publishes on `heimdall/devices/{machineIdentifier}/plc_memory`.
 
 Only PLC field names the backend's `StationTelemetryExtractor` recognises are emitted
-(src/backend/App.Backend.Api/Services/StationTelemetrySnapshot.cs). The names follow IEC 61131-3
+(src/backend/Heimdall.Backend.Api/Services/StationTelemetrySnapshot.cs). The names follow IEC 61131-3
 Hungarian notation as a TwinCAT project would (fVibrationRms, nPartsProduced, eMachineState);
 the extractor strips the one-letter type prefix and matches case-insensitively.
 """

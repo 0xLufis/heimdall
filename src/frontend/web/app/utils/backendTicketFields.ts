@@ -108,7 +108,7 @@ export function backendTicketNumber(raw: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-// App.Contracts.Enums.EscalationHandoverState travels as a number: the backend has no string-enum
+// Heimdall.Contracts.Enums.EscalationHandoverState travels as a number: the backend has no string-enum
 // converter, so "None" / "HandOff" made every ticket update and escalation fail with 400.
 export const ESCALATION_HANDOVER_STATES = ['None', 'Notification', 'HandOff', 'ParallelWork', 'HandedOffToField'] as const
 export type EscalationHandoverStateName = (typeof ESCALATION_HANDOVER_STATES)[number]
@@ -132,7 +132,7 @@ export function escalationHandoverStateName(value: unknown): Exclude<EscalationH
   return index > 0 && name && name !== 'None' ? name : null
 }
 
-// App.Contracts.Enums.PendingReason, also numeric on the wire.
+// Heimdall.Contracts.Enums.PendingReason, also numeric on the wire.
 export const PENDING_REASONS = ['None', 'Parts', 'ExternalOk', 'Action', 'SignOff', 'Custom'] as const
 const PENDING_REASON_CUSTOM = 5
 

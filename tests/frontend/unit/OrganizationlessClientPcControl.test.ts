@@ -54,7 +54,7 @@ describe('the organisation-less control rule', () => {
   })
 
   it('the backend\'s refusal text carries the marker the dashboard detects', () => {
-    const source = fs.readFileSync(path.join(repo, 'src/backend/App.Backend.Api/Security/OrganizationlessClientPcControl.cs'), 'utf8')
+    const source = fs.readFileSync(path.join(repo, 'src/backend/Heimdall.Backend.Api/Security/OrganizationlessClientPcControl.cs'), 'utf8')
     const message = /RefusalMessage\s*=\s*"([^"]+)"/.exec(source)?.[1]
     expect(message).toBe(BACKEND_REFUSAL)
     expect(message).toContain(ORGANIZATIONLESS_REFUSAL_MARKER)

@@ -46,7 +46,7 @@ class CodebaseAnalyzer:
 
     def get_mqtt_topics(self) -> dict[str, str]:
         """Parses channel constants (e.g. SystemInfoChannel = "system_info") from MqttTopics.cs."""
-        topics_file = self.root / "src" / "shared" / "App.Contracts" / "Mqtt" / "MqttTopics.cs"
+        topics_file = self.root / "src" / "shared" / "Heimdall.Contracts" / "Mqtt" / "MqttTopics.cs"
         if not topics_file.exists():
             return {}
         content = topics_file.read_text(encoding="utf-8")
@@ -55,7 +55,7 @@ class CodebaseAnalyzer:
 
     def get_mqtt_ingestion_handlers(self) -> list[str]:
         """Parses which ingestion service method handles which channel in MqttIngestionHostedService.cs."""
-        svc = self.root / "src" / "backend" / "App.Backend.Api" / "Services" / "Mqtt" / "MqttIngestionHostedService.cs"
+        svc = self.root / "src" / "backend" / "Heimdall.Backend.Api" / "Services" / "Mqtt" / "MqttIngestionHostedService.cs"
         if not svc.exists():
             return []
         content = svc.read_text(encoding="utf-8")
@@ -64,7 +64,7 @@ class CodebaseAnalyzer:
 
     def get_signalr_client_events(self) -> list[str]:
         """Parses SignalR client broadcast signatures from MaintenanceHub.cs."""
-        hub_file = self.root / "src" / "backend" / "App.Backend.Api" / "Hubs" / "MaintenanceHub.cs"
+        hub_file = self.root / "src" / "backend" / "Heimdall.Backend.Api" / "Hubs" / "MaintenanceHub.cs"
         if not hub_file.exists():
             return []
         content = hub_file.read_text(encoding="utf-8")

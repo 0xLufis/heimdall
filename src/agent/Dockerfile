@@ -5,12 +5,12 @@ WORKDIR /src
 
 # Copy Directory.Build.props and project files for layer caching
 COPY Directory.Build.props ./
-COPY src/shared/App.Contracts/App.Contracts.csproj ./src/shared/App.Contracts/
-COPY src/shared/lua-sandbox/App.Lua.Sandbox.csproj ./src/shared/lua-sandbox/
-COPY src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj ./src/agent/App.Agent.Daemon/
+COPY src/shared/Heimdall.Contracts/Heimdall.Contracts.csproj ./src/shared/Heimdall.Contracts/
+COPY src/shared/lua-sandbox/Heimdall.Lua.Sandbox.csproj ./src/shared/lua-sandbox/
+COPY src/agent/Heimdall.Agent.Daemon/Heimdall.Agent.Daemon.csproj ./src/agent/Heimdall.Agent.Daemon/
 
 # Restore dependencies
-RUN dotnet restore src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj
+RUN dotnet restore src/agent/Heimdall.Agent.Daemon/Heimdall.Agent.Daemon.csproj
 
 # Copy application source code
 COPY src/shared/ ./src/shared/
@@ -22,7 +22,7 @@ COPY src/agent/ ./src/agent/
 ARG HEIMDALL_DEV_FEATURES=false
 
 # Publish optimized Release output
-RUN dotnet publish src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj \
+RUN dotnet publish src/agent/Heimdall.Agent.Daemon/Heimdall.Agent.Daemon.csproj \
     -c Release \
     -p:HeimdallDevFeatures=${HEIMDALL_DEV_FEATURES} \
     -o /app/publish \
@@ -46,4 +46,4 @@ EXPOSE 5998
 ENV DOTNET_ENVIRONMENT=Production
 ENV AGENT_URLS=http://0.0.0.0:5998
 
-ENTRYPOINT ["dotnet", "App.Agent.Daemon.dll"]
+ENTRYPOINT ["dotnet", "Heimdall.Agent.Daemon.dll"]

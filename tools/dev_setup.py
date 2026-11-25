@@ -190,8 +190,8 @@ def run_migrations(container="postgres_heimdall", pg_user=None, ef_connection=No
         ef_env["ConnectionStrings__DefaultConnection"] = ef_connection
     ef_args = [
         "dotnet", "ef", "database", "update",
-        "--project", "src/shared/App.Shared",
-        "--startup-project", "src/backend/App.Backend.Api",
+        "--project", "src/shared/Heimdall.Shared",
+        "--startup-project", "src/backend/Heimdall.Backend.Api",
     ]
     try:
         subprocess.run(["dotnet", "tool", "restore"], cwd=ROOT_DIR, check=True)

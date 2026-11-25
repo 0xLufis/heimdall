@@ -1,5 +1,5 @@
 {
-  "$comment": "Demo Lua automation scripts. triggerType follows App.Shared.Lua.Models.LuaScriptTriggerType (0 Manual, 1 TelemetryChange, 2 MachineStateChange, 3 SlaPreventiveCheck, 4 UiExtension, 5 Scheduled). Scripts are stored in PostgreSQL (backend.lua_scripts): `just demo-seed` upserts them with deterministic demo UUIDs derived from '_key'. `just demo-runtime` pushes them through the API instead, where the backend assigns the id: a pushed script is found again by the metadata entry demoSeedKey = '_key' (added by the push, not listed here) and updated only when it differs, so repeating the push creates nothing.",
+  "$comment": "Demo Lua automation scripts. triggerType follows Heimdall.Shared.Lua.Models.LuaScriptTriggerType (0 Manual, 1 TelemetryChange, 2 MachineStateChange, 3 SlaPreventiveCheck, 4 UiExtension, 5 Scheduled). Scripts are stored in PostgreSQL (backend.lua_scripts): `just demo-seed` upserts them with deterministic demo UUIDs derived from '_key'. `just demo-runtime` pushes them through the API instead, where the backend assigns the id: a pushed script is found again by the metadata entry demoSeedKey = '_key' (added by the push, not listed here) and updated only when it differs, so repeating the push creates nothing.",
   "scripts": [
     {
       "_key": "lua:telemetry-threshold-watchdog",

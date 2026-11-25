@@ -1,11 +1,11 @@
-namespace App.Shared.Lua.Bridge;
+namespace Heimdall.Shared.Lua.Bridge;
 
 using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using App.Shared.Data;
-using App.Shared.Entities;
+using Heimdall.Shared.Data;
+using Heimdall.Shared.Entities;
 
 /// <summary>A ticket a board task is linked to, as <c>tasks.*</c> returns it.</summary>
 public sealed record LuaTaskTicketRef(Guid TicketId, string? TicketNumber, string Title, string Status, bool BlocksClosure);

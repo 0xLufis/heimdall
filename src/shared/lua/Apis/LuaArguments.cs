@@ -1,4 +1,4 @@
-namespace App.Shared.Lua.Apis;
+namespace Heimdall.Shared.Lua.Apis;
 
 using MoonSharp.Interpreter;
 

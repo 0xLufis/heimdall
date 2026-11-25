@@ -47,7 +47,7 @@ class EnterpriseDatasetTests(unittest.TestCase):
         # The backend's DevAdministratorFallback writes the dev-admin-id row when it is missing; the seed writes it too.
         # Both must be the same row (id, name, e-mail), and its e-mail must not be another seeded user's.
         uid, name, email, role, _ = seed_pipeline.DEV_REQUEST_ADMIN
-        source = open(os.path.join(HERE, "..", "src", "backend", "App.Backend.Api", "Security",
+        source = open(os.path.join(HERE, "..", "src", "backend", "Heimdall.Backend.Api", "Security",
                                    "DevAdministratorFallback.cs"), encoding="utf-8").read()
         self.assertIn(f'DevAdminUserId = "{uid}";', source)
         self.assertIn(f'DevAdminName = "{name}";', source)

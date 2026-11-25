@@ -18,7 +18,7 @@ import report_coverage  # noqa: E402
 
 
 class FamilyRuleTest(unittest.TestCase):
-    # The table of App.Contracts.Inventory.ReportedInventoryFamilies.Of.
+    # The table of Heimdall.Contracts.Inventory.ReportedInventoryFamilies.Of.
     def test_family_of_matches_the_contracts_rule(self):
         cases = {
             "Events": None,

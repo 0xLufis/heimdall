@@ -1,12 +1,12 @@
-namespace App.Shared.Lua.Apis;
+namespace Heimdall.Shared.Lua.Apis;
 
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
-using App.Lua.Sandbox;
-using App.Shared.Lua.Core;
-using App.Shared.Lua.Models;
+using Heimdall.Lua.Sandbox;
+using Heimdall.Shared.Lua.Core;
+using Heimdall.Shared.Lua.Models;
 using MoonSharp.Interpreter;
 
 /// <summary>
@@ -182,7 +182,7 @@ public partial class UiLuaApi
         color != null && SafeColorRegex().IsMatch(color) ? color : null;
 
     private static string? Truncate(string? value, int max) =>
-        value == null ? null : App.Contracts.Sanitization.StringSanitizer.Truncate(value, max);
+        value == null ? null : Heimdall.Contracts.Sanitization.StringSanitizer.Truncate(value, max);
 
     /// <summary>
     /// The zone of a <c>target</c>: each is rendered by a page of the web app (station details, ticket page, telemetry

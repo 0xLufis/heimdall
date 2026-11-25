@@ -1,11 +1,11 @@
-namespace App.Shared.Lua.Bridge;
+namespace Heimdall.Shared.Lua.Bridge;
 
 using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using App.Shared.Entities;
-using App.Shared.Escalations;
+using Heimdall.Shared.Entities;
+using Heimdall.Shared.Escalations;
 
 /// <summary>
 /// Data bridge providing safe, decoupled access to plant entities and operations

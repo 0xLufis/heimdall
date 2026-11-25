@@ -56,7 +56,7 @@ package_agent_linux() {
     rm -rf "${out_dir}"
     mkdir -p "${out_dir}"
 
-    dotnet publish "${ROOT_DIR}/src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj" \
+    dotnet publish "${ROOT_DIR}/src/agent/Heimdall.Agent.Daemon/Heimdall.Agent.Daemon.csproj" \
         -c Release \
         -r linux-x64 \
         --self-contained true \
@@ -65,8 +65,8 @@ package_agent_linux() {
         -o "${out_dir}"
 
     # Ensure canonical binary name heimdall-agent
-    if [[ -f "${out_dir}/App.Agent.Daemon" ]]; then
-        mv "${out_dir}/App.Agent.Daemon" "${out_dir}/heimdall-agent"
+    if [[ -f "${out_dir}/Heimdall.Agent.Daemon" ]]; then
+        mv "${out_dir}/Heimdall.Agent.Daemon" "${out_dir}/heimdall-agent"
     fi
     chmod +x "${out_dir}/heimdall-agent"
 
@@ -93,7 +93,7 @@ package_agent_windows() {
     rm -rf "${out_dir}"
     mkdir -p "${out_dir}"
 
-    dotnet publish "${ROOT_DIR}/src/agent/App.Agent.Daemon/App.Agent.Daemon.csproj" \
+    dotnet publish "${ROOT_DIR}/src/agent/Heimdall.Agent.Daemon/Heimdall.Agent.Daemon.csproj" \
         -c Release \
         -r win-x64 \
         --self-contained true \
@@ -102,8 +102,8 @@ package_agent_windows() {
         -o "${out_dir}"
 
     # Ensure canonical binary name heimdall-agent.exe
-    if [[ -f "${out_dir}/App.Agent.Daemon.exe" ]]; then
-        mv "${out_dir}/App.Agent.Daemon.exe" "${out_dir}/heimdall-agent.exe"
+    if [[ -f "${out_dir}/Heimdall.Agent.Daemon.exe" ]]; then
+        mv "${out_dir}/Heimdall.Agent.Daemon.exe" "${out_dir}/heimdall-agent.exe"
     fi
 
     # Sign Windows executable if signing certificate is configured
@@ -138,7 +138,7 @@ package_backend() {
     rm -rf "${out_dir}"
     mkdir -p "${out_dir}"
 
-    dotnet publish "${ROOT_DIR}/src/backend/App.Backend.Api/App.Backend.Api.csproj" \
+    dotnet publish "${ROOT_DIR}/src/backend/Heimdall.Backend.Api/Heimdall.Backend.Api.csproj" \
         -c Release \
         -o "${out_dir}" \
         /p:UseAppHost=false

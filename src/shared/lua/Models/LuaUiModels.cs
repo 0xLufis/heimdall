@@ -1,4 +1,4 @@
-namespace App.Shared.Lua.Models;
+namespace Heimdall.Shared.Lua.Models;
 
 using System;
 using System.Collections.Generic;

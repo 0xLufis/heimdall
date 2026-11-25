@@ -9,13 +9,13 @@ RUN groupadd -g 10001 appuser && \
 
 # Copy Directory.Build.props and project files for layer caching
 COPY Directory.Build.props ./
-COPY src/shared/App.Contracts/App.Contracts.csproj ./src/shared/App.Contracts/
-COPY src/shared/App.Shared/App.Shared.csproj ./src/shared/App.Shared/
-COPY src/backend/App.Infrastructure/App.Infrastructure.csproj ./src/backend/App.Infrastructure/
-COPY src/backend/App.Backend.Api/App.Backend.Api.csproj ./src/backend/App.Backend.Api/
+COPY src/shared/Heimdall.Contracts/Heimdall.Contracts.csproj ./src/shared/Heimdall.Contracts/
+COPY src/shared/Heimdall.Shared/Heimdall.Shared.csproj ./src/shared/Heimdall.Shared/
+COPY src/backend/Heimdall.Infrastructure/Heimdall.Infrastructure.csproj ./src/backend/Heimdall.Infrastructure/
+COPY src/backend/Heimdall.Backend.Api/Heimdall.Backend.Api.csproj ./src/backend/Heimdall.Backend.Api/
 
 # Restore dependencies
-RUN dotnet restore src/backend/App.Backend.Api/App.Backend.Api.csproj
+RUN dotnet restore src/backend/Heimdall.Backend.Api/Heimdall.Backend.Api.csproj
 
 # Copy source code
 COPY src/shared/ ./src/shared/
@@ -25,7 +25,7 @@ RUN chown -R appuser:appuser /workspace
 
 USER appuser
 
-WORKDIR /workspace/src/backend/App.Backend.Api
+WORKDIR /workspace/src/backend/Heimdall.Backend.Api
 
 EXPOSE 5099 5001
 

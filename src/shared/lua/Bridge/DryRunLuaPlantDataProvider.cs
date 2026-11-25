@@ -1,13 +1,13 @@
-namespace App.Shared.Lua.Bridge;
+namespace Heimdall.Shared.Lua.Bridge;
 
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using App.Shared.Data;
-using App.Shared.Entities;
-using App.Shared.Escalations;
+using Heimdall.Shared.Data;
+using Heimdall.Shared.Entities;
+using Heimdall.Shared.Escalations;
 
 /// <summary>A write a script attempted during a dry run; recorded instead of applied.</summary>
 /// <param name="Operation">Lua-facing operation, e.g. <c>tickets.create</c>, <c>machines.update_status</c>.</param>

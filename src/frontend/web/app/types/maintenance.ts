@@ -201,7 +201,7 @@ export interface MachineGroup {
 }
 
 /**
- * Wire values of App.Contracts.Enums.DelegationDiscipline. The backend has no global
+ * Wire values of Heimdall.Contracts.Enums.DelegationDiscipline. The backend has no global
  * JsonStringEnumConverter, so enums are serialized as integers.
  */
 export const DelegationDisciplineValue = {
@@ -215,7 +215,7 @@ export const DelegationDisciplineValue = {
   General: 99
 } as const
 
-/** Wire values of the App.Contracts.Enums.WorkerScheduleType [Flags] enum (bitwise OR of these). */
+/** Wire values of the Heimdall.Contracts.Enums.WorkerScheduleType [Flags] enum (bitwise OR of these). */
 export const WorkerScheduleFlag = {
   Shift: 1,
   OfficeTime: 2,

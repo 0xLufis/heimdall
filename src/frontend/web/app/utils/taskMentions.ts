@@ -4,7 +4,7 @@ import type { ContextMenuContextData } from '~/types/contextMenu'
 
 /**
  * Mentions in task descriptions and comments: the token grammar `@[label](kind:id)` (mirror of `TaskMentions` in
- * `src/shared/App.Shared/Data/TaskMentions.cs`), the kinds and their aliases, the link of a mention, and the split of
+ * `src/shared/Heimdall.Shared/Data/TaskMentions.cs`), the kinds and their aliases, the link of a mention, and the split of
  * a text into segments the views render as nodes (never as HTML): plain text, inline / fenced code (tokens inside
  * code stay literal), resolved mentions (chips linking to the target) and unresolved tokens (muted text, no link).
  * Vue-free and unit-tested (tests/frontend/unit/TaskMentions.test.ts).

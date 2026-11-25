@@ -62,12 +62,12 @@ dotnet_diagnostic.CA1816.severity = none
 dotnet_diagnostic.CA1305.severity = none
 dotnet_diagnostic.CA1310.severity = none
 
-[src/agent/App.Agent.Daemon/Infrastructure/Opc/OpcUaPlcDriver.cs]
+[src/agent/Heimdall.Agent.Daemon/Infrastructure/Opc/OpcUaPlcDriver.cs]
 # Ownership transfer: the UserIdentity is handed to the OPC UA session it authenticates and the
 # Subscription is added to the session (Session.AddSubscription); both are released with the session.
 dotnet_diagnostic.CA2000.severity = none
 
-[src/backend/App.Backend.Api/Services/Pki/PkiService.cs]
+[src/backend/Heimdall.Backend.Api/Services/Pki/PkiService.cs]
 # LoadTrustedCasAsync hands the parsed certificates to its callers inside TrustedCa records (ownership
 # transfer the rule cannot see). Follow-up: the callers do not dispose them yet, the finalizer does.
 dotnet_diagnostic.CA2000.severity = none

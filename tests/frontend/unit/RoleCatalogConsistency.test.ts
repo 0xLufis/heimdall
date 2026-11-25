@@ -30,7 +30,7 @@ const read = (relative: string) => fs.readFileSync(path.join(repoRoot, relative)
 
 /** `public const string SystemAdmin = "system_admin";` inside `class HeimdallRoles` -> { SystemAdmin: 'system_admin' } */
 function parseBackendRoles(): Record<string, string> {
-  const source = read('src/shared/App.Contracts/Security/SecurityConstants.cs')
+  const source = read('src/shared/Heimdall.Contracts/Security/SecurityConstants.cs')
   const body = source.slice(source.indexOf('class HeimdallRoles'), source.indexOf('class AuthorizationPolicies'))
   const roles: Record<string, string> = {}
   for (const m of body.matchAll(/public const string (\w+)\s*=\s*"([^"]+)";/g)) roles[m[1]!] = m[2]!
@@ -39,7 +39,7 @@ function parseBackendRoles(): Record<string, string> {
 
 /** `public static readonly string[] <name> = { HeimdallRoles.A, ... };` inside `class <owner>` -> ['a', ...] */
 function parseBackendRoleArray(roles: Record<string, string>, owner: string, name: string): string[] {
-  const source = read('src/shared/App.Contracts/Security/SecurityConstants.cs')
+  const source = read('src/shared/Heimdall.Contracts/Security/SecurityConstants.cs')
   const body = source.slice(source.indexOf(`class ${owner}`))
   const m = body.match(new RegExp(`string\\[\\]\\s+${name}\\s*=\\s*\\{([^}]*)\\}`))
   if (!m) throw new Error(`SecurityConstants.cs has no ${owner}.${name}`)
@@ -53,7 +53,7 @@ function parseBackendRoleArray(roles: Record<string, string>, owner: string, nam
  * `OrganizationManagementRules.<Array>` (SecurityConstants.cs).
  */
 function parseBackendPolicies(roles: Record<string, string>): Record<string, string[]> {
-  const source = read('src/backend/App.Backend.Api/Program.cs')
+  const source = read('src/backend/Heimdall.Backend.Api/Program.cs')
   const policies: Record<string, string[]> = {}
   const pattern = /options\.AddPolicy\(\s*(?:AuthorizationPolicies\.(\w+)|"(\w+)")\s*,\s*policy\s*=>\s*policy\.(?:RequireRole|RequireAssertion)\(([^;]*?)\)\s*\)\s*;/g
   for (const m of source.matchAll(pattern)) {
@@ -99,8 +99,8 @@ describe('role catalog (shared/roles.ts) matches the backend', () => {
   })
 
   it('mirrors the OrganizationManagement policy: roles, Heimdall administrators and the explicit grant', () => {
-    const program = read('src/backend/App.Backend.Api/Program.cs')
-    const constants = read('src/shared/App.Contracts/Security/SecurityConstants.cs')
+    const program = read('src/backend/Heimdall.Backend.Api/Program.cs')
+    const constants = read('src/shared/Heimdall.Contracts/Security/SecurityConstants.cs')
     expect(backendPolicies.OrganizationManagement).toBeDefined()
     expect([...POLICY_ROLES.OrganizationManagement].sort()).toEqual([...backendPolicies.OrganizationManagement!].sort())
     expect([...ORGANIZATION_ADMIN_ROLES]).toEqual(parseBackendRoleArray(backendRoles, 'OrganizationManagementRules', 'HeimdallAdminRoles'))

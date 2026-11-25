@@ -1,6 +1,6 @@
 /**
  * Grouping views: personnel groups (teams), their members and dedications, and the dedications board
- * (machine groups x teams / technicians). Mirrors App.Contracts.Personnel (GroupingViewDtos.cs); enums
+ * (machine groups x teams / technicians). Mirrors Heimdall.Contracts.Personnel (GroupingViewDtos.cs); enums
  * arrive as integers (see DelegationDisciplineValue).
  */
 
