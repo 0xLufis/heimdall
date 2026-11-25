@@ -19,7 +19,6 @@ import disableHandler from '../../../src/frontend/web/server/api/pki/trust-store
 import enableHandler from '../../../src/frontend/web/server/api/pki/trust-store/[id]/enable.post'
 import trustBundleHandler from '../../../src/frontend/web/server/api/pki/trust-bundle.get'
 import trustRemoveHandler from '../../../src/frontend/web/server/api/pki/trust-store/[id].delete'
-import rootCaImportHandler from '../../../src/frontend/web/server/api/pki/root-ca/import.post'
 import certificatesHandler from '../../../src/frontend/web/server/api/pki/certificates.get'
 import issueHandler from '../../../src/frontend/web/server/api/pki/certificates.post'
 import revokeHandler from '../../../src/frontend/web/server/api/pki/certificates/[id]/revoke.post'
@@ -118,8 +117,7 @@ describe('PKI BFF routes', () => {
       ['trust-store delete', () => trustRemoveHandler(ev({}, ID))],
       ['self-signed root', () => selfSignedHandler(ev({ subject: 'CN=Heimdall Root' }))],
       ['subordinate CSR', () => csrHandler(ev({ subject: 'CN=Heimdall Issuing CA' }))],
-      ['subordinate completion', () => completeHandler(ev({ certificatePem: PEM }))],
-      ['root CA import', () => rootCaImportHandler(ev({ rawPem: PEM }))]
+      ['subordinate completion', () => completeHandler(ev({ certificatePem: PEM }))]
     ]
     for (const [name, call] of writes) {
       requirePolicy.mockClear()

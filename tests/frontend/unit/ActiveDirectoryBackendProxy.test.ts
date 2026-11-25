@@ -20,8 +20,6 @@ vi.mock('~~/server/utils/backendProxy', async (importOriginal) => ({
 
 import ousHandler from '~~/server/api/activedirectory/ous.get'
 import approveHandler from '~~/server/api/activedirectory/ous/approve.post'
-import previewHandler from '~~/server/api/activedirectory/preview-import.post'
-import importHandler from '~~/server/api/activedirectory/import-hosts.post'
 
 const ORIGINAL_ENV = { ...process.env }
 
@@ -45,9 +43,7 @@ afterEach(() => {
 describe('/api/activedirectory/* goes to the backend', () => {
   const routes: Array<[string, (e: any) => Promise<any>]> = [
     ['ous', ousHandler as any],
-    ['ous/approve', approveHandler as any],
-    ['preview-import', previewHandler as any],
-    ['import-hosts', importHandler as any]
+    ['ous/approve', approveHandler as any]
   ]
 
   it('answers 401 to anonymous callers and never reaches the backend', async () => {

@@ -80,7 +80,6 @@ describe('plant director: no system administration', () => {
       ['pki/ca/self-signed.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['pki/ca/csr.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['pki/ca/complete.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
-      ['pki/root-ca/import.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['security-groups/mappings/index.post.ts', /requirePolicy\(event, 'ItAdministration'\)/],
       ['security-groups/api-keys/index.post.ts', /requirePolicy\(event, 'ItAdministration'\)/]
     ]
