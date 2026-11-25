@@ -203,7 +203,7 @@ describe('bootstrap administrator role', () => {
     const read = (relative: string) => fs.readFileSync(path.resolve(__dirname, '../../../src/frontend/web', relative), 'utf-8')
     const plugin = read('server/dev/plugins/ensureAdminUser.ts')
 
-    expect(plugin).toContain('const adminRole = "system_admin"')
+    expect(plugin).toContain("const adminRole = 'system_admin'")
     // No code path may write the legacy role onto the bootstrap account any more.
     expect(plugin).not.toMatch(/role:\s*"admin"\s*\}\)\s*\n\s*\.where\(eq\(user\.id/)
     // The anonymous dev seed route (4 organisations, 89 users with a known password) is gone.
@@ -228,7 +228,7 @@ describe('dev profile catalogue', () => {
       const row = new RegExp(`\\("${id}", "([^"]+)", "([^"]+)", "([^"]+)"`).exec(seed)
       return row ? { name: row[1], email: row[2], role: row[3] } : null
     }
-    expect(seed).toMatch(/ADMIN_USER = \{"id": "usr-admin-primary", "name": "System Administrator", "email": "admin@heimdall.dev",/)
+    expect(seed).toMatch(/ADMIN_USER = \{\s*"id": "usr-admin-primary",\s*"name": "System Administrator",\s*"email": "admin@heimdall.dev",/)
     expect(MASTER_SYSTEM_USER_PROFILES.find(p => p.id === 'usr-admin-primary')).toMatchObject({ email: 'admin@heimdall.dev', username: 'admin', role: 'system_admin' })
     for (const id of ['usr-admin', 'dev-admin-id']) {
       const fromSeed = seedRow(id)
