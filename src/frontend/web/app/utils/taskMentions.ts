@@ -194,9 +194,12 @@ function parseMentionsUnbounded(text: string): MentionToken[] {
   }))
 }
 
-/** Unresolved mentions as the server lists them, for a "could not be linked" hint. */
-export function unresolvedSummary(unresolved: readonly UnresolvedMention[]): string | null {
-  if (unresolved.length === 0) return null
+/**
+ * Unresolved mentions as the server lists them, for a "could not be linked" hint. A record without the list
+ * (a comment pushed by an older backend, a partial test fixture) has none.
+ */
+export function unresolvedSummary(unresolved: readonly UnresolvedMention[] | null | undefined): string | null {
+  if (!unresolved?.length) return null
   const names = unresolved.slice(0, 5).map(u => u.label).join(', ')
   return unresolved.length === 1
     ? `1 mention stays plain text (unknown, not visible to you, or of another organisation): ${names}.`
