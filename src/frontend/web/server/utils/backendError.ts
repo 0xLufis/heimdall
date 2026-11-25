@@ -63,7 +63,7 @@ export function backendError(caught: unknown, context: BackendErrorContext): H3E
     }
     return createError({
       statusCode,
-      statusMessage: backendErrorMessage(err.data, err.statusMessage || context.rejectedMessage || DEFAULT_REJECTED_MESSAGE),
+      statusMessage: backendErrorMessage(err.data, context.rejectedMessage || err.statusMessage || DEFAULT_REJECTED_MESSAGE),
       data: err.data
     })
   }

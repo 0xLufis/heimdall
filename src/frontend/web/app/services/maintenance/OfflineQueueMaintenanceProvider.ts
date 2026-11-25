@@ -1,5 +1,8 @@
 import { openDB, type IDBPDatabase } from 'idb'
-import { isRequestRefused } from '~/utils/fetchError'
+import { fetchErrorStatus, isRequestRefused } from '~/utils/fetchError'
+
+/** The BFF's answer when the backend did not answer in time: the outcome of a write is unknown. */
+const GATEWAY_TIMEOUT = 504
 import type {
   IMaintenanceService,
   MaintenanceTicket,
@@ -184,8 +187,9 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
         await db.put(STORE_TICKETS, created)
         return created
       } catch (caught) {
-        // Queued offline only when the server could not be reached; a refused ticket is thrown, not kept.
-        if (isRequestRefused(caught)) throw caught
+        // Queued offline only when the server could not be reached; a refused ticket is thrown, not kept. A timeout
+        // (504) is thrown too: the backend may have created the ticket, and a queued copy would be a duplicate.
+        if (isRequestRefused(caught) || fetchErrorStatus(caught) === GATEWAY_TIMEOUT) throw caught
       }
     }
 

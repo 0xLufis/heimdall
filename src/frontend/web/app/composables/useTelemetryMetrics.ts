@@ -272,7 +272,7 @@ export const useTelemetryMetrics = () => {
         updateFrequencyMs: m.updateFrequencyMs || 100,
         sourceType: m.sourceType,
         pathOrSymbol: m.pathOrSymbol || '',
-        activeControllers: m.activeControllers || ['ctrl-op20-ads'],
+        activeControllers: m.activeControllers || [],
         nominalValue: m.nominalValue,
         upperTolerance: m.upperTolerance,
         lowerTolerance: m.lowerTolerance

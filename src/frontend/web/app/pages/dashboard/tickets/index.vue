@@ -85,7 +85,8 @@ const {
   escalateTicket,
   resolveEscalation,
   reserveTicket,
-  qrPickup
+  qrPickup,
+  loadError
 } = useMaintenance()
 
 // ── View Modes & Layout ────────────────────────────────────────────────────
@@ -348,6 +349,9 @@ async function onResumeTicket(ticketId: string) {
 
 <template>
   <div class="space-y-6 pb-16">
+    <p v-if="loadError" class="text-sm text-destructive" role="alert" data-testid="tickets-load-error">
+      {{ loadError }}
+    </p>
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
       <div

@@ -12,6 +12,7 @@ import type {
   MaintenanceEvent
 } from '~/types/maintenance'
 import { getMaintenanceService } from '~/services/maintenance'
+import { fetchErrorMessage } from '~/utils/fetchError'
 import { serverSlaFromFleetSummary, withServerSla, type ServerSlaSummary } from '~/utils/ticketSla'
 
 // Global shared singleton state across all tabs, boards, and drawers
@@ -19,6 +20,8 @@ const globalTickets = ref<MaintenanceTicket[]>([])
 const globalMetrics = ref<TicketMetrics | null>(null)
 const globalSelectedTicket = ref<MaintenanceTicket | null>(null)
 const globalIsLoading = ref(false)
+/** Why the last ticket load failed (refused, expired session, unreachable); empty after a successful load. */
+const globalLoadError = ref('')
 const globalIsSyncing = ref(false)
 const globalPendingOfflineCount = ref(0)
 let globalUnsubscribeEvents: (() => void) | null = null
@@ -164,7 +167,12 @@ export const useMaintenance = () => {
       ])
       tickets.value = ticketList
       metrics.value = withServerSla(metricsData, globalServerSla.value, ticketList)
+      globalLoadError.value = ''
       void refreshServerSla()
+    } catch (caught) {
+      // The providers throw a refusal or failure instead of answering from elsewhere; the list keeps its last
+      // content and the error is shown by the pages (`loadError`), never an unhandled rejection.
+      globalLoadError.value = fetchErrorMessage(caught, 'The tickets could not be loaded.')
     } finally {
       isLoading.value = false
     }
@@ -418,6 +426,7 @@ export const useMaintenance = () => {
     metrics,
     selectedTicket,
     isLoading,
+    loadError: globalLoadError,
     isSyncing,
     pendingOfflineCount,
     fetchTickets,

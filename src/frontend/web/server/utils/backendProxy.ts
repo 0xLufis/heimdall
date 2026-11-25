@@ -19,7 +19,8 @@ import { BACKEND_FETCH_TIMEOUT_MS, BACKEND_UNAVAILABLE_MESSAGE, backendError } f
  * - Only idempotent methods (GET/HEAD/OPTIONS) are retried; request bodies are single-use
  *   streams and replaying a POST could duplicate side effects.
  * - Failures are thrown like every backend call's (`backendError`): an invalid path is 400, a backend that
- *   sends no response headers within `BACKEND_FETCH_TIMEOUT_MS` is 504, an unreachable one 502 (without the
+ *   sends no response headers to a GET / HEAD / OPTIONS within `BACKEND_FETCH_TIMEOUT_MS` is 504 (writes have no
+ *   limit: it would include the upload), an unreachable one 502 (without the
  *   internal address). A backend response, refusals included, is streamed back as it is (status and body).
  * - `X-Forwarded-For` sent to the backend ends with the address the request's socket came from
  *   (./forwardedFor.ts), so the backend's per-caller rate limits count the client, not the BFF.
@@ -129,7 +130,10 @@ export async function proxyToBackend(event: H3Event, prefix: string, subPath: st
   // call runs as the session (bearer and organisation above) and nothing else. A browser that sent
   // `X-Heimdall-Agent-Key` / `X-Heimdall-Service-Key` could otherwise reach the backend's machine
   // endpoints (which sit behind the BFF) through `/api/proxy`.
-  const opts = { headers, maxBodyBytes, headersTimeoutMs: BACKEND_FETCH_TIMEOUT_MS }
+  // The limit counts until the backend's response headers, which for a request with a body includes the upload and
+  // the backend's work on it (a 50 MB model, an AD import): only bodiless reads get it, writes keep none.
+  const bodiless = RETRYABLE_METHODS.has(getMethod(event))
+  const opts = { headers, maxBodyBytes, ...(bodiless ? { headersTimeoutMs: BACKEND_FETCH_TIMEOUT_MS } : {}) }
   for (const header of USER_PROXY_DROPPED_HEADERS) delete event.node.req.headers[header]
 
   try {
@@ -181,7 +185,8 @@ export async function proxyToBackendAnonymous(event: H3Event, prefix: string, su
     // No credentials, but the caller's address: the backend limits these endpoints per client.
     const headers = forwardedForHeaders(event)
     if (!headers['X-Forwarded-For']) delete event.node.req.headers['x-forwarded-for']
-    return await proxyWithBodyLimit(event, target, { headers, maxBodyBytes, headersTimeoutMs: BACKEND_FETCH_TIMEOUT_MS })
+    // Webhook deliveries are POSTs: no response time limit (see proxyToBackend).
+    return await proxyWithBodyLimit(event, target, { headers, maxBodyBytes })
   } catch (err: unknown) {
     if (bodyTooLarge(err)) throw err
     throw proxyFailure(err, `[${label}] /api/${prefix}/${safePath}`)

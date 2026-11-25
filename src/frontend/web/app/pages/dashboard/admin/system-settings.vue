@@ -270,14 +270,14 @@ async function saveCurrentCategory() {
         body: { valueJson: JSON.stringify(authPolicy.value) }
       })
       // Save MFA Policy: only one that was loaded, so a failed load never overwrites the stored policy with the
-      // form's starting values.
-      if (!mfaPolicyLoaded.value) {
-        throw new Error(mfaPolicyError.value || 'The MFA policy was not saved: it could not be loaded.')
+      // form's starting values. The rest of the tab is still saved; the skipped part is reported below.
+      const mfaSkipped = !mfaPolicyLoaded.value
+      if (!mfaSkipped) {
+        await $fetch('/api/proxy/v1/systemsettings/mfa-policy', {
+          method: 'PUT',
+          body: mfaPolicy.value
+        })
       }
-      await $fetch('/api/proxy/v1/systemsettings/mfa-policy', {
-        method: 'PUT',
-        body: mfaPolicy.value
-      })
       // Save Admin Role Delegation (always both switches, as explicit booleans)
       try {
         await $fetch('/api/proxy/v1/systemsettings/admin-role-delegation', {
@@ -287,6 +287,10 @@ async function saveCurrentCategory() {
         setAdminRoleDelegation(adminRoleDelegation.value)
       } catch (err) {
         console.warn('[system-settings] admin role delegation not saved:', err)
+      }
+      if (mfaSkipped) {
+        error.value = `The authentication policy was saved; the MFA policy was not: ${mfaPolicyError.value || 'it could not be loaded.'}`
+        return
       }
     } else if (activeTab.value === 'integrations') {
       await $fetch('/api/proxy/v1/systemsettings/OpcUaConfig', {
