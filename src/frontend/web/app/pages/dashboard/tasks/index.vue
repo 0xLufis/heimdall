@@ -256,8 +256,8 @@ const linksPanel = ref<HTMLElement | null>(null)
 async function openLinks(task: TaskBoardTask) {
   select(task)
   await nextTick()
+  // Scrolled to, not focused: focusing the ticket search opens its list over the pickers below it.
   linksPanel.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  linksPanel.value?.querySelector<HTMLInputElement>('[data-testid="task-link-ticket-add"] input')?.focus()
 }
 
 function closedTicketsNote(before: TaskBoardTask, after: TaskBoardTask) {
