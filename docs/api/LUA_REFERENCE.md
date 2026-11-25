@@ -727,7 +727,8 @@ them like a small service.
 2. **Least privilege**: declare only the capabilities the script calls (`plc.read` for PLC values and
    `on_telemetry`; `localapi` for `telemetry.emit` / `events.emit`; `network.loopback` rather than `network` for a local
    service; scoped `fs.read:<dir>` rather than anything wider; `secret:<name>` per secret). `process` and `display` are
-   refused for Lua plugins; `plc.write` gives nothing today. Use `agent.has(capability)` to degrade gracefully when an
+   refused for Lua plugins; `plc.write` allows writes only into the command inbox of the Heimdall bridge block of an ADS driver
+   (see [agent 4.6](LUA_AGENT_API.md#46-plc)); ask for it only when the plugin sends commands. Use `agent.has(capability)` to degrade gracefully when an
    agent's policy does not allow an optional capability.
 3. **Budgets**: `callBudgetMs` must cover the slowest handler including an `http.request` (whose timeout is capped by
    the time left); `tickIntervalMs` as slow as the use allows; `memoryMb` small. Any overrun kills the instance (a
@@ -1281,8 +1282,9 @@ the others come from `docs/TODO/`.
 
 **Agent Lua plugins** (`docs/TODO/agent.TODO.md`)
 
-* `plc.write` is declared and capability-gated but no PLC driver (OPC UA, Modbus TCP, ADS, OPC UA PubSub) writes: it
-  always answers `nil, "PLC writes are not supported ..."`.
+* `plc.write` and `plc.command` write only into `stCommand` of the `FB_HeimdallTelemetryBridge` instance an ADS driver
+  names (`Ads.BridgeInstance`); every other symbol and every other driver kind (OPC UA, Modbus TCP, OPC UA PubSub)
+  answers `nil` with the reason. Not verified against a real TwinCAT runtime.
 * Not verified on a real Windows agent or against real PLC drivers (tests use fake driver values).
 * The web UI does not know the Lua runtime yet: it shows `runtimeType` and reads `extra.confinement` like a process
   plugin's (the push dialog may mark a Lua plugin "Will refuse" on Windows).
