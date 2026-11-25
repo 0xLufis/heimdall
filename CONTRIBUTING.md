@@ -56,6 +56,8 @@ setting up the stack is in the [Developer Guide](docs/guide/DEV_GUIDE.md).
 
 Run the suites one after another on a 15 GB machine; parallel runs make timing-sensitive tests flaky.
 
+The table is the full round. While working, run only the tests a change can break and the full round once changes have piled up or the change is cross-cutting; the thresholds and how to pick the tests are in [.claude/CLAUDE.md](.claude/CLAUDE.md) (written for Claude, valid for everyone).
+
 ## 5. Things that bite
 
 - **In Development the backend treats unauthenticated requests as the dev administrator.** A BFF route

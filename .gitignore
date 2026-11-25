@@ -103,3 +103,7 @@ infra/windows/shared/tray/
 
 # Dev database backups written by `just db-rebuild`
 .backups/
+
+# Claude Code: local state (the project instructions in .claude/CLAUDE.md are committed)
+.claude/full-test-run
+.claude/settings.local.json
