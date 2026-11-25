@@ -916,6 +916,6 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
     />
 
     <!-- Interactive Claims Evaluation Sandbox -->
-    <ClaimsEvaluationSandbox v-if="ClaimsEvaluationSandbox && enableSimulation" ref="claimsSandbox" :mappings="mappings" />
+    <ClaimsEvaluationSandbox v-if="ClaimsEvaluationSandbox && enableSimulation" ref="claimsSandbox" />
   </div>
 </template>

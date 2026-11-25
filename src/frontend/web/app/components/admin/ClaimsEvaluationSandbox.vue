@@ -4,19 +4,17 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { LayersIcon, PlayIcon } from 'lucide-vue-next'
-import type { SecurityGroupMapping } from '~/types/securityGroups'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 /**
- * Simulation sandbox of the security groups page: evaluates directory group claims against the
- * mappings (BFF `/api/security-groups/evaluate`, locally against `mappings` when that fails).
+ * Simulation sandbox of the security groups page: evaluates directory group claims against the stored mappings
+ * (BFF `/api/security-groups/evaluate`); a failed evaluation is shown as such, never guessed locally.
  */
-const props = defineProps<{
-  mappings: SecurityGroupMapping[]
-}>()
 
 // Interactive Evaluation Sandbox
 const testInputGroups = ref('9a2f1c8e-3d4b-4f5a-8b1c-7e6d5a4f3b2c\nCN=OT-Controls-Engineers,OU=Groups,DC=factory,DC=corp')
 const testResult = ref<any>(null)
+const testError = ref('')
 const evaluating = ref(false)
 
 const simulatedUserPresets = [
@@ -57,6 +55,7 @@ function applyPreset(presetName: string) {
 async function runEvaluationTest() {
   evaluating.value = true
   testResult.value = null
+  testError.value = ''
   const groupList = testInputGroups.value
     .split('\n')
     .map(g => g.trim())
@@ -76,22 +75,10 @@ async function runEvaluationTest() {
       suggestedActiveOrganization: res.suggestedActiveOrganization || null,
       resolvedOrganizationId: res.targetOrganizations?.[0]?.name || null
     }
-  } catch (err) {
-    // Fallback evaluation
-    const matched = props.mappings.filter(m => m.isEnabled && groupList.some(g => g.toLowerCase() === m.groupIdentifier.toLowerCase()))
-    testResult.value = {
-      inputCount: groupList.length,
-      matchedCount: matched.length,
-      matchedMappings: matched,
-      resolvedRoles: Array.from(new Set(matched.map(m => m.mappedRole))),
-      targetOrganizations: matched.filter(m => m.organizationId).map(m => ({
-        name: m.organizationId!,
-        slug: m.organizationId!.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, ''),
-        role: m.mappedRole.includes('admin') ? 'admin' : 'member'
-      })),
-      suggestedActiveOrganization: matched.find(m => m.organizationId)?.organizationId || null,
-      resolvedOrganizationId: matched.find(m => m.organizationId)?.organizationId || null
-    }
+  } catch (caught) {
+    // No local guess at the result: the backend's evaluation is the only one.
+    testResult.value = null
+    testError.value = fetchErrorMessage(caught, 'The groups could not be evaluated.')
   } finally {
     evaluating.value = false
   }
@@ -147,6 +134,9 @@ defineExpose({ applyPreset })
 
         <div class="bg-muted/30 rounded-lg p-4 border border-border">
           <div class="text-xs font-medium text-muted-foreground mb-2">Evaluation Outcome</div>
+          <p v-if="testError" class="text-xs text-destructive" role="alert">
+            {{ testError }}
+          </p>
           <div v-if="testResult" class="space-y-3 font-mono text-xs">
             <div class="flex justify-between items-center py-1 border-b border-border/50">
               <span class="text-muted-foreground">Input Groups:</span>

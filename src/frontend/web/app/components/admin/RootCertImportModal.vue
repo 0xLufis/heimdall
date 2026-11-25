@@ -92,26 +92,14 @@ async function submitImport() {
   errorMessage.value = ''
 
   try {
-    let result: any = null
-    try {
-      result = await $fetch('/api/proxy/v1/certificatemanagement/root-ca/import', {
-        method: 'POST',
-        body: {
-          rawPem: rawPem.value.trim(),
-          profileName: profileName.value.trim(),
-          description: description.value.trim()
-        }
-      })
-    } catch {
-      // Fallback to Nuxt BFF
-      result = await $fetch('/api/pki/root-ca/import', {
-        method: 'POST',
-        body: {
-          rawPem: rawPem.value.trim(),
-          profileName: profileName.value.trim()
-        }
-      })
-    }
+    const result = await $fetch('/api/proxy/v1/certificatemanagement/root-ca/import', {
+      method: 'POST',
+      body: {
+        rawPem: rawPem.value.trim(),
+        profileName: profileName.value.trim(),
+        description: description.value.trim()
+      }
+    })
 
     emit('imported', result)
     emit('close')

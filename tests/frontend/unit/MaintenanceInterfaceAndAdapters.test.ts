@@ -13,7 +13,8 @@ describe('IMaintenanceService & Provider Architecture', () => {
         }
         return Promise.resolve({ success: true, ticket: { id: 'tkt-new-1', title: opts.body.title, priority: opts.body.priority, status: 'Open', createdAt: new Date().toISOString() } })
       }
-      if (url.includes('/api/proxy/MaintenanceTicket')) {
+      // The list comes from the BFF only (no second route behind it).
+      if (url.startsWith('/api/tickets')) {
         if (opts?.method === 'POST') {
           return Promise.resolve({
             id: 'tkt-new-1',
@@ -110,5 +111,34 @@ describe('IMaintenanceService & Provider Architecture', () => {
     })
 
     expect(tkt.ticketNumber).toContain('EXT-')
+  })
+})
+
+// Review ssr-bff 4.2: a refused or failed ticket call is thrown, never retried through another route or answered
+// with a local copy (a reserve was retried as a PATCH, a failed comment came back as an unsaved local comment).
+describe('maintenance providers do not fall back on a failure', () => {
+  it('throws a refused reserve, QR pickup and comment without a second call', async () => {
+    const { HeimdallSignalRMaintenanceProvider } = await import('~/services/maintenance/HeimdallSignalRMaintenanceProvider')
+    const refused = Object.assign(new Error('409'), { statusCode: 409, data: { statusMessage: 'Already reserved.' } })
+    const fetchMock = vi.fn(async () => { throw refused })
+    vi.stubGlobal('$fetch', fetchMock)
+    for (const provider of [new RestFallbackMaintenanceProvider(), new HeimdallSignalRMaintenanceProvider()]) {
+      fetchMock.mockClear()
+      await expect(provider.reserveTicket('t-1', 'Tech')).rejects.toBe(refused)
+      await expect(provider.qrPickup('t-1', 'Tech')).rejects.toBe(refused)
+      await expect(provider.addComment('t-1', 'Tech', 'hi')).rejects.toBe(refused)
+      await expect(provider.getTickets()).rejects.toBe(refused)
+      expect(fetchMock).toHaveBeenCalledTimes(4)
+      ;(provider as { destroy?: () => void }).destroy?.()
+    }
+  })
+
+  it('reads a 404 as "no such ticket" and throws anything else', async () => {
+    vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('404'), { statusCode: 404 }) }))
+    const provider = new RestFallbackMaintenanceProvider()
+    expect(await provider.getTicketById('t-x')).toBeNull()
+    vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('403'), { statusCode: 403 }) }))
+    await expect(provider.getTicketById('t-x')).rejects.toMatchObject({ statusCode: 403 })
+    provider.destroy()
   })
 })

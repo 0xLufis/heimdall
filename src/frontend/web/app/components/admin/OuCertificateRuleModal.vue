@@ -107,18 +107,11 @@ async function saveRule() {
       keyAlgorithm: keyAlgorithm.value
     }
 
-    let result: any = null
-    try {
-      result = await $fetch('/api/proxy/v1/certificatemanagement/ou-rules', {
-        method: 'POST',
-        body: payload
-      })
-    } catch {
-      result = await $fetch('/api/pki/ou-rules', {
-        method: 'POST',
-        body: payload
-      })
-    }
+    // One write; a refusal is shown, not sent again through another route.
+    const result = await $fetch('/api/proxy/v1/certificatemanagement/ou-rules', {
+      method: 'POST',
+      body: payload
+    })
 
     emit('saved', result)
     emit('close')

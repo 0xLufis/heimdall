@@ -47,16 +47,11 @@ const newCertCN = ref('')
 const issuingCert = ref(false)
 const syncingCerts = ref(false)
 
-/** Root CA, OU certificate rules and issued certificates (backend proxy first, BFF fallback). */
+/** Root CA, OU certificate rules and issued certificates (backend, one call each; a failure leaves that part empty). */
 async function loadCertificateData() {
   // 4. PKI Root CA
   try {
-    let rootRes: any = null
-    try {
-      rootRes = await $fetch('/api/proxy/v1/certificatemanagement/root-ca')
-    } catch {
-      rootRes = await $fetch('/api/pki/root-ca')
-    }
+    const rootRes = await $fetch<any>('/api/proxy/v1/certificatemanagement/root-ca')
     if (rootRes) rootCa.value = rootRes
   } catch (err) {
     console.warn('[system-settings] root CA unavailable:', err)
@@ -64,12 +59,7 @@ async function loadCertificateData() {
 
   // 5. OU Certificate Rules
   try {
-    let rulesRes: any = null
-    try {
-      rulesRes = await $fetch('/api/proxy/v1/certificatemanagement/ou-rules')
-    } catch {
-      rulesRes = await $fetch('/api/pki/ou-rules')
-    }
+    const rulesRes = await $fetch<any>('/api/proxy/v1/certificatemanagement/ou-rules')
     if (rulesRes) ouRules.value = rulesRes
   } catch (err) {
     console.warn('[system-settings] OU certificate rules unavailable:', err)
@@ -77,12 +67,7 @@ async function loadCertificateData() {
 
   // 6. Issued Client Certificates
   try {
-    let certsRes: any = null
-    try {
-      certsRes = await $fetch('/api/proxy/v1/certificatemanagement')
-    } catch {
-      certsRes = await $fetch('/api/pki/root-ca') // or list
-    }
+    const certsRes = await $fetch<any>('/api/proxy/v1/certificatemanagement')
     if (certsRes && Array.isArray(certsRes)) certificates.value = certsRes
   } catch (err) {
     console.warn('[system-settings] issued certificates unavailable:', err)
@@ -93,12 +78,7 @@ async function triggerOuCertificateSync() {
   syncingCerts.value = true
   message.value = ''
   try {
-    let res: any = null
-    try {
-      res = await $fetch('/api/proxy/v1/certificatemanagement/sync-ou-certificates', { method: 'POST' })
-    } catch {
-      res = await $fetch('/api/pki/sync-ou-certificates', { method: 'POST' })
-    }
+    const res = await $fetch<any>('/api/proxy/v1/certificatemanagement/sync-ou-certificates', { method: 'POST' })
     message.value = res?.message || 'Synchronized certificates across all matching OU rules.'
     await loadCertificateData()
   } catch (err) {
@@ -110,11 +90,7 @@ async function triggerOuCertificateSync() {
 
 async function deleteOuRule(id: string) {
   try {
-    try {
-      await $fetch(`/api/proxy/v1/certificatemanagement/ou-rules/${id}`, { method: 'DELETE' })
-    } catch {
-      await $fetch(`/api/pki/ou-rules/${id}`, { method: 'DELETE' })
-    }
+    await $fetch(`/api/proxy/v1/certificatemanagement/ou-rules/${id}`, { method: 'DELETE' })
     ouRules.value = ouRules.value.filter(r => r.id !== id)
   } catch (err) {
     console.warn('[system-settings] OU certificate rule not deleted:', err)

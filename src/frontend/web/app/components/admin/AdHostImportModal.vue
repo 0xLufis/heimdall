@@ -174,18 +174,10 @@ async function generatePreview() {
       tagTemplates: Object.fromEntries(validRules.map(r => [r.keyTemplate, r.valueTemplate]))
     }
 
-    let res: any = null
-    try {
-      res = await $fetch('/api/proxy/v1/activedirectory/preview-import', {
-        method: 'POST',
-        body: payload
-      })
-    } catch {
-      res = await $fetch('/api/activedirectory/preview-import', {
-        method: 'POST',
-        body: payload
-      })
-    }
+    const res = await $fetch<any>('/api/proxy/v1/activedirectory/preview-import', {
+      method: 'POST',
+      body: payload
+    })
 
     if (res) {
       previewResults.value = res.preview || []
@@ -209,18 +201,11 @@ async function executeImport() {
   successMessage.value = ''
 
   try {
-    let res: any = null
-    try {
-      res = await $fetch('/api/proxy/v1/activedirectory/import-hosts', {
-        method: 'POST',
-        body: { hosts: previewResults.value }
-      })
-    } catch {
-      res = await $fetch('/api/activedirectory/import-hosts', {
-        method: 'POST',
-        body: { hosts: previewResults.value }
-      })
-    }
+    // One import: a refused or failed import is shown, never sent a second time through another route.
+    const res = await $fetch<any>('/api/proxy/v1/activedirectory/import-hosts', {
+      method: 'POST',
+      body: { hosts: previewResults.value }
+    })
 
     successMessage.value = res?.message || `Successfully ingested ${previewResults.value.length} hosts into fleet!`
     emit('imported', res)

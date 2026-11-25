@@ -63,20 +63,8 @@ const openAudit = async () => {
 const fetchData = async () => {
   loading.value = true
   try {
-    try {
-      const res = await $fetch<any>(`/api/inventory/parts/${id}`)
-      if (res?.part) {
-        component.value = res.part
-        return
-      } else if (res && (res.id || res.name)) {
-        component.value = res
-        return
-      }
-    } catch {
-      // Fallback to proxy API
-    }
-    const data = await $fetch<any>(`/api/proxy/v1/Inventory/${id}`)
-    component.value = data
+    const res = await $fetch<any>(`/api/inventory/parts/${id}`)
+    component.value = res?.part ?? (res && (res.id || res.name) ? res : null)
   } catch (e) {
     console.error('Error fetching inventory item:', e)
     component.value = null

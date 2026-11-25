@@ -1,4 +1,5 @@
 import { openDB, type IDBPDatabase } from 'idb'
+import { isRequestRefused } from '~/utils/fetchError'
 import type {
   IMaintenanceService,
   MaintenanceTicket,
@@ -124,8 +125,9 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
         // Cache in background
         this.cacheTickets(liveTickets)
         return liveTickets
-      } catch {
-        // Fallback to cache on network error
+      } catch (caught) {
+        // Only an unreachable server falls back to the cache; a refusal (403, 404, ...) is shown as one.
+        if (isRequestRefused(caught)) throw caught
       }
     }
 
@@ -162,8 +164,8 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
     if (this.isOnline) {
       try {
         return await this.innerProvider.getTicketById(id)
-      } catch {
-        // Fall back to cache
+      } catch (caught) {
+        if (isRequestRefused(caught)) throw caught
       }
     }
     try {
@@ -181,8 +183,9 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
         const db = await this.getDB()
         await db.put(STORE_TICKETS, created)
         return created
-      } catch {
-        // Fallback to offline queue
+      } catch (caught) {
+        // Queued offline only when the server could not be reached; a refused ticket is thrown, not kept.
+        if (isRequestRefused(caught)) throw caught
       }
     }
 
@@ -348,12 +351,8 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
     if (this.isOnline && this.innerProvider.getStoppageStats) {
       return await this.innerProvider.getStoppageStats()
     }
-    return await $fetch<StoppageStats>('/api/tickets/stoppage-stats').catch(() => ({
-      totalStoppageMinutesThisWeek: 0,
-      totalLineStopIncidents: 0,
-      departmentBreakdown: [],
-      topWorstMachines: []
-    }))
+    // No invented zeros: a failure is thrown and the caller shows "no data".
+    return await $fetch<StoppageStats>('/api/tickets/stoppage-stats')
   }
 
   public async addComment(ticketId: string, authorName: string, content: string): Promise<TicketComment> {
@@ -385,8 +384,9 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
     if (this.isOnline) {
       try {
         return await this.innerProvider.getMetrics()
-      } catch {
-        // Fall back to local calculation
+      } catch (caught) {
+        // Counted from the cached tickets only when the server could not be reached.
+        if (isRequestRefused(caught)) throw caught
       }
     }
     const tickets = await this.getTickets()

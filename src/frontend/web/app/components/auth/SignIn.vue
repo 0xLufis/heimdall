@@ -26,16 +26,9 @@ onMounted(async () => {
   try {
     const res = await $fetch<SsoStatus>('/api/auth/sso/status')
     ssoStatus.value = res
-  } catch (e) {
-    // Fallback if status endpoint is offline
-    ssoStatus.value = {
-      enabled: true,
-      provider: 'microsoft',
-      providerName: 'Microsoft Entra ID (Azure SSO)',
-      tenantId: '00000000-de70-4e1d-8000-00000000c0de',
-      isConfigured: false,
-      allowMockSimulation: true
-    }
+  } catch {
+    // Unknown SSO status: no single sign-on offer (never an invented tenant or the dev simulation).
+    ssoStatus.value = null
   }
 })
 

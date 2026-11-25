@@ -115,7 +115,7 @@ const fetchData = async () => {
   try {
     const [machRes, kpiRes] = await Promise.allSettled([
       // Decommissioned stations are part of this page (status filter), so ask for them explicitly.
-      $fetch<any[]>('/api/machines', { query: { includeDecommissioned: true } }).catch(() => $fetch<any[]>('/api/proxy/v1/Machine')),
+      $fetch<any[]>('/api/machines', { query: { includeDecommissioned: true } }),
       $fetch<any[]>('/api/proxy/v1/Analytics/kpis').catch(() => [])
     ])
 

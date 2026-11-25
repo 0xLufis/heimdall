@@ -1,5 +1,6 @@
 import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { backendTicketNumber } from '~/utils/backendTicketFields'
+import { fetchErrorStatus } from '~/utils/fetchError'
 import type {
   IMaintenanceService,
   MaintenanceTicket,
@@ -63,30 +64,11 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
     if (filter?.sortBy) params.set('sortBy', filter.sortBy)
 
     const queryString = params.toString() ? `?${params.toString()}` : ''
-    let rawList: any[] = []
+    // One source: the BFF's list. A failure is thrown, never answered from another route.
+    const res = await $fetch<any>(`/api/tickets${queryString}`)
+    const rawList: any[] = Array.isArray(res) ? res : (Array.isArray(res?.tickets) ? res.tickets : [])
 
-    try {
-      const res = await $fetch<any>(`/api/tickets${queryString}`)
-      if (res) {
-        if (Array.isArray(res)) rawList = res
-        else if (Array.isArray(res.tickets)) rawList = res.tickets
-      }
-    } catch {
-      // Fall through to the next source below (proxy / local fallback).
-    }
-
-    if (!rawList || rawList.length === 0) {
-      try {
-        const proxyRes = await $fetch<any[]>(`/api/proxy/MaintenanceTicket${queryString}`)
-        if (proxyRes && Array.isArray(proxyRes) && proxyRes.length > 0) {
-          rawList = proxyRes
-        }
-      } catch {
-        // Fall through to the next source below (proxy / local fallback).
-      }
-    }
-
-    return (rawList || []).map(r => ({
+    return rawList.map(r => ({
       id: r.id || r.Id,
       ticketNumber: backendTicketNumber(r),
       stationId: r.stationId || r.machineId,
@@ -168,37 +150,11 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
           attachments: r.attachments || []
         }
       }
-    } catch {
-      // Fall through to the next source below (proxy / local fallback).
-    }
-
-    try {
-      const r = await $fetch<any>(`/api/proxy/MaintenanceTicket/${id}`)
-      if (!r) return null
-      return {
-        id: r.id || r.Id,
-        ticketNumber: backendTicketNumber(r),
-        stationId: r.machineId,
-        stationName: r.machine?.name,
-        controllerId: r.clientPcId,
-        controllerName: r.clientPc?.hostname,
-        title: r.title,
-        description: r.description,
-        status: (r.status || 'Open') as TicketStatus,
-        priority: (r.priority || 'Medium') as TicketPriority,
-        pendingReason: r.pendingReason || 'None',
-        pendingDetails: r.pendingDetails || null,
-        isEscalated: Boolean(r.isEscalated || false),
-        escalationReason: r.escalationReason || null,
-        reportedByUserName: r.createdBy,
-        assignedTechnicianName: r.assignedTo,
-        createdAt: r.createdAt || new Date().toISOString(),
-        updatedAt: r.updatedAt || new Date().toISOString(),
-        comments: r.comments || [],
-        attachments: r.attachments || []
-      }
-    } catch {
       return null
+    } catch (caught) {
+      // 404: unknown or not the caller's. Anything else is thrown, not answered from another route.
+      if (fetchErrorStatus(caught) === 404) return null
+      throw caught
     }
   }
 
@@ -290,40 +246,22 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
     return this.updateTicket(id, payload)
   }
 
+  /** Reserves the ticket in the backend (through the BFF); a refusal is thrown, never retried as an edit. */
   public async reserveTicket(id: string, technicianName: string): Promise<MaintenanceTicket> {
-    try {
-      const res = await $fetch<any>(`/api/tickets/${id}/reserve`, {
-        method: 'POST',
-        body: { technician: technicianName }
-      })
-      if (res?.ticket) return res.ticket
-    } catch {
-      // Fall through to the next source below (proxy / local fallback).
-    }
-    return this.updateTicket(id, {
-      reservedBy: technicianName,
-      assignedTechnicianName: technicianName
+    const res = await $fetch<any>(`/api/tickets/${id}/reserve`, {
+      method: 'POST',
+      body: { technician: technicianName }
     })
+    return res.ticket
   }
 
+  /** Picks the ticket up by QR in the backend (through the BFF); a refusal is thrown, never retried as an edit. */
   public async qrPickup(id: string, technicianName?: string): Promise<MaintenanceTicket> {
-    try {
-      const res = await $fetch<any>(`/api/tickets/${id}/qr-pickup`, {
-        method: 'POST',
-        body: { technician: technicianName }
-      })
-      if (res?.ticket) return res.ticket
-    } catch {
-      // Fall through to the next source below (proxy / local fallback).
-    }
-    const now = new Date()
-    return this.updateTicket(id, {
-      status: 'InProgress',
-      startedAt: now.toISOString(),
-      qrScannedAt: now.toISOString(),
-      assignedTechnicianName: technicianName,
-      reservedBy: technicianName
+    const res = await $fetch<any>(`/api/tickets/${id}/qr-pickup`, {
+      method: 'POST',
+      body: { technician: technicianName }
     })
+    return res.ticket
   }
 
   public async editWithHistory(
@@ -332,50 +270,31 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
     editorName: string,
     reason?: string
   ): Promise<MaintenanceTicket> {
-    try {
-      const res = await $fetch<any>(`/api/tickets/${id}`, {
-        method: 'PATCH',
-        body: { ...updates, editorName, changeReason: reason }
-      })
-      if (res?.ticket) return res.ticket
-    } catch {
-      // Fall through to the next source below (proxy / local fallback).
-    }
-    return this.updateTicket(id, updates)
+    // A refused edit is thrown, not sent again without the history fields.
+    const res = await $fetch<any>(`/api/tickets/${id}`, {
+      method: 'PATCH',
+      body: { ...updates, editorName, changeReason: reason }
+    })
+    return res.ticket
   }
 
   public async getStoppageStats(): Promise<any> {
     return await $fetch<any>('/api/tickets/stoppage-stats')
   }
 
+  /** The comment the backend stored; a failure is thrown (no local comment that was never saved). */
   public async addComment(ticketId: string, authorName: string, content: string): Promise<TicketComment> {
-    try {
-      const res = await $fetch<any>(`/api/tickets/${ticketId}/comments`, {
-        method: 'POST',
-        body: { authorName, content }
-      })
-      if (res?.comment) return res.comment
-    } catch {
-      // Fall through to the next source below (proxy / local fallback).
-    }
-
-    return {
-      id: `c-${Date.now()}`,
-      ticketId,
-      authorName,
-      content,
-      createdAt: new Date().toISOString()
-    }
+    const res = await $fetch<any>(`/api/tickets/${ticketId}/comments`, {
+      method: 'POST',
+      body: { authorName, content }
+    })
+    return res.comment
   }
 
   public async getMetrics(): Promise<TicketMetrics> {
-    try {
-      const res = await $fetch<any>('/api/tickets')
-      if (res?.metrics && typeof res.metrics.totalTickets === 'number') {
-        return res.metrics
-      }
-    } catch {
-      // Fall through to the next source below (proxy / local fallback).
+    const res = await $fetch<any>('/api/tickets')
+    if (res?.metrics && typeof res.metrics.totalTickets === 'number') {
+      return res.metrics
     }
 
     const tickets = await this.getTickets()

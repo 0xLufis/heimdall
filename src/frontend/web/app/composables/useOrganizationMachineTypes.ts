@@ -39,10 +39,7 @@ export function useOrganizationMachineTypes() {
         ? `/api/proxy/v1/Machine/organization-types?organizationId=${encodeURIComponent(orgId)}`
         : '/api/proxy/v1/Machine/organization-types'
 
-      const data = await $fetch<OrganizationMachineTypesResponse>(url).catch(async () => {
-        // Fallback to direct backend route or defaults
-        return await $fetch<OrganizationMachineTypesResponse>('/api/v1/machine/organization-types').catch(() => null)
-      })
+      const data = await $fetch<OrganizationMachineTypesResponse>(url)
 
       if (data) {
         if (data.allCategories?.length) allCategories.value = data.allCategories
@@ -65,14 +62,10 @@ export function useOrganizationMachineTypes() {
         enabledMachineCodes: []
       }
 
+      // A refused save is thrown: the categories are shown as saved only after the backend took them.
       await $fetch('/api/proxy/v1/Machine/organization-types', {
         method: 'PUT',
         body: payload
-      }).catch(async () => {
-        await $fetch('/api/v1/machine/organization-types', {
-          method: 'PUT',
-          body: payload
-        })
       })
 
       enabledCategories.value = [...categories]

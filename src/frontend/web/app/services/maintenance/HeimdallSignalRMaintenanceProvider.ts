@@ -1,6 +1,7 @@
 import { normalizeAgentLifecycleEvent } from '~/utils/agentLifecycle'
 import { backendTicketNumber, escalationHandoverStateName, machineAlarmFields, parseJsonColumn, pendingReasonName } from '~/utils/backendTicketFields'
 import { ticketApiPath } from '~/utils/ticketApiPaths'
+import { fetchErrorStatus } from '~/utils/fetchError'
 import { blockingTaskCountOf } from '~/utils/taskTracking'
 import { type HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel, HttpTransportType } from '@microsoft/signalr'
 import { StationSubscriptionRegistry, subscriptionCalls } from '~/utils/stationSubscriptions'
@@ -371,50 +372,22 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
     if (filter?.sortBy) params.set('sortBy', filter.sortBy)
 
     const queryString = params.toString() ? `?${params.toString()}` : ''
-    let rawList: any[] = []
-
-    try {
-      const res = await $fetch<any>(`/api/tickets${queryString}`)
-      if (res) {
-        if (Array.isArray(res)) {
-          rawList = res
-        } else if (Array.isArray(res.tickets)) {
-          rawList = res.tickets
-        }
-      }
-    } catch {
-      // Fall through to the next source below (proxy / local fallback).
-    }
-
-    // Fallback to proxy if BFF returned empty or in test environment
-    if (!rawList || rawList.length === 0) {
-      try {
-        const proxyRes = await $fetch<any[]>(`/api/proxy/MaintenanceTicket${queryString}`)
-        if (proxyRes && Array.isArray(proxyRes) && proxyRes.length > 0) {
-          rawList = proxyRes
-        }
-      } catch {
-        // Fall through to the next source below (proxy / local fallback).
-      }
-    }
-
-    return (rawList || []).map(t => this.normalizeTicket(t))
+    // One source: the BFF's list (the backend's tickets as the caller). A failure is thrown, never answered from
+    // another route.
+    const res = await $fetch<any>(`/api/tickets${queryString}`)
+    const rawList: any[] = Array.isArray(res) ? res : (Array.isArray(res?.tickets) ? res.tickets : [])
+    return rawList.map(t => this.normalizeTicket(t))
   }
 
+  /** The ticket, or null when the BFF answers 404 (unknown, or not the caller's); other failures are thrown. */
   public async getTicketById(id: string): Promise<MaintenanceTicket | null> {
     try {
       const res = await $fetch<any>(`/api/tickets/${id}`)
       const raw = res?.ticket || res
-      if (raw && (raw.id || raw.ticketNumber)) return this.normalizeTicket(raw)
-    } catch {
-      // Fall through to the next source below (proxy / local fallback).
-    }
-
-    try {
-      const raw = await $fetch<any>(`/api/proxy/MaintenanceTicket/${id}`)
-      return raw ? this.normalizeTicket(raw) : null
-    } catch {
-      return null
+      return raw && (raw.id || raw.ticketNumber) ? this.normalizeTicket(raw) : null
+    } catch (caught) {
+      if (fetchErrorStatus(caught) === 404) return null
+      throw caught
     }
   }
 
@@ -523,40 +496,22 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
     return this.updateTicket(id, payload)
   }
 
+  /** Reserves the ticket in the backend (through the BFF); a refusal is thrown, never retried as an edit. */
   public async reserveTicket(id: string, technicianName: string): Promise<MaintenanceTicket> {
-    try {
-      const res = await $fetch<any>(`/api/tickets/${id}/reserve`, {
-        method: 'POST',
-        body: { technician: technicianName }
-      })
-      if (res?.ticket) return this.normalizeTicket(res.ticket)
-    } catch {
-      // Fall through to the next source below (proxy / local fallback).
-    }
-    return this.updateTicket(id, {
-      reservedBy: technicianName,
-      assignedTechnicianName: technicianName
+    const res = await $fetch<any>(`/api/tickets/${id}/reserve`, {
+      method: 'POST',
+      body: { technician: technicianName }
     })
+    return this.normalizeTicket(res.ticket)
   }
 
+  /** Picks the ticket up by QR in the backend (through the BFF); a refusal is thrown, never retried as an edit. */
   public async qrPickup(id: string, technicianName?: string): Promise<MaintenanceTicket> {
-    try {
-      const res = await $fetch<any>(`/api/tickets/${id}/qr-pickup`, {
-        method: 'POST',
-        body: { technician: technicianName }
-      })
-      if (res?.ticket) return this.normalizeTicket(res.ticket)
-    } catch {
-      // Fall through to the next source below (proxy / local fallback).
-    }
-    const now = new Date()
-    return this.updateTicket(id, {
-      status: 'InProgress',
-      startedAt: now.toISOString(),
-      qrScannedAt: now.toISOString(),
-      assignedTechnicianName: technicianName,
-      reservedBy: technicianName
+    const res = await $fetch<any>(`/api/tickets/${id}/qr-pickup`, {
+      method: 'POST',
+      body: { technician: technicianName }
     })
+    return this.normalizeTicket(res.ticket)
   }
 
   public async editWithHistory(
@@ -565,16 +520,12 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
     editorName: string,
     reason?: string
   ): Promise<MaintenanceTicket> {
-    try {
-      const res = await $fetch<any>(`/api/tickets/${id}`, {
-        method: 'PATCH',
-        body: { ...updates, editorName, changeReason: reason }
-      })
-      if (res?.ticket) return this.normalizeTicket(res.ticket)
-    } catch {
-      // Fall through to the next source below (proxy / local fallback).
-    }
-    return this.updateTicket(id, updates)
+    // A refused edit is thrown, not sent again without the history fields.
+    const res = await $fetch<any>(`/api/tickets/${id}`, {
+      method: 'PATCH',
+      body: { ...updates, editorName, changeReason: reason }
+    })
+    return this.normalizeTicket(res.ticket)
   }
 
   public async getStoppageStats(): Promise<any> {
@@ -582,33 +533,17 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
   }
 
   public async addComment(ticketId: string, authorName: string, content: string): Promise<TicketComment> {
-    let comment: TicketComment | null = null
-    try {
-      const res = await $fetch<any>(`/api/tickets/${ticketId}/comments`, {
-        method: 'POST',
-        body: { authorName, content }
-      })
-      if (res?.comment) {
-        comment = {
-          id: res.comment.id,
-          ticketId,
-          authorName: res.comment.authorName,
-          content: res.comment.content,
-          createdAt: res.comment.createdAt
-        }
-      }
-    } catch {
-      // Fall through to the next source below (proxy / local fallback).
-    }
-
-    if (!comment) {
-      comment = {
-        id: crypto.randomUUID ? crypto.randomUUID() : `c-${Date.now()}`,
-        ticketId,
-        authorName,
-        content,
-        createdAt: new Date().toISOString()
-      }
+    // The comment the backend stored; a failure is thrown (no local comment that was never saved).
+    const res = await $fetch<any>(`/api/tickets/${ticketId}/comments`, {
+      method: 'POST',
+      body: { authorName, content }
+    })
+    const comment: TicketComment = {
+      id: res.comment.id,
+      ticketId,
+      authorName: res.comment.authorName,
+      content: res.comment.content,
+      createdAt: res.comment.createdAt
     }
 
     this.notifyListeners({
@@ -622,16 +557,13 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
   }
 
   public async getMetrics(): Promise<TicketMetrics> {
-    try {
-      const res = await $fetch<any>('/api/tickets')
-      if (res?.metrics && typeof res.metrics.totalTickets === 'number') {
-        return res.metrics
-      }
-    } catch {
-      // Fall through to the next source below (proxy / local fallback).
+    const res = await $fetch<any>('/api/tickets')
+    if (res?.metrics && typeof res.metrics.totalTickets === 'number') {
+      return res.metrics
     }
 
-    const tickets = await this.getTickets()
+    // Counted from the same list when the answer carries no metrics.
+    const tickets = (Array.isArray(res) ? res : (Array.isArray(res?.tickets) ? res.tickets : [])).map((t: any) => this.normalizeTicket(t))
     const open = tickets.filter(t => t.status === 'Open').length
     const inProgress = tickets.filter(t => t.status === 'InProgress').length
     const pendingParts = tickets.filter(t => t.status === 'Pending').length
