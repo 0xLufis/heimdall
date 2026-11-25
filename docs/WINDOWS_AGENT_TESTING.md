@@ -1,6 +1,6 @@
 # Windows Agent Docker Test Environment & Windows Endpoint Testing
 
-This document details the architecture, configuration, and testing procedures for running the Heimdall Edge Agent daemon (`App.Agent.Daemon`) inside an automated Windows container on Linux.
+This document details the architecture, configuration, and testing procedures for running the Heimdall Edge Agent daemon (`Heimdall.Agent.Daemon`) inside an automated Windows container on Linux.
 
 ---
 
@@ -13,7 +13,7 @@ Running Windows in a Linux Docker environment requires hardware-assisted full vi
 | Linux Host (KVM Accelerated)                                                                                   |
 |                                                                                                                |
 |  +-------------------------------+     dotnet publish      +-----------------------------------------------+   |
-|  | src/agent/App.Agent.Daemon    | ----------------------> | ./infra/windows/shared/agent                  |   |
+|  | src/agent/Heimdall.Agent.Daemon    | ----------------------> | ./infra/windows/shared/agent                  |   |
 |  | (.NET 10 Daemon Source)       | win-x64, self-contained | (host mount, heimdall-agent.exe)              |   |
 |  +-------------------------------+                         +-----------------------+-----------------------+   |
 |                 |                                                                  |                           |
@@ -107,7 +107,7 @@ just windows-status      # = python3 tools/test_windows_agent.py --status
 ### A. Backend Windows Invariant Integration Tests (xUnit)
 Validates that the backend MQTT telemetry pipeline accurately ingests and persists Windows-specific WMI UUIDs, `C:\` disk metrics, EventLog items, Beckhoff RT drivers, and command queues:
 ```bash
-dotnet test tests/backend/App.Backend.Tests/App.Backend.Tests.csproj --filter "FullyQualifiedName~WindowsEndpointTelemetryTests"
+dotnet test tests/backend/Heimdall.Backend.Tests/Heimdall.Backend.Tests.csproj --filter "FullyQualifiedName~WindowsEndpointTelemetryTests"
 ```
 
 ### B. Live Windows Endpoint Integration Suite

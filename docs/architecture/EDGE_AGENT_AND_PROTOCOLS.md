@@ -1,6 +1,6 @@
 # Industrial Edge Agent & Protocol Specification
 
-This document details the architecture, execution lifecycle, scheduling algorithms, bandwidth throttling, offline spooling, and industrial protocol drivers of the Heimdall Edge Agent daemon (`App.Agent.Daemon`).
+This document details the architecture, execution lifecycle, scheduling algorithms, bandwidth throttling, offline spooling, and industrial protocol drivers of the Heimdall Edge Agent daemon (`Heimdall.Agent.Daemon`).
 
 ---
 
@@ -348,7 +348,7 @@ During network partitions or central server maintenance, the agent keeps every s
 
 ### 1.4 Agent-Backend Transport: MQTT 5
 
-There is no gRPC in Heimdall. Agents and the fleet simulator publish protobuf messages (`src/shared/App.Contracts/Protos`, messages only) to the MQTTnet broker embedded in the backend (port 1883). The backend's `MqttIngestionHostedService` subscribes with wildcards at QoS 1 and hands each message to `MqttIngestionDispatcher`, which feeds `TelemetryIngestionService` (see *Parallel ingestion* below).
+There is no gRPC in Heimdall. Agents and the fleet simulator publish protobuf messages (`src/shared/Heimdall.Contracts/Protos`, messages only) to the MQTTnet broker embedded in the backend (port 1883). The backend's `MqttIngestionHostedService` subscribes with wildcards at QoS 1 and hands each message to `MqttIngestionDispatcher`, which feeds `TelemetryIngestionService` (see *Parallel ingestion* below).
 
 **Authentication**: MQTT user name `heimdall_agent:{machineIdentifier}` with the agent key as password, plus the MQTT 5 user property `x-agent-key` on every publish. There is no mTLS on this path; client certificates are used for kiosk terminals only (see `SECURITY_AND_COMPLIANCE.md`).
 
@@ -377,7 +377,7 @@ topic read heimdall/devices/HW-IPC-01/commands
 
 EMQX / HiveMQ: an authorization rule per client that allows publish on `heimdall/devices/${id}/(system_info|plc_memory|telemetry|events)` and subscribe on `heimdall/devices/${id}/commands`, where `${id}` is the user name without the `heimdall_agent:` prefix, and a separate backend account with read on the four report wildcards and write on `heimdall/devices/+/commands`.
 
-**Topics** (`src/shared/App.Contracts/Mqtt/MqttTopics.cs`):
+**Topics** (`src/shared/Heimdall.Contracts/Mqtt/MqttTopics.cs`):
 
 | Topic | Direction | Payload |
 | :--- | :--- | :--- |

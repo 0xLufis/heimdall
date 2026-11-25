@@ -1,6 +1,6 @@
 # Better-Auth Profile Unification & Universal User Enforcement
 
-This document specifies the architectural model and runtime guarantees ensuring that **no user can exist or be referenced anywhere in Heimdall without a registered Better-Auth user profile** (`auth.user` / `App.Shared.Entities.AuthUser`).
+This document specifies the architectural model and runtime guarantees ensuring that **no user can exist or be referenced anywhere in Heimdall without a registered Better-Auth user profile** (`auth.user` / `Heimdall.Shared.Entities.AuthUser`).
 
 ---
 
@@ -41,11 +41,11 @@ The original design provisioned an `auth.user` row (`<id>@factory.corp`, default
 
 ### 3.3 Maintenance Ticketing Hardening
 - **Frontend BFF**: `frontend/web/server/utils/ticketsStore.ts`, `api/tickets/index.post.ts`, `api/tickets/[id]/comments.post.ts`
-- **Backend API**: `backend/App.Backend.Api/Controllers/V1/MaintenanceTicketController.cs`
+- **Backend API**: `backend/Heimdall.Backend.Api/Controllers/V1/MaintenanceTicketController.cs`
 - Creating a ticket or a comment creates no account: the BFF records the comment author as given (the session user on `POST /api/tickets/{id}/comments`), and the backend refuses unknown assignees with 400.
 
 ### 3.4 Technician Candidates & Assignment Rules
-- **Backend API**: `backend/App.Backend.Api/Controllers/V1/TechnicianController.cs` stores the rules; the BFF route `POST /api/technicians/rules` checks the dedication governance (`server/utils/technicianRulesStore.ts`) and forwards. The BFF keeps no rules or absences of its own.
+- **Backend API**: `backend/Heimdall.Backend.Api/Controllers/V1/TechnicianController.cs` stores the rules; the BFF route `POST /api/technicians/rules` checks the dedication governance (`server/utils/technicianRulesStore.ts`) and forwards. The BFF keeps no rules or absences of its own.
 - Rules name existing people only: the backend refuses unknown `technicianId` / `backupTechnicianId` with 400.
 
 ### 3.5 Pipeline & Database Initialization

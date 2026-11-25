@@ -2,12 +2,12 @@
 
 ## Ticket task links and the closure gate (2026-11-14)
 
-Scope: `App.Infrastructure/Repositories/TicketClosureGate.cs` and the repository close paths,
-`App.Backend.Api/Services/TaskTracking/*` (providers, `TicketTaskLinkService`, `TaskLinkStatusPoller`),
+Scope: `Heimdall.Infrastructure/Repositories/TicketClosureGate.cs` and the repository close paths,
+`Heimdall.Backend.Api/Services/TaskTracking/*` (providers, `TicketTaskLinkService`, `TaskLinkStatusPoller`),
 `TicketTaskLinkController`, `TaskBoardController`, `TaskTrackerConnectionController`, `TaskTrackerWebhookController`,
 migration `TicketTaskLinks`; BFF `server/utils/taskTrackingProxy.ts` and routes; web `TicketLinkedTasksPanel.vue`,
 `pages/dashboard/tasks.vue`, `pages/dashboard/integrations.vue`. Guide: `docs/guide/TASK_TRACKER_INTEGRATION.md`.
-Tests: `tests/backend/App.Backend.Tests/TicketTaskLinkTests.cs` (one `[PostgresFact]`),
+Tests: `tests/backend/Heimdall.Backend.Tests/TicketTaskLinkTests.cs` (one `[PostgresFact]`),
 `tests/frontend/unit/TicketTaskLinks.test.ts`.
 
 Decisions:
@@ -58,7 +58,7 @@ Decisions:
 
 ## Task board relations: blockers, people, mentions, comments, overview (2026-11-23)
 
-Scope: `App.Shared/Data/TaskBoardDependencies.cs`, `TaskMentions.cs`, `TaskBoardOverview.cs` (shared rules),
+Scope: `Heimdall.Shared/Data/TaskBoardDependencies.cs`, `TaskMentions.cs`, `TaskBoardOverview.cs` (shared rules),
 `TaskBoardService`, `TaskBoardOverviewService`, `TaskBoardPeople`, `Services/TaskTracking/Mentions/*` (registry),
 `TaskBoardController`, `LuaTaskBoardBridge`, Lua `tasks.block|unblock|blockers|comment|comments|mention|overview`;
 migration `TaskBoardRelations` (`task_board_task_dependencies`, `task_board_comments`, `task_board_mentions`,
@@ -100,10 +100,10 @@ migration `TaskBoardRelations` (`task_board_task_dependencies`, `task_board_comm
 
 ## Versioned error catalog (2026-11-14)
 
-Scope: `App.Infrastructure/Services/ErrorCatalog/*`, `TicketTemplateController`, `MachineRaisedTicketService`,
+Scope: `Heimdall.Infrastructure/Services/ErrorCatalog/*`, `TicketTemplateController`, `MachineRaisedTicketService`,
 `MaintenanceTicketRepository.CreateAsync`, migration `ErrorCatalogVersioning`; web `TicketErrorDefinitionCard.vue`,
 `pages/dashboard/tickets/templates.vue`. Design and PLC contract: `docs/plc/ERROR_REPORTING.md`.
-Tests: `tests/backend/App.Backend.Tests/ErrorCatalogVersioningTests.cs` (one `[PostgresFact]`),
+Tests: `tests/backend/Heimdall.Backend.Tests/ErrorCatalogVersioningTests.cs` (one `[PostgresFact]`),
 `tests/frontend/unit/ErrorCatalogFrontend.test.ts`.
 
 - [x] Immutable definition versions (content hash, change kind, catalog revision); one catalog revision per changing

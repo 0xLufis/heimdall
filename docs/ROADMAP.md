@@ -5,7 +5,7 @@
 ---
 
 ## Milestone 1: Monorepo Organization, Direct V1 API & Contracts
-- [x] Standardize repository structure (`frontend/web`, `simulators/fleet/`, `shared/App.Contracts/`, `tools/cad/`, `tools/dev_manager.py`).
+- [x] Standardize repository structure (`frontend/web`, `simulators/fleet/`, `shared/Heimdall.Contracts/`, `tools/cad/`, `tools/dev_manager.py`).
 - [x] Version REST API controllers directly under `api/v1/` (`[Route("api/v1/[controller]")]`) without legacy fallbacks.
 - [x] Version Protobuf contracts (`package heimdall.telemetry.v1;`). *(Originally gRPC; superseded by MQTT 5 transport, the protos now only define messages.)*
 - [x] Add database schema version manifest tracking (`schema_version_manifest`).
@@ -51,7 +51,7 @@ The following subagents are defined for specialized execution of upcoming roadma
 
 ## Milestone 6: Upcoming Milestones
 - [ ] Implement a live OPC UA server node manager (the in-memory `OpcUaGatewayService` placeholder had no listener or caller and was removed in refactoring round r5).
-- [x] Implement Copia Git webhook handler in `backend/App.Backend.Api/Services/CopiaIntegrationService.cs`.
+- [x] Implement Copia Git webhook handler in `backend/Heimdall.Backend.Api/Services/CopiaIntegrationService.cs`.
 - [x] Build `/dashboard/telemetry` live SignalR gauge visualizer in Nuxt 4.
 - [x] Build ClosedXML / EPPlus mass `.xlsx` and `.xlsb` streaming export endpoints.
 
@@ -219,7 +219,7 @@ The following subagents are defined for specialized execution of upcoming roadma
 ---
 
 ## Milestone 15: Repository-Wide TODO Elimination, UI Polish & Standalone Packaging Independence
-- [x] **TODO-CLEAN-001**: Complete repository audit and resolution of all dangling `TODO` / `FIXME` comments in `App.Backend.Api` controllers (`ActiveDirectoryController`, `CertificateManagementController`, `ClientPcController`, `DashboardController`) and `App.Agent.Daemon`.
+- [x] **TODO-CLEAN-001**: Complete repository audit and resolution of all dangling `TODO` / `FIXME` comments in `Heimdall.Backend.Api` controllers (`ActiveDirectoryController`, `CertificateManagementController`, `ClientPcController`, `DashboardController`) and `Heimdall.Agent.Daemon`.
 - [x] **UI-OMNI-003**: Resolve search popup premature disappearance during keystrokes and dropdown navigation:
   - Decoupled intermediate debounced search events from modal navigation / close triggers in `OmniSearchBar.vue` and `GlobalOmniSearchModal.vue`.
   - Added click outside and blur suppression guards using `isInteractingWithDropdown`, `composedPath()`, and `@pointer-down-outside` event filters.
@@ -244,7 +244,7 @@ The following subagents are defined for specialized execution of upcoming roadma
   - Maintained 208/208 test pass rate with 0 warnings.
 - [x] **AGENT-DIAG-001**: Spool size live telemetry & diagnostics:
   - Implemented `TotalSizeBytes` in `ITelemetrySpooler` and `LocalTelemetrySpooler.cs` computing spool directory disk footprint.
-  - Exposed spooler byte size in `App.Agent.Daemon` `/api/status` diagnostics endpoint.
+  - Exposed spooler byte size in `Heimdall.Agent.Daemon` `/api/status` diagnostics endpoint.
   - Added unit test validation in `MultiTenancyAndGovernanceTests.cs`.
 - [x] **UI-QOL-001**: Front-end composables lifecycle safety & button cursor standardizations:
   - Guarded `onMounted` with `getCurrentInstance()` in `useShortcuts.ts` to cleanly support test suites and headless rendering without Vue warnings.

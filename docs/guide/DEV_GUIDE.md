@@ -9,18 +9,18 @@ This guide provides practical instructions for setting up, developing, testing, 
 ```
 heimdall/
 ├── src/
-│   ├── agent/                   # Industrial Edge Agent daemon
-│   │   └── App.Agent.Daemon/    # Worker service (MQTT 5 client, lifecycle reports, spool, signed commands, plugins)
-│   ├── backend/                 # Backend API and services
-│   │   ├── App.Backend.Api/     # REST controllers, embedded MQTT broker & ingestion, SignalR hub,
-│   │   │                        # PKI (Services/Pki/), bounded file logging (Logging/)
-│   │   └── App.Infrastructure/  # Repositories and domain services (delegation, templates, machine tickets)
+│   ├── agent/                        # Industrial Edge Agent daemon
+│   │   └── Heimdall.Agent.Daemon/    # Worker service (MQTT 5 client, lifecycle reports, spool, signed commands, plugins)
+│   ├── backend/                      # Backend API and services
+│   │   ├── Heimdall.Backend.Api/     # REST controllers, embedded MQTT broker & ingestion, SignalR hub,
+│   │   │                             # PKI (Services/Pki/), bounded file logging (Logging/)
+│   │   └── Heimdall.Infrastructure/  # Repositories and domain services (delegation, templates, machine tickets)
 │   ├── frontend/
-│   │   └── web/                 # Nuxt 4 web dashboard & Nitro BFF (server/api/**), Better-Auth
-│   └── shared/                  # Shared libraries
-│       ├── App.Contracts/       # Protobuf messages, MQTT topics, DTOs, PLC type sanitizer (No DB dependency)
-│       ├── App.Shared/          # Domain entities, AppDbContext, EF Core migrations
-│       └── lua/                 # Lua scripting engine, sandbox guard & UI extension models
+│   │   └── web/                      # Nuxt 4 web dashboard & Nitro BFF (server/api/**), Better-Auth
+│   └── shared/                       # Shared libraries
+│       ├── Heimdall.Contracts/       # Protobuf messages, MQTT topics, DTOs, PLC type sanitizer (No DB dependency)
+│       ├── Heimdall.Shared/          # Domain entities, AppDbContext, EF Core migrations
+│       └── lua/                      # Lua scripting engine, sandbox guard & UI extension models
 ├── fixtures/                # Canonical enterprise plant dataset (JSON)
 ├── seed_data/               # Enterprise seed pipeline and the "Nordvik NV1" demo dataset (demo/)
 ├── simulators/
@@ -63,17 +63,17 @@ just db-up
 `just db-up` starts both containers and waits until ports `5432` and `6379` accept connections. Alternatively, `just dev-setup` checks prerequisites, starts the containers, applies migrations, and seeds the enterprise dataset in one step.
 
 ### 3.2 Applying Database Migrations
-Migrations are stored in `src/shared/App.Shared/Migrations`:
+Migrations are stored in `src/shared/Heimdall.Shared/Migrations`:
 ```bash
 DOTNET_ROLL_FORWARD=Major dotnet ef database update \
-  --project src/shared/App.Shared \
-  --startup-project src/backend/App.Backend.Api
+  --project src/shared/Heimdall.Shared \
+  --startup-project src/backend/Heimdall.Backend.Api
 ```
 
 The migrations start from one baseline, `20261122203353_InitialSchema` (the 52 earlier migrations squashed on
 2026-11-22). Objects the EF model cannot express (the `pg_trgm` search indexes, the ticket-number, template-tenant
 and append-only audit triggers, and a few legacy column defaults) are created by hand-written SQL at the end of the
-baseline; their SQL lives in `src/shared/App.Shared/Data/DatabaseObjects/`.
+baseline; their SQL lives in `src/shared/Heimdall.Shared/Data/DatabaseObjects/`.
 
 A database created before the squash has the old chain in its history (last row
 `20261118194559_AuditLogImmutability`). `dotnet ef database update` would try to run the baseline on it and fail
@@ -127,8 +127,8 @@ replays the demo telemetry.) Then start the frontend and the simulator (`just st
 To create a new migration after modifying domain models:
 ```bash
 dotnet ef migrations add <MigrationName> \
-  --project src/shared/App.Shared \
-  --startup-project src/backend/App.Backend.Api \
+  --project src/shared/Heimdall.Shared \
+  --startup-project src/backend/Heimdall.Backend.Api \
   --output-dir Migrations
 ```
 
@@ -140,7 +140,7 @@ just stop backend       # stops the watcher, the app and their build processes
 just logs backend       # console output incl. build errors (.logs/backend.log)
 
 # or in the foreground, without file watching
-cd src/backend/App.Backend.Api && dotnet run
+cd src/backend/Heimdall.Backend.Api && dotnet run
 ```
 `just start backend` runs `dotnet watch --no-hot-reload`: every save rebuilds and restarts the app (about
 13-18 s until Swagger and the MQTT broker answer again). Hot reload is off on purpose: with SDK 10.0.113 C# edits
@@ -319,7 +319,7 @@ The web UI reaches it through the BFF proxy `/api/simulator/*` (`SIMULATOR_HOST`
   * `setDragImageAtClickPoint(event, element)`: Ensures HTML5 drag ghost images stay anchored to the exact cursor click point. Incorporates global `pointerdown` tracking to work around the Linux Chromium bug where `DragEvent.clientX/Y` reports `0` during `dragstart`, rendering temporary clones to force Blink to honor custom offsets.
 * **Database Migrations vs. SQL Dumps**:
   * `.gitignore` excludes all `*.sql` database dumps to avoid committing large seed files.
-  * Schema migrations in `src/shared/App.Shared/Migrations/` (EF Core) and `src/frontend/web/server/db/migrations/` (Drizzle) are strictly whitelisted and tracked in git.
+  * Schema migrations in `src/shared/Heimdall.Shared/Migrations/` (EF Core) and `src/frontend/web/server/db/migrations/` (Drizzle) are strictly whitelisted and tracked in git.
 
 ---
 
@@ -396,8 +396,8 @@ A release build with such a switch set logs a start-up warning and ignores it.
 A **demo build with dev features** is an explicit, separate build; never ship it to a plant:
 
 ```bash
-dotnet publish src/backend/App.Backend.Api -c Release -p:HeimdallDevFeatures=true -o out/backend-demo
-dotnet publish src/agent/App.Agent.Daemon -c Release -p:HeimdallDevFeatures=true -o out/agent-demo
+dotnet publish src/backend/Heimdall.Backend.Api -c Release -p:HeimdallDevFeatures=true -o out/backend-demo
+dotnet publish src/agent/Heimdall.Agent.Daemon -c Release -p:HeimdallDevFeatures=true -o out/agent-demo
 (cd src/frontend/web && HEIMDALL_DEV_BUILD=true bun x nuxi build)
 ```
 
@@ -462,7 +462,7 @@ Executes seed validation (`just test-seed`), backend xUnit tests (`just test-bac
 ```bash
 dotnet test Heimdall.sln
 ```
-About 1,050 tests (2026-11-13; the backend and the edge agent share `tests/backend/App.Backend.Tests`, so an agent compile error breaks the whole run). Gated integration tests run only with their variables: `HEIMDALL_TEST_POSTGRES` (throwaway PostgreSQL), `HEIMDALL_TEST_OPCUA` / `HEIMDALL_TEST_OPCUA_CONTAINER` (OPC PLC server), `HEIMDALL_TEST_OPCUA_PUBSUB_MULTICAST`. With an `--artifacts-path` outside the repository, three tests fail because they look for the repository root from the output directory (`SimulatorStationBlockContractTests` ×2, `WindowsDockerfileAndSetupPs1_…`). Covers multi-tenancy global query filters, MFA policy rules, Active Directory OU synchronization, entity inheritance, AES-256-GCM encryption roundtrips, PII exclusion rules, predictive maintenance thresholds, MQTT broker communication, centralized cache key generation, and API endpoints.
+About 1,050 tests (2026-11-13; the backend and the edge agent share `tests/backend/Heimdall.Backend.Tests`, so an agent compile error breaks the whole run). Gated integration tests run only with their variables: `HEIMDALL_TEST_POSTGRES` (throwaway PostgreSQL), `HEIMDALL_TEST_OPCUA` / `HEIMDALL_TEST_OPCUA_CONTAINER` (OPC PLC server), `HEIMDALL_TEST_OPCUA_PUBSUB_MULTICAST`. With an `--artifacts-path` outside the repository, three tests fail because they look for the repository root from the output directory (`SimulatorStationBlockContractTests` ×2, `WindowsDockerfileAndSetupPs1_…`). Covers multi-tenancy global query filters, MFA policy rules, Active Directory OU synchronization, entity inheritance, AES-256-GCM encryption roundtrips, PII exclusion rules, predictive maintenance thresholds, MQTT broker communication, centralized cache key generation, and API endpoints.
 
 ### 5.2 Frontend Unit Tests (Vitest)
 ```bash

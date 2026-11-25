@@ -251,7 +251,7 @@ The backend adopts clean separation between controllers, business services, and 
          ▼                                                             ▼
 ┌──────────────────┐                                    ┌─────────────────────────────┐
 │   CacheService   │                                    │ Repositories and services   │
-│  (L1/L2 Hybrid)  │                                    │ (App.Infrastructure),       │
+│  (L1/L2 Hybrid)  │                                    │ (Heimdall.Infrastructure),       │
 └────────┬─────────┘                                    │ AppDbContext (EF Core)      │
          │                                              └──────────────┬──────────────┘
          ▼                                                             ▼

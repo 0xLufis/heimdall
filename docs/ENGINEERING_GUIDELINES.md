@@ -98,15 +98,15 @@ These guidelines represent the engineering standard of truth for the Heimdall pr
 
 ## 7. Backend Naming and Layout (C#)
 
-- **Namespaces follow folders:** `<Project root namespace>.<Folder>.<Subfolder>` (`App.Backend.Api.Services.Pki`,
-  `App.Contracts.Errors`, `App.Shared.Entities`). A file whose namespace differs from its folder moves, or its
+- **Namespaces follow folders:** `<Project root namespace>.<Folder>.<Subfolder>` (`Heimdall.Backend.Api.Services.Pki`,
+  `Heimdall.Contracts.Errors`, `Heimdall.Shared.Entities`). A file whose namespace differs from its folder moves, or its
   namespace changes; no exceptions for "shared" types.
-- **Projects:** `App.Contracts` holds what crosses process boundaries (DTOs, enums, protobuf, error codes, signing
-  helpers shared with the agent); `App.Shared` holds the EF model (`Entities/<Aggregate>Entities.cs`,
+- **Projects:** `Heimdall.Contracts` holds what crosses process boundaries (DTOs, enums, protobuf, error codes, signing
+  helpers shared with the agent); `Heimdall.Shared` holds the EF model (`Entities/<Aggregate>Entities.cs`,
   `Data/AppDbContext`, one `IEntityTypeConfiguration<T>` per entity in `Data/Configurations/<Aggregate>Configurations.cs`,
   `Migrations/`, and in `Data/DatabaseObjects/` the SQL of database objects the model cannot express, such as
   triggers and trigram indexes, which migrations run by hand); tenant query filters stay in `AppDbContext` because they must reference the context instance;
-  `App.Infrastructure` holds repositories and domain services reused outside the API; `App.Backend.Api` holds
+  `Heimdall.Infrastructure` holds repositories and domain services reused outside the API; `Heimdall.Backend.Api` holds
   controllers, hubs, API-only services, `Security/` and `Dtos/`.
 - **Controllers** (`Controllers/V1/<Name>Controller.cs`) contain only the controller class. Request and response
   types live in `Dtos/` (`<Area>Dtos.cs` or `<Controller>RequestDtos.cs`); renaming or moving them must keep the

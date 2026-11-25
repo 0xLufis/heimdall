@@ -170,16 +170,16 @@ Heimdall is a multi-tenant industrial asset management, configuration tracking, 
 ```
 heimdall/
 ├── src/                     # Core Application Modules
-│   ├── agent/               # .NET 10 Worker Service Daemon (References App.Contracts only)
-│   ├── backend/             # Backend API and Infrastructure layers
-│   │   ├── App.Backend.Api/ # ASP.NET Core Web API, embedded MQTT broker & ingestion, SignalR hub
-│   │   └── App.Infrastructure/ # Data Repositories & External Service Integrations
+│   ├── agent/                        # .NET 10 Worker Service Daemon (References Heimdall.Contracts only)
+│   ├── backend/                      # Backend API and Infrastructure layers
+│   │   ├── Heimdall.Backend.Api/     # ASP.NET Core Web API, embedded MQTT broker & ingestion, SignalR hub
+│   │   └── Heimdall.Infrastructure/  # Data Repositories & External Service Integrations
 │   ├── frontend/
-│   │   └── web/             # Nuxt 4 Web Dashboard & Nitro BFF
+│   │   └── web/                      # Nuxt 4 Web Dashboard & Nitro BFF
 │   └── shared/
-│       ├── App.Contracts/   # Protobuf MQTT payloads, PLC TypeSystem, certificate & plugin-signature helpers (NO DB)
-│       ├── App.Shared/      # Domain Entities, EF Core DbContext, Migrations
-│       └── lua/             # Lua scripting engine, sandbox guard & UI extension models
+│       ├── Heimdall.Contracts/       # Protobuf MQTT payloads, PLC TypeSystem, certificate & plugin-signature helpers (NO DB)
+│       ├── Heimdall.Shared/          # Domain Entities, EF Core DbContext, Migrations
+│       └── lua/                      # Lua scripting engine, sandbox guard & UI extension models
 ├── docs/                    # Structured Documentation Hub
 │   ├── architecture/        # System, Agent, Encryption, Compliance, Protocols
 │   ├── api/                 # API Reference, Contracts, Recipe Specification
@@ -350,7 +350,7 @@ Restore local .NET tools and run database migrations:
 dotnet tool restore
 
 # Run EF Core backend migrations
-dotnet ef database update --project src/shared/App.Shared --startup-project src/backend/App.Backend.Api
+dotnet ef database update --project src/shared/Heimdall.Shared --startup-project src/backend/Heimdall.Backend.Api
 
 # Install frontend dependencies (also runs `nuxt prepare` via postinstall)
 cd src/frontend/web

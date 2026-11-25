@@ -39,7 +39,7 @@ release images, which ignore `HEIMDALL_ENABLE_DEBUG`.
 | `HEIMDALL_MASTER_PRIVATE_KEY` | backend | RSA private key (PEM) that signs every queued agent command envelope and plugin package (`ICommandSigner`). Agents trust its public key as `ServerPublicKey` in `agent.json` (the only place command verification reads it). | **required (prod)**: command queuing and plugin registration answer 503 without it; a temporary key is used only in Development / Test. |
 | `BETTER_AUTH_SECRET` | frontend | Signs Better-Auth session cookies. | **required (prod)**, unique per installation. |
 
-## 2. Backend (`src/backend/App.Backend.Api`)
+## 2. Backend (`src/backend/Heimdall.Backend.Api`)
 
 | Variable / setting | Default | Purpose |
 |---|---|---|
@@ -145,7 +145,7 @@ only together with a valid key. Metric: counter `heimdall.rate_limit.rejections`
 | `HEIMDALL_NUXT_DEVTOOLS` | off | Nuxt DevTools in development (opt-in: they grow the dev server's memory). |
 | `TEST_DATABASE_URL` | — | Unit tests only: a real database to use instead of the per-file PGlite one. |
 
-## 4. Edge agent (`src/agent/App.Agent.Daemon`)
+## 4. Edge agent (`src/agent/Heimdall.Agent.Daemon`)
 
 Most agent settings live in `agent.json` (`%ProgramData%\Heimdall\agent.json` on Windows,
 `/var/lib/heimdall-agent/config/agent.json` in the Linux package); PLC drivers in its `PlcDrivers` section

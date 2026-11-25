@@ -26,7 +26,7 @@ In industrial automation environments, Operational Technology (OT) networks freq
 To enable seamless plug-and-play authentication across environments (pure local database, LDAP/OpenLDAP, FreeIPA, Keycloak, or Entra ID), the platform abstracts directory operations into an interfaced provider contract:
 
 ```csharp
-namespace App.Backend.Api.Security;
+namespace Heimdall.Backend.Api.Security;
 
 public interface IIdentityDirectoryService
 {
@@ -81,7 +81,7 @@ public record DirectorySyncResult(
 When client PCs are not joined to an Active Directory domain (e.g. Windows 10 IoT in WORKGROUP mode, Beckhoff TwinCAT/BSD FreeBSD, Ubuntu Core, or Debian Industrial), the following alternative discovery and fleet management strategies are supported:
 
 ### 3.1 Autonomous MQTT Self-Registration (Current Primary Mechanism)
-- **Architecture**: The edge agent daemon (`App.Agent.Daemon`) connects outbound over MQTT 5 to the backend's embedded broker (port 1883), authenticated by the agent key.
+- **Architecture**: The edge agent daemon (`Heimdall.Agent.Daemon`) connects outbound over MQTT 5 to the backend's embedded broker (port 1883), authenticated by the agent key.
 - **Workflow**: On boot, the agent reports its hardware UUID, MAC address, hostname, OS version, and network configuration. If the node is not registered in `client_pcs`, the backend automatically provisions a candidate record.
 - **Benefits**: Zero incoming port exposure on the edge PC (the agent also receives commands over its outbound MQTT connection); functions seamlessly through NAT firewalls and VLAN gateways.
 

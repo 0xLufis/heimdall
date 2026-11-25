@@ -329,7 +329,7 @@ sequenceDiagram
 
 ## 6. API Reference
 
-### Backend Endpoints (`App.Backend.Api.Controllers.V1.CopiaController`)
+### Backend Endpoints (`Heimdall.Backend.Api.Controllers.V1.CopiaController`)
 
 | Endpoint | Method | Description | Auth Requirement |
 |---|---|---|---|
@@ -352,10 +352,10 @@ sequenceDiagram
 
 ## 7. Implementation & Testing Reference
 
-- **Backend Interface**: `backend/App.Backend.Api/Services/ICopiaIntegrationService.cs`
-- **Backend Implementation**: `backend/App.Backend.Api/Services/CopiaIntegrationService.cs`
-- **Backend Controller**: `backend/App.Backend.Api/Controllers/V1/CopiaController.cs`
-- **Backend Tests**: `tests/backend/App.Backend.Tests/CopiaIntegrationServiceTests.cs` (6 test scenarios covering debouncing, HMAC verification, `heimdall-probe` commits, and EULA anti-pooling enforcement)
+- **Backend Interface**: `backend/Heimdall.Backend.Api/Services/ICopiaIntegrationService.cs`
+- **Backend Implementation**: `backend/Heimdall.Backend.Api/Services/CopiaIntegrationService.cs`
+- **Backend Controller**: `backend/Heimdall.Backend.Api/Controllers/V1/CopiaController.cs`
+- **Backend Tests**: `tests/backend/Heimdall.Backend.Tests/CopiaIntegrationServiceTests.cs` (6 test scenarios covering debouncing, HMAC verification, `heimdall-probe` commits, and EULA anti-pooling enforcement)
 - **Frontend BFF Store**: `frontend/web/server/utils/copiaUserKeyStore.ts`
 - **Frontend UI**: `frontend/web/app/pages/dashboard/settings.vue` (Security tab)
 - **Frontend Tests**: `tests/frontend/unit/CopiaUserKeyAndEulaCompliance.test.ts` (10 test scenarios covering personal key persistence, anti-pooling rejection, and end-to-end sync flows)

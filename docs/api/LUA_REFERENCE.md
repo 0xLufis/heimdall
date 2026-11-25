@@ -8,8 +8,8 @@ plugin design guide, a cookbook and an index of every function. The agent's API 
 [Lua API of the edge agent](LUA_AGENT_API.md), in the same format; the [index](#9-function-index) covers all three.
 
 Everything here is derived from the code (`src/shared/lua/`, `src/shared/lua-sandbox/`,
-`src/backend/App.Backend.Api/Services/LuaAutomationService.cs`, `src/backend/App.Infrastructure/Services/DbPlantDataProvider.cs`,
-`src/frontend/web/app/utils/lua/browser/`, `src/agent/App.Agent.Daemon/Infrastructure/Plugins/Lua/`). The design
+`src/backend/Heimdall.Backend.Api/Services/LuaAutomationService.cs`, `src/backend/Heimdall.Infrastructure/Services/DbPlantDataProvider.cs`,
+`src/frontend/web/app/utils/lua/browser/`, `src/agent/Heimdall.Agent.Daemon/Infrastructure/Plugins/Lua/`). The design
 intent behind the scripting platform is in [`src/shared/lua/spec.md`](../../src/shared/lua/spec.md). The REST endpoints
 that manage scripts, schedules and access requests are in [API Reference 1.14](API_REFERENCE.md#114-lua-automation-apiv1lua).
 
@@ -791,7 +791,7 @@ them like a small service.
 ## 8. Cookbook
 
 Complete scripts, each using only functions documented above. Server scripts follow the style of the tested samples
-(`tests/backend/App.Backend.Tests/LuaSampleScripts.cs`, `seed_data/demo/lua/`).
+(`tests/backend/Heimdall.Backend.Tests/LuaSampleScripts.cs`, `seed_data/demo/lua/`).
 
 ### 8.1 SLA risk report
 

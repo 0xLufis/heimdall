@@ -2,7 +2,7 @@
 
 How a PLC (directly through a gateway, through the edge agent, or through the fleet simulator) reports an error that
 opens a ticket, and how Heimdall maps the reported code to an error definition. Server side:
-`App.Infrastructure/Services/ErrorCatalog/` (`ErrorCatalogVersioning`, `ErrorCodeResolver`); catalog management in
+`Heimdall.Infrastructure/Services/ErrorCatalog/` (`ErrorCatalogVersioning`, `ErrorCodeResolver`); catalog management in
 `TicketTemplateController` (`/api/v1/ticket-templates`), UI on *Tickets > Templates*.
 
 ## 1. The error catalog

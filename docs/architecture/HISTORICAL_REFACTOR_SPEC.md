@@ -1,6 +1,6 @@
 # Heimdall Enterprise Refactoring Master Plan & Technical Specification
 
-> **Historical document.** File references below use the repository layout of the time (before the move to `src/`) and point at code that has since been changed or removed; they are kept as plain paths, not links.
+> **Historical document.** File references below use the repository layout of the time (before the move to `src/`) and point at code that has since been changed or removed; they are kept as plain paths, not links. The .NET projects were then named `App.*` (now `Heimdall.*`: `App.Agent.Daemon` is `Heimdall.Agent.Daemon`, and so on).
 
 This document provides a comprehensive, senior-level architectural refactoring plan for the Heimdall industrial fleet monitoring and endpoint management platform. It identifies architectural smells, security risks, duplicate logic, and weak typing across all system layers, establishing concrete, actionable refactoring tasks.
 

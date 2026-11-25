@@ -197,7 +197,7 @@ Back these up and exclude them from write filters; losing `spool.key` makes the 
   - **Linux (systemd)**: the journal, with each entry's priority (the agent writes in the systemd format):
     `journalctl -u heimdall-agent` (`-f` to follow, `--since today`), `journalctl -u heimdall-agent -p warning` for
     warnings and errors only. The journal holds every level from `Information` up (`Logging:LogLevel`, section 4 of
-    the [Configuration Reference](CONFIGURATION_REFERENCE.md#4-edge-agent-srcagentappagentdaemon)).
+    the [Configuration Reference](CONFIGURATION_REFERENCE.md#4-edge-agent-srcagentheimdallagentdaemon)).
   - **Windows (service)**: Event Viewer → *Windows Logs* → *Application*, source **Heimdall Agent**: warnings and
     errors (`Logging:EventLog:LogLevel`). Each entry names its category (the agent component) in its text, and its
     event ID is fixed per category, so *Filter Current Log* by source and event ID shows one component. From

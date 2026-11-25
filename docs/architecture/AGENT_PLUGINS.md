@@ -5,9 +5,9 @@ configuration, status reporting) and the first built-in plugin, the **kiosk brow
 (`heimdall.kiosk-browser`). Signing (the engineer's signature plus the backend's countersignature, verified by the
 agent against the Heimdall CA) is described in `SECURITY_AND_COMPLIANCE.md` §11 and `EDGE_AGENT_AND_PROTOCOLS.md` §8.
 
-Code: `src/agent/App.Agent.Daemon/Infrastructure/Plugins/` (model, host, supervisor),
-`.../Plugins/KioskBrowser/` (kiosk), `src/shared/App.Contracts/Plugins/` (manifest, rules, status and command
-contracts), `src/agent/App.Agent.Daemon/LocalApi/PluginLocalApi.cs` (local API),
+Code: `src/agent/Heimdall.Agent.Daemon/Infrastructure/Plugins/` (model, host, supervisor),
+`.../Plugins/KioskBrowser/` (kiosk), `src/shared/Heimdall.Contracts/Plugins/` (manifest, rules, status and command
+contracts), `src/agent/Heimdall.Agent.Daemon/LocalApi/PluginLocalApi.cs` (local API),
 `infra/windows/tray/` (tray hand-off). Tests: `PluginLifecycleModelTests`, `PluginSupervisionTests`,
 `KioskBrowserPluginTests`, `KioskBrowserRealChromeTests` (real browser, `HEIMDALL_TEST_CHROME=<path>`).
 
@@ -41,7 +41,7 @@ contracts), `src/agent/App.Agent.Daemon/LocalApi/PluginLocalApi.cs` (local API),
 ## 2. Manifest schema 2
 
 All new fields are optional, so every schema-1 manifest (and `PluginPackageRecord.ManifestJson` stored by
-older backends) still deserializes, validates and installs. `PluginManifestRules` (in `App.Contracts`, usable
+older backends) still deserializes, validates and installs. `PluginManifestRules` (in `Heimdall.Contracts`, usable
 by the backend too) normalizes and validates.
 
 **Plugin ids** are lower-case slugs (`PluginIds`): `a-z`, `0-9`, `.`, `_` and `-`, starting with a letter or digit,
@@ -456,8 +456,8 @@ or remotely: `POST api/v1/AgentCommand/{clientPcId}/plugin-control` with
 
 A Lua plugin is an installed, double-signed bundle whose manifest says `"runtimeType": "Lua"` and whose entrypoint is a
 `.lua` file of the package. The agent does not start a process for it: `LuaPluginEngine`
-(`src/agent/App.Agent.Daemon/Infrastructure/Plugins/Lua/`) runs the script in-process, in the hardened MoonSharp sandbox
-the backend's automation scripts use (`src/shared/lua-sandbox`, project `App.Lua.Sandbox`, shared by `App.Shared.Lua` and
+(`src/agent/Heimdall.Agent.Daemon/Infrastructure/Plugins/Lua/`) runs the script in-process, in the hardened MoonSharp sandbox
+the backend's automation scripts use (`src/shared/lua-sandbox`, project `Heimdall.Lua.Sandbox`, shared by `Heimdall.Shared.Lua` and
 the agent), and gives it a native API whose every privileged function checks the plugin's granted capabilities. The
 complete API, with arguments, results, capabilities and failure behaviour, is [`docs/api/LUA_AGENT_API.md`](../api/LUA_AGENT_API.md),
 the agent chapter of the [Lua reference](../api/LUA_REFERENCE.md) (design guide and reviewer checklist: its section 7);

@@ -38,13 +38,13 @@ setting up the stack is in the [Developer Guide](docs/guide/DEV_GUIDE.md).
 | An endpoint, DTO or MQTT / SignalR contract | `docs/api/API_REFERENCE.md` |
 | An environment variable or setting | `docs/guide/CONFIGURATION_REFERENCE.md` |
 | An architecture decision | the matching document in `docs/architecture/` |
-| A database schema change | an EF Core migration (`src/shared/App.Shared/Migrations`) or a Drizzle migration (`src/frontend/web/server/database/drizzle`); never edit an applied one |
+| A database schema change | an EF Core migration (`src/shared/Heimdall.Shared/Migrations`) or a Drizzle migration (`src/frontend/web/server/database/drizzle`); never edit an applied one |
 
 ## 4. Checks before landing
 
 | Area | Command | Notes |
 |---|---|---|
-| Backend + agent | `dotnet test tests/backend/App.Backend.Tests` | build must stay at 0 warnings (analyzers are on); PostgreSQL-only tests run with `HEIMDALL_TEST_POSTGRES` against a throwaway container |
+| Backend + agent | `dotnet test tests/backend/Heimdall.Backend.Tests` | build must stay at 0 warnings (analyzers are on); PostgreSQL-only tests run with `HEIMDALL_TEST_POSTGRES` against a throwaway container |
 | Frontend unit | `cd src/frontend/web && bun x vitest run --maxWorkers=2` | `ServerImportCycles.test.ts` guards against BFF import cycles; DB tests use `useTestDatabase()` |
 | Frontend types | `vue-tsc -b --noEmit` (per `.nuxt/tsconfig.app.json` / `tsconfig.server.json`) | 0 errors |
 | Simulator | `just test-simulator` | |

@@ -1,6 +1,6 @@
 # Lua API of the edge agent (Lua plugins)
 
-The agent chapter of the [Heimdall Lua reference](LUA_REFERENCE.md). The edge agent (`src/agent/App.Agent.Daemon`) runs
+The agent chapter of the [Heimdall Lua reference](LUA_REFERENCE.md). The edge agent (`src/agent/Heimdall.Agent.Daemon`) runs
 **Lua plugins**: signed plugin packages whose entrypoint is a Lua script. The script runs inside the agent, in the same
 hardened MoonSharp sandbox as the backend's automation scripts (`src/shared/lua-sandbox`), and reaches the agent's
 native functions (PLC values, telemetry, events, system metrics, its own state, files, HTTP) through the tables below.
@@ -14,8 +14,8 @@ recipes [8.9 to 8.12](LUA_REFERENCE.md#89-agent-plugin-a-metric-derived-from-two
 security) is in [`architecture/AGENT_PLUGINS.md` section 7](../architecture/AGENT_PLUGINS.md#7-lua-plugins). The agent's
 local REST API and the backend REST API stay as they are ([API Reference](API_REFERENCE.md) sections 6 and 1).
 
-Code: `src/agent/App.Agent.Daemon/Infrastructure/Plugins/Lua/` (engine, instance, service runtime, `Apis/`), tests:
-`tests/backend/App.Backend.Tests/LuaAgentPluginTests.cs`, sample: `samples/agent-plugins/spindle-power/`.
+Code: `src/agent/Heimdall.Agent.Daemon/Infrastructure/Plugins/Lua/` (engine, instance, service runtime, `Apis/`), tests:
+`tests/backend/Heimdall.Backend.Tests/LuaAgentPluginTests.cs`, sample: `samples/agent-plugins/spindle-power/`.
 
 ## 1. Conventions
 

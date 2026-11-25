@@ -67,7 +67,7 @@ Third-party gateways can publish like the Heimdall agent does:
   `commands`; anything else is refused. Packets above 4 MiB close the connection (`MQTT_MAX_PACKET_SIZE`).
 - **Topic**: `heimdall/devices/{machine_identifier}/plc_memory` with a stable machine identifier per device.
 - **Identity**: the machine identifier inside a payload must equal the topic's; a mismatch is quarantined.
-- **Payload**: protobuf `AdsPlcMemoryBlock` (`src/shared/App.Contracts/Protos/telemetry.proto`): put the
+- **Payload**: protobuf `AdsPlcMemoryBlock` (`src/shared/Heimdall.Contracts/Protos/telemetry.proto`): put the
   values into `structured_value` as one field per value, named after station fields (`SpindleRpm`,
   `TemperatureC`, `PowerKw`, `PartsProduced`, `CycleTimeSeconds`, `MachineState`, ...), `quality`, a
   source `timestamp`, and metadata `StationId` when the device serves several stations.
