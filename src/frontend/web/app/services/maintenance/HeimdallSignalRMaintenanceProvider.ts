@@ -563,7 +563,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
     }
 
     // Counted from the same list when the answer carries no metrics.
-    const tickets = (Array.isArray(res) ? res : (Array.isArray(res?.tickets) ? res.tickets : [])).map((t: any) => this.normalizeTicket(t))
+    const tickets: MaintenanceTicket[] = (Array.isArray(res) ? res : (Array.isArray(res?.tickets) ? res.tickets : [])).map((t: any) => this.normalizeTicket(t))
     const open = tickets.filter(t => t.status === 'Open').length
     const inProgress = tickets.filter(t => t.status === 'InProgress').length
     const pendingParts = tickets.filter(t => t.status === 'Pending').length
