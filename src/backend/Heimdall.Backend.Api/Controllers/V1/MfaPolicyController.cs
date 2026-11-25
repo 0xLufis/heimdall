@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Heimdall.Backend.Api.Dtos;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 using Heimdall.Contracts.Security;
 using Heimdall.Shared.Data;
 using Heimdall.Shared.Entities;
@@ -17,6 +19,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 /// be relaxed per action. The web app has no copy of the policy (the former BFF store was removed).
 /// </summary>
 [ApiController]
+[PlatformModule(PlatformModuleId.Core)]
 [Route("api/v1/systemsettings/mfa-policy")]
 public class MfaPolicyController : ControllerBase
 {

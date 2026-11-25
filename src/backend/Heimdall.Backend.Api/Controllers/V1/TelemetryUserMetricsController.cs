@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Heimdall.Backend.Api.Dtos;
 using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 using Heimdall.Contracts.Errors;
 using Heimdall.Contracts.Security;
 using Heimdall.Shared.Data;
@@ -19,6 +20,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 /// write. They used to live in the web app's process memory, lost on every restart (review ssr-bff 4.1).
 /// </summary>
 [ApiController]
+[PlatformModule(PlatformModuleId.Core)]
 [Route("api/v1/telemetry/user-metrics")]
 public partial class TelemetryUserMetricsController : ControllerBase
 {
