@@ -54,8 +54,7 @@ if vib ~= nil and avg_vib ~= nil and vib > (avg_vib * 1.5) then
             issue_type = 'Maintenance',
             is_line_stop = false,
             alarm_code = 'ALM-VIB-092',
-            assigned_to = 'Vibration Specialist',
-            sla_hours = 4.0
+            assigned_to = 'Vibration Specialist'
         })
         print('Created Ticket ID: ' .. ticket.id)
         return ticket.id
@@ -92,7 +91,6 @@ for i = 1, #machines_list do
             local pm_ticket = tickets.trigger_preventive_maintenance(m.id, '1500-Hour Scheduled Bearing & Seal Inspection', {
                 title = '[SLA-PM] 1500h Periodic Overhaul: ' .. m.custom_identifier,
                 priority = 'Medium',
-                sla_hours = 24.0,
                 assigned_group = 'Mechanical Maintenance Tier 2'
             })
             print('Preventive ticket raised: ' .. pm_ticket.id)

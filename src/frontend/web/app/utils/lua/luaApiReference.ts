@@ -51,7 +51,7 @@ export const LUA_API_REFERENCE: LuaApiGroup[] = [
   },
   {
     global: 'tickets',
-    description: 'Maintenance tickets: id, title, status, priority, issue_type, is_line_stop, machine_id, created_at, sla_hours …',
+    description: 'Maintenance tickets: id, title, status, priority, issue_type, is_line_stop, machine_id, created_at, sla_due_at, sla_hours …',
     functions: [
       { name: 'get', signature: 'tickets.get(id)', description: 'One ticket or nil.' },
       { name: 'list', signature: "tickets.list({ machine_id = id, status = 'Open' })", description: 'Tickets filtered by status, machine_id, priority, is_escalated.' },

@@ -208,4 +208,47 @@ return {{ count = #h, avg = avg, spike = spike.is_spike, allowed = sla.allowed_h
         Assert.Contains(client.StatusChanges, c => c.Id == ticketId && c.Status == "InProgress");
         Assert.Equal(2, client.UpdatedTickets.Count(t => t.Id == ticketId));   // after the status change and after the escalation
     }
+
+    // ------------------------------------------------------------------ #5 sla_hours is not invented
+
+    [Fact]
+    public async Task TicketTable_ReportsTheStoredSlaDueTime_NotAnInventedEightHours()
+    {
+        var dbName = $"lua-sla-{Guid.NewGuid():N}";
+        var created = new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero);
+        var withDue = Guid.NewGuid();
+        var withoutDue = Guid.NewGuid();
+        await using (var seed = NewDb(dbName))
+        {
+            seed.MaintenanceTickets.AddRange(
+                new MaintenanceTicket { Id = withDue, Title = "a", Status = "Open", Priority = "Critical", IssueType = "Maintenance", CreatedAt = created, SlaDueAt = created.AddHours(12) },
+                new MaintenanceTicket { Id = withoutDue, Title = "b", Status = "Open", Priority = "Low", IssueType = "Maintenance", CreatedAt = created });
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = NewDb(dbName);
+        var result = await new LuaScriptEngine(Provider(db)).ExecuteAsync($@"
+local a = tickets.get('{withDue}')
+local b = tickets.get('{withoutDue}')
+local c = tickets.create({{ title = 'new', priority = 'High' }})
+return {{ a_hours = a.sla_hours, a_due = a.sla_due_at, b_hours = b.sla_hours, b_due = b.sla_due_at, c_hours = c.sla_hours }}");
+
+        Assert.True(result.Success, result.Error);
+        var returned = Assert.IsType<Dictionary<string, object?>>(result.ReturnValue);
+        Assert.Equal(12.0, returned["a_hours"]);
+        Assert.Equal(created.AddHours(12).ToString("o"), returned["a_due"]);
+        Assert.False(returned.ContainsKey("b_hours") && returned["b_hours"] != null);   // no due time: nil, not 8
+        Assert.False(returned.ContainsKey("b_due") && returned["b_due"] != null);
+        Assert.Equal(24.0, returned["c_hours"]);   // the High target of the default TicketSlaPolicy, set on create
+    }
+
+    [Theory]
+    [InlineData("tickets.create({ title = 'x', sla_hours = 4 })")]
+    [InlineData("tickets.trigger_preventive_maintenance('m', 'r', { sla_hours = 24 })")]
+    public async Task SlaHoursOption_IsRefused_InsteadOfSilentlyDropped(string call)
+    {
+        var result = await new LuaScriptEngine(new InMemoryPlantDataProvider()).ExecuteAsync(call);
+        Assert.False(result.Success);
+        Assert.Contains("sla_hours is not supported", result.Error, StringComparison.Ordinal);
+    }
 }

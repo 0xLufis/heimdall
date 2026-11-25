@@ -14,10 +14,10 @@ local SAMPLE_MINUTES = 5          -- spacing of the demo telemetry samples
 local HISTORY_SAMPLES = 24
 
 local WATCH = {
-  laser_power_kw         = { low = 5.70, warn_low = 5.85, alarm = 'ALM-LSR-217', priority = 'Critical', sla = 2.0, label = 'Laser power' },
-  protective_glass_temp_c = { high = 55.0, warn_high = 50.0, alarm = 'ALM-LSR-218', priority = 'High', sla = 4.0, label = 'Protective glass temperature' },
-  resin_flow_ml_min      = { low = 12.0, warn_low = 12.5, alarm = 'ALM-DSP-112', priority = 'High', sla = 4.0, label = 'Resin flow' },
-  spindle_vibration_mm_s = { high = 4.5, warn_high = 4.0, alarm = 'ALM-SPN-045', priority = 'High', sla = 4.0, label = 'Spindle vibration' }
+  laser_power_kw         = { low = 5.70, warn_low = 5.85, alarm = 'ALM-LSR-217', priority = 'Critical', label = 'Laser power' },
+  protective_glass_temp_c = { high = 55.0, warn_high = 50.0, alarm = 'ALM-LSR-218', priority = 'High', label = 'Protective glass temperature' },
+  resin_flow_ml_min      = { low = 12.0, warn_low = 12.5, alarm = 'ALM-DSP-112', priority = 'High', label = 'Resin flow' },
+  spindle_vibration_mm_s = { high = 4.5, warn_high = 4.0, alarm = 'ALM-SPN-045', priority = 'High', label = 'Spindle vibration' }
 }
 
 local machine_id = context_machine_id
@@ -109,8 +109,7 @@ for _, metric in ipairs(metrics) do
           priority = rule.priority,
           issue_type = 'Maintenance',
           is_line_stop = false,
-          alarm_code = rule.alarm,
-          sla_hours = rule.sla
+          alarm_code = rule.alarm
         })
         print('  -> created ticket ' .. ticket.id)
         entry.ticket_id = ticket.id

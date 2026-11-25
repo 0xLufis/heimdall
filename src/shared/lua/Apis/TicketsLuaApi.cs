@@ -124,7 +124,7 @@ public class TicketsLuaApi
         {
             string title = opts?.Get("title").String ?? $"[SLA-PM] Preventive Maintenance: {reason}";
             string priority = opts?.Get("priority").String ?? "Medium";
-            double slaHours = opts?.Get("sla_hours").Type == DataType.Number ? opts.Get("sla_hours").Number : 24.0;
+            RefuseSlaHours(opts, "trigger_preventive_maintenance");
             string? assignedGroup = opts?.Get("assigned_group").String ?? opts?.Get("assigned_to").String;
 
             var createOpts = new Table(script);
@@ -134,7 +134,6 @@ public class TicketsLuaApi
             createOpts["priority"] = priority;
             createOpts["issue_type"] = "Maintenance";
             createOpts["assigned_to"] = assignedGroup ?? "Maintenance Team";
-            createOpts["sla_hours"] = slaHours;
 
             return CreateTicketInternal(script, createOpts);
         });
@@ -156,7 +155,6 @@ public class TicketsLuaApi
             createOpts["machine_id"] = machineId;
             createOpts["priority"] = severity;
             createOpts["issue_type"] = "Maintenance";
-            createOpts["sla_hours"] = severity.Equals("Critical", StringComparison.OrdinalIgnoreCase) ? 2.0 : 6.0;
 
             return CreateTicketInternal(script, createOpts);
         });
@@ -167,6 +165,7 @@ public class TicketsLuaApi
     private DynValue CreateTicketInternal(Script script, Table opts)
     {
         if (opts == null) return DynValue.Nil;
+        RefuseSlaHours(opts, "create");
 
         string title = opts.Get("title").String ?? "Automated Maintenance Ticket";
         string? description = opts.Get("description").String;
@@ -178,7 +177,6 @@ public class TicketsLuaApi
         int? errorNumber = opts.Get("error_number").Type == DataType.Number ? (int)opts.Get("error_number").Number : null;
         int? catalogVersion = opts.Get("catalog_version").Type == DataType.Number ? (int)opts.Get("catalog_version").Number : null;
         string? assignedTo = opts.Get("assigned_to").String;
-        double slaHours = opts.Get("sla_hours").Type == DataType.Number ? opts.Get("sla_hours").Number : 8.0;
 
         Guid? machineGuid = null;
         if (!string.IsNullOrWhiteSpace(machineIdStr))
@@ -213,10 +211,28 @@ public class TicketsLuaApi
         };
 
         var created = _provider.CreateTicketAsync(ticket).GetAwaiter().GetResult();
-        return DynValue.NewTable(TicketToTable(script, created, slaHours));
+        return DynValue.NewTable(TicketToTable(script, created));
     }
 
-    private static Table TicketToTable(Script script, MaintenanceTicket t, double slaHours = 8.0)
+    /// <summary>
+    /// A ticket's SLA due time follows its priority (<c>TicketSlaPolicy</c>, set by the backend on create and on a priority
+    /// change; the REST API does not accept it either), so a script cannot choose it. <c>sla_hours</c> used to be accepted,
+    /// echoed and never stored; it is refused now instead of being silently dropped.
+    /// </summary>
+    /// <exception cref="ScriptRuntimeException"><paramref name="opts"/> sets <c>sla_hours</c>.</exception>
+    private static void RefuseSlaHours(Table? opts, string function)
+    {
+        if (opts != null && !opts.Get("sla_hours").IsNil())
+        {
+            throw new ScriptRuntimeException($"tickets.{function}: sla_hours is not supported; the SLA due time follows the ticket's priority (read sla_due_at / sla_hours of the created ticket)");
+        }
+    }
+
+    /// <summary>
+    /// The Lua table of a ticket. <c>sla_due_at</c> is the stored due time (ISO 8601) and <c>sla_hours</c> its window from
+    /// the creation time; both nil when the ticket has no due time (tickets stored before due times existed, a dry run).
+    /// </summary>
+    private static Table TicketToTable(Script script, MaintenanceTicket t)
     {
         var tbl = new Table(script);
         tbl["id"] = t.Id.ToString();
@@ -236,7 +252,8 @@ public class TicketsLuaApi
         tbl["assigned_to"] = t.AssignedTo ?? string.Empty;
         tbl["machine_id"] = t.MachineId?.ToString() ?? string.Empty;
         tbl["created_at"] = t.CreatedAt.ToString("o");
-        tbl["sla_hours"] = slaHours;
+        tbl["sla_due_at"] = t.SlaDueAt is { } due ? DynValue.NewString(due.ToString("o")) : DynValue.Nil;
+        tbl["sla_hours"] = t.SlaDueAt is { } dueAt ? DynValue.NewNumber(Math.Round((dueAt - t.CreatedAt).TotalHours, 2)) : DynValue.Nil;
         return tbl;
     }
 }

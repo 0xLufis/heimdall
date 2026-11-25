@@ -51,8 +51,7 @@ if vib ~= nil and avg_vib ~= nil and vib > (avg_vib * 1.5) then
         local t = tickets.create({
             title = '[AUTO-TELEMETRY] Excessive Spindle Vibration Spike',
             machine_id = machine_id,
-            priority = 'High',
-            sla_hours = 4.0
+            priority = 'High'
         })
         print('Created ticket: ' .. t.id)
         return t.id
@@ -76,8 +75,7 @@ for i = 1, #machines_list do
         local existing = tickets.list({ machine_id = m.id, status = 'Open' })
         if #existing == 0 then
             local pm = tickets.trigger_preventive_maintenance(m.id, '1500h Periodic Overhaul', {
-                priority = 'Medium',
-                sla_hours = 24.0
+                priority = 'Medium'
             })
             print('Preventive maintenance ticket created: ' .. pm.id)
         end
