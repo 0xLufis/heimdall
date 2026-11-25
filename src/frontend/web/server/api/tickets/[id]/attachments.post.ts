@@ -1,5 +1,5 @@
 import { defineEventHandler, readMultipartFormData, createError, getHeader } from 'h3'
-import { addAttachmentToTicket, isGuid } from '../../../utils/ticketsStore'
+import { addAttachmentToTicket } from '../../../utils/ticketsStore'
 import { requireTicketForCaller, ticketCallerFor } from '../../../utils/ticketAccess'
 import { MAX_TICKET_ATTACHMENT_BYTES, uploadBackendAttachment } from '../../../utils/ticketAttachmentsBackend'
 
@@ -27,9 +27,6 @@ export default defineEventHandler(async (event) => {
   // Read as the caller (backend tenant filter); 404 when unknown or not theirs.
   const caller = await ticketCallerFor(event)
   const ticket = await requireTicketForCaller(caller, id)
-  if (!isGuid(ticket.id)) {
-    throw createError({ statusCode: 409, statusMessage: 'Attachments are stored with backend tickets only.' })
-  }
 
   const attachment = await uploadBackendAttachment(caller, ticket.id, { data: file.data, fileName: file.filename!, contentType: file.type })
   const cached = addAttachmentToTicket(caller.scope, ticket.id, attachment, commentId)

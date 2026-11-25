@@ -12,7 +12,6 @@ import {
   STATION_BOUND_METHODS
 } from '../../utils/terminalAuth'
 import {
-  addTicketToStore,
   isGuid,
   mapBackendTicketToStore,
   toBackendTicketPayload,
@@ -160,7 +159,8 @@ async function sessionStationId(headers: Record<string, string>, keys: string[],
  *  - workstation kiosks (certificate / bound token) → `POST /api/v1/terminal/tickets` with the BFF
  *    service key; the backend checks the station is bound to that workstation;
  *  - an operator session → `POST /api/v1/tickets` as the operator (backend tenant rules);
- *  - dev token / dev bypass only → a BFF-local demo ticket (no workstation identity to send).
+ *  - dev token / dev bypass (dev builds only) → `POST /api/v1/tickets` without credentials, i.e. as the backend's
+ *    development administrator (Development only); never a BFF-local ticket.
  */
 export default defineEventHandler(async (event) => {
   assertKioskTicketRequest(event)
@@ -232,10 +232,18 @@ export default defineEventHandler(async (event) => {
     // Cached in the station's organisation so the kiosk's ticket list shows it at once.
     const mapped = mapBackendTicketToStore(created)
     ticket = upsertTicketInStore({ ...mapped, stationName, category, errorCode }, machine?.organizationId ?? UNASSIGNED_ORGANIZATION)
-  } else if (terminalAuth.method === 'session') {
-    const caller = await ticketCallerFor(event)
+  } else {
+    // An operator session creates the ticket as the operator. The dev token / dev bypass (dev builds only, never in
+    // production) have no workstation identity and no user: their ticket is created by the backend's development
+    // administrator (no credentials, Development only), so the BFF never holds a ticket the backend does not have.
+    const isSession = terminalAuth.method === 'session'
+    const isDevKiosk = __HEIMDALL_DEV__ && (terminalAuth.method === 'dev-token' || terminalAuth.method === 'dev-bypass')
+    // Fail closed: any other kind of credential has no way to raise a ticket here.
+    if (!isSession && !isDevKiosk) throw createError({ statusCode: 403, statusMessage: 'This kiosk credential cannot raise tickets.' })
+    const caller = isSession ? await ticketCallerFor(event) : null
+    const headers = caller ? caller.headers : forwardedForHeaders(event)
     const requested: Partial<MaintenanceTicket> = {
-      stationId: await sessionStationId(caller.headers, [stationId, stationKey], machine?.id),
+      stationId: await sessionStationId(headers, [stationId, stationKey], machine?.id),
       stationName,
       controllerId: machine?.controllers?.[0]?.id,
       title,
@@ -259,7 +267,7 @@ export default defineEventHandler(async (event) => {
     try {
       created = await $fetch<any>(`${backendBaseUrl()}/api/v1/tickets`, {
         method: 'POST',
-        headers: { ...caller.headers, ...idempotencyHeaders },
+        headers: { ...headers, ...idempotencyHeaders },
         body: toBackendTicketPayload(requested),
         timeout: 10000
       })
@@ -267,41 +275,8 @@ export default defineEventHandler(async (event) => {
       backendCreateError(err, idempotencyKey)
     }
     if (!created?.id && !created?.Id) backendCreateError({ statusCode: 502 })
-    ticket = upsertTicketInStore({ ...mapBackendTicketToStore(created), stationName, category, errorCode }, fallbackOrganizationOf(caller))
-  } else {
-    // Dev token / dev bypass (never in production): a BFF-local demo ticket.
-    const now = new Date()
-    const suffix = Math.floor(1000 + Math.random() * 9000)
-    ticket = addTicketToStore({
-      id: `tkt-${now.getTime()}-${suffix}`,
-      organizationId: machine?.organizationId ?? UNASSIGNED_ORGANIZATION,
-      ticketNumber: `TKT-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${suffix}`,
-      stationId: machine?.id || stationId,
-      stationName,
-      machineType: machine?.machineType,
-      groupId: machine?.groupId,
-      controllerId: machine?.controllers?.[0]?.id,
-      title,
-      description,
-      status: 'Open',
-      priority,
-      category,
-      issueType: 'Maintenance',
-      originatorType: 'ManualUser',
-      isLineStop,
-      lineStopDurationMinutes: isLineStop ? 0 : undefined,
-      responsibleDepartment: machine?.responsibleTeams?.[0]?.name || 'Maintenance',
-      errorCode,
-      errorGroup: category,
-      tags: ['TerminalKiosk', errorCode, category],
-      reportedByUserId: 'terminal-workstation-kiosk',
-      reportedByUserName: `Terminal @ ${stationName}`,
-      createdAt: now.toISOString(),
-      updatedAt: now.toISOString(),
-      comments: [],
-      attachments: [],
-      changeHistory: []
-    } as unknown as MaintenanceTicket & { organizationId: string })
+    const fallbackOrganization = caller ? fallbackOrganizationOf(caller) : (machine?.organizationId ?? UNASSIGNED_ORGANIZATION)
+    ticket = upsertTicketInStore({ ...mapBackendTicketToStore(created), stationName, category, errorCode }, fallbackOrganization)
   }
 
   return {

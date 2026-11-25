@@ -1,5 +1,5 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { addCommentToTicket, isGuid, type TicketComment } from '../../../utils/ticketsStore'
+import { addCommentToTicket, type TicketComment } from '../../../utils/ticketsStore'
 import { requireTicketForCaller, ticketCallerFor } from '../../../utils/ticketAccess'
 import { backendCommentContent, postBackendComment } from '../../../utils/ticketCommentsBackend'
 import { contextSessionUser } from '../../../utils/authHelper'
@@ -35,22 +35,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Comment content is required.' })
   }
 
-  let comment: TicketComment
-  if (isGuid(ticket.id)) {
-    const stored = await postBackendComment(caller, ticket.id, content)
-    comment = { ...stored, authorUserId: sessionUser.id, ...(transition ? { transition } : {}), ...(attachments ? { attachments } : {}) }
-  } else {
-    comment = {
-      id: `c-${Date.now()}`,
-      ticketId: ticket.id,
-      authorUserId: sessionUser.id,
-      authorName: sessionUser.name || sessionUser.email || sessionUser.id,
-      content,
-      createdAt: new Date().toISOString(),
-      ...(transition ? { transition } : {}),
-      ...(attachments ? { attachments } : {})
-    }
-  }
+  // Stored by the backend first; the cache keeps only the decorations (author id, transition, attachment links).
+  const stored = await postBackendComment(caller, ticket.id, content)
+  const comment: TicketComment = { ...stored, authorUserId: sessionUser.id, ...(transition ? { transition } : {}), ...(attachments ? { attachments } : {}) }
   addCommentToTicket(caller.scope, ticket.id, comment)
 
   return { success: true, comment, ticket }

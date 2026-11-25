@@ -11,7 +11,6 @@ import patchHandler from '~~/server/api/tickets/[id].patch'
 import {
   SYSTEM_TICKET_SCOPE,
   UNASSIGNED_ORGANIZATION,
-  addTicketToStore,
   canSeeTicket,
   editableTicketFields,
   findCachedTicket,
@@ -54,10 +53,10 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('ticket cache partitions', () => {
   beforeEach(() => {
-    addTicketToStore(ticket('tkt-a', ORG_A))
-    addTicketToStore(ticket('tkt-b', ORG_B))
-    addTicketToStore(ticket('tkt-global', null))
-    addTicketToStore(ticket('tkt-unassigned', UNASSIGNED_ORGANIZATION))
+    upsertTicketInStore(ticket('tkt-a', ORG_A))
+    upsertTicketInStore(ticket('tkt-b', ORG_B))
+    upsertTicketInStore(ticket('tkt-global', null))
+    upsertTicketInStore(ticket('tkt-unassigned', UNASSIGNED_ORGANIZATION))
   })
 
   it('shows an organisation its own and global tickets only', () => {

@@ -506,7 +506,7 @@ opens workstation identity lookups, kiosk tickets and the station view of any st
 (the backend also accepts it on `POST /api/v1/tickets/machine-raised`, which the BFF no longer calls). For kiosk tickets the BFF
 passes backend refusals through (403 unbound station, 401 invalid certificate) and answers 502 when the
 backend is unreachable instead of keeping a local copy. An operator-session kiosk creates the ticket as the operator
-(`POST /api/v1/tickets`); only the dev token / dev bypass still files a BFF-local demo ticket.
+(`POST /api/v1/tickets`); the dev token / dev bypass (dev builds only) create it the same way without credentials, i.e. as the backend's development administrator, which exists only in Development.
 
 The proxy must verify the client certificate against the same CAs and overwrite the header
 (nginx: `proxy_set_header X-Client-Cert $ssl_client_escaped_cert;`). The header name is configurable

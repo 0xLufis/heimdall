@@ -119,23 +119,21 @@ export interface CallerTicketList {
 }
 
 /**
- * The tickets the caller may see: what the backend returns (merged with the cached BFF fields) plus
- * the caller's BFF-only tickets. Cached backend tickets the backend no longer returns are left out.
+ * The tickets the caller may see: what the backend returns, merged with the cached decoration fields. Cached tickets
+ * the backend no longer returns are left out. Only while the backend is unreachable does the caller's cached copy
+ * answer (`backendAvailable: false`); a refusal is thrown.
  */
 export async function loadTicketsForCaller(caller: TicketCaller, options: BackendTicketListOptions = {}): Promise<CallerTicketList> {
   const raw = await fetchBackendTickets(caller.headers, options)
   if (raw === null) return { tickets: listCachedTickets(caller.scope), backendAvailable: false }
 
-  const fromBackend = raw.map(r => cacheBackendTicket(caller, r))
-  const seen = new Set(fromBackend.map(t => t.id))
-  const bffOnly = listCachedTickets(caller.scope).filter(t => !isGuid(t.id) && !seen.has(t.id))
-  return { tickets: [...fromBackend, ...bffOnly], backendAvailable: true }
+  return { tickets: raw.map(r => cacheBackendTicket(caller, r)), backendAvailable: true }
 }
 
 /**
- * One ticket (by id or ticket number) if the caller may see it. Backend tickets are re-read as the
- * caller every time, so a cached copy never answers for a caller the backend would refuse; the cache
- * answers alone only for BFF-only tickets or while the backend is unreachable.
+ * One backend ticket (by id or ticket number) if the caller may see it. It is re-read as the caller every time, so a
+ * cached copy never answers for a caller the backend would refuse; the cache answers alone only while the backend is
+ * unreachable. The BFF keeps no tickets of its own.
  */
 export async function loadTicketForCaller(caller: TicketCaller, idOrNumber: string): Promise<MaintenanceTicket | undefined> {
   const cached = findCachedTicket(caller.scope, idOrNumber)
@@ -147,7 +145,6 @@ export async function loadTicketForCaller(caller: TicketCaller, idOrNumber: stri
     if (read.kind === 'not-found') return undefined
     return findCachedTicket(caller.scope, backendId)
   }
-  if (cached) return cached
 
   // A ticket number the cache has not seen yet: look for it in the caller's backend list.
   const list = await fetchBackendTickets(caller.headers)

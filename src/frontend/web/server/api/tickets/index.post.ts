@@ -1,8 +1,7 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { upsertTicketInStore, mapBackendTicketToStore, toBackendTicketPayload, type MaintenanceTicket, type TicketStatus } from '../../utils/ticketsStore'
-import { backendBaseUrl } from '../../utils/backendBaseUrl'
+import { backendRequest } from '../../utils/backendFetch'
 import { fallbackOrganizationOf, ticketCallerFor } from '../../utils/ticketAccess'
-import { asFetchError, backendErrorMessage } from '../../../app/utils/fetchError'
 import { resolveSessionUser } from '../../utils/authHelper'
 
 export default defineEventHandler(async (event) => {
@@ -93,25 +92,16 @@ export default defineEventHandler(async (event) => {
 
   // Create in the backend first, as the caller; the BFF only caches what the backend stored.
   const caller = await ticketCallerFor(event)
-  let created: any
-  try {
-    created = await $fetch<any>(`${backendBaseUrl()}/api/v1/tickets`, {
-      method: 'POST',
-      headers: caller.headers,
-      body: toBackendTicketPayload(requested)
-    })
-  } catch (caught) {
-    const err = asFetchError(caught)
-    const status = Number(err?.statusCode || err?.status || err?.response?.status) || 0
-    console.warn(`[tickets] backend create failed: ${status || ''} ${err?.message || caught}`)
-    // Pass the backend's client errors through with its message (400: unknown assignee, or a machine /
-    // client PC / equipment / component that is unknown or another organisation's; 401/403 policy);
-    // anything else is 502. Nothing is cached either way: there is no local copy of a refused ticket.
-    if (status >= 400 && status < 500) {
-      throw createError({ statusCode: status, statusMessage: backendErrorMessage(err?.data, err?.statusMessage || 'The backend rejected the ticket.'), data: err?.data })
-    }
-    throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend is unavailable; the ticket was not created.' })
-  }
+  // The backend's client errors pass through with its message (400: unknown assignee, or a machine / client PC /
+  // equipment / component that is unknown or another organisation's; 401/403 policy); anything else is 502 or 504
+  // (backendError). Nothing is cached either way: there is no local copy of a refused ticket. Not retried (a POST).
+  const created = await backendRequest<any>(event, 'tickets', caller.headers, {
+    method: 'POST',
+    body: toBackendTicketPayload(requested),
+    retry: 0,
+    rejectedMessage: 'The backend rejected the ticket.',
+    unavailableMessage: 'The Heimdall backend is unavailable; the ticket was not created.'
+  })
   if (!created || !(created.id || created.Id)) {
     throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend did not return the created ticket.' })
   }

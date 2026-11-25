@@ -22,7 +22,7 @@ import {
   updateTicketStatus,
   addAttachmentToTicket,
   findCachedTicket,
-  addTicketToStore,
+  upsertTicketInStore,
   SYSTEM_TICKET_SCOPE
 } from '../../../src/frontend/web/server/utils/ticketsStore'
 import { useTestDatabase } from '~~/vitest.database'
@@ -203,7 +203,7 @@ describe('Maintenance Full Incident Lifecycle Suite', () => {
   describe('Canonical 5-State Ticket Lifecycle & Transition Comments', () => {
     it('denotes state transitions in comments when status updates', () => {
       if (!findCachedTicket(SYSTEM_TICKET_SCOPE, 'tkt-001')) {
-        addTicketToStore({
+        upsertTicketInStore({
           id: 'tkt-001',
           ticketNumber: 'TKT-2026-0001',
           stationId: 'STATION-OP10-01',

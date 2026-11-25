@@ -325,3 +325,17 @@ describe('kiosk tickets from an operator session', () => {
     expect(write.opts.body.description).toBe('Preset text.\n\nOperator note: jam at nest 3')
   })
 })
+
+// Review ssr-bff 4.1: the dev token / dev bypass used to file a BFF-local demo ticket the backend never had.
+describe('kiosk tickets from a dev token (dev builds only)', () => {
+  it('creates the ticket in the backend without credentials (the development administrator) and caches only that', async () => {
+    process.env.HEIMDALL_ENABLE_DEV = 'true'
+    const res: any = await post({ stationId: BACKEND_TICKET.machineId, token: 'test-token', errorCode: 'ERR-MECH-02', category: 'Mechanical' })
+    expect(calls.map(c => c.url)).toEqual(['http://backend.test/api/v1/tickets'])
+    expect(calls[0]!.opts.headers.Authorization).toBeUndefined()
+    expect(calls[0]!.opts.headers['X-Heimdall-Service-Key']).toBeUndefined()
+    expect(calls[0]!.opts.body).toMatchObject({ machineId: BACKEND_TICKET.machineId })
+    expect(res.ticketId).toBe(BACKEND_TICKET.id)
+    expect(listCachedTickets(SYSTEM_TICKET_SCOPE).map(t => t.id)).toEqual([BACKEND_TICKET.id])
+  })
+})

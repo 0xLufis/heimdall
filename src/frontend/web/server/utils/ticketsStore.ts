@@ -236,17 +236,6 @@ export function resetTicketsStore(): void {
   ticketPartitionIndex.clear()
 }
 
-/**
- * Adds a BFF-created ticket. The organisation is required: `null` for a global ticket,
- * {@link UNASSIGNED_ORGANIZATION} when it is unknown.
- */
-export function addTicketToStore(ticket: MaintenanceTicket & { organizationId: string | null }): MaintenanceTicket {
-  // No accounts are created for the reporter or the assignee named on a ticket: users come from
-  // sign-in and user administration only (the backend refuses unknown assignees with 400).
-  placeTicket(ticket)
-  return ticket
-}
-
 /** Backend `TicketComment` rows ({ id, author, content, createdAt }) as BFF comments; BFF comments pass through. */
 function mapBackendComments(ticketId: string, comments: unknown): TicketComment[] | undefined {
   if (!Array.isArray(comments)) return undefined

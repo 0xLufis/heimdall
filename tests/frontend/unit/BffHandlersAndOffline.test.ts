@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   listCachedTickets,
-  addTicketToStore,
+  upsertTicketInStore,
   findCachedTicket,
   updateTicketInStore,
   addCommentToTicket,
@@ -36,7 +36,7 @@ describe('Nitro BFF Handlers & Ticket Store Logic', () => {
     const store = listCachedTickets(SYSTEM_TICKET_SCOPE)
     expect(Array.isArray(store)).toBe(true)
 
-    addTicketToStore({ ...sampleTicket })
+    upsertTicketInStore({ ...sampleTicket })
     const op10Ticket = findCachedTicket(SYSTEM_TICKET_SCOPE, 'tkt-001')
     expect(op10Ticket).toBeDefined()
     expect(op10Ticket?.stationId).toBe('STATION-OP10-01')
@@ -45,7 +45,7 @@ describe('Nitro BFF Handlers & Ticket Store Logic', () => {
 
   it('adds a new ticket to store and generates correct properties', () => {
     const initialCount = listCachedTickets(SYSTEM_TICKET_SCOPE).length
-    const newTkt = addTicketToStore({
+    const newTkt = upsertTicketInStore({
       id: 'tkt-test-99',
       ticketNumber: 'TKT-2026-9999',
       stationId: 'STATION-OP40-04',
@@ -68,7 +68,7 @@ describe('Nitro BFF Handlers & Ticket Store Logic', () => {
   })
 
   it('updates ticket status and records resolvedAt timestamp', () => {
-    addTicketToStore({
+    upsertTicketInStore({
       ...sampleTicket,
       id: 'tkt-003',
       ticketNumber: 'TKT-2026-0003',

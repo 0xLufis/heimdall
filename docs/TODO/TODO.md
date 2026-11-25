@@ -151,6 +151,13 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 
 - [ ] **No unified audit log.** `GET /api/analytics/audit-logs` was removed: it assembled entries from the BFF's in-memory ticket and parts caches (lost on restart, nothing called it). An audit log belongs in the backend (a table written by the services, `SystemAdministration` read endpoint); until then the audit history is per ticket (change history) and per part (inventory audit drawer).
 
+- [ ] **Ticket decoration cache → backend columns** (kept on purpose for now; the BFF no longer creates tickets of its own, review ssr-bff 4.1). `server/utils/ticketsStore.ts` keeps, per backend ticket id and partitioned by organisation, in process memory (lost on every Nitro restart, not shared between replicas), what `MaintenanceTicket` in the backend has no column for:
+  - set at creation by `POST /api/tickets` (`server/api/tickets/index.post.ts`, from the request): `category`, `errorGroup`, `errorCode` (the backend keeps `alarmCode`), `sfc`, `machineType`, `groupId`, `reportedByUserId` (the session user's id; the backend keeps the reporter's name), `assignedTechnicianId` (the backend keeps `assignedTo`), and `stationName` when the backend returns no machine name;
+  - set on edits by `PATCH /api/tickets/{id}` (`editTicketWithHistoryInStore`): `changeHistory` entries for title, description, department, priority, status, line stop, tags and pending reason (the backend's own `ChangeHistory` column is filled only by auto-close, retract and task links, `TicketAuditTrail`);
+  - on comments (`server/utils/ticketCommentsBackend.ts`, `mergeTicketComments`): the author's user id, the status `transition` metadata and the attachment links of a comment, plus the BFF's own system transition notes (`authorUserId: 'system'`, `updateTicketStatus`);
+  - on attachments (`addAttachmentToTicket`): the `commentId` an attachment was posted with.
+  Move these into backend columns (or the ticket's `ChangeHistory` / comment rows), then make the ticket routes pass-throughs and delete the cache. Until then the cache also answers ticket reads while the backend is unreachable (`backendAvailable: false`).
+
 ## Owner decisions still open (2026-11-16)
 
 - [x] Self-registration (see Security and identity): invite-only (done 2026-11-16). Follow-up choices left to the owner: organisation managers invite accounts with role `user` only (role assignment stays with user administrators); a single-tenant Entra directory account still needs no invitation; link lifetime 7 days.

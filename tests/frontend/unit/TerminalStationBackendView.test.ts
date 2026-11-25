@@ -7,7 +7,7 @@ vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no databa
 
 import handler from '~~/server/api/terminal/machine/[id].get'
 import { fetchTerminalStation, terminalTicketsFromStation, WORKSTATION_CERTIFICATE_HEADER } from '~~/server/utils/terminalBackend'
-import { addTicketToStore, resetTicketsStore } from '~~/server/utils/ticketsStore'
+import { upsertTicketInStore, resetTicketsStore } from '~~/server/utils/ticketsStore'
 
 const ORIGINAL_ENV = { ...process.env }
 const KEY = 'svc-key-0123456789abcdef0123456789abcdef'
@@ -198,7 +198,7 @@ describe('kiosk station view from the backend', () => {
       }]
     })
     // A cached copy (another partition, stale) must not leak into the kiosk's view of the ticket.
-    addTicketToStore({ id: T2, organizationId: 'org-a', ticketNumber: 'TKT-000043', title: 'old', description: 'stale cached text', status: 'Open', priority: 'High', createdAt: '2026-11-13T09:00:00Z', comments: [] } as any)
+    upsertTicketInStore({ id: T2, organizationId: 'org-a', ticketNumber: 'TKT-000043', title: 'old', description: 'stale cached text', status: 'Open', priority: 'High', createdAt: '2026-11-13T09:00:00Z', comments: [] } as any)
     const res: any = await handler(event('LINE9-OP70', { 'x-terminal-token': 'ws-op70-0123456789abcdef' }))
     expect(res.recentTickets[0]).toMatchObject({
       id: T2, title: 'Gripper slip', description: 'Gripper loses parts at nest 2.', issueType: 'Maintenance',
