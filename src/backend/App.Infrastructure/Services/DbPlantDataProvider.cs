@@ -559,6 +559,7 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
 
     public async Task<bool> UpdateTicketStatusAsync(Guid ticketId, string status, string? notes = null, CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(status)) return false;
         var ticket = await _ticketRepository.GetByIdAsync(ticketId);
         if (ticket == null) return false;
         if (OutsideTargets(ticket.MachineId, "tickets.set_status")) return false;
@@ -594,6 +595,7 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
 
     public async Task<bool> EscalateTicketAsync(Guid ticketId, string reason, string escalatedBy, string? target = null, CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(reason)) return false;
         if (AccessEnforced)
         {
             var visible = await _context.MaintenanceTickets.AsNoTracking()

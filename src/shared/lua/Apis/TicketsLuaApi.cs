@@ -61,15 +61,16 @@ public class TicketsLuaApi
             return DynValue.NewTable(result);
         });
 
+        // A missing status or reason answers false (the REST API requires both) instead of failing the run.
         table["update_status"] = (Func<string, string, string, bool>)((idStr, status, notes) =>
         {
-            if (string.IsNullOrWhiteSpace(idStr) || !Guid.TryParse(idStr, out var id)) return false;
+            if (string.IsNullOrWhiteSpace(idStr) || !Guid.TryParse(idStr, out var id) || string.IsNullOrWhiteSpace(status)) return false;
             return _provider.UpdateTicketStatusAsync(id, status, notes).GetAwaiter().GetResult();
         });
 
         table["escalate"] = (Func<string, string, string, string, bool>)((idStr, reason, escalatedBy, target) =>
         {
-            if (string.IsNullOrWhiteSpace(idStr) || !Guid.TryParse(idStr, out var id)) return false;
+            if (string.IsNullOrWhiteSpace(idStr) || !Guid.TryParse(idStr, out var id) || string.IsNullOrWhiteSpace(reason)) return false;
             return _provider.EscalateTicketAsync(id, reason, escalatedBy ?? "LuaAutomation", target).GetAwaiter().GetResult();
         });
 

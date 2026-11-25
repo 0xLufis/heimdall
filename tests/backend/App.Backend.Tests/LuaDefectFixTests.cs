@@ -71,4 +71,34 @@ public class LuaDefectFixTests
         Assert.Null(await Provider(other).GetLatestTelemetryValueAsync(identifier, "pressure"));
         Assert.Null(await Provider(other).GetLatestTelemetryValueAsync(machineId.ToString(), "pressure"));
     }
+
+    // ------------------------------------------------------------------ #6 nil status / reason
+
+    [Fact]
+    public async Task Tickets_NilStatusOrReason_AnswersFalseInsteadOfFailingTheRun()
+    {
+        var dbName = $"lua-nil-args-{Guid.NewGuid():N}";
+        var ticketId = Guid.NewGuid();
+        await using (var seed = NewDb(dbName))
+        {
+            seed.MaintenanceTickets.Add(new MaintenanceTicket { Id = ticketId, Title = "Leak", Status = "Open", Priority = "High", IssueType = "Maintenance" });
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = NewDb(dbName);
+        var result = await new LuaScriptEngine(Provider(db)).ExecuteAsync($@"
+local a = tickets.update_status('{ticketId}', nil)
+local b = tickets.update_status('{ticketId}', '  ')
+local c = tickets.escalate('{ticketId}', nil)
+local d = tickets.escalate('{ticketId}', '')
+return {{ a = a, b = b, c = c, d = d }}");
+
+        Assert.True(result.Success, result.Error);
+        var returned = Assert.IsType<Dictionary<string, object?>>(result.ReturnValue);
+        Assert.All(new[] { "a", "b", "c", "d" }, key => Assert.Equal(false, returned[key]));
+        await using var check = NewDb(dbName);
+        var ticket = await check.MaintenanceTickets.SingleAsync(t => t.Id == ticketId);
+        Assert.Equal("Open", ticket.Status);
+        Assert.False(ticket.IsEscalated);
+    }
 }
