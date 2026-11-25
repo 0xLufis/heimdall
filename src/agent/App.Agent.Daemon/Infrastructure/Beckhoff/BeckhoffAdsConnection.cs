@@ -2,6 +2,7 @@ namespace App.Agent.Daemon.Infrastructure.Beckhoff;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using App.Agent.Daemon.Configuration;
@@ -19,8 +20,9 @@ using TwinCAT.TypeSystem;
 /// 0-size notifications a target sends for invalid handles raise <see cref="Invalidated"/>.
 /// <para>
 /// Not verified against a TwinCAT runtime (none is available to the test suite): symbol lookup of
-/// nested members, value types of structured symbols and notification behaviour after a PLC online
-/// change or program download rely on Beckhoff's documented behaviour.
+/// nested members and array elements, value types of structured symbols, writes
+/// (<c>IValueSymbol.WriteValueAsync</c>) and notification behaviour after a PLC online change or program
+/// download rely on Beckhoff's documented behaviour.
 /// </para>
 /// </summary>
 public sealed class BeckhoffAdsConnection : IAdsConnection
@@ -119,6 +121,71 @@ public sealed class BeckhoffAdsConnection : IAdsConnection
         }
         lock (_subscriptions) _subscriptions.Add((symbol, handler));
         return Task.CompletedTask;
+    }
+
+    public AdsSymbolInfo Describe(string symbolPath)
+    {
+        var symbol = FindForWrite(symbolPath);
+        var declared = symbol.DataType;
+        var resolved = declared?.Resolve();
+        AdsSymbolKind kind;
+        if (symbol.IsReference || symbol.IsPointer || declared?.Category is DataTypeCategory.Reference or DataTypeCategory.Pointer
+            || resolved?.Category is DataTypeCategory.Reference or DataTypeCategory.Pointer) kind = AdsSymbolKind.Reference;
+        else if (symbol.IsProperty || resolved == null) kind = AdsSymbolKind.Other;
+        else if (resolved.Category == DataTypeCategory.Primitive) kind = AdsSymbolKind.Primitive;
+        else if (resolved.Category == DataTypeCategory.Array) kind = AdsSymbolKind.Array;
+        else if (IsStructuredCategory(resolved.Category)) kind = AdsSymbolKind.Structured;
+        else kind = AdsSymbolKind.Other;
+        return new AdsSymbolInfo(symbol.InstancePath, symbol.TypeName, resolved?.Name, kind, symbol.IsReadOnly);
+    }
+
+    public async Task WriteAsync(string symbolPath, object value, CancellationToken cancellationToken)
+    {
+        if (FindForWrite(symbolPath) is not IValueSymbol symbol) throw new AdsSymbolException($"symbol {symbolPath} has no value to write");
+        var result = await symbol.WriteValueAsync(value, cancellationToken).ConfigureAwait(false);
+        var error = (AdsErrorCode)result.ErrorCode;
+        if (IsSymbolError(error)) throw new AdsSymbolException($"symbol {symbolPath}: {error}");
+        if (error != AdsErrorCode.NoError) throw new AdsErrorException($"writing {symbolPath} failed", error);
+    }
+
+    /// <summary>
+    /// Finds a symbol by instance path for a write: the symbol table's own lookup first, then a walk from the root
+    /// symbol (<c>&lt;POU or GVL&gt;.&lt;variable&gt;</c>) through the sub-symbols, member by member and array element by
+    /// array element (<c>MAIN.fbBridge.stCommand.fParam[0]</c>), each step keyed by the instance path the symbol table
+    /// gave the step before. An array element outside the declared bounds is not a sub-symbol, so it is not found.
+    /// </summary>
+    private ISymbol FindForWrite(string symbolPath)
+    {
+        var loader = _loader ?? throw new InvalidOperationException("not connected");
+        var path = (symbolPath ?? string.Empty).Trim();
+        if (loader.Symbols.TryGetInstance(path, out var direct)) return direct;
+
+        var tokens = new List<(string? Name, string? Index)>();
+        foreach (var part in path.Split('.'))
+        {
+            int bracket = part.IndexOf('[', StringComparison.Ordinal);
+            tokens.Add((bracket < 0 ? part : part[..bracket], null));
+            while (bracket >= 0)
+            {
+                int close = part.IndexOf(']', bracket);
+                if (close < 0) throw new AdsSymbolException($"symbol {symbolPath} not found on {_config.Endpoint}");
+                tokens.Add((null, part[(bracket + 1)..close]));
+                bracket = part.IndexOf('[', close);
+            }
+        }
+
+        for (int rootLength = Math.Min(2, tokens.Count); rootLength >= 1; rootLength--)
+        {
+            if (tokens.Take(rootLength).Any(t => t.Name == null)) continue;
+            if (!loader.Symbols.TryGetInstance(string.Join('.', tokens.Take(rootLength).Select(t => t.Name)), out var current)) continue;
+            for (int i = rootLength; i < tokens.Count && current != null; i++)
+            {
+                string key = tokens[i].Name != null ? current.InstancePath + "." + tokens[i].Name : current.InstancePath + "[" + tokens[i].Index + "]";
+                current = current.SubSymbols.TryGetInstance(key, out var child) ? child : null;
+            }
+            if (current != null) return current;
+        }
+        throw new AdsSymbolException($"symbol {symbolPath} not found on {_config.Endpoint}");
     }
 
     /// <summary>

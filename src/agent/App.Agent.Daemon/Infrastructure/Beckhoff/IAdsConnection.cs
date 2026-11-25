@@ -29,6 +29,20 @@ public interface IAdsConnection : IAsyncDisposable
     Task SubscribeAsync(string symbolPath, int cycleMs, Action<object?> onChange, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Describes a symbol by its instance path from the loaded symbol table, without reading its value: the instance
+    /// path the target resolved it to, its type and whether it is writable. Throws <see cref="AdsSymbolException"/> for an
+    /// unknown symbol. Used to check a write target before anything is written.
+    /// </summary>
+    AdsSymbolInfo Describe(string symbolPath);
+
+    /// <summary>
+    /// Writes a scalar symbol. <paramref name="value"/> is already of the symbol's managed type (<c>uint</c> for UDINT,
+    /// <c>double</c> for LREAL, ...; see <see cref="AdsWriteValueConverter"/>). Throws <see cref="AdsSymbolException"/>
+    /// for an unknown or not writable symbol and another exception when the target answers with an error.
+    /// </summary>
+    Task WriteAsync(string symbolPath, object value, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Raised, with the reason, when the target invalidated this connection's notifications or symbol
     /// handles (a new PLC program was downloaded: the symbol version changed; or the target sent the 0-size
     /// notifications that announce invalid handles). The driver then ends the session, so the next one
@@ -36,6 +50,28 @@ public interface IAdsConnection : IAsyncDisposable
     /// </summary>
     event EventHandler<string>? Invalidated;
 }
+
+/// <summary>What a symbol is, as far as a write needs to know.</summary>
+public enum AdsSymbolKind
+{
+    /// <summary>A primitive (BOOL, integers, REAL, LREAL, ...), possibly behind an alias.</summary>
+    Primitive,
+    /// <summary>STRUCT, UNION, function block, program or function.</summary>
+    Structured,
+    Array,
+    /// <summary>POINTER TO / REFERENCE TO: a write would land somewhere else.</summary>
+    Reference,
+    /// <summary>Enumerations, strings, properties, sub-ranges, bit sets, interfaces and anything unknown.</summary>
+    Other
+}
+
+/// <summary>A symbol of the target's symbol table (<see cref="IAdsConnection.Describe"/>).</summary>
+/// <param name="InstancePath">The instance path the target's symbol table gives the symbol (not the requested text).</param>
+/// <param name="TypeName">The declared type name (<c>FB_HeimdallTelemetryBridge</c>, <c>UDINT</c>, an alias name).</param>
+/// <param name="BaseTypeName">The type name after resolving aliases (<c>UDINT</c>), or null when it cannot be resolved.</param>
+/// <param name="Kind">What the symbol is after resolving aliases.</param>
+/// <param name="IsReadOnly">The symbol table marks it read-only (constant, property without setter, ...).</param>
+public sealed record AdsSymbolInfo(string InstancePath, string TypeName, string? BaseTypeName, AdsSymbolKind Kind, bool IsReadOnly);
 
 /// <summary>Creates connections for a driver configuration.</summary>
 public interface IAdsConnectionFactory
