@@ -393,8 +393,8 @@ it can see; an unscoped run may also use a key that names no known station (a se
 | `telemetry.emit(machine_id, metric, value[, metadata])` | `machine_id`, `metric` at most 128 characters; `metadata` is accepted and not stored | `true` | `false`: empty `machine_id` or `metric`. Answers `true` also when the point is dropped (machine not visible, too long, buffer full) | none | `telemetry.emit` |
 | `telemetry.moving_average(values, window)` | `values`: array of numbers or of `{ value = n }` (as `get_history` returns); `window` 0 or less = all | the mean of the numbers among the last `window` entries | `nil`: empty array or no number in the window | - | - |
 | `telemetry.detect_spike(current, history, sensitivity)` | `history` as `values` above; `sensitivity` in standard deviations, 0 or less = 2.5 | `{ is_spike, deviation, mean, std_dev }`: `deviation` = distance of `current` from the mean of `history` in (population) standard deviations, 0 when the standard deviation is 0.0001 or less (a flat history never spikes); `is_spike` when it reaches `sensitivity`. Fewer than 3 numbers: `{ is_spike = false, deviation = 0, mean = current }` (no `std_dev`) | - | - | - |
-| `telemetry.on_change(metric, handler)` | `handler(event)`; `metric` `'*'` = fallback for metrics without a handler | `true` | `false`: empty metric, no function, 100 handlers already | - | - (this run only) |
-| `telemetry.process_change(machine_id, metric, old_value, new_value)` | | the event `{ machine_id, metric, old_value, new_value, delta, timestamp }` after calling the handlers of `metric` (or, when it has none, those of `'*'`); a handler's Lua error is skipped | `nil`: no handler for `metric` or `'*'` | - | - |
+| `telemetry.on_change(metric, handler)` | `handler(event)`; `metric` `'*'` = runs for every metric, after the metric's own handlers | `true` | `false`: empty metric, no function, 100 handlers already | - | - (this run only) |
+| `telemetry.process_change(machine_id, metric, old_value, new_value)` | | the event `{ machine_id, metric, old_value, new_value, delta, timestamp }` after calling the handlers of `metric`, then those of `'*'` (as `events.trigger`); a handler's Lua error is skipped | `nil`: no handler for `metric` or `'*'` | - | - |
 
 `telemetry.emit` puts a point into the buffer only: Lua reads on the same backend instance see it; dashboards, the minute
 history, alert rules and `TelemetryChange` scripts do not. `on_change` handlers are not called by the telemetry trigger:
@@ -1257,8 +1257,6 @@ the others come from `docs/TODO/`.
 * `sla_hours` of a ticket table is not stored: reads answer 8 for every ticket.
 * `telemetry.emit` feeds only the Lua buffer (not dashboards, history or alert rules) and its metadata is dropped.
 * A ticket status change from Lua is not broadcast to open boards; they show it after their next refresh.
-* `telemetry.process_change` runs the `'*'` handlers only for metrics without a handler of their own (`events.trigger`
-  runs both).
 * The server has no clock and no date library; scripts work with computed fields and context values.
 * No notification reaches a mentioned user or a new assignee (no per-user notification channel yet,
   `docs/TODO/ticketing.TODO.md`).

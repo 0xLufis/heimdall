@@ -163,15 +163,14 @@ public class TelemetryLuaApi
             return true;
         });
 
-        // Dispatch a telemetry change event to registered handlers
+        // Dispatch a telemetry change event to the handlers of the metric, then to the '*' handlers (as events.trigger does).
         table["process_change"] = (Func<string, string, double, double, DynValue>)((machineId, metric, oldVal, newVal) =>
         {
-            if (string.IsNullOrWhiteSpace(metric) ||
-                (!changeHandlers.TryGetValue(metric, out var handlers) &&
-                 !changeHandlers.TryGetValue("*", out handlers)))
-            {
-                return DynValue.Nil;
-            }
+            if (string.IsNullOrWhiteSpace(metric)) return DynValue.Nil;
+            var handlers = new List<Closure>();
+            if (changeHandlers.TryGetValue(metric, out var specific)) handlers.AddRange(specific);
+            if (metric != "*" && changeHandlers.TryGetValue("*", out var wildcard)) handlers.AddRange(wildcard);
+            if (handlers.Count == 0) return DynValue.Nil;
 
             var changeEvent = new Table(script);
             changeEvent["machine_id"] = machineId;
@@ -181,7 +180,7 @@ public class TelemetryLuaApi
             changeEvent["delta"] = newVal - oldVal;
             changeEvent["timestamp"] = DateTimeOffset.UtcNow.ToString("o");
 
-            foreach (var h in handlers.ToArray())
+            foreach (var h in handlers)
             {
                 try
                 {

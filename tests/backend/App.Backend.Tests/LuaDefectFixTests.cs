@@ -101,4 +101,21 @@ return {{ a = a, b = b, c = c, d = d }}");
         Assert.Equal("Open", ticket.Status);
         Assert.False(ticket.IsEscalated);
     }
+
+    // ------------------------------------------------------------------ #8 process_change runs the '*' handlers too
+
+    [Fact]
+    public async Task ProcessChange_RunsTheMetricHandlersAndTheWildcardHandlers()
+    {
+        var result = await new LuaScriptEngine(new InMemoryPlantDataProvider()).ExecuteAsync(@"
+local calls = {}
+telemetry.on_change('temperature', function(e) calls[#calls + 1] = 'specific:' .. e.metric end)
+telemetry.on_change('*', function(e) calls[#calls + 1] = 'any:' .. e.metric end)
+telemetry.process_change('m1', 'temperature', 1, 2)
+telemetry.process_change('m1', 'pressure', 1, 2)
+return table.concat(calls, ',')");
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal("specific:temperature,any:temperature,any:pressure", result.ReturnValue);
+    }
 }
