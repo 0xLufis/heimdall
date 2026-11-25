@@ -7,12 +7,40 @@
     The agent reads symbols by instance path, one point per member, and names each
     point after the station field it feeds, e.g. in agent.json "PlcDrivers":
       { "Name": "cx-1", "Kind": "Ads", "Endpoint": "5.80.201.44.1.1:851",
+        "Ads": { "BridgeInstance": "MAIN.fbBridge" },
         "Points": [
           { "Field": "SpindleRpm",   "Address": "MAIN.fbBridge.stLatest.fSpindleVelocity" },
-          { "Field": "TemperatureC", "Address": "MAIN.fbBridge.stLatest.fBearingTempC" } ] }
+          { "Field": "TemperatureC", "Address": "MAIN.fbBridge.stLatest.fBearingTempC" },
+          { "Field": "BridgeAckId",  "Address": "MAIN.fbBridge.nAckRequestId" } ] }
     Member-wise reads are not one consistent snapshot: the agent does not yet read the
     whole buffer in one request nor check nSequenceId (design, section 7.2). Expose the
     last completed buffer as a plain variable (stLatest below) for the agent to read.
+*)
+
+(*
+    COMMANDS FROM THE HEIMDALL AGENT (command inbox, EDGE_AGENT_AND_PROTOCOLS.md 7.2)
+    This block is the ONLY place the agent writes on the PLC. With "Ads.BridgeInstance"
+    set (unset = every write is refused), a Lua plugin holding capability "plc.write"
+    may write the scalar members of stCommand of that instance (nRequestId, nCommand,
+    fParam[0..3]) and nothing else: the agent resolves every target on the PLC's symbol
+    table and refuses anything outside <instance>.stCommand, an instance whose type is
+    not FB_HeimdallTelemetryBridge, and values that do not fit the member's type.
+    Every attempted write is audited by the agent (event source "AgentPlcWrite").
+
+    Protocol (what plc.command does): the agent writes fParam[0..3], then nCommand, then
+    nRequestId last (the previous request id + 1, never 0), as separate ADS writes, and
+    only after nAckRequestId has caught up with the previous request. This block hands
+    a command over only when nRequestId changes, so it never sees a half-written one.
+    On that call bNewCommand is TRUE for exactly one call, stReceivedCommand holds the
+    copy to act on (stCommand may already be written again) and nAckRequestId says the
+    command was RECEIVED (not that it was carried out: expose your own result variable
+    and configure it as an agent point if the agent should see the outcome).
+
+    THE PLC PROGRAMMER OWNS WHAT A COMMAND MEANS. The block only latches and hands over;
+    it never acts. Decide what each nCommand value does, ignore unknown ones, and check
+    every fParam against the machine's limits and state before acting: the values come
+    from outside the PLC and may be anything a LREAL can hold. Do not assign stCommand
+    in the call of this block (that would overwrite what the agent wrote).
 *)
 
 (*
@@ -37,20 +65,40 @@ END_TYPE
 
 
 (*
+    STRUCTURE: ST_HeimdallBridgeCommand
+    Description:
+    Command inbox written by the Heimdall agent over ADS (see COMMANDS above).
+*)
+TYPE ST_HeimdallBridgeCommand :
+STRUCT
+    nRequestId : UDINT;                 // written LAST; a change (and not 0) hands the command over
+    nCommand   : UDINT;                 // meaning owned by the PLC application
+    fParam     : ARRAY[0..3] OF LREAL;  // parameters; validate before use
+END_STRUCT
+END_TYPE
+
+
+(*
     FUNCTION BLOCK: FB_HeimdallTelemetryBridge
     Description:
     Drop-in Function Block for vanilla TwinCAT 3 projects.
     Provides lock-free, atomic double-buffering (ping-pong) so external ADS clients
-    read consistent snapshots without task blocking or race conditions.
+    read consistent snapshots without task blocking or race conditions, and a command
+    inbox (stCommand) that hands commands written by the agent to the application.
 *)
 FUNCTION_BLOCK FB_HeimdallTelemetryBridge
 VAR_INPUT
-    bEnable : BOOL := TRUE;
+    bEnable   : BOOL := TRUE;
+    stCommand : ST_HeimdallBridgeCommand; // written by the agent over ADS; never assign it in the call
 END_VAR
 VAR_OUTPUT
     nSnapshotsPublished : ULINT;
     nActiveBufferIndex  : INT;
     stLatest            : ST_HeimdallTelemetrySnapshot; // last completed snapshot, for member-wise ADS reads
+    bNewCommand         : BOOL;                      // TRUE for one call when a new command arrived
+    stReceivedCommand   : ST_HeimdallBridgeCommand;  // the command handed over (act on this copy)
+    nAckRequestId       : UDINT;                     // request id of the last command handed over (read by the agent)
+    nCommandsReceived   : UDINT;                     // commands handed over since the PLC started
 END_VAR
 VAR
     // Double-buffered telemetry snapshot for atomic lock-free ADS reading
@@ -59,8 +107,18 @@ VAR
     nSequenceCounter  : ULINT := 0;
 END_VAR
 
+bNewCommand := FALSE;
+
 IF NOT bEnable THEN
     RETURN;
+END_IF
+
+// Command inbox: the agent writes nRequestId last, so a changed id means a complete command.
+IF stCommand.nRequestId <> 0 AND stCommand.nRequestId <> nAckRequestId THEN
+    stReceivedCommand := stCommand;
+    nAckRequestId     := stReceivedCommand.nRequestId;
+    nCommandsReceived := nCommandsReceived + 1;
+    bNewCommand       := TRUE;
 END_IF
 
 // Increment sequence counter
