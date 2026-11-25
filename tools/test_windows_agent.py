@@ -88,7 +88,7 @@ def show_status():
         ("Agent Configurator API", 5998),
         ("TwinCAT ADS Server", 48898),
         ("Minimal OPC UA Server", 4840),
-        ("OpenSSH Server", 2222)
+        ("OpenSSH Server", 2222),
     ]
     for name, port in ports:
         alive = check_port(WINDOWS_HOST, port)
@@ -106,7 +106,9 @@ def run_tests():
 def main():
     parser = argparse.ArgumentParser(description="Heimdall Windows Agent Orchestrator")
     parser.add_argument("--check-prereqs", action="store_true", help="Check host prerequisites")
-    parser.add_argument("--build-agent", action="store_true", help="just windows-build: win-x64 agent with dev features into infra/windows/shared/agent")
+    parser.add_argument(
+        "--build-agent", action="store_true", help="just windows-build: win-x64 agent with dev features into infra/windows/shared/agent"
+    )
     parser.add_argument("--build-image", action="store_true", help="Build Windows container Dockerfile")
     parser.add_argument("--up", action="store_true", help="just windows-start")
     parser.add_argument("--down", action="store_true", help="just windows-stop")

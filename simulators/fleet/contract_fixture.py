@@ -69,14 +69,16 @@ def build_cases() -> list[dict[str, Any]]:
         sample = process.sample()
         block = build_station_block(station_id, sample, ip_address="10.0.0.5", timestamp=FIXED_TIME)
         numeric = sorted(k for k in FIELD_MAP if sample.get(k) is not None)
-        out.append({
-            "stationId": station_id,
-            "machineType": machine_type,
-            "state": sample.get("state"),
-            # Model keys of the numeric values present in this block (one extracted metric each).
-            "numericFields": numeric,
-            "blockBase64": base64.b64encode(block.SerializeToString(deterministic=True)).decode("ascii"),
-        })
+        out.append(
+            {
+                "stationId": station_id,
+                "machineType": machine_type,
+                "state": sample.get("state"),
+                # Model keys of the numeric values present in this block (one extracted metric each).
+                "numericFields": numeric,
+                "blockBase64": base64.b64encode(block.SerializeToString(deterministic=True)).decode("ascii"),
+            }
+        )
     return out
 
 

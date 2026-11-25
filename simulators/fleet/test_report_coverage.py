@@ -68,12 +68,20 @@ class SimulatedReportsTest(unittest.TestCase):
 
     def test_fleet_node_report(self):
         from fleet_simulator import DeviceProfile, IndustrialDeviceNode
-        node = IndustrialDeviceNode(hostname="IPC-TEST-01", machine_identifier="TEST-IPC-01", mac_address="00:1A:2B:3C:4D:5E",
-                                    ip_address="10.0.0.5", profile=DeviceProfile.TWINCAT_IPC, os_name="Windows 10 IoT")
+
+        node = IndustrialDeviceNode(
+            hostname="IPC-TEST-01",
+            machine_identifier="TEST-IPC-01",
+            mac_address="00:1A:2B:3C:4D:5E",
+            ip_address="10.0.0.5",
+            profile=DeviceProfile.TWINCAT_IPC,
+            os_name="Windows 10 IoT",
+        )
         self._assert_current_agent_report(node.generate_telemetry())
 
     def test_simulated_pc_report(self):
         from simulated_pc_daemon import build_system_info_request
+
         self._assert_current_agent_report(build_system_info_request())
 
 

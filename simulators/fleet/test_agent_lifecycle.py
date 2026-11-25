@@ -27,8 +27,16 @@ from test_station_simulation import _read_packet, _string, _varint
 
 # Mirror of AgentLifecycleIngestor (src/backend/Heimdall.Backend.Api/Services/AgentLifecycleIngestor.cs).
 BACKEND_PHASES = {"started", "online", "stopping", "connection_lost"}
-BACKEND_CLASSIFICATIONS = {"first_start", "os_shutdown", "service_stop", "agent_crash", "agent_killed",
-                           "unexpected_shutdown", "os_shutdown_unreported", "unknown"}
+BACKEND_CLASSIFICATIONS = {
+    "first_start",
+    "os_shutdown",
+    "service_stop",
+    "agent_crash",
+    "agent_killed",
+    "unexpected_shutdown",
+    "os_shutdown_unreported",
+    "unknown",
+}
 BACKEND_STOP_REASONS = {"os_shutdown", "os_restart", "service_stop", "service_restart", "agent_fault", "unknown"}
 BACKEND_LEVELS = {"Info", "Warning", "Error", "Critical"}
 
@@ -94,7 +102,9 @@ class MessageTests(unittest.TestCase):
         payload = assert_backend_accepts(self, msg)
         self.assertEqual(msg.event_id, f"lifecycle:{s.session_id}:started")
         self.assertEqual(msg.level, "Critical")
-        self.assertEqual(payload["previous"], {"classification": "unexpected_shutdown", "cause": "power_loss_or_reset", "downtimeSeconds": 412})
+        self.assertEqual(
+            payload["previous"], {"classification": "unexpected_shutdown", "cause": "power_loss_or_reset", "downtimeSeconds": 412}
+        )
         self.assertEqual(payload["bootId"], "boot-1")
         self.assertIn("unexpected_shutdown (power_loss_or_reset), down 412 s", msg.message)
         with self.assertRaises(ValueError):
@@ -161,11 +171,13 @@ class FleetLifecycleTests(unittest.TestCase):
             link = FakeLink(name, will, on_connected)
             self.links.append(link)
             return link
+
         self.factory = factory
 
     def fleet(self):
-        return lc.FleetLifecycle(self.nodes, self.factory, lc.LifecycleStateStore(self.path),
-                                 boot=("6f1d7a4e-1d1b-4a4c-9a4e-2f6d1c3b5a7e", lc.utc_now()))
+        return lc.FleetLifecycle(
+            self.nodes, self.factory, lc.LifecycleStateStore(self.path), boot=("6f1d7a4e-1d1b-4a4c-9a4e-2f6d1c3b5a7e", lc.utc_now())
+        )
 
     def test_each_node_reports_started_with_its_own_will_and_says_goodbye_on_stop(self):
         fleet = self.fleet()
@@ -209,7 +221,9 @@ class FleetLifecycleTests(unittest.TestCase):
             time.sleep(0.05)
         self.assertEqual(len(self.links), 3, "the node did not boot again")
         payload = json.loads(self.links[2].published[0][2].payload_json)
-        self.assertEqual((payload["previous"]["classification"], payload["previous"]["cause"]), ("unexpected_shutdown", "power_loss_or_reset"))
+        self.assertEqual(
+            (payload["previous"]["classification"], payload["previous"]["cause"]), ("unexpected_shutdown", "power_loss_or_reset")
+        )
         self.assertEqual(payload["previous"]["sessionId"], old_session)
         self.assertNotEqual(payload["sessionId"], old_session)
         self.assertFalse(fleet.is_powered_off("HW-IPC-1"))
@@ -247,11 +261,11 @@ class WillStub:
                     will = None
                     if flags & 0x04:
                         wplen, pos = _varint(body, pos)
-                        wprops = body[pos:pos + wplen]
+                        wprops = body[pos : pos + wplen]
                         pos += wplen
                         will_topic, pos = _string(body, pos)
-                        n = int.from_bytes(body[pos:pos + 2], "big")
-                        will_payload = body[pos + 2:pos + 2 + n]
+                        n = int.from_bytes(body[pos : pos + 2], "big")
+                        will_payload = body[pos + 2 : pos + 2 + n]
                         pos += 2 + n
                         user = {}
                         i = 0
@@ -262,17 +276,22 @@ class WillStub:
                                 user[k] = v
                             else:
                                 raise AssertionError(f"unexpected will property 0x{wprops[i]:02x}")
-                        will = {"topic": will_topic, "payload": will_payload, "qos": (flags >> 3) & 3,
-                                "retain": bool(flags & 0x20), "user_props": user}
+                        will = {
+                            "topic": will_topic,
+                            "payload": will_payload,
+                            "qos": (flags >> 3) & 3,
+                            "retain": bool(flags & 0x20),
+                            "user_props": user,
+                        }
                     self.connect = {"client_id": client_id, "will": will}
                     conn.sendall(bytes([0x20, 3, 0, 0, 0]))
                 elif ptype == 3:
                     qos = (first >> 1) & 3
                     topic_name, pos = _string(body, 0)
-                    pid = body[pos:pos + 2] if qos else None
+                    pid = body[pos : pos + 2] if qos else None
                     pos += 2 if qos else 0
                     plen, pos = _varint(body, pos)
-                    self.publishes.append({"topic": topic_name, "payload": body[pos + plen:]})
+                    self.publishes.append({"topic": topic_name, "payload": body[pos + plen :]})
                     if pid:
                         conn.sendall(bytes([0x40, 2]) + pid)
                     self.got_publish.set()
@@ -295,10 +314,17 @@ class LastWillOnTheWireTests(unittest.TestCase):
         stub = WillStub()
         s = session()
         connected = []
-        pub = MqttPublisher("127.0.0.1", stub.port, agent_key="k-1", client_name="agent_IPC-1",
-                            will=("HW-IPC-1", "events", lambda n: lc.connection_lost(s, n).SerializeToString()),
-                            on_connected=lambda n: connected.append(n) or pub.publish("HW-IPC-1", "events",
-                                                                                     lc.started(s, {"classification": "first_start"}).SerializeToString()))
+        pub = MqttPublisher(
+            "127.0.0.1",
+            stub.port,
+            agent_key="k-1",
+            client_name="agent_IPC-1",
+            will=("HW-IPC-1", "events", lambda n: lc.connection_lost(s, n).SerializeToString()),
+            on_connected=lambda n: (
+                connected.append(n)
+                or pub.publish("HW-IPC-1", "events", lc.started(s, {"classification": "first_start"}).SerializeToString())
+            ),
+        )
         try:
             pub.start()
             self.assertTrue(pub.wait_connected(5.0), pub.last_error)
@@ -317,7 +343,9 @@ class LastWillOnTheWireTests(unittest.TestCase):
         self.assertEqual(connected, [1])
         started = system_info_pb2.AgentEventMessage()
         started.ParseFromString(stub.publishes[0]["payload"])
-        self.assertEqual((stub.publishes[0]["topic"], json.loads(started.payload_json)["phase"]), ("heimdall/devices/HW-IPC-1/events", "started"))
+        self.assertEqual(
+            (stub.publishes[0]["topic"], json.loads(started.payload_json)["phase"]), ("heimdall/devices/HW-IPC-1/events", "started")
+        )
 
 
 if __name__ == "__main__":

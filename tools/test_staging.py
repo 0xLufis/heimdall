@@ -20,6 +20,7 @@ import subprocess
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT_DIR)
 
+
 def load_env_file(filepath):
     env_vars = {}
     if not os.path.exists(filepath):
@@ -46,7 +47,9 @@ def test_env_staging_file():
     assert env.get("NODE_ENV") in ("production", "staging"), f"Expected production/staging, got {env.get('NODE_ENV')}"
 
     print("   • Checking dev/debug feature flags...")
-    assert env.get("HEIMDALL_ENABLE_DEV") == "false", f"HEIMDALL_ENABLE_DEV must be 'false' in staging! Got: {env.get('HEIMDALL_ENABLE_DEV')}"
+    assert env.get("HEIMDALL_ENABLE_DEV") == "false", (
+        f"HEIMDALL_ENABLE_DEV must be 'false' in staging! Got: {env.get('HEIMDALL_ENABLE_DEV')}"
+    )
     assert env.get("NUXT_PUBLIC_ENABLE_DEV_FEATURES") == "false", "NUXT_PUBLIC_ENABLE_DEV_FEATURES must be 'false' in staging!"
     assert env.get("HEIMDALL_ENABLE_DEBUG") == "true", "HEIMDALL_ENABLE_DEBUG must be 'true' in staging!"
     assert env.get("NUXT_PUBLIC_ENABLE_DEBUG_FEATURES") == "true", "NUXT_PUBLIC_ENABLE_DEBUG_FEATURES must be 'true' in staging!"
@@ -65,7 +68,9 @@ def test_env_staging_file():
     print("   • Checking database target...")
     assert env.get("POSTGRES_DB") == "heimdall_staging_db", f"Expected heimdall_staging_db, got {env.get('POSTGRES_DB')}"
     assert "heimdall_staging_db" in env.get("DATABASE_URL", ""), "DATABASE_URL must target heimdall_staging_db!"
-    assert "heimdall_staging_db" in env.get("ConnectionStrings__DefaultConnection", ""), "DefaultConnection must target heimdall_staging_db!"
+    assert "heimdall_staging_db" in env.get("ConnectionStrings__DefaultConnection", ""), (
+        "DefaultConnection must target heimdall_staging_db!"
+    )
 
     print("   ✓ .env.staging passed all security and feature flag validations.")
     return env
@@ -76,12 +81,15 @@ def test_staging_compose_builds_debug_capable_images():
     # Debug features exist only in dev-feature builds (HEIMDALL_DEV / __HEIMDALL_DEV__); a release image would
     # ignore HEIMDALL_ENABLE_DEBUG=true. Staging therefore builds dev-feature images with dev features off.
     import yaml  # PyYAML
+
     with open(os.path.join(ROOT_DIR, "docker-compose.staging.yml"), encoding="utf-8") as f:
         services = yaml.safe_load(f)["services"]
     expected_args = {"backend": "HEIMDALL_DEV_FEATURES", "agent": "HEIMDALL_DEV_FEATURES", "frontend": "HEIMDALL_DEV_BUILD"}
     for service, arg in expected_args.items():
         build_args = (services[service].get("build") or {}).get("args") or {}
-        assert str(build_args.get(arg)).lower() == "true", f"{service}: build arg {arg} must be 'true' (debug features need a dev-feature build)"
+        assert str(build_args.get(arg)).lower() == "true", (
+            f"{service}: build arg {arg} must be 'true' (debug features need a dev-feature build)"
+        )
         env = services[service].get("environment") or []
         assert "HEIMDALL_ENABLE_DEV=false" in env, f"{service}: HEIMDALL_ENABLE_DEV must stay 'false' in staging"
         assert "HEIMDALL_ENABLE_DEBUG=true" in env, f"{service}: HEIMDALL_ENABLE_DEBUG must be 'true' in staging"
@@ -91,13 +99,11 @@ def test_staging_compose_builds_debug_capable_images():
 
 def test_staging_database_seed():
     print("\n>>> 2. Validating Staging Database Seed Data (heimdall_staging_db)...")
-    
+
     # Ensure database container is up
     subprocess.run(["just", "db-up"], cwd=ROOT_DIR, capture_output=True)
 
-    cmd = [
-        "docker", "exec", "postgres_heimdall", "psql", "-U", "postgres", "-d", "heimdall_staging_db", "-t", "-A", "-c"
-    ]
+    cmd = ["docker", "exec", "postgres_heimdall", "psql", "-U", "postgres", "-d", "heimdall_staging_db", "-t", "-A", "-c"]
 
     # Check connection
     res = subprocess.run(cmd + ["SELECT 1;"], capture_output=True, text=True)
@@ -145,9 +151,16 @@ def test_staging_feature_flags_guards():
     # Run Backend tests focusing on StagingEnvironment_BlocksDevFeatures_AllowsDebugFeatures
     print("   • Running .NET Backend Staging Gating verification test...")
     dotnet_res = subprocess.run(
-        ["dotnet", "test", "tests/backend/Heimdall.Backend.Tests/Heimdall.Backend.Tests.csproj",
-         "--filter", "FullyQualifiedName~StagingEnvironment_BlocksDevFeatures_AllowsDebugFeatures"],
-        cwd=ROOT_DIR, capture_output=True, text=True
+        [
+            "dotnet",
+            "test",
+            "tests/backend/Heimdall.Backend.Tests/Heimdall.Backend.Tests.csproj",
+            "--filter",
+            "FullyQualifiedName~StagingEnvironment_BlocksDevFeatures_AllowsDebugFeatures",
+        ],
+        cwd=ROOT_DIR,
+        capture_output=True,
+        text=True,
     )
     assert dotnet_res.returncode == 0, f"Backend staging gating test failed:\n{dotnet_res.stdout}\n{dotnet_res.stderr}"
     print("   ✓ Backend endpoint guards correctly block dev features (403 Forbidden) and allow debug features.")
@@ -156,7 +169,9 @@ def test_staging_feature_flags_guards():
     print("   • Running Frontend Feature Flags & Dev Gating tests with Vitest...")
     vitest_res = subprocess.run(
         ["bun", "x", "vitest", "run", "tests/frontend/unit/FeatureFlagsAndDevGating.test.ts"],
-        cwd=os.path.join(ROOT_DIR, "src", "frontend", "web"), capture_output=True, text=True
+        cwd=os.path.join(ROOT_DIR, "src", "frontend", "web"),
+        capture_output=True,
+        text=True,
     )
     assert vitest_res.returncode == 0, f"Frontend feature flag tests failed:\n{vitest_res.stdout}\n{vitest_res.stderr}"
     print("   ✓ Frontend composables and BFF correctly disable dev bypass and enable debug inspection.")

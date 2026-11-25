@@ -57,7 +57,7 @@ def parse_broker(value: str | None, default_port: int = 1883) -> tuple[str, int]
     v = (value or "").strip()
     for prefix in ("mqtt://", "tcp://"):
         if v.startswith(prefix):
-            v = v[len(prefix):]
+            v = v[len(prefix) :]
     if not v:
         return "127.0.0.1", default_port
     if ":" in v:
@@ -88,10 +88,16 @@ class MqttPublisher:
     broker refuses its publishes on any other device's topics.
     """
 
-    def __init__(self, host: str, port: int, agent_key: str | None = None, client_name: str = "fleet_simulator",
-                 will: tuple[str, str, Callable[[int], bytes]] | None = None,
-                 on_connected: Callable[[int], None] | None = None,
-                 machine_identifier: str | None = None):
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        agent_key: str | None = None,
+        client_name: str = "fleet_simulator",
+        will: tuple[str, str, Callable[[int], bytes]] | None = None,
+        on_connected: Callable[[int], None] | None = None,
+        machine_identifier: str | None = None,
+    ):
         self.host = host
         self.port = port
         self.machine_identifier = machine_identifier or (will[0] if will else None)
@@ -121,8 +127,9 @@ class MqttPublisher:
         if self.agent_key:
             props.UserProperty = ("x-agent-key", self.agent_key)
         try:
-            self._client.will_set(topic(machine_identifier, channel), factory(self.connection_count + 1), qos=1,
-                                  retain=False, properties=props)
+            self._client.will_set(
+                topic(machine_identifier, channel), factory(self.connection_count + 1), qos=1, retain=False, properties=props
+            )
         except Exception as e:  # a broken will must not keep the connection down
             self.last_error = f"last will not registered: {e}"
 
@@ -215,13 +222,14 @@ class MqttFleetTransport:
     which carry the last will) are adopted instead of opening a second one for the device.
     """
 
-    def __init__(self, host: str, port: int, agent_key: str | None = None,
-                 publisher_factory: Callable[[str], MqttPublisher] | None = None):
+    def __init__(self, host: str, port: int, agent_key: str | None = None, publisher_factory: Callable[[str], MqttPublisher] | None = None):
         self.host = host
         self.port = port
-        self._factory = publisher_factory or (lambda machine_identifier: MqttPublisher(
-            host, port, agent_key=agent_key, client_name=f"sim_{sanitize(machine_identifier)}",
-            machine_identifier=machine_identifier))
+        self._factory = publisher_factory or (
+            lambda machine_identifier: MqttPublisher(
+                host, port, agent_key=agent_key, client_name=f"sim_{sanitize(machine_identifier)}", machine_identifier=machine_identifier
+            )
+        )
         self._links: dict[str, MqttPublisher] = {}
         self._owned: dict[str, bool] = {}
         self._lock = threading.Lock()

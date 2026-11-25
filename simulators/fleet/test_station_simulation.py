@@ -23,8 +23,7 @@ import telemetry_pb2
 import topology
 from mqtt_transport import MqttFleetTransport, MqttPublisher, agent_user_name, parse_broker, sanitize, topic
 from plc_encoding import FIELD_MAP, STATE_FIELD, build_station_block
-from station_model import (DRIFT_PROFILES, FAULTED, IDLE, MAINTENANCE, RUNNING, STATES, WARNING,
-                           PlantModel, StationProcess, StationSpec)
+from station_model import DRIFT_PROFILES, FAULTED, IDLE, MAINTENANCE, RUNNING, STATES, WARNING, PlantModel, StationProcess, StationSpec
 
 # Mirror of StationTelemetryExtractor.BuildAliases()
 # (src/backend/Heimdall.Backend.Api/Services/StationTelemetrySnapshot.cs). If the backend alias list
@@ -84,8 +83,9 @@ def leaves(struct, depth=0):
 
 
 def spec(station_id="ST-1", machine_type="CncMachining", **kw):
-    return StationSpec(station_id=station_id, name=station_id, machine_type=machine_type,
-                       controller_machine_identifier="HW-IPC-1", line="L01", **kw)
+    return StationSpec(
+        station_id=station_id, name=station_id, machine_type=machine_type, controller_machine_identifier="HW-IPC-1", line="L01", **kw
+    )
 
 
 def run(station, seconds, dt=2.0):
@@ -103,6 +103,7 @@ class StationModelTests(unittest.TestCase):
                 st.step(2.0)
                 out.append(json.dumps(st.sample(), sort_keys=True))
             return out
+
         self.assertEqual(trace(42), trace(42))
         self.assertNotEqual(trace(42), trace(43))
 
@@ -141,7 +142,7 @@ class StationModelTests(unittest.TestCase):
         before = st.parts_produced
         run(st, 3600)
         produced = st.parts_produced - before
-        self.assertGreater(produced, 140)   # 180 at 100 %, minus micro-stops
+        self.assertGreater(produced, 140)  # 180 at 100 %, minus micro-stops
         self.assertLessEqual(produced, 180)
         self.assertEqual(st.sample()["target_parts_per_hour"], 180.0)
         self.assertEqual(st.sample()["target_cycle_time_s"], 20.0)
@@ -184,8 +185,7 @@ class StationModelTests(unittest.TestCase):
         self.assertEqual(st.state, MAINTENANCE)
 
     def test_laser_drift_follows_the_demo_story(self):
-        st = StationProcess(spec("NV-L2-OP060", "LaserWelder", nominal_power_kw=6.0,
-                                 temp_alarm_c=55, power_alarm_low_kw=5.7), seed=11)
+        st = StationProcess(spec("NV-L2-OP060", "LaserWelder", nominal_power_kw=6.0, temp_alarm_c=55, power_alarm_low_kw=5.7), seed=11)
         run(st, 60)
         p0, t0 = st.sample()["power_kw"], st.sample()["temperature_c"]
         self.assertAlmostEqual(p0, 6.0, delta=0.15)
@@ -204,9 +204,9 @@ class StationModelTests(unittest.TestCase):
         self.assertIn(WARNING, ordered)
         self.assertEqual(ordered[-1], FAULTED, states)
         self.assertLess(ordered.index(WARNING), ordered.index(FAULTED))
-        self.assertLess(min_running_power, 5.85)   # power sagged below the warning band
-        self.assertGreater(max_temp, t0 + 2.0)     # protective glass heated up
-        self.assertEqual(st.state, FAULTED)        # alarm is latched
+        self.assertLess(min_running_power, 5.85)  # power sagged below the warning band
+        self.assertGreater(max_temp, t0 + 2.0)  # protective glass heated up
+        self.assertEqual(st.state, FAULTED)  # alarm is latched
 
         st.recover()
         run(st, 900)
@@ -266,7 +266,7 @@ class PlcEncodingTests(unittest.TestCase):
                 self.assertEqual(kind, "state_value")
                 self.assertEqual(extractor_status(value.state_value.state_label), st.state)
             else:
-                self.assertIn(kind, ("double_value", "int64_value"), field)   # ToDouble-compatible
+                self.assertIn(kind, ("double_value", "int64_value"), field)  # ToDouble-compatible
 
     def test_values_survive_the_roundtrip(self):
         st = StationProcess(spec(), seed=1)
@@ -290,7 +290,7 @@ class PlcEncodingTests(unittest.TestCase):
         self.assertGreater(block.timestamp.seconds, 0)
 
     def test_signals_a_machine_does_not_have_are_omitted(self):
-        st = StationProcess(spec("NV-L2-OP060", "LaserWelder"), seed=1)   # no spindle
+        st = StationProcess(spec("NV-L2-OP060", "LaserWelder"), seed=1)  # no spindle
         names = {extractor_normalize(n) for n, _ in leaves(self.roundtrip(st).structured_value.struct_value)}
         self.assertNotIn("spindlespeedrpm", names)
         self.assertIn("activepowerkw", names)
@@ -311,13 +311,13 @@ class TopologyTests(unittest.TestCase):
         self.assertEqual(len(nodes), 6)
         by_id = {s.station_id: s for s in stations}
         self.assertEqual(len(by_id), len(stations))
-        self.assertEqual(len(stations), 19)         # 15 line stations + 4 sub-machines of the two cells
+        self.assertEqual(len(stations), 19)  # 15 line stations + 4 sub-machines of the two cells
         hero = by_id["NV-L2-OP060"]
-        self.assertEqual(hero.controller_machine_identifier, "HW-NV-IPC-L2-LASER")   # Primary beats Secondary
+        self.assertEqual(hero.controller_machine_identifier, "HW-NV-IPC-L2-LASER")  # Primary beats Secondary
         self.assertEqual((hero.handle, hero.line, hero.machine_type), ("L02-OP060", "L02", "LaserWelder"))
         self.assertEqual((hero.nominal_power_kw, hero.power_alarm_low_kw, hero.temp_alarm_c), (6.0, 5.7, 55))
         self.assertEqual(by_id["NV-L2-OP070"].cycle_time_target_s, 42.0)
-        self.assertNotIn("NV-L3-OP100", by_id)          # decommissioned / no controller
+        self.assertNotIn("NV-L3-OP100", by_id)  # decommissioned / no controller
         identifiers = {n.machine_identifier for n in nodes}
         self.assertTrue(all(s.controller_machine_identifier in identifiers for s in stations))
 
@@ -374,8 +374,8 @@ def _varint(data, pos):
 
 
 def _string(data, pos):
-    n = int.from_bytes(data[pos:pos + 2], "big")
-    return data[pos + 2:pos + 2 + n].decode("utf-8"), pos + 2 + n
+    n = int.from_bytes(data[pos : pos + 2], "big")
+    return data[pos + 2 : pos + 2 + n].decode("utf-8"), pos + 2 + n
 
 
 class Mqtt5Stub:
@@ -398,10 +398,10 @@ class Mqtt5Stub:
             while True:
                 first, body = _read_packet(conn)
                 ptype = first >> 4
-                if ptype == 1:      # CONNECT
+                if ptype == 1:  # CONNECT
                     name, pos = _string(body, 0)
                     level, flags = body[pos], body[pos + 1]
-                    pos += 4        # level, flags, keepalive
+                    pos += 4  # level, flags, keepalive
                     plen, pos = _varint(body, pos)
                     pos += plen
                     client_id, pos = _string(body, pos)
@@ -412,15 +412,15 @@ class Mqtt5Stub:
                         password, pos = _string(body, pos)
                     self.connect = {"protocol": name, "level": level, "client_id": client_id, "user": user, "password": password}
                     conn.sendall(bytes([0x20, 3, 0, 0, 0]))
-                elif ptype == 3:    # PUBLISH
+                elif ptype == 3:  # PUBLISH
                     qos = (first >> 1) & 3
                     topic_name, pos = _string(body, 0)
                     pid = None
                     if qos:
-                        pid = body[pos:pos + 2]
+                        pid = body[pos : pos + 2]
                         pos += 2
                     plen, pos = _varint(body, pos)
-                    props, end, user_props = body[pos:pos + plen], pos + plen, {}
+                    props, end, user_props = body[pos : pos + plen], pos + plen, {}
                     i = 0
                     while i < len(props):
                         if props[i] != 0x26:
@@ -432,9 +432,9 @@ class Mqtt5Stub:
                     if pid:
                         conn.sendall(bytes([0x40, 2]) + pid)
                     self.got_publish.set()
-                elif ptype == 12:   # PINGREQ
+                elif ptype == 12:  # PINGREQ
                     conn.sendall(bytes([0xD0, 0]))
-                elif ptype == 14:   # DISCONNECT
+                elif ptype == 14:  # DISCONNECT
                     break
         except (ConnectionError, OSError):
             pass
@@ -547,6 +547,7 @@ class MqttTransportTests(unittest.TestCase):
 class ClientSelectionTests(unittest.TestCase):
     def sim(self, **kw):
         import fleet_simulator
+
         return fleet_simulator.IndustrialFleetSimulator(broker="127.0.0.1:1", dataset="demo", seed=7, fault_rate=0.0, **kw)
 
     def test_a_dataset_hostname_selects_that_controller_and_its_stations(self):
@@ -558,6 +559,7 @@ class ClientSelectionTests(unittest.TestCase):
 
     def test_an_unknown_client_is_an_error_not_an_invented_node(self):
         import fleet_simulator
+
         with self.assertRaises(fleet_simulator.UnknownClientError) as ctx:
             self.sim(client="ROBOT-CELL-01")
         self.assertIn("--allow-unknown-client", str(ctx.exception))
@@ -569,9 +571,22 @@ class ClientSelectionTests(unittest.TestCase):
 
     def test_the_command_line_exits_with_an_error_for_an_unknown_client(self):
         import subprocess
-        res = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fleet_simulator.py"),
-                              "--dataset", "demo", "--client", "NO-SUCH-IPC", "--broker", "127.0.0.1:1"],
-                             capture_output=True, text=True, timeout=60)
+
+        res = subprocess.run(
+            [
+                sys.executable,
+                os.path.join(os.path.dirname(os.path.abspath(__file__)), "fleet_simulator.py"),
+                "--dataset",
+                "demo",
+                "--client",
+                "NO-SUCH-IPC",
+                "--broker",
+                "127.0.0.1:1",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         self.assertEqual(res.returncode, 2)
         self.assertIn("is not a controller of dataset 'demo'", res.stderr)
 
@@ -581,6 +596,7 @@ class ClientSelectionTests(unittest.TestCase):
 
         def broken(dataset):
             raise FileNotFoundError("plant.json")
+
         for load, expected in ((broken, "could not be loaded"), (lambda dataset: ([], []), "has no controllers")):
             with mock.patch.object(fleet_simulator.topology, "load", load):
                 with self.assertRaises(fleet_simulator.DatasetUnavailableError) as ctx:
@@ -593,6 +609,7 @@ class ControlApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import fleet_simulator
+
         cls.sim = fleet_simulator.IndustrialFleetSimulator(broker="127.0.0.1:1", dataset="demo", seed=7, fault_rate=0.0)
         cls.server = fleet_simulator.start_control_server(cls.sim, port=0, host="127.0.0.1")
         cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
@@ -603,9 +620,12 @@ class ControlApiTests(unittest.TestCase):
         cls.server.server_close()
 
     def call(self, path, body=None):
-        req = urllib.request.Request(self.base + path, method="POST" if body is not None else "GET",
-                                     data=json.dumps(body).encode() if body is not None else None,
-                                     headers={"Content-Type": "application/json"})
+        req = urllib.request.Request(
+            self.base + path,
+            method="POST" if body is not None else "GET",
+            data=json.dumps(body).encode() if body is not None else None,
+            headers={"Content-Type": "application/json"},
+        )
         try:
             with urllib.request.urlopen(req, timeout=5) as res:
                 return res.status, json.loads(res.read()), res.headers
@@ -627,7 +647,7 @@ class ControlApiTests(unittest.TestCase):
         hero = next(s for s in data["stations"] if s["id"] == "NV-L2-OP060")
         self.assertEqual(hero["handle"], "L02-OP060")
         self.assertIn("power_kw", hero["values"])
-        self.assertIsNone(headers.get("Access-Control-Allow-Origin"))   # no wildcard CORS by default
+        self.assertIsNone(headers.get("Access-Control-Allow-Origin"))  # no wildcard CORS by default
 
     def test_station_scenarios_roundtrip(self):
         code, data, _ = self.call("/api/station/fault", {"station": "NV-L1-OP040"})
@@ -644,7 +664,7 @@ class ControlApiTests(unittest.TestCase):
         code, data, _ = self.call("/api/line/stop", {"line": "L01"})
         self.assertEqual(code, 200)
         self.assertEqual(self.station("NV-L1-OP010")["state"], IDLE)
-        self.assertEqual(self.station("NV-L1-OP040")["state"], FAULTED)   # fault not masked by the line stop
+        self.assertEqual(self.station("NV-L1-OP040")["state"], FAULTED)  # fault not masked by the line stop
 
         code, data, _ = self.call("/api/recover", {"line": "L01"})
         self.assertEqual(len(data["targets"]), 6)

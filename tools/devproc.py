@@ -36,6 +36,7 @@ SETTLE_AFTER_LISTENERS_GONE = 1.0
 
 # -- /proc helpers -------------------------------------------------------------------------------------
 
+
 def _stat(pid):
     """(state, ppid, pgid, sid, start_ticks) of a process, or None when it does not exist."""
     try:
@@ -167,6 +168,7 @@ def _listens_on(pids, ports):
 
 # -- PID file ------------------------------------------------------------------------------------------
 
+
 def recorded(pidfile):
     """
     What the PID file stands for: ("session", sid), ("pid", pid) for a PID file whose process is not a
@@ -197,6 +199,7 @@ def is_running(pidfile):
 
 
 # -- stopping ------------------------------------------------------------------------------------------
+
 
 def _signal(pid, sig):
     try:
@@ -264,14 +267,18 @@ def stop(name, pidfile, ports, grace, log=print):
     if owners:
         launchers = set()
         for pid in owners:
-            log(f"  port {', '.join(str(p) for p, ps in held.items() if pid in ps)} still served by PID {pid} ({cmdline(pid)}): stopping it")
+            log(
+                f"  port {', '.join(str(p) for p, ps in held.items() if pid in ps)} still served by PID {pid} ({cmdline(pid)}): stopping it"
+            )
             launchers |= _launchers(pid, protected)
         signalled, killed = terminate(lambda: [p for p in owners if alive(p)], grace, protected, ports)
         summary.append(f"port owners {owners}" + (f" ({len(killed)} needed SIGKILL)" if killed else ""))
         time.sleep(0.5)
         for pid in sorted(p for p in launchers if alive(p)):
-            log(f"  note: PID {pid} ({cmdline(pid)}) started it and is still running (not started by this recipe);"
-                " a dotnet watch would start the service again on the next file change")
+            log(
+                f"  note: PID {pid} ({cmdline(pid)}) started it and is still running (not started by this recipe);"
+                " a dotnet watch would start the service again on the next file change"
+            )
     for port in foreign:
         log(f"  port {port} is held by a process of another user or a container; not touched")
     log(f"{name} stopped" + (f" ({'; '.join(summary)})." if summary else " (nothing was running)."))

@@ -43,11 +43,11 @@ from typing import Any
 import sim_env
 from maintenance import Action
 
-PENDING_PARTS = 1            # Heimdall.Contracts.Enums.PendingReason.Parts
-HANDOVER_NOTIFICATION = 1    # EscalationHandoverState.Notification
-AGENT_KEY_HEADER = "X-Heimdall-Agent-Key"   # Heimdall.Contracts.Security.AgentCredentials.HttpHeaderName
-MACHINE_IDENTIFIER_HEADER = "X-Heimdall-Machine-Identifier"   # AgentCredentials.MachineIdentifierHeaderName
-SWAP_FAILURE = 1             # PartSwapReason.FailureBreakdown
+PENDING_PARTS = 1  # Heimdall.Contracts.Enums.PendingReason.Parts
+HANDOVER_NOTIFICATION = 1  # EscalationHandoverState.Notification
+AGENT_KEY_HEADER = "X-Heimdall-Agent-Key"  # Heimdall.Contracts.Security.AgentCredentials.HttpHeaderName
+MACHINE_IDENTIFIER_HEADER = "X-Heimdall-Machine-Identifier"  # AgentCredentials.MachineIdentifierHeaderName
+SWAP_FAILURE = 1  # PartSwapReason.FailureBreakdown
 DISPOSITION_SENT_FOR_REPAIR = 5
 
 
@@ -60,20 +60,27 @@ class BackendRejected(Exception):
 
 
 class BackendApi:
-    def __init__(self, base_url: str = "http://127.0.0.1:5099", token: str | None = None, allow_remote: bool = False, timeout: float = 15.0,
-                 agent_key: str | None = None):
+    def __init__(
+        self,
+        base_url: str = "http://127.0.0.1:5099",
+        token: str | None = None,
+        allow_remote: bool = False,
+        timeout: float = 15.0,
+        agent_key: str | None = None,
+    ):
         parsed = urllib.parse.urlparse(base_url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             raise ValueError(f"bad backend URL {base_url!r}")
         if parsed.hostname not in ("localhost", "127.0.0.1", "::1", "backend", "heimdall_backend") and not allow_remote:
-            raise ValueError(f"refusing to simulate plant activity against non-local backend {parsed.hostname!r} (set SIM_ALLOW_REMOTE_BACKEND=1)")
+            raise ValueError(
+                f"refusing to simulate plant activity against non-local backend {parsed.hostname!r} (set SIM_ALLOW_REMOTE_BACKEND=1)"
+            )
         self.base = base_url.rstrip("/")
         self.token = token
         self.timeout = timeout
         self.agent_key = sim_env.agent_key(agent_key)
 
-    def call(self, method: str, path: str, body: Any = None, as_agent: bool = False,
-             machine_identifier: str | None = None) -> Any:
+    def call(self, method: str, path: str, body: Any = None, as_agent: bool = False, machine_identifier: str | None = None) -> Any:
         """as_agent: send the agent key (machine endpoints) instead of relying on a user session, with the
         calling device's machine identifier when given."""
         data = json.dumps(body).encode("utf-8") if body is not None else None
@@ -109,8 +116,8 @@ class ActionDispatcher:
         self.speed = speed_getter
         self.retry_s = retry_s
         self.queue: queue.Queue[Action] = queue.Queue()
-        self.tickets: dict[str, str] = {}            # incident key -> ticket id
-        self.dropped: set = set()                    # incidents the backend rejected
+        self.tickets: dict[str, str] = {}  # incident key -> ticket id
+        self.dropped: set = set()  # incidents the backend rejected
         self.stats: dict[str, int] = {}
         self.last_error: str | None = None
         self.recent: list[dict[str, Any]] = []
@@ -153,7 +160,7 @@ class ActionDispatcher:
                     self.handle(action)
                     self.last_error = None
                     break
-                except BackendUnavailable as exc:        # backend down / restarting: keep the action
+                except BackendUnavailable as exc:  # backend down / restarting: keep the action
                     self.last_error = str(exc)
                     self.stats["retries"] = self.stats.get("retries", 0) + 1
                     self._stop.wait(self.retry_s)
@@ -163,7 +170,7 @@ class ActionDispatcher:
                     if action.incident:
                         self.dropped.add(action.incident)
                     break
-                except Exception as exc:                 # never let one action kill the worker
+                except Exception as exc:  # never let one action kill the worker
                     self.last_error = f"{action.kind}: {exc!r}"
                     self.stats["errors"] = self.stats.get("errors", 0) + 1
                     break
@@ -197,14 +204,22 @@ class ActionDispatcher:
         return self._open_tickets.pop((machine_id, alarm_code), None)
 
     def _stock_item(self, consumable_class: str) -> dict[str, Any] | None:
-        items = [i for i in self.api.call("GET", "/api/v1/inventory/stock") or []
-                 if (i.get("metadata") or {}).get("consumableClass") == consumable_class]
+        items = [
+            i
+            for i in self.api.call("GET", "/api/v1/inventory/stock") or []
+            if (i.get("metadata") or {}).get("consumableClass") == consumable_class
+        ]
         return max(items, key=lambda i: i.get("stockQuantity") or 0) if items else None
 
     def _spare(self, part_class: str) -> dict[str, Any] | None:
         for i in self.api.call("GET", "/api/v1/inventory/parts") or []:
-            if (i.get("equipmentStatus") == "InStorage" and not i.get("isStockItem") and not i.get("machineId")
-                    and (i.get("metadata") or {}).get("partClass") == part_class and i["id"] not in self._used_parts):
+            if (
+                i.get("equipmentStatus") == "InStorage"
+                and not i.get("isStockItem")
+                and not i.get("machineId")
+                and (i.get("metadata") or {}).get("partClass") == part_class
+                and i["id"] not in self._used_parts
+            ):
                 return i
         return None
 
@@ -221,7 +236,7 @@ class ActionDispatcher:
             try:
                 m = self._machine(station)
             except BackendRejected:
-                continue                            # station not seeded: nothing of ours can be open there
+                continue  # station not seeded: nothing of ours can be open there
             machine_ids[m["id"]] = station
         closed = 0
         for t in self.api.call("GET", "/api/v1/tickets") or []:
@@ -231,10 +246,13 @@ class ActionDispatcher:
             if t.get("machineId") not in machine_ids or not t.get("controllerSource"):
                 continue
             station = machine_ids[t["machineId"]]
-            self.api.call("POST", f"/api/v1/tickets/{t['id']}/auto-close",
-                          {"machineId": station, "controllerId": t.get("controllerSource"), "clearedReason": self.SWEEP_REASON})
+            self.api.call(
+                "POST",
+                f"/api/v1/tickets/{t['id']}/auto-close",
+                {"machineId": station, "controllerId": t.get("controllerSource"), "clearedReason": self.SWEEP_REASON},
+            )
             closed += 1
-        self._open_tickets = {}                     # nothing left to adopt
+        self._open_tickets = {}  # nothing left to adopt
         return closed
 
     # ------------------------------------------------------------------ actions
@@ -249,7 +267,9 @@ class ActionDispatcher:
         if a.kind == "restock":
             item = self._stock_item(str(d["consumable_class"]))
             if item:
-                self.api.call("PUT", f"/api/v1/inventory/{item['id']}", {"stockQuantity": int(item.get("stockQuantity") or 0) + int(d["quantity"])})
+                self.api.call(
+                    "PUT", f"/api/v1/inventory/{item['id']}", {"stockQuantity": int(item.get("stockQuantity") or 0) + int(d["quantity"])}
+                )
             return self._done(a)
 
         machine = self._machine(a.station)
@@ -258,24 +278,46 @@ class ActionDispatcher:
             if ticket_id is None:
                 now = datetime.datetime.now(datetime.UTC)
                 speed = max(0.1, float(self.speed()))
-                probes = [{
-                    "probeId": f"{a.station}:{p['metric']}", "datapointKey": f"{a.station}.{p['metric']}", "metricName": p["metric"],
-                    "numericValue": p["value"], "unit": p["unit"], "triggerStatus": "AlarmBitSet", "sampledAt": now.isoformat(),
-                    "probeBuffer": [{"timestamp": (now - datetime.timedelta(seconds=b["age_s"] / speed)).isoformat(), "value": b["value"]}
-                                    for b in p["buffer"]],
-                } for p in d.get("probes", [])]
-                res = self.api.call("POST", "/api/v1/tickets/machine-raised", {
-                    "machineId": machine["id"], "alarmCode": d["alarm_code"], "title": d["title"], "description": d["description"],
-                    "priority": d["priority"], "isLineStop": bool(d["is_line_stop"]), "controllerSource": d.get("controller"),
-                    "targetComponentDeviceTag": d.get("slot"), "probes": probes}, as_agent=True,
-                    machine_identifier=d.get("controller"))
+                probes = [
+                    {
+                        "probeId": f"{a.station}:{p['metric']}",
+                        "datapointKey": f"{a.station}.{p['metric']}",
+                        "metricName": p["metric"],
+                        "numericValue": p["value"],
+                        "unit": p["unit"],
+                        "triggerStatus": "AlarmBitSet",
+                        "sampledAt": now.isoformat(),
+                        "probeBuffer": [
+                            {"timestamp": (now - datetime.timedelta(seconds=b["age_s"] / speed)).isoformat(), "value": b["value"]}
+                            for b in p["buffer"]
+                        ],
+                    }
+                    for p in d.get("probes", [])
+                ]
+                res = self.api.call(
+                    "POST",
+                    "/api/v1/tickets/machine-raised",
+                    {
+                        "machineId": machine["id"],
+                        "alarmCode": d["alarm_code"],
+                        "title": d["title"],
+                        "description": d["description"],
+                        "priority": d["priority"],
+                        "isLineStop": bool(d["is_line_stop"]),
+                        "controllerSource": d.get("controller"),
+                        "targetComponentDeviceTag": d.get("slot"),
+                        "probes": probes,
+                    },
+                    as_agent=True,
+                    machine_identifier=d.get("controller"),
+                )
                 ticket_id = res["ticketId"]
             self.tickets[a.incident] = ticket_id
             return self._done(a, ticket=ticket_id)
 
         ticket_id = self.tickets.get(a.incident)
         if ticket_id is None:
-            return                                   # its ticket was never created
+            return  # its ticket was never created
         path = f"/api/v1/tickets/{ticket_id}"
         if a.kind == "reserve":
             self.api.call("POST", path + "/reserve", {"technician": d["technician"]})
@@ -286,15 +328,21 @@ class ActionDispatcher:
         elif a.kind == "resume":
             self.api.call("PATCH", path + "/status", "InProgress")
         elif a.kind == "escalate":
-            self.api.call("POST", path + "/escalate", {"reason": d["reason"], "escalatedBy": d["by"],
-                                                         "handoverState": HANDOVER_NOTIFICATION, "target": d["target"]})
+            self.api.call(
+                "POST",
+                path + "/escalate",
+                {"reason": d["reason"], "escalatedBy": d["by"], "handoverState": HANDOVER_NOTIFICATION, "target": d["target"]},
+            )
         elif a.kind == "deescalate":
             self.api.call("POST", path + "/deescalate", {"resolvedBy": d["by"], "resolutionNotes": "Repair completed"})
         elif a.kind == "resolve":
             self.api.call("PATCH", path + "/status", "Resolved")
         elif a.kind == "close":
-            self.api.call("POST", path + "/auto-close", {"machineId": a.station, "controllerId": machine.get("name"),
-                                                           "clearedReason": d["cleared_reason"]})
+            self.api.call(
+                "POST",
+                path + "/auto-close",
+                {"machineId": a.station, "controllerId": machine.get("name"), "clearedReason": d["cleared_reason"]},
+            )
             self.tickets.pop(a.incident, None)
         elif a.kind == "consume":
             self._consume(a, machine, ticket_id)
@@ -312,26 +360,52 @@ class ActionDispatcher:
         if component is None or spare is None:
             return
         self._used_parts.add(spare["id"])
-        self.api.call("POST", "/api/v1/component/assign-part", {
-            "machineId": machine["id"], "existingComponentId": component["id"], "partId": spare["id"],
-            "swappedByUserId": d["technician_id"], "swappedByUserName": d["technician"], "reason": SWAP_FAILURE,
-            "previousPartDisposition": DISPOSITION_SENT_FOR_REPAIR, "associatedTicketId": ticket_id,
-            "notes": f"Replaced during {a.incident}"})
+        self.api.call(
+            "POST",
+            "/api/v1/component/assign-part",
+            {
+                "machineId": machine["id"],
+                "existingComponentId": component["id"],
+                "partId": spare["id"],
+                "swappedByUserId": d["technician_id"],
+                "swappedByUserName": d["technician"],
+                "reason": SWAP_FAILURE,
+                "previousPartDisposition": DISPOSITION_SENT_FOR_REPAIR,
+                "associatedTicketId": ticket_id,
+                "notes": f"Replaced during {a.incident}",
+            },
+        )
         self._components.pop(machine["id"], None)
 
     def _done(self, a: Action, ticket: str | None = None) -> None:
         self.stats[a.kind] = self.stats.get(a.kind, 0) + 1
-        self.recent.append({"action": a.kind, "station": a.station, "incident": a.incident, "ticket": ticket,
-                            "at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")})
+        self.recent.append(
+            {
+                "action": a.kind,
+                "station": a.station,
+                "incident": a.incident,
+                "ticket": ticket,
+                "at": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
+            }
+        )
         del self.recent[:-25]
 
     def describe(self) -> dict[str, Any]:
-        return {"backend": self.api.base, "authenticated": bool(self.api.token), "queued": self.queue.qsize(),
-                "done": dict(sorted(self.stats.items())), "last_error": self.last_error, "recent": self.recent[-10:]}
+        return {
+            "backend": self.api.base,
+            "authenticated": bool(self.api.token),
+            "queued": self.queue.qsize(),
+            "done": dict(sorted(self.stats.items())),
+            "last_error": self.last_error,
+            "recent": self.recent[-10:],
+        }
 
 
 def dispatcher_from_env(speed_getter=lambda: 1.0, base_url: str | None = None, token: str | None = None) -> ActionDispatcher:
     base = base_url or os.environ.get("BACKEND_API_URL") or "http://127.0.0.1:5099"
-    api = BackendApi(base, token=token or os.environ.get("HEIMDALL_SIM_API_TOKEN") or None,
-                     allow_remote=sim_env.env_flag("SIM_ALLOW_REMOTE_BACKEND", False))
+    api = BackendApi(
+        base,
+        token=token or os.environ.get("HEIMDALL_SIM_API_TOKEN") or None,
+        allow_remote=sim_env.env_flag("SIM_ALLOW_REMOTE_BACKEND", False),
+    )
     return ActionDispatcher(api, speed_getter=speed_getter)

@@ -47,8 +47,9 @@ class EnterpriseDatasetTests(unittest.TestCase):
         # The backend's DevAdministratorFallback writes the dev-admin-id row when it is missing; the seed writes it too.
         # Both must be the same row (id, name, e-mail), and its e-mail must not be another seeded user's.
         uid, name, email, role, _ = seed_pipeline.DEV_REQUEST_ADMIN
-        source = open(os.path.join(HERE, "..", "src", "backend", "Heimdall.Backend.Api", "Security",
-                                   "DevAdministratorFallback.cs"), encoding="utf-8").read()
+        source = open(
+            os.path.join(HERE, "..", "src", "backend", "Heimdall.Backend.Api", "Security", "DevAdministratorFallback.cs"), encoding="utf-8"
+        ).read()
         self.assertIn(f'DevAdminUserId = "{uid}";', source)
         self.assertIn(f'DevAdminName = "{name}";', source)
         self.assertIn(f'DevAdminEmail = "{email}";', source)
@@ -96,6 +97,7 @@ class DemoDatasetTests(unittest.TestCase):
                     if mc["_key"] == "mc:L1-OP010:CONVEYOR-01":
                         mc["current_part_id"] = "@part:L2-OP060:optic"
             return doc
+
         text = "\n".join(self.build(mutate).errors)
         self.assertIn("NV-L3-OP090: needs exactly one Primary", text)
         self.assertIn("NOT-IN-DRAWING", text)
@@ -118,8 +120,12 @@ class FakeLuaBackend:
         if (method, path) == ("POST", "/api/v1/lua/scripts"):
             self._next += 1
             # As the API: a new id, created_by from the caller; id / createdBy of the payload are ignored.
-            record = {**copy.deepcopy(body), "id": f"00000000-0000-4000-8000-{self._next:012d}", "createdBy": "Dev Admin",
-                      "createdAt": f"2026-11-16T10:00:{self._next:02d}Z"}
+            record = {
+                **copy.deepcopy(body),
+                "id": f"00000000-0000-4000-8000-{self._next:012d}",
+                "createdBy": "Dev Admin",
+                "createdAt": f"2026-11-16T10:00:{self._next:02d}Z",
+            }
             self.scripts[record["id"]] = record
             return copy.deepcopy(record)
         if method == "PUT" and path.startswith("/api/v1/lua/scripts/"):
@@ -132,7 +138,7 @@ class FakeLuaBackend:
             emitted = 0
             for series in body["context"]["demo_series"]:  # replay_telemetry.lua
                 values = self.history.setdefault((series["machine_id"], series["metric"]), [])
-                if values[-len(series["values"]):] != series["values"]:
+                if values[-len(series["values"]) :] != series["values"]:
                     values.extend(series["values"])
                     emitted += len(series["values"])
             return {"success": True, "dryRun": False, "returnValue": emitted}
@@ -170,14 +176,15 @@ class DemoRuntimePushTests(unittest.TestCase):
         self.push(api)
         self.push(api)
         self.assertEqual(api.scripts, first)
-        self.assertEqual(api.writes(), [])                                      # no POST, no PUT
-        self.assertEqual(sum(len(v) for v in api.history.values()), samples)    # the samples were not appended again
+        self.assertEqual(api.writes(), [])  # no POST, no PUT
+        self.assertEqual(sum(len(v) for v in api.history.values()), samples)  # the samples were not appended again
 
     def test_the_replay_is_applied_not_dry_run(self):
         api = FakeLuaBackend()
         original = api.call
-        api.call = lambda method, path, body=None: ({"success": True, "dryRun": True, "returnValue": 0}
-                                                    if path == "/api/v1/lua/execute" else original(method, path, body))
+        api.call = lambda method, path, body=None: (
+            {"success": True, "dryRun": True, "returnValue": 0} if path == "/api/v1/lua/execute" else original(method, path, body)
+        )
         with self.assertRaises(seed_demo_data.DemoError):
             self.push(api)
 
@@ -194,13 +201,22 @@ class DemoRuntimePushTests(unittest.TestCase):
 
     def test_rows_of_the_sql_loader_are_matched_by_id_and_keep_their_metadata(self):
         api = FakeLuaBackend()
+
         def metadata(stored):
             return json.loads(stored) if isinstance(stored, str) else (stored or {})
 
         for row in self.ds.payload["lua_scripts"]:  # what `just demo-seed` writes
-            api.scripts[row["id"]] = {"id": row["id"].upper(), "name": row["name"], "description": row["description"],
-                                      "triggerType": row["trigger_type"], "code": row["code"], "isActive": row["is_active"],
-                                      "metadata": metadata(row["metadata_json"]), "createdBy": "demo-seed", "createdAt": "2026-11-09T20:00:00Z"}
+            api.scripts[row["id"]] = {
+                "id": row["id"].upper(),
+                "name": row["name"],
+                "description": row["description"],
+                "triggerType": row["trigger_type"],
+                "code": row["code"],
+                "isActive": row["is_active"],
+                "metadata": metadata(row["metadata_json"]),
+                "createdBy": "demo-seed",
+                "createdAt": "2026-11-09T20:00:00Z",
+            }
         before = copy.deepcopy(api.scripts)
         self.push(api)
         self.assertEqual(api.writes(), [])
@@ -210,10 +226,16 @@ class DemoRuntimePushTests(unittest.TestCase):
         api = FakeLuaBackend()
         shipped = self.manifest[0]
         code = (seed_demo_data.LUA_DIR / shipped["file"]).read_text(encoding="utf-8")
-        unmarked_copy = {"name": shipped["name"], "description": shipped["description"], "triggerType": shipped["triggerType"],
-                         "code": code, "isActive": shipped["isActive"], "metadata": dict(shipped["metadata"])}
-        api.call("POST", "/api/v1/lua/scripts", unmarked_copy)                  # a push from before the marker
-        api.call("POST", "/api/v1/lua/scripts", unmarked_copy)                  # ... and its duplicate
+        unmarked_copy = {
+            "name": shipped["name"],
+            "description": shipped["description"],
+            "triggerType": shipped["triggerType"],
+            "code": code,
+            "isActive": shipped["isActive"],
+            "metadata": dict(shipped["metadata"]),
+        }
+        api.call("POST", "/api/v1/lua/scripts", unmarked_copy)  # a push from before the marker
+        api.call("POST", "/api/v1/lua/scripts", unmarked_copy)  # ... and its duplicate
         api.call("POST", "/api/v1/lua/scripts", {**unmarked_copy, "code": "return 'my own watchdog'"})  # a person's, same name
         ids = list(api.scripts)
         api.calls.clear()
@@ -231,17 +253,27 @@ class DemoRuntimePushTests(unittest.TestCase):
         self.assertEqual(api.writes(), [])
 
     def test_plan_reports_copies_and_same_name_scripts(self):
-        wanted = [{"key": "lua:x", "id": "de30de30-0000-4000-8000-000000000001", "name": "X", "description": "d", "triggerType": 1,
-                   "code": "return 1", "isActive": True, "metadata": {"demo": "true"}}]
+        wanted = [
+            {
+                "key": "lua:x",
+                "id": "de30de30-0000-4000-8000-000000000001",
+                "name": "X",
+                "description": "d",
+                "triggerType": 1,
+                "code": "return 1",
+                "isActive": True,
+                "metadata": {"demo": "true"},
+            }
+        ]
         mine = {"name": "X", "description": "d", "triggerType": "TelemetryChange", "code": "return 1", "isActive": True}
         existing = [
             {**mine, "id": "b", "metadata": {"demo": "true", "demoSeedKey": "lua:x"}, "createdAt": "2026-01-02T00:00:00Z"},
             {**mine, "id": "a", "metadata": {"demo": "true", "demoSeedKey": "lua:x"}, "createdAt": "2026-01-01T00:00:00Z"},
             {**mine, "id": "c", "metadata": {}, "code": "return 2"},
         ]
-        step, = seed_demo_data.plan_lua_script_push(wanted, existing)
+        (step,) = seed_demo_data.plan_lua_script_push(wanted, existing)
         self.assertEqual((step["action"], step["id"], step["duplicates"], step["sameName"]), ("unchanged", "a", ["b"], ["c"]))
-        step, = seed_demo_data.plan_lua_script_push(wanted, [])
+        (step,) = seed_demo_data.plan_lua_script_push(wanted, [])
         self.assertEqual((step["action"], step["id"], step["body"]["metadata"]), ("create", None, {"demo": "true", "demoSeedKey": "lua:x"}))
 
 

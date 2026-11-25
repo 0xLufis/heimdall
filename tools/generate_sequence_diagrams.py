@@ -15,6 +15,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+
 class CodebaseAnalyzer:
     """Extracts routes, MQTT topics, SignalR events, and database actions from source code."""
 
@@ -29,19 +30,14 @@ class CodebaseAnalyzer:
         methods = []
         pattern = re.compile(
             r'\[Http(Get|Post|Put|Patch|Delete)(?:\("([^"]*)"\))?\]\s*(?:\[[^\]]+\]\s*)*public\s+async\s+Task<[^>]+>\s+(\w+)\s*\(([^)]*)\)',
-            re.MULTILINE
+            re.MULTILINE,
         )
         for match in pattern.finditer(content):
             http_verb = match.group(1)
             route = match.group(2) or ""
             method_name = match.group(3)
             params = match.group(4)
-            methods.append({
-                "verb": http_verb,
-                "route": route,
-                "name": method_name,
-                "params": params
-            })
+            methods.append({"verb": http_verb, "route": route, "name": method_name, "params": params})
         return methods
 
     def get_mqtt_topics(self) -> dict[str, str]:
@@ -59,7 +55,7 @@ class CodebaseAnalyzer:
         if not svc.exists():
             return []
         content = svc.read_text(encoding="utf-8")
-        pattern = re.compile(r'case MqttTopics\.(\w+):.*?ingestionService\.(\w+)\(', re.DOTALL)
+        pattern = re.compile(r"case MqttTopics\.(\w+):.*?ingestionService\.(\w+)\(", re.DOTALL)
         return [f"{m.group(1)} -> {m.group(2)}" for m in pattern.finditer(content)]
 
     def get_signalr_client_events(self) -> list[str]:
@@ -68,7 +64,7 @@ class CodebaseAnalyzer:
         if not hub_file.exists():
             return []
         content = hub_file.read_text(encoding="utf-8")
-        pattern = re.compile(r'Task\s+(\w+)\s*\(([^)]*)\);')
+        pattern = re.compile(r"Task\s+(\w+)\s*\(([^)]*)\);")
         return [f"{m.group(1)}({m.group(2).strip()})" for m in pattern.finditer(content)]
 
 
@@ -502,12 +498,20 @@ def update_documentation_files(builder: SequenceDiagramBuilder, root: Path):
 
 def main():
     parser = argparse.ArgumentParser(description="Generate and validate Mermaid sequence diagrams from Heimdall codebase.")
-    parser.add_argument("--output", "-o", default=str(REPO_ROOT / "docs" / "architecture" / "SEQUENCE_DIAGRAMS.md"),
-                        help="Path to output markdown file (default: docs/architecture/SEQUENCE_DIAGRAMS.md)")
-    parser.add_argument("--check", action="store_true",
-                        help="Validate that the output file exists and matches current generated content (CI mode)")
-    parser.add_argument("--update-docs", action="store_true",
-                        help="Embed diagrams directly into SYSTEM_ARCHITECTURE.md, EDGE_AGENT_AND_PROTOCOLS.md, and API_REFERENCE.md")
+    parser.add_argument(
+        "--output",
+        "-o",
+        default=str(REPO_ROOT / "docs" / "architecture" / "SEQUENCE_DIAGRAMS.md"),
+        help="Path to output markdown file (default: docs/architecture/SEQUENCE_DIAGRAMS.md)",
+    )
+    parser.add_argument(
+        "--check", action="store_true", help="Validate that the output file exists and matches current generated content (CI mode)"
+    )
+    parser.add_argument(
+        "--update-docs",
+        action="store_true",
+        help="Embed diagrams directly into SYSTEM_ARCHITECTURE.md, EDGE_AGENT_AND_PROTOCOLS.md, and API_REFERENCE.md",
+    )
     args = parser.parse_args()
 
     builder = SequenceDiagramBuilder()

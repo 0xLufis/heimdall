@@ -13,20 +13,38 @@ import json
 import os
 import re
 
-REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-SAMPLE_DIR = os.path.join(REPO_ROOT, 'src', 'frontend', 'web', 'public', 'sample')
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+SAMPLE_DIR = os.path.join(REPO_ROOT, "src", "frontend", "web", "public", "sample")
 # The drawing the plant map opens by default (map.vue: 'production_hall').
-FLOOR_PLAN_DXF = os.path.join(SAMPLE_DIR, 'production_hall.dxf')
-DIGITAL_TWIN_GLB = os.path.join(SAMPLE_DIR, 'station_digital_twin.glb')
+FLOOR_PLAN_DXF = os.path.join(SAMPLE_DIR, "production_hall.dxf")
+DIGITAL_TWIN_GLB = os.path.join(SAMPLE_DIR, "station_digital_twin.glb")
 DIGITAL_TWIN_URL = "/sample/station_digital_twin.glb"
-SECURITY_CONSTANTS_CS = os.path.join(REPO_ROOT, 'src', 'shared', 'Heimdall.Contracts', 'Security', 'SecurityConstants.cs')
+SECURITY_CONSTANTS_CS = os.path.join(REPO_ROOT, "src", "shared", "Heimdall.Contracts", "Security", "SecurityConstants.cs")
 
 # Used when SecurityConstants.cs is not available (e.g. a container that only ships seed_data/).
-FALLBACK_ROLES = frozenset({
-    "system_admin", "heimdall_admin", "admin", "plant_director", "it_admin", "it_site_admin", "engineering_admin",
-    "plant_engineering_manager", "senior_engineering_manager", "group_leader", "shift_leader", "lead_engineer",
-    "controls_engineer", "engineer", "technician", "operative_planner", "operator", "manager", "user",
-})
+FALLBACK_ROLES = frozenset(
+    {
+        "system_admin",
+        "heimdall_admin",
+        "admin",
+        "plant_director",
+        "it_admin",
+        "it_site_admin",
+        "engineering_admin",
+        "plant_engineering_manager",
+        "senior_engineering_manager",
+        "group_leader",
+        "shift_leader",
+        "lead_engineer",
+        "controls_engineer",
+        "engineer",
+        "technician",
+        "operative_planner",
+        "operator",
+        "manager",
+        "user",
+    }
+)
 
 # Node names of the sample digital twin: a machine component whose functional slot equals one of
 # them is bound to that mesh in the 3D view.
@@ -64,7 +82,7 @@ def read_glb_node_names(path=DIGITAL_TWIN_GLB):
     if data[:4] != b"glTF":
         raise ValueError(f"{path}: not a GLB file")
     chunk_len = int.from_bytes(data[12:16], "little")
-    doc = json.loads(data[20:20 + chunk_len])
+    doc = json.loads(data[20 : 20 + chunk_len])
     return [n.get("name") for n in doc.get("nodes", []) if n.get("name")]
 
 

@@ -60,7 +60,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 fleet_dir = os.path.dirname(os.path.abspath(__file__))
 if fleet_dir not in sys.path:
     sys.path.insert(0, fleet_dir)
-proto_dir = os.path.join(fleet_dir, 'proto')
+proto_dir = os.path.join(fleet_dir, "proto")
 if proto_dir not in sys.path:
     sys.path.insert(0, proto_dir)
 
@@ -68,8 +68,7 @@ from google.protobuf.timestamp_pb2 import Timestamp
 
 import system_info_pb2
 import topology
-from mqtt_transport import (MqttFleetTransport, MqttPublisher, PLC_MEMORY_CHANNEL, SYSTEM_INFO_CHANNEL,
-                            broker_from_env, parse_broker)
+from mqtt_transport import MqttFleetTransport, MqttPublisher, PLC_MEMORY_CHANNEL, SYSTEM_INFO_CHANNEL, broker_from_env, parse_broker
 from agent_lifecycle import FleetLifecycle, LifecycleStateStore, default_state_path
 from backend_client import dispatcher_from_env
 from maintenance import MaintenanceDesk
@@ -109,7 +108,7 @@ class IndustrialDeviceNode:
     is_faulty: bool = False
     extra_metadata: dict | None = None
     rng: random.Random = field(default_factory=random.Random, repr=False)
-    stations: list = field(default_factory=list, repr=False)   # StationProcess objects this IPC reports
+    stations: list = field(default_factory=list, repr=False)  # StationProcess objects this IPC reports
 
     def generate_telemetry(self, fault_rate: float = 0.0):
         self.tick_count += 1
@@ -136,30 +135,34 @@ class IndustrialDeviceNode:
                 name="OS Environment",
                 technology="Heimdall Edge Probe",
                 type="software",
-                data_json=json.dumps({
-                    **(self.extra_metadata or {}),
-                    "OsVersion": self.os_name,
-                    "IPAddress": self.ip_address,
-                    "DeviceProfile": self.profile.value,
-                    "TwinCAT_ADS_State": "Run" if not inject_fault else "Exception",
-                    "EtherCAT_DevState": "OP" if self.crc_errors < 10 else "INIT_ERR",
-                    "EtherCAT_CRCErrors": self.crc_errors
-                })
+                data_json=json.dumps(
+                    {
+                        **(self.extra_metadata or {}),
+                        "OsVersion": self.os_name,
+                        "IPAddress": self.ip_address,
+                        "DeviceProfile": self.profile.value,
+                        "TwinCAT_ADS_State": "Run" if not inject_fault else "Exception",
+                        "EtherCAT_DevState": "OP" if self.crc_errors < 10 else "INIT_ERR",
+                        "EtherCAT_CRCErrors": self.crc_errors,
+                    }
+                ),
             ),
             system_info_pb2.InventoryComponent(
                 name="Real-Time Metrics",
                 technology="Edge Telemetry",
                 type="telemetry",
-                data_json=json.dumps({
-                    "CpuLoad": f"{cpu_load:.1f}%",
-                    "RamUsage": f"{ram_load:.1f}%",
-                    "CycleJitterMicroseconds": f"{rng.randint(2, 18) + (40 if inject_fault else 0)} us",
-                    "ControlledStations": len(states),
-                    "StationsProducing": producing,
-                    "StationsFaulted": faulted,
-                    "Status": "Degraded" if (inject_fault or faulted) else "Online"
-                })
-            )
+                data_json=json.dumps(
+                    {
+                        "CpuLoad": f"{cpu_load:.1f}%",
+                        "RamUsage": f"{ram_load:.1f}%",
+                        "CycleJitterMicroseconds": f"{rng.randint(2, 18) + (40 if inject_fault else 0)} us",
+                        "ControlledStations": len(states),
+                        "StationsProducing": producing,
+                        "StationsFaulted": faulted,
+                        "Status": "Degraded" if (inject_fault or faulted) else "Online",
+                    }
+                ),
+            ),
         ]
 
         return system_info_pb2.SystemInfoRequest(
@@ -174,8 +177,8 @@ class IndustrialDeviceNode:
             disk_info=system_info_pb2.DiskInfo(
                 total_free_gb=120.0,
                 os_drive_free_gb=45.0,
-                drives={"C:": 45.0, "D:": 75.0} if "Windows" in self.os_name else {"/": 45.0, "/var": 75.0}
-            )
+                drives={"C:": 45.0, "D:": 75.0} if "Windows" in self.os_name else {"/": 45.0, "/var": 75.0},
+            ),
         )
 
 
@@ -249,11 +252,14 @@ class SimulatorHttpHandler(BaseHTTPRequestHandler):
                     sim.publish_station_now(station)
                     return self._ok(f"Fault injected into station {station.spec.station_id}", target=station.spec.station_id)
                 matched = sim.inject_node_fault(payload.get("hostname"))
-                return self._send(200, {
-                    "success": True,
-                    "target": matched.hostname if matched else None,
-                    "message": f"Fault injected into {matched.hostname if matched else 'none'}"
-                })
+                return self._send(
+                    200,
+                    {
+                        "success": True,
+                        "target": matched.hostname if matched else None,
+                        "message": f"Fault injected into {matched.hostname if matched else 'none'}",
+                    },
+                )
 
             if path == "/api/clear-faults":
                 sim.clear_node_faults()
@@ -275,9 +281,12 @@ class SimulatorHttpHandler(BaseHTTPRequestHandler):
             if path == "/api/activity":
                 with sim.lock:
                     rate = sim.desk.set_rate(float(payload.get("incident_rate", sim.desk.rate)))
-                return self._ok(f"Failure rate set to {rate:g} per station and simulated hour"
-                                + ("" if sim.dispatcher else " (activity disabled: start with --activity)"),
-                                incident_rate=rate, enabled=sim.dispatcher is not None)
+                return self._ok(
+                    f"Failure rate set to {rate:g} per station and simulated hour"
+                    + ("" if sim.dispatcher else " (activity disabled: start with --activity)"),
+                    incident_rate=rate,
+                    enabled=sim.dispatcher is not None,
+                )
 
             if path == "/api/scenario":
                 with sim.lock:
@@ -300,8 +309,9 @@ class SimulatorHttpHandler(BaseHTTPRequestHandler):
                         st.line_stop(self._duration(payload))
                 if not targets:
                     return self._fail(404, f"Unknown line '{payload.get('line')}'")
-                return self._ok(f"Line {payload.get('line')} stopped ({len(targets)} stations)",
-                                targets=[st.spec.station_id for st in targets])
+                return self._ok(
+                    f"Line {payload.get('line')} stopped ({len(targets)} stations)", targets=[st.spec.station_id for st in targets]
+                )
 
             if path in ("/api/station/fault", "/api/station/drift", "/api/station/maintenance"):
                 station = plant.get(payload.get("station"))
@@ -316,8 +326,9 @@ class SimulatorHttpHandler(BaseHTTPRequestHandler):
                         msg = f"Station {station.spec.station_id} set to maintenance"
                     else:
                         profile = str(payload.get("profile") or "")
-                        station.start_drift(profile, duration_s=self._duration(payload) or 600.0,
-                                            magnitude=float(payload.get("magnitude") or 1.0))
+                        station.start_drift(
+                            profile, duration_s=self._duration(payload) or 600.0, magnitude=float(payload.get("magnitude") or 1.0)
+                        )
                         msg = f"Drift '{profile}' started on station {station.spec.station_id}"
                 sim.publish_station_now(station)
                 return self._ok(msg, target=station.spec.station_id)
@@ -329,8 +340,7 @@ class SimulatorHttpHandler(BaseHTTPRequestHandler):
                 node = sim.power_loss(payload.get("hostname"), duration)
                 if node is None:
                     return self._fail(404, f"Unknown IPC '{payload.get('hostname')}'")
-                return self._ok(f"Power cut on {node.hostname} for {duration:g}s (last will now, start report after)",
-                                target=node.hostname)
+                return self._ok(f"Power cut on {node.hostname} for {duration:g}s (last will now, start report after)", target=node.hostname)
 
             return self._fail(404, "unknown endpoint")
         except (ValueError, TypeError) as e:
@@ -362,12 +372,25 @@ def start_control_server(simulator, port: int = 5055, host: str | None = None):
 
 
 class IndustrialFleetSimulator:
-    def __init__(self, broker: str | None = None, fault_rate: float = 0.0,
-                 client: str = None, dataset: str = "enterprise", seed: int | None = None,
-                 station_interval: float = 2.0, heartbeat_interval: float = 10.0,
-                 stations_enabled: bool = True, speed: float = 1.0, station_fault_rate: float = 0.0,
-                 activity: bool = False, incident_rate: float = 0.05, backend_url: str | None = None,
-                 api_token: str | None = None, lifecycle: bool = False, allow_unknown_client: bool = False):
+    def __init__(
+        self,
+        broker: str | None = None,
+        fault_rate: float = 0.0,
+        client: str = None,
+        dataset: str = "enterprise",
+        seed: int | None = None,
+        station_interval: float = 2.0,
+        heartbeat_interval: float = 10.0,
+        stations_enabled: bool = True,
+        speed: float = 1.0,
+        station_fault_rate: float = 0.0,
+        activity: bool = False,
+        incident_rate: float = 0.05,
+        backend_url: str | None = None,
+        api_token: str | None = None,
+        lifecycle: bool = False,
+        allow_unknown_client: bool = False,
+    ):
         self.broker_host, self.broker_port = parse_broker(broker) if broker else broker_from_env()
         self.fault_rate = fault_rate
         self.client = client
@@ -388,11 +411,16 @@ class IndustrialFleetSimulator:
                 raise UnknownClientError(
                     f"--client {self.client!r} is not a controller of dataset '{self.dataset}' ({len(known)} known, e.g. "
                     f"{', '.join(known[:3])}). Use one of its hostnames, or --allow-unknown-client to simulate an "
-                    "unregistered IPC on purpose (the backend registers it as a new client PC).")
+                    "unregistered IPC on purpose (the backend registers it as a new client PC)."
+                )
             else:
-                profile = DeviceProfile.ROBOT_CELL if "ROBOT" in self.client.upper() else \
-                          DeviceProfile.SIMATIC_IPC if "ASSEMBLY" in self.client.upper() else \
-                          DeviceProfile.TWINCAT_IPC
+                profile = (
+                    DeviceProfile.ROBOT_CELL
+                    if "ROBOT" in self.client.upper()
+                    else DeviceProfile.SIMATIC_IPC
+                    if "ASSEMBLY" in self.client.upper()
+                    else DeviceProfile.TWINCAT_IPC
+                )
                 client_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, self.client))
                 mac = f"02:{client_id[0:2]}:{client_id[2:4]}:{client_id[4:6]}:{client_id[6:8]}:{client_id[9:11]}".upper()
                 self.nodes = [
@@ -402,7 +430,7 @@ class IndustrialFleetSimulator:
                         mac_address=mac,
                         ip_address="192.168.100.50",
                         profile=profile,
-                        os_name="Windows 10 IoT"
+                        os_name="Windows 10 IoT",
                     )
                 ]
             # Only stations whose reporting controller is still simulated.
@@ -412,8 +440,7 @@ class IndustrialFleetSimulator:
             n.rng = random.Random(stable_seed(self.seed, n.hostname))
 
         self._ip_by_identifier: dict[str, str] = {n.machine_identifier: n.ip_address for n in self.nodes}
-        self.plant = PlantModel(station_specs if stations_enabled else [], seed=self.seed,
-                                random_fault_rate=station_fault_rate)
+        self.plant = PlantModel(station_specs if stations_enabled else [], seed=self.seed, random_fault_rate=station_fault_rate)
         self.plant.set_speed(speed)
         for n in self.nodes:
             n.stations = [st for st in self.plant.stations.values() if st.spec.controller_machine_identifier == n.machine_identifier]
@@ -445,16 +472,20 @@ class IndustrialFleetSimulator:
         if not controllers:
             raise DatasetUnavailableError(
                 f"dataset '{self.dataset}' has no controllers (fixtures/enterprise_plant_dataset.json, "
-                "seed_data/production_topology.json or seed_data/demo/plant.json missing?)")
-        nodes = [IndustrialDeviceNode(
-            hostname=c.hostname,
-            machine_identifier=c.machine_identifier,
-            mac_address=c.mac_address,
-            ip_address=c.ip_address,
-            profile=_profile_from_label(c.profile),
-            os_name=c.os_name,
-            extra_metadata=c.metadata
-        ) for c in controllers]
+                "seed_data/production_topology.json or seed_data/demo/plant.json missing?)"
+            )
+        nodes = [
+            IndustrialDeviceNode(
+                hostname=c.hostname,
+                machine_identifier=c.machine_identifier,
+                mac_address=c.mac_address,
+                ip_address=c.ip_address,
+                profile=_profile_from_label(c.profile),
+                os_name=c.os_name,
+                extra_metadata=c.metadata,
+            )
+            for c in controllers
+        ]
         return nodes, stations
 
     # ------------------------------------------------------------------ transport
@@ -483,9 +514,11 @@ class IndustrialFleetSimulator:
         host, port = self.broker_host, self.broker_port
         self.lifecycle = FleetLifecycle(
             self.nodes,
-            lambda name, will, on_connected: MqttPublisher(host, port, client_name=name, will=will, on_connected=on_connected,
-                                                           machine_identifier=will[0]),
-            LifecycleStateStore(default_state_path(self.dataset)))
+            lambda name, will, on_connected: MqttPublisher(
+                host, port, client_name=name, will=will, on_connected=on_connected, machine_identifier=will[0]
+            ),
+            LifecycleStateStore(default_state_path(self.dataset)),
+        )
         self.lifecycle.start()
         return self.lifecycle
 
@@ -518,8 +551,9 @@ class IndustrialFleetSimulator:
             return False
         try:
             req = node.generate_telemetry(self.fault_rate)
-            ok = bool(self.mqtt and self.mqtt.publish(node.machine_identifier, SYSTEM_INFO_CHANNEL,
-                                                       req.SerializeToString(), qos=1, wait=wait))
+            ok = bool(
+                self.mqtt and self.mqtt.publish(node.machine_identifier, SYSTEM_INFO_CHANNEL, req.SerializeToString(), qos=1, wait=wait)
+            )
         except Exception:
             ok = False
         if ok:
@@ -531,10 +565,13 @@ class IndustrialFleetSimulator:
     def send_station_block(self, station, wait: float = 0.0) -> bool:
         try:
             spec = station.spec
-            block = build_station_block(spec.station_id, station.sample(),
-                                        ip_address=self._ip_by_identifier.get(spec.controller_machine_identifier))
-            ok = bool(self.mqtt and self.mqtt.publish(spec.controller_machine_identifier, PLC_MEMORY_CHANNEL,
-                                                       block.SerializeToString(), qos=1, wait=wait))
+            block = build_station_block(
+                spec.station_id, station.sample(), ip_address=self._ip_by_identifier.get(spec.controller_machine_identifier)
+            )
+            ok = bool(
+                self.mqtt
+                and self.mqtt.publish(spec.controller_machine_identifier, PLC_MEMORY_CHANNEL, block.SerializeToString(), qos=1, wait=wait)
+            )
         except Exception:
             ok = False
         if ok:
@@ -595,7 +632,7 @@ class IndustrialFleetSimulator:
                     "ip": n.ip_address,
                     "faulty": n.is_faulty,
                     "crc_errors": n.crc_errors,
-                    "ticks": n.tick_count
+                    "ticks": n.tick_count,
                 }
                 for n in self.nodes
             ],
@@ -607,8 +644,7 @@ class IndustrialFleetSimulator:
     def _maintenance_status(self) -> dict:
         with self.lock:
             desk = self.desk.describe()
-        return {"enabled": self.dispatcher is not None, **desk,
-                "backend_api": self.dispatcher.describe() if self.dispatcher else None}
+        return {"enabled": self.dispatcher is not None, **desk, "backend_api": self.dispatcher.describe() if self.dispatcher else None}
 
     # ------------------------------------------------------------------ run modes
     def run_smoke_test(self, count: int = 10):
@@ -623,8 +659,10 @@ class IndustrialFleetSimulator:
         self.plant.step(self.station_interval)
         ok_stations = sum(1 for st in sample_stations if self.send_station_block(st, wait=5.0))
         self.mqtt.stop()
-        print(f"Smoke Test Result: {ok_nodes}/{len(sample_nodes)} heartbeats and "
-              f"{ok_stations}/{len(sample_stations)} station blocks acknowledged by the broker.")
+        print(
+            f"Smoke Test Result: {ok_nodes}/{len(sample_nodes)} heartbeats and "
+            f"{ok_stations}/{len(sample_stations)} station blocks acknowledged by the broker."
+        )
         print("Note: a broker acknowledgement (QoS 1) confirms delivery to the broker, not that the backend ingested the message.")
         return ok_nodes == len(sample_nodes) and ok_stations == len(sample_stations)
 
@@ -661,9 +699,11 @@ class IndustrialFleetSimulator:
         start_control_server(self, port=int(os.environ.get("HTTP_PORT", "5055")))
         print("==================================================================")
         print(f"  Heimdall Edge Fleet Simulator - Dataset: {self.dataset} | Seed: {self.seed}")
-        print(f"  IPC nodes: {len(self.nodes)} | Stations: {len(self.plant.stations)} "
-              f"(every {self.station_interval:g}s, speed {self.plant.speed:g}x)")
-        print(f"  MQTT broker: {self.broker_host}:{self.broker_port} | IPC fault rate: {self.fault_rate*100:.1f}%")
+        print(
+            f"  IPC nodes: {len(self.nodes)} | Stations: {len(self.plant.stations)} "
+            f"(every {self.station_interval:g}s, speed {self.plant.speed:g}x)"
+        )
+        print(f"  MQTT broker: {self.broker_host}:{self.broker_port} | IPC fault rate: {self.fault_rate * 100:.1f}%")
         print("==================================================================")
 
         if scenario:
@@ -672,8 +712,7 @@ class IndustrialFleetSimulator:
         # The lifecycle connections (with the last will) come first: the transport reuses them for the
         # node's reports instead of opening a second connection per device.
         if self.start_lifecycle() is not None:
-            print(f"  Agent lifecycle: {len(self.nodes)} agent connections with last will "
-                  f"(session markers in {self.lifecycle.store.path})")
+            print(f"  Agent lifecycle: {len(self.nodes)} agent connections with last will (session markers in {self.lifecycle.store.path})")
             threading.Thread(target=self._lifecycle_heartbeat_loop, daemon=True).start()
         if not self.connect(timeout=5.0):
             print("  MQTT broker not reachable yet - retrying in the background (start the backend).")
@@ -683,6 +722,7 @@ class IndustrialFleetSimulator:
         def on_sigterm(signum, frame):
             stop_signal["name"] = "SIGTERM"
             raise KeyboardInterrupt
+
         try:
             signal.signal(signal.SIGTERM, on_sigterm)
         except ValueError:
@@ -716,16 +756,23 @@ class IndustrialFleetSimulator:
                     elapsed = time.time() - start_time
                     rate = self.total_dispatched / max(1.0, elapsed)
                     up, total = self.mqtt.connected_count(), len(self.mqtt.links())
-                    link = (f"connected ({up}/{total} devices)" if up == total else
-                            f"{up}/{total} devices connected ({self.mqtt.last_error or 'connecting'})")
-                    msg = (f"[Fleet Live Monitor] MQTT: {link} | Dispatched: {self.total_dispatched} msgs "
-                           f"({self.station_blocks_dispatched} station blocks) | Rate: {rate:.1f} msg/s | "
-                           f"Errors: {self.total_errors} | Nodes: {len(self.nodes)} | Stations: {len(self.plant.stations)}")
+                    link = (
+                        f"connected ({up}/{total} devices)"
+                        if up == total
+                        else f"{up}/{total} devices connected ({self.mqtt.last_error or 'connecting'})"
+                    )
+                    msg = (
+                        f"[Fleet Live Monitor] MQTT: {link} | Dispatched: {self.total_dispatched} msgs "
+                        f"({self.station_blocks_dispatched} station blocks) | Rate: {rate:.1f} msg/s | "
+                        f"Errors: {self.total_errors} | Nodes: {len(self.nodes)} | Stations: {len(self.plant.stations)}"
+                    )
                     if self.dispatcher is not None:
                         done = self.dispatcher.stats
-                        msg += (f" | Tickets: {done.get('raise', 0)} raised, {done.get('close', 0)} closed, "
-                                f"{done.get('consume', 0)} parts used, queue {self.dispatcher.queue.qsize()}"
-                                + (f" (API: {self.dispatcher.last_error[:60]})" if self.dispatcher.last_error else ""))
+                        msg += (
+                            f" | Tickets: {done.get('raise', 0)} raised, {done.get('close', 0)} closed, "
+                            f"{done.get('consume', 0)} parts used, queue {self.dispatcher.queue.qsize()}"
+                            + (f" (API: {self.dispatcher.last_error[:60]})" if self.dispatcher.last_error else "")
+                        )
                     if sys.stdout.isatty():
                         sys.stdout.write(f"\r{msg}")
                         sys.stdout.flush()
@@ -753,36 +800,74 @@ class DatasetUnavailableError(RuntimeError):
 
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Heimdall Edge Fleet Simulator (MQTT)")
-    parser.add_argument("--broker", default=os.environ.get("MQTT_BROKER") or None,
-                        help="MQTT broker host[:port] (default: MQTT_BROKER_HOST/MQTT_BROKER_PORT or 127.0.0.1:1883)")
-    parser.add_argument("--dataset", choices=("enterprise", "demo", "all"),
-                        default=os.environ.get("SIM_DATASET", "enterprise"),
-                        help="Plant to impersonate: enterprise (db-seed), demo (Nordvik NV1, demo-seed) or all")
-    parser.add_argument("--client", type=str, default=None,
-                        help="Simulate only this controller (a hostname of the dataset; anything else is an error)")
-    parser.add_argument("--allow-unknown-client", action="store_true",
-                        help="With --client: simulate a hostname that is in no dataset (the backend registers it as a new client PC)")
-    parser.add_argument("--fault-rate", type=float, default=0.0, help="Random IPC heartbeat anomaly rate (0.0 to 1.0; default 0: only via the control API)")
-    parser.add_argument("--activity", dest="activity", action="store_true", default=env_flag("SIM_ACTIVITY", True),
-                        help="Turn station faults into tickets / spare-part use through the backend REST API (default; SIM_ACTIVITY=0 disables)")
+    parser.add_argument(
+        "--broker",
+        default=os.environ.get("MQTT_BROKER") or None,
+        help="MQTT broker host[:port] (default: MQTT_BROKER_HOST/MQTT_BROKER_PORT or 127.0.0.1:1883)",
+    )
+    parser.add_argument(
+        "--dataset",
+        choices=("enterprise", "demo", "all"),
+        default=os.environ.get("SIM_DATASET", "enterprise"),
+        help="Plant to impersonate: enterprise (db-seed), demo (Nordvik NV1, demo-seed) or all",
+    )
+    parser.add_argument(
+        "--client", type=str, default=None, help="Simulate only this controller (a hostname of the dataset; anything else is an error)"
+    )
+    parser.add_argument(
+        "--allow-unknown-client",
+        action="store_true",
+        help="With --client: simulate a hostname that is in no dataset (the backend registers it as a new client PC)",
+    )
+    parser.add_argument(
+        "--fault-rate", type=float, default=0.0, help="Random IPC heartbeat anomaly rate (0.0 to 1.0; default 0: only via the control API)"
+    )
+    parser.add_argument(
+        "--activity",
+        dest="activity",
+        action="store_true",
+        default=env_flag("SIM_ACTIVITY", True),
+        help="Turn station faults into tickets / spare-part use through the backend REST API (default; SIM_ACTIVITY=0 disables)",
+    )
     parser.add_argument("--no-activity", dest="activity", action="store_false", help="Telemetry and heartbeats only")
-    parser.add_argument("--incident-rate", type=float, default=float(os.environ.get("SIM_INCIDENT_RATE", "0.05")),
-                        help="Failures per station and simulated hour (default 0.05)")
-    parser.add_argument("--backend-url", default=os.environ.get("BACKEND_API_URL") or "http://127.0.0.1:5099", help="Backend REST API base URL")
-    parser.add_argument("--api-token", default=os.environ.get("HEIMDALL_SIM_API_TOKEN") or None,
-                        help="Better-Auth session token for the REST calls (a Development backend accepts none)")
-    parser.add_argument("--station-fault-rate", type=float, default=0.0,
-                        help="Spontaneous station faults per simulated hour (default 0: faults only via the control API)")
-    parser.add_argument("--station-interval", type=float, default=float(os.environ.get("SIM_STATION_INTERVAL", "2.0")),
-                        help="Seconds between station telemetry blocks")
+    parser.add_argument(
+        "--incident-rate",
+        type=float,
+        default=float(os.environ.get("SIM_INCIDENT_RATE", "0.05")),
+        help="Failures per station and simulated hour (default 0.05)",
+    )
+    parser.add_argument(
+        "--backend-url", default=os.environ.get("BACKEND_API_URL") or "http://127.0.0.1:5099", help="Backend REST API base URL"
+    )
+    parser.add_argument(
+        "--api-token",
+        default=os.environ.get("HEIMDALL_SIM_API_TOKEN") or None,
+        help="Better-Auth session token for the REST calls (a Development backend accepts none)",
+    )
+    parser.add_argument(
+        "--station-fault-rate",
+        type=float,
+        default=0.0,
+        help="Spontaneous station faults per simulated hour (default 0: faults only via the control API)",
+    )
+    parser.add_argument(
+        "--station-interval",
+        type=float,
+        default=float(os.environ.get("SIM_STATION_INTERVAL", "2.0")),
+        help="Seconds between station telemetry blocks",
+    )
     parser.add_argument("--heartbeat-interval", type=float, default=10.0, help="Mean seconds between IPC heartbeats")
     parser.add_argument("--speed", type=float, default=1.0, help="Simulated seconds per wall-clock second")
     parser.add_argument("--seed", type=int, default=None, help="Seed for reproducible station behaviour")
     parser.add_argument("--scenario", choices=SCENARIOS, default=None, help="Scenario to apply at start-up")
     parser.add_argument("--no-stations", action="store_true", help="Only send IPC heartbeats")
-    parser.add_argument("--no-lifecycle", dest="lifecycle", action="store_false",
-                        default=env_flag("SIM_LIFECYCLE", True),
-                        help="Do not emit agent lifecycle reports / last wills (default on; SIM_LIFECYCLE=0 disables)")
+    parser.add_argument(
+        "--no-lifecycle",
+        dest="lifecycle",
+        action="store_false",
+        default=env_flag("SIM_LIFECYCLE", True),
+        help="Do not emit agent lifecycle reports / last wills (default on; SIM_LIFECYCLE=0 disables)",
+    )
     parser.add_argument("--smoke-test", action="store_true", help="Publish one round to the broker and exit")
     parser.add_argument("--count", type=int, default=10, help="Number of nodes / stations for the smoke test")
     return parser
@@ -792,12 +877,23 @@ if __name__ == "__main__":
     args = build_arg_parser().parse_args()
     try:
         simulator = IndustrialFleetSimulator(
-            broker=args.broker, fault_rate=args.fault_rate, client=args.client, dataset=args.dataset,
-            seed=args.seed, station_interval=args.station_interval, heartbeat_interval=args.heartbeat_interval,
-            stations_enabled=not args.no_stations, speed=args.speed, station_fault_rate=args.station_fault_rate,
-            activity=args.activity and not args.smoke_test, incident_rate=args.incident_rate,
-            backend_url=args.backend_url, api_token=args.api_token,
-            lifecycle=args.lifecycle and not args.smoke_test, allow_unknown_client=args.allow_unknown_client)
+            broker=args.broker,
+            fault_rate=args.fault_rate,
+            client=args.client,
+            dataset=args.dataset,
+            seed=args.seed,
+            station_interval=args.station_interval,
+            heartbeat_interval=args.heartbeat_interval,
+            stations_enabled=not args.no_stations,
+            speed=args.speed,
+            station_fault_rate=args.station_fault_rate,
+            activity=args.activity and not args.smoke_test,
+            incident_rate=args.incident_rate,
+            backend_url=args.backend_url,
+            api_token=args.api_token,
+            lifecycle=args.lifecycle and not args.smoke_test,
+            allow_unknown_client=args.allow_unknown_client,
+        )
     except (UnknownClientError, DatasetUnavailableError) as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(2)

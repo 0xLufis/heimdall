@@ -27,14 +27,14 @@ from topology import PlantProfile
 
 @dataclass(frozen=True)
 class FaultMode:
-    code: str                                   # alarm code (PLC / NET / COMM / ELEC in the code steer the backend's dispatch)
+    code: str  # alarm code (PLC / NET / COMM / ELEC in the code steer the backend's dispatch)
     title: str
     description: str
-    priority: str = "High"                      # Critical | High | Medium | Low
+    priority: str = "High"  # Critical | High | Medium | Low
     line_stop: bool = False
-    drift: str | None = None                 # reach the fault through this drift profile instead of faulting at once
-    slot: str | None = None                  # component slot the alarm points at
-    resources: tuple[tuple[str, str], ...] = () # ("slot" | "consumable", class) in order of preference
+    drift: str | None = None  # reach the fault through this drift profile instead of faulting at once
+    slot: str | None = None  # component slot the alarm points at
+    resources: tuple[tuple[str, str], ...] = ()  # ("slot" | "consumable", class) in order of preference
     repair_min: tuple[float, float] = (10.0, 25.0)
     weight: float = 1.0
 
@@ -47,64 +47,198 @@ def _m(code, title, description, **kw) -> FaultMode:
 # a class the loaded dataset does not stock is skipped, so the same catalogue serves both plants.
 FAULT_MODES: dict[str, tuple[FaultMode, ...]] = {
     "ConveyorTransfer": (
-        _m("ALM-CNV-101", "Pallet jam at stopper", "Pallet did not leave the stopper position within the monitoring time.",
-           priority="Medium", slot="CONVEYOR-01", resources=(("consumable", "PROX-SENSOR"), ("consumable", "PNEU-FITTING")), repair_min=(6, 15), weight=2),
-        _m("ALM-ELEC-CNV-012", "Conveyor drive inverter tripped", "Drive inverter reports overcurrent; the conveyor section is stopped.",
-           line_stop=True, slot="CONVEYOR-01", resources=(("slot", "DRIVE-INVERTER"),), repair_min=(20, 40)),
+        _m(
+            "ALM-CNV-101",
+            "Pallet jam at stopper",
+            "Pallet did not leave the stopper position within the monitoring time.",
+            priority="Medium",
+            slot="CONVEYOR-01",
+            resources=(("consumable", "PROX-SENSOR"), ("consumable", "PNEU-FITTING")),
+            repair_min=(6, 15),
+            weight=2,
+        ),
+        _m(
+            "ALM-ELEC-CNV-012",
+            "Conveyor drive inverter tripped",
+            "Drive inverter reports overcurrent; the conveyor section is stopped.",
+            line_stop=True,
+            slot="CONVEYOR-01",
+            resources=(("slot", "DRIVE-INVERTER"),),
+            repair_min=(20, 40),
+        ),
     ),
     "Dispenser": (
-        _m("ALM-DSP-112", "Dispense flow below limit", "Flow meter below the lower limit for 10 cycles; static mixer nozzle suspected.",
-           slot="TOOL-HEAD-01", resources=(("consumable", "DISP-NOZZLE"),), repair_min=(10, 20), weight=2),
-        _m("ALM-DSP-140", "Dosing valve does not close", "Valve feedback missing after the dosing shot; material drips.",
-           slot="TOOL-HEAD-01", resources=(("slot", "VALVE-TERMINAL"), ("consumable", "PNEU-VALVE")), repair_min=(25, 45)),
+        _m(
+            "ALM-DSP-112",
+            "Dispense flow below limit",
+            "Flow meter below the lower limit for 10 cycles; static mixer nozzle suspected.",
+            slot="TOOL-HEAD-01",
+            resources=(("consumable", "DISP-NOZZLE"),),
+            repair_min=(10, 20),
+            weight=2,
+        ),
+        _m(
+            "ALM-DSP-140",
+            "Dosing valve does not close",
+            "Valve feedback missing after the dosing shot; material drips.",
+            slot="TOOL-HEAD-01",
+            resources=(("slot", "VALVE-TERMINAL"), ("consumable", "PNEU-VALVE")),
+            repair_min=(25, 45),
+        ),
     ),
     "FasteningStation": (
-        _m("ALM-FST-208", "Torque outside window", "Final torque below the lower window on consecutive cycles.",
-           slot="TOOL-HEAD-01", resources=(("slot", "TIGHTENING-SPINDLE"),), repair_min=(20, 40)),
-        _m("ALM-FST-031", "Screw feed jam", "No screw present at the bit after two feed attempts.",
-           priority="Medium", slot="TOOL-HEAD-01", resources=(("consumable", "FASTENER"),), repair_min=(5, 12), weight=2),
+        _m(
+            "ALM-FST-208",
+            "Torque outside window",
+            "Final torque below the lower window on consecutive cycles.",
+            slot="TOOL-HEAD-01",
+            resources=(("slot", "TIGHTENING-SPINDLE"),),
+            repair_min=(20, 40),
+        ),
+        _m(
+            "ALM-FST-031",
+            "Screw feed jam",
+            "No screw present at the bit after two feed attempts.",
+            priority="Medium",
+            slot="TOOL-HEAD-01",
+            resources=(("consumable", "FASTENER"),),
+            repair_min=(5, 12),
+            weight=2,
+        ),
     ),
     "LaserWelder": (
-        _m("ALM-LSR-217", "Laser power drift", "Laser power at the workpiece is falling while the optics heat up.",
-           priority="Critical", line_stop=True, drift="laser_drift", slot="TOOL-HEAD-01",
-           resources=(("consumable", "PROTECTIVE-GLASS"), ("slot", "LASER-OPTIC")), repair_min=(20, 45), weight=2),
-        _m("ALM-LSR-230", "Seam tracking axis following error", "Following error of the seam tracking axis above the limit.",
-           slot="GANTRY-X-01", resources=(("slot", "SERVO-DRIVE"), ("consumable", "SERVO-MOTOR")), repair_min=(30, 50)),
+        _m(
+            "ALM-LSR-217",
+            "Laser power drift",
+            "Laser power at the workpiece is falling while the optics heat up.",
+            priority="Critical",
+            line_stop=True,
+            drift="laser_drift",
+            slot="TOOL-HEAD-01",
+            resources=(("consumable", "PROTECTIVE-GLASS"), ("slot", "LASER-OPTIC")),
+            repair_min=(20, 45),
+            weight=2,
+        ),
+        _m(
+            "ALM-LSR-230",
+            "Seam tracking axis following error",
+            "Following error of the seam tracking axis above the limit.",
+            slot="GANTRY-X-01",
+            resources=(("slot", "SERVO-DRIVE"), ("consumable", "SERVO-MOTOR")),
+            repair_min=(30, 50),
+        ),
     ),
     "LaserSource": (
-        _m("ALM-LSR-240", "Laser source chiller flow low", "Cooling water flow below the minimum; the source is interlocked.", repair_min=(15, 30)),
+        _m(
+            "ALM-LSR-240",
+            "Laser source chiller flow low",
+            "Cooling water flow below the minimum; the source is interlocked.",
+            repair_min=(15, 30),
+        ),
     ),
     "LaserMarker": (
-        _m("ALM-LSR-260", "Marking laser not ready", "Marking laser did not report ready within the cycle.", priority="Medium", repair_min=(8, 20)),
+        _m(
+            "ALM-LSR-260",
+            "Marking laser not ready",
+            "Marking laser did not report ready within the cycle.",
+            priority="Medium",
+            repair_min=(8, 20),
+        ),
     ),
     "EOLTester": (
-        _m("ALM-NET-077", "Test bench communication timeout", "The test sequencer lost the fieldbus connection to the bench I/O.",
-           slot="PANEL-STATUS-01", resources=(("slot", "NET-SWITCH"),), repair_min=(15, 30)),
-        _m("ALM-EOL-052", "Dyno drive fault", "Load machine drive reports a fault during the run-up.",
-           slot="GANTRY-X-01", resources=(("slot", "SERVO-DRIVE"),), repair_min=(30, 50)),
+        _m(
+            "ALM-NET-077",
+            "Test bench communication timeout",
+            "The test sequencer lost the fieldbus connection to the bench I/O.",
+            slot="PANEL-STATUS-01",
+            resources=(("slot", "NET-SWITCH"),),
+            repair_min=(15, 30),
+        ),
+        _m(
+            "ALM-EOL-052",
+            "Dyno drive fault",
+            "Load machine drive reports a fault during the run-up.",
+            slot="GANTRY-X-01",
+            resources=(("slot", "SERVO-DRIVE"),),
+            repair_min=(30, 50),
+        ),
     ),
     "RobotCell": (
-        _m("ALM-ROB-330", "Safety scanner protective field fault", "Protective field infringed without a person in the cell; scanner contaminated or defective.",
-           slot="VISION-CAM-01", resources=(("slot", "SAFETY-SCANNER"),), repair_min=(20, 35)),
-        _m("ALM-ROB-410", "Robot axis vibration", "Axis vibration is rising; gearbox or bearing wear suspected.",
-           drift="bearing_wear", slot="GANTRY-X-01", resources=(("slot", "ROBOT-CTRL"), ("slot", "SERVO-DRIVE")), repair_min=(30, 55)),
+        _m(
+            "ALM-ROB-330",
+            "Safety scanner protective field fault",
+            "Protective field infringed without a person in the cell; scanner contaminated or defective.",
+            slot="VISION-CAM-01",
+            resources=(("slot", "SAFETY-SCANNER"),),
+            repair_min=(20, 35),
+        ),
+        _m(
+            "ALM-ROB-410",
+            "Robot axis vibration",
+            "Axis vibration is rising; gearbox or bearing wear suspected.",
+            drift="bearing_wear",
+            slot="GANTRY-X-01",
+            resources=(("slot", "ROBOT-CTRL"), ("slot", "SERVO-DRIVE")),
+            repair_min=(30, 55),
+        ),
     ),
     "VisionInspection": (
-        _m("ALM-VIS-064", "Camera image acquisition timeout", "No image received within the trigger window.",
-           slot="VISION-CAM-01", resources=(("slot", "VISION-CAM"),), repair_min=(15, 30)),
-        _m("ALM-VIS-011", "Illumination intensity low", "Auto-exposure reached its limit; lighting degraded.", priority="Low", slot="VISION-CAM-01", repair_min=(10, 20), weight=2),
+        _m(
+            "ALM-VIS-064",
+            "Camera image acquisition timeout",
+            "No image received within the trigger window.",
+            slot="VISION-CAM-01",
+            resources=(("slot", "VISION-CAM"),),
+            repair_min=(15, 30),
+        ),
+        _m(
+            "ALM-VIS-011",
+            "Illumination intensity low",
+            "Auto-exposure reached its limit; lighting degraded.",
+            priority="Low",
+            slot="VISION-CAM-01",
+            repair_min=(10, 20),
+            weight=2,
+        ),
     ),
     "ServoPress": (
-        _m("ALM-PRS-031", "Press force curve outside envelope", "Force-displacement curve left the envelope on consecutive parts.",
-           slot="TOOL-HEAD-01", resources=(("slot", "PRESS-DRIVE"),), repair_min=(25, 45)),
-        _m("ALM-PRS-090", "Press axis vibration", "Vibration of the press axis is rising.", drift="bearing_wear", slot="GANTRY-Z-01",
-           resources=(("slot", "SERVO-DRIVE"), ("consumable", "SERVO-MOTOR")), repair_min=(25, 40)),
+        _m(
+            "ALM-PRS-031",
+            "Press force curve outside envelope",
+            "Force-displacement curve left the envelope on consecutive parts.",
+            slot="TOOL-HEAD-01",
+            resources=(("slot", "PRESS-DRIVE"),),
+            repair_min=(25, 45),
+        ),
+        _m(
+            "ALM-PRS-090",
+            "Press axis vibration",
+            "Vibration of the press axis is rising.",
+            drift="bearing_wear",
+            slot="GANTRY-Z-01",
+            resources=(("slot", "SERVO-DRIVE"), ("consumable", "SERVO-MOTOR")),
+            repair_min=(25, 40),
+        ),
     ),
     "CncMachining": (
-        _m("ALM-SPN-045", "Spindle vibration rising", "Spindle vibration envelope is rising towards the alarm limit; bearing wear suspected.",
-           drift="bearing_wear", slot="TOOL-HEAD-01", resources=(("consumable", "SPINDLE-BEARING"),), repair_min=(45, 90)),
-        _m("ALM-CNC-120", "Tool changer position fault", "Tool changer did not reach its end position.", priority="Medium",
-           resources=(("consumable", "PROX-SENSOR"),), repair_min=(15, 30), weight=2),
+        _m(
+            "ALM-SPN-045",
+            "Spindle vibration rising",
+            "Spindle vibration envelope is rising towards the alarm limit; bearing wear suspected.",
+            drift="bearing_wear",
+            slot="TOOL-HEAD-01",
+            resources=(("consumable", "SPINDLE-BEARING"),),
+            repair_min=(45, 90),
+        ),
+        _m(
+            "ALM-CNC-120",
+            "Tool changer position fault",
+            "Tool changer did not reach its end position.",
+            priority="Medium",
+            resources=(("consumable", "PROX-SENSOR"),),
+            repair_min=(15, 30),
+            weight=2,
+        ),
     ),
 }
 DEFAULT_MODES: tuple[FaultMode, ...] = (
@@ -135,9 +269,10 @@ def resource_classes() -> dict[str, set]:
 @dataclass
 class Action:
     """One thing that happens on a ticket / in the store. `at_s` is simulated time."""
-    kind: str                  # raise | reserve | pickup | pending | restock | resume | consume | escalate | deescalate | resolve | close
-    incident: str              # stable incident key, "" for store bookings
-    station: str               # station id (custom identifier / name)
+
+    kind: str  # raise | reserve | pickup | pending | restock | resume | consume | escalate | deescalate | resolve | close
+    incident: str  # stable incident key, "" for store bookings
+    station: str  # station id (custom identifier / name)
     at_s: float
     data: dict[str, object] = field(default_factory=dict)
 
@@ -152,7 +287,7 @@ class Incident:
     mode: FaultMode
     alarm_code: str
     priority: str
-    stage: str = "open"        # open -> reserved -> in_progress -> (waiting_parts) -> repairing -> verifying
+    stage: str = "open"  # open -> reserved -> in_progress -> (waiting_parts) -> repairing -> verifying
     due_s: float = 0.0
     technician: dict[str, str] | None = None
     resource: tuple[str, str] | None = None
@@ -173,11 +308,11 @@ class MaintenanceDesk:
         self._planned: dict[str, FaultMode] = {}
         self._planned_at: dict[str, float] = {}
         self._seq: dict[str, int] = {}
-        self.incidents: dict[str, Incident] = {}            # by station key
-        self._busy: dict[str, str] = {}                     # technician id -> station key
+        self.incidents: dict[str, Incident] = {}  # by station key
+        self._busy: dict[str, str] = {}  # technician id -> station key
         self.stock_serialized = dict(profile.serialized)
         self.stock_consumables = dict(profile.consumables)
-        self._restocks: list[tuple[float, str, int]] = []   # (due, consumable class, quantity)
+        self._restocks: list[tuple[float, str, int]] = []  # (due, consumable class, quantity)
         self._history: dict[str, deque[tuple[float, dict[str, float]]]] = {k: deque(maxlen=12) for k in plant.stations}
         self.log: list[Action] = []
         self.counts: dict[str, int] = {}
@@ -215,14 +350,22 @@ class MaintenanceDesk:
         return None
 
     def _probes(self, key: str, alarm_code: str) -> list[dict[str, object]]:
-        metrics = ("vibration_mms",) if any(t in alarm_code for t in ("VIB", "SPN", "ROB-410", "PRS-090")) else ("power_kw", "temperature_c")
+        metrics = (
+            ("vibration_mms",) if any(t in alarm_code for t in ("VIB", "SPN", "ROB-410", "PRS-090")) else ("power_kw", "temperature_c")
+        )
         units = {"vibration_mms": "mm/s", "power_kw": "kW", "temperature_c": "C"}
         out = []
         for metric in metrics:
             points = [(round(self.now_s - t, 1), v[metric]) for t, v in self._history[key] if metric in v]
             if points:
-                out.append({"metric": metric, "unit": units[metric], "value": points[-1][1],
-                            "buffer": [{"age_s": age, "value": val} for age, val in points]})
+                out.append(
+                    {
+                        "metric": metric,
+                        "unit": units[metric],
+                        "value": points[-1][1],
+                        "buffer": [{"age_s": age, "value": val} for age, val in points],
+                    }
+                )
         return out
 
     # ------------------------------------------------------------------ simulation
@@ -268,11 +411,12 @@ class MaintenanceDesk:
     def _open(self, out: list[Action], key: str, st: StationProcess) -> Incident:
         mode = self._planned.pop(key, None)
         alarm = mode.code if mode else (st.alarm_code or "ALM-GEN-001")
-        st.alarm_code = alarm                       # the station reports the alarm its ticket carries
+        st.alarm_code = alarm  # the station reports the alarm its ticket carries
         if mode is None:
             title, priority, line_stop = REASON_TITLES.get(st.state_reason, (st.state_reason.capitalize(), "High", False))
-            mode = next((m for m in modes_for(st.spec.machine_type) if m.code == alarm), None) or \
-                FaultMode(code=alarm, title=title, description=f"The station stopped: {st.state_reason}.", priority=priority, line_stop=line_stop)
+            mode = next((m for m in modes_for(st.spec.machine_type) if m.code == alarm), None) or FaultMode(
+                code=alarm, title=title, description=f"The station stopped: {st.state_reason}.", priority=priority, line_stop=line_stop
+            )
         self._seq[key] = self._seq.get(key, 0) + 1
         inc = Incident(key=f"{st.spec.station_id}#{self._seq[key]}", station=key, mode=mode, alarm_code=alarm, priority=mode.priority)
         react = self.rng.uniform(60.0, 240.0) if mode.priority == "Critical" else self.rng.uniform(120.0, 480.0)
@@ -280,14 +424,30 @@ class MaintenanceDesk:
         inc.resource = self._pick_resource(mode)
         inc.repair_s = self.rng.uniform(*mode.repair_min) * 60.0
         self.incidents[key] = inc
-        self._emit(out, "raise", inc, st.spec.station_id, alarm_code=alarm, title=f"{mode.title} - {st.spec.station_id}",
-                   description=mode.description, priority=mode.priority, is_line_stop=mode.line_stop, slot=mode.slot,
-                   controller=st.spec.controller_machine_identifier, probes=self._probes(key, alarm))
+        self._emit(
+            out,
+            "raise",
+            inc,
+            st.spec.station_id,
+            alarm_code=alarm,
+            title=f"{mode.title} - {st.spec.station_id}",
+            description=mode.description,
+            priority=mode.priority,
+            is_line_stop=mode.line_stop,
+            slot=mode.slot,
+            controller=st.spec.controller_machine_identifier,
+            probes=self._probes(key, alarm),
+        )
         return inc
 
     def _advance(self, out: list[Action], key: str, st: StationProcess, inc: Incident) -> None:
         sid = st.spec.station_id
-        if inc.escalate_at_s is not None and not inc.escalated and self.now_s >= inc.escalate_at_s and inc.stage in ("repairing", "waiting_parts"):
+        if (
+            inc.escalate_at_s is not None
+            and not inc.escalated
+            and self.now_s >= inc.escalate_at_s
+            and inc.stage in ("repairing", "waiting_parts")
+        ):
             inc.escalated = True
             by = (self.profile.escalation or [{"id": "shift-leader", "name": "Shift Leader"}])[0]
             self._emit(out, "escalate", inc, sid, reason="Repair exceeds 30 minutes", by=by["name"], target="DedicatedEngineer")
@@ -303,7 +463,7 @@ class MaintenanceDesk:
             crew = self._crew(st, inc.alarm_code)
             free = next((p for p in crew if p["id"] not in self._busy), None)
             if free is None:
-                inc.due_s = self.now_s + 120.0          # everybody is on another job
+                inc.due_s = self.now_s + 120.0  # everybody is on another job
                 return
             inc.technician = free
             self._busy[free["id"]] = key
@@ -315,13 +475,15 @@ class MaintenanceDesk:
             inc.stage, inc.due_s = "in_progress", self.now_s + self.rng.uniform(180.0, 360.0)
             self._emit(out, "pickup", inc, sid, technician=inc.technician["name"])
 
-        elif inc.stage == "in_progress":       # diagnosis done: is the part there?
+        elif inc.stage == "in_progress":  # diagnosis done: is the part there?
             inc.escalate_at_s = self.now_s + 1800.0 if inc.repair_s > 1800.0 else None
             if inc.resource and self._stock(inc.resource) <= 0:
                 kind, cls = inc.resource
                 lead = self.rng.uniform(1200.0, 2400.0)
                 inc.stage, inc.due_s = "waiting_parts", self.now_s + lead
-                self._emit(out, "pending", inc, sid, details=f"Waiting for spare part {cls}; none in the store. Expected in {int(lead // 60)} min.")
+                self._emit(
+                    out, "pending", inc, sid, details=f"Waiting for spare part {cls}; none in the store. Expected in {int(lead // 60)} min."
+                )
             else:
                 self._start_repair(out, st, inc)
 
@@ -332,7 +494,7 @@ class MaintenanceDesk:
                 self._emit(out, "restock", None, "", consumable_class=cls, quantity=5)
                 self._emit(out, "resume", inc, sid)
                 self._start_repair(out, st, inc)
-            else:                                # no goods receipt for serialized parts: repair in place
+            else:  # no goods receipt for serialized parts: repair in place
                 inc.resource = None
                 self._emit(out, "resume", inc, sid, note=f"No spare {cls} available: installed part repaired in place")
                 self._start_repair(out, st, inc)
@@ -361,10 +523,19 @@ class MaintenanceDesk:
             store[cls] = store.get(cls, 0) - 1
             slot = next((c["slot"] for c in st.spec.components if c.get("partClass") == cls), None) if kind == "slot" else None
             if kind == "slot" and slot is None:
-                store[cls] += 1                 # this station has no slot for the part: nothing is swapped
+                store[cls] += 1  # this station has no slot for the part: nothing is swapped
             else:
-                self._emit(out, "consume", inc, st.spec.station_id, resource=kind, part_class=cls, slot=slot,
-                           technician=inc.technician["name"], technician_id=inc.technician["id"])
+                self._emit(
+                    out,
+                    "consume",
+                    inc,
+                    st.spec.station_id,
+                    resource=kind,
+                    part_class=cls,
+                    slot=slot,
+                    technician=inc.technician["name"],
+                    technician_id=inc.technician["id"],
+                )
                 minimum = self.profile.consumable_minimum.get(cls, 0)
                 if kind == "consumable" and store[cls] < minimum and not any(r[1] == cls for r in self._restocks):
                     self._restocks.append((self.now_s + self.rng.uniform(1800.0, 3600.0), cls, max(5, minimum)))
@@ -380,8 +551,19 @@ class MaintenanceDesk:
     def describe(self) -> dict[str, object]:
         return {
             "incidents_per_station_hour": self.rate,
-            "open_incidents": [{"incident": i.key, "alarm": i.alarm_code, "stage": i.stage, "priority": i.priority,
-                                "technician": i.technician["name"] if i.technician else None} for i in self.incidents.values()],
+            "open_incidents": [
+                {
+                    "incident": i.key,
+                    "alarm": i.alarm_code,
+                    "stage": i.stage,
+                    "priority": i.priority,
+                    "technician": i.technician["name"] if i.technician else None,
+                }
+                for i in self.incidents.values()
+            ],
             "actions": dict(sorted(self.counts.items())),
-            "stock": {"serialized": dict(sorted(self.stock_serialized.items())), "consumables": dict(sorted(self.stock_consumables.items()))},
+            "stock": {
+                "serialized": dict(sorted(self.stock_serialized.items())),
+                "consumables": dict(sorted(self.stock_consumables.items())),
+            },
         }

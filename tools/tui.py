@@ -27,6 +27,7 @@ JUST_BIN = shutil.which("just") or "/usr/bin/just"
 
 try:
     import curses
+
     HAS_CURSES = True
 except ImportError:
     HAS_CURSES = False
@@ -318,6 +319,7 @@ def log_tail_worker():
 
 def execute_action(cmd_args):
     """Executes a command asynchronously without blocking the UI or killing the TUI."""
+
     def _run():
         try:
             # stdin is the TUI's terminal: nothing started from here may read (and steal) its keystrokes.
@@ -330,6 +332,7 @@ def execute_action(cmd_args):
                 STATE.set_banner(f"Action '{' '.join(cmd_args)}' finished ({err_msg})")
         except Exception as e:
             STATE.set_banner(f"Action error: {e}")
+
     t = threading.Thread(target=_run, daemon=True)
     t.start()
 
@@ -410,13 +413,13 @@ def curses_tui(stdscr):
     if has_colors:
         curses.start_color()
         curses.use_default_colors()
-        curses.init_pair(1, curses.COLOR_GREEN, -1)   # Online
-        curses.init_pair(2, curses.COLOR_RED, -1)     # Offline
+        curses.init_pair(1, curses.COLOR_GREEN, -1)  # Online
+        curses.init_pair(2, curses.COLOR_RED, -1)  # Offline
         curses.init_pair(3, curses.COLOR_YELLOW, -1)  # Warning / Starting
-        curses.init_pair(4, curses.COLOR_CYAN, -1)    # Info / Headers
-        curses.init_pair(5, curses.COLOR_BLUE, -1)    # Selection
-        curses.init_pair(6, curses.COLOR_BLACK, curses.COLOR_WHITE) # Inverted
-        curses.init_pair(7, curses.COLOR_MAGENTA, -1) # Accent
+        curses.init_pair(4, curses.COLOR_CYAN, -1)  # Info / Headers
+        curses.init_pair(5, curses.COLOR_BLUE, -1)  # Selection
+        curses.init_pair(6, curses.COLOR_BLACK, curses.COLOR_WHITE)  # Inverted
+        curses.init_pair(7, curses.COLOR_MAGENTA, -1)  # Accent
 
     COLOR_ONLINE = curses.color_pair(1) if has_colors else curses.A_BOLD
     COLOR_OFFLINE = curses.color_pair(2) if has_colors else curses.A_DIM
@@ -438,7 +441,7 @@ def curses_tui(stdscr):
                 stdscr.refresh()
                 key = stdscr.getch()
                 # Leaving here only detaches (same as [d]/[b]); services keep running.
-                if key in (ord('q'), ord('Q'), ord('d'), ord('D'), ord('b'), ord('B'), 27):
+                if key in (ord("q"), ord("Q"), ord("d"), ord("D"), ord("b"), ord("B"), 27):
                     break
                 time.sleep(0.1)
                 continue
@@ -450,7 +453,7 @@ def curses_tui(stdscr):
             uptime_str = f"{uptime_sec // 3600:02d}:{(uptime_sec % 3600) // 60:02d}:{uptime_sec % 60:02d}"
             curr_time = time.strftime("%H:%M:%S")
             header_text = f"  HEIMDALL INDUSTRIAL OT WORKSPACE  |  UPTIME: {uptime_str}  |  {curr_time}  "
-            
+
             # Count online services
             online_count = sum(1 for s in STATE.services if s["online"])
             total_count = len(STATE.services)
@@ -491,10 +494,10 @@ def curses_tui(stdscr):
                 for idx, svc in enumerate(STATE.services):
                     if curr_y >= max_y - 6:
                         break
-                    is_sel = (idx == STATE.selected_idx)
+                    is_sel = idx == STATE.selected_idx
                     target = f"{svc['host']}:{svc['port']}"
-                    lat_str = f"{svc['latency_ms']:.1f}ms" if svc['online'] else "---"
-                    if svc['online']:
+                    lat_str = f"{svc['latency_ms']:.1f}ms" if svc["online"] else "---"
+                    if svc["online"]:
                         status_str = "● ONLINE"
                         color = COLOR_ONLINE
                     elif svc.get("status_text") == "STANDBY":
@@ -504,7 +507,7 @@ def curses_tui(stdscr):
                         status_str = "○ OFFLINE"
                         color = COLOR_OFFLINE
 
-                    line_str = col_fmt.format(f"[{idx+1}]", svc["name"], svc["type"], target, lat_str, status_str)
+                    line_str = col_fmt.format(f"[{idx + 1}]", svc["name"], svc["type"], target, lat_str, status_str)
 
                     # Highlight row if selected
                     attr = curses.A_REVERSE if is_sel else curses.A_NORMAL
@@ -548,7 +551,7 @@ def curses_tui(stdscr):
                 if curr_y >= max_y - 2:
                     break
                 try:
-                    clean_line = line[:max_x - 1]
+                    clean_line = line[: max_x - 1]
                     # Format log colors
                     if "ERR" in clean_line or "fail" in clean_line.lower() or "error" in clean_line.lower():
                         stdscr.attron(COLOR_OFFLINE)
@@ -623,10 +626,10 @@ def draw_quit_modal(stdscr, max_y, max_x):
         stdscr.addstr(start_y + 1, start_x + max(0, (box_w - len(title)) // 2), title[:box_w], curses.A_REVERSE | curses.A_BOLD)
     except curses.error:
         pass
-    
+
     msg1 = "Choose how to exit the development session:"
     try:
-        stdscr.addstr(start_y + 3, start_x + 3, msg1[:box_w - 4], curses.A_REVERSE)
+        stdscr.addstr(start_y + 3, start_x + 3, msg1[: box_w - 4], curses.A_REVERSE)
     except curses.error:
         pass
 
@@ -673,7 +676,7 @@ def draw_help_modal(stdscr, max_y, max_x):
     for idx, (k, desc) in enumerate(shortcuts):
         line = f"  {k:<22} : {desc}"
         try:
-            stdscr.addstr(start_y + 3 + idx, start_x + 2, line[:box_w - 4], curses.A_REVERSE)
+            stdscr.addstr(start_y + 3 + idx, start_x + 2, line[: box_w - 4], curses.A_REVERSE)
         except curses.error:
             pass
 
@@ -683,61 +686,61 @@ def handle_key(key):
         return
 
     if STATE.show_quit_dialog:
-        if key in (ord('q'), ord('Q')):
+        if key in (ord("q"), ord("Q")):
             # Stopping takes a while (dotnet watch alone has a 15 s cleanup timeout). Running it here blocked
             # the UI thread with curses still active, so the TUI froze and `just stop` wrote over the screen;
             # main() runs it once the terminal is restored.
             STATE.stop_services_on_exit = True
             STATE.running = False
-        elif key in (ord('b'), ord('B'), ord('d'), ord('D')):
+        elif key in (ord("b"), ord("B"), ord("d"), ord("D")):
             # Detach - leave services running
             STATE.running = False
-        elif key in (ord('c'), ord('C'), 27):
+        elif key in (ord("c"), ord("C"), 27):
             STATE.show_quit_dialog = False
         return
 
     if STATE.show_help:
-        if key in (ord('?'), ord('h'), ord('H'), 27, ord('q'), ord('Q'), ord(' ')):
+        if key in (ord("?"), ord("h"), ord("H"), 27, ord("q"), ord("Q"), ord(" ")):
             STATE.show_help = False
         return
 
     # Normal Navigation & Actions
-    if key in (curses.KEY_UP, ord('k')):
+    if key in (curses.KEY_UP, ord("k")):
         STATE.selected_idx = (STATE.selected_idx - 1) % len(STATE.services)
-    elif key in (curses.KEY_DOWN, ord('j')):
+    elif key in (curses.KEY_DOWN, ord("j")):
         STATE.selected_idx = (STATE.selected_idx + 1) % len(STATE.services)
-    elif key in (ord('\t'), 9):
+    elif key in (ord("\t"), 9):
         STATE.selected_idx = (STATE.selected_idx + 1) % len(STATE.services)
-    elif ord('1') <= key <= ord('9'):
-        idx = key - ord('1')
+    elif ord("1") <= key <= ord("9"):
+        idx = key - ord("1")
         if idx < len(STATE.services):
             STATE.selected_idx = idx
-    elif key in (ord('s'), ord(' ')):
+    elif key in (ord("s"), ord(" ")):
         svc = STATE.services[STATE.selected_idx]
         toggle_service(svc)
-    elif key in (ord('r'),):
+    elif key in (ord("r"),):
         svc = STATE.services[STATE.selected_idx]
         restart_service(svc)
-    elif key in (ord('R'),):
+    elif key in (ord("R"),):
         STATE.set_banner("Restarting all development services...")
         execute_action([JUST_BIN, "restart"])
-    elif key in (ord('w'), ord('W')):
+    elif key in (ord("w"), ord("W")):
         toggle_windows_agent()
-    elif key in (ord('l'), ord('L')):
+    elif key in (ord("l"), ord("L")):
         STATE.fullscreen_logs = not STATE.fullscreen_logs
-    elif key in (ord('p'), ord('P')):
+    elif key in (ord("p"), ord("P")):
         STATE.is_paused = not STATE.is_paused
-    elif key in (ord('c'), ord('C')):
+    elif key in (ord("c"), ord("C")):
         active_id = STATE.services[STATE.selected_idx]["id"]
         STATE.log_buffers[active_id].clear()
         STATE.set_banner(f"Cleared log buffer for {STATE.services[STATE.selected_idx]['name']}")
-    elif key in (ord('t'), ord('T')):
+    elif key in (ord("t"), ord("T")):
         run_tests_async()
-    elif key in (ord('b'), ord('B'), ord('d'), ord('D')):
+    elif key in (ord("b"), ord("B"), ord("d"), ord("D")):
         STATE.running = False
-    elif key in (ord('q'), ord('Q'), 27):
+    elif key in (ord("q"), ord("Q"), 27):
         STATE.show_quit_dialog = True
-    elif key in (ord('?'), ord('h'), ord('H')):
+    elif key in (ord("?"), ord("h"), ord("H")):
         STATE.show_help = True
 
 
@@ -759,7 +762,7 @@ def ansi_fallback_loop():
                 else:
                     stat = "\033[91m○ OFFLINE\033[0m"
                 target = f"{s['host']}:{s['port']}"
-                print(f"[{idx+1}]  {s['name']:<26} {s['type']:<12} {target:<20} {stat}")
+                print(f"[{idx + 1}]  {s['name']:<26} {s['type']:<12} {target:<20} {stat}")
             print("-" * 72)
             print(f"\033[93m{STATE.banner_msg}\033[0m")
             print("\033[90mPress Ctrl+C to exit monitor (services remain online).\033[0m")

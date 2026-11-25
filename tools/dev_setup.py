@@ -22,7 +22,7 @@ PREREQUISITE_PORTS = [
     {"port": 1883, "service": "Embedded MQTT Broker", "role": "Agent / Simulator Telemetry Ingestion"},
     {"port": 5099, "service": "Backend REST API (V1)", "role": "Core API Gateway"},
     {"port": 5432, "service": "PostgreSQL 18 Database", "role": "Relational Multi-Tenant Storage"},
-    {"port": 6379, "service": "Redis Spool Cache", "role": "Telemetry & Event Spool"}
+    {"port": 6379, "service": "Redis Spool Cache", "role": "Telemetry & Event Spool"},
 ]
 
 
@@ -36,12 +36,12 @@ def check_tool_version(cmd, name, version_arg="--version", version_pattern=None,
     executable = shutil.which(cmd)
     if not executable:
         return False, f"Not found in PATH (executable '{cmd}' missing)"
-    
+
     try:
         res = subprocess.run([cmd, version_arg], capture_output=True, text=True, timeout=5)
         raw_out = (res.stdout + " " + res.stderr).strip()
         first_line = raw_out.splitlines()[0] if raw_out else "unknown"
-        
+
         if version_pattern and min_version:
             match = re.search(version_pattern, raw_out)
             if match:
@@ -69,9 +69,11 @@ def check_aspnet_runtime(min_major=10):
     matching = [v for v in versions if int(v[0]) >= min_major]
     if matching:
         return True, "v" + ".".join(matching[-1])
-    return False, (f"Microsoft.AspNetCore.App {min_major}.x not installed; the backend will not start. "
-                   "Install the ASP.NET Core runtime (e.g. Arch: `sudo pacman -S aspnet-runtime`, "
-                   f"Debian/Ubuntu: `sudo apt install aspnetcore-runtime-{min_major}.0`)")
+    return False, (
+        f"Microsoft.AspNetCore.App {min_major}.x not installed; the backend will not start. "
+        "Install the ASP.NET Core runtime (e.g. Arch: `sudo pacman -S aspnet-runtime`, "
+        f"Debian/Ubuntu: `sudo apt install aspnetcore-runtime-{min_major}.0`)"
+    )
 
 
 def check_prerequisites():
@@ -82,18 +84,21 @@ def check_prerequisites():
     # 1. .NET 10 SDK
     dotnet_ok, dotnet_msg = check_tool_version("dotnet", ".NET SDK", "--version", r"(\d+\.\d+\.\d+)", "10.0.0")
     print(f"  • .NET 10 SDK:          {'[PASS]' if dotnet_ok else '[FAIL]'} {dotnet_msg}")
-    if not dotnet_ok: all_passed = False
+    if not dotnet_ok:
+        all_passed = False
 
     # 1b. ASP.NET Core shared runtime. The SDK alone is not enough: the backend (and its Swagger UI)
     # targets Microsoft.AspNetCore.App, which some distributions package separately from the SDK.
     aspnet_ok, aspnet_msg = check_aspnet_runtime() if dotnet_ok else (False, "Skipped (.NET SDK check failed)")
     print(f"  • ASP.NET Core Runtime: {'[PASS]' if aspnet_ok else '[FAIL]'} {aspnet_msg}")
-    if not aspnet_ok: all_passed = False
+    if not aspnet_ok:
+        all_passed = False
 
     # 2. Bun
     bun_ok, bun_msg = check_tool_version("bun", "Bun", "--version", r"(\d+\.\d+\.\d+)", "1.0.0")
     print(f"  • Bun Runtime:          {'[PASS]' if bun_ok else '[FAIL]'} {bun_msg}")
-    if not bun_ok: all_passed = False
+    if not bun_ok:
+        all_passed = False
 
     # 3. Docker & Docker Compose
     docker_ok, docker_msg = check_tool_version("docker", "Docker", "--version")
@@ -107,7 +112,8 @@ def check_prerequisites():
             docker_ok = False
             docker_msg += " (Failed to communicate with Docker daemon)"
     print(f"  • Docker Daemon:        {'[PASS]' if docker_ok else '[FAIL]'} {docker_msg}")
-    if not docker_ok: all_passed = False
+    if not docker_ok:
+        all_passed = False
 
     # 4. Python 3.12+
     py_ver = sys.version_info
@@ -137,13 +143,13 @@ def check_ports():
     for p in PREREQUISITE_PORTS:
         port = p["port"]
         service = p["service"]
-        
+
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(0.4)
         is_bound = False
         try:
             res = sock.connect_ex(("127.0.0.1", port))
-            is_bound = (res == 0)
+            is_bound = res == 0
         except OSError:
             is_bound = False
         finally:
@@ -189,9 +195,14 @@ def run_migrations(container="postgres_heimdall", pg_user=None, ef_connection=No
     if ef_connection:
         ef_env["ConnectionStrings__DefaultConnection"] = ef_connection
     ef_args = [
-        "dotnet", "ef", "database", "update",
-        "--project", "src/shared/Heimdall.Shared",
-        "--startup-project", "src/backend/Heimdall.Backend.Api",
+        "dotnet",
+        "ef",
+        "database",
+        "update",
+        "--project",
+        "src/shared/Heimdall.Shared",
+        "--startup-project",
+        "src/backend/Heimdall.Backend.Api",
     ]
     try:
         subprocess.run(["dotnet", "tool", "restore"], cwd=ROOT_DIR, check=True)
@@ -206,9 +217,7 @@ def run_migrations(container="postgres_heimdall", pg_user=None, ef_connection=No
     drizzle_env = dict(os.environ)
     if drizzle_url:
         drizzle_env["DATABASE_URL"] = drizzle_url
-    drizzle_env.setdefault(
-        "DATABASE_URL", "postgresql://drizzle_admin:migrate@127.0.0.1:5432/heimdall_dev_db"
-    )
+    drizzle_env.setdefault("DATABASE_URL", "postgresql://drizzle_admin:migrate@127.0.0.1:5432/heimdall_dev_db")
     try:
         if not os.path.isdir(os.path.join(web_dir, "node_modules")):
             subprocess.run(["bun", "install"], cwd=web_dir, check=True)
@@ -217,11 +226,24 @@ def run_migrations(container="postgres_heimdall", pg_user=None, ef_connection=No
         # at init time, so re-run the (idempotent) role script to grant the runtime roles access.
         # The database superuser is whatever the container was initialised with.
         pg_user = pg_user or pg_superuser()
-        subprocess.run([
-            "docker", "exec", "-u", "postgres",
-            "-e", f"POSTGRES_USER={pg_user}", "-e", "POSTGRES_DB=heimdall_dev_db",
-            container, "bash", "/docker-entrypoint-initdb.d/01-init-roles.sh",
-        ], cwd=ROOT_DIR, check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(
+            [
+                "docker",
+                "exec",
+                "-u",
+                "postgres",
+                "-e",
+                f"POSTGRES_USER={pg_user}",
+                "-e",
+                "POSTGRES_DB=heimdall_dev_db",
+                container,
+                "bash",
+                "/docker-entrypoint-initdb.d/01-init-roles.sh",
+            ],
+            cwd=ROOT_DIR,
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
     except (subprocess.CalledProcessError, FileNotFoundError) as e:
         print(f"Error applying Drizzle auth-schema migrations: {e}")
         return False
@@ -286,8 +308,9 @@ def bootstrap_databases(skip_seed=False):
     seed_sql = os.path.join(ROOT_DIR, "seed_data", "incremental_seed.sql")
     if os.path.isfile(seed_sql):
         # Look for postgres_heimdall or heimdall_postgres container
-        find_container = subprocess.run(["docker", "ps", "--filter", "name=postgres", "--format", "{{.Names}}"],
-                                        stdout=subprocess.PIPE, text=True)
+        find_container = subprocess.run(
+            ["docker", "ps", "--filter", "name=postgres", "--format", "{{.Names}}"], stdout=subprocess.PIPE, text=True
+        )
         container_names = find_container.stdout.strip().splitlines()
         target_container = None
         for c in container_names:
@@ -301,12 +324,12 @@ def bootstrap_databases(skip_seed=False):
                 apply_res = subprocess.run(
                     ["docker", "exec", "-i", target_container, "psql", "-U", "postgres", "-d", "heimdall_dev_db"],
                     input=f.read(),
-                    capture_output=True
+                    capture_output=True,
                 )
             if apply_res.returncode == 0:
                 print("Enterprise dataset (100 machines, 16 orgs, 550 spare parts) applied successfully.")
             else:
-                err = apply_res.stderr.decode('utf-8', errors='ignore')
+                err = apply_res.stderr.decode("utf-8", errors="ignore")
                 print(f"Warning during seed application: {err.splitlines()[-1] if err else 'Unknown'}")
         else:
             print("Note: Running postgres container not detected directly; skipping SQL pipe execution.")
@@ -317,7 +340,9 @@ def bootstrap_databases(skip_seed=False):
 def main():
     parser = argparse.ArgumentParser(description="Heimdall Dev Setup & Environment Automation")
     parser.add_argument("--check-only", action="store_true", help="Run prerequisite and port diagnostics without modifying DB")
-    parser.add_argument("--skip-seed", action="store_true", help="Initialize database containers and apply migrations without running enterprise seed")
+    parser.add_argument(
+        "--skip-seed", action="store_true", help="Initialize database containers and apply migrations without running enterprise seed"
+    )
     args = parser.parse_args()
 
     print_banner()

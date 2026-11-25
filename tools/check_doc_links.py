@@ -7,6 +7,7 @@ External links (http, https, mailto) are not fetched. Exit code 1 when a link is
 Anchors follow GitHub's slug rule closely enough for this repository (lower case, punctuation
 dropped, spaces to hyphens).
 """
+
 from __future__ import annotations
 
 import os

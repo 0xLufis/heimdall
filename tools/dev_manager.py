@@ -16,7 +16,14 @@ import json
 CORE_SERVICES = [
     {"name": "PostgreSQL Database", "host": "127.0.0.1", "port": 5432, "type": "tcp", "cat": "Data Storage"},
     {"name": "Redis Spool Cache", "host": "127.0.0.1", "port": 6379, "type": "tcp", "cat": "Data Storage"},
-    {"name": "Backend REST API (V1)", "host": "127.0.0.1", "port": 5099, "type": "http", "path": "/swagger/v1/swagger.json", "cat": "Application"},
+    {
+        "name": "Backend REST API (V1)",
+        "host": "127.0.0.1",
+        "port": 5099,
+        "type": "http",
+        "path": "/swagger/v1/swagger.json",
+        "cat": "Application",
+    },
     {"name": "MQTT Telemetry Broker", "host": "127.0.0.1", "port": 1883, "type": "tcp", "cat": "Application"},
     {"name": "Web Frontend (Nuxt 4)", "host": "127.0.0.1", "port": 3000, "type": "http", "path": "/", "cat": "Application"},
     {"name": "Edge Agent Config API", "host": "127.0.0.1", "port": 5998, "type": "tcp", "cat": "Edge Node"},
@@ -70,14 +77,16 @@ def get_status(include_windows=True, output_json=False):
         if not alive and svc not in WINDOWS_SERVICES:
             all_ok = False
 
-        results.append({
-            "name": svc["name"],
-            "category": svc.get("cat", "General"),
-            "host": svc["host"],
-            "port": svc["port"],
-            "alive": alive,
-            "latency_ms": lat
-        })
+        results.append(
+            {
+                "name": svc["name"],
+                "category": svc.get("cat", "General"),
+                "host": svc["host"],
+                "port": svc["port"],
+                "alive": alive,
+                "latency_ms": lat,
+            }
+        )
 
     if output_json:
         print(json.dumps(results, indent=2))
@@ -91,8 +100,8 @@ def get_status(include_windows=True, output_json=False):
 
     for item in results:
         target = f"{item['host']}:{item['port']}"
-        lat_str = f"{item['latency_ms']}ms" if item['alive'] else "---"
-        status_str = "\033[92m● ONLINE\033[0m" if item['alive'] else "\033[91m○ OFFLINE\033[0m"
+        lat_str = f"{item['latency_ms']}ms" if item["alive"] else "---"
+        status_str = "\033[92m● ONLINE\033[0m" if item["alive"] else "\033[91m○ OFFLINE\033[0m"
         print(f"{item['category']:<16} | {item['name']:<26} | {target:<16} | {lat_str:<8} | {status_str}")
 
     print("=========================================================================")
@@ -115,8 +124,9 @@ def watch_status(interval=2.0, include_windows=True):
 
 def main():
     parser = argparse.ArgumentParser(description="Heimdall dev service health monitor (just status / just watch)")
-    parser.add_argument("command", nargs="?", default="status", choices=["status", "watch"],
-                        help="status: one report; watch: refresh until Ctrl+C")
+    parser.add_argument(
+        "command", nargs="?", default="status", choices=["status", "watch"], help="status: one report; watch: refresh until Ctrl+C"
+    )
     parser.add_argument("--interval", type=float, default=2.0, help="Refresh interval in seconds for watch mode")
     parser.add_argument("--json", action="store_true", help="Output status in JSON format")
     parser.add_argument("--no-windows", action="store_true", help="Exclude Windows container services from check")

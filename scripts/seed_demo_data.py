@@ -74,8 +74,8 @@ sys.path.insert(0, str(REPO_ROOT / "seed_data"))
 import reference_checks  # noqa: E402  (DXF handles, digital-twin mesh names, HeimdallRoles)
 
 DEMO_NAMESPACE = uuid.UUID("6f1c2d8e-4b7a-5e3f-9c1d-0a2b3c4d5e6f")
-DEMO_ID_PREFIX = "de30de30"           # every demo UUID starts with this -> safe --reset
-DEMO_TEXT_ID_PREFIX = "demo-"         # auth.* text ids (users, org, members, accounts)
+DEMO_ID_PREFIX = "de30de30"  # every demo UUID starts with this -> safe --reset
+DEMO_TEXT_ID_PREFIX = "demo-"  # auth.* text ids (users, org, members, accounts)
 DEMO_ORG_ID = "demo-org-nordvik"
 
 # Demo-only password for --with-logins. Clearly NOT a secret: it is printed in
@@ -137,7 +137,12 @@ JSON_TEXT_COLUMNS = {
     "auth.organization": {"metadata"},
     "backend.machine_groups": {"machine_ids_json", "machine_types_json"},
     "backend.machine_components": {"attributes_json", "eplan_cad_ref_json"},
-    "backend.delegation_recipes": {"required_skill_ids_json", "required_skill_codes_json", "maintenance_group_ids_json", "machine_group_ids_json"},
+    "backend.delegation_recipes": {
+        "required_skill_ids_json",
+        "required_skill_codes_json",
+        "maintenance_group_ids_json",
+        "machine_group_ids_json",
+    },
     "backend.generic_templates": {"schema_json", "default_values_json", "ui_config_json"},
     "backend.maintenance_tickets": {"change_history", "telemetry_snapshot", "telemetry_probes_json", "affected_component_ids_json"},
     "backend.lua_scripts": {"metadata_json"},
@@ -186,13 +191,24 @@ ROW_DEFAULTS: dict[str, dict[str, Any]] = {
     "stations": {"status": "active"},
     "machine_groups": {"machine_ids_json": [], "group_type": "Manual"},
     "maintenance_tickets": {
-        "pending_reason": "None", "is_escalated": False, "escalation_handover_state": "None",
-        "is_line_stop": False, "originator_type": "ManualUser", "issue_type": "Maintenance",
-        "organization_id": DEMO_ORG_ID, "metadata": {},
+        "pending_reason": "None",
+        "is_escalated": False,
+        "escalation_handover_state": "None",
+        "is_line_stop": False,
+        "originator_type": "ManualUser",
+        "issue_type": "Maintenance",
+        "organization_id": DEMO_ORG_ID,
+        "metadata": {},
     },
-    "delegation_recipes": {"allowed_schedules": 7, "required_skill_ids_json": [], "required_skill_codes_json": [],
-                           "escalation_timeout_minutes": 30, "is_active": True,
-                           "maintenance_group_ids_json": [], "machine_group_ids_json": []},
+    "delegation_recipes": {
+        "allowed_schedules": 7,
+        "required_skill_ids_json": [],
+        "required_skill_codes_json": [],
+        "escalation_timeout_minutes": 30,
+        "is_active": True,
+        "maintenance_group_ids_json": [],
+        "machine_group_ids_json": [],
+    },
     "generic_templates": {"is_active": True, "is_builtin": False, "tags": []},
 }
 AUTO_NOW_COLUMNS = ("created_at", "updated_at", "assigned_at", "joined_at", "certified_at", "installed_at", "bound_at")
@@ -209,23 +225,58 @@ ENUMS: dict[tuple[str, str], set[str]] = {
     ("skill_definitions", "category"): {"Certification", "TechnologyKnowHow", "MachineAuthorization", "SafetyClearance"},
     ("personnel_groups", "discipline"): {"Mechanical", "Controls", "Electrical", "Safety", "Quality", "Process", "Tooling", "General"},
     ("delegation_recipes", "discipline"): {"Mechanical", "Controls", "Electrical", "Safety", "Quality", "Process", "Tooling", "General"},
-    ("machine_delegation_bindings", "discipline"): {"Mechanical", "Controls", "Electrical", "Safety", "Quality", "Process", "Tooling", "General"},
-    ("machine_components", "category"): {"Hardware", "SoftwareBinary", "SoftwareRuntime", "SoftwareConfig", "SoftwareProgram", "SoftwareRecipe", "License", "Document"},
+    ("machine_delegation_bindings", "discipline"): {
+        "Mechanical",
+        "Controls",
+        "Electrical",
+        "Safety",
+        "Quality",
+        "Process",
+        "Tooling",
+        "General",
+    },
+    ("machine_components", "category"): {
+        "Hardware",
+        "SoftwareBinary",
+        "SoftwareRuntime",
+        "SoftwareConfig",
+        "SoftwareProgram",
+        "SoftwareRecipe",
+        "License",
+        "Document",
+    },
     ("machine_items", "equipment_status"): {"InStorage", "InMachine", "UnderRepair", "Decommissioned", "Scrapped"},
     ("part_items", "equipment_status"): {"InStorage", "InMachine", "UnderRepair", "Decommissioned", "Scrapped"},
     ("stations", "status"): {"active", "decommissioned", "dismantled"},
     ("technician_rules", "scope_type"): {"technology", "group", "machine"},
     ("shift_absences", "reason"): {"Sick", "Emergency", "Vacation", "Training", "Unplanned"},
     ("generic_templates", "template_type"): {"machine", "component", "delegation", "telemetry", "ticket"},
-    ("users", "role"): reference_checks.read_heimdall_roles()[0],   # HeimdallRoles in SecurityConstants.cs
-    ("machine_service_logs", "entry_type"): {"RoutineService", "ShiftHandover", "PartReplacement", "Calibration", "EmergencyRepair", "Note"},
+    ("users", "role"): reference_checks.read_heimdall_roles()[0],  # HeimdallRoles in SecurityConstants.cs
+    ("machine_service_logs", "entry_type"): {
+        "RoutineService",
+        "ShiftHandover",
+        "PartReplacement",
+        "Calibration",
+        "EmergencyRepair",
+        "Note",
+    },
 }
 SLA_HOURS = {"Critical": 2, "High": 4, "Medium": 8, "Low": 24}
 
 STATION_COLUMNS = set(TABLE_COLUMNS["backend.stations"])
-USER_ID_FIELDS = {"user_id", "technician_id", "backup_technician_id", "primary_user_id", "on_call_fallback_user_id",
-                  "spoc_user_id", "owner_user_id", "lead_engineer_id", "preferred_technician_id", "assigned_by",
-                  "external_operator_id"}
+USER_ID_FIELDS = {
+    "user_id",
+    "technician_id",
+    "backup_technician_id",
+    "primary_user_id",
+    "on_call_fallback_user_id",
+    "spoc_user_id",
+    "owner_user_id",
+    "lead_engineer_id",
+    "preferred_technician_id",
+    "assigned_by",
+    "external_operator_id",
+}
 
 
 class DemoError(Exception):
@@ -320,56 +371,145 @@ def build_telemetry() -> dict[str, Any]:
     window = range(-355, 1, step)  # 72 samples, last 6 hours
 
     def laser_power(t):  # NV-L2-OP060: drift -> alarm -> line stop -> cleaning -> drifts again
-        if t < -240: return 6.00
-        if t <= -175: return _lerp(t, -240, 6.00, -175, 5.66)
-        if t < -130: return None                    # 45 min line stop
-        if t <= -80: return _lerp(t, -130, 5.92, -80, 5.75)
-        return _lerp(t, -80, 5.75, 0, 5.62)          # reduced speed, still drifting
+        if t < -240:
+            return 6.00
+        if t <= -175:
+            return _lerp(t, -240, 6.00, -175, 5.66)
+        if t < -130:
+            return None  # 45 min line stop
+        if t <= -80:
+            return _lerp(t, -130, 5.92, -80, 5.75)
+        return _lerp(t, -80, 5.75, 0, 5.62)  # reduced speed, still drifting
 
     def glass_temp(t):
-        if t < -240: return 33.0
-        if t <= -175: return _lerp(t, -240, 33.0, -175, 52.0)
-        if t < -130: return None
-        if t <= -80: return _lerp(t, -130, 41.0, -80, 48.5)
-        return _lerp(t, -80, 48.5, 0, 53.8)          # approaching the 55 C alarm
+        if t < -240:
+            return 33.0
+        if t <= -175:
+            return _lerp(t, -240, 33.0, -175, 52.0)
+        if t < -130:
+            return None
+        if t <= -80:
+            return _lerp(t, -130, 41.0, -80, 48.5)
+        return _lerp(t, -80, 48.5, 0, 53.8)  # approaching the 55 C alarm
 
     def penetration(t):
-        if t < -240: return 2.42
-        if t <= -175: return _lerp(t, -240, 2.42, -175, 1.95)
-        if t < -130: return None
-        if t <= -80: return _lerp(t, -130, 2.30, -80, 2.18)
+        if t < -240:
+            return 2.42
+        if t <= -175:
+            return _lerp(t, -240, 2.42, -175, 1.95)
+        if t < -130:
+            return None
+        if t <= -80:
+            return _lerp(t, -130, 2.30, -80, 2.18)
         return _lerp(t, -80, 2.18, 0, 2.06)
 
     def resin_flow(t):  # NV-L1-OP030: partially clogged mixer nozzle
-        if t < -120: return 14.0
-        if t <= -60: return _lerp(t, -120, 14.0, -60, 12.0)
+        if t < -120:
+            return 14.0
+        if t <= -60:
+            return _lerp(t, -120, 14.0, -60, 12.0)
         return _lerp(t, -60, 11.8, 0, 11.55)
 
     def spindle_vib(t):  # NV-L3-OP020: slow bearing wear, toward the 4.5 mm/s alarm
         return _lerp(t, -355, 3.18, 0, 3.42)
 
     stations = {
-        "NV-L2-OP060": {"handle": "L02-OP060", "metrics": {
-            "laser_power_kw": {"unit": "kW", "nominalLow": 5.85, "nominalHigh": 6.15, "alarmLow": 5.7, "points": _series(window, laser_power, "l2-60-p", 0.015)},
-            "protective_glass_temp_c": {"unit": "C", "nominalLow": 25.0, "nominalHigh": 50.0, "alarmHigh": 55.0, "points": _series(window, glass_temp, "l2-60-t", 0.4, 1)},
-            "weld_penetration_mm": {"unit": "mm", "nominalLow": 2.1, "nominalHigh": 2.6, "alarmLow": 2.1, "points": _series(window, penetration, "l2-60-w", 0.02)},
-        }},
-        "NV-L1-OP060": {"handle": "L01-OP060", "metrics": {
-            "laser_power_kw": {"unit": "kW", "nominalLow": 5.85, "nominalHigh": 6.15, "alarmLow": 5.7, "points": _series(window, lambda t: 6.0, "l1-60-p", 0.02)},
-            "protective_glass_temp_c": {"unit": "C", "nominalLow": 25.0, "nominalHigh": 50.0, "alarmHigh": 55.0, "points": _series(window, lambda t: 33.5, "l1-60-t", 0.5, 1)},
-            "weld_penetration_mm": {"unit": "mm", "nominalLow": 2.1, "nominalHigh": 2.6, "alarmLow": 2.1, "points": _series(window, lambda t: 2.41, "l1-60-w", 0.02)},
-        }},
-        "NV-L1-OP030": {"handle": "L01-OP030", "metrics": {
-            "resin_flow_ml_min": {"unit": "ml/min", "nominalLow": 12.5, "nominalHigh": 15.5, "alarmLow": 12.0, "points": _series(window, resin_flow, "l1-30-f", 0.08, 2)},
-        }},
-        "NV-L3-OP020": {"handle": "L03-OP020", "metrics": {
-            "spindle_vibration_mm_s": {"unit": "mm/s", "nominalLow": 0.0, "nominalHigh": 4.0, "alarmHigh": 4.5, "points": _series(window, spindle_vib, "l3-20-v", 0.05, 2)},
-            "spindle_temp_c": {"unit": "C", "nominalLow": 20.0, "nominalHigh": 55.0, "alarmHigh": 65.0, "points": _series(window, lambda t: 38.0 + 1.5 * math.sin(t / 40.0), "l3-20-t", 0.3, 1)},
-            "runtime_hours": {"unit": "h", "nominalLow": 0.0, "nominalHigh": 1500.0, "alarmHigh": 1500.0, "points": [[0, 1460.0]]},
-        }},
-        "NV-L2-OP070": {"handle": "L02-OP070", "metrics": {
-            "cycle_time_s": {"unit": "s", "nominalLow": 40.0, "nominalHigh": 44.0, "alarmHigh": 46.0, "points": _series(window, lambda t: 42.0 + 0.6 * math.sin(t / 25.0), "l2-70-c", 0.4, 1)},
-        }},
+        "NV-L2-OP060": {
+            "handle": "L02-OP060",
+            "metrics": {
+                "laser_power_kw": {
+                    "unit": "kW",
+                    "nominalLow": 5.85,
+                    "nominalHigh": 6.15,
+                    "alarmLow": 5.7,
+                    "points": _series(window, laser_power, "l2-60-p", 0.015),
+                },
+                "protective_glass_temp_c": {
+                    "unit": "C",
+                    "nominalLow": 25.0,
+                    "nominalHigh": 50.0,
+                    "alarmHigh": 55.0,
+                    "points": _series(window, glass_temp, "l2-60-t", 0.4, 1),
+                },
+                "weld_penetration_mm": {
+                    "unit": "mm",
+                    "nominalLow": 2.1,
+                    "nominalHigh": 2.6,
+                    "alarmLow": 2.1,
+                    "points": _series(window, penetration, "l2-60-w", 0.02),
+                },
+            },
+        },
+        "NV-L1-OP060": {
+            "handle": "L01-OP060",
+            "metrics": {
+                "laser_power_kw": {
+                    "unit": "kW",
+                    "nominalLow": 5.85,
+                    "nominalHigh": 6.15,
+                    "alarmLow": 5.7,
+                    "points": _series(window, lambda t: 6.0, "l1-60-p", 0.02),
+                },
+                "protective_glass_temp_c": {
+                    "unit": "C",
+                    "nominalLow": 25.0,
+                    "nominalHigh": 50.0,
+                    "alarmHigh": 55.0,
+                    "points": _series(window, lambda t: 33.5, "l1-60-t", 0.5, 1),
+                },
+                "weld_penetration_mm": {
+                    "unit": "mm",
+                    "nominalLow": 2.1,
+                    "nominalHigh": 2.6,
+                    "alarmLow": 2.1,
+                    "points": _series(window, lambda t: 2.41, "l1-60-w", 0.02),
+                },
+            },
+        },
+        "NV-L1-OP030": {
+            "handle": "L01-OP030",
+            "metrics": {
+                "resin_flow_ml_min": {
+                    "unit": "ml/min",
+                    "nominalLow": 12.5,
+                    "nominalHigh": 15.5,
+                    "alarmLow": 12.0,
+                    "points": _series(window, resin_flow, "l1-30-f", 0.08, 2),
+                },
+            },
+        },
+        "NV-L3-OP020": {
+            "handle": "L03-OP020",
+            "metrics": {
+                "spindle_vibration_mm_s": {
+                    "unit": "mm/s",
+                    "nominalLow": 0.0,
+                    "nominalHigh": 4.0,
+                    "alarmHigh": 4.5,
+                    "points": _series(window, spindle_vib, "l3-20-v", 0.05, 2),
+                },
+                "spindle_temp_c": {
+                    "unit": "C",
+                    "nominalLow": 20.0,
+                    "nominalHigh": 55.0,
+                    "alarmHigh": 65.0,
+                    "points": _series(window, lambda t: 38.0 + 1.5 * math.sin(t / 40.0), "l3-20-t", 0.3, 1),
+                },
+                "runtime_hours": {"unit": "h", "nominalLow": 0.0, "nominalHigh": 1500.0, "alarmHigh": 1500.0, "points": [[0, 1460.0]]},
+            },
+        },
+        "NV-L2-OP070": {
+            "handle": "L02-OP070",
+            "metrics": {
+                "cycle_time_s": {
+                    "unit": "s",
+                    "nominalLow": 40.0,
+                    "nominalHigh": 44.0,
+                    "alarmHigh": 46.0,
+                    "points": _series(window, lambda t: 42.0 + 0.6 * math.sin(t / 25.0), "l2-70-c", 0.4, 1),
+                },
+            },
+        },
     }
     return {
         "$comment": "GENERATED by `scripts/seed_demo_data.py --write-telemetry` (deterministic). Points are [offset_minutes_from_load_time, value]; gaps mean no samples (line stop). Persisted into tickets (telemetry_probes_json / telemetry_snapshot) and replayed into the backend's in-memory Lua telemetry buffer with --push-runtime.",
@@ -382,8 +522,7 @@ def build_telemetry() -> dict[str, Any]:
 # Dataset loading, resolution & validation
 # ======================================================================================
 class Dataset:
-    def __init__(self, now: datetime, with_logins: bool, demo_password: str | None,
-                 live_columns: dict[str, set[str]] | None = None):
+    def __init__(self, now: datetime, with_logins: bool, demo_password: str | None, live_columns: dict[str, set[str]] | None = None):
         # live_columns (from information_schema) wins over the static allow-list, so that
         # auto-filled timestamp columns follow the real table (e.g. created_at vs assigned_at).
         self.live_columns = live_columns
@@ -392,7 +531,7 @@ class Dataset:
         self.demo_password = demo_password
         self.errors: list[str] = []
         self.warnings: list[str] = []
-        self.keys: dict[str, str] = {}          # symbolic key -> uuid
+        self.keys: dict[str, str] = {}  # symbolic key -> uuid
         self.payload: dict[str, list[dict[str, Any]]] = {}
         self.template_extends: list[dict[str, str]] = []
         self.telemetry: dict[str, Any] = {}
@@ -515,19 +654,21 @@ class Dataset:
                     if not pts:
                         continue
                     last_ts, last_val = pts[-1]
-                    out.append({  # Heimdall.Contracts.Telemetry.TicketTelemetryProbe (System.Text.Json default casing)
-                        "ProbeId": f"{station}:{metric}",
-                        "DatapointKey": f"{station}.{metric}",
-                        "MetricName": metric,
-                        "NumericValue": last_val,
-                        "StringValue": None,
-                        "Unit": spec.get("unit"),
-                        "NominalLow": spec.get("nominalLow"),
-                        "NominalHigh": spec.get("nominalHigh"),
-                        "TriggerStatus": "ThresholdExceeded" if self._breaches(spec, last_val) else "WithinLimits",
-                        "SampledAt": last_ts,
-                        "ProbeBuffer": [{"Timestamp": ts, "Value": v} for ts, v in pts[-n:]],
-                    })
+                    out.append(
+                        {  # Heimdall.Contracts.Telemetry.TicketTelemetryProbe (System.Text.Json default casing)
+                            "ProbeId": f"{station}:{metric}",
+                            "DatapointKey": f"{station}.{metric}",
+                            "MetricName": metric,
+                            "NumericValue": last_val,
+                            "StringValue": None,
+                            "Unit": spec.get("unit"),
+                            "NominalLow": spec.get("nominalLow"),
+                            "NominalHigh": spec.get("nominalHigh"),
+                            "TriggerStatus": "ThresholdExceeded" if self._breaches(spec, last_val) else "WithinLimits",
+                            "SampledAt": last_ts,
+                            "ProbeBuffer": [{"Timestamp": ts, "Value": v} for ts, v in pts[-n:]],
+                        }
+                    )
                 t["telemetry_probes_json"] = out
 
     @staticmethod
@@ -544,18 +685,44 @@ class Dataset:
             u.pop("title", None)
             u.setdefault("email_verified", True)
             users.append(u)
-            members.append({"id": f"{DEMO_TEXT_ID_PREFIX}mem-{u['id']}", "organization_id": DEMO_ORG_ID, "user_id": u["id"], "role": org_role})
+            members.append(
+                {"id": f"{DEMO_TEXT_ID_PREFIX}mem-{u['id']}", "organization_id": DEMO_ORG_ID, "user_id": u["id"], "role": org_role}
+            )
             if self.with_logins:
-                accounts.append({"id": f"{DEMO_TEXT_ID_PREFIX}acc-{u['id']}", "account_id": u["id"], "provider_id": "credential",
-                                 "user_id": u["id"], "password": better_auth_scrypt_hash(self.demo_password or DEFAULT_DEMO_PASSWORD),
-                                 "issuer": "local:credential"})
+                accounts.append(
+                    {
+                        "id": f"{DEMO_TEXT_ID_PREFIX}acc-{u['id']}",
+                        "account_id": u["id"],
+                        "provider_id": "credential",
+                        "user_id": u["id"],
+                        "password": better_auth_scrypt_hash(self.demo_password or DEFAULT_DEMO_PASSWORD),
+                        "issuer": "local:credential",
+                    }
+                )
         p["users"], p["members"], p["accounts"] = users, members, accounts
 
-        for name in ("manufacturers", "suppliers", "machine_groups", "controllers", "station_controllers", "machine_components",
-                     "machine_group_memberships", "skill_definitions", "personnel_skills", "personnel_groups",
-                     "personnel_group_members", "delegation_recipes", "delegation_maintenance_groups",
-                     "delegation_machine_groups", "machine_delegation_bindings", "technician_rules", "shift_absences",
-                     "maintenance_tickets", "ticket_comments", "machine_service_logs"):
+        for name in (
+            "manufacturers",
+            "suppliers",
+            "machine_groups",
+            "controllers",
+            "station_controllers",
+            "machine_components",
+            "machine_group_memberships",
+            "skill_definitions",
+            "personnel_skills",
+            "personnel_groups",
+            "personnel_group_members",
+            "delegation_recipes",
+            "delegation_maintenance_groups",
+            "delegation_machine_groups",
+            "machine_delegation_bindings",
+            "technician_rules",
+            "shift_absences",
+            "maintenance_tickets",
+            "ticket_comments",
+            "machine_service_logs",
+        ):
             p[name] = s.get(name, [])
 
         machine_items, stations = [], []
@@ -577,13 +744,23 @@ class Dataset:
         p["generic_templates"] = tmpls
 
         # Lua automation scripts (persisted in backend.lua_scripts since the AddLuaScripts migration)
-        p["lua_scripts"] = [{
-            "id": self.keys[sc["_key"]], "name": sc["name"], "description": sc["description"],
-            "trigger_type": int(sc["triggerType"]), "code": (LUA_DIR / sc["file"]).read_text(encoding="utf-8"),
-            "is_active": bool(sc["isActive"]), "created_by": "demo-seed", "metadata_json": sc.get("metadata") or None,
-            # Premade: runs as the system user. A re-seed restores the shipped source and, with it, this identity.
-            "run_as_user_id": LUA_SYSTEM_USER_ID, "run_as_user_name": LUA_SYSTEM_USER_NAME,
-        } for sc in self.lua.get("scripts", []) if (LUA_DIR / sc["file"]).exists()]
+        p["lua_scripts"] = [
+            {
+                "id": self.keys[sc["_key"]],
+                "name": sc["name"],
+                "description": sc["description"],
+                "trigger_type": int(sc["triggerType"]),
+                "code": (LUA_DIR / sc["file"]).read_text(encoding="utf-8"),
+                "is_active": bool(sc["isActive"]),
+                "created_by": "demo-seed",
+                "metadata_json": sc.get("metadata") or None,
+                # Premade: runs as the system user. A re-seed restores the shipped source and, with it, this identity.
+                "run_as_user_id": LUA_SYSTEM_USER_ID,
+                "run_as_user_name": LUA_SYSTEM_USER_NAME,
+            }
+            for sc in self.lua.get("scripts", [])
+            if (LUA_DIR / sc["file"]).exists()
+        ]
 
         for t in p["maintenance_tickets"]:
             meta = t.setdefault("metadata", {})
@@ -645,7 +822,21 @@ class Dataset:
                 for col, v in row.items():
                     if isinstance(v, str) and (v.startswith("@") and REF_RE.match(v) or v.startswith("~now")):
                         self.errors.append(f"{key}[{i}].{col}: unresolved token {v}")
-                    if isinstance(v, (int, float)) and not isinstance(v, bool) and col in {"stock_quantity", "min_stock_threshold", "cost_in_huf", "line_stop_duration_minutes", "reaction_time_minutes", "escalation_timeout_minutes", "lead_time_days"} and v < 0:
+                    if (
+                        isinstance(v, (int, float))
+                        and not isinstance(v, bool)
+                        and col
+                        in {
+                            "stock_quantity",
+                            "min_stock_threshold",
+                            "cost_in_huf",
+                            "line_stop_duration_minutes",
+                            "reaction_time_minutes",
+                            "escalation_timeout_minutes",
+                            "lead_time_days",
+                        }
+                        and v < 0
+                    ):
                         self.errors.append(f"{key}[{i}].{col}: negative value {v}")
 
         # emails & PII guard: only reserved example domains
@@ -658,10 +849,30 @@ class Dataset:
 
         # FK-ish integrity for uuid references
         all_ids = set(self.keys.values())
-        uuid_cols = {"parent_id", "machine_id", "client_pc_id", "group_id", "line_group_id", "sub_line_group_id", "project_group_id",
-                     "business_unit_group_id", "parent_machine_id", "manufacturer_id", "supplier_id", "current_part_id",
-                     "skill_id", "personnel_group_id", "primary_personnel_group_id", "escalation_group_id", "delegation_recipe_id",
-                     "maintenance_group_id", "machine_group_id", "maintenance_ticket_id", "linked_ticket_id", "target_component_id"}
+        uuid_cols = {
+            "parent_id",
+            "machine_id",
+            "client_pc_id",
+            "group_id",
+            "line_group_id",
+            "sub_line_group_id",
+            "project_group_id",
+            "business_unit_group_id",
+            "parent_machine_id",
+            "manufacturer_id",
+            "supplier_id",
+            "current_part_id",
+            "skill_id",
+            "personnel_group_id",
+            "primary_personnel_group_id",
+            "escalation_group_id",
+            "delegation_recipe_id",
+            "maintenance_group_id",
+            "machine_group_id",
+            "maintenance_ticket_id",
+            "linked_ticket_id",
+            "target_component_id",
+        }
         for key, _table, _ in LOAD_ORDER:
             for i, row in enumerate(p.get(key, [])):
                 for col in uuid_cols & set(row):
@@ -744,21 +955,27 @@ class Dataset:
                 err(f"station controller {sc['id']}: unknown controller")
             pair = (sc["client_pc_id"], sc["machine_id"])
             if pair in seen_links:
-                err(f"station controller link defined twice: {controllers.get(pair[0], {}).get('name')} -> {label(pair[1]) if pair[1] in stations else pair[1]}")
+                err(
+                    f"station controller link defined twice: {controllers.get(pair[0], {}).get('name')} -> {label(pair[1]) if pair[1] in stations else pair[1]}"
+                )
             seen_links.add(pair)
             links.setdefault(sc["machine_id"], []).append(sc)
         active = [sid for sid, st in stations.items() if st.get("status", "active") == "active"]
         for sid in active:
             primaries = [l for l in links.get(sid, []) if l.get("role") == "Primary"]
             if len(primaries) != 1:
-                err(f"station {label(sid)}: needs exactly one Primary controller link (has {len(primaries)}) - it would report no telemetry")
+                err(
+                    f"station {label(sid)}: needs exactly one Primary controller link (has {len(primaries)}) - it would report no telemetry"
+                )
         controlled = {sc["client_pc_id"] for sc in p["station_controllers"]}
         for cid, c in controllers.items():
             if cid not in controlled:
                 err(f"controller {c['name']}: controls no station")
-        for key, values in (("machine_identifier", [c.get("machine_identifier") for c in controllers.values()]),
-                            ("mac_address", [c.get("mac_address") for c in controllers.values()]),
-                            ("custom_identifier", [st.get("custom_identifier") for st in stations.values()])):
+        for key, values in (
+            ("machine_identifier", [c.get("machine_identifier") for c in controllers.values()]),
+            ("mac_address", [c.get("mac_address") for c in controllers.values()]),
+            ("custom_identifier", [st.get("custom_identifier") for st in stations.values()]),
+        ):
             dup = {v for v in values if v and values.count(v) > 1}
             if dup:
                 err(f"duplicate {key}: {sorted(dup)}")
@@ -768,8 +985,12 @@ class Dataset:
             parent = st.get("parent_machine_id")
             if parent and parent not in stations:
                 err(f"station {label(sid)}: unknown parent machine")
-            for col, wanted in (("line_group_id", "Line"), ("sub_line_group_id", "SubLine"), ("project_group_id", "Project"),
-                                ("business_unit_group_id", "BusinessUnit")):
+            for col, wanted in (
+                ("line_group_id", "Line"),
+                ("sub_line_group_id", "SubLine"),
+                ("project_group_id", "Project"),
+                ("business_unit_group_id", "BusinessUnit"),
+            ):
                 gid = st.get(col)
                 if gid and groups.get(gid, {}).get("group_type") != wanted:
                     err(f"station {label(sid)}: {col} must reference a {wanted} group")
@@ -851,8 +1072,9 @@ class Dataset:
             for gid in json.loads(r.get("machine_group_ids_json") or "[]"):
                 if gid not in groups:
                     err(f"delegation recipe {r['name']}: unknown machine group {gid}")
-        technologies = {t for st in stations.values() for t in (st.get("technologies") or [])} | \
-                       {st.get("machine_type") for st in stations.values()}
+        technologies = {t for st in stations.values() for t in (st.get("technologies") or [])} | {
+            st.get("machine_type") for st in stations.values()
+        }
         for rule in p["technician_rules"]:
             scope, target = rule["scope_type"], rule["target_id"]
             if scope == "machine" and target not in stations:
@@ -867,8 +1089,9 @@ class Dataset:
         dxf = Path(reference_checks.FLOOR_PLAN_DXF)
         if dxf.exists():
             handles = set(reference_checks.read_dxf_insert_handles(str(dxf)))
-            pins = [(f"station {label(sid)}", st.get("pinned_object_handle")) for sid, st in stations.items()] + \
-                   [(f"controller {c['name']}", c.get("pinned_object_handle")) for c in controllers.values()]
+            pins = [(f"station {label(sid)}", st.get("pinned_object_handle")) for sid, st in stations.items()] + [
+                (f"controller {c['name']}", c.get("pinned_object_handle")) for c in controllers.values()
+            ]
             for who, handle in pins:
                 if handle and handle not in handles:
                     err(f"{who}: floor-plan handle {handle} is not a block of {dxf.name}")
@@ -893,16 +1116,14 @@ class Dataset:
 def better_auth_scrypt_hash(password: str) -> str:
     """Better-Auth's default credential hash: scrypt(N=16384,r=16,p=1,dkLen=64), 'saltHex:keyHex'."""
     salt = secrets.token_hex(16)
-    key = hashlib.scrypt(password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=16, p=1, dklen=64,
-                         maxmem=128 * 16384 * 16 * 2)
+    key = hashlib.scrypt(password.encode("utf-8"), salt=salt.encode("utf-8"), n=16384, r=16, p=1, dklen=64, maxmem=128 * 16384 * 16 * 2)
     return f"{salt}:{key.hex()}"
 
 
 # ======================================================================================
 # SQL generation (static statements; data comes from the _demo_payload document)
 # ======================================================================================
-def build_statements(ds: Dataset, live_columns: dict[str, set[str]] | None, reset: bool,
-                     unpin_conflicts: bool) -> list[str]:
+def build_statements(ds: Dataset, live_columns: dict[str, set[str]] | None, reset: bool, unpin_conflicts: bool) -> list[str]:
     stmts: list[str] = []
     if reset:
         stmts.extend(reset_statements(live_columns))
@@ -1044,6 +1265,7 @@ class DockerPsql:
 class Psycopg:
     def __init__(self, dsn: str):
         import psycopg  # type: ignore  # optional dependency
+
         self.psycopg = psycopg
         self.dsn = dsn
 
@@ -1061,7 +1283,9 @@ class Psycopg:
         with self.psycopg.connect(self.dsn) as conn:
             return conn.execute(
                 "SELECT custom_identifier, pinned_object_handle FROM backend.stations "
-                "WHERE id::text NOT LIKE 'de30de30-%%' AND pinned_object_handle = ANY(%s)", (handles,)).fetchall()
+                "WHERE id::text NOT LIKE 'de30de30-%%' AND pinned_object_handle = ANY(%s)",
+                (handles,),
+            ).fetchall()
 
     def execute(self, ds: Dataset, statements: list[str], commit: bool) -> None:
         with self.psycopg.connect(self.dsn) as conn:
@@ -1077,8 +1301,11 @@ def npgsql_to_dsn(conn_str: str) -> str | None:
     norm = {k.strip().lower(): v.strip() for k, v in parts.items()}
     if "host" not in norm:
         return None
-    return " ".join(f"{k}={norm[src]}" for k, src in (("host", "host"), ("port", "port"), ("dbname", "database"),
-                                                         ("user", "username"), ("password", "password")) if src in norm)
+    return " ".join(
+        f"{k}={norm[src]}"
+        for k, src in (("host", "host"), ("port", "port"), ("dbname", "database"), ("user", "username"), ("password", "password"))
+        if src in norm
+    )
 
 
 def docker_container_running(name: str) -> bool:
@@ -1093,8 +1320,10 @@ def docker_container_running(name: str) -> bool:
 # ======================================================================================
 def enforce_dev_guard(env: dict[str, str], db_name: str) -> None:
     if not truthy(env.get("HEIMDALL_ENABLE_DEV")):
-        raise DemoError("refusing to run: HEIMDALL_ENABLE_DEV is not 'true' (set it in .env.dev or the environment). "
-                        "The demo dataset is for development/demo databases only.")
+        raise DemoError(
+            "refusing to run: HEIMDALL_ENABLE_DEV is not 'true' (set it in .env.dev or the environment). "
+            "The demo dataset is for development/demo databases only."
+        )
     aspnet = (env.get("ASPNETCORE_ENVIRONMENT") or env.get("DOTNET_ENVIRONMENT") or "").lower()
     if aspnet in {"production", "staging"}:
         raise DemoError(f"refusing to run: ASPNETCORE_ENVIRONMENT={aspnet}")
@@ -1167,8 +1396,13 @@ def _metadata(record: dict) -> dict:
 
 def _lua_content(record: dict) -> tuple:
     """What a script is, apart from its metadata: equal for the dataset's script and an unedited copy of it."""
-    return (_field(record, "name"), _field(record, "description") or "", _trigger_type(_field(record, "triggerType")),
-            _field(record, "code"), bool(_field(record, "isActive")))
+    return (
+        _field(record, "name"),
+        _field(record, "description") or "",
+        _trigger_type(_field(record, "triggerType")),
+        _field(record, "code"),
+        bool(_field(record, "isActive")),
+    )
 
 
 def plan_lua_script_push(wanted: list[dict], existing: list[dict]) -> list[dict]:
@@ -1189,6 +1423,7 @@ def plan_lua_script_push(wanted: list[dict], existing: list[dict]) -> list[dict]
     as ``duplicates`` and scripts that only share the name as ``sameName`` (a person may have written them).
     Returns one ``{key, action: create|update|unchanged, id, body, duplicates, sameName}`` per wanted script.
     """
+
     def sid(record: dict) -> str:
         return str(_field(record, "id") or "").lower()
 
@@ -1201,32 +1436,54 @@ def plan_lua_script_push(wanted: list[dict], existing: list[dict]) -> list[dict]
         content = _lua_content(w)
         by_id = [e for e in existing if sid(e) == str(w["id"]).lower()]
         marked = oldest_first([e for e in existing if _metadata(e).get(LUA_SEED_MARKER) == w["key"] and e not in by_id])
-        identical = oldest_first([e for e in existing if e not in by_id and e not in marked
-                                  and _field(e, "name") == w["name"] and _lua_content(e) == content])
+        identical = oldest_first(
+            [e for e in existing if e not in by_id and e not in marked and _field(e, "name") == w["name"] and _lua_content(e) == content]
+        )
         candidates = by_id + marked + identical
         target = candidates[0] if candidates else None
         metadata = plain if target is not None and target in by_id else {**plain, LUA_SEED_MARKER: w["key"]}
-        body = {"name": w["name"], "description": w["description"], "triggerType": w["triggerType"], "code": w["code"],
-                "isActive": w["isActive"], "metadata": metadata}
+        body = {
+            "name": w["name"],
+            "description": w["description"],
+            "triggerType": w["triggerType"],
+            "code": w["code"],
+            "isActive": w["isActive"],
+            "metadata": metadata,
+        }
         if target is None:
             action = "create"
         elif _lua_content(target) == content and _metadata(target) == metadata:
             action = "unchanged"
         else:
             action = "update"
-        plan.append({
-            "key": w["key"], "action": action, "id": sid(target) if target is not None else None, "body": body,
-            "duplicates": [sid(e) for e in candidates[1:]],
-            "sameName": [sid(e) for e in existing if e not in candidates and _field(e, "name") == w["name"]],
-        })
+        plan.append(
+            {
+                "key": w["key"],
+                "action": action,
+                "id": sid(target) if target is not None else None,
+                "body": body,
+                "duplicates": [sid(e) for e in candidates[1:]],
+                "sameName": [sid(e) for e in existing if e not in candidates and _field(e, "name") == w["name"]],
+            }
+        )
     return plan
 
 
 def push_lua_scripts(ds: Dataset, api: Api) -> dict[str, str]:
     """Creates or updates the demo Lua scripts through the API; returns the backend id per dataset '_key'."""
-    wanted = [{"key": s["_key"], "id": ds.keys[s["_key"]], "name": s["name"], "description": s["description"],
-               "triggerType": int(s["triggerType"]), "code": (LUA_DIR / s["file"]).read_text(encoding="utf-8"),
-               "isActive": bool(s["isActive"]), "metadata": s.get("metadata", {})} for s in ds.lua.get("scripts", [])]
+    wanted = [
+        {
+            "key": s["_key"],
+            "id": ds.keys[s["_key"]],
+            "name": s["name"],
+            "description": s["description"],
+            "triggerType": int(s["triggerType"]),
+            "code": (LUA_DIR / s["file"]).read_text(encoding="utf-8"),
+            "isActive": bool(s["isActive"]),
+            "metadata": s.get("metadata", {}),
+        }
+        for s in ds.lua.get("scripts", [])
+    ]
     listed = api.call("GET", "/api/v1/lua/scripts")
     if not isinstance(listed, list):
         raise DemoError(f"GET /api/v1/lua/scripts did not answer a list: {json.dumps(listed)[:200]}")
@@ -1247,11 +1504,15 @@ def push_lua_scripts(ds: Dataset, api: Api) -> dict[str, str]:
         else:
             info(f"Lua script {name} ({step['id']}) is up to date")
         if step["duplicates"]:
-            warn(f"{name}: {len(step['duplicates'])} further copies from earlier pushes were left as they are "
-                 f"(delete them in the web app if unused): {', '.join(step['duplicates'])}")
+            warn(
+                f"{name}: {len(step['duplicates'])} further copies from earlier pushes were left as they are "
+                f"(delete them in the web app if unused): {', '.join(step['duplicates'])}"
+            )
         if step["sameName"]:
-            warn(f"{name}: {len(step['sameName'])} scripts with the same name are not this seeder's and were not touched: "
-                 f"{', '.join(step['sameName'])}")
+            warn(
+                f"{name}: {len(step['sameName'])} scripts with the same name are not this seeder's and were not touched: "
+                f"{', '.join(step['sameName'])}"
+            )
         ids[step["key"]] = step["id"]
     return ids
 
@@ -1269,8 +1530,10 @@ def push_runtime(ds: Dataset, api: Api, dry_run: bool) -> None:
             series.append({"machine_id": mid, "metric": metric, "values": [v for _, v in spec["points"]]})
 
     if dry_run:
-        info(f"[dry-run] would create or update {len(scripts)} Lua scripts (matched by id, else by the {LUA_SEED_MARKER} metadata marker) "
-             f"and replay {sum(len(s['values']) for s in series)} telemetry samples")
+        info(
+            f"[dry-run] would create or update {len(scripts)} Lua scripts (matched by id, else by the {LUA_SEED_MARKER} metadata marker) "
+            f"and replay {sum(len(s['values']) for s in series)} telemetry samples"
+        )
         return
 
     script_ids = push_lua_scripts(ds, api)
@@ -1287,8 +1550,10 @@ def push_runtime(ds: Dataset, api: Api, dry_run: bool) -> None:
         count = int(count) if isinstance(count, (int, float)) and not isinstance(count, bool) else len(s["values"])
         emitted += count
         present += len(s["values"]) - count
-    info(f"replayed {emitted} telemetry samples into the backend Lua telemetry buffer ({len(series)} series"
-         + (f"; {present} samples were already there and not sent again)" if present else ")"))
+    info(
+        f"replayed {emitted} telemetry samples into the backend Lua telemetry buffer ({len(series)} series"
+        + (f"; {present} samples were already there and not sent again)" if present else ")")
+    )
 
     watchdog = next((s for s in scripts if s["_key"] == "lua:telemetry-threshold-watchdog"), None)
     if watchdog:
@@ -1305,12 +1570,16 @@ def push_runtime(ds: Dataset, api: Api, dry_run: bool) -> None:
 # ======================================================================================
 def parse_args(argv: list[str]) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="Load the Heimdall Nordvik NV1 demo dataset (idempotent, dev-only).")
-    ap.add_argument("--env-file", default=str(REPO_ROOT / ".env.dev"), help="env file providing HEIMDALL_ENABLE_DEV / POSTGRES_DB (default: .env.dev)")
+    ap.add_argument(
+        "--env-file", default=str(REPO_ROOT / ".env.dev"), help="env file providing HEIMDALL_ENABLE_DEV / POSTGRES_DB (default: .env.dev)"
+    )
     ap.add_argument("--dry-run", action="store_true", help="validate the dataset and print the SQL plan; no database access")
     ap.add_argument("--check", action="store_true", help="execute against the database inside a transaction, then ROLLBACK")
     ap.add_argument("--reset", action="store_true", help="delete existing demo rows (de30de30-* / demo-*) before loading")
     ap.add_argument("--with-logins", action="store_true", help="create Better-Auth credentials for the demo users (demo-only password)")
-    ap.add_argument("--unpin-conflicts", action="store_true", help="clear floor-plan handles on NON-demo stations that collide with demo handles")
+    ap.add_argument(
+        "--unpin-conflicts", action="store_true", help="clear floor-plan handles on NON-demo stations that collide with demo handles"
+    )
     ap.add_argument("--skip-db", action="store_true", help="do not touch the database (use with --push-runtime)")
     ap.add_argument("--push-runtime", action="store_true", help="register demo Lua scripts and replay telemetry via the backend API")
     ap.add_argument("--backend-url", default=None, help="backend base URL (default: BACKEND_API_URL from env or http://localhost:5099)")
@@ -1320,8 +1589,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     ap.add_argument("--dsn", default=None, help="libpq DSN for --transport psycopg (default: from ConnectionStrings__DefaultConnection)")
     ap.add_argument("--write-telemetry", action="store_true", help="regenerate seed_data/demo/telemetry.json and exit")
     ap.add_argument("--print-sql", action="store_true", help="with --dry-run: print every statement")
-    ap.add_argument("--now", default=None, help="pin the reference time (ISO-8601, UTC) instead of the current time; "
-                                                "useful for byte-identical reloads (default: HEIMDALL_DEMO_NOW or now)")
+    ap.add_argument(
+        "--now",
+        default=None,
+        help="pin the reference time (ISO-8601, UTC) instead of the current time; "
+        "useful for byte-identical reloads (default: HEIMDALL_DEMO_NOW or now)",
+    )
     return ap.parse_args(argv)
 
 
@@ -1338,8 +1611,9 @@ def main(argv: list[str]) -> int:
     db_name = env.get("POSTGRES_DB", "heimdall_dev_db")
     now_raw = args.now or env.get("HEIMDALL_DEMO_NOW")
     try:
-        now = (datetime.fromisoformat(now_raw.replace("Z", "+00:00")).astimezone(UTC) if now_raw
-               else datetime.now(UTC)).replace(microsecond=0)
+        now = (datetime.fromisoformat(now_raw.replace("Z", "+00:00")).astimezone(UTC) if now_raw else datetime.now(UTC)).replace(
+            microsecond=0
+        )
     except ValueError:
         raise DemoError(f"bad --now value {now_raw!r}") from None
     password = env.get("HEIMDALL_DEMO_PASSWORD") or DEFAULT_DEMO_PASSWORD
@@ -1355,9 +1629,11 @@ def main(argv: list[str]) -> int:
     info("dataset valid: " + ", ".join(f"{k}={v}" for k, v in ds.counts().items()))
     facts = getattr(ds, "reference_facts", {})
     if facts:
-        info(f"references resolve: {facts.get('simulated_stations')} active stations each with one reporting controller, "
-             f"{facts.get('components')} component slots with an installed part"
-             + (f", {facts['pins']} floor-plan pins found in the drawing" if "pins" in facts else ""))
+        info(
+            f"references resolve: {facts.get('simulated_stations')} active stations each with one reporting controller, "
+            f"{facts.get('components')} component slots with an installed part"
+            + (f", {facts['pins']} floor-plan pins found in the drawing" if "pins" in facts else "")
+        )
 
     if args.dry_run:
         stmts = build_statements(ds, None, args.reset, args.unpin_conflicts)
@@ -1417,9 +1693,11 @@ def main(argv: list[str]) -> int:
         handles = [s["pinned_object_handle"] for s in ds.payload["stations"] if s.get("pinned_object_handle")]
         conflicts = transport.handle_conflicts(handles)
         if conflicts and not args.unpin_conflicts:
-            warn(f"{len(conflicts)} non-demo station(s) are pinned to the same floor-plan handles as the demo stations "
-                 f"(e.g. {conflicts[0][0]} -> {conflicts[0][1]}). The plant map will show both. "
-                 "Re-run with --unpin-conflicts, or load the demo into a DB without the enterprise dataset.")
+            warn(
+                f"{len(conflicts)} non-demo station(s) are pinned to the same floor-plan handles as the demo stations "
+                f"(e.g. {conflicts[0][0]} -> {conflicts[0][1]}). The plant map will show both. "
+                "Re-run with --unpin-conflicts, or load the demo into a DB without the enterprise dataset."
+            )
 
         stmts = build_statements(ds, live, args.reset, args.unpin_conflicts)
         transport.execute(ds, stmts, commit=not args.check)

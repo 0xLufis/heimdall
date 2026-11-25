@@ -40,11 +40,12 @@ class ControllerNode:
 @dataclass
 class PlantProfile:
     """Who maintains the plant and what the spare-part store holds (read by the maintenance desk)."""
-    crews: dict[str, list[dict[str, str]]] = field(default_factory=dict)   # technology -> [{id, name}]
+
+    crews: dict[str, list[dict[str, str]]] = field(default_factory=dict)  # technology -> [{id, name}]
     default_crew: list[dict[str, str]] = field(default_factory=list)
     escalation: list[dict[str, str]] = field(default_factory=list)
-    serialized: dict[str, int] = field(default_factory=dict)               # part class -> spares in storage
-    consumables: dict[str, int] = field(default_factory=dict)              # consumable class -> stock quantity
+    serialized: dict[str, int] = field(default_factory=dict)  # part class -> spares in storage
+    consumables: dict[str, int] = field(default_factory=dict)  # consumable class -> stock quantity
     consumable_minimum: dict[str, int] = field(default_factory=dict)
 
     def crew_for(self, technology: str | None) -> list[dict[str, str]]:
@@ -100,18 +101,21 @@ def load_enterprise() -> tuple[list[ControllerNode], list[StationSpec]]:
     nodes: list[ControllerNode] = []
     try:
         from dataset_loader import get_all_client_pcs
+
         for pc in get_all_client_pcs():
             hostname = pc.get("hostname")
             if not hostname:
                 continue
-            nodes.append(ControllerNode(
-                hostname=hostname,
-                machine_identifier=pc.get("machineIdentifier") or f"HW-{hostname}",
-                mac_address=pc.get("macAddress") or "",
-                ip_address=pc.get("ipAddress") or "",
-                os_name=pc.get("osVersion") or "Windows 10 IoT Enterprise",
-                profile=_profile_for(f"{hostname} {pc.get('osVersion', '')}", pc.get("machineType", "")),
-            ))
+            nodes.append(
+                ControllerNode(
+                    hostname=hostname,
+                    machine_identifier=pc.get("machineIdentifier") or f"HW-{hostname}",
+                    mac_address=pc.get("macAddress") or "",
+                    ip_address=pc.get("ipAddress") or "",
+                    os_name=pc.get("osVersion") or "Windows 10 IoT Enterprise",
+                    profile=_profile_for(f"{hostname} {pc.get('osVersion', '')}", pc.get("machineType", "")),
+                )
+            )
     except Exception:
         nodes = []
 
@@ -119,6 +123,7 @@ def load_enterprise() -> tuple[list[ControllerNode], list[StationSpec]]:
     csv_path = _first_existing([os.environ.get("CSV_PATH")] + _repo_path("seed_data", "inventory_seed.csv"))
     if csv_path:
         import csv
+
         with open(csv_path, encoding="utf-8", newline="") as f:
             seeded = {r["Name"].upper(): r["Metadata"] for r in csv.DictReader(f) if r.get("Type") == "ClientPc"}
         for n in nodes:
@@ -142,31 +147,41 @@ def load_enterprise() -> tuple[list[ControllerNode], list[StationSpec]]:
                 host = primary.get("hostname") or primary.get("id") or ""
                 node = by_host.get(host.upper())
                 if node is None:
-                    node = ControllerNode(host, f"HW-{host}", "", primary.get("ip") or "",
-                                          primary.get("os") or "Windows 10 IoT Enterprise", _profile_for(host))
+                    node = ControllerNode(
+                        host,
+                        f"HW-{host}",
+                        "",
+                        primary.get("ip") or "",
+                        primary.get("os") or "Windows 10 IoT Enterprise",
+                        _profile_for(host),
+                    )
                     by_host[host.upper()] = node
                     nodes.append(node)
-                stations.append(StationSpec(
-                    station_id=st["id"],                      # == stations.name and floor-plan handle in the seed
-                    name=st.get("name") or st["id"],
-                    machine_type=st.get("type"),
-                    controller_machine_identifier=node.machine_identifier,
-                    handle=st.get("pinnedObjectHandle"),
-                    line=line_key,
-                    technology=st.get("technology"),
-                    cycle_time_target_s=_parse_seconds(st.get("cycleTimeTargetS")),
-                    custom_identifier=st.get("customIdentifier"),
-                    components=[{"slot": c.get("slot"), "partClass": c.get("partClass"), "name": c.get("name")}
-                                for c in st.get("components") or []],
-                ))
+                stations.append(
+                    StationSpec(
+                        station_id=st["id"],  # == stations.name and floor-plan handle in the seed
+                        name=st.get("name") or st["id"],
+                        machine_type=st.get("type"),
+                        controller_machine_identifier=node.machine_identifier,
+                        handle=st.get("pinnedObjectHandle"),
+                        line=line_key,
+                        technology=st.get("technology"),
+                        cycle_time_target_s=_parse_seconds(st.get("cycleTimeTargetS")),
+                        custom_identifier=st.get("customIdentifier"),
+                        components=[
+                            {"slot": c.get("slot"), "partClass": c.get("partClass"), "name": c.get("name")}
+                            for c in st.get("components") or []
+                        ],
+                    )
+                )
     return nodes, stations
 
 
 def load_enterprise_profile() -> PlantProfile:
     from dataset_loader import load_enterprise_dataset
+
     ds = load_enterprise_dataset()
-    groups = {g["id"]: [{"id": m["userId"], "name": m["name"]} for m in g.get("members", [])]
-              for g in ds.get("personnelGroups", [])}
+    groups = {g["id"]: [{"id": m["userId"], "name": m["name"]} for m in g.get("members", [])] for g in ds.get("personnelGroups", [])}
     profile = PlantProfile()
     for r in ds.get("delegationRecipes", []):
         profile.crews[r["technology"]] = groups.get(r["personnelGroupId"], [])
@@ -212,7 +227,8 @@ def load_demo(path: str | None = None) -> tuple[list[ControllerNode], list[Stati
     components: dict[str, list[dict[str, Any]]] = {}
     for mc in plant.get("machine_components", []):
         components.setdefault(mc.get("machine_id"), []).append(
-            {"slot": mc.get("functional_slot_identifier"), "partClass": part_class.get(mc.get("current_part_id")), "name": mc.get("name")})
+            {"slot": mc.get("functional_slot_identifier"), "partClass": part_class.get(mc.get("current_part_id")), "name": mc.get("name")}
+        )
     # One reporting controller per station: Primary wins over Secondary.
     links = sorted(plant.get("station_controllers", []), key=lambda l: 0 if l.get("role") == "Primary" else 1)
     stations: list[StationSpec] = []
@@ -226,22 +242,24 @@ def load_demo(path: str | None = None) -> tuple[list[ControllerNode], list[Stati
             continue
         seen.add(link["machine_id"])
         meta = m.get("metadata") or {}
-        tmpl = ((meta.get("template") or {}).get("values") or {})
-        stations.append(StationSpec(
-            station_id=m.get("custom_identifier") or m["name"],
-            name=m.get("display_name") or m["name"],
-            machine_type=m.get("machine_type"),
-            controller_machine_identifier=node.machine_identifier,
-            handle=m.get("pinned_object_handle"),
-            line=meta.get("line"),
-            technology=m.get("technology"),
-            cycle_time_target_s=_parse_seconds(meta.get("cycleTimeTargetS")),
-            nominal_power_kw=tmpl.get("laser_power_nominal_kw") or meta.get("ratedPowerKw"),
-            temp_alarm_c=tmpl.get("glass_temp_alarm_c"),
-            power_alarm_low_kw=tmpl.get("laser_power_min_kw"),
-            parent_station_id=(machines.get(m.get("parent_machine_id")) or {}).get("custom_identifier"),
-            components=components.get(link["machine_id"], []),
-        ))
+        tmpl = (meta.get("template") or {}).get("values") or {}
+        stations.append(
+            StationSpec(
+                station_id=m.get("custom_identifier") or m["name"],
+                name=m.get("display_name") or m["name"],
+                machine_type=m.get("machine_type"),
+                controller_machine_identifier=node.machine_identifier,
+                handle=m.get("pinned_object_handle"),
+                line=meta.get("line"),
+                technology=m.get("technology"),
+                cycle_time_target_s=_parse_seconds(meta.get("cycleTimeTargetS")),
+                nominal_power_kw=tmpl.get("laser_power_nominal_kw") or meta.get("ratedPowerKw"),
+                temp_alarm_c=tmpl.get("glass_temp_alarm_c"),
+                power_alarm_low_kw=tmpl.get("laser_power_min_kw"),
+                parent_station_id=(machines.get(m.get("parent_machine_id")) or {}).get("custom_identifier"),
+                components=components.get(link["machine_id"], []),
+            )
+        )
     stations.sort(key=lambda s: s.station_id)
     return nodes, stations
 

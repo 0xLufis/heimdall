@@ -37,28 +37,46 @@ def sign_windows_binary(bin_path: Path):
     print(f"--> Signing Windows binary: {bin_path}...")
     if shutil.which("osslsigncode"):
         signed_tmp = bin_path.with_suffix(".exe.signed")
-        run_cmd([
-            "osslsigncode", "sign",
-            "-pkcs12", cert_file,
-            "-pass", cert_pass,
-            "-h", "sha256",
-            "-ts", timestamp_url,
-            "-in", str(bin_path),
-            "-out", str(signed_tmp)
-        ])
+        run_cmd(
+            [
+                "osslsigncode",
+                "sign",
+                "-pkcs12",
+                cert_file,
+                "-pass",
+                cert_pass,
+                "-h",
+                "sha256",
+                "-ts",
+                timestamp_url,
+                "-in",
+                str(bin_path),
+                "-out",
+                str(signed_tmp),
+            ]
+        )
         signed_tmp.replace(bin_path)
         print("    ✓ Successfully signed with osslsigncode (SHA256 / Authenticode)")
     elif shutil.which("signtool"):
-        run_cmd([
-            "signtool", "sign",
-            "/f", cert_file,
-            "/p", cert_pass,
-            "/fd", "SHA256",
-            "/tr", timestamp_url,
-            "/td", "SHA256",
-            "/d", "Heimdall Edge Daemon",
-            str(bin_path)
-        ])
+        run_cmd(
+            [
+                "signtool",
+                "sign",
+                "/f",
+                cert_file,
+                "/p",
+                cert_pass,
+                "/fd",
+                "SHA256",
+                "/tr",
+                timestamp_url,
+                "/td",
+                "SHA256",
+                "/d",
+                "Heimdall Edge Daemon",
+                str(bin_path),
+            ]
+        )
         print("    ✓ Successfully signed with signtool (SHA256 / Authenticode)")
     else:
         print("    [!] Warning: Neither osslsigncode nor signtool available on host. Binary left unsigned.")
@@ -71,15 +89,23 @@ def package_agent_linux():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    run_cmd([
-        "dotnet", "publish", str(AGENT_PROJ),
-        "-c", "Release",
-        "-r", "linux-x64",
-        "--self-contained", "true",
-        "-p:PublishSingleFile=true",
-        "-p:PublishTrimmed=false",
-        "-o", str(out_dir)
-    ])
+    run_cmd(
+        [
+            "dotnet",
+            "publish",
+            str(AGENT_PROJ),
+            "-c",
+            "Release",
+            "-r",
+            "linux-x64",
+            "--self-contained",
+            "true",
+            "-p:PublishSingleFile=true",
+            "-p:PublishTrimmed=false",
+            "-o",
+            str(out_dir),
+        ]
+    )
 
     # Ensure canonical binary name heimdall-agent
     original_bin = out_dir / "Heimdall.Agent.Daemon"
@@ -90,7 +116,14 @@ def package_agent_linux():
 
     # Copy service and configuration templates
     pkg_agent_dir = ROOT_DIR / "packaging" / "agent"
-    for item in ["heimdall-agent.service", "install-service.sh", "uninstall-service.sh", "default-config.json", "agent.env.example", "plc-drivers.example.json"]:
+    for item in [
+        "heimdall-agent.service",
+        "install-service.sh",
+        "uninstall-service.sh",
+        "default-config.json",
+        "agent.env.example",
+        "plc-drivers.example.json",
+    ]:
         src = pkg_agent_dir / item
         if src.exists():
             dst = out_dir / item
@@ -113,15 +146,23 @@ def package_agent_windows():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    run_cmd([
-        "dotnet", "publish", str(AGENT_PROJ),
-        "-c", "Release",
-        "-r", "win-x64",
-        "--self-contained", "true",
-        "-p:PublishSingleFile=true",
-        "-p:PublishTrimmed=false",
-        "-o", str(out_dir)
-    ])
+    run_cmd(
+        [
+            "dotnet",
+            "publish",
+            str(AGENT_PROJ),
+            "-c",
+            "Release",
+            "-r",
+            "win-x64",
+            "--self-contained",
+            "true",
+            "-p:PublishSingleFile=true",
+            "-p:PublishTrimmed=false",
+            "-o",
+            str(out_dir),
+        ]
+    )
 
     # Ensure canonical binary name heimdall-agent.exe
     original_exe = out_dir / "Heimdall.Agent.Daemon.exe"
@@ -158,12 +199,7 @@ def package_backend():
     out_dir.mkdir(parents=True, exist_ok=True)
 
     backend_proj = ROOT_DIR / "src" / "backend" / "Heimdall.Backend.Api" / "Heimdall.Backend.Api.csproj"
-    run_cmd([
-        "dotnet", "publish", str(backend_proj),
-        "-c", "Release",
-        "-o", str(out_dir),
-        "/p:UseAppHost=false"
-    ])
+    run_cmd(["dotnet", "publish", str(backend_proj), "-c", "Release", "-o", str(out_dir), "/p:UseAppHost=false"])
 
     versioned_base = DIST_DIR / f"heimdall-backend-v{VERSION}"
     unversioned_base = DIST_DIR / "heimdall-backend"
@@ -201,7 +237,7 @@ def generate_sha256sums():
                 while chunk := f.read(65536):
                     hasher.update(chunk)
             entries.append(f"{hasher.hexdigest()}  {archive.name}")
-    
+
     with open(manifest_path, "w") as f:
         f.write("\n".join(entries) + "\n")
     print(f"✓ Generated SHA256SUMS with {len(entries)} release archives.")
@@ -209,9 +245,13 @@ def generate_sha256sums():
 
 def main():
     parser = argparse.ArgumentParser(description="Heimdall Packaging Tool")
-    parser.add_argument("target", nargs="?", default="agent",
-                        choices=["agent", "agent-linux", "agent-win", "backend", "frontend", "all"],
-                        help="Target to package (default: agent = agent-linux + agent-win)")
+    parser.add_argument(
+        "target",
+        nargs="?",
+        default="agent",
+        choices=["agent", "agent-linux", "agent-win", "backend", "frontend", "all"],
+        help="Target to package (default: agent = agent-linux + agent-win)",
+    )
     args = parser.parse_args()
 
     DIST_DIR.mkdir(parents=True, exist_ok=True)

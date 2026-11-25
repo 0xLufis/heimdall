@@ -49,8 +49,14 @@ MARKERS: list[tuple[str, str]] = [
     ("Persona simulation blocked", "persona simulation guard (composables/useAuthSession.ts)"),
     # Sample data compiled into dev builds only.
     ("Superuser: Complete System & God-Level Administration", "demo personas (composables/useAuthSession.ts DEMO_PERSONAS)"),
-    ("Synthetic AI Guild", "e2e bypass organisation (composables/useAuthSession.ts) and sample inventory teams (server/api/inventory/filter.ts SEED_INVENTORY)"),
-    ("MIIDkTCCAnmgAwIBAgIUcX1zpC7l7eZvGBbnz50sb4cWhv8w", "sample root CA certificate (components/admin/RootCertImportModal.vue DEV_SAMPLE_CA_PEM)"),
+    (
+        "Synthetic AI Guild",
+        "e2e bypass organisation (composables/useAuthSession.ts) and sample inventory teams (server/api/inventory/filter.ts SEED_INVENTORY)",
+    ),
+    (
+        "MIIDkTCCAnmgAwIBAgIUcX1zpC7l7eZvGBbnz50sb4cWhv8w",
+        "sample root CA certificate (components/admin/RootCertImportModal.vue DEV_SAMPLE_CA_PEM)",
+    ),
     ("__HEIMDALL_DEV__", "the build constant itself: it must be replaced by its literal everywhere"),
 ]
 
@@ -87,7 +93,10 @@ def main() -> int:
 
     output: Path = args.output.resolve()
     if not (output / "server").is_dir() or not (output / "public").is_dir():
-        print(f"{output} is not a Nuxt build output (no server/ and public/). Build first: cd src/frontend/web && bun x nuxi build", file=sys.stderr)
+        print(
+            f"{output} is not a Nuxt build output (no server/ and public/). Build first: cd src/frontend/web && bun x nuxi build",
+            file=sys.stderr,
+        )
         return 2
 
     count, hits = scan(output)
@@ -110,9 +119,19 @@ def main() -> int:
         if args.expect_dev:
             print("Dev-feature build lacks markers (or kept __HEIMDALL_DEV__): update MARKERS to the dev code.", file=sys.stderr)
         else:
-            print("Production build contains dev or debug features: guard them with __HEIMDALL_DEV__ / server/dev / components/debug (CONTRIBUTING.md).", file=sys.stderr)
+            print(
+                "Production build contains dev or debug features: guard them with __HEIMDALL_DEV__ / server/dev / components/debug (CONTRIBUTING.md).",
+                file=sys.stderr,
+            )
         return 1
-    print("OK: " + ("every dev marker present (dev-feature build)" if args.expect_dev else "no dev / debug routes or markers in the production build"))
+    print(
+        "OK: "
+        + (
+            "every dev marker present (dev-feature build)"
+            if args.expect_dev
+            else "no dev / debug routes or markers in the production build"
+        )
+    )
     return 0
 
 

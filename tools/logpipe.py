@@ -24,9 +24,9 @@ import sys
 import time
 
 CHUNK = 64 * 1024
-POLL_INTERVAL = 2.0           # seconds between --pidfile checks while the pipe is idle
-CHECK_INTERVAL = 2.0          # seconds between checks that LOGFILE is still the file being written
-RETENTION_INTERVAL = 600.0    # seconds between age checks while data keeps flowing
+POLL_INTERVAL = 2.0  # seconds between --pidfile checks while the pipe is idle
+CHECK_INTERVAL = 2.0  # seconds between checks that LOGFILE is still the file being written
+RETENTION_INTERVAL = 600.0  # seconds between age checks while data keeps flowing
 
 
 def _env_number(name, default, cast):
@@ -141,14 +141,14 @@ class RotatingLog:
                 self._write(data)
                 break
             # The limit falls inside this chunk: end the file at a line break, continue in a new one.
-            cut = data.rfind(b"\n", 0, max(0, room))   # the last line break that still fits
+            cut = data.rfind(b"\n", 0, max(0, room))  # the last line break that still fits
             if cut < 0:
-                cut = data.find(b"\n")                  # else finish the current line first (small overshoot)
+                cut = data.find(b"\n")  # else finish the current line first (small overshoot)
             if cut < 0:
-                self._write(data)                       # no line break at all: rotation waits for one
+                self._write(data)  # no line break at all: rotation waits for one
                 break
-            self._write(data[:cut + 1])
-            data = data[cut + 1:]
+            self._write(data[: cut + 1])
+            data = data[cut + 1 :]
             self.rotate()
         if time.monotonic() - self.last_retention >= RETENTION_INTERVAL:
             self._apply_retention()
@@ -175,12 +175,24 @@ class RotatingLog:
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Copy stdin to a size- and age-bounded rotating log file.")
     parser.add_argument("logfile")
-    parser.add_argument("--max-mb", type=float, default=_env_number("HEIMDALL_LOG_MAX_MB", 10.0, float),
-                        help="rotate when the file reaches this size (default 10, env HEIMDALL_LOG_MAX_MB)")
-    parser.add_argument("--backups", type=int, default=_env_number("HEIMDALL_LOG_BACKUPS", 3, int),
-                        help="rotated files to keep (default 3, env HEIMDALL_LOG_BACKUPS)")
-    parser.add_argument("--max-age-days", type=float, default=_env_number("HEIMDALL_LOG_MAX_AGE_DAYS", 7.0, float),
-                        help="delete backups older than this (default 7, env HEIMDALL_LOG_MAX_AGE_DAYS)")
+    parser.add_argument(
+        "--max-mb",
+        type=float,
+        default=_env_number("HEIMDALL_LOG_MAX_MB", 10.0, float),
+        help="rotate when the file reaches this size (default 10, env HEIMDALL_LOG_MAX_MB)",
+    )
+    parser.add_argument(
+        "--backups",
+        type=int,
+        default=_env_number("HEIMDALL_LOG_BACKUPS", 3, int),
+        help="rotated files to keep (default 3, env HEIMDALL_LOG_BACKUPS)",
+    )
+    parser.add_argument(
+        "--max-age-days",
+        type=float,
+        default=_env_number("HEIMDALL_LOG_MAX_AGE_DAYS", 7.0, float),
+        help="delete backups older than this (default 7, env HEIMDALL_LOG_MAX_AGE_DAYS)",
+    )
     parser.add_argument("--append", action="store_true", help="continue the existing file instead of rotating it at start")
     parser.add_argument("--pidfile", help="also exit when the service whose PID this file holds is gone (see ServiceWatch)")
     args = parser.parse_args(argv)
@@ -190,8 +202,7 @@ def main(argv=None):
         signal.signal(sig, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
-    log = RotatingLog(args.logfile, args.max_mb * 1024 * 1024, args.backups,
-                      args.max_age_days * 86400, rotate_on_start=not args.append)
+    log = RotatingLog(args.logfile, args.max_mb * 1024 * 1024, args.backups, args.max_age_days * 86400, rotate_on_start=not args.append)
     watch = ServiceWatch(args.pidfile) if args.pidfile else None
     stdin = sys.stdin.fileno()
     try:

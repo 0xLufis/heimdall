@@ -46,7 +46,7 @@ def http_post_json(url: str, data: dict, timeout: float = 3.0):
             "User-Agent": "Heimdall-EndpointTester/1.0",
             "X-Heimdall-Local-Key": LOCAL_API_KEY,
         },
-        method="POST"
+        method="POST",
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.status, resp.read().decode("utf-8")

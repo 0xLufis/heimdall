@@ -46,16 +46,17 @@ def superuser():
 
 
 def container_running(name):
-    res = subprocess.run(["docker", "ps", "--filter", f"name=^{name}$", "--format", "{{.Names}}"],
-                         capture_output=True, text=True)
+    res = subprocess.run(["docker", "ps", "--filter", f"name=^{name}$", "--format", "{{.Names}}"], capture_output=True, text=True)
     return res.returncode == 0 and name in res.stdout.split()
 
 
 def psql(container, user, sql, database="postgres", capture=False):
     return subprocess.run(
-        ["docker", "exec", "-i", container, "psql", "-X", "-v", "ON_ERROR_STOP=1", "-q", "-At",
-         "-U", user, "-d", database, "-c", sql],
-        check=True, text=True, capture_output=capture)
+        ["docker", "exec", "-i", container, "psql", "-X", "-v", "ON_ERROR_STOP=1", "-q", "-At", "-U", user, "-d", database, "-c", sql],
+        check=True,
+        text=True,
+        capture_output=capture,
+    )
 
 
 def refuse_unless_dev_database_and_services_stopped(pid_dir):
@@ -64,14 +65,16 @@ def refuse_unless_dev_database_and_services_stopped(pid_dir):
         fail(f"POSTGRES_DB is {database!r}; this command only rebuilds the dev database {DEV_DB}.")
     running = []
     for service, pidfile in (("backend", "backend.pid"), ("frontend", "frontend.pid")):
-        res = subprocess.run([sys.executable, os.path.join(ROOT_DIR, "tools", "devproc.py"), "running",
-                              "--pidfile", os.path.join(pid_dir, pidfile)])
+        res = subprocess.run(
+            [sys.executable, os.path.join(ROOT_DIR, "tools", "devproc.py"), "running", "--pidfile", os.path.join(pid_dir, pidfile)]
+        )
         if res.returncode == 0:
             running.append(service)
     if running:
-        fail(f"the dev {' and '.join(running)} {'is' if len(running) == 1 else 'are'} running; "
-             f"stop {'it' if len(running) == 1 else 'them'} first: "
-             + " && ".join(f"just stop {s}" for s in running))
+        fail(
+            f"the dev {' and '.join(running)} {'is' if len(running) == 1 else 'are'} running; "
+            f"stop {'it' if len(running) == 1 else 'them'} first: " + " && ".join(f"just stop {s}" for s in running)
+        )
 
 
 def main(argv):
@@ -110,8 +113,10 @@ def main(argv):
         if res.returncode != 0:
             os.remove(path)
             fail("pg_dump failed; nothing was dropped (SKIP_BACKUP=1 rebuilds without a backup).")
-        print(f"✓ Backup: {os.path.relpath(path, ROOT_DIR)} "
-              f"(restore: docker exec -i {container} pg_restore -U {user} -d {DEV_DB} --clean --if-exists < {os.path.relpath(path, ROOT_DIR)})")
+        print(
+            f"✓ Backup: {os.path.relpath(path, ROOT_DIR)} "
+            f"(restore: docker exec -i {container} pg_restore -U {user} -d {DEV_DB} --clean --if-exists < {os.path.relpath(path, ROOT_DIR)})"
+        )
 
     # 3. Drop and recreate
     psql(container, user, f"DROP DATABASE IF EXISTS {DEV_DB} WITH (FORCE)")
@@ -119,17 +124,32 @@ def main(argv):
     print(f"✓ {DEV_DB} dropped and recreated")
 
     # 4. Roles, schemas and grants (as the container's first start does), then the migrations
-    subprocess.run(["docker", "exec", "-u", "postgres", "-e", f"POSTGRES_USER={user}", "-e", f"POSTGRES_DB={DEV_DB}",
-                    container, "bash", "/docker-entrypoint-initdb.d/01-init-roles.sh"],
-                   check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(
+        [
+            "docker",
+            "exec",
+            "-u",
+            "postgres",
+            "-e",
+            f"POSTGRES_USER={user}",
+            "-e",
+            f"POSTGRES_DB={DEV_DB}",
+            container,
+            "bash",
+            "/docker-entrypoint-initdb.d/01-init-roles.sh",
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
     print("✓ Roles, schemas and grants (01-init-roles.sh)")
     ef_password = os.environ.get("EF_ADMIN_PASSWORD", "migrate")
     drizzle_password = os.environ.get("DRIZZLE_ADMIN_PASSWORD", "migrate")
     if not run_migrations(
-            container=container,
-            pg_user=user,
-            ef_connection=f"Host={host};Port={port};Database={DEV_DB};Username=ef_admin;Password={ef_password}",
-            drizzle_url=f"postgresql://drizzle_admin:{drizzle_password}@{host}:{port}/{DEV_DB}"):
+        container=container,
+        pg_user=user,
+        ef_connection=f"Host={host};Port={port};Database={DEV_DB};Username=ef_admin;Password={ef_password}",
+        drizzle_url=f"postgresql://drizzle_admin:{drizzle_password}@{host}:{port}/{DEV_DB}",
+    ):
         fail("migrations failed; the database is partly built. Fix the cause and run the command again.")
 
     # 5. Seed
@@ -144,10 +164,12 @@ def main(argv):
         # The demo templates extend the backend's built-in generic templates (by code). The backend inserts
         # those on its first GET /api/v1/templates, so on a fresh database the link is made by a second,
         # idempotent demo-seed once the backend runs.
-        print("  Next, once the backend is up (just start backend):\n"
-              "    curl -fsS http://127.0.0.1:5099/api/v1/templates >/dev/null && just demo-seed && just demo-runtime\n"
-              "  (the first call makes the backend insert its built-in templates, demo-seed then links the demo\n"
-              "  templates to them, demo-runtime registers the demo Lua scripts and replays telemetry).")
+        print(
+            "  Next, once the backend is up (just start backend):\n"
+            "    curl -fsS http://127.0.0.1:5099/api/v1/templates >/dev/null && just demo-seed && just demo-runtime\n"
+            "  (the first call makes the backend insert its built-in templates, demo-seed then links the demo\n"
+            "  templates to them, demo-runtime registers the demo Lua scripts and replays telemetry)."
+        )
     else:
         print("  Start the services: just dev   (or just start backend / just start frontend)")
     return 0

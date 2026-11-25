@@ -34,9 +34,9 @@ def load_enterprise_dataset() -> dict[str, Any]:
 
 
 def get_all_client_pcs() -> list[dict[str, Any]]:
-    return load_enterprise_dataset().get('clientPcs', [])
+    return load_enterprise_dataset().get("clientPcs", [])
 
 
 def get_client_pc_by_hostname(hostname: str) -> dict[str, Any] | None:
     target = hostname.upper().strip()
-    return next((pc for pc in get_all_client_pcs() if pc.get('hostname', '').upper() == target), None)
+    return next((pc for pc in get_all_client_pcs() if pc.get("hostname", "").upper() == target), None)

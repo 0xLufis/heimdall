@@ -35,10 +35,11 @@ AMBIENT_C = 24.0
 @dataclass(frozen=True)
 class MachineProfile:
     """Nominal operating point of a machine type. `None` means the machine has no such signal."""
+
     cycle_time_s: float
     power_kw: float
     standby_power_kw: float
-    temperature_c: float           # steady-state process temperature while producing
+    temperature_c: float  # steady-state process temperature while producing
     temp_warn_c: float
     temp_alarm_c: float
     vibration_mms: float
@@ -47,20 +48,24 @@ class MachineProfile:
     spindle_rpm: float | None = None
     frequency_hz: float | None = 50.0
     scrap_rate: float = 0.012
-    thermal_tau_s: float = 240.0   # first-order thermal time constant
-    power_warn_low_ratio: float | None = None   # WARNING when power falls below nominal * ratio
+    thermal_tau_s: float = 240.0  # first-order thermal time constant
+    power_warn_low_ratio: float | None = None  # WARNING when power falls below nominal * ratio
     power_alarm_low_ratio: float | None = None  # FAULTED when power falls below nominal * ratio
 
 
 PROFILES: dict[str, MachineProfile] = {
     "ConveyorTransfer": MachineProfile(16.0, 2.2, 0.3, 38.0, 55.0, 65.0, 0.9, 2.8, 4.5, spindle_rpm=1450.0, scrap_rate=0.002),
-    "CncMachining": MachineProfile(48.0, 11.5, 1.4, 46.0, 62.0, 72.0, 1.8, 3.5, 4.5, spindle_rpm=12000.0, frequency_hz=200.0, scrap_rate=0.015),
+    "CncMachining": MachineProfile(
+        48.0, 11.5, 1.4, 46.0, 62.0, 72.0, 1.8, 3.5, 4.5, spindle_rpm=12000.0, frequency_hz=200.0, scrap_rate=0.015
+    ),
     "Dispenser": MachineProfile(22.0, 1.6, 0.4, 41.0, 52.0, 60.0, 0.5, 1.8, 2.8, scrap_rate=0.018),
     "RobotCell": MachineProfile(28.0, 6.4, 0.9, 44.0, 60.0, 70.0, 1.2, 3.0, 4.5, spindle_rpm=3000.0, scrap_rate=0.008),
-    "LaserWelder": MachineProfile(34.0, 6.0, 0.6, 46.0, 52.0, 55.0, 0.6, 2.0, 3.2, scrap_rate=0.014,
-                                  power_warn_low_ratio=0.975, power_alarm_low_ratio=0.95),
-    "LaserSource": MachineProfile(34.0, 6.0, 0.6, 42.0, 50.0, 56.0, 0.3, 1.2, 2.0, scrap_rate=0.0,
-                                  power_warn_low_ratio=0.975, power_alarm_low_ratio=0.95),
+    "LaserWelder": MachineProfile(
+        34.0, 6.0, 0.6, 46.0, 52.0, 55.0, 0.6, 2.0, 3.2, scrap_rate=0.014, power_warn_low_ratio=0.975, power_alarm_low_ratio=0.95
+    ),
+    "LaserSource": MachineProfile(
+        34.0, 6.0, 0.6, 42.0, 50.0, 56.0, 0.3, 1.2, 2.0, scrap_rate=0.0, power_warn_low_ratio=0.975, power_alarm_low_ratio=0.95
+    ),
     "LaserMarker": MachineProfile(12.0, 0.9, 0.2, 36.0, 48.0, 55.0, 0.3, 1.2, 2.0, scrap_rate=0.004),
     "VisionInspection": MachineProfile(9.0, 0.7, 0.3, 34.0, 46.0, 54.0, 0.25, 1.0, 1.8, frequency_hz=60.0, scrap_rate=0.03),
     "FasteningStation": MachineProfile(18.0, 2.8, 0.4, 39.0, 54.0, 62.0, 1.4, 3.2, 4.8, spindle_rpm=850.0, scrap_rate=0.01),
@@ -102,7 +107,7 @@ ALARM_CODES_BY_TYPE: dict[str, dict[str, str]] = {
     "LaserSource": {"temperature alarm": "ALM-LSR-218"},
     "CncMachining": {"vibration alarm": "ALM-SPN-045"},
 }
-STANDSTILL_LOAD = 0.02   # below this the drives are off: no process noise, constant readings
+STANDSTILL_LOAD = 0.02  # below this the drives are off: no process noise, constant readings
 
 
 def alarm_code_for(machine_type: str | None, reason: str) -> str:
@@ -129,20 +134,21 @@ class Drift:
 @dataclass
 class StationSpec:
     """Identity of one simulated station, taken from the loaded dataset."""
-    station_id: str                      # value sent as block metadata StationId (custom identifier / name)
+
+    station_id: str  # value sent as block metadata StationId (custom identifier / name)
     name: str
     machine_type: str | None
-    controller_machine_identifier: str   # ClientPc.machine_identifier whose plc_memory topic carries the block
-    handle: str | None = None         # floor-plan handle, informational
+    controller_machine_identifier: str  # ClientPc.machine_identifier whose plc_memory topic carries the block
+    handle: str | None = None  # floor-plan handle, informational
     line: str | None = None
     technology: str | None = None
     cycle_time_target_s: float | None = None
     nominal_power_kw: float | None = None
     temp_alarm_c: float | None = None
     power_alarm_low_kw: float | None = None
-    parent_station_id: str | None = None      # sub-machine of a cell: stops when the cell stops
-    custom_identifier: str | None = None      # stations.custom_identifier when it differs from station_id
-    components: list[dict[str, str]] = field(default_factory=list)   # [{slot, partClass, name}]
+    parent_station_id: str | None = None  # sub-machine of a cell: stops when the cell stops
+    custom_identifier: str | None = None  # stations.custom_identifier when it differs from station_id
+    components: list[dict[str, str]] = field(default_factory=list)  # [{slot, partClass, name}]
 
 
 def stable_seed(global_seed: int, key: str) -> int:
@@ -155,7 +161,7 @@ class StationProcess:
         self.spec = spec
         self.profile = profile_for(spec.machine_type)
         self.rng = random.Random(stable_seed(seed, spec.station_id))
-        self.random_fault_rate = random_fault_rate   # expected spontaneous faults per simulated hour
+        self.random_fault_rate = random_fault_rate  # expected spontaneous faults per simulated hour
 
         p = self.profile
         self.target_cycle_s = float(spec.cycle_time_target_s or p.cycle_time_s)
@@ -173,17 +179,17 @@ class StationProcess:
         # --- state machine ---
         self.state = RUNNING
         self.state_reason = "auto"
-        self.alarm_code: str | None = None   # set while FAULTED
+        self.alarm_code: str | None = None  # set while FAULTED
         self.sim_time_s = 0.0
-        self._idle_remaining_s = 0.0        # short starved/blocked pauses
-        self._fault_remaining_s: float | None = None   # None = latched until recover()
-        self._hold: str | None = None    # "fault" | "maintenance" | "line_stop"
+        self._idle_remaining_s = 0.0  # short starved/blocked pauses
+        self._fault_remaining_s: float | None = None  # None = latched until recover()
+        self._hold: str | None = None  # "fault" | "maintenance" | "line_stop"
         self._hold_remaining_s: float | None = None
         self.drift: Drift | None = None
 
         # --- dynamics (start at the steady operating point) ---
         self.temperature_c = p.temperature_c + self.rng.uniform(-1.5, 1.5)
-        self.load = 1.0                     # 0..1 ramp of drives/process
+        self.load = 1.0  # 0..1 ramp of drives/process
         self._noise = {"vib": 0.0, "pwr": 0.0, "rpm": 0.0, "cyc": 0.0, "tmp": 0.0, "frq": 0.0}
         self.vibration_mms = p.vibration_mms
         self.power_kw = self.nominal_power_kw
@@ -205,8 +211,7 @@ class StationProcess:
         self._pph_ema = self.target_parts_per_hour * perf0
 
     # ------------------------------------------------------------------ scenarios
-    def inject_fault(self, duration_s: float | None = None, reason: str = "injected fault",
-                     alarm_code: str | None = None) -> None:
+    def inject_fault(self, duration_s: float | None = None, reason: str = "injected fault", alarm_code: str | None = None) -> None:
         self._hold = "fault"
         self._hold_remaining_s = float(duration_s) if duration_s else None
         self._enter(FAULTED, reason, alarm_code)
@@ -326,21 +331,33 @@ class StationProcess:
             if p.frequency_hz is not None:
                 self.frequency_hz = p.frequency_hz
         else:
-            self.power_kw = max(0.0, (
-                p.standby_power_kw
-                + (self.nominal_power_kw - p.standby_power_kw) * self.load * (1.0 + d("power_ratio"))
-                + self._ar1("pwr", self.nominal_power_kw * 0.004) * self.load
-            )) if self.state != MAINTENANCE else max(0.0, p.standby_power_kw * 0.5)
+            self.power_kw = (
+                max(
+                    0.0,
+                    (
+                        p.standby_power_kw
+                        + (self.nominal_power_kw - p.standby_power_kw) * self.load * (1.0 + d("power_ratio"))
+                        + self._ar1("pwr", self.nominal_power_kw * 0.004) * self.load
+                    ),
+                )
+                if self.state != MAINTENANCE
+                else max(0.0, p.standby_power_kw * 0.5)
+            )
 
             fault_vib = 2.4 if (self.state == FAULTED and self.load > 0.05) else 1.0
-            self.vibration_mms = max(0.02, (
-                0.04 + p.vibration_mms * self.load * (1.0 + d("vibration_ratio")) * fault_vib
-                + self._ar1("vib", p.vibration_mms * 0.06) * max(self.load, 0.1)
-            ))
+            self.vibration_mms = max(
+                0.02,
+                (
+                    0.04
+                    + p.vibration_mms * self.load * (1.0 + d("vibration_ratio")) * fault_vib
+                    + self._ar1("vib", p.vibration_mms * 0.06) * max(self.load, 0.1)
+                ),
+            )
 
             if p.spindle_rpm is not None:
-                self.spindle_rpm = max(0.0, p.spindle_rpm * self.load * (1.0 - 0.04 * d("cycle_ratio"))
-                                       + self._ar1("rpm", p.spindle_rpm * 0.003) * self.load)
+                self.spindle_rpm = max(
+                    0.0, p.spindle_rpm * self.load * (1.0 - 0.04 * d("cycle_ratio")) + self._ar1("rpm", p.spindle_rpm * 0.003) * self.load
+                )
             if p.frequency_hz is not None:
                 self.frequency_hz = p.frequency_hz + self._ar1("frq", 0.02)
 
@@ -356,8 +373,7 @@ class StationProcess:
         # 5. production
         self._planned_s += dt if self.state != MAINTENANCE else 0.0
         if self.producing:
-            self.cycle_time_s = max(0.2, self.target_cycle_s * (1.0 + d("cycle_ratio"))
-                                    * (1.0 + 0.02 + self._ar1("cyc", 0.012)))
+            self.cycle_time_s = max(0.2, self.target_cycle_s * (1.0 + d("cycle_ratio")) * (1.0 + 0.02 + self._ar1("cyc", 0.012)))
             self._run_s += dt
             self._part_progress += dt / self.cycle_time_s
             scrap_p = min(0.9, p.scrap_rate + d("scrap"))
@@ -370,7 +386,7 @@ class StationProcess:
             rate = 3600.0 / self.cycle_time_s
         else:
             rate = 0.0
-            self.cycle_time_s = 0.0          # a stopped station has no cycle time
+            self.cycle_time_s = 0.0  # a stopped station has no cycle time
         a = min(1.0, dt / 120.0)
         self._pph_ema += (rate - self._pph_ema) * a
 
@@ -545,8 +561,9 @@ class PlantModel:
                     applied.append(f"{sid}: {profile}")
             if not applied:
                 # Dataset without the demo stations: drift the first laser welder / first station instead.
-                st = next((s for s in self.stations.values() if s.spec.machine_type == "LaserWelder"), None) \
-                    or next(iter(self.stations.values()), None)
+                st = next((s for s in self.stations.values() if s.spec.machine_type == "LaserWelder"), None) or next(
+                    iter(self.stations.values()), None
+                )
                 if st:
                     profile = "laser_drift" if st.spec.machine_type in ("LaserWelder", "LaserSource") else "bearing_wear"
                     st.start_drift(profile, duration_s=900.0)

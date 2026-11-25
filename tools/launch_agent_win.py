@@ -15,7 +15,7 @@ import winrm
 # Key for the agent's state-changing local API routes (same default as infra/windows/oem/setup.ps1).
 LOCAL_API_KEY = os.environ.get("HEIMDALL_LOCAL_API_KEY", "heimdall-dev-local-api-key")
 
-s = winrm.Session('http://127.0.0.1:5985/wsman', auth=('Docker', 'Password123!'), transport='ntlm')
+s = winrm.Session("http://127.0.0.1:5985/wsman", auth=("Docker", "Password123!"), transport="ntlm")
 
 ps_script = r"""
 $ProgressPreference = 'SilentlyContinue'

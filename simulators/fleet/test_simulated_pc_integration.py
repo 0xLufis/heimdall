@@ -10,23 +10,25 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from simulated_pc_daemon import SimulatedPcState, build_system_info_request
 
+
 class TestSimulatedPcIntegration(unittest.TestCase):
     def test_simulated_pc_state_and_cmi(self):
-        s = SimulatedPcState('IPC-L01-ROB-ALPHA')
-        self.assertEqual(s.pc.get('machineType'), 'IndustrialController')
-        bios_out = s.engine.execute('wmic bios get SerialNumber /value')
-        self.assertIn('BIOS-IPC-L01-ROB-ALPHA', bios_out)
+        s = SimulatedPcState("IPC-L01-ROB-ALPHA")
+        self.assertEqual(s.pc.get("machineType"), "IndustrialController")
+        bios_out = s.engine.execute("wmic bios get SerialNumber /value")
+        self.assertIn("BIOS-IPC-L01-ROB-ALPHA", bios_out)
 
     def test_simulated_pc_system_info_request_generation(self):
         req = build_system_info_request()
         self.assertTrue(req.hostname)
         self.assertTrue(req.machine_identifier)
         self.assertGreater(len(req.components), 0)
-        
+
         # Verify CMI component data
         cmi_comp = next((c for c in req.components if c.technology == "Windows Management Instrumentation"), None)
         self.assertIsNotNone(cmi_comp)
         self.assertIn("WmicOs", cmi_comp.data_json)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     unittest.main()

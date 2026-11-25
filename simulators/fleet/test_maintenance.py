@@ -50,8 +50,10 @@ class StationCoherenceTests(unittest.TestCase):
         self.assertIsNone(st.alarm_code)
 
     def test_sub_machine_stops_with_its_cell(self):
-        specs = [StationSpec("CELL", "CELL", "LaserWelder", "HW"),
-                 StationSpec("CELL-RB", "CELL-RB", "RobotCell", "HW", parent_station_id="CELL")]
+        specs = [
+            StationSpec("CELL", "CELL", "LaserWelder", "HW"),
+            StationSpec("CELL-RB", "CELL-RB", "RobotCell", "HW", parent_station_id="CELL"),
+        ]
         plant = PlantModel(specs, seed=3)
         plant.step(2.0)
         self.assertEqual(plant.get("CELL-RB").state, RUNNING)
@@ -147,7 +149,9 @@ class _Stub(BaseHTTPRequestHandler):
         _Stub.headers.append((self.path, self.headers.get("X-Heimdall-Agent-Key"), self.headers.get("Authorization")))
         _Stub.machine_ids.append((self.path, self.headers.get("X-Heimdall-Machine-Identifier")))
         if self.path == "/api/v1/machine":
-            return self._reply(200, [{"id": "m-1", "name": "L01-OP030", "customIdentifier": "LINE-01-OP030", "pinnedObjectHandle": "L01-OP030"}])
+            return self._reply(
+                200, [{"id": "m-1", "name": "L01-OP030", "customIdentifier": "LINE-01-OP030", "pinnedObjectHandle": "L01-OP030"}]
+            )
         if self.path == "/api/v1/tickets":
             return self._reply(200, _Stub.open_tickets)
         if self.path == "/api/v1/tickets/machine-raised":
@@ -155,8 +159,18 @@ class _Stub(BaseHTTPRequestHandler):
         if self.path == "/api/v1/inventory/stock":
             return self._reply(200, [_Stub.stock])
         if self.path == "/api/v1/inventory/parts":
-            return self._reply(200, [{"id": "spare-1", "equipmentStatus": "InStorage", "isStockItem": False, "machineId": None,
-                                       "metadata": {"partClass": "VALVE-TERMINAL"}}])
+            return self._reply(
+                200,
+                [
+                    {
+                        "id": "spare-1",
+                        "equipmentStatus": "InStorage",
+                        "isStockItem": False,
+                        "machineId": None,
+                        "metadata": {"partClass": "VALVE-TERMINAL"},
+                    }
+                ],
+            )
         if self.path == "/api/v1/component/machine/m-1":
             return self._reply(200, [{"id": "c-1", "functionalSlotIdentifier": "TOOL-HEAD-01"}])
         return self._reply(200, {})
@@ -195,15 +209,50 @@ class DispatcherTests(unittest.TestCase):
             d = ActionDispatcher(BackendApi(f"http://127.0.0.1:{server.server_address[1]}"))
             inc, st = "L01-OP030#1", "L01-OP030"
             actions = [
-                Action("raise", inc, st, 0, {"alarm_code": "ALM-DSP-112", "title": "Dispense flow below limit - L01-OP030", "description": "x",
-                                             "priority": "High", "is_line_stop": False, "slot": "TOOL-HEAD-01", "controller": "HW-IPC",
-                                             "probes": [{"metric": "power_kw", "unit": "kW", "value": 1.6, "buffer": [{"age_s": 4.0, "value": 1.6}]}]}),
+                Action(
+                    "raise",
+                    inc,
+                    st,
+                    0,
+                    {
+                        "alarm_code": "ALM-DSP-112",
+                        "title": "Dispense flow below limit - L01-OP030",
+                        "description": "x",
+                        "priority": "High",
+                        "is_line_stop": False,
+                        "slot": "TOOL-HEAD-01",
+                        "controller": "HW-IPC",
+                        "probes": [{"metric": "power_kw", "unit": "kW", "value": 1.6, "buffer": [{"age_s": 4.0, "value": 1.6}]}],
+                    },
+                ),
                 Action("reserve", inc, st, 1, {"technician": "Impregnator Ian", "technician_id": "usr-synth-55"}),
                 Action("pickup", inc, st, 2, {"technician": "Impregnator Ian"}),
-                Action("consume", inc, st, 3, {"resource": "consumable", "part_class": "DISP-NOZZLE", "slot": None,
-                                               "technician": "Impregnator Ian", "technician_id": "usr-synth-55"}),
-                Action("consume", inc, st, 3, {"resource": "slot", "part_class": "VALVE-TERMINAL", "slot": "TOOL-HEAD-01",
-                                               "technician": "Impregnator Ian", "technician_id": "usr-synth-55"}),
+                Action(
+                    "consume",
+                    inc,
+                    st,
+                    3,
+                    {
+                        "resource": "consumable",
+                        "part_class": "DISP-NOZZLE",
+                        "slot": None,
+                        "technician": "Impregnator Ian",
+                        "technician_id": "usr-synth-55",
+                    },
+                ),
+                Action(
+                    "consume",
+                    inc,
+                    st,
+                    3,
+                    {
+                        "resource": "slot",
+                        "part_class": "VALVE-TERMINAL",
+                        "slot": "TOOL-HEAD-01",
+                        "technician": "Impregnator Ian",
+                        "technician_id": "usr-synth-55",
+                    },
+                ),
                 Action("resolve", inc, st, 4, {"technician": "Impregnator Ian"}),
                 Action("close", inc, st, 5, {"cleared_reason": "ok", "transient": False}),
             ]
@@ -213,18 +262,23 @@ class DispatcherTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
         writes = [(m, p) for m, p, _ in _Stub.calls if m != "GET"]
-        self.assertEqual(writes, [
-            ("POST", "/api/v1/tickets/machine-raised"),
-            ("POST", "/api/v1/tickets/t-1/reserve"),
-            ("POST", "/api/v1/tickets/t-1/qr-pickup"),
-            ("PUT", "/api/v1/inventory/stock-1"),
-            ("POST", "/api/v1/component/assign-part"),
-            ("PATCH", "/api/v1/tickets/t-1/status"),
-            ("POST", "/api/v1/tickets/t-1/auto-close"),
-        ])
+        self.assertEqual(
+            writes,
+            [
+                ("POST", "/api/v1/tickets/machine-raised"),
+                ("POST", "/api/v1/tickets/t-1/reserve"),
+                ("POST", "/api/v1/tickets/t-1/qr-pickup"),
+                ("PUT", "/api/v1/inventory/stock-1"),
+                ("POST", "/api/v1/component/assign-part"),
+                ("PATCH", "/api/v1/tickets/t-1/status"),
+                ("POST", "/api/v1/tickets/t-1/auto-close"),
+            ],
+        )
         bodies = {p: b for m, p, b in _Stub.calls if m != "GET"}
         raised = bodies["/api/v1/tickets/machine-raised"]
-        self.assertEqual((raised["machineId"], raised["alarmCode"], raised["targetComponentDeviceTag"]), ("m-1", "ALM-DSP-112", "TOOL-HEAD-01"))
+        self.assertEqual(
+            (raised["machineId"], raised["alarmCode"], raised["targetComponentDeviceTag"]), ("m-1", "ALM-DSP-112", "TOOL-HEAD-01")
+        )
         self.assertEqual(raised["probes"][0]["probeBuffer"][0]["value"], 1.6)
         self.assertEqual(bodies["/api/v1/inventory/stock-1"], {"stockQuantity": 3})
         swap = bodies["/api/v1/component/assign-part"]
@@ -244,10 +298,13 @@ class DispatcherTests(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
-        self.assertEqual(_Stub.headers, [
-            ("/api/v1/tickets/machine-raised", "agent-secret", None),
-            ("/api/v1/tickets/t-1/reserve", None, "Bearer sess"),
-        ])
+        self.assertEqual(
+            _Stub.headers,
+            [
+                ("/api/v1/tickets/machine-raised", "agent-secret", None),
+                ("/api/v1/tickets/t-1/reserve", None, "Bearer sess"),
+            ],
+        )
 
     def test_refuses_remote_backend(self):
         with self.assertRaises(ValueError):

@@ -41,8 +41,16 @@ AGENT_VERSION = "fleet-sim-1.0"
 MAX_MESSAGE_LENGTH = 1000
 
 # Classifications and stop reasons the backend accepts (AgentLifecycleIngestor).
-CLASSIFICATIONS = ("first_start", "os_shutdown", "service_stop", "agent_crash", "agent_killed",
-                   "unexpected_shutdown", "os_shutdown_unreported", "unknown")
+CLASSIFICATIONS = (
+    "first_start",
+    "os_shutdown",
+    "service_stop",
+    "agent_crash",
+    "agent_killed",
+    "unexpected_shutdown",
+    "os_shutdown_unreported",
+    "unknown",
+)
 STOP_REASONS = ("os_shutdown", "os_restart", "service_stop", "service_restart", "agent_fault", "unknown")
 
 
@@ -68,8 +76,14 @@ def parse_iso(value: str | None) -> datetime.datetime | None:
 class NodeSession:
     """One simulated agent process of one node: a new session id per simulator run."""
 
-    def __init__(self, machine_identifier: str, hostname: str, boot_id: str, booted_at: datetime.datetime,
-                 started_at: datetime.datetime | None = None):
+    def __init__(
+        self,
+        machine_identifier: str,
+        hostname: str,
+        boot_id: str,
+        booted_at: datetime.datetime,
+        started_at: datetime.datetime | None = None,
+    ):
         self.machine_identifier = machine_identifier
         self.hostname = hostname
         self.session_id = str(uuid.uuid4())
@@ -91,8 +105,9 @@ class NodeSession:
         }
 
 
-def _message(session: NodeSession, event_id: str, level: str, text: str, at: datetime.datetime,
-             payload: dict) -> system_info_pb2.AgentEventMessage:
+def _message(
+    session: NodeSession, event_id: str, level: str, text: str, at: datetime.datetime, payload: dict
+) -> system_info_pb2.AgentEventMessage:
     ts = Timestamp()
     ts.FromDatetime(at.astimezone(datetime.UTC).replace(tzinfo=None))
     return system_info_pb2.AgentEventMessage(
@@ -134,16 +149,31 @@ def started(session: NodeSession, previous: dict, at: datetime.datetime | None =
     return _message(session, f"lifecycle:{session.session_id}:started", level, text, at, payload)
 
 
-def stopping(session: NodeSession, reason: str = "service_stop", initiator: str = "operator", signal: str = "SIGTERM",
-             detail: str | None = None, at: datetime.datetime | None = None) -> system_info_pb2.AgentEventMessage:
+def stopping(
+    session: NodeSession,
+    reason: str = "service_stop",
+    initiator: str = "operator",
+    signal: str = "SIGTERM",
+    detail: str | None = None,
+    at: datetime.datetime | None = None,
+) -> system_info_pb2.AgentEventMessage:
     """The best-effort goodbye on a graceful stop."""
     if reason not in STOP_REASONS:
         raise ValueError(f"unknown stop reason {reason!r}")
     at = at or utc_now()
     payload = session.envelope("stopping", at)
-    payload["stop"] = {k: v for k, v in {
-        "reason": reason, "initiator": initiator, "initiatedBy": None, "planned": True, "signal": signal, "detail": detail,
-    }.items() if v is not None}
+    payload["stop"] = {
+        k: v
+        for k, v in {
+            "reason": reason,
+            "initiator": initiator,
+            "initiatedBy": None,
+            "planned": True,
+            "signal": signal,
+            "detail": detail,
+        }.items()
+        if v is not None
+    }
     level = "Error" if reason == "agent_fault" else "Warning" if reason == "unknown" else "Info"
     text = f"Agent stopping: {reason} (initiator {initiator}, via {signal})" + (f" - {detail}" if detail else "")
     return _message(session, f"lifecycle:{session.session_id}:stopping", level, text, at, payload)
@@ -152,24 +182,29 @@ def stopping(session: NodeSession, reason: str = "service_stop", initiator: str 
 def connection_lost(session: NodeSession, connection: int, at: datetime.datetime | None = None) -> system_info_pb2.AgentEventMessage:
     """The MQTT last will: built when the connection opens, published by the broker when it is lost."""
     at = at or utc_now()
-    return _message(session, f"lifecycle:{session.session_id}:connection_lost:{connection}", "Warning",
-                    "Agent connection lost without a goodbye (agent crash, power loss, OS crash or network outage; "
-                    "the next start report tells which)", at, session.envelope("connection_lost", at))
+    return _message(
+        session,
+        f"lifecycle:{session.session_id}:connection_lost:{connection}",
+        "Warning",
+        "Agent connection lost without a goodbye (agent crash, power loss, OS crash or network outage; the next start report tells which)",
+        at,
+        session.envelope("connection_lost", at),
+    )
 
 
 def online(session: NodeSession, connection: int, at: datetime.datetime | None = None) -> system_info_pb2.AgentEventMessage:
     """The same process reconnected (clears an earlier connection_lost)."""
     at = at or utc_now()
-    return _message(session, f"lifecycle:{session.session_id}:online:{connection}", "Info", "Agent reconnected", at,
-                    session.envelope("online", at))
+    return _message(
+        session, f"lifecycle:{session.session_id}:online:{connection}", "Info", "Agent reconnected", at, session.envelope("online", at)
+    )
 
 
 # ---------------------------------------------------------------------------------------------- state
 
 
 def default_state_path(dataset: str) -> str:
-    return os.environ.get("SIM_LIFECYCLE_STATE") or os.path.join(
-        tempfile.gettempdir(), "heimdall-fleet-sim", f"lifecycle-{dataset}.json")
+    return os.environ.get("SIM_LIFECYCLE_STATE") or os.path.join(tempfile.gettempdir(), "heimdall-fleet-sim", f"lifecycle-{dataset}.json")
 
 
 class LifecycleStateStore:
@@ -230,12 +265,24 @@ class LifecycleStateStore:
             "downtimeSeconds": downtime if downtime is None or downtime >= 0 else 0,
         }
         if rec.get("powerLoss"):
-            return {**base, "classification": "unexpected_shutdown", "cause": "power_loss_or_reset", "initiator": "none",
-                    "planned": False, "sameBoot": False, "reason": "simulated power loss"}
+            return {
+                **base,
+                "classification": "unexpected_shutdown",
+                "cause": "power_loss_or_reset",
+                "initiator": "none",
+                "planned": False,
+                "sameBoot": False,
+                "reason": "simulated power loss",
+            }
         if rec.get("cleanShutdown"):
             return {**base, "classification": "service_stop", "initiator": rec.get("stopInitiator") or "operator", "planned": True}
-        return {**base, "classification": "agent_killed", "initiator": "unknown", "planned": False,
-                "reason": "the simulator ended without a goodbye"}
+        return {
+            **base,
+            "classification": "agent_killed",
+            "initiator": "unknown",
+            "planned": False,
+            "reason": "the simulator ended without a goodbye",
+        }
 
     def begin(self, session: NodeSession) -> None:
         self.records[session.machine_identifier] = {
@@ -309,8 +356,10 @@ class FleetLifecycle:
 
     def _boot_of(self, machine_identifier: str) -> tuple:
         if machine_identifier not in self.boot_ids:
-            self.boot_ids[machine_identifier] = (str(uuid.uuid5(uuid.UUID(self.host_boot_id) if _is_uuid(self.host_boot_id)
-                                                                  else uuid.NAMESPACE_OID, machine_identifier)), self.booted_at)
+            self.boot_ids[machine_identifier] = (
+                str(uuid.uuid5(uuid.UUID(self.host_boot_id) if _is_uuid(self.host_boot_id) else uuid.NAMESPACE_OID, machine_identifier)),
+                self.booted_at,
+            )
         return self.boot_ids[machine_identifier]
 
     def _publish(self, link, session: NodeSession, message, wait: float = 0.0) -> bool:
