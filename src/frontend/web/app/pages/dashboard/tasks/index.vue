@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import {
@@ -25,6 +25,8 @@ import TaskAssigneeSelect from '~/components/tasks/TaskAssigneeSelect.vue'
 import TaskAssigneeAvatar from '~/components/tasks/TaskAssigneeAvatar.vue'
 import { assigneeChange, assigneeValue } from '~/utils/taskAssignee'
 import MentionChip from '~/components/tasks/MentionChip.vue'
+import TaskLinksEditor from '~/components/tasks/TaskLinksEditor.vue'
+import SearchableTargetCombobox from '~/components/common/SearchableTargetCombobox.vue'
 import MentionTextarea from '~/components/tasks/MentionTextarea.vue'
 import { MENTION_KIND_LABELS, parseMentionFilter } from '~/utils/taskMentions'
 import { fetchErrorMessage, fetchErrorStatus } from '~/utils/fetchError'
@@ -60,7 +62,11 @@ const dragging = ref<string | null>(null)
 const dropTarget = ref<TaskBoardStatus | null>(null)
 const selectedId = ref<string | null>(null)
 const showCreate = ref(false)
-const emptyDraft = () => ({ title: '', description: '', assignee: '', dueAt: '', priority: 'Medium' as TaskPriority, severity: 'Moderate' as TaskSeverity })
+const emptyDraft = () => ({
+  title: '', description: '', assignee: '', dueAt: '', priority: 'Medium' as TaskPriority, severity: 'Moderate' as TaskSeverity,
+  // Optional links applied right after the task is created.
+  blockedBy: null as string | null, ticket: null as { id: string, label: string } | null, ticketQuery: ''
+})
 const draft = ref(emptyDraft())
 const edit = ref({ title: '', description: '', assignee: '', dueAt: '', priority: 'Medium' as TaskPriority, severity: 'Moderate' as TaskSeverity })
 const saving = ref(false)
@@ -228,6 +234,32 @@ function replace(updated: TaskBoardTask) {
   tasks.value = tasks.value.map(t => (t.id === updated.id ? updated : t))
 }
 
+/** A link of `updated` changed in the side panel: the tasks on the other end of a changed dependency are re-read. */
+async function onLinksChanged(updated: TaskBoardTask) {
+  const before = tasks.value.find(t => t.id === updated.id)
+  replace(updated)
+  const ends = (t?: TaskBoardTask) => new Set([...(t?.blockedBy ?? []), ...(t?.blocks ?? [])].map(r => r.id))
+  const was = ends(before)
+  const now = ends(updated)
+  const changed = [...new Set([...was, ...now])].filter(id => was.has(id) !== now.has(id))
+  for (const id of changed) {
+    try {
+      replace(await taskBoardApi.get(id))
+    } catch {
+      // The live update (TaskBoardChanged) or the next load brings it; the edited task itself is already current.
+    }
+  }
+}
+
+/** Opens the side panel on the task's links (the card's link button). */
+const linksPanel = ref<HTMLElement | null>(null)
+async function openLinks(task: TaskBoardTask) {
+  select(task)
+  await nextTick()
+  linksPanel.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  linksPanel.value?.querySelector<HTMLInputElement>('[data-testid="task-link-ticket-add"] input')?.focus()
+}
+
 function closedTicketsNote(before: TaskBoardTask, after: TaskBoardTask) {
   const closed = after.linkedTickets.filter(l => l.status === 'Closed' && before.linkedTickets.find(b => b.ticketId === l.ticketId)?.status !== 'Closed')
   if (closed.length) toast.success(`Closed ${closed.map(c => c.ticketNumber ?? c.title).join(', ')}: all blocking tasks done.`)
@@ -302,6 +334,45 @@ function patchAssignee(task: TaskBoardTask, value: string) {
   if (change) void patch(task, change)
 }
 
+/** Tasks the new task can wait for: the active organisation's, as the new task will belong to it. */
+const createBlockerOptions = computed(() => tasks.value
+  .filter(t => (t.organizationId ?? null) === (activeOrg.value?.id ?? null))
+  .map(t => ({ id: t.id, label: `${t.taskKey ?? 'Task'} · ${t.title}`, sublabel: statusLabel(t.status) })))
+
+async function searchTicketsForDraft(query: string) {
+  const q = query.trim()
+  if (q.length < 2) return []
+  return (await taskBoardApi.mentionTargets(q, ['ticket'], 10)).map(c => ({ id: c.id, label: c.label, sublabel: c.detail ?? undefined }))
+}
+
+function onDraftTicketPicked(item: { id: string, label: string, isCustom?: boolean }) {
+  draft.value.ticket = item.isCustom ? null : { id: item.id, label: item.label }
+}
+
+function onDraftTicketTyped(value: string) {
+  draft.value.ticketQuery = value
+  if (draft.value.ticket && draft.value.ticket.label !== value) draft.value.ticket = null
+}
+
+/**
+ * Applies the links chosen in the create form. The task exists already: a refused link is reported and the task
+ * stays, to be linked from its side panel.
+ */
+async function linkCreated(created: TaskBoardTask, blockedBy: string | null, ticket: { id: string, label: string } | null) {
+  if (!blockedBy && !ticket) return
+  try {
+    if (blockedBy) await taskBoardApi.addBlocker(created.id, blockedBy)
+    if (ticket) await taskLinksApi.add(ticket.id, { keyOrUrl: created.taskKey ?? created.id, provider: 'heimdall', blocksClosure: true })
+  } catch (err) {
+    toast.error(fetchErrorMessage(err, `${created.taskKey ?? 'The task'} was created, but a link could not be added.`))
+  }
+  try {
+    await onLinksChanged(await taskBoardApi.get(created.id))
+  } catch {
+    // The task is on the board; its links appear with the next live update or load.
+  }
+}
+
 async function createTask() {
   if (!draft.value.title.trim()) return
   saving.value = true
@@ -315,9 +386,11 @@ async function createTask() {
       severity: draft.value.severity
     })
     tasks.value = [...tasks.value, created]
+    const { blockedBy, ticket } = draft.value
     draft.value = emptyDraft()
     showCreate.value = false
     toast.success(`${created.taskKey ?? 'Task'} created.`)
+    await linkCreated(created, blockedBy, ticket)
   } catch (err) {
     toast.error(fetchErrorMessage(err, 'The task could not be created.'))
   } finally {
@@ -478,6 +551,24 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
             <SegmentedControl v-model="draft.severity" :options="SEVERITY_OPTIONS" block aria-label="Severity" data-testid="task-create-severity" />
           </div>
         </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2" data-testid="task-create-links">
+          <SearchableSelect
+            v-model="draft.blockedBy" :options="createBlockerOptions" size="sm" clearable
+            placeholder="Blocked by (optional)…" search-placeholder="Key or title" empty-message="No task of this organisation"
+            aria-label="Task that has to be done first" data-testid="task-create-blocker"
+          />
+          <SearchableTargetCombobox
+            :model-value="draft.ticketQuery"
+            placeholder="For ticket (optional): number or title…"
+            category-label="Tickets"
+            :allow-custom="false"
+            :query-fn="searchTicketsForDraft"
+            data-testid="task-create-ticket"
+            @update:model-value="onDraftTicketTyped"
+            @select="onDraftTicketPicked"
+            @clear="draft.ticket = null"
+          />
+        </div>
         <MentionTextarea
           v-model="draft.description"
           :rows="2"
@@ -588,6 +679,13 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                     data-testid="task-comment-count"
                   ><MessageSquare class="size-3" aria-hidden="true" />{{ task.commentCount }}<span class="sr-only"> comment{{ task.commentCount === 1 ? '' : 's' }}</span></span>
                 </div>
+                <button
+                  type="button"
+                  class="self-start inline-flex items-center gap-1 rounded border border-dashed border-border px-1.5 py-0.5 text-2xs text-muted-foreground hover:border-primary hover:text-foreground"
+                  title="Link this task to a ticket or to another task"
+                  :data-testid="`task-card-link-${task.taskKey}`"
+                  @click.stop="openLinks(task)"
+                ><Link2 class="size-3" aria-hidden="true" />Link…</button>
                 <div v-if="task.linkedTickets.length" class="flex items-center gap-1 flex-wrap">
                   <Link2 class="size-3 text-muted-foreground" />
                   <NuxtLink
@@ -768,39 +866,9 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
             <Input v-model="edit.dueAt" type="date" class="h-8 text-xs" aria-label="Due date" />
           </div>
           <p class="text-2xs text-muted-foreground">Severity {{ edit.severity }}: {{ SEVERITY_HINTS[edit.severity] }}.</p>
-          <div v-if="selected.linkedTickets.length" class="space-y-1">
-            <span class="text-xs font-medium text-muted-foreground">Linked tickets</span>
-            <NuxtLink
-              v-for="ticket in selected.linkedTickets"
-              :key="ticket.ticketId"
-              :to="`/dashboard/tickets/${ticket.ticketId}`"
-              class="block text-xs hover:underline"
-            >
-              <span class="font-mono">{{ ticket.ticketNumber }}</span> {{ ticket.title }}
-              <span class="text-muted-foreground">({{ ticket.status }}{{ ticket.blocksClosure ? ', blocking' : '' }})</span>
-            </NuxtLink>
-          </div>
-          <div v-if="selected.blockedBy.length || selected.blocks.length" class="space-y-1 text-xs" data-testid="task-detail-blockers">
-            <div v-if="selected.blockedBy.length">
-              <span class="font-medium text-muted-foreground">Blocked by</span>
-              <NuxtLink
-                v-for="b in selected.blockedBy"
-                :key="b.id"
-                :to="`/dashboard/tasks/${encodeURIComponent(b.key || b.id)}`"
-                class="block hover:underline"
-                :class="b.status === 'Done' ? 'text-muted-foreground line-through' : ''"
-              ><span class="font-mono">{{ b.key }}</span> {{ b.title }} <span class="text-muted-foreground">({{ statusLabel(b.status) }})</span></NuxtLink>
-            </div>
-            <div v-if="selected.blocks.length">
-              <span class="font-medium text-muted-foreground">Blocks</span>
-              <NuxtLink
-                v-for="b in selected.blocks"
-                :key="b.id"
-                :to="`/dashboard/tasks/${encodeURIComponent(b.key || b.id)}`"
-                class="block hover:underline"
-              ><span class="font-mono">{{ b.key }}</span> {{ b.title }} <span class="text-muted-foreground">({{ statusLabel(b.status) }})</span></NuxtLink>
-            </div>
-            <p class="text-2xs text-muted-foreground">Add or remove blockers on the task's page.</p>
+          <!-- Links are edited here directly: tickets, the tasks this one waits for and the tasks waiting for it. -->
+          <div ref="linksPanel" class="border-t border-border pt-3" data-testid="task-detail-blockers">
+            <TaskLinksEditor :task="selected" :tasks="tasks" @updated="onLinksChanged" />
           </div>
           <div class="flex items-center justify-between pt-1">
             <Button

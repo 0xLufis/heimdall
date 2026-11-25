@@ -20,7 +20,6 @@ import PageSection from '~/components/common/PageSection.vue'
 import PageState from '~/components/common/PageState.vue'
 import DetailLayout from '~/components/common/DetailLayout.vue'
 import PropertyList, { type PropertyItem } from '~/components/common/PropertyList.vue'
-import DataTable, { type DataTableColumn } from '~/components/common/DataTable.vue'
 import StatusBadge, { type StatusTone } from '~/components/common/StatusBadge.vue'
 import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
 import SkeletonPage from '~/components/skeletons/SkeletonPage.vue'
@@ -28,6 +27,7 @@ import { useInitialLoad } from '~/composables/useInitialLoad'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { priorityOptions, severityOptions } from '~/utils/levelOptions'
 import { SEVERITY_HINTS, isOverdue } from '~/utils/taskBoardView'
+import TaskLinksEditor from '~/components/tasks/TaskLinksEditor.vue'
 import TaskBlockersPanel from '~/components/tasks/TaskBlockersPanel.vue'
 import MentionText from '~/components/tasks/MentionText.vue'
 import TaskComments from '~/components/tasks/TaskComments.vue'
@@ -39,8 +39,7 @@ import { useTaskAssignees } from '~/composables/useTaskAssignees'
 import { useTaskBoardLive } from '~/composables/useTaskBoardLive'
 import { LIVE_RELOAD_THRESHOLD, type TaskBoardChangeBatch } from '~/utils/taskBoardLive'
 import { assigneeChange, assigneeValue } from '~/utils/taskAssignee'
-import { TASK_BOARD_COLUMNS, blockerList, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage, type LinkedTicketRef, type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity } from '~/utils/taskTracking'
-import { ticketStatus } from '~/utils/stationStatus'
+import { TASK_BOARD_COLUMNS, blockerList, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage, type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity } from '~/utils/taskTracking'
 import { formatDateTime } from '~/utils/dateFormat'
 import { asFetchError, fetchErrorMessage, fetchErrorStatus } from '~/utils/fetchError'
 
@@ -131,8 +130,10 @@ function onCommentCount(count: number) {
 
 /** A blocker was added or removed: the task, and the blocker whose "Blocks" list changed with it. */
 function onBlockersChanged(updated: TaskBoardTask) {
-  const before = new Set((task.value?.blockedBy ?? []).map(b => b.id))
-  const after = new Set(updated.blockedBy.map(b => b.id))
+  // Both ends: a dependency added or removed on the "Blocks" side changed the other task.
+  const ends = (t?: TaskBoardTask | null) => new Set([...(t?.blockedBy ?? []), ...(t?.blocks ?? [])].map(r => r.id))
+  const before = ends(task.value)
+  const after = ends(updated)
   replace(updated)
   void refreshTasks([...before, ...after].filter(id => before.has(id) !== after.has(id)))
 }
@@ -198,14 +199,6 @@ async function remove() {
     confirmDelete.value = false
   }
 }
-
-const ticketColumns: DataTableColumn<LinkedTicketRef>[] = [
-  { key: 'ticketNumber', label: 'Ticket', class: 'whitespace-nowrap' },
-  { key: 'title', label: 'Title', primary: true },
-  { key: 'status', label: 'Status' },
-  { key: 'blocksClosure', label: 'Closure' }
-]
-const ticketTo = (l: LinkedTicketRef) => `/dashboard/tickets/${encodeURIComponent(l.ticketId)}`
 
 const overdue = computed(() => (task.value ? isOverdue(task.value) : false))
 const facts = computed<PropertyItem[]>(() => {
@@ -352,13 +345,10 @@ onMounted(() => { void track(load()) })
           </form>
         </PageSection>
 
-        <PageSection title="Linked tickets" :count="task.linkedTickets.length" description="A blocking task has to be done before its ticket can be closed." flush>
-          <DataTable :columns="ticketColumns" :rows="task.linkedTickets" row-key="ticketId" :row-to="ticketTo" caption="Linked tickets" empty="This task is not linked to a ticket." dense data-testid="task-tickets">
-            <template #cell-ticketNumber="{ row }"><span class="font-mono text-xs text-muted-foreground">{{ row.ticketNumber ?? '—' }}</span></template>
-            <template #cell-title="{ row }"><NuxtLink :to="ticketTo(row)" class="font-medium hover:underline">{{ row.title }}</NuxtLink></template>
-            <template #cell-status="{ row }"><StatusBadge plain :tone="ticketStatus(row.status).tone" :label="ticketStatus(row.status).label" /></template>
-            <template #cell-blocksClosure="{ row }">{{ row.blocksClosure ? 'Blocks closure' : 'Does not block' }}</template>
-          </DataTable>
+        <PageSection title="Linked tickets" :count="task.linkedTickets.length" description="A blocking task has to be done before its ticket can be closed.">
+          <div class="p-4" data-testid="task-tickets">
+            <TaskLinksEditor :task="task" :tasks="tasks" :sections="['tickets']" @updated="replace" />
+          </div>
         </PageSection>
 
         <TaskBlockersPanel :task="task" :tasks="tasks" @updated="onBlockersChanged" />

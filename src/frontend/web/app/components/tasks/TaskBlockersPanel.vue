@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * Dependencies of one board task: "Blocked by" (tasks that have to be done first; remove one, add one through a
- * searchable picker of the board's tasks) and "Blocks" (tasks waiting for this one). Refusals of the server
+ * Dependencies of one board task: "Blocked by" (tasks that have to be done first) and "Blocks" (tasks waiting for
+ * this one); in both lists a dependency is removed, or added through a searchable picker of the board's tasks.
+ * A change on the "Blocks" side is a change of the other task, so this task is re-read afterwards. Refusals of the server
  * (loop, duplicate, another organisation's task, unknown task) are shown with its message.
  */
 import { computed, ref } from 'vue'
@@ -49,6 +50,34 @@ async function add() {
     picked.value = null
   } catch (err) {
     toast.error(fetchErrorMessage(err, 'The blocker could not be added.'))
+  } finally {
+    busy.value = false
+  }
+}
+
+/** The picked task now waits for this one. */
+const pickedBlocked = ref<string | null>(null)
+async function addBlocked() {
+  if (!pickedBlocked.value) return
+  busy.value = true
+  try {
+    await taskBoardApi.addBlocker(pickedBlocked.value, props.task.id)
+    emit('updated', await taskBoardApi.get(props.task.id))
+    pickedBlocked.value = null
+  } catch (err) {
+    toast.error(fetchErrorMessage(err, 'The dependency could not be added.'))
+  } finally {
+    busy.value = false
+  }
+}
+
+async function removeBlocked(blocked: TaskRef) {
+  busy.value = true
+  try {
+    await taskBoardApi.removeBlocker(blocked.id, props.task.id)
+    emit('updated', await taskBoardApi.get(props.task.id))
+  } catch (err) {
+    toast.error(fetchErrorMessage(err, 'The dependency could not be removed.'))
   } finally {
     busy.value = false
   }
@@ -115,12 +144,36 @@ async function remove(blocker: TaskRef) {
 
       <div class="space-y-2">
         <h3 class="text-xs font-semibold text-muted-foreground">Blocks</h3>
-        <DataTable :columns="columns" :rows="task.blocks" row-key="id" :row-to="refTo" caption="Blocks" empty="No task waits for this one." dense data-testid="task-blocks">
+        <DataTable :columns="blockerColumns" :rows="task.blocks" row-key="id" :row-to="refTo" caption="Blocks" empty="No task waits for this one." dense data-testid="task-blocks">
           <template #cell-key="{ row }"><span class="font-mono text-xs text-muted-foreground">{{ row.key ?? '—' }}</span></template>
           <template #cell-title="{ row }"><NuxtLink :to="refTo(row)" class="font-medium hover:underline">{{ row.title }}</NuxtLink></template>
           <template #cell-status="{ row }"><StatusBadge plain :tone="STATUS_TONE[row.status] ?? 'neutral'" :label="statusCategoryLabel(row.status)" /></template>
           <template #cell-assignee="{ row }">{{ row.assignee || 'Unassigned' }}</template>
+          <template #cell-actions="{ row }">
+            <Button
+              variant="ghost" size="sm" class="h-7 w-7 p-0" :disabled="busy"
+              :aria-label="`${row.key ?? row.title} no longer waits for this task`" :title="`${row.key ?? row.title} no longer waits for this task`"
+              :data-testid="`task-blocked-remove-${row.key}`"
+              @click.stop.prevent="removeBlocked(row)"
+            ><X class="size-3.5" /></Button>
+          </template>
         </DataTable>
+        <div class="flex flex-wrap items-center gap-2" data-testid="task-blocked-add">
+          <div class="w-80 max-w-full">
+            <SearchableSelect
+              v-model="pickedBlocked"
+              :options="options"
+              size="sm"
+              clearable
+              placeholder="Add a task that waits for this one…"
+              search-placeholder="Key or title"
+              empty-message="No other task of this organisation"
+              aria-label="Task that waits for this one"
+              data-testid="task-blocked-picker"
+            />
+          </div>
+          <Button size="sm" class="h-8 gap-1 text-xs" :disabled="!pickedBlocked || busy" data-testid="task-blocked-submit" @click="addBlocked"><Plus class="size-3.5" />Add</Button>
+        </div>
       </div>
     </div>
   </PageSection>
