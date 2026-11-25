@@ -30,19 +30,23 @@ public class MaintenanceTicketController : ControllerBase
     private readonly ICacheService _cache;
     private readonly IDbContextFactory<AppDbContext>? _dbContextFactory;
     private readonly App.Infrastructure.Services.Escalations.TicketEscalationService? _escalations;
+    /// <summary>Status changes and escalations are announced through the notifier the Lua ticket writes use as well.</summary>
+    private readonly ITicketChangeNotifier _changes;
 
     public MaintenanceTicketController(
         IMaintenanceTicketRepository repository,
         IHubContext<MaintenanceHub, IMaintenanceClient> hubContext,
         ICacheService cache,
         IDbContextFactory<AppDbContext>? dbContextFactory = null,
-        App.Infrastructure.Services.Escalations.TicketEscalationService? escalations = null)
+        App.Infrastructure.Services.Escalations.TicketEscalationService? escalations = null,
+        ITicketChangeNotifier? changes = null)
     {
         _repository = repository;
         _hubContext = hubContext;
         _cache = cache;
         _dbContextFactory = dbContextFactory;
         _escalations = escalations;
+        _changes = changes ?? new App.Backend.Api.Services.Tickets.TicketChangeBroadcaster(hubContext, cache);
     }
 
     /// <summary>
@@ -312,9 +316,7 @@ public class MaintenanceTicketController : ControllerBase
         }
         if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
-        await InvalidateTicketCachesAsync();
-        await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).StatusChanged(id, status);
-        await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
+        await _changes.StatusChangedAsync(updated, status);
         return NoContent();
     }
 
@@ -335,8 +337,7 @@ public class MaintenanceTicketController : ControllerBase
             : await _repository.EscalateAsync(id, request.Reason, ActorOr(request.EscalatedBy), request.HandoverState, request.Target);
         if (updated == null) return NotFound(new App.Contracts.Errors.ApiError(App.Contracts.Errors.ErrorCode.TicketNotFound));
 
-        await InvalidateTicketCachesAsync();
-        await MaintenanceHubGroups.ForOrganization(_hubContext.Clients, updated.OrganizationId).TicketUpdated(updated);
+        await _changes.UpdatedAsync(updated);
         return Ok(updated);
     }
 

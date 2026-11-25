@@ -185,6 +185,8 @@ builder.Services.AddScoped<App.Backend.Api.Services.LuaAccess.LuaAccessRequestSe
         automation: sp.GetService<ILuaAutomationService>() as LuaAutomationService));
 // Premade (seeded) scripts without a run-as user run as the built-in system user: assigned once per start.
 builder.Services.AddHostedService<App.Backend.Api.Services.LuaAccess.LuaPremadeScriptBackfill>();
+// Ticket status changes and escalations are announced the same way from REST and from Lua (DbPlantDataProvider).
+builder.Services.AddSingleton<App.Infrastructure.Services.ITicketChangeNotifier, App.Backend.Api.Services.Tickets.TicketChangeBroadcaster>();
 builder.Services.AddScoped<App.Shared.Lua.Bridge.ILuaPlantDataProvider, App.Infrastructure.Services.DbPlantDataProvider>();
 builder.Services.AddSingleton<App.Backend.Api.Services.ILuaAutomationService>(sp =>
     new App.Backend.Api.Services.LuaAutomationService(

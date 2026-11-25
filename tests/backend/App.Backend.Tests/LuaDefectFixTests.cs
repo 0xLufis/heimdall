@@ -176,4 +176,36 @@ return {{ count = #h, avg = avg, spike = spike.is_spike, allowed = sla.allowed_h
         await using var check = NewDb(dbName);
         Assert.False((await check.MaintenanceTickets.SingleAsync(t => t.Id == ticketId)).IsEscalated);
     }
+
+    // ------------------------------------------------------------------ #7 ticket changes from Lua are broadcast
+
+    [Fact]
+    public async Task TicketStatusChangeAndEscalation_FromLua_SendTheRestEvents()
+    {
+        var dbName = $"lua-ticket-broadcast-{Guid.NewGuid():N}";
+        var ticketId = Guid.NewGuid();
+        await using (var seed = NewDb(dbName))
+        {
+            seed.MaintenanceTickets.Add(new MaintenanceTicket { Id = ticketId, Title = "Leak", Status = "Open", Priority = "High", IssueType = "Maintenance", OrganizationId = "org-a" });
+            await seed.SaveChangesAsync();
+        }
+
+        var hub = new TestHubContext();
+        var cache = new App.Backend.Api.Services.CacheService(
+            new Microsoft.Extensions.Caching.Distributed.MemoryDistributedCache(Microsoft.Extensions.Options.Options.Create(new Microsoft.Extensions.Caching.Memory.MemoryDistributedCacheOptions())),
+            new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()), NullLogger<App.Backend.Api.Services.CacheService>.Instance);
+        var broadcaster = new App.Backend.Api.Services.Tickets.TicketChangeBroadcaster(hub, cache);
+        await using var db = NewDb(dbName);
+        var provider = new DbPlantDataProvider(db, new MachineGroupRepository(db), new MaintenanceTicketRepository(db), NullLogger<DbPlantDataProvider>.Instance,
+            ticketChanges: broadcaster);
+
+        var result = await new LuaScriptEngine(provider).ExecuteAsync(
+            $"return {{ tickets.update_status('{ticketId}', 'InProgress'), tickets.escalate('{ticketId}', 'overdue') }}");
+
+        Assert.True(result.Success, result.Error);
+        var client = hub.TestClients.TestClient;
+        Assert.All(hub.TestClients.Audiences, a => Assert.Equal($"Groups:org:org-a,{App.Backend.Api.Hubs.MaintenanceHubGroups.PlatformAdminGroup}", a));
+        Assert.Contains(client.StatusChanges, c => c.Id == ticketId && c.Status == "InProgress");
+        Assert.Equal(2, client.UpdatedTickets.Count(t => t.Id == ticketId));   // after the status change and after the escalation
+    }
 }

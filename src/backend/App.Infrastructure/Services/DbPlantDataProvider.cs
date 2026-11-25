@@ -47,6 +47,8 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
     private readonly ILuaTaskBoard? _taskBoard;
     /// <summary>The access of the run in this scope (run-as user, grants, schedule targets); null or not enforced = the behaviour before run-as identities.</summary>
     private readonly LuaRunAccess? _access;
+    /// <summary>Announces ticket status changes and escalations like the REST API (null in hosts without SignalR).</summary>
+    private readonly ITicketChangeNotifier? _ticketChanges;
 
     // Recent telemetry points per machine/metric. Process-local and bounded in every dimension.
     private static readonly ConcurrentDictionary<string, ConcurrentDictionary<string, List<(double Value, DateTimeOffset Timestamp)>>> _telemetryBuffer
@@ -58,9 +60,11 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
         IMaintenanceTicketRepository ticketRepository,
         ILogger<DbPlantDataProvider> logger,
         ILuaTaskBoard? taskBoard = null,
-        LuaRunAccess? access = null)
+        LuaRunAccess? access = null,
+        ITicketChangeNotifier? ticketChanges = null)
     {
         _access = access;
+        _ticketChanges = ticketChanges;
         _context = context;
         _machineGroupRepository = machineGroupRepository;
         _ticketRepository = ticketRepository;
@@ -590,7 +594,22 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
             await _context.Entry(ticket).ReloadAsync(cancellationToken);
             return false;
         }
+        await NotifyAsync(n => n.StatusChangedAsync(ticket, status, cancellationToken), ticket.Id);
         return true;
+    }
+
+    /// <summary>Sends a saved ticket change to open clients; a failure is logged and never undoes the saved change.</summary>
+    private async Task NotifyAsync(Func<ITicketChangeNotifier, Task> notify, Guid ticketId)
+    {
+        if (_ticketChanges == null) return;
+        try
+        {
+            await notify(_ticketChanges);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Lua change of ticket {TicketId} saved but not broadcast", ticketId);
+        }
     }
 
     public async Task<bool> EscalateTicketAsync(Guid ticketId, string reason, string escalatedBy, string? target = null, CancellationToken cancellationToken = default)
@@ -607,7 +626,9 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
         // escalation target. The history records the script as the source.
         var escalated = await new App.Infrastructure.Services.Escalations.TicketEscalationService(_context)
             .EscalateAsync(ticketId, null, reason, escalatedBy, legacyTarget: target, source: TicketEscalationSources.Lua, cancellationToken: cancellationToken);
-        return escalated != null;
+        if (escalated == null) return false;
+        await NotifyAsync(n => n.UpdatedAsync(escalated, cancellationToken), ticketId);
+        return true;
     }
 
     // --- TASKS --- (the host's task board service, in this context's tenant scope)

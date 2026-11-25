@@ -822,7 +822,7 @@ events for entities without an organization go to `platform-admins` only.
 
 | Event | Arguments | Source |
 | :--- | :--- | :--- |
-| `TicketCreated` / `TicketUpdated` / `TicketDeleted` / `StatusChanged` | ticket / id | Ticket controller |
+| `TicketCreated` / `TicketUpdated` / `TicketDeleted` / `StatusChanged` | ticket / id | Ticket controller; Lua `tickets.update_status` and `tickets.escalate` send the same events through the same broadcaster (`ITicketChangeNotifier`) |
 | `InventoryUpdated`, `TelemetryReceived` | IPC system info (`InventoryUpdated` only when the report changed inventory-relevant data; `TelemetryReceived` with every report) | MQTT system-info ingestion |
 | `InventoryUpdated` | `source`, `hostname`, `macAddress`, `itemIds` (`Guid[]` or null) | Inventory controller: `InventoryCreated` (create, serialize), `InventoryChanged` (edit, stock movement, lifecycle), `InventoryDeleted` with the changed item ids and empty host fields; `InventoryImported` (machine import) and agent reports send no ids. Clients refetch their registry window when a loaded row, the row set or an unnamed change is involved, else only the counts. |
 | `PlcMemoryReceived` | PLC block summary | MQTT ADS ingestion |
