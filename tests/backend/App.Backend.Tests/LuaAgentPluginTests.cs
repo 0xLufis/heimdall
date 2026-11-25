@@ -758,7 +758,8 @@ public class LuaAgentPluginTests : IDisposable
     [Fact]
     public async Task PlcWrite_ReachesOnlyAWritingDriver_AndEveryAttemptAfterTheCapabilityGateIsAudited()
     {
-        var rig = NewRig();
+        // Every clock reading moves 2 s on, so no refusal falls under the audit's coalescing (tested below).
+        var rig = NewRig(time: new ManualTime { StepPerTimestamp = TimeSpan.FromSeconds(2) });
         rig.Plc.Set("Line1", "Speed", 1500.0);
         var ads = rig.Plc.AddWriter("cx-1");
         var result = await Run(rig, """
@@ -810,6 +811,29 @@ public class LuaAgentPluginTests : IDisposable
     }
 
     [Fact]
+    public async Task RefusedWrites_AreAuditedAtMostOncePerSecond_AndTheSameReasonOncePerMinute_TheRestCounted()
+    {
+        var time = new ManualTime();
+        var rig = NewRig(time: time);
+        rig.Plc.Set("Line1", "Speed", 1500.0);
+        var ads = rig.Plc.AddWriter("cx-1");
+        ads.OnWrite = member => { if (member.StartsWith("tick", StringComparison.Ordinal)) time.Advance(TimeSpan.FromSeconds(int.Parse(member[4..], System.Globalization.CultureInfo.InvariantCulture))); };
+        var result = await Run(rig, """
+            for i = 1, 3 do plc.write('Line1/Speed', 1) end   -- 1 record, 2 counted
+            plc.write('cx-1/tick2', 1)                         -- accepted (carries 2); the clock moves 2 s
+            plc.write('Line1/Speed', 1)                        -- same reason within a minute: counted
+            plc.write('cx-1/tick61', 1)                        -- accepted (carries 1); the clock moves 61 s
+            plc.write('Line1/Speed', 1)                        -- same reason after a minute: recorded
+            plc.write('cx-9/x', 1)                             -- another reason within a second: counted
+            plc.write('cx-1/tick0', 1)                         -- accepted (carries 1)
+            return true
+            """, capabilities: new[] { "plc.write" });
+        Assert.True(result.Success, result.StandardError);
+        var records = rig.Audit.Records.Select(r => $"{r.Outcome}:{r.Driver}:{r.SuppressedRefusals}").ToArray();
+        Assert.Equal(new[] { "refused:Line1:0", "accepted:cx-1:2", "accepted:cx-1:1", "refused:Line1:0", "accepted:cx-1:1" }, records);
+    }
+
+    [Fact]
     public async Task PlcWrite_WithoutAnAuditPath_IsRefused_AndNothingIsWritten()
     {
         var rig = NewRig(audit: false);
@@ -825,6 +849,15 @@ public class LuaAgentPluginTests : IDisposable
         Assert.Contains("no audit path", json["command"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Empty(ads.Writes);
         Assert.Empty(ads.Commands);
+
+        // An audit path that cannot store a record right now (no machine identity yet) refuses the same way.
+        var noIdentity = NewRig();
+        noIdentity.Audit.CannotRecord = "the agent has no machine identity yet, so the write could not be audited";
+        var writer = noIdentity.Plc.AddWriter("cx-1");
+        var refused = ReturnedJson(await Run(noIdentity, "local v, why = plc.write('cx-1/nCommand', 7); return { why = why }", capabilities: new[] { "plc.write" }))!;
+        Assert.Contains("no machine identity", refused["why"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(writer.Writes);
+        Assert.Empty(noIdentity.Audit.Records);
     }
 
     [Fact]
@@ -926,6 +959,7 @@ internal sealed class FakeWritingPlcDriver : IPlcDriver, IPlcWriter
 
     public ConcurrentQueue<(string Member, object? Value)> Writes { get; } = new();
     public ConcurrentQueue<(double Command, IReadOnlyList<double> Parameters)> Commands { get; } = new();
+    public Action<string>? OnWrite { get; set; }
 
     public PlcDriverConfig Config { get; }
     public IReadOnlyDictionary<string, PlcPointSample> Values { get; } = new Dictionary<string, PlcPointSample>();
@@ -933,6 +967,7 @@ internal sealed class FakeWritingPlcDriver : IPlcDriver, IPlcWriter
     public Task<PlcWriteResult> WriteCommandMemberAsync(string memberPath, object? value, CancellationToken cancellationToken)
     {
         Writes.Enqueue((memberPath, value));
+        OnWrite?.Invoke(memberPath);
         string target = "MAIN.fbBridge.stCommand." + memberPath;
         return Task.FromResult(value is double or bool ? new PlcWriteResult(true, true, null, target) : PlcWriteResult.Refused($"{target}: a UDINT takes a number", target));
     }
@@ -957,6 +992,14 @@ internal sealed class FakePlcWriteAudit : IPlcWriteAudit
 {
     public ConcurrentQueue<PlcWriteAuditRecord> Records { get; } = new();
     public Action<PlcWriteAuditRecord>? OnRecord { get; set; }
+    /// <summary>When set, the audit cannot record (e.g. no machine identity yet) and says this.</summary>
+    public string? CannotRecord { get; set; }
+
+    public bool CanRecord(out string? reason)
+    {
+        reason = CannotRecord;
+        return reason == null;
+    }
 
     public bool Record(PlcWriteAuditRecord record)
     {
@@ -982,7 +1025,10 @@ internal sealed class ManualTime : TimeProvider
     /// <summary>Moves the clock by <paramref name="by"/> the next time someone reads the wall clock.</summary>
     public void AdvanceAtNextUtcNow(TimeSpan by) => Interlocked.Exchange(ref _pendingTicks, by.Ticks);
 
-    public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+    /// <summary>When set, every reading of the monotonic clock moves it on by this much.</summary>
+    public TimeSpan StepPerTimestamp { get; init; }
+
+    public override long GetTimestamp() => StepPerTimestamp > TimeSpan.Zero ? Interlocked.Add(ref _ticks, StepPerTimestamp.Ticks) : Interlocked.Read(ref _ticks);
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
     public override DateTimeOffset GetUtcNow()

@@ -25,7 +25,9 @@
     fParam[0..3]) and nothing else: the agent resolves every target on the PLC's symbol
     table and refuses anything outside <instance>.stCommand, an instance whose type is
     not FB_HeimdallTelemetryBridge, and values that do not fit the member's type.
-    Every attempted write is audited by the agent (event source "AgentPlcWrite").
+    The agent audits the writes (event source "AgentPlcWrite"). While a command is
+    pending (nAckRequestId <> stCommand.nRequestId) the agent writes nothing into the
+    inbox, and it writes nRequestId only as the previous id + 1.
 
     Protocol (what plc.command does): the agent writes fParam[0..3], then nCommand, then
     nRequestId last (the previous request id + 1, never 0), as separate ADS writes, and

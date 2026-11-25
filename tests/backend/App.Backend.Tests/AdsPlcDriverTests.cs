@@ -642,8 +642,8 @@ public sealed class AdsPlcDriverTests
     [InlineData(" nCommand", "not a member path")]
     [InlineData("nCommand ", "not a member path")]
     [InlineData("", "not a member path")]
-    [InlineData("fParam[4]", "does not exist")]           // outside ARRAY[0..3]
-    [InlineData("fParam[99999]", "does not exist")]
+    [InlineData("fParam[4]", "has 4 elements")]           // outside ARRAY[0..3]
+    [InlineData("fParam[99999]", "has 4 elements")]
     [InlineData("nElsewhere", "outside MAIN.fbBridge.stCommand")] // the table resolves it to MAIN.nMotorSetpoint
     [InlineData("refTarget", "not a scalar")]
     [InlineData("fParam", "not a scalar")]
@@ -813,6 +813,31 @@ public sealed class AdsPlcDriverTests
     }
 
     [Fact]
+    public async Task MemberWrites_NeverChangeAPendingCommand_AndTheRequestIdOnlyMovesToTheNextOne()
+    {
+        var target = BridgeTarget();
+        await WithConnectedDriver(BridgeConfig(), target, async driver =>
+        {
+            Assert.Contains("must be the next request id, 1", (await driver.WriteCommandMemberAsync("nRequestId", 0.0, CancellationToken.None)).Reason, StringComparison.Ordinal);
+            Assert.Contains("must be the next request id, 1", (await driver.WriteCommandMemberAsync("nRequestId", 5.0, CancellationToken.None)).Reason, StringComparison.Ordinal);
+            Assert.Empty(target.Written);
+
+            // A plugin may build a command member by member, request id last.
+            Assert.True((await driver.WriteCommandMemberAsync("fParam[0]", 2.5, CancellationToken.None)).Accepted);
+            Assert.True((await driver.WriteCommandMemberAsync("nRequestId", 1.0, CancellationToken.None)).Accepted);
+
+            // Until the block takes request 1, nothing of the inbox may change (another plugin's write would alter it).
+            var meddling = await driver.WriteCommandMemberAsync("fParam[0]", 99.0, CancellationToken.None);
+            Assert.False(meddling.Accepted);
+            Assert.Contains("has not taken request 1", meddling.Reason, StringComparison.Ordinal);
+            Assert.Equal(2, target.Written.Count);
+
+            target.Symbols["MAIN.fbBridge.nAckRequestId"] = 1u;
+            Assert.True((await driver.WriteCommandMemberAsync("fParam[0]", 99.0, CancellationToken.None)).Accepted);
+        });
+    }
+
+    [Fact]
     public async Task SendCommand_ChecksEveryTargetFirst_AndAFailedWriteNeverReachesTheRequestId()
     {
         var target = BridgeTarget();
@@ -829,6 +854,7 @@ public sealed class AdsPlcDriverTests
             Assert.True(failed.Attempted);
             Assert.Equal(PlcWriteResult.OutcomeFailed, failed.Outcome);
             Assert.Contains("nRequestId was not written", failed.Reason, StringComparison.Ordinal);
+            Assert.Null(failed.RequestId); // the PLC never got a request id
             Assert.DoesNotContain(target.Written, w => w.Path == Inbox + ".nRequestId");
         });
     }

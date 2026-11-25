@@ -202,7 +202,7 @@ the PLC program**, not by the agent.
 A write is made only when all of these hold; otherwise the call answers `nil, reason` and nothing is written:
 
 * the plugin holds `plc.write` (never in the default `AllowedPluginCapabilities`);
-* the agent has its audit path (always the case in the agent service; see "Audit" below);
+* the agent can audit the write durably (it has its audit path and knows its machine identity; see "Audit" below);
 * the plugin is within its **rate limit**: 5 PLC writes per second, bursts of 20 (`plc.write` and `plc.command` share
   it; each call counts once, whatever its outcome);
 * the driver exists and is an **ADS** driver with `Ads.BridgeInstance` set in `agent.json` (e.g. `MAIN.fbBridge`).
@@ -218,6 +218,9 @@ A write is made only when all of these hold; otherwise the call answers `nil, re
 * the value fits the member's type **without loss**: whole numbers within the range for integer types (`nCommand = 1.5`
   or `-1` is refused, never truncated or wrapped), any finite number for LREAL, only values a 32-bit float holds
   exactly for REAL, `true` / `false` only for BOOL; NaN and infinities are always refused;
+* for `plc.write`: `fParam[i]` has i from 0 to 3; the block has taken the last command (`nAckRequestId` equals
+  `stCommand.nRequestId`), so no write changes a command that is still pending; and `nRequestId` is written only with the
+  next request id (the current one + 1, after 4294967295 it is 1);
 * the call's time budget is not spent (a write waits at most 10 s, less when the call's budget ends sooner).
 
 `plc.command(driver, command, params)` is the safe way to send a command. Every one of its targets is checked first, so
@@ -227,8 +230,10 @@ parameters could otherwise reach the block under the previous request id. It the
 `nCommand`, then `nRequestId` (the previous id + 1; after 4294967295 it continues at 1, never 0) **as six separate ADS
 writes, not one ADS sum command**. That is safe because the block hands a command over only when `nRequestId` changes,
 and `nRequestId` is written last; a write that fails before it leaves `nRequestId` unchanged, so the block hands nothing
-new over (the reason says so). Writes of one driver are serialised, so two plugins cannot interleave their commands.
-`plc.write` writes one member and does none of this; a plugin that writes members one by one must keep the same order.
+new over (the reason says so). Writes of one driver are serialised, and no write of either function reaches the inbox
+while a command is pending, so two plugins cannot interleave their commands on one driver. (Two driver entries for the
+same PLC and bridge instance have separate locks: configure one.) `plc.write` writes one member; a plugin that builds a
+command member by member must write `nRequestId` last, as `plc.command` does.
 
 The block acknowledges **receipt**, not execution: `nAckRequestId` becomes the request id when it handed the command
 over. To see it from Lua, configure it as a normal point of the driver (e.g. field `BridgeAckId`, address
@@ -242,17 +247,27 @@ if not id then log.warn('command refused: ' .. why) return end
 if plc.read('cx-1/BridgeAckId') == id then log.info('PLC took request ' .. id) end
 ```
 
-**Audit.** Every call that passed the capability check produces an audit record, accepted or refused: plugin id,
+**Audit.** Every call that passed the capability check is audited, accepted or refused: plugin id,
 function, driver, symbol, value, outcome (`accepted`, `refused`, or `failed` when the PLC or the connection answered an
 error after something was sent), reason, the PLC instance path and, for `plc.command`, the request id. The record goes
 to the agent log and to a durable outbox on disk (`<state>/audit-outbox`, 4 MiB, the oldest dropped first) that the
 agent publishes on its MQTT `events` topic as source `AgentPlcWrite` (level `Info` for accepted, `Warning` otherwise)
-once the broker is reachable, after the lifecycle events. The backend stores it as an agent event (`agent_events`:
+once the broker is reachable, after the lifecycle events. Accepted and failed writes always get their own record;
+**refusals are coalesced**: at most one refusal record per second per plugin, and the same reason again at most once a
+minute; the refusals in between are counted, and the count (`suppressedRefusals`) is in the plugin's next record (a
+plugin that stops without another write loses that count; the agent log has no line per counted refusal either).
+Refusals are not stored once the audit outbox is half full, so they can never push an accepted write's record out. The backend stores it as an agent event (`agent_events`:
 source, level, time, message); the message text holds every field, the structured JSON payload
 (`heimdall.plc-write/1`) is sent but not stored by the backend. Calls refused by the rate limit are audited at most once
 per second; the others are counted and the count is in the next record. A call refused because the capability is
-missing is only logged (once per function), as for every capability. When the agent has no audit path, writes are
-refused.
+missing is only logged (once per function), as for every capability. When the agent cannot audit durably (no audit
+path, no machine identity yet), writes are refused. The record is written after the PLC answered: if the agent
+crashes between the write and the record, or the disk refuses the record, the write is in the PLC but its record only
+in the agent log (or nowhere, after a crash). An unexpected error of the driver or the ADS library is recorded as
+`failed`.
+
+The type check is by name: an instance whose type is called `FB_HeimdallTelemetryBridge` (in any library namespace)
+is accepted; the agent cannot tell that it is Heimdall's block and not another with the same name.
 
 Not verified against a TwinCAT runtime (none is available to the test suite): the symbol lookup of members and array
 elements, the write itself (`IValueSymbol.WriteValueAsync` of Beckhoff.TwinCAT.Ads) and the block's behaviour are

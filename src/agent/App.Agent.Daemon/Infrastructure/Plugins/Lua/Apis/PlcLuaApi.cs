@@ -25,8 +25,8 @@ public sealed record LuaPlcPoint(string Symbol, string Driver, string Kind, PlcP
 /// <c>plc.write(symbol, value)</c> and <c>plc.command(driver, command, params)</c> need <c>plc.write</c> and write only into
 /// the command inbox of the Heimdall bridge block of an ADS driver (<see cref="IPlcWriter"/>, <c>Ads.BridgeInstance</c>);
 /// the symbol of plc.write is <c>&lt;driver&gt;/&lt;member path inside stCommand&gt;</c>. Every attempt that passed the
-/// capability check is audited (<see cref="IPlcWriteAudit"/>; rate-limited refusals at most once per second, the rest
-/// counted), and refused when the agent has no audit path. Rate limit <see cref="LuaLimits.PlcWritesPerSecond"/>.
+/// capability check is audited (<see cref="IPlcWriteAudit"/>; refusals at most once per second and the same reason at
+/// most once a minute, the rest counted into the next record), and refused when the agent cannot audit it durably. Rate limit <see cref="LuaLimits.PlcWritesPerSecond"/>.
 /// </para>
 /// </summary>
 public static class PlcLuaApi
@@ -167,20 +167,34 @@ public static class PlcLuaApi
     private static DynValue Finish(LuaApiContext ctx, PlcWriteAttempt attempt, string? problem,
         Func<IPlcWriter, CancellationToken, Task<PlcWriteResult>> run, bool requestIdResult = false)
     {
-        if (ctx.Services.PlcWriteAudit == null)
+        var audit = ctx.Services.PlcWriteAudit;
+        string? cannotAudit = null;
+        if (audit == null) cannotAudit = "this agent has no audit path for them";
+        else if (!audit.CanRecord(out var why)) cannotAudit = why;
+        if (cannotAudit != null)
         {
-            // Fail closed: a write nobody can audit is not made.
-            ctx.Logger.LogWarning("Lua plugin '{PluginId}': {Function} refused: this agent has no PLC write audit path", ctx.PluginId, attempt.Function);
-            return LuaApiContext.Refuse("PLC writes are refused: this agent has no audit path for them");
+            // Fail closed: a write that cannot be audited durably is not made.
+            ctx.Logger.LogWarning("Lua plugin '{PluginId}': {Function} refused: {Reason}", ctx.PluginId, attempt.Function, cannotAudit);
+            return LuaApiContext.Refuse("PLC writes are refused: " + cannotAudit);
         }
         if (!ctx.PlcWriteLimiter.TryTake())
         {
             string limited = string.Create(CultureInfo.InvariantCulture, $"rate limit: more than {LuaLimits.PlcWritesPerSecond} PLC writes per second");
-            if (ctx.AuditRateLimitedPlcWrite()) Audit(ctx, attempt, PlcWriteResult.Refused(limited));
+            Audit(ctx, attempt, PlcWriteResult.Refused(limited));
             return LuaApiContext.Refuse(limited);
         }
 
-        var result = Execute(ctx, attempt, problem, run);
+        PlcWriteResult result;
+        try
+        {
+            result = Execute(ctx, attempt, problem, run);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not ScriptRuntimeException)
+        {
+            // An unexpected error of the driver or the ADS library: whether something was sent is unknown, so "failed".
+            ctx.Logger.LogWarning(ex, "Lua plugin '{PluginId}': {Function} failed", ctx.PluginId, attempt.Function);
+            result = new PlcWriteResult(false, true, $"the write failed: {ex.GetType().Name}: {ex.Message}");
+        }
         Audit(ctx, attempt, result);
         if (!result.Accepted) return LuaApiContext.Refuse(result.Reason ?? result.Outcome);
         return requestIdResult && result.RequestId is { } id ? DynValue.NewNumber(id) : DynValue.True;
@@ -213,6 +227,7 @@ public static class PlcLuaApi
 
     private static void Audit(LuaApiContext ctx, PlcWriteAttempt attempt, PlcWriteResult result)
     {
+        if (result.Outcome == PlcWriteResult.OutcomeRefused && !ctx.AuditPlcWriteRefusal(result.Reason)) return;
         var record = new PlcWriteAuditRecord(ctx.PluginId, attempt.Function, attempt.Driver, attempt.Symbol, attempt.Value, result.Outcome,
             result.Reason, ctx.Services.Time.GetUtcNow(), result.Target, result.RequestId, ctx.TakeSuppressedPlcWriteRefusals());
         if (!ctx.Services.PlcWriteAudit!.Record(record) && result.Accepted)

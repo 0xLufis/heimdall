@@ -3,7 +3,6 @@ namespace App.Agent.Daemon.Infrastructure.Beckhoff;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -228,8 +227,10 @@ public sealed partial class AdsPlcDriver : PlcDriverBase, IPlcWriter
     /// <see cref="BridgeTypeName"/> and its <c>stCommand</c> with type <see cref="CommandTypeName"/>; the member path is
     /// well formed (<see cref="IsMemberPath"/>); the symbol table resolves the target to exactly that instance path, inside
     /// <c>&lt;instance&gt;.stCommand</c>, as a writable primitive (no pointer, reference, property, array or structure);
-    /// and the value converts to the member's type without loss (<see cref="AdsWriteValueConverter"/>). Writes of this
-    /// driver are serialised.
+    /// the value converts to the member's type without loss (<see cref="AdsWriteValueConverter"/>); <c>fParam[i]</c> has
+    /// i &lt; 4; the block has taken the last command (<c>nAckRequestId</c> = <c>stCommand.nRequestId</c>, so nothing
+    /// pending is changed under its request id); and a write of <c>nRequestId</c> is the next id in sequence. Writes of
+    /// this driver are serialised.
     /// </summary>
     public async Task<PlcWriteResult> WriteCommandMemberAsync(string memberPath, object? value, CancellationToken cancellationToken)
     {
@@ -240,8 +241,19 @@ public sealed partial class AdsPlcDriver : PlcDriverBase, IPlcWriter
             var (connection, inbox) = (bridge!.Connection, bridge.Inbox);
             if (!IsMemberPath(memberPath))
                 return PlcWriteResult.Refused($"'{Printable(memberPath)}' is not a member path inside {CommandMember} (e.g. {CommandCodeMember}, {ParameterMember}[0])");
+            if (ParameterIndex(memberPath) is >= CommandParameterCount)
+                return PlcWriteResult.Refused($"{ParameterMember} has {CommandParameterCount} elements ({ParameterMember}[0] to [{CommandParameterCount - 1}])");
             string target = inbox + "." + memberPath;
             if (CheckTarget(connection, inbox, target, value, out var converted) is { } invalid) return invalid;
+
+            // Never into a command the block has not taken yet (it would change it under its request id), and the request id
+            // only to the next one in sequence (0 or a jump would stall plc.command).
+            var (ids, idProblem) = await ReadRequestIdsAsync(connection, inbox, cancellationToken).ConfigureAwait(false);
+            if (idProblem != null) return idProblem with { Target = target };
+            if (ids.Acknowledged != ids.Current) return Pending(ids, target);
+            if (string.Equals(memberPath, RequestIdMember, StringComparison.OrdinalIgnoreCase) && !Equals(converted, NextRequestId(ids.Current)))
+                return PlcWriteResult.Refused(string.Create(CultureInfo.InvariantCulture,
+                    $"{RequestIdMember} must be the next request id, {NextRequestId(ids.Current)} (it is {ids.Current}); plc.command sets it for you"), target);
             return await WriteAsync(connection, target, converted!, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -281,25 +293,11 @@ public sealed partial class AdsPlcDriver : PlcDriverBase, IPlcWriter
             writes.Add((commandTarget, commandValue!));
 
             string requestTarget = inbox + "." + RequestIdMember;
-            string ackSource = BridgeInstance! + "." + AckRequestIdMember;
-            uint current, acknowledged;
-            try
-            {
-                if (!TryReadId(await connection.ReadAsync(requestTarget, cancellationToken).ConfigureAwait(false), out current))
-                    return PlcWriteResult.Refused($"{requestTarget} is not a UDINT; is the block the Heimdall bridge block?", inbox);
-                if (!TryReadId(await connection.ReadAsync(ackSource, cancellationToken).ConfigureAwait(false), out acknowledged))
-                    return PlcWriteResult.Refused($"{ackSource} is not a UDINT; is the block the Heimdall bridge block?", inbox);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-            {
-                return PlcWriteResult.Refused($"reading the request ids of {BridgeInstance} failed: {ex.Message}", inbox);
-            }
-            if (acknowledged != current)
-            {
-                return PlcWriteResult.Refused(string.Create(CultureInfo.InvariantCulture,
-                    $"the bridge has not taken request {current} yet ({AckRequestIdMember} is {acknowledged}); is {BridgeInstance} called every cycle with bEnable TRUE?"), inbox);
-            }
-            uint next = current == uint.MaxValue ? 1u : current + 1u;
+            var (ids, idProblem) = await ReadRequestIdsAsync(connection, inbox, cancellationToken).ConfigureAwait(false);
+            if (idProblem != null) return idProblem;
+            if (ids.Acknowledged != ids.Current) return Pending(ids, inbox);
+            uint current = ids.Current;
+            uint next = NextRequestId(current);
             if (CheckTarget(connection, inbox, requestTarget, (double)next, out var requestValue) is { } badRequest) return badRequest;
             writes.Add((requestTarget, requestValue!));
 
@@ -310,7 +308,8 @@ public sealed partial class AdsPlcDriver : PlcDriverBase, IPlcWriter
                 string effect = i < writes.Count - 1
                     ? $"{RequestIdMember} was not written, so the block hands nothing new over"
                     : $"{RequestIdMember} may or may not have reached the PLC; read {AckRequestIdMember}";
-                return new PlcWriteResult(false, true, $"{result.Reason}; {effect}", inbox, next);
+                // The request id is named only when its write was attempted.
+                return new PlcWriteResult(false, true, $"{result.Reason}; {effect}", inbox, i == writes.Count - 1 ? next : null);
             }
             return new PlcWriteResult(true, true, null, inbox, next);
         }
@@ -318,6 +317,42 @@ public sealed partial class AdsPlcDriver : PlcDriverBase, IPlcWriter
         {
             _writeGate.Release();
         }
+    }
+
+    private readonly record struct RequestIds(uint Current, uint Acknowledged);
+
+    /// <summary>Reads <c>stCommand.nRequestId</c> and the block's <c>nAckRequestId</c>; the refusal when they cannot be read.</summary>
+    private async Task<(RequestIds Ids, PlcWriteResult? Problem)> ReadRequestIdsAsync(IAdsConnection connection, string inbox, CancellationToken cancellationToken)
+    {
+        string requestSource = inbox + "." + RequestIdMember;
+        string ackSource = BridgeInstance! + "." + AckRequestIdMember;
+        try
+        {
+            if (!TryReadId(await connection.ReadAsync(requestSource, cancellationToken).ConfigureAwait(false), out var current))
+                return (default, PlcWriteResult.Refused($"{requestSource} is not a UDINT; is the block the Heimdall bridge block?", inbox));
+            if (!TryReadId(await connection.ReadAsync(ackSource, cancellationToken).ConfigureAwait(false), out var acknowledged))
+                return (default, PlcWriteResult.Refused($"{ackSource} is not a UDINT; is the block the Heimdall bridge block?", inbox));
+            return (new RequestIds(current, acknowledged), null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return (default, PlcWriteResult.Refused($"reading the request ids of {BridgeInstance} failed: {ex.Message}", inbox));
+        }
+    }
+
+    private PlcWriteResult Pending(RequestIds ids, string target) => PlcWriteResult.Refused(string.Create(CultureInfo.InvariantCulture,
+        $"the bridge has not taken request {ids.Current} yet ({AckRequestIdMember} is {ids.Acknowledged}); is {BridgeInstance} called every cycle with bEnable TRUE?"), target);
+
+    /// <summary>The request id after <paramref name="current"/>: +1, and after UDINT's maximum 1 (0 means "no command").</summary>
+    public static uint NextRequestId(uint current) => current == uint.MaxValue ? 1u : current + 1u;
+
+    /// <summary>The index of <c>fParam[i]</c> (case-insensitive), or null for any other member.</summary>
+    private static int? ParameterIndex(string memberPath)
+    {
+        string prefix = ParameterMember + "[";
+        if (!memberPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !memberPath.EndsWith(']')) return null;
+        return int.TryParse(memberPath.AsSpan(prefix.Length, memberPath.Length - prefix.Length - 1), NumberStyles.None, CultureInfo.InvariantCulture, out int index)
+            ? index : int.MaxValue;
     }
 
     private string? BridgeInstance => string.IsNullOrWhiteSpace(Options.BridgeInstance) ? null : Options.BridgeInstance.Trim();
@@ -430,12 +465,8 @@ public sealed partial class AdsPlcDriver : PlcDriverBase, IPlcWriter
         typeName != null && (string.Equals(typeName, name, StringComparison.OrdinalIgnoreCase)
                              || typeName.EndsWith("." + name, StringComparison.OrdinalIgnoreCase));
 
-    private static string Printable(string? text)
-    {
-        if (text == null) return string.Empty;
-        var clean = new string(text.Select(c => char.IsControl(c) ? ' ' : c).ToArray());
-        return clean.Length > 120 ? clean[..120] + "..." : clean;
-    }
+    /// <summary>A plugin's text for a refusal: control characters replaced, at most 120 characters.</summary>
+    private static string Printable(string? text) => PlcWriteAuditReport.Clean(text, 120);
 
     protected override async Task CloseSessionAsync()
     {

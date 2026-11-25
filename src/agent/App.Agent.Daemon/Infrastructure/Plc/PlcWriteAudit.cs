@@ -31,6 +31,12 @@ public sealed record PlcWriteAuditRecord(
 public interface IPlcWriteAudit
 {
     /// <summary>
+    /// Whether a record can be stored durably right now (the agent knows its machine identity). A write is refused when
+    /// not, before anything is sent.
+    /// </summary>
+    bool CanRecord(out string? reason);
+
+    /// <summary>
     /// Records the attempt in the agent log and durably for the backend. False when the durable record could not be
     /// stored (it is still in the agent log). Never throws.
     /// </summary>
@@ -116,6 +122,21 @@ public sealed class PlcWriteAuditor : IPlcWriteAudit
         _hostname = StringSanitizer.ToSafeToken(Environment.MachineName, "endpoint");
     }
 
+    public bool CanRecord(out string? reason)
+    {
+        reason = null;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(_machineIdentifier())) return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException)
+        {
+            // not known yet
+        }
+        reason = "the agent has no machine identity yet, so the write could not be audited";
+        return false;
+    }
+
     public bool Record(PlcWriteAuditRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
@@ -132,7 +153,9 @@ public sealed class PlcWriteAuditor : IPlcWriteAudit
                 _logger.LogError("PLC write audit: the agent has no machine identity yet; the audit record above stays in the agent log only.");
                 return false;
             }
-            return _outbox.EnqueueAudit(PlcWriteAuditReport.Build(machineIdentifier, _hostname, record));
+            // Refusals may not push accepted or failed writes out of the bounded outbox (a plugin could flood refusals).
+            bool priority = record.Outcome != PlcWriteResult.OutcomeRefused;
+            return _outbox.EnqueueAudit(PlcWriteAuditReport.Build(machineIdentifier, _hostname, record), priority);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

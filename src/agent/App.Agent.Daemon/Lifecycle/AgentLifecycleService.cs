@@ -38,13 +38,17 @@ public interface IAgentLifecycle
 /// The agent's durable outbox for its own audit events (contract per event source, e.g. "heimdall.plc-write/1"):
 /// queued on disk (<c>&lt;state&gt;/audit-outbox</c>) and published on the device's <c>events</c> topic by
 /// <see cref="AgentLifecycleService"/> after the lifecycle events, so an audit record survives a crash or a broker
-/// outage. Bounded by <see cref="AgentLifecycleService.AuditOutboxMaxBytes"/> (oldest dropped first, logged); kept apart
+/// outage. Bounded by <see cref="AgentLifecycleService.AuditOutboxMaxBytes"/> (oldest dropped first; low-priority events
+/// are refused beyond half of it); kept apart
 /// from the lifecycle outbox so audit records can never push lifecycle reports out.
 /// </summary>
 public interface IAgentAuditOutbox
 {
-    /// <summary>Queues an event durably; false when it could not be stored (disk, size). Never throws.</summary>
-    bool EnqueueAudit(AgentEventMessage message);
+    /// <summary>
+    /// Queues an event durably; false when it could not be stored (disk, size) or, for a non-<paramref name="priority"/>
+    /// event, when the outbox is already half full (so low-value records can never push important ones out). Never throws.
+    /// </summary>
+    bool EnqueueAudit(AgentEventMessage message, bool priority = true);
 }
 
 /// <summary>
@@ -401,9 +405,14 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle, 
         }
     }
 
-    public bool EnqueueAudit(AgentEventMessage message)
+    public bool EnqueueAudit(AgentEventMessage message, bool priority = true)
     {
         ArgumentNullException.ThrowIfNull(message);
+        if (!priority && _auditOutbox.TotalBytes >= AuditOutboxMaxBytes / 2)
+        {
+            _logger.LogWarning("Audit outbox is half full; audit event {EventId} ({Message}) is kept in the agent log only.", message.EventId, message.Message);
+            return false;
+        }
         if (_auditOutbox.TryEnqueue(Convert.ToBase64String(message.ToByteArray()), AuditOutboxMaxBytes, out var error) == null)
         {
             _logger.LogWarning("Could not queue audit event {EventId}: {Error}", message.EventId, error);

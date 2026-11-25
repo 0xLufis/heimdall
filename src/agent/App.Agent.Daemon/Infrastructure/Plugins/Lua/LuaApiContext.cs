@@ -48,28 +48,38 @@ public sealed class LuaApiContext
 
     private readonly object _plcWriteAuditGate = new();
     private long _suppressedPlcWriteRefusals;
-    private long? _lastRateLimitAudit;
+    private long? _lastRefusalAudit;
+    private string? _lastRefusalReason;
 
     /// <summary>
-    /// Whether a plc.write / plc.command refused by the rate limit gets its own audit record (at most one per
-    /// <see cref="LuaLimits.PlcWriteRateLimitAuditInterval"/>); when not, it is counted for the next record.
+    /// Whether a refused plc.write / plc.command gets its own audit record: at most one refusal per
+    /// <see cref="LuaLimits.PlcWriteRefusalAuditInterval"/>, and the same reason again at most once per
+    /// <see cref="LuaLimits.PlcWriteRepeatedRefusalAuditInterval"/> (a plugin polling a stopped PLC must not flood the
+    /// audit). When not, the refusal is counted for the next record (<see cref="TakeSuppressedPlcWriteRefusals"/>).
+    /// Accepted and failed writes are always recorded.
     /// </summary>
-    public bool AuditRateLimitedPlcWrite()
+    public bool AuditPlcWriteRefusal(string? reason)
     {
         lock (_plcWriteAuditGate)
         {
             long now = Services.Time.GetTimestamp();
-            if (_lastRateLimitAudit is { } last && Services.Time.GetElapsedTime(last, now) < LuaLimits.PlcWriteRateLimitAuditInterval)
+            if (_lastRefusalAudit is { } last)
             {
-                _suppressedPlcWriteRefusals++;
-                return false;
+                var elapsed = Services.Time.GetElapsedTime(last, now);
+                if (elapsed < LuaLimits.PlcWriteRefusalAuditInterval
+                    || (string.Equals(reason, _lastRefusalReason, StringComparison.Ordinal) && elapsed < LuaLimits.PlcWriteRepeatedRefusalAuditInterval))
+                {
+                    _suppressedPlcWriteRefusals++;
+                    return false;
+                }
             }
-            _lastRateLimitAudit = now;
+            _lastRefusalAudit = now;
+            _lastRefusalReason = reason;
             return true;
         }
     }
 
-    /// <summary>Rate-limited refusals not audited one by one since the last audit record (and resets the count).</summary>
+    /// <summary>Refusals not audited one by one since the last audit record (and resets the count).</summary>
     public long TakeSuppressedPlcWriteRefusals()
     {
         lock (_plcWriteAuditGate)
@@ -147,13 +157,12 @@ public static class LuaLimits
     /// <summary>Events per second and burst, per plugin.</summary>
     public const double EventsPerSecond = 5;
     public const double EventBurst = 50;
-    /// <summary>
-    /// plc.write / plc.command calls per second and burst, per plugin. A refused call (rate limit) is audited at most once
-    /// per <see cref="PlcWriteRateLimitAuditInterval"/>; the others are counted into the next audit record.
-    /// </summary>
+    /// <summary>plc.write / plc.command calls per second and burst, per plugin (each call counts, whatever its outcome).</summary>
     public const double PlcWritesPerSecond = 5;
     public const double PlcWriteBurst = 20;
-    public static readonly TimeSpan PlcWriteRateLimitAuditInterval = TimeSpan.FromSeconds(1);
+    /// <summary>Refused writes are audited at most once per interval, the same reason again at most once per the longer one.</summary>
+    public static readonly TimeSpan PlcWriteRefusalAuditInterval = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan PlcWriteRepeatedRefusalAuditInterval = TimeSpan.FromSeconds(60);
     /// <summary>Longest a plc.write / plc.command waits for the PLC (capped by the call's time budget).</summary>
     public static readonly TimeSpan MaxPlcWriteTime = TimeSpan.FromSeconds(10);
     /// <summary>Largest JSON text json.encode produces / json.decode accepts, and largest fs read / write (1 MiB).</summary>
