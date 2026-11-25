@@ -10,6 +10,7 @@ import { orderTerminalTickets, TERMINAL_TICKET_COMMENT_LIMIT, type TerminalTicke
 import { ticketIsOpen } from '../../shared/ticketStatus'
 import { asFetchError } from '../../app/utils/fetchError'
 import { parseTerminalTelemetry, type TerminalTelemetry } from '../../app/utils/terminalTelemetry'
+import { KIOSK_POLL_TIMEOUT_MS } from './backendError'
 
 /**
  * One ticket of the backend's kiosk station view (`TerminalTicketSummaryDto`). The fields after
@@ -121,7 +122,7 @@ export async function fetchTerminalStation(event: H3Event | null | undefined, au
     // No retry: ofetch would repeat a GET at once on a 429, 5xx or timeout, so one throttled kiosk poll
     // reached the backend four times (here and in the page) and a hung backend held it for 2 x 8 s. The
     // kiosk polls again on its own, after the server's Retry-After.
-    raw = await $fetch<any>(`${backendBaseUrl()}/api/v1/terminal/stations/${encodeURIComponent(key)}`, { headers, query, timeout: 8000, retry: 0 })
+    raw = await $fetch<any>(`${backendBaseUrl()}/api/v1/terminal/stations/${encodeURIComponent(key)}`, { headers, query, timeout: KIOSK_POLL_TIMEOUT_MS, retry: 0 })
   } catch (caught) {
     // Rate limited (the backend counts refused station lookups per address): the kiosk waits, it does
     // not fall back to the cache and ask again four seconds later.

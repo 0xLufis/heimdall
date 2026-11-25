@@ -8,6 +8,7 @@ import { forwardedForHeaders } from './forwardedFor'
 import { rethrowRateLimited } from './backendRateLimit'
 import { rethrowBffConfigurationError } from './bffConfigurationError'
 import { containsAddress, parseAddressList } from './addressList'
+import { BACKEND_FETCH_TIMEOUT_MS } from './backendError'
 
 /**
  * Kiosk terminal production path: a TLS-terminating reverse proxy verifies the workstation's client
@@ -98,7 +99,7 @@ async function resolveIdentity(event: H3Event | null | undefined, pem: string, f
     method: 'POST',
     headers: { ...forwardedForHeaders(event), ...bffServiceKeyHeaders() },
     body: { certificatePem: pem },
-    timeout: 8000
+    timeout: BACKEND_FETCH_TIMEOUT_MS
   })
   if (identityCache.size >= CACHE_MAX) identityCache.delete(identityCache.keys().next().value!)
   identityCache.set(fingerprint, { at: Date.now(), value })
@@ -124,7 +125,7 @@ export async function resolveBoundStationsByClientPc(clientPcId: string, event?:
         method: 'POST',
         headers: { ...forwardedForHeaders(event), ...bffServiceKeyHeaders() },
         body: { clientPcId },
-        timeout: 8000
+        timeout: BACKEND_FETCH_TIMEOUT_MS
       })
     } catch (caught) {
       rethrowRateLimited(event, caught)

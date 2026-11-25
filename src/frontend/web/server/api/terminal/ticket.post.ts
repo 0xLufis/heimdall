@@ -25,6 +25,7 @@ import { bffServiceKeyHeaders } from '../../utils/backendProxy'
 import { backendBaseUrl } from '../../utils/backendBaseUrl'
 import { optionalPositiveInt, terminalTicketDescription, workstationTicketRequest, type TerminalTicketFields } from '../../utils/terminalTickets'
 import { fetchErrorStatus } from '../../../app/utils/fetchError'
+import { BACKEND_FETCH_TIMEOUT_MS } from '../../utils/backendError'
 
 /** Socket errors that mean the request never reached the backend (nothing can have been created). */
 const NOT_SENT_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH'])
@@ -140,7 +141,7 @@ async function sessionStationId(headers: Record<string, string>, keys: string[],
   if (known) return known
   const key = keys[0]!
   try {
-    const found = await $fetch<{ id?: unknown, Id?: unknown } | null>(`${backendBaseUrl()}/api/v1/machine/${encodeURIComponent(key)}`, { headers, retry: 0, timeout: 8000 })
+    const found = await $fetch<{ id?: unknown, Id?: unknown } | null>(`${backendBaseUrl()}/api/v1/machine/${encodeURIComponent(key)}`, { headers, retry: 0, timeout: BACKEND_FETCH_TIMEOUT_MS })
     const id = found?.id ?? found?.Id
     if (isGuid(id)) return id
   } catch (err) {
@@ -221,7 +222,7 @@ export default defineEventHandler(async (event) => {
         // The backend resolves the key (id or custom identifier) and checks the binding itself; it gets
         // the key that passed the workstation's own check above, never another one from the request.
         body: workstationTicketRequest(terminalAuth, { ...fields, stationId: boundTerminalStationKey(terminalAuth, stationId, stationKey) ?? stationId }),
-        timeout: 10000
+        timeout: BACKEND_FETCH_TIMEOUT_MS
       })
     } catch (err) {
       // A refused service key is the BFF's configuration (500, logged), not the kiosk's credentials.
@@ -269,7 +270,7 @@ export default defineEventHandler(async (event) => {
         method: 'POST',
         headers: { ...headers, ...idempotencyHeaders },
         body: toBackendTicketPayload(requested),
-        timeout: 10000
+        timeout: BACKEND_FETCH_TIMEOUT_MS
       })
     } catch (err) {
       backendCreateError(err, idempotencyKey)

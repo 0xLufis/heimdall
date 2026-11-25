@@ -1,8 +1,10 @@
 import { createError } from 'h3'
 import { backendBaseUrl } from './backendBaseUrl'
+import { backendRequest } from './backendFetch'
 import type { TicketCaller } from './ticketAccess'
 import type { MaintenanceTicket, StateTransitionMeta, TicketComment } from './ticketsStore'
 import { asFetchError } from '../../app/utils/fetchError'
+import { BACKEND_FETCH_TIMEOUT_MS } from './backendError'
 
 /**
  * Ticket comments are stored by the backend (`GET/POST /api/v1/tickets/{id}/comments`, author = the
@@ -56,7 +58,7 @@ export function mergeTicketComments(backend: TicketComment[], cached: TicketComm
 /** The backend's comments of a ticket as the caller; null when the backend cannot be reached (callers keep the cache). */
 export async function fetchBackendComments(caller: TicketCaller, ticketId: string): Promise<TicketComment[] | null> {
   try {
-    const raw = await $fetch<unknown>(`${backendBaseUrl()}/api/v1/tickets/${encodeURIComponent(ticketId)}/comments`, { headers: caller.headers, timeout: 8000 })
+    const raw = await $fetch<unknown>(`${backendBaseUrl()}/api/v1/tickets/${encodeURIComponent(ticketId)}/comments`, { headers: caller.headers, timeout: BACKEND_FETCH_TIMEOUT_MS })
     return Array.isArray(raw) ? raw.map(r => fromBackendComment(r, ticketId)) : null
   } catch (caught) {
     const err = asFetchError(caught)
@@ -68,24 +70,16 @@ export async function fetchBackendComments(caller: TicketCaller, ticketId: strin
   }
 }
 
-/** Adds a comment in the backend as the caller; backend refusals keep their status, an unreachable backend is 502. */
+/** Adds a comment in the backend as the caller; failures map as every backend call's (`backendError`). */
 export async function postBackendComment(caller: TicketCaller, ticketId: string, content: string): Promise<TicketComment> {
-  try {
-    const raw = await $fetch<unknown>(`${backendBaseUrl()}/api/v1/tickets/${encodeURIComponent(ticketId)}/comments`, {
-      method: 'POST',
-      headers: caller.headers,
-      body: { content },
-      timeout: 8000
-    })
-    return fromBackendComment(raw, ticketId)
-  } catch (caught) {
-    const err = asFetchError(caught)
-    const status = err?.response?.status ?? err?.statusCode
-    if (status && status < 500) {
-      throw createError({ statusCode: status, statusMessage: err?.data?.message || err?.data?.title || 'The backend rejected the comment.' })
-    }
-    throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend is unavailable; the comment was not saved.' })
-  }
+  const raw = await backendRequest<unknown>(undefined, `tickets/${encodeURIComponent(ticketId)}/comments`, caller.headers, {
+    method: 'POST',
+    body: { content },
+    retry: 0,
+    rejectedMessage: 'The backend rejected the comment.',
+    unavailableMessage: 'The Heimdall backend is unavailable; the comment was not saved.'
+  })
+  return fromBackendComment(raw, ticketId)
 }
 
 /** Replaces the cached ticket's comments with the merged list (in place, so the cache follows the backend). */

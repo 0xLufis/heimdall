@@ -7,6 +7,7 @@ import { containsAddress, namesAddress, type AddressList } from './addressList'
 import { defaultTargetHost, gatewayEnabled, targetAllowList } from './remoteDesktopConfig'
 import { roleSatisfies } from '../../shared/roles'
 import { asFetchError } from '../../app/utils/fetchError'
+import { BACKEND_FETCH_TIMEOUT_MS } from './backendError'
 
 /**
  * Remote-desktop gateway: an authenticated WebSocket relay in the BFF for noVNC, so controllers on
@@ -266,7 +267,7 @@ export async function authorizeRemoteDesktop(headers: Headers, controllerId: str
 
   let access: { vnc?: unknown; ipAddress?: unknown; hostname?: unknown } | null
   try {
-    access = await $fetch<{ vnc?: unknown; ipAddress?: unknown; hostname?: unknown }>(`${backendBaseUrl()}/api/v1/ClientPc/${encodeURIComponent(controllerId)}/remote-access`, { headers: backendHeaders, timeout: 8000 })
+    access = await $fetch<{ vnc?: unknown; ipAddress?: unknown; hostname?: unknown }>(`${backendBaseUrl()}/api/v1/ClientPc/${encodeURIComponent(controllerId)}/remote-access`, { headers: backendHeaders, timeout: BACKEND_FETCH_TIMEOUT_MS })
   } catch (caught) {
     const err = asFetchError(caught)
     const status = err?.response?.status ?? err?.statusCode

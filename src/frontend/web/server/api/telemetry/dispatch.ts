@@ -1,7 +1,5 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { backendAuthHeaders } from '../../utils/backendProxy'
-import { backendBaseUrl } from '../../utils/backendBaseUrl'
-import { asFetchError } from '../../../app/utils/fetchError'
+import { backendFetch } from '../../utils/backendFetch'
 
 /**
  * Queues an UPDATE_CONFIG agent command (`POST /api/v1/AgentCommand/{clientPcId}/update-config`,
@@ -16,19 +14,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'clientPcId is required' })
   }
 
-  try {
-    const res: unknown = await $fetch(`${backendBaseUrl()}/api/v1/AgentCommand/${encodeURIComponent(clientPcId)}/update-config` as string, {
-      method: 'POST',
-      headers: await backendAuthHeaders(event),
-      body: { config: body?.config || {} }
-    })
-    return { success: true, res }
-  } catch (caught) {
-    const err = asFetchError(caught)
-    const statusCode = err?.response?.status ?? err?.statusCode ?? 502
-    throw createError({
-      statusCode,
-      statusMessage: err?.data?.message || err?.data?.Message || 'Failed to dispatch the agent config command'
-    })
-  }
+  // Failures map as every backend call's (backendError): a refusal (403) and the backend's 503 ("signing key not
+  // configured") keep their status, so the UI tells them apart.
+  const res = await backendFetch<unknown>(event, `AgentCommand/${encodeURIComponent(clientPcId)}/update-config`, {
+    method: 'POST',
+    body: { config: body?.config || {} },
+    rejectedMessage: 'Failed to dispatch the agent config command'
+  })
+  return { success: true, res }
 })

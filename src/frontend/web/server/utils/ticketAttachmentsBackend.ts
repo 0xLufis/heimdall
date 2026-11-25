@@ -3,6 +3,7 @@ import { backendBaseUrl } from './backendBaseUrl'
 import type { TicketCaller } from './ticketAccess'
 import type { MaintenanceTicket, TicketAttachment } from './ticketsStore'
 import { asFetchError } from '../../app/utils/fetchError'
+import { BACKEND_FETCH_TIMEOUT_MS } from './backendError'
 
 /**
  * Ticket attachments are stored by the backend (`/api/v1/tickets/{id}/attachments`: multipart field
@@ -43,7 +44,7 @@ function statusOf(err: any): number {
 /** The backend's attachments of a ticket as the caller; null when the backend cannot be reached. */
 export async function fetchBackendAttachments(caller: TicketCaller, ticketId: string): Promise<TicketAttachment[] | null> {
   try {
-    const raw = await $fetch<unknown>(`${backendBaseUrl()}/api/v1/tickets/${encodeURIComponent(ticketId)}/attachments`, { headers: caller.headers, timeout: 8000 })
+    const raw = await $fetch<unknown>(`${backendBaseUrl()}/api/v1/tickets/${encodeURIComponent(ticketId)}/attachments`, { headers: caller.headers, timeout: BACKEND_FETCH_TIMEOUT_MS })
     return Array.isArray(raw) ? raw.map(r => fromBackendAttachment(r, ticketId)) : null
   } catch (err) {
     const status = statusOf(err)

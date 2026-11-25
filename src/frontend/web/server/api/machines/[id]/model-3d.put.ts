@@ -1,9 +1,7 @@
 import { defineEventHandler, readBody, createError, getRouterParam } from 'h3'
 import { requirePolicy } from '../../../utils/authz'
-import { backendAuthHeaders } from '../../../utils/backendProxy'
-import { backendBaseUrl } from '../../../utils/backendBaseUrl'
+import { backendFetch } from '../../../utils/backendFetch'
 import { validateStationModelUrl } from '../../../../app/utils/stationModelUrl'
-import { asFetchError } from '../../../../app/utils/fetchError'
 
 /**
  * Links a station's 3D model (`{ model3dUrl: "/models/op20.glb" | null }`) through the backend
@@ -18,18 +16,10 @@ export default defineEventHandler(async (event) => {
   const check = validateStationModelUrl(body?.model3dUrl)
   if (!check.ok) throw createError({ statusCode: 400, statusMessage: check.error })
 
-  const url: string = `${backendBaseUrl()}/api/v1/machine/${encodeURIComponent(id)}/model-3d`
-  try {
-    return await $fetch<unknown>(url, {
-      method: 'PUT',
-      headers: await backendAuthHeaders(event),
-      body: { model3dUrl: check.value },
-      timeout: 10000
-    }) ?? { model3dUrl: check.value }
-  } catch (caught) {
-    const err = asFetchError(caught)
-    const status = err?.response?.status ?? err?.statusCode
-    if (status && status < 500) throw createError({ statusCode: status, statusMessage: err?.data?.message || 'The backend refused the model link.' })
-    throw createError({ statusCode: 502, statusMessage: 'The Heimdall backend is currently unavailable.' })
-  }
+  const res = await backendFetch<unknown>(event, `machine/${encodeURIComponent(id)}/model-3d`, {
+    method: 'PUT',
+    body: { model3dUrl: check.value },
+    rejectedMessage: 'The backend refused the model link.'
+  })
+  return res ?? { model3dUrl: check.value }
 })

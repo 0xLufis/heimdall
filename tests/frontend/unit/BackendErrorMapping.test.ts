@@ -36,6 +36,11 @@ describe('backendError', () => {
     expect(backendError({ response: { status: 500 }, data: { message: 'NullReference' } }, { what: 'test', unavailableMessage: 'Not saved.' })).toMatchObject({ statusCode: 502, statusMessage: 'Not saved.' })
     expect(backendError(new Error('ECONNREFUSED'), { what: 'test' })).toMatchObject({ statusCode: 502, statusMessage: 'The Heimdall backend is currently unavailable.' })
   })
+
+  it('passes the backend\'s deliberate 503 (a feature not configured) on with its message', () => {
+    expect(backendError({ response: { status: 503 }, data: { message: 'No command-signing key is configured.' } }, { what: 'test' }))
+      .toMatchObject({ statusCode: 503, statusMessage: 'No command-signing key is configured.' })
+  })
 })
 
 describe('the app reads both error shapes', () => {

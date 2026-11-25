@@ -8,6 +8,7 @@ import { fetchTerminalStation, terminalTicketsFromStation, type TerminalStation 
 import { backendAuthHeaders } from '../../../utils/backendProxy'
 import { forwardedForHeaders } from '../../../utils/forwardedFor'
 import { backendBaseUrl } from '../../../utils/backendBaseUrl'
+import { KIOSK_POLL_TIMEOUT_MS } from '../../../utils/backendError'
 
 /**
  * The ticket list behind a kiosk poll (operator session, dev methods): bounded and not retried, like the station
@@ -15,7 +16,7 @@ import { backendBaseUrl } from '../../../utils/backendBaseUrl'
  * is still narrowed here (an older backend ignores the filter; BFF-only and cached tickets are not filtered by it);
  * an unanswered read falls back to the cache.
  */
-const KIOSK_TICKET_READ = { timeoutMs: 8000, retry: 0 }
+const KIOSK_TICKET_READ = { timeoutMs: KIOSK_POLL_TIMEOUT_MS, retry: 0 }
 
 /** The station as the kiosk view reads it; `status` null when the source does not say (never assumed active). */
 type KioskMachine = Omit<MachineEntity, 'status'> & { status?: MachineOperationalStatus | string | null, lineName?: string | null }
@@ -73,7 +74,7 @@ export default defineEventHandler(async (event) => {
       // Same poll path as the station view: no automatic retry, and bounded (the kiosk polls again itself).
       const backendMachine: KioskMachine | null = await $fetch<KioskMachine>(`${backendBaseUrl()}/api/v1/machine/${encodeURIComponent(id)}`, {
         headers,
-        timeout: 8000,
+        timeout: KIOSK_POLL_TIMEOUT_MS,
         retry: 0
       })
       if (backendMachine) {
