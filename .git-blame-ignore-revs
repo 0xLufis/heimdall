@@ -1,0 +1,6 @@
+# Commits that only reformat code (docs/guide/LINT_AND_FORMAT.md). Skip them in blame:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+1d2e952c8457d9472ff8236bd4d9c24960090128
+60f0e26e69fe860cedbff8084611e8ef0f5fff62
+fa0fd81af33f3dd3a5c68629a269abc247dc0daf
+3946c249e01966a9a23829e22503a0327fb8d651
