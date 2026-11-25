@@ -22,32 +22,46 @@ async function withSignOutToken(req: Request): Promise<Request> {
   return new Request(req.url, { method: req.method, headers, body: JSON.stringify({ token }) })
 }
 
+/** Path of better-auth's session read, which the route guard (app/middleware/auth.global.ts) calls on load. */
+const GET_SESSION_PATH = '/get-session'
+
+/**
+ * The answer to a `get-session` call that failed in the BFF (the session store did not answer): a 503 the
+ * route guard tells apart from "no session" (`200 null`), so a database hiccup shows a retryable error
+ * instead of signing the user out. Never `200 null`: that would read as a sign-out.
+ */
+function sessionCheckFailedResponse(): Response {
+  return new Response(JSON.stringify({ message: 'The session could not be checked: the sign-in service is unavailable.' }), {
+    status: 503,
+    headers: { 'Content-Type': 'application/json', 'Retry-After': '5' }
+  })
+}
+
 export default defineEventHandler(async (event) => {
+  const isGetSession = (event.path || '').includes(GET_SESSION_PATH)
   try {
     let req = toWebRequest(event)
     if (req.method === 'POST' && /\/sign-out\/?(\?|$)/.test(event.path || '')) {
       req = await withSignOutToken(req)
     }
     const res = await auth.handler(req)
+    // No session means "no active organisation" to the organisation client (useActiveOrganization), not an
+    // error to report: a 401 here is the signed-out state, which the guard has already handled.
     if (res.status === 401 && (event.path || '').includes('/organization/get-full-organization')) {
       return new Response(JSON.stringify(null), {
         status: 200,
         headers: { 'Content-Type': 'application/json' }
       })
     }
-    if (res.status >= 500 && (event.path || '').includes('/get-session')) {
-      return new Response(JSON.stringify(null), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      })
+    if (res.status >= 500 && isGetSession) {
+      console.warn(`[auth] get-session failed with ${res.status}; answering 503`)
+      return sessionCheckFailedResponse()
     }
     return res
   } catch (err) {
-    if ((event.path || '').includes('/get-session')) {
-      return new Response(JSON.stringify(null), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      })
+    if (isGetSession) {
+      console.warn('[auth] get-session failed:', (err as Error)?.message || err)
+      return sessionCheckFailedResponse()
     }
     throw err
   }

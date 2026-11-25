@@ -1,59 +1,56 @@
 import { authClient } from '~/utils/auth-client'
-import type { AuthSessionState } from '~/composables/useAuthSession'
+import type { AuthSessionState, AuthSessionUser } from '~/composables/useAuthSession'
+import { classifySessionCheck, SESSION_CHECK_FAILED_STATUS, type GetSessionResult, type SessionCheck } from '~/utils/sessionCheck'
 
+/**
+ * Route guard. The app renders in the browser only (`ssr: false`), so this always runs client-side: the first
+ * navigation validates the session with the BFF (`GET /api/auth/get-session`, which reads the session row),
+ * not just the presence of a cookie, and keeps the result in `auth_user_session` for later navigations.
+ *
+ * - signed in: dashboard routes pass, `/auth/login` and `/auth/signup` go to the dashboard;
+ * - signed out (no session, an expired or revoked one): dashboard routes go to the login page;
+ * - the check failed (the BFF or its database answered 5xx, or nothing answered): a dashboard route stops with
+ *   a 503 error page that offers a retry (app/error.vue) instead of a redirect that would read as a sign-out.
+ *   Other routes (the landing and sign-in pages, the kiosk) load as for a signed-out visitor.
+ */
 export default defineNuxtRouteMiddleware(async (to) => {
   const authSession = useState<AuthSessionState | null>('auth_user_session', () => null)
-  const testCookie = useCookie('heimdall_test_session')
-  const isClientBypass = typeof window !== 'undefined' && window.location.search.includes('mock_auth=true')
-  const reqCookie = import.meta.server ? (useRequestHeader('cookie') || '') : ''
-  // E2E/mock bypass only skips this client-side route guard (API calls still need a real
-  // session server-side). It is restricted to dev builds (`__HEIMDALL_DEV__`) with dev features enabled.
+  const isAuthPage = to.path === '/auth/login' || to.path === '/auth/signup'
+  const isDashboard = to.path.startsWith('/dashboard')
+
+  // E2E / mock bypass: skips only this guard (API calls still need a real session in the BFF). Dev builds
+  // (`__HEIMDALL_DEV__`) with dev features enabled only.
   const devBypassAllowed = __HEIMDALL_DEV__ && useRuntimeConfig().public.enableDevFeatures === true
-  const hasTestSession = devBypassAllowed && (testCookie.value === 'true' || reqCookie.includes('heimdall_test_session=true') || to.query.mock_auth === 'true' || isClientBypass)
-
-  // 1. Test session bypass for E2E tests & mock auth
-  if (hasTestSession) {
-    authSession.value = { authenticated: true }
-    if (to.path === '/auth/login' || to.path === '/auth/signup') {
-      return
-    }
-    if (to.path.startsWith('/dashboard')) {
-      return
-    }
-  }
-
-  // 2. Server-side check from incoming HTTP cookie header
-  if (import.meta.server) {
-    if (reqCookie.includes('better-auth.session_token=')) {
+  if (devBypassAllowed) {
+    const testCookie = useCookie('heimdall_test_session')
+    const isClientBypass = typeof window !== 'undefined' && window.location.search.includes('mock_auth=true')
+    if (testCookie.value === 'true' || to.query.mock_auth === 'true' || isClientBypass) {
       authSession.value = { authenticated: true }
+      if (isAuthPage || isDashboard) return
     }
   }
 
-  // 3. Client-side check: if not yet marked authenticated in useState, query Better-Auth getSession()
-  if (import.meta.client && !authSession.value?.authenticated) {
+  if (!authSession.value?.authenticated) {
+    let check: SessionCheck<AuthSessionUser>
     try {
-      const res = await authClient.getSession()
-      if (res?.data?.session) {
-        authSession.value = { authenticated: true, user: res.data.user }
-      }
-    } catch {
-      // Session verification failed or offline
+      check = classifySessionCheck(await authClient.getSession() as GetSessionResult<AuthSessionUser>)
+    } catch (thrown) {
+      check = classifySessionCheck<AuthSessionUser>(undefined, thrown)
+    }
+    if (check.kind === 'failed' && isDashboard) {
+      return abortNavigation(createError({
+        statusCode: SESSION_CHECK_FAILED_STATUS,
+        statusMessage: 'Session check failed',
+        message: 'Heimdall could not check your session: the sign-in service did not answer. Try again in a moment.',
+        fatal: true
+      }))
+    }
+    if (check.kind === 'signed-in') {
+      authSession.value = { authenticated: true, user: check.user }
     }
   }
 
   const isAuthenticated = authSession.value?.authenticated === true
-
-  // If navigating to /dashboard or nested dashboard routes
-  if (to.path.startsWith('/dashboard')) {
-    if (!isAuthenticated) {
-      return navigateTo('/auth/login')
-    }
-  }
-
-  // If already authenticated and navigating to auth login/signup
-  if (to.path === '/auth/login' || to.path === '/auth/signup') {
-    if (isAuthenticated) {
-      return navigateTo('/dashboard')
-    }
-  }
+  if (isDashboard && !isAuthenticated) return navigateTo('/auth/login')
+  if (isAuthPage && isAuthenticated) return navigateTo('/dashboard')
 })
