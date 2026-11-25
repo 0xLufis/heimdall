@@ -686,6 +686,45 @@ public class AgentLifecycleTests : IClassFixture<CustomWebApplicationFactory>, I
     }
 
     [Fact]
+    public async Task AuditOutbox_KeepsPlcWriteAuditsAcrossARestart_AndDeliversThemAfterTheLifecycleEvents()
+    {
+        var paths = AgentPaths.ForRoot(_root);
+        var session = new AgentSession("session-audit", "1.0.0");
+        var mqtt = new FakeMqtt { FailPublishes = true };
+        var first = NewService(paths, session, mqtt, new ShutdownSignalMonitor(false));
+        var auditor = new App.Agent.Daemon.Infrastructure.Plc.PlcWriteAuditor(first, () => "HW-LIFECYCLE-TEST-0001", NullLogger.Instance);
+        var at = DateTimeOffset.Parse("2026-11-25T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(auditor.Record(new("line-control", "plc.write", "cx-1", "nCommand", "7", "accepted", null, at, "MAIN.fbBridge.stCommand.nCommand")));
+        Assert.True(auditor.Record(new("line-control", "plc.write", "opc-1", "x", "1", "refused", "PLC writes are not supported by the agent's opcua driver", at)));
+        Assert.Equal(0, await first.FlushOutboxAsync(CancellationToken.None));
+        Assert.Equal(2, first.PendingAuditEvents);
+
+        // The agent restarts before the broker took them: they are still on disk, and go out after the lifecycle events.
+        var lifecycle = new DurableRecordQueue(paths.EventOutboxDirectory, "event_", "outbox");
+        Assert.NotNull(lifecycle.TryEnqueue(Convert.ToBase64String(
+            LifecycleReportBuilder.Online("HW-LIFECYCLE-TEST-0001", "ipc", session, BootInfoProvider.Read(), 1).ToByteArray()), null, out _));
+        mqtt.FailPublishes = false;
+        var second = NewService(paths, session, mqtt, new ShutdownSignalMonitor(false));
+        Assert.Equal(2, second.PendingAuditEvents);
+        Assert.Equal(3, await second.FlushOutboxAsync(CancellationToken.None));
+        Assert.Equal(0, second.PendingAuditEvents);
+
+        var events = mqtt.Events();
+        Assert.Equal(new[] { LifecycleContract.Source, "AgentPlcWrite", "AgentPlcWrite" }, events.Select(e => e.Event.Source).ToArray());
+        Assert.All(mqtt.Published, p => Assert.Equal(MqttTopics.Events("HW-LIFECYCLE-TEST-0001"), p.Topic));
+        var (accepted, payload) = events[1];
+        Assert.Equal("Info", accepted.Level);
+        // The backend keeps the message text, so it carries every field.
+        Assert.Equal("plc.write accepted: plugin 'line-control' cx-1/nCommand = 7 (MAIN.fbBridge.stCommand.nCommand)", accepted.Message);
+        Assert.Equal(at, accepted.Timestamp.ToDateTimeOffset());
+        Assert.Equal("heimdall.plc-write/1", payload["schema"]!.GetValue<string>());
+        Assert.Equal("accepted", payload["outcome"]!.GetValue<string>());
+        var refused = events[2].Event;
+        Assert.Equal("Warning", refused.Level);
+        Assert.Contains("plc.write refused: plugin 'line-control' opc-1/x = 1: PLC writes are not supported", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SessionTracker_BacksOffAfterRepeatedShortAbnormalRuns()
     {
         var file = Path.Combine(_root, "session.json");
@@ -795,6 +834,28 @@ public class AgentLifecycleTests : IClassFixture<CustomWebApplicationFactory>, I
         Classification = C.UnexpectedShutdown, Cause = "power_loss_or_reset", Initiator = "none",
         Reason = "the OS logged an unexpected shutdown", SessionId = "old-session", DowntimeSeconds = 412
     };
+
+    [Fact]
+    public async Task Backend_KeepsAPlcWriteAudit_AsAnAgentEvent_WithEveryFieldInItsMessage()
+    {
+        const string machineId = "HW-PLCWRITE-AUDIT-01";
+        await SeedPcAsync(machineId, "AA:BB:CC:11:22:09");
+        using var scope = _factory.Services.CreateScope();
+        var ingestion = scope.ServiceProvider.GetRequiredService<ITelemetryIngestionService>();
+        var at = DateTimeOffset.Parse("2026-11-25T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var audit = App.Agent.Daemon.Infrastructure.Plc.PlcWriteAuditReport.Build(machineId, "ipc-01",
+            new("line-control", "plc.command", "cx-1", "stCommand", "command 7, params [1.5]", "refused",
+                "the bridge has not taken request 4 yet", at, "MAIN.fbBridge.stCommand", null, 3));
+
+        Assert.True(await ingestion.ProcessAgentEventAsync(AgentEventMessage.Parser.ParseFrom(audit.ToByteArray())));
+
+        var evt = Assert.Single(Read(machineId).Events);
+        Assert.Equal("AgentPlcWrite", evt.Source);
+        Assert.Equal("Warning", evt.Level);
+        Assert.Equal(at.UtcDateTime, evt.Timestamp); // DateTime equality compares ticks
+        Assert.Equal("plc.command refused: plugin 'line-control' cx-1/stCommand = command 7, params [1.5] (MAIN.fbBridge.stCommand): " +
+                     "the bridge has not taken request 4 yet [3 rate-limited refusals before this one were not recorded one by one]", evt.Message);
+    }
 
     [Fact]
     public async Task Backend_IngestsLifecycleReports_PersistsEventAndState_DeduplicatesAndKeepsStateAcrossSystemInfo()

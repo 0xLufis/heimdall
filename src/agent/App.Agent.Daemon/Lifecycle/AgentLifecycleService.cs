@@ -35,6 +35,19 @@ public interface IAgentLifecycle
 }
 
 /// <summary>
+/// The agent's durable outbox for its own audit events (contract per event source, e.g. "heimdall.plc-write/1"):
+/// queued on disk (<c>&lt;state&gt;/audit-outbox</c>) and published on the device's <c>events</c> topic by
+/// <see cref="AgentLifecycleService"/> after the lifecycle events, so an audit record survives a crash or a broker
+/// outage. Bounded by <see cref="AgentLifecycleService.AuditOutboxMaxBytes"/> (oldest dropped first, logged); kept apart
+/// from the lifecycle outbox so audit records can never push lifecycle reports out.
+/// </summary>
+public interface IAgentAuditOutbox
+{
+    /// <summary>Queues an event durably; false when it could not be stored (disk, size). Never throws.</summary>
+    bool EnqueueAudit(AgentEventMessage message);
+}
+
+/// <summary>
 /// Produces the lifecycle / power report (contract "heimdall.lifecycle/1", see system_info.proto):
 /// <list type="bullet">
 /// <item>start: classifies how the previous run ended from the durable session marker, the crash record,
@@ -48,8 +61,11 @@ public interface IAgentLifecycle
 /// </list>
 /// Registered as the first hosted service, so it starts first and stops last.
 /// </summary>
-public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
+public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle, IAgentAuditOutbox
 {
+    /// <summary>Largest size of the audit outbox on disk; beyond it the oldest audit records are dropped.</summary>
+    public const long AuditOutboxMaxBytes = 4L * 1024 * 1024;
+
     public static readonly TimeSpan GoodbyeTimeout = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan EvidenceTimeout = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan DeliveryGateFallback = TimeSpan.FromSeconds(30);
@@ -67,6 +83,7 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
     private readonly IServiceProvider? _services;
     private readonly SessionTracker _tracker;
     private readonly DurableRecordQueue _outbox;
+    private readonly DurableRecordQueue _auditOutbox;
     private readonly string _hostname;
 
     private PreviousRunContext? _previousContext;
@@ -107,6 +124,7 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
         _services = services;
         _tracker = new SessionTracker(paths.SessionMarkerFile);
         _outbox = new DurableRecordQueue(paths.EventOutboxDirectory, "event_", "outbox", logger, journal);
+        _auditOutbox = new DurableRecordQueue(paths.AuditOutboxDirectory, "audit_", "audit outbox", logger, journal);
         _hostname = StringSanitizer.ToSafeToken(Environment.MachineName, "endpoint");
         _boot = BootInfoProvider.Read();
     }
@@ -116,6 +134,8 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
     public PreviousRunAssessment? PreviousRun { get; private set; }
     public SessionMarker? CurrentMarker => _tracker.Current;
     public int PendingEvents => _outbox.Count;
+    /// <summary>Audit events waiting for delivery.</summary>
+    public int PendingAuditEvents => _auditOutbox.Count;
     public long EventsDelivered => Interlocked.Read(ref _eventsDelivered);
 
     private string MachineId => _identity.MachineIdentifier;
@@ -200,7 +220,7 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
                 QueueRecoveryNotices();
 
                 bool gateOpen = Volatile.Read(ref _deliveryGateOpen) == 1 || DateTimeOffset.UtcNow - _firstConnectedAt >= DeliveryGateFallback;
-                if (connected && gateOpen && _outbox.Count > 0)
+                if (connected && gateOpen && (_outbox.Count > 0 || _auditOutbox.Count > 0))
                 {
                     await FlushOutboxAsync(stoppingToken);
                 }
@@ -275,8 +295,8 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
     }
 
     /// <summary>
-    /// Publishes queued lifecycle events oldest-first on this agent's own events topic; stops at the
-    /// first failed delivery. Returns the number delivered.
+    /// Publishes queued lifecycle events oldest-first on this agent's own events topic, then the queued audit
+    /// events (<see cref="IAgentAuditOutbox"/>); stops at the first failed delivery. Returns the number delivered.
     /// <para>
     /// A record that can never be delivered is set aside (moved to <c>corrupt/</c> and reported) instead
     /// of blocking the queue: one recorded under another machine identifier (board replaced, disk image
@@ -288,12 +308,22 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
     /// </summary>
     public async Task<int> FlushOutboxAsync(CancellationToken cancellationToken)
     {
+        var (delivered, complete) = await FlushQueueAsync(_outbox, "lifecycle event", cancellationToken);
+        // Audit events go after the lifecycle events, and only when those all went out (same order as they were made).
+        if (complete) delivered += (await FlushQueueAsync(_auditOutbox, "audit event", cancellationToken)).Delivered;
+        return delivered;
+    }
+
+    /// <summary>Publishes one durable queue of events (see <see cref="FlushOutboxAsync"/>); whether it was emptied.</summary>
+    private async Task<(int Delivered, bool Complete)> FlushQueueAsync(DurableRecordQueue queue, string what, CancellationToken cancellationToken)
+    {
         int delivered = 0;
+        bool complete = true;
         var setAside = new List<string>();
         string machineId = MachineId;
-        foreach (var file in _outbox.ListFiles())
+        foreach (var file in queue.ListFiles())
         {
-            var record = _outbox.Read(file);
+            var record = queue.Read(file);
             if (!record.IsValid)
             {
                 if (record.Defect is FileDefect.Missing or FileDefect.Unreadable) continue;
@@ -334,15 +364,16 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
             {
                 // A publish that ends the connection (the broker closes it instead of answering) is
                 // retried on the next connection, but not forever.
-                if (!_mqtt.IsConnected && _outbox.RegisterConsumerFailure(file))
+                if (!_mqtt.IsConnected && queue.RegisterConsumerFailure(file))
                 {
                     SetAside(file, FileDefect.Invalid,
                         $"event {message.EventId}: the connection was lost while publishing it {DurableRecordQueue.MaxConsumerFailures} times in a row");
                 }
+                complete = false;
                 break;
             }
 
-            _outbox.Remove(file);
+            queue.Remove(file);
             delivered++;
             Interlocked.Increment(ref _eventsDelivered);
         }
@@ -352,22 +383,33 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle
             _journal.Record(new RecoveryNotice
             {
                 Component = "outbox",
-                File = _outbox.Directory,
+                File = queue.Directory,
                 Defect = "invalid",
                 RecoveredFrom = "skipped",
                 Severity = "Warning",
                 Detail = setAside.Count == 1
-                    ? $"1 lifecycle event could not be delivered and was moved to {DurableRecordQueue.CorruptDirectoryName}/: {setAside[0]}"
-                    : $"{setAside.Count} lifecycle events could not be delivered and were moved to {DurableRecordQueue.CorruptDirectoryName}/ (first: {setAside[0]})"
+                    ? $"1 {what} could not be delivered and was moved to {DurableRecordQueue.CorruptDirectoryName}/: {setAside[0]}"
+                    : $"{setAside.Count} {what}s could not be delivered and were moved to {DurableRecordQueue.CorruptDirectoryName}/ (first: {setAside[0]})"
             });
         }
-        return delivered;
+        return (delivered, complete);
 
         void SetAside(string file, FileDefect defect, string detail)
         {
-            _outbox.SetAside(file, defect, detail);
+            queue.SetAside(file, defect, detail);
             setAside.Add(detail);
         }
+    }
+
+    public bool EnqueueAudit(AgentEventMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (_auditOutbox.TryEnqueue(Convert.ToBase64String(message.ToByteArray()), AuditOutboxMaxBytes, out var error) == null)
+        {
+            _logger.LogWarning("Could not queue audit event {EventId}: {Error}", message.EventId, error);
+            return false;
+        }
+        return true;
     }
 
     private bool Enqueue(AgentEventMessage message)
