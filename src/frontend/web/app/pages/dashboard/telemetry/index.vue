@@ -34,6 +34,7 @@ import { useStationTelemetry, type StationTelemetryKpi } from '~/composables/use
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
+import DynamicUiExtensions from '~/components/lua/DynamicUiExtensions.vue'
 
 // Dev builds only (`__HEIMDALL_DEV__`): a production build drops the simulator panel and its chunk.
 const SimulatorControlModal = __HEIMDALL_DEV__
@@ -288,6 +289,9 @@ const filteredCatalog = computed(() => {
         </Button>
       </div>
     </div>
+
+    <!-- Lua UI extensions registered for the telemetry target (context: the selected station, if any) -->
+    <DynamicUiExtensions zone="LiveTelemetry" :context="selectedStationId ? { machine_id: selectedStationId } : {}" />
 
     <!-- Tabs Navigation -->
     <div class="flex items-center gap-1 border-b border-border pb-1 overflow-x-auto">

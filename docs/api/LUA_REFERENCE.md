@@ -567,16 +567,19 @@ runs that script in the browser instead ([5](#5-browser-client-scripts)).
 
 | Function | Arguments | Returns | nil / false when | Right | Dry run |
 |---|---|---|---|---|---|
-| `ui.register_action(def)` | `id` (1 to 64 of `[A-Za-z0-9_.:-]`; default random), `title` (at most 200, default `Custom Action`), `description` (at most 1,000), `target` (default `machine`), `icon` (`i-<set>-<name>`, default `i-lucide-sparkles`), `color` (a lowercase colour name, optionally `-NNN`: `indigo`, `red-500`), `handler` (`function(ctx) ... end`), `props` | `true` | `false`: `def` nil. Raises: unsafe id, more than 50 extensions | - | - |
+| `ui.register_action(def)` | `id` (1 to 64 of `[A-Za-z0-9_.:-]`; default random), `title` (at most 200, default `Custom Action`), `description` (at most 1,000), `target` (default `machine`), `icon` (`i-<set>-<name>`, default `i-lucide-sparkles`), `color` (a lowercase colour name, optionally `-NNN`: `indigo`, `red-500`), `handler` (`function(ctx) ... end`), `props` | `true` | `false`: `def` nil, unknown `target`. Raises: unsafe id, more than 50 extensions | - | - |
 | `ui.register_badge(def)` | `id`, `title` (default `Status`), `target` (default `machine`), `icon`, `color` (default `blue`), `props` | `true` | as above | - | - |
 | `ui.register_banner(def)` | `id`, `message` (the text, at most 200; else `title`, else `Notice`), `level` (the colour, default `amber`; `color` is ignored), `target` (default `dashboard`), `icon`, `props` | `true` | as above | - | - |
-| `ui.get_extensions([target])` | | array of `{ id, title, type, icon, color }` declared in this run for that zone (no target: the `machine` zone); `type` `ActionButton`, `Badge` or `BannerAlert` | empty array | - | - |
+| `ui.get_extensions([target])` | | array of `{ id, title, type, icon, color }` declared in this run for that zone (no target: the `machine` zone); `type` `ActionButton`, `Badge` or `BannerAlert` | empty array (also for an unknown target) | - | - |
 | `ui.invoke_action(id[, ctx])` | | the return value of the handler `id` declared in this run | `nil`: unknown id or no handler | - | - |
 
-**Targets** (zones): `machine` / `machines` (station details), `ticket` / `tickets`, `telemetry`, `dashboard` /
-`overview`, `sidebar` / `nav`; anything else is the general workbench. **The web app renders only the station details
-zone today** (station page and station workbench); extensions of other zones are stored and returned by
-`GET /api/v1/lua/ui-extensions` but not shown ([10](#10-known-limitations-and-open-items)).
+**Targets** (zones) and where the web app shows them: `machine` / `machines` (`MachineDetails`: the station page and
+the station workbench; context `{ machine_id }`), `ticket` / `tickets` (`TicketDetails`: the ticket page; context
+`{ ticket_id, machine_id }`, the ticket reaches browser scripts as `ctx.ticket`), `telemetry` (`LiveTelemetry`: the
+telemetry page; context `{ machine_id }` of the selected station, else empty), `dashboard` / `overview`
+(`DashboardOverview`: the operations dashboard; empty context), `sidebar` / `nav` (`SidebarMenu`: the sidebar, hidden
+while it is collapsed to icons; empty context). Any other target is refused: the `register_*` call answers `false` and
+registers nothing. Action buttons of every zone are also commands of the launcher (context `{ source = 'launcher' }`).
 
 **`props`**: at most 32 keys of plain data, returned as the extension's `properties`. `props.client_script` (a string)
 makes the web app run that script in the browser sandbox. An invalid icon becomes the default; an invalid colour becomes none for an action, `blue` for a badge, `amber` for a banner.
@@ -1256,8 +1259,6 @@ the others come from `docs/TODO/`.
 * The trigger `MachineStateChange` is offered by the scripts page but nothing fires it: such a script never runs.
 * The trigger `SlaPreventiveCheck` runs only when `POST /api/v1/lua/sla/evaluate` is called; nothing calls it
   periodically. Use `Scheduled` for periodic checks.
-* UI extensions are rendered only in the station details zone; badges, banners and actions for tickets, telemetry, the
-  dashboard or the sidebar are registered but not shown. `ui.register_banner` defaults to the dashboard zone.
 * The telemetry buffer holds 200 points per series, is per backend instance and starts empty after a restart; there is
   no Lua access to the stored minute history.
 * `telemetry.emit` feeds only the Lua buffer (not dashboards, history or alert rules) and its metadata is dropped.

@@ -43,7 +43,6 @@ export type LuaUiTargetZone =
   | 'LiveTelemetry'
   | 'DashboardOverview'
   | 'SidebarMenu'
-  | 'GeneralWorkbench'
 
 export type LuaUiExtensionType =
   | 'ActionButton'

@@ -41,6 +41,7 @@ import { authClient } from '~/utils/auth-client'
 import { ANDON_STYLES, getAndonColorForStatus, getAndonPriorityStyle } from '~/utils/andonColors'
 import type { MaintenanceTicket, PendingReason, TicketAttachment } from '~/types/maintenance'
 import { asFetchError } from '~/utils/fetchError'
+import DynamicUiExtensions from '~/components/lua/DynamicUiExtensions.vue'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -374,6 +375,13 @@ async function handleAddComment() {
           </Badge>
         </div>
       </div>
+
+      <!-- Lua UI extensions registered for the ticket target -->
+      <DynamicUiExtensions
+        zone="TicketDetails"
+        :context="{ ticket_id: localTicket.id, machine_id: localTicket.stationId }"
+        :ticket="localTicket as unknown as Record<string, unknown>"
+      />
 
       <!-- Escalation: matrix ladder, current level, countdown to the next level, history, actions -->
       <TicketEscalationPanel

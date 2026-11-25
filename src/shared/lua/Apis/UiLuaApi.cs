@@ -72,6 +72,7 @@ public partial class UiLuaApi
             if (def == null) return false;
             var handlerClosure = def.Get("handler").Function;
             var ext = BuildExtension(def, LuaUiExtensionType.ActionButton, "Custom Action", "machine", defaultColor: null);
+            if (ext == null) return false;
             ext.Description = Truncate(def.Get("description").String, MaxDescriptionLength);
             ext.HandlerFunctionName = handlerClosure != null ? ext.Id : null;
 
@@ -83,6 +84,7 @@ public partial class UiLuaApi
         {
             if (def == null) return false;
             var ext = BuildExtension(def, LuaUiExtensionType.Badge, "Status", "machine", defaultColor: "blue");
+            if (ext == null) return false;
             CopyProps(def, ext);
             return Add(ext, null);
         });
@@ -91,6 +93,7 @@ public partial class UiLuaApi
         {
             if (def == null) return false;
             var ext = BuildExtension(def, LuaUiExtensionType.BannerAlert, "Notice", "dashboard", defaultColor: "amber");
+            if (ext == null) return false;
             ext.Title = Truncate(def.Get("message").String, MaxTitleLength) ?? ext.Title;
             ext.Color = SanitizeColor(def.Get("level").String) ?? "amber";
             CopyProps(def, ext);
@@ -99,8 +102,8 @@ public partial class UiLuaApi
 
         table["get_extensions"] = (Func<string, DynValue>)((targetStr) =>
         {
-            var zone = ParseZone(targetStr);
             var result = new Table(script);
+            if (ParseZone(string.IsNullOrWhiteSpace(targetStr) ? "machine" : targetStr) is not { } zone) return DynValue.NewTable(result);
             int idx = 1;
             foreach (var e in GetExtensionsForZone(zone))
             {
@@ -153,8 +156,10 @@ public partial class UiLuaApi
         return true;
     }
 
-    private static LuaUiExtension BuildExtension(Table def, LuaUiExtensionType type, string defaultTitle, string defaultTarget, string? defaultColor)
+    /// <summary>The extension <paramref name="def"/> declares; null when its target names no zone the web app renders.</summary>
+    private static LuaUiExtension? BuildExtension(Table def, LuaUiExtensionType type, string defaultTitle, string defaultTarget, string? defaultColor)
     {
+        if (ParseZone(def.Get("target").String ?? defaultTarget) is not { } zone) return null;
         var rawId = def.Get("id").String;
         if (rawId != null && !SafeIdRegex().IsMatch(rawId))
         {
@@ -166,7 +171,7 @@ public partial class UiLuaApi
         {
             Id = rawId ?? Guid.NewGuid().ToString("N"),
             Title = Truncate(def.Get("title").String, MaxTitleLength) ?? defaultTitle,
-            TargetZone = ParseZone(def.Get("target").String ?? defaultTarget),
+            TargetZone = zone,
             ExtensionType = type,
             Icon = icon != null && icon.Length <= 64 && SafeIconRegex().IsMatch(icon) ? icon : "i-lucide-sparkles",
             Color = SanitizeColor(def.Get("color").String) ?? defaultColor
@@ -179,17 +184,18 @@ public partial class UiLuaApi
     private static string? Truncate(string? value, int max) =>
         value == null ? null : App.Contracts.Sanitization.StringSanitizer.Truncate(value, max);
 
-    private static LuaUiTargetZone ParseZone(string? target)
+    /// <summary>
+    /// The zone of a <c>target</c>: each is rendered by a page of the web app (station details, ticket page, telemetry
+    /// page, operations dashboard, sidebar). Null for any other target, so a typo is refused instead of registering an
+    /// extension no page shows.
+    /// </summary>
+    private static LuaUiTargetZone? ParseZone(string target) => target.Trim().ToLowerInvariant() switch
     {
-        if (string.IsNullOrWhiteSpace(target)) return LuaUiTargetZone.MachineDetails;
-        return target.ToLowerInvariant() switch
-        {
-            "machine" or "machines" => LuaUiTargetZone.MachineDetails,
-            "ticket" or "tickets" => LuaUiTargetZone.TicketDetails,
-            "telemetry" => LuaUiTargetZone.LiveTelemetry,
-            "dashboard" or "overview" => LuaUiTargetZone.DashboardOverview,
-            "sidebar" or "nav" => LuaUiTargetZone.SidebarMenu,
-            _ => LuaUiTargetZone.GeneralWorkbench
-        };
-    }
+        "machine" or "machines" => LuaUiTargetZone.MachineDetails,
+        "ticket" or "tickets" => LuaUiTargetZone.TicketDetails,
+        "telemetry" => LuaUiTargetZone.LiveTelemetry,
+        "dashboard" or "overview" => LuaUiTargetZone.DashboardOverview,
+        "sidebar" or "nav" => LuaUiTargetZone.SidebarMenu,
+        _ => null
+    };
 }

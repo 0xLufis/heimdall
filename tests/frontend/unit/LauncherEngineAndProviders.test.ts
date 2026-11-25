@@ -360,7 +360,7 @@ describe('local providers', () => {
 
   it('Lua action buttons become commands, fetched once per TTL', async () => {
     const list = vi.fn(async () => [
-      { id: 'l1', title: 'Restart OPC bridge', targetZone: 'GeneralWorkbench', extensionType: 'ActionButton', icon: 'i-lucide-refresh-cw' },
+      { id: 'l1', title: 'Restart OPC bridge', targetZone: 'DashboardOverview', extensionType: 'ActionButton', icon: 'i-lucide-refresh-cw' },
       { id: 'l2', title: 'A badge', targetZone: 'MachineDetails', extensionType: 'Badge', icon: 'x' }
     ] as any)
     const invoke = vi.fn(async () => ({ success: true, output: 'ok' }))

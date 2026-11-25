@@ -251,4 +251,31 @@ return {{ a_hours = a.sla_hours, a_due = a.sla_due_at, b_hours = b.sla_hours, b_
         Assert.False(result.Success);
         Assert.Contains("sla_hours is not supported", result.Error, StringComparison.Ordinal);
     }
+
+    // ------------------------------------------------------------------ #3 UI extension targets
+
+    [Fact]
+    public async Task UiTargets_AreTheRenderedZones_AndAnUnknownTargetIsRefused()
+    {
+        var result = await new LuaScriptEngine(new InMemoryPlantDataProvider()).ExecuteAsync(@"
+local ok = {
+  ui.register_badge({ id = 'b.ticket', target = 'ticket' }),
+  ui.register_badge({ id = 'b.telemetry', target = 'telemetry' }),
+  ui.register_banner({ id = 'b.dashboard', message = 'hello' }),
+  ui.register_action({ id = 'b.sidebar', target = 'sidebar' }),
+  ui.register_badge({ id = 'b.machine' })
+}
+local refused = ui.register_badge({ id = 'b.typo', target = 'workbench' })
+return { ok = ok, refused = refused, unknown = #ui.get_extensions('workbench') }");
+
+        Assert.True(result.Success, result.Error);
+        var returned = Assert.IsType<Dictionary<string, object?>>(result.ReturnValue);
+        Assert.All(Assert.IsAssignableFrom<IEnumerable<object?>>(returned["ok"]), v => Assert.Equal(true, v));
+        Assert.Equal(false, returned["refused"]);
+        Assert.Equal(0.0, returned["unknown"]);
+        Assert.Equal(
+            new[] { App.Shared.Lua.Models.LuaUiTargetZone.TicketDetails, App.Shared.Lua.Models.LuaUiTargetZone.LiveTelemetry, App.Shared.Lua.Models.LuaUiTargetZone.DashboardOverview,
+                    App.Shared.Lua.Models.LuaUiTargetZone.SidebarMenu, App.Shared.Lua.Models.LuaUiTargetZone.MachineDetails },
+            result.UiExtensions.Select(e => e.TargetZone));
+    }
 }

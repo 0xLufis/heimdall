@@ -14,8 +14,7 @@ public enum LuaUiTargetZone
     TicketDetails = 1,
     LiveTelemetry = 2,
     DashboardOverview = 3,
-    SidebarMenu = 4,
-    GeneralWorkbench = 5
+    SidebarMenu = 4
 }
 
 /// <summary>

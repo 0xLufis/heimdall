@@ -297,7 +297,7 @@ async function handleRunInBrowser() {
     const station = stations.value.find(s => s.id === testStationId.value)
     browserResult.value = await runInBrowser(editorCode.value, {
       route: { path: route.path, name: route.name, params: route.params as Record<string, unknown>, query: route.query as Record<string, unknown> },
-      zone: 'GeneralWorkbench',
+      zone: 'ScriptEditor',
       station: station ? { id: station.id, name: station.label } : null
     })
   } finally {

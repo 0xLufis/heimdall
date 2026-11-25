@@ -12,6 +12,7 @@ import LauncherTrigger from '~/components/launcher/LauncherTrigger.vue'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '~/components/ui/collapsible'
 import { SidebarGroup, SidebarGroupLabel, useSidebar } from '~/components/ui/sidebar'
 import { useRoute } from 'vue-router'
+import DynamicUiExtensions from '~/components/lua/DynamicUiExtensions.vue'
 
 /**
  * Resolves the appropriate component for a given navigation item.
@@ -148,6 +149,10 @@ const { sidebar } = useAppSettings()
           </CollapsibleContent>
         </SidebarGroup>
       </Collapsible>
+      <!-- Lua UI extensions registered for the sidebar target (hidden on the icon rail) -->
+      <SidebarGroup v-if="!iconRail" class="py-1">
+        <DynamicUiExtensions zone="SidebarMenu" />
+      </SidebarGroup>
       <SidebarGroup class="mt-auto">
         <component :is="resolveNavItemComponent(item)" v-for="(item, index) in navMenuBottom" :key="index" :item="item" size="sm" />
       </SidebarGroup>

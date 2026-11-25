@@ -116,7 +116,7 @@ export const LUA_API_REFERENCE: LuaApiGroup[] = [
   },
   {
     global: 'ui',
-    description: 'Dynamic UI extensions (scripts with the UI Extension trigger). Keep the top level free of writes: an action re-runs the whole script.',
+    description: 'Dynamic UI extensions (scripts with the UI Extension trigger). Targets: machine (station page), ticket (ticket page), telemetry, dashboard, sidebar; another target is refused. Keep the top level free of writes: an action re-runs the whole script.',
     functions: [
       { name: 'register_action', signature: "ui.register_action({ id, title, target = 'machine', handler = function(ctx) … end })", description: 'Adds an action button.' },
       { name: 'register_badge', signature: "ui.register_badge({ id, title, target = 'ticket', color })", description: 'Adds a badge.' },

@@ -18,6 +18,7 @@ import TicketTrendChart from '~/components/dashboard/TicketTrendChart.vue'
 import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
 import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
 import PinnedTelemetryWidgets from '~/components/dashboard/PinnedTelemetryWidgets.vue'
+import DynamicUiExtensions from '~/components/lua/DynamicUiExtensions.vue'
 
 definePageMeta({
   layout: 'shadcn-dashboard',
@@ -129,6 +130,9 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
         </button>
       </div>
     </div>
+
+    <!-- Lua UI extensions registered for the dashboard target (ui.register_banner's default) -->
+    <DynamicUiExtensions zone="DashboardOverview" />
 
     <template v-if="showSkeleton">
       <SkeletonStatTiles :count="6" grid-class="grid-cols-2 md:grid-cols-3 xl:grid-cols-6" />
