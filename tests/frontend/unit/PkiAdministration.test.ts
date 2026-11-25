@@ -23,7 +23,6 @@ import rootCaImportHandler from '../../../src/frontend/web/server/api/pki/root-c
 import certificatesHandler from '../../../src/frontend/web/server/api/pki/certificates.get'
 import issueHandler from '../../../src/frontend/web/server/api/pki/certificates.post'
 import revokeHandler from '../../../src/frontend/web/server/api/pki/certificates/[id]/revoke.post'
-import validateHandler from '../../../src/frontend/web/server/api/pki/validate.post'
 import {
   buildIssueRequest, certificatePemProblem, csrPemProblem, expiryState, isTrusted, normalizeTrustedCa,
   pendingSubordinate, subjectProblem
@@ -202,14 +201,10 @@ describe('PKI BFF routes', () => {
     expect(backendFetch.mock.calls.at(-1)![1]).toBe(`certificatemanagement/${ID}/revoke`)
   })
 
-  it('serves the trust bundle as PEM text and validates certificates', async () => {
+  it('serves the trust bundle as PEM text', async () => {
     backendFetch.mockResolvedValueOnce(PEM)
     expect(await trustBundleHandler(ev())).toBe(PEM)
     expect(backendFetch.mock.calls[0]![2]).toEqual({ responseType: 'text' })
-
-    backendFetch.mockResolvedValueOnce({ valid: true, status: 'Valid' })
-    expect(await validateHandler(ev({ certificatePem: PEM }))).toMatchObject({ valid: true })
-    await expect(validateHandler(ev({ certificatePem: 'x' }))).rejects.toMatchObject({ statusCode: 400 })
   })
 })
 

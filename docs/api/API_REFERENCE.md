@@ -33,11 +33,11 @@ The organisation is the session's active organisation (the backend reads it from
 
 **Error codes** (`ApiError.code` / `codeName`, `src/shared/Heimdall.Contracts/Errors/ErrorCode.cs`): input 1000-1999, entities 2000-2999, security 3000-3999 (among them `RateLimited` 3016 with 429, `CrossSiteRequestRejected` 3017 with 403), drivers 4000-4999, system 5000-5999 (`ModuleDisabled` 5004 with 503).
 
-**BFF routes (`/api/*` on Nuxt)** are deny-by-default (`server/middleware/03.apiAuth.ts`): every route needs a signed-in session (401 otherwise) except the listed public prefixes, each with its own authentication or a reason to be open: `/api/auth/*` (Better-Auth itself, SSO status; the SSO simulation is dev-only), `/api/health`, `/api/ready` (probes), `/api/terminal/*` (station kiosk, workstation authentication), `/api/v1/automation/*` (automation API keys: the BFF forwards only the presented key as `X-Api-Key` to the backend's `/api/v1/automation/security-groups/*`, which authenticates it; `docs` is a static description), `/api/v1/certificatemanagement/crl` and `/api/v1/certificatemanagement/ocsp[/{base64}]` (the Heimdall CA's public CRL and OCSP responder, forwarded to the backend without caller credentials so certificates issued with `HEIMDALL_PKI_PUBLIC_URL` = the web origin resolve them), `/api/ad-mock/*` (dev builds only, 403 there unless dev features are on; a production build has neither the routes nor the exceptions, Security & Compliance 3.5). Routes add policy checks on top (`requirePolicy`, same role sets as the backend): `ItAdministration` for `/api/security-groups/*` (mappings and API keys are proxied to the backend's `SecurityGroupMapping` and `automation-api-keys` as the caller; the BFF keeps no copy) and `POST /api/activedirectory/reconcile`; `SystemAdministration` for `PUT /api/system/mfa-policy` and `GET /api/analytics/audit-logs`; `SkillsManagement` for skill catalogue and assignment writes (`/api/skills/*` proxies the backend's `SkillsController`); `ComponentManagement` for BFF inventory writes and the parts-catalogue routes (suppliers, asset templates, spare-part policies, `POST /api/inventory/catalogue/import`; proxied to the backend's `/api/v1/parts-catalogue`); `EndpointConfigManagement` for telemetry metric writes and the Copia controller-config routes; `FunctionalSettingsManagement` for `POST/PUT /api/tickets/templates`, `DELETE /api/tickets/templates/{id}` and `POST /api/tickets/templates/import` (error templates, stored by the backend's `/api/v1/ticket-templates`); `EndpointConfigManagement` for `POST /api/infra/alerts/evaluate` (infrastructure-monitor tickets: an alert on a machine the backend returns to the caller becomes a backend `POST /api/v1/tickets/machine-raised` ticket sent with the BFF service key `X-Heimdall-Service-Key`, the only BFF caller of that endpoint (`server/utils/machineRaisedTickets.ts`; the ticket number comes with its response, the ticket is read back only from a backend that predates `ticketNumber`); other hosts keep a BFF-only ticket; clearing its dedup window `SystemAdministration`). Personal data routes (`/api/user/mfa/*`, `/api/user/copia-key`, `POST /api/integrations/copia/sync`) act on the session user only; `POST /api/integrations/teams/ooo` changes another person's status only with `DelegationManagement`. Every BFF call to the backend sends the caller's session bearer and session organisation (`backendAuthHeaders`), never the raw cookie jar or a client `X-Organization-Id`.
+**BFF routes (`/api/*` on Nuxt)** are deny-by-default (`server/middleware/03.apiAuth.ts`): every route needs a signed-in session (401 otherwise) except the listed public prefixes, each with its own authentication or a reason to be open: `/api/auth/*` (Better-Auth itself, SSO status; the SSO simulation is dev-only), `/api/health`, `/api/ready` (probes), `/api/terminal/*` (station kiosk, workstation authentication), `/api/v1/automation/*` (automation API keys: the BFF forwards only the presented key as `X-Api-Key` to the backend's `/api/v1/automation/security-groups/*`, which authenticates it; `docs` is a static description), `/api/v1/certificatemanagement/crl` and `/api/v1/certificatemanagement/ocsp[/{base64}]` (the Heimdall CA's public CRL and OCSP responder, forwarded to the backend without caller credentials so certificates issued with `HEIMDALL_PKI_PUBLIC_URL` = the web origin resolve them), `/api/ad-mock/*` (dev builds only, 403 there unless dev features are on; a production build has neither the routes nor the exceptions, Security & Compliance 3.5). Routes add policy checks on top (`requirePolicy`, same role sets as the backend): `ItAdministration` for `/api/security-groups/*` (mappings and API keys are proxied to the backend's `SecurityGroupMapping` and `automation-api-keys` as the caller; the BFF keeps no copy) and `POST /api/activedirectory/reconcile`; `SystemAdministration` for `PUT /api/system/mfa-policy` and `GET /api/analytics/audit-logs`; `SkillsManagement` for skill catalogue and assignment writes (`/api/skills/*` proxies the backend's `SkillsController`); `ComponentManagement` for BFF inventory writes and the parts-catalogue routes (suppliers, asset templates, spare-part policies, `POST /api/inventory/catalogue/import`; proxied to the backend's `/api/v1/parts-catalogue`); `EndpointConfigManagement` for telemetry metric writes and the Copia controller-config routes; `FunctionalSettingsManagement` for `POST/PUT /api/tickets/templates`, `DELETE /api/tickets/templates/{id}` and `POST /api/tickets/templates/import` (error templates, stored by the backend's `/api/v1/ticket-templates`). Personal data routes (`/api/user/mfa/*`, `/api/user/copia-key`, `POST /api/integrations/copia/sync`) act on the session user only; `POST /api/integrations/teams/ooo` changes another person's status only with `DelegationManagement`. Every BFF call to the backend sends the caller's session bearer and session organisation (`backendAuthHeaders`), never the raw cookie jar or a client `X-Organization-Id`.
 
 **BFF errors.** Every BFF route that calls the backend fails the same way (`server/utils/backendError.ts`): an h3 error whose `statusCode` is the backend's for a `4xx` (its `ApiError.message` or ProblemDetails `detail` / `title` as `statusMessage`, its body as `data`, `Retry-After` kept on a `429`), `504` when the backend has not answered within 10 s (`BACKEND_FETCH_TIMEOUT_MS`; the streaming proxies count until the response headers arrive, so large downloads are not cut; `/hubs/*` long-polling has no limit), and `502` when it is unreachable or fails with a `5xx`. The pass-through proxies (`/api/proxy/*` and the routes built on `proxyToBackend`) stream a backend response, refusals included, unchanged, and throw the same `400` / `502` / `504` for their own failures (they used to return a `{ statusCode, error, message }` body). The web app reads both this shape and an ASP.NET ProblemDetails body (`app/utils/fetchError.ts`, `fetchErrorMessage`).
 
-BFF routes without a caller were removed rather than kept "for later": thin duplicates of the generic `/api/proxy/v1/*` (`/api/analytics/kpis`, `/api/components/*`, `/api/delegations/*`, `/api/pki/validate-endpoint`), the device-enrolment demo `/api/pki/enroll-device` (computer certificates come from `POST /api/pki/certificates`, the backend's `certificatemanagement/issue`), fixture-store routes the UI never called (the former BFF `/api/skills/user*`; skills are now a backend pass-through, `/api/inventory/tags`, `/api/inventory/spare-parts/report`, `/api/inventory/tree` (only the never-mounted `InventoryTreeTable.vue` called it), `/api/tickets/templates/export-tcdut`: the templates page builds the `.TcDUT` in the browser), the unused ticket setting (`/api/tickets/settings`, `autoAssignTickets` was read nowhere), the BFF-local Copia demo pipeline (`/api/integrations/copia/{commit-runtime,extract-config,notify-pending}`; the backend owns `/api/v1/copia/*`) and the BFF-local `POST /api/v1/automation/security-groups/sync` (now a forward of the backend's `POST /api/v1/automation/security-groups/sync`, section 1.12: `{ userId | email, groupIdentifiers[] (≤ 500), ticketId? }`, only the presented key as `X-Api-Key`; listed in the automation `docs`). Kept on purpose: `GET /api/v1/automation/security-groups/docs`, the static description ticketing integrators read (public, like the automation routes it describes).
+BFF routes without a caller were removed rather than kept "for later": thin duplicates of the generic `/api/proxy/v1/*` (`/api/analytics/kpis`, `/api/components/*`, `/api/delegations/*`, `/api/pki/validate-endpoint`), the device-enrolment demo `/api/pki/enroll-device` (computer certificates come from `POST /api/pki/certificates`, the backend's `certificatemanagement/issue`), fixture-store routes the UI never called (the former BFF `/api/skills/user*`; skills are now a backend pass-through, `/api/inventory/tags`, `/api/inventory/spare-parts/report`, `/api/inventory/tree` (only the never-mounted `InventoryTreeTable.vue` called it), `/api/tickets/templates/export-tcdut`: the templates page builds the `.TcDUT` in the browser), the unused ticket setting (`/api/tickets/settings`, `autoAssignTickets` was read nowhere), the BFF-local Copia demo pipeline (`/api/integrations/copia/{commit-runtime,extract-config,notify-pending}`; the backend owns `/api/v1/copia/*`), and (review ssr-bff 4.6, 2026-11-25) `POST /api/activedirectory/reconcile`, `GET /api/analytics/audit-logs` (it assembled an "audit trail" from the BFF's in-memory caches), `POST /api/infra/alerts/evaluate` (with the BFF-only infrastructure tickets it filed), `POST /api/inventory/catalogue/import`, `/api/inventory/filter`, `GET /api/inventory/templates/{id}/instances`, `GET /api/machines/{id}/model/info`, `POST /api/pki/validate`, `POST /api/security-groups/api-keys/test`, `POST /api/security-groups/sync-orgs`, `/api/skills/*` and `POST /api/tickets/{id}/{auto-close,retract}` (the backend's `/api/v1/tickets/{id}/auto-close` and `retract`, which the fleet simulator calls, stay) and the BFF-local `POST /api/v1/automation/security-groups/sync` (now a forward of the backend's `POST /api/v1/automation/security-groups/sync`, section 1.12: `{ userId | email, groupIdentifiers[] (≤ 500), ticketId? }`, only the presented key as `X-Api-Key`; listed in the automation `docs`). Kept on purpose: `GET /api/v1/automation/security-groups/docs`, the static description ticketing integrators read (public, like the automation routes it describes).
 
 ---
 
@@ -745,7 +745,7 @@ Machine groups (business units, projects, lines, sub-lines, technology fleets, c
 
 ### 1.7 Active Directory & OU Governance (`/api/activedirectory`)
 
-`POST /api/activedirectory/reconcile` (BFF-local role reconciliation) requires the `ItAdministration` policy and a body with `upstreamGroups` (`[{ groupName, members: [{ userId, userName }] }]`) and `localUsers` (`[{ userId, userName, currentRole }]`); without them it answers 400 (a dev build with dev features on falls back to a sample directory). Optional: `forceRefresh`, `preserveLocalOverrides`. The other BFF routes require a signed-in user and proxy to the backend `ActiveDirectoryController` (`/api/v1/activedirectory/*`, `ItAdministration` policy, which honours the pseudo-IT-admin delegation) with the caller's session. Approval state lives in the backend table `ad_ou_governances`, the same table the import checks.
+The BFF routes require a signed-in user and proxy to the backend `ActiveDirectoryController` (`/api/v1/activedirectory/*`, `ItAdministration` policy, which honours the pseudo-IT-admin delegation) with the caller's session. Approval state lives in the backend table `ad_ou_governances`, the same table the import checks.
 
 #### `GET /api/activedirectory/ous`
 
@@ -1698,45 +1698,8 @@ return value is the result's `data`.
 
 ## 7. Enterprise Notifications & Unified Audit Logging API
 
-The notification subsystem provides real-time in-app alerts, browser notifications, optimistic state rollback records, and comprehensive multi-entity audit event tracking.
+The notification subsystem provides real-time in-app alerts, browser notifications, optimistic state rollback records.
 
 ### 7.1 Notifications
 
 In-app notifications arrive over SignalR (section 3 of `docs/architecture/FRONTEND_AND_PWA.md`). The former BFF `/api/notifications` routes were removed: nothing called them, and their single in-memory list let any user read broadcast entries, mark other users' notifications read and post notifications to any user id.
-
-### 7.2 Unified Audit Trail (`/api/analytics/audit-logs`)
-
-#### `GET /api/analytics/audit-logs`
-
-Returns the consolidated cryptographic audit trail of all administrative and machine operations across the plant floor. Requires the `SystemAdministration` policy.
-
-* **Query Parameters**:
-  * `entityType` (`string`, default: `'all'`): Filter by entity (`Ticket`, `Machine`, `InventoryItem`, `SystemPolicy`, `SecurityGroup`, `ClientPc`).
-  * `query` (`string`, optional): Case-insensitive search query across summary, actor, entity ID, and action.
-  * `limit` (`int`, default: `50`, max: `100`): Maximum entries returned.
-* **Response `200 OK`**:
-
-```json
-{
-  "total": 42,
-  "entries": [
-    {
-      "id": "aud-esc-tkt-001",
-      "timestamp": "2026-10-04T19:30:00Z",
-      "action": "ESCALATION",
-      "entityType": "Ticket",
-      "entityId": "tkt-001",
-      "entityName": "TKT-20260928-0001",
-      "userId": "usr-tech-01",
-      "userName": "Gábor Varga (Lead Tech)",
-      "summary": "Escalated ticket TKT-20260928-0001 to DedicatedEngineer (HandOff): Spindle harmonic resonance critical risk",
-      "severity": "warning",
-      "details": {
-        "handoverState": "HandOff",
-        "target": "DedicatedEngineer",
-        "reason": "Spindle harmonic resonance critical risk"
-      }
-    }
-  ]
-}
-```

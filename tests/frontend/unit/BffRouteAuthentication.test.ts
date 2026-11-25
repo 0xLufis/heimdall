@@ -8,10 +8,7 @@ vi.mock('~~/server/utils/auth', () => ({
   auth: { api: { getSession: vi.fn(async () => (state.betterAuthUser ? { user: state.betterAuthUser } : null)) } }
 }))
 
-import reconcileHandler from '~~/server/api/activedirectory/reconcile.post'
 import mfaPolicyPutHandler from '~~/server/api/system/mfa-policy.put'
-import skillsHandler from '~~/server/api/skills/[...path]'
-import auditLogsHandler from '~~/server/api/analytics/audit-logs.get'
 import copiaKeyGetHandler from '~~/server/api/user/copia-key.get'
 import copiaKeyPostHandler from '~~/server/api/user/copia-key.post'
 import teamsOooPostHandler from '~~/server/api/integrations/teams/ooo.post'
@@ -53,50 +50,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('POST /api/activedirectory/reconcile', () => {
-  it('answers 401 without a session and 403 below ItAdministration', async () => {
-    await expect(reconcileHandler(event(false))).rejects.toMatchObject({ statusCode: 401 })
-    await expect(reconcileHandler(signedInAs('engineer'))).rejects.toMatchObject({ statusCode: 403 })
-  })
-
-  it('runs for an IT administrator on the groups and users it is sent', async () => {
-    const body = {
-      upstreamGroups: [{ groupName: 'Maintenance Team', members: [{ userId: 'u-1', userName: 'Real Person' }] }],
-      localUsers: [{ userId: 'u-1', userName: 'Real Person', currentRole: 'Operator' }],
-      forceRefresh: true
-    }
-    const res: any = await reconcileHandler(signedInAs('it_admin', { body }))
-    expect(res.success).toBe(true)
-    expect(res.policy.writeBackProhibited).toBe(true)
-    expect(JSON.stringify(res.reconciliation)).not.toContain('usr-eng-001')
-  })
-
-  it('answers 400 without groups and users outside dev mode (it used to reconcile invented people)', async () => {
-    await expect(reconcileHandler(signedInAs('it_admin'))).rejects.toMatchObject({ statusCode: 400 })
-    await expect(reconcileHandler(signedInAs('it_admin', { body: { upstreamGroups: [] } }))).rejects.toMatchObject({ statusCode: 400 })
-  })
-
-  it('falls back to the sample directory with dev features on', async () => {
-    process.env.HEIMDALL_ENABLE_DEV = 'true'
-    const res: any = await reconcileHandler(signedInAs('it_admin', { body: { forceRefresh: true } }))
-    expect(res.success).toBe(true)
-  })
-})
-
 describe('policy checks on BFF-only write routes', () => {
   it('needs SystemAdministration to change the MFA policy', async () => {
     await expect(mfaPolicyPutHandler(signedInAs('engineer', { method: 'PUT', body: { enabled: false } }))).rejects.toMatchObject({ statusCode: 403 })
-  })
-
-  it('needs SkillsManagement to change the skills catalogue', async () => {
-    const ev = signedInAs('technician', { body: { code: 'X', name: 'X' } })
-    ev.context.params = { path: 'catalog' }
-    await expect(skillsHandler(ev)).rejects.toMatchObject({ statusCode: 403 })
-  })
-
-  it('needs SystemAdministration to read the unified audit log', async () => {
-    await expect(auditLogsHandler(signedInAs('technician', { method: 'GET' }))).rejects.toMatchObject({ statusCode: 403 })
-    expect(Array.isArray(((await auditLogsHandler(signedInAs('system_admin', { method: 'GET' }))) as any).entries ?? [])).toBe(true)
   })
 })
 

@@ -51,7 +51,7 @@ MARKERS: list[tuple[str, str]] = [
     ("Superuser: Complete System & God-Level Administration", "demo personas (composables/useAuthSession.ts DEMO_PERSONAS)"),
     (
         "Synthetic AI Guild",
-        "e2e bypass organisation (composables/useAuthSession.ts) and sample inventory teams (server/api/inventory/filter.ts SEED_INVENTORY)",
+        "e2e bypass organisation (composables/useAuthSession.ts)",
     ),
     (
         "MIIDkTCCAnmgAwIBAgIUcX1zpC7l7eZvGBbnz50sb4cWhv8w",

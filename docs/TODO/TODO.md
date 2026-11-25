@@ -147,6 +147,10 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
   - Admin settings page for data retention: per data class (station telemetry minutes, client PC metric minutes, agent events, audit rows, closed tickets and their history, processed agent commands, Lua run history), how long rows stay in the database, whether they are archived or just deleted, and the archive interval. Today retention is configuration only (`RetentionSweeper`, `Telemetry:HistoryRetentionDays`) and deletes without archiving.
   - To work out: where the encryption key lives and how it rotates; restore or read-back of an archive (at least a documented offline path); audit rows are append-only (`AuditLogImmutability`), so archiving them needs an allowed path; per-organisation vs platform-wide settings; whether large tables (`station_telemetry_minutes`, 8.9 million rows in dev) should be partitioned by time so a whole partition is exported and dropped instead of deleted row by row; reclaiming the space afterwards.
 
+## BFF clean-up (review ssr-bff, 2026-11-25)
+
+- [ ] **No unified audit log.** `GET /api/analytics/audit-logs` was removed: it assembled entries from the BFF's in-memory ticket and parts caches (lost on restart, nothing called it). An audit log belongs in the backend (a table written by the services, `SystemAdministration` read endpoint); until then the audit history is per ticket (change history) and per part (inventory audit drawer).
+
 ## Owner decisions still open (2026-11-16)
 
 - [x] Self-registration (see Security and identity): invite-only (done 2026-11-16). Follow-up choices left to the owner: organisation managers invite accounts with role `user` only (role assignment stays with user administrators); a single-tenant Entra directory account still needs no invitation; link lifetime 7 days.

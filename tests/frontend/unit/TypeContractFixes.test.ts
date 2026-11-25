@@ -6,9 +6,8 @@ import { ExternalEnterpriseMaintenanceAdapter } from '~/services/maintenance/Ext
 import { adminPluginRoles } from '~/utils/adminPluginRoles'
 import { HEIMDALL_ROLES } from '~/utils/roles'
 import {
-  addTicketToStore,
+  upsertTicketInStore,
   addCommentToTicket,
-  autoCloseTicketInStore,
   type MaintenanceTicket,
   SYSTEM_TICKET_SCOPE
 } from '~~/server/utils/ticketsStore'
@@ -35,15 +34,14 @@ describe('type contract fixes', () => {
     for (const role of HEIMDALL_ROLES) expect(adminPluginRoles[role]).toBeDefined()
   })
 
-  it('machine auto-close comments get an id, the ticket id and a timestamp', () => {
-    const ticket = addTicketToStore({
-      id: 'tc-auto-1', ticketNumber: 'TKT-1', stationId: 'st-1', stationName: 'ST 1', title: 't', description: '',
+  it('cached comments get an id, the ticket id and a timestamp', () => {
+    const ticket = upsertTicketInStore({
+      id: '8a6f1f8e-1c1d-4d38-9a43-6f0b6f6f0001', ticketNumber: 'TKT-1', stationId: 'st-1', stationName: 'ST 1', title: 't', description: '',
       status: 'Open', priority: 'High', reportedByUserId: '', reportedByUserName: 'op',
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), slaDueAt: new Date().toISOString(),
       comments: [], attachments: []
-    } as MaintenanceTicket)
-    autoCloseTicketInStore(SYSTEM_TICKET_SCOPE, ticket.id, { clearedReason: 'cleared' })
-    const comment = ticket.comments.at(-1)!
+    } as MaintenanceTicket, null)
+    const comment = addCommentToTicket(SYSTEM_TICKET_SCOPE, ticket.id, { authorUserId: 'system', authorName: 'System', content: 'note' })!
     expect(comment.id).toBeTruthy()
     expect(comment.ticketId).toBe(ticket.id)
     expect(Date.parse(comment.createdAt)).not.toBeNaN()

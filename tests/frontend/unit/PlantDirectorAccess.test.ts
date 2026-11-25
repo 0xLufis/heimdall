@@ -71,7 +71,6 @@ describe('plant director: no system administration', () => {
   it('BFF system administration routes ask for a policy the plant director does not hold', () => {
     const server = path.resolve(__dirname, '../../../src/frontend/web/server/api')
     const routes: Array<[string, RegExp]> = [
-      ['analytics/audit-logs.get.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['system/mfa-policy.put.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['pki/trust-store/[id].delete.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       // Every write to global trust, like the backend's actions (review ui-02).
@@ -84,8 +83,7 @@ describe('plant director: no system administration', () => {
       ['pki/ca/complete.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['pki/root-ca/import.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['security-groups/mappings/index.post.ts', /requirePolicy\(event, 'ItAdministration'\)/],
-      ['security-groups/api-keys/index.post.ts', /requirePolicy\(event, 'ItAdministration'\)/],
-      ['activedirectory/reconcile.post.ts', /requirePolicy\(event, 'ItAdministration'\)/]
+      ['security-groups/api-keys/index.post.ts', /requirePolicy\(event, 'ItAdministration'\)/]
     ]
     for (const [file, guard] of routes) expect(fs.readFileSync(path.join(server, file), 'utf-8'), file).toMatch(guard)
   })

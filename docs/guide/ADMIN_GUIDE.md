@@ -263,7 +263,7 @@ host in a trusted range can choose the address it is counted under. `docs/guide/
 | MQTT ingestion backlog (queue delay, coalesced / dropped PLC blocks) | `GET /api/v1/admin/mqtt-ingestion`; a warning is logged while the delay exceeds 5 s |
 | Log levels at runtime | `GET/POST /api/v1/admin/logging` |
 | Rate limits in force and throttled callers | `GET /api/v1/admin/rate-limits` (SystemAdministration); a bucket `ip:<BFF address>` there means the BFF is missing from `RateLimiting:TrustedProxies` |
-| System audit log | `GET /api/analytics/audit-logs` (SystemAdministration); per-part history in the inventory record's audit drawer |
+| Audit history | per ticket its change history, per part the inventory record's audit drawer; there is no unified audit log yet (`docs/TODO/TODO.md`) |
 | Alerts | *Analytics → Alert rules*: rules are evaluated by the backend on ingestion and every 30 s; alerts can be acknowledged |
 | Security posture at start-up | backend log lines from `StartupSecurityPosture` naming missing secrets |
 

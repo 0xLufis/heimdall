@@ -16,7 +16,6 @@ import { backendFetch } from '~~/server/utils/backendFetch'
 import { fetchTerminalStation } from '~~/server/utils/terminalBackend'
 import { requireTerminalAuth } from '~~/server/utils/terminalAuth'
 import { clearWorkstationIdentityCache } from '~~/server/utils/terminalCertAuth'
-import { raiseMachineTicket } from '~~/server/utils/machineRaisedTickets'
 
 // Self-signed fixture (validity 2026-2126), the same as in TerminalAuthHardening.test.ts; the backend validates it there.
 const WORKSTATION_PEM = `-----BEGIN CERTIFICATE-----
@@ -225,16 +224,6 @@ describe('kiosk and service-key calls carry it too', () => {
     answer = () => { throw new Error('ECONNREFUSED') }
     expect(await fetchTerminalStation(request({ peer: '10.20.0.31' }), { clientPcId: 'pc-9' }, 'LINE9-OP70')).toBeNull()
     await expect(requireTerminalAuth(request({ peer: '10.20.0.31', headers: { 'x-terminal-token': 'ws-op70-0123456789abcdef' } }))).rejects.toMatchObject({ statusCode: 503 })
-  })
-
-  it('a machine ticket raised for a request (alert evaluation)', async () => {
-    answer = () => ({ ticketId: '7b1f0c7e-0000-4000-8000-000000000001', ticketNumber: 'TKT-000051' })
-    const ticket = { machineId: 'm-1', alarmCode: 'A', title: 't', priority: 'High' as const, isLineStop: false }
-    await raiseMachineTicket(ticket, request({ peer: '203.0.113.9', headers: { 'x-forwarded-for': '10.0.0.1' } }))
-    expect(sent[0]).toMatchObject({ url: 'http://backend:5099/api/v1/tickets/machine-raised', headers: { 'X-Forwarded-For': '10.0.0.1, 203.0.113.9', 'X-Heimdall-Service-Key': KEY } })
-    // Raised outside a request: the service key alone.
-    await raiseMachineTicket(ticket)
-    expect(sent[1]!.headers).toEqual({ 'X-Heimdall-Service-Key': KEY })
   })
 })
 

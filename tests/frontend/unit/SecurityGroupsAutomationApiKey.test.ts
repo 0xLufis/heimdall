@@ -11,7 +11,6 @@ import mappingsCreate from '~~/server/api/security-groups/mappings/index.post'
 import mappingsUpdate from '~~/server/api/security-groups/mappings/[id].put'
 import keysCreate from '~~/server/api/security-groups/api-keys/index.post'
 import keysRevoke from '~~/server/api/security-groups/api-keys/[id].delete'
-import keysTest from '~~/server/api/security-groups/api-keys/test.post'
 import automationList from '~~/server/api/v1/automation/security-groups/mappings.get'
 import automationUpsert from '~~/server/api/v1/automation/security-groups/mappings.post'
 import automationPatch from '~~/server/api/v1/automation/security-groups/mappings/[id].patch'
@@ -95,12 +94,9 @@ describe('automation API keys (session, IT administration)', () => {
     expect(res).toMatchObject({ success: true, rawKey: 'hmd_auto_secret', apiKey: { id: 'k-1' } })
   })
 
-  it('revokes and verifies keys through the backend', async () => {
+  it('revokes keys through the backend', async () => {
     await keysRevoke(admin({ method: 'DELETE', params: { id: 'k-1' } }))
     expect(calls[0]).toMatchObject({ url: 'http://backend.test/api/v1/automation-api-keys/k-1', opts: { method: 'DELETE' } })
-    answer = { valid: false, message: 'The key lacks the scope.' }
-    expect(await keysTest(admin({ method: 'POST', body: { rawKey: 'hmd_auto_x', requiredScope: 'security_groups:write' } }))).toEqual(answer)
-    expect(calls[1]).toMatchObject({ url: 'http://backend.test/api/v1/automation-api-keys/verify', opts: { body: { rawKey: 'hmd_auto_x', requiredScope: 'security_groups:write' } } })
   })
 })
 

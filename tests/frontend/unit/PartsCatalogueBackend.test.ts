@@ -15,13 +15,10 @@ import treeGet from '~~/server/api/inventory/templates/tree.get'
 import templatePost from '~~/server/api/inventory/templates/index.post'
 import templatePatch from '~~/server/api/inventory/templates/[id].patch'
 import templateDelete from '~~/server/api/inventory/templates/[id].delete'
-import instancesGet from '~~/server/api/inventory/templates/[id]/instances.get'
 import sparesGet from '~~/server/api/inventory/spare-parts/index.get'
 import policyPost from '~~/server/api/inventory/spare-parts/policies.post'
 import policyDelete from '~~/server/api/inventory/spare-parts/policies/[id].delete'
-import catalogueImport from '~~/server/api/inventory/catalogue/import.post'
 import { partsInventoryStore } from '~~/server/utils/partsInventoryStore'
-import { SEED_SUPPLIERS } from '~~/server/utils/partsCatalogueSeed'
 
 const B = 'http://backend.test/api/v1/parts-catalogue'
 let calls: Array<{ url: string; method: string; body?: any; query?: any; headers?: any }> = []
@@ -89,9 +86,6 @@ describe('asset templates', () => {
     const ipc = res.templates.find((t: any) => t.id === 'tmpl-ipc-controller')
     expect(ipc.instances.map((p: any) => p.customIdentifier)).toEqual(expect.arrayContaining(['IPC-1001', 'IPC-1002']))
     expect(res.templates.find((t: any) => t.id === 'tmpl-free').instances).toEqual([])
-    const tree: any = await instancesGet(ev('GET', { params: { id: 'tmpl-ipc-controller' } }))
-    expect(tree.parentTemplate.id).toBe('tmpl-base-hardware')
-    expect(tree.instances.length).toBeGreaterThanOrEqual(2)
   })
 
   it('creates and patches with the template itself (no instances, no actor)', async () => {
@@ -131,17 +125,5 @@ describe('spare-part policies', () => {
     await expect(policyPost(ev('POST', { body: { id: 'sp-101', fractionalRatio: 'abc' } }))).rejects.toMatchObject({ statusCode: 400 })
     await policyDelete(ev('DELETE', { params: { id: 'sp-101' } }))
     expect(calls.at(-1)).toMatchObject({ method: 'DELETE', url: `${B}/spare-part-policies/sp-101` })
-  })
-})
-
-describe('catalogue import', () => {
-  it('imports the former BFF seed on request', async () => {
-    const res: any = await catalogueImport(ev('POST', { body: { seed: true } }))
-    expect(calls[0]!.url).toBe(`${B}/import`)
-    expect(calls[0]!.body.suppliers).toHaveLength(SEED_SUPPLIERS.length)
-    expect(calls[0]!.body.templates.length).toBeGreaterThanOrEqual(8)
-    expect(calls[0]!.body.sparePartsPolicies[0].coverageStatus).toBeUndefined()
-    expect(res.suppliers.created).toBe(SEED_SUPPLIERS.length)
-    await expect(catalogueImport(ev('POST', { body: {} }))).rejects.toMatchObject({ statusCode: 400 })
   })
 })

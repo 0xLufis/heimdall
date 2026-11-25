@@ -98,16 +98,6 @@ describe('station 3D model upload', () => {
     expect(proxied[1].slice(1)).toEqual(['v1', `machine/${ID}/model`, 'StationModel'])
     vi.doUnmock('~~/server/utils/backendProxy')
   })
-
-  it('reports no model when the backend has none, but passes an unknown station on', async () => {
-    const { default: infoGet } = await import('~~/server/api/machines/[id]/model/info.get')
-    vi.stubGlobal('$fetch', vi.fn(async () => ({ id: 'f', fileName: 'op20.glb', sizeBytes: 9, url: `/api/v1/machine/${ID}/model` })))
-    expect(await infoGet(as('technician'))).toMatchObject({ model: { fileName: 'op20.glb', url: `/api/machines/${ID}/model` } })
-    vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('nf'), { response: { status: 404 }, data: undefined }) }))
-    expect(await infoGet(as('technician'))).toEqual({ model: null })
-    vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('nf'), { response: { status: 404 }, data: { code: 1, message: 'Station not found.' } }) }))
-    await expect(infoGet(as('technician'))).rejects.toMatchObject({ statusCode: 404 })
-  })
 })
 
 describe('telemetry bubble presets', () => {

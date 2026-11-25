@@ -44,11 +44,9 @@ import mappingsCreateHandler from '~~/server/api/security-groups/mappings/index.
 import mappingsUpdateHandler from '~~/server/api/security-groups/mappings/[id].put'
 import mappingsDeleteHandler from '~~/server/api/security-groups/mappings/[id].delete'
 import evaluateHandler from '~~/server/api/security-groups/evaluate.post'
-import syncOrgsHandler from '~~/server/api/security-groups/sync-orgs.post'
 import apiKeysListHandler from '~~/server/api/security-groups/api-keys/index.get'
 import apiKeysCreateHandler from '~~/server/api/security-groups/api-keys/index.post'
 import apiKeysDeleteHandler from '~~/server/api/security-groups/api-keys/[id].delete'
-import apiKeysTestHandler from '~~/server/api/security-groups/api-keys/test.post'
 
 const ORIGINAL_ENV = { ...process.env }
 
@@ -249,11 +247,9 @@ describe('identity BFF routes are no longer anonymous', () => {
     ['PUT /api/security-groups/mappings/:id', mappingsUpdateHandler],
     ['DELETE /api/security-groups/mappings/:id', mappingsDeleteHandler],
     ['POST /api/security-groups/evaluate', evaluateHandler],
-    ['POST /api/security-groups/sync-orgs', syncOrgsHandler],
     ['GET /api/security-groups/api-keys', apiKeysListHandler],
     ['POST /api/security-groups/api-keys', apiKeysCreateHandler],
-    ['DELETE /api/security-groups/api-keys/:id', apiKeysDeleteHandler],
-    ['POST /api/security-groups/api-keys/test', apiKeysTestHandler]
+    ['DELETE /api/security-groups/api-keys/:id', apiKeysDeleteHandler]
   ]
 
   it.each(guarded)('%s answers 401 without a session', async (_name, handler) => {

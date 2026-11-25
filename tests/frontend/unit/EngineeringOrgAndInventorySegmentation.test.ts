@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { DEMO_PERSONAS, useAuthSession } from '../../../src/frontend/web/app/composables/useAuthSession'
-import filterHandler from '../../../src/frontend/web/server/api/inventory/filter'
 
 describe('Enterprise Engineering Org & Inventory Segmentation', () => {
   describe('Engineering Department Titles & Outside Approver Hierarchy', () => {
@@ -82,56 +81,6 @@ describe('Enterprise Engineering Org & Inventory Segmentation', () => {
       // SystemAdmin enables pseudo-IT admin delegation
       setAdminRoleDelegation({ heimdallAdminIsPseudoItAdmin: true })
       expect(isItAdmin.value).toBe(true)
-    })
-  })
-
-  describe('Inventory Parts vs. Stock Segmentation', () => {
-    it('filters serialized high-value parts in storage and installed in machines', async () => {
-      const eventMock = {
-        node: { req: { method: 'POST' } },
-        _body: { type: 'parts' }
-      } as any
-
-      const res = await filterHandler(eventMock)
-
-      expect(res).toBeDefined()
-      expect(res.items.length).toBeGreaterThan(0)
-
-      // Serialized parts should have isStockItem: false or undefined
-      for (const item of res.items) {
-        expect(item.isStockItem).toBe(false)
-      }
-
-      // Should include high-value parts either InMachine or InStorage
-      const inMachinePart = res.items.find((i: any) => i.equipmentStatus === 'InMachine')
-      const inStoragePart = res.items.find((i: any) => i.equipmentStatus === 'InStorage')
-      expect(inMachinePart).toBeDefined()
-      expect(inStoragePart).toBeDefined()
-      expect(inStoragePart?.storageLocation).toContain('Shelf')
-    })
-
-    it('filters bulk consumable stock tracked by quantity and min stock threshold', async () => {
-      const eventMock = {
-        node: { req: { method: 'POST' } },
-        _body: { type: 'stock' }
-      } as any
-
-      const res = await filterHandler(eventMock)
-
-      expect(res).toBeDefined()
-      expect(res.items.length).toBeGreaterThan(0)
-
-      // Stock items must have isStockItem: true and a stockQuantity
-      for (const item of res.items) {
-        expect(item.isStockItem).toBe(true)
-        expect(typeof item.stockQuantity).toBe('number')
-      }
-
-      // Check stock of 9 parts with identifier
-      const screwStock = res.items.find((i: any) => i.customIdentifier === 'STK-SCRW-M8')
-      expect(screwStock).toBeDefined()
-      expect(screwStock?.stockQuantity).toBe(9)
-      expect(screwStock?.minStockThreshold).toBe(3)
     })
   })
 })

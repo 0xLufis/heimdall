@@ -6,7 +6,6 @@ const state = vi.hoisted(() => ({ user: null as any }))
 vi.mock('~~/server/utils/auth', () => ({ auth: { api: { getSession: vi.fn(async () => (state.user ? { user: state.user, session: { token: 't' } } : null)) } } }))
 vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no database in this test') } }))
 
-import infraEvaluate from '~~/server/api/infra/alerts/evaluate.post'
 import templatesPost from '~~/server/api/tickets/templates.post'
 import templatesPut from '~~/server/api/tickets/templates.put'
 import { toStudioEvent, studioEventsProviderFor } from '~~/server/utils/studioEventsProvider'
@@ -22,12 +21,6 @@ function as(role: string, body: unknown) {
 beforeEach(() => { state.user = null; delete process.env.HEIMDALL_ENABLE_DEV; delete process.env.VITEST; process.env.NODE_ENV = 'development' })
 
 describe('routes that needed only a session', () => {
-  it('raises infrastructure tickets for endpoint configurators only; clearing the dedup window is system administration', async () => {
-    await expect(infraEvaluate(as('technician', { alertType: 'DiskSpaceLow', hostname: 'IPC-1' }))).rejects.toMatchObject({ statusCode: 403 })
-    await expect(infraEvaluate(as('engineer', { alertType: 'DiskSpaceLow', clearDedupWindow: true }))).rejects.toMatchObject({ statusCode: 403 })
-    await expect(infraEvaluate(as('system_admin', { alertType: 'DiskSpaceLow', clearDedupWindow: true }))).resolves.toMatchObject({ success: true })
-  })
-
   it('writes error templates only with FunctionalSettingsManagement', async () => {
     const tmpl = { errorCode: 'E-X-1', shortDescription: 'x', category: 'Error' }
     await expect(templatesPost(as('technician', tmpl))).rejects.toMatchObject({ statusCode: 403 })
@@ -42,7 +35,13 @@ describe('removed leftovers', () => {
       'server/api/components', 'server/api/delegations', 'server/api/skills/user.get.ts', 'server/api/tickets/templates/export-tcdut.get.ts',
       'server/api/inventory/tags.get.ts', 'server/api/inventory/spare-parts/report.get.ts', 'server/api/pki/validate-endpoint.post.ts',
       'server/api/integrations/copia/commit-runtime.post.ts', 'server/api/integrations/copia/extract-config.post.ts',
-      'server/api/integrations/copia/notify-pending.post.ts'
+      'server/api/integrations/copia/notify-pending.post.ts',
+      // Caller-less routes removed with review ssr-bff 4.6.
+      'server/api/activedirectory/reconcile.post.ts', 'server/api/analytics/audit-logs.get.ts', 'server/api/infra',
+      'server/api/inventory/catalogue', 'server/api/inventory/filter.ts', 'server/api/inventory/templates/[id]/instances.get.ts',
+      'server/api/machines/[id]/model/info.get.ts', 'server/api/pki/validate.post.ts', 'server/api/security-groups/api-keys/test.post.ts',
+      'server/api/security-groups/sync-orgs.post.ts', 'server/api/skills', 'server/api/tickets/[id]/auto-close.post.ts',
+      'server/api/tickets/[id]/retract.post.ts'
     ]) expect(existsSync(web(p)), p).toBe(false)
     expect(existsSync(web('server/api/v1/automation/security-groups/docs.get.ts'))).toBe(true)
   })
