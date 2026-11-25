@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import { getHeader, getMethod, getRequestURL, isError, setResponseStatus } from 'h3'
-import { auth } from './auth'
+import { requestSession } from './requestSession'
 import { BODY_LIMITS, proxyWithBodyLimit } from './requestBodyLimit'
 import { readSessionCookie } from './sessionCookie'
 import { backendBaseUrl } from './backendBaseUrl'
@@ -48,6 +48,11 @@ export function sanitizeProxyPath(rawPath: string | undefined | null): string | 
   return segments.map(encodeURIComponent).join('/')
 }
 
+/**
+ * The session bearer and the session's active organisation for backend calls, from the request's one session
+ * lookup ({@link requestSession}, shared with the API guard). Without a valid session the raw cookie / bearer
+ * token is forwarded as it is, so the backend rejects it (no organisation is sent).
+ */
 async function resolveAuthContext(event: H3Event): Promise<{ token?: string; orgId?: string }> {
   // Synthetic events (internal calls, tests) may carry no request headers at all.
   if (!event?.node?.req?.headers) return {}
@@ -57,16 +62,9 @@ async function resolveAuthContext(event: H3Event): Promise<{ token?: string; org
   if (!rawToken) return {}
 
   // Better-Auth cookies are `<token>.<signature>`; the backend validates the bare token.
-  let token: string | undefined = rawToken.trim().split('.')[0]
-  let orgId: string | undefined
-  try {
-    const sessionData = await auth.api.getSession({ headers: event.headers })
-    orgId = (sessionData?.session as { activeOrganizationId?: string } | undefined)?.activeOrganizationId ?? undefined
-    if (sessionData?.session?.token) token = sessionData.session.token
-  } catch {
-    // No valid session: forward the token as-is and let the backend reject it.
-  }
-  return { token, orgId }
+  const bareToken = rawToken.trim().split('.')[0]
+  const session = (await requestSession(event))?.session as { token?: string; activeOrganizationId?: string | null } | undefined
+  return { token: session?.token || bareToken, orgId: session?.activeOrganizationId ?? undefined }
 }
 
 /** The session's active organisation (never a client-supplied header); `null` without one. */

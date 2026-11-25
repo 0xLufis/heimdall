@@ -1,6 +1,5 @@
-import { type H3Event, getHeader, createError } from 'h3'
-import { auth } from './auth'
-import { readSessionCookie } from './sessionCookie'
+import { type H3Event, createError } from 'h3'
+import { requestSession } from './requestSession'
 import { isExplicitDevMode } from './devMode'
 
 /**
@@ -29,17 +28,7 @@ export function contextSessionUser(event: H3Event): SessionUser | undefined {
 export async function resolveSessionUser(event: H3Event): Promise<SessionUser | undefined> {
   const existing = contextSessionUser(event)
   if (existing) return existing
-
-  const authHeader = getHeader(event, 'authorization')
-  const cookieToken = readSessionCookie(event)
-  if (!authHeader && !cookieToken) return undefined
-
-  try {
-    const sessionData = await auth.api.getSession({ headers: event.headers })
-    return sessionData?.user ?? undefined
-  } catch {
-    return undefined
-  }
+  return (await requestSession(event))?.user ?? undefined
 }
 
 export async function getAuthenticatedUser(event: H3Event, requireAuth: true): Promise<SessionUser>
