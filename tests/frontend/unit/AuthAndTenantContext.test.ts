@@ -38,14 +38,13 @@ describe('Auth & Multi-Tenant Context Tests', () => {
     expect(headers['X-Organization-Id']).toBe('org-vw-assembly-line-1')
   })
 
-  it('guarantees SSR hydration consistency for keyboard shortcut symbols', async () => {
+  it('shows Ctrl as the shortcut modifier outside macOS', async () => {
     const { useShortcuts } = await import('~/composables/useShortcuts')
     const { metaSymbol } = useShortcuts()
-    // Must be 'Ctrl' initially on both server and client to avoid hydration mismatch
     expect(metaSymbol.value).toBe('Ctrl')
   })
 
-  it('synchronizes simulated persona through universal cookie for SSR hydration match', async () => {
+  it('keeps the simulated persona in the persona cookie and clears it', async () => {
     const { useAuthSession, DEMO_PERSONAS } = await import('~/composables/useAuthSession')
     const { setSimulatedPersona, simulatedPersona, clearSimulatedPersona } = useAuthSession()
 

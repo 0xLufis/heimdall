@@ -28,7 +28,7 @@ describe('dev-only server routes and plugins', () => {
     for (const gone of ['server/api/dev', 'server/api/ad-mock', 'server/api/simulator', 'server/api/auth/sso/simulate.post.ts']) {
       expect(fs.existsSync(path.join(WEB_ROOT, gone)), gone).toBe(false)
     }
-    for (const plugin of ['ensureAdminUser.ts', 'terminalAuthNotice.ts', 'devtoolsPluginQueueSink.ts']) {
+    for (const plugin of ['ensureAdminUser.ts', 'terminalAuthNotice.ts']) {
       expect(list('server/plugins'), plugin).not.toContain(plugin)
     }
   })

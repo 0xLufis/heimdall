@@ -1,4 +1,4 @@
-import { computed, ref, onMounted, getCurrentInstance, effectScope } from 'vue'
+import { computed, ref, onMounted, getCurrentInstance } from 'vue'
 import { authClient } from '~/utils/auth-client'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import {
@@ -189,22 +189,8 @@ export const useAuthSession = () => {
   // HEIMDALL_ENABLE_DEV or HEIMDALL_ENABLE_DEBUG. A production build never simulates a persona.
   const isPersonaSimulationAllowed = computed(() => __HEIMDALL_DEV__ && (enableDevFeatures.value || enableDebugFeatures.value))
 
-  // better-auth's Vue stores subscribe to the client's module-level atoms and unsubscribe when the
-  // current effect scope is disposed. Component scopes are never disposed during SSR, so on the
-  // server every render left its listeners (about 48 per page) on the shared atoms. There, the
-  // subscriptions live in a scope that is stopped once the page has been rendered.
-  const serverStoreScope = import.meta.server ? effectScope(true) : null
-  const sessionQuery = serverStoreScope ? serverStoreScope.run(() => authClient.useSession())! : authClient.useSession()
-  const activeOrgQuery = serverStoreScope ? serverStoreScope.run(() => authClient.useActiveOrganization())! : authClient.useActiveOrganization()
-  if (serverStoreScope) {
-    const nuxtApp = tryUseNuxtApp()
-    if (nuxtApp) {
-      nuxtApp.hooks.hookOnce('app:rendered', () => serverStoreScope.stop())
-      nuxtApp.hooks.hookOnce('app:error', () => serverStoreScope.stop())
-    } else {
-      serverStoreScope.stop()
-    }
-  }
+  const sessionQuery = authClient.useSession()
+  const activeOrgQuery = authClient.useActiveOrganization()
   const isSwitchingOrg = ref(false)
 
   const testCookie = typeof useCookie !== 'undefined'
@@ -241,8 +227,7 @@ export const useAuthSession = () => {
     ? useState<DemoPersona | null>('auth_simulated_persona', () => getStoredPersona())
     : fallbackSimulatedPersona
 
-  // Re-hydrate from legacy localStorage only in onMounted (after hydration completes)
-  // so that we NEVER cause SSR hydration mismatches
+  // Restore a persona kept in localStorage (older builds stored it there instead of the cookie) once mounted.
   if (typeof window !== 'undefined' && getCurrentInstance()) {
     onMounted(() => {
       if (!simulatedPersona.value && isPersonaSimulationAllowed.value && window.localStorage) {

@@ -138,7 +138,7 @@ For bare-metal, systemd, or containerized Linux server installations, Heimdall f
 │       └── heimdall/                         # Centralized application logs (0755, heimdall:heimdall)
 │           ├── backend.log                   # Bounded backend file log (Logging__File__Enabled=true and
 │           │                                 # Logging__File__Path=/var/log/heimdall; rotated, 200 MB cap)
-│           ├── frontend.log                  # Nitro BFF SSR output, when redirected here
+│           ├── frontend.log                  # Nitro BFF output, when redirected here
 │           └── postgresql.log                # Database transaction and query audit logs
 │
 └── etc/systemd/system/                       # Systemd daemon units (for non-containerized hosts)
@@ -187,7 +187,7 @@ Every environment requires specific variables defined in `.env` (or `/etc/heimda
 | Variable | Staging | Production | Description |
 | :--- | :--- | :--- | :--- |
 | `ASPNETCORE_ENVIRONMENT` | `Staging` | `Production` | Controls ASP.NET Core hosting model, exception pages, and bundle optimizations. |
-| `NODE_ENV` | `production` | `production` | Nuxt 4 SSR mode and Vite production bundling. |
+| `NODE_ENV` | `production` | `production` | Nitro production mode and Vite production bundling (the app itself renders in the browser, `ssr: false`). |
 | `DOTNET_ENVIRONMENT` | `Staging` | `Production` | Worker daemon environment flag for Edge Agent. |
 | `HEIMDALL_ENABLE_DEV` | **`false`** | **`false`** | **Critical Security Guard**. When `false`, disables Swagger/OpenAPI docs, simulated AD OU endpoints, dev login bypass, and dev database resets. |
 | `HEIMDALL_ENABLE_DEBUG` | **`true`** | **`false`** | Enables verbose diagnostic dumps and telemetry inspection without enabling dev bypasses. |
@@ -275,7 +275,9 @@ server {
     # ssl_client_certificate /etc/heimdall/certs/heimdall-trust-bundle.pem;
     # ssl_verify_client optional;
 
-    # Frontend Web Dashboard & Nitro BFF (pages and the BFF's own /api/* routes)
+    # Frontend Web Dashboard & Nitro BFF (the app shell and assets, and the BFF's own /api/* routes). The app renders
+    # in the browser (ssr: false), but Nitro still serves the shell: it carries the run-time config and the
+    # security headers, so it is not a static site that this proxy could serve from disk.
     location / {
         proxy_pass http://127.0.0.1:3000;
         proxy_set_header Host $host;

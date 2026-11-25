@@ -1,0 +1,42 @@
+<!--
+  Shown by the Nitro-rendered shell until the app has loaded (`ssr: false`, nuxt.config.ts `spaLoadingTemplate`).
+  Self-contained: no external assets, no Tailwind (the app's CSS is not loaded yet). The colours are the app's
+  --background / --muted-foreground of each theme (app/assets/css/tailwind.css). @nuxtjs/color-mode's head script
+  sets `dark` or `light` on <html> before this paints, so a light-mode user does not see a dark flash; without that
+  class (scripts blocked) the theme follows the system preference, dark by default as in nuxt.config.ts.
+-->
+<style>
+  #heimdall-spa-loader {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    background: #0c0e12;
+    color: #8b949e;
+    font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  html.light #heimdall-spa-loader { background: #f3f4f6; color: #64748b; }
+  @media (prefers-color-scheme: light) {
+    html:not(.dark) #heimdall-spa-loader { background: #f3f4f6; color: #64748b; }
+  }
+  #heimdall-spa-loader .ring {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 3px solid currentColor;
+    border-right-color: transparent;
+    opacity: 0.7;
+    animation: heimdall-spin 0.9s linear infinite;
+  }
+  @keyframes heimdall-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    #heimdall-spa-loader .ring { animation: none; border-right-color: currentColor; opacity: 0.4; }
+  }
+</style>
+<div id="heimdall-spa-loader" role="status" aria-live="polite">
+  <div class="ring" aria-hidden="true"></div>
+  <span>Loading Heimdall…</span>
+</div>

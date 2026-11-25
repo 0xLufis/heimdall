@@ -23,7 +23,7 @@ This document defines high availability clustering, frontend operation behind re
               v                           v                | SignalR         |
   +------------------------+  +------------------------+   | /hubs/          |
   | Nuxt 4 / Nitro Node #1 |  | Nuxt 4 / Nitro Node #2 |   | maintenance     |
-  | - SSR / BFF, port 3000 |  | - SSR / BFF, port 3000 |   |                 |
+  | - SPA shell / BFF :3000|  | - SPA shell / BFF :3000|   |                 |
   | - In-memory stores:    |  | - In-memory stores:    |   |                 |
   |   not stateless yet    |  |   not stateless yet    |   |                 |
   | - Better-Auth: Drizzle |  | - Better-Auth: Drizzle |   |                 |

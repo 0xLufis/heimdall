@@ -8,6 +8,8 @@ This document details the architecture, component design, reactive state composa
 
 The frontend is implemented as a Nuxt application with a server-side **Nitro Backend-for-Frontend (BFF)** layer. This design offloads data aggregation, session validation, and header injection from the browser client.
 
+**Rendering: client only (`ssr: false`).** The Vue app renders in the browser; nothing is server-rendered. Nitro still runs in development and production: it serves the HTML shell (with the per-request runtime config, e.g. `public.remoteDesktopGateway` from `server/plugins/remoteDesktopRuntimeConfig.ts`, the colour-mode script and the security headers of `routeRules`), the BFF routes, better-auth, the remote-desktop WebSocket relay and kiosk authentication. Until the JS and the locale have loaded, the shell shows `app/spa-loading-template.html` (self-contained, in the theme color-mode has already set on `<html>`). Every page fetches its data client-side. The route guard (`app/middleware/auth.global.ts`) validates the session with `GET /api/auth/get-session` on the first navigation and tells three outcomes apart: signed in, signed out (login page) and a failed check (503 from the BFF or no answer), which shows `app/error.vue` with a retry instead of a redirect to the login page. Serving the shell as static files (nginx, a CDN) would freeze the runtime config at build time and drop the headers: both would have to move first (a `/config.json` fetch, the proxy's headers).
+
 ```text
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                    BROWSER / MOBILE PWA / KIOSK TERMINAL                    │

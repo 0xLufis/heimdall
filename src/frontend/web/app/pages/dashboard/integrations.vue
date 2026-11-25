@@ -68,7 +68,7 @@ const testResult = ref<Record<string, { success: boolean; message: string }>>({}
 
 const { showSkeleton, track: trackInitialLoad } = useInitialLoad(() => connections.value.length > 0)
 
-const origin = computed(() => (import.meta.client ? window.location.origin : ''))
+const origin = computed(() => window.location.origin)
 const webhookUrl = (c: TaskTrackerConnection) => `${origin.value}/api/integrations/task-trackers/webhooks/${c.id}`
 
 async function load() {

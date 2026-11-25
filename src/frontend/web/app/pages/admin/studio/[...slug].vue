@@ -3,10 +3,8 @@ definePageMeta({
   layout: false
 })
 
-if (import.meta.client) {
-  // If navigating via client-side router, bypass vue-router to hit Nitro server handler
-  window.location.href = '/admin/studio'
-}
+// Reached through the client-side router: load the page from the server instead, where Nitro serves the studio.
+window.location.href = '/admin/studio'
 </script>
 
 <template>

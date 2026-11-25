@@ -42,8 +42,9 @@ export function createRouteSkeletonState() {
 /**
  * Route-level skeleton for the dashboard layout: from the moment a navigation to another dashboard
  * page starts (middleware, page chunk, async setup) until Nuxt reports the page loaded, the layout
- * shows the target page's skeleton instead of the old page. Server render and hydration never show
- * it (no navigation is in flight), so the server HTML and the first client render agree.
+ * shows the target page's skeleton instead of the old page. The first load shows the SPA loading template
+ * (app/spa-loading-template.html) and then the page's own skeleton, not this one. The router hooks are attached in
+ * the app only (`import.meta.client`; unit tests use the state alone).
  */
 export function useRouteSkeleton() {
   const state = createRouteSkeletonState()

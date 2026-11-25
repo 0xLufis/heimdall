@@ -16,7 +16,7 @@ const DEV_SERVER_HANDLERS: ReadonlyArray<{ route: string; method?: 'get' | 'post
   { route: '/api/simulator/**:action', file: 'simulator.ts' },
   { route: '/api/auth/sso/simulate', method: 'post', file: 'sso-simulate.post.ts' }
 ]
-const DEV_NITRO_PLUGINS = ['ensureAdminUser.ts', 'terminalAuthNotice.ts', 'devtoolsPluginQueueSink.ts']
+const DEV_NITRO_PLUGINS = ['ensureAdminUser.ts', 'terminalAuthNotice.ts']
 const devServerFile = (dir: string, file: string) => fileURLToPath(new URL(`./server/dev/${dir}/${file}`, import.meta.url))
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
@@ -54,7 +54,12 @@ export default defineNuxtConfig({
     '@vueuse/nuxt',
     '@nuxtjs/color-mode'
   ],
-  ssr: true,
+  // The app renders in the browser only. Nitro still runs (dev and production): it serves the HTML shell (with
+  // the per-request runtime config, the colour-mode script and the security headers below), the BFF routes,
+  // better-auth, the remote-desktop WebSocket relay and kiosk auth. Every page fetches its data client-side, and
+  // the route guard validates the session in the browser (app/middleware/auth.global.ts). Until the JS has
+  // loaded the shell shows app/spa-loading-template.html.
+  ssr: false,
   imports: {
     dirs: [
       './app/lib'
@@ -68,6 +73,7 @@ export default defineNuxtConfig({
     preference: 'dark',
     fallback: 'dark'
   },
+  spaLoadingTemplate: 'spa-loading-template.html',
   runtimeConfig: {
     databaseUrl: process.env.DATABASE_URL,
     enableDevFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEV) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_DEV !== 'false'),
@@ -98,7 +104,6 @@ export default defineNuxtConfig({
     compatibilityVersion: 4
   },
   experimental: {
-    payloadExtraction: false,
     appManifest: false
   },
   compatibilityDate: '2025-07-15',

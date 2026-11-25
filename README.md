@@ -239,7 +239,7 @@ graph LR
             Pki["PKI: trust store,<br/>issuance, validation"]
             Search["Search<br/>ILIKE + pg_trgm"]
         end
-        BFF["Nuxt 4 SSR + Nitro BFF<br/>Better-Auth sessions"]
+        BFF["Nuxt 4 SPA shell + Nitro BFF<br/>Better-Auth sessions"]
         Pg[("PostgreSQL 18<br/>backend + auth schemas")]
         Redis[("Redis 7<br/>cache · sessions · snapshots")]
     end
