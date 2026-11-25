@@ -4,6 +4,7 @@ using App.Shared.Data;
 using App.Shared.Entities;
 using App.Shared.Lua.Core;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -277,5 +278,49 @@ return { ok = ok, refused = refused, unknown = #ui.get_extensions('workbench') }
             new[] { App.Shared.Lua.Models.LuaUiTargetZone.TicketDetails, App.Shared.Lua.Models.LuaUiTargetZone.LiveTelemetry, App.Shared.Lua.Models.LuaUiTargetZone.DashboardOverview,
                     App.Shared.Lua.Models.LuaUiTargetZone.SidebarMenu, App.Shared.Lua.Models.LuaUiTargetZone.MachineDetails },
             result.UiExtensions.Select(e => e.TargetZone));
+    }
+
+    // ------------------------------------------------------------------ #9 a UI action applies only its handler's writes
+
+    [Fact]
+    public async Task UiAction_RecordsTheTopLevelsWrites_AndAppliesOnlyTheHandlers()
+    {
+        var dbName = $"lua-ui-action-{Guid.NewGuid():N}";
+        var machineId = Guid.NewGuid();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase(dbName));
+        services.AddScoped<IMachineGroupRepository>(sp => new MachineGroupRepository(sp.GetRequiredService<AppDbContext>()));
+        services.AddScoped<IMaintenanceTicketRepository>(sp => new MaintenanceTicketRepository(sp.GetRequiredService<AppDbContext>()));
+        services.AddScoped<App.Shared.Lua.Bridge.ILuaPlantDataProvider, DbPlantDataProvider>();
+        await using var provider = services.BuildServiceProvider();
+        await using (var seed = NewDb(dbName))
+        {
+            seed.Machines.Add(new Machine { Id = machineId, Name = "Press", Status = "running" });
+            await seed.SaveChangesAsync();
+        }
+
+        var lua = new App.Backend.Api.Services.LuaAutomationService(provider.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<App.Backend.Api.Services.LuaAutomationService>.Instance);
+        await lua.CreateScriptAsync(new LuaScriptRecord
+        {
+            Name = "ui", TriggerType = LuaScriptTriggerType.UiExtension, IsActive = true, Code = $@"
+machines.update_status('{machineId}', 'top-level-write')
+ui.register_action({{ id = 'fix.inspect', title = 'Inspect', target = 'machine', handler = function(ctx)
+  machines.set_property('{machineId}', 'inspected', true)
+  return 'ok'
+end }})"
+        });
+        Assert.Single(await lua.GetUiExtensionsAsync());
+
+        var result = await lua.InvokeUiActionAsync("fix.inspect", new Dictionary<string, object?> { ["machine_id"] = machineId.ToString() });
+
+        Assert.NotNull(result);
+        Assert.True(result!.Success, result.Error);
+        Assert.Equal("ok", result.ReturnValue);
+        await using var check = NewDb(dbName);
+        var machine = await check.Machines.SingleAsync(m => m.Id == machineId);
+        Assert.Equal("running", machine.Status);                                  // the top level's write: recorded, not applied
+        Assert.Contains("inspected", machine.Metadata!.RootElement.GetRawText(), StringComparison.Ordinal);   // the handler's: applied
     }
 }

@@ -560,9 +560,10 @@ UI extensions add action buttons, badges and banners to the web app without chan
 replaced"). A script with the trigger `UiExtension` declares them; the backend runs it **dry** to collect the
 declarations when it is saved and when the registry is first built after a start, and keeps them in memory (extension
 ids are global: an id another organisation's script registered is ignored). Clicking an action button runs
-`POST /api/v1/lua/ui-extensions/{id}/invoke` (`MaintenanceOperations`): the backend runs the **whole owning script
-again, for real**, as its run-as user, and then calls the handler with the request's context. Keep the top level of a
-UI extension script free of writes: they would be applied on every click. An extension with a `client_script` property
+`POST /api/v1/lua/ui-extensions/{id}/invoke` (`MaintenanceOperations`): the backend runs the whole owning script again
+as its run-as user to rebuild the handler, with the **top level's writes recorded and dropped** (as when the script is
+registered), and then calls the handler with the request's context; only the **handler's writes are applied**. Keep
+writes inside handlers: a top-level write never takes effect, and its reads run on every click. An extension with a `client_script` property
 runs that script in the browser instead ([5](#5-browser-client-scripts)).
 
 | Function | Arguments | Returns | nil / false when | Right | Dry run |
@@ -781,7 +782,7 @@ them like a small service.
 | `string.format('%.1f', x)` for text | relying on `tostring` of floats (differs between runtimes) |
 | Return a small result table, `print` the detail | returning a whole list of records |
 | Scheduled scripts with targets for station-specific jobs | a global script that loops over every machine and writes |
-| Writes only inside UI action handlers | writes at the top level of a `UiExtension` script |
+| Writes only inside UI action handlers | writes at the top level of a `UiExtension` script (never applied) |
 
 ---
 

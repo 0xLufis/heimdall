@@ -28,7 +28,7 @@ using Microsoft.Extensions.Logging;
 /// The in-process state is the UI extension registry (extension metadata → owning script id), which is
 /// rebuilt lazily from the database, and the ids of the active scripts per trigger (see
 /// <see cref="ActiveScriptIdsTtl"/>). Handler closures are never cached; invoking an action re-executes
-/// the owning script in a fresh sandbox.
+/// the owning script in a fresh sandbox, with the top level's writes recorded and dropped and the handler's applied.
 /// </summary>
 public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
 {
@@ -461,7 +461,12 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
             _logger.LogWarning("Lua UI action '{ExtensionId}' of script '{Name}' ({Id}) not run: {Reason}", extensionId, script.Name, script.Id, refusal);
             return new LuaExecutionResult { Success = false, Error = refusal };
         }
-        return WithAccessNotes(await CreateEngine(scope.ServiceProvider).InvokeUiActionAsync(script, extensionId, context, cancellationToken), scope.ServiceProvider);
+        // The top level runs again only to rebuild the handler: its writes are recorded and dropped (as when the registry
+        // registers the script); the handler's writes are applied.
+        var provider = new UiActionLuaPlantDataProvider(scope.ServiceProvider.GetRequiredService<ILuaPlantDataProvider>());
+        var result = await CreateEngine(scope.ServiceProvider, provider)
+            .InvokeUiActionAsync(script, extensionId, context, cancellationToken, beforeHandler: provider.ApplyWrites);
+        return WithAccessNotes(result, scope.ServiceProvider);
     }
 
     public async Task<IReadOnlyList<LuaExecutionResult>> EvaluateTelemetryChangeAsync(string machineId, string metric, double value, CancellationToken cancellationToken = default)

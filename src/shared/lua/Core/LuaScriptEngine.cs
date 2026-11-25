@@ -117,18 +117,27 @@ public class LuaScriptEngine : ILuaScriptEngine
         return result;
     }
 
+    /// <summary>
+    /// Runs the action <paramref name="extensionId"/> of <paramref name="ownerScript"/>: the owning script is re-executed
+    /// in a fresh sandbox so its declarations (and the handler closure) are rebuilt, then the handler runs within the same
+    /// budget. <paramref name="beforeHandler"/> is called between the two (the backend switches the provider from
+    /// recording the top level's writes to applying the handler's, <see cref="Bridge.UiActionLuaPlantDataProvider"/>).
+    /// </summary>
     public Task<LuaExecutionResult> InvokeUiActionAsync(
         LuaScriptRecord ownerScript,
         string extensionId,
         Dictionary<string, object?>? context = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action? beforeHandler = null)
     {
-        // The owning script is re-executed in a fresh sandbox so its declarations (and the handler
-        // closure) are rebuilt, then the handler runs within the same budget.
         return ExecuteCoreAsync(
             ownerScript.Code,
             globalVariables: null,
-            afterRun: (script, ui) => ui.InvokeAction(script, extensionId, context),
+            afterRun: (script, ui) =>
+            {
+                beforeHandler?.Invoke();
+                return ui.InvokeAction(script, extensionId, context);
+            },
             cancellationToken);
     }
 

@@ -1,5 +1,6 @@
 namespace App.Shared.Lua.Core;
 
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -33,10 +34,12 @@ public interface ILuaScriptEngine
     /// <summary>
     /// Re-executes <paramref name="ownerScript"/> in a fresh sandbox and invokes the handler it registers
     /// for <paramref name="extensionId"/> with the given context, within the same execution budget.
+    /// <paramref name="beforeHandler"/> runs after the script's top level and before the handler.
     /// </summary>
     Task<LuaExecutionResult> InvokeUiActionAsync(
         LuaScriptRecord ownerScript,
         string extensionId,
         Dictionary<string, object?>? context = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        Action? beforeHandler = null);
 }
