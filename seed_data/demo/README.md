@@ -24,7 +24,7 @@ heartbeats, new machine-raised tickets and their lifecycle, spare-part consumpti
 through MQTT and the backend REST API (`docs/guide/DEV_GUIDE.md` §3.5).
 
 | Command | What it does |
-|---|---|
+| --- | --- |
 | `python3 scripts/seed_demo_data.py --dry-run [--print-sql]` | Offline validation and SQL plan; no database access |
 | `python3 scripts/seed_demo_data.py --check` | Runs everything against the DB in one transaction, then rolls back |
 | `just demo-seed` | Upserts all demo rows in one transaction. Running it again resets the story (statuses, timestamps) |
@@ -46,23 +46,23 @@ a shared or production database. The standard dev admin (`admin@heimdall.dev`) i
 separately by the Nuxt dev plugin.
 
 | Persona | E-mail | Role | Use in the demo |
-|---|---|---|---|
-| Greta Gauss | greta.gauss@nordvik-demo.example.com | plant_engineering_manager | Escalation target, owns the business unit |
-| Hugo Hertz | hugo.hertz@nordvik-demo.example.com | shift_leader | Escalated the laser ticket |
-| Kurt Kelvin | kurt.kelvin@nordvik-demo.example.com | group_leader | Maintenance lead, spare-parts PO |
-| Iris Joule | iris.joule@nordvik-demo.example.com | controls_engineer | Dedicated engineer (parallel work) |
-| Lars Lumen | lars.lumen@nordvik-demo.example.com | engineer | Quality/vision owner |
-| Ada Ampere | ada.ampere@nordvik-demo.example.com | technician | Laser specialist, works the hero ticket |
-| Otto Ohm | otto.ohm@nordvik-demo.example.com | technician | On-call electrician, **absent (training)**, laser cert **expired** |
-| Vera Volt | vera.volt@nordvik-demo.example.com | technician | PLC/controls, Line 2 owner, Otto's backup |
-| Nils Newton | nils.newton@nordvik-demo.example.com | technician | Dedicated to the housing CNC |
-| Paul Pascal | paul.pascal@nordvik-demo.example.com | technician | Fastening/pneumatics, vacation next week |
-| Mia Mohs | mia.mohs@nordvik-demo.example.com | operator | Reported the torque issue |
+| --- | --- | --- | --- |
+| Greta Gauss | <greta.gauss@nordvik-demo.example.com> | plant_engineering_manager | Escalation target, owns the business unit |
+| Hugo Hertz | <hugo.hertz@nordvik-demo.example.com> | shift_leader | Escalated the laser ticket |
+| Kurt Kelvin | <kurt.kelvin@nordvik-demo.example.com> | group_leader | Maintenance lead, spare-parts PO |
+| Iris Joule | <iris.joule@nordvik-demo.example.com> | controls_engineer | Dedicated engineer (parallel work) |
+| Lars Lumen | <lars.lumen@nordvik-demo.example.com> | engineer | Quality/vision owner |
+| Ada Ampere | <ada.ampere@nordvik-demo.example.com> | technician | Laser specialist, works the hero ticket |
+| Otto Ohm | <otto.ohm@nordvik-demo.example.com> | technician | On-call electrician, **absent (training)**, laser cert **expired** |
+| Vera Volt | <vera.volt@nordvik-demo.example.com> | technician | PLC/controls, Line 2 owner, Otto's backup |
+| Nils Newton | <nils.newton@nordvik-demo.example.com> | technician | Dedicated to the housing CNC |
+| Paul Pascal | <paul.pascal@nordvik-demo.example.com> | technician | Fastening/pneumatics, vacation next week |
+| Mia Mohs | <mia.mohs@nordvik-demo.example.com> | operator | Reported the torque issue |
 
 ## What is in the dataset
 
 | Entity (table) | Count | Highlights |
-|---|---|---|
+| --- | --- | --- |
 | Organization (`auth.organization`) | 1 | `demo-org-nordvik` |
 | Users / memberships (`auth.user`, `auth.member`) | 11 / 11 | roles from `HeimdallRoles`; optional credentials (`auth.account`) |
 | Machine groups (`machine_groups`) | 8 | Business unit → Project → 3 Lines → 1 Sub-line, plus 2 technology groups (Laser fleet, Vision) |
@@ -181,7 +181,7 @@ all tables, demo data included).
 ## Files
 
 | File | Content |
-|---|---|
+| --- | --- |
 | `plant.json` | organization, users, manufacturers, suppliers, machine groups, machines, controllers, controller links, installed parts, spare parts, components, group memberships |
 | `people.json` | skills, certificates, maintenance groups, delegation recipes + junctions, machine bindings, technician dedications, absences |
 | `tickets.json` | tickets, comments, machine service logs |

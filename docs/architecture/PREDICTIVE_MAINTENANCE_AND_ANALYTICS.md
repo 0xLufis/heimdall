@@ -9,6 +9,7 @@ This document specifies the technical architecture, mathematical foundations, an
 OT/ICS environments require continuous, non-intrusive statistical surveillance of edge controller telemetry (Industrial PCs, Soft-PLCs, Fieldbus Runtimes, and Hardware PLCs) to detect mechanical wear, thermal throttling, and process drift *before* catastrophic line failure occurs.
 
 Heimdall combines:
+
 1. **Statistical Z-Score Anomaly Detection**: Real-time outlier identification over rolling timeseries buffers.
 2. **Remaining Useful Life (RUL) & Machine Health Index**: 0–100% degradation scoring per station.
 3. **MTBF & MTTR Aggregation**: Reliability metrics derived from historical maintenance incident logs.
@@ -47,6 +48,7 @@ The Machine Health Index $H_m \in [0\%, 100\%]$ is a heuristic score computed on
 $$H_m = \operatorname{clamp}_{[0,100]}\left(100\% - (\Delta_{\text{anomalies}} \times 6.5\%) - (N_{\text{tickets}} \times 12.0\%)\right)$$
 
 Where:
+
 - $\Delta_{\text{anomalies}}$ is the count of statistical anomalies detected for the machine (0 where no telemetry series exists).
 - $N_{\text{tickets}}$ is the number of open maintenance tickets on the machine.
 
@@ -74,7 +76,7 @@ renders an explicit "No telemetry" / `—` state.
 
 ### 5.1 Data Path
 
-```
+```text
 ADS struct block (agent: simulated ADS server with dev features; fleet simulator)
         │ MQTT 5 plc_memory (protobuf AdsPlcMemoryBlock, agent key)
         ▼
@@ -109,10 +111,10 @@ and the station state (`State`, `MachineState`; string or device-state label). S
 
 ### 5.2 Station Metrics
 
-* **Yield** = (parts produced − scrap) / parts produced, from PLC counters.
-* **Quality** = reported quality, else yield. **OEE** = reported OEE, else A × P × Q when all three are reported.
-* **Throughput, cycle/target times** are taken as reported; nothing is extrapolated.
-* **Tickets / SLA**: open tickets bound to the machine; `hasSlaBreach` uses the backend rule (open Critical ticket
+- **Yield** = (parts produced − scrap) / parts produced, from PLC counters.
+- **Quality** = reported quality, else yield. **OEE** = reported OEE, else A × P × Q when all three are reported.
+- **Throughput, cycle/target times** are taken as reported; nothing is extrapolated.
+- **Tickets / SLA**: open tickets bound to the machine; `hasSlaBreach` uses the backend rule (open Critical ticket
   older than 12 h). The UI additionally evaluates each ticket's `slaDueAt` where present.
 
 ### 5.3 Operational Status
@@ -137,11 +139,11 @@ reported per CAD node).
 
 ### 5.6 Line & Fleet KPIs
 
-* Line KPIs group machines by line group: incidents (30 days), MTTR from resolved tickets, observed MTBF (mean gap
+- Line KPIs group machines by line group: incidents (30 days), MTTR from resolved tickets, observed MTBF (mean gap
   between consecutive incidents per machine), and A/P/Q/OEE averaged over stations that report them.
-* Fleet summary: controller online share, backlog, stock depletion, top-faulting machines from tickets.
+- Fleet summary: controller online share, backlog, stock depletion, top-faulting machines from tickets.
   `totalMachineHours` and `slaCompliancePercentage` are `null` until runtime counters / ticket due dates are stored.
-* Trend series come from the persisted per-minute history (`station_telemetry_minutes`, minute averages, `Telemetry:HistoryRetentionDays`, default 30). Fleet station rows carry `runtimeMtbfHours` from the PLC's operating hours counter (`machine_hours`: fields such as `fTotalMachineHours`, `OperatingHours`) over the window's incidents; the older repeat-incident interval (`averageMtbfHours`) remains for stations without that counter.
+- Trend series come from the persisted per-minute history (`station_telemetry_minutes`, minute averages, `Telemetry:HistoryRetentionDays`, default 30). Fleet station rows carry `runtimeMtbfHours` from the PLC's operating hours counter (`machine_hours`: fields such as `fTotalMachineHours`, `OperatingHours`) over the window's incidents; the older repeat-incident interval (`averageMtbfHours`) remains for stations without that counter.
   Recipe-based wear forecasting has no data source and returns no forecast.
 
 ---

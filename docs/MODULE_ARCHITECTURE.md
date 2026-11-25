@@ -5,6 +5,7 @@
 Heimdall employs a **modular feature architecture** designed around strict unidirectional dependencies. The platform is architected to operate in varying industrial deployment footprints—ranging from full-scale plant monoliths down to lean edge gateways or specialized dispatch terminals.
 
 ### Core Tenet: Inward Dependency Rule
+
 All addon modules depend strictly on the **Core Platform**. No addon module directly imports or requires another addon module, and the Core Platform contains zero dependencies on any addon.
 
 ```mermaid
@@ -68,17 +69,22 @@ Heimdall can be tailored to constrained environments or specific shopfloor roles
 Module decoupling is enforced across three distinct architectural layers:
 
 ### A. Navigation Layer (`AppSidebar.vue`, `menus.ts`)
+
 Navigation items and navigation groups declare their `requiredModule`. The sidebar computed property `visibleNavMenu` dynamically removes items whose module is disabled. Empty navigation groups are omitted automatically.
 
 ### B. Client Routing Layer (`moduleGating.global.ts`)
+
 A global Nuxt route middleware intercepts route transitions. Navigating directly (e.g. via URL bookmark) to a route belonging to a disabled module safely redirects the user to `/dashboard?module_disabled=<module>` rather than triggering runtime render errors.
 
 ### C. Server / BFF API Layer (`02.moduleGating.ts`, `featureFlags.ts`, `api/proxy/[...path].ts`)
+
 Nitro server middleware intercepts the BFF's own `/api/*` routes of each module; the generic proxy
 (`/api/proxy/<path>`, with or without `v1/`) checks the backend path it forwards (`moduleOfBackendPath`:
 `MaintenanceTicket`, `tickets`, `ticket-templates`, `Delegation`, `Technician`, `tasks` are ticketing; `inventory`,
 `Component`, `parts-catalogue` inventory; `Analytics`, `DiagnosticSnapshot` telemetry):
+
 - Incoming calls to disabled module endpoints immediately return `503 Service Unavailable` with a descriptive payload:
+
   ```json
   {
     "statusCode": 503,
@@ -91,6 +97,7 @@ Nitro server middleware intercepts the BFF's own `/api/*` routes of each module;
 ## 5. Configuration & Governance
 
 ### Environment Variables
+
 Heimdall supports multiple mechanisms for configuring and toggling modules via environment variables:
 
 1. **Individual Module Flags** (supports truthy `true`, `1`, `yes`, `on`, `enabled` and falsy `false`, `0`, `no`, `off`, `disabled`):
@@ -112,4 +119,5 @@ Heimdall supports multiple mechanisms for configuring and toggling modules via e
 *Note: Explicit individual module flags always take highest precedence over presets and lists.*
 
 ### Runtime Governance UI
+
 System Administrators can inspect and toggle modules dynamically in `/dashboard/admin/system-settings` under **Modular Feature Governance**. Preconfigured presets allow one-click alignment to target shopfloor deployment profiles.

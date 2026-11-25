@@ -14,7 +14,7 @@ Endpoints are listed in the [API Reference](../api/API_REFERENCE.md#116-task-tra
 ## 1. Concepts
 
 | Term | Meaning |
-|---|---|
+| --- | --- |
 | Task board | Heimdall's own kanban board (`/dashboard/tasks`): tasks with key `TASK-000012`, columns To do / In progress / Done, priority, severity, assignee, due date. Needs no setup. |
 | Priority | How **urgent** a board task is: `Low`, `Medium` (default), `High`, `Critical`, the same scale as ticket priority. |
 | Severity | How big the **impact** is if the work is not done: `Minor` (cosmetic, no effect on output), `Moderate` (default: degraded operation, a workaround exists), `Major` (a station or quality is significantly affected), `Critical` (production stopped or a safety risk). |
@@ -160,7 +160,7 @@ Scripts run in their owner's tenant scope; tasks of other organizations are invi
 ### 4.1 Credentials
 
 | Deployment | API | Authentication | Fill in |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Jira Cloud (`*.atlassian.net`) | REST v3 | Basic: account e-mail + [API token](https://id.atlassian.com/manage-profile/security/api-tokens) | Account e-mail, API token |
 | Jira Data Center / Server | REST v2 | Bearer personal access token (Profile → Personal Access Tokens) | Token (user name only for legacy basic auth with a password) |
 
@@ -231,7 +231,7 @@ and maps its status by value. Settings (JSON, presets for GitHub Issues, GitLab 
 on the integrations page):
 
 | Setting | Example | Meaning |
-|---|---|---|
+| --- | --- | --- |
 | `statusUrlTemplate` | `{baseUrl}/issues/{key}` | GET URL of one task (`{baseUrl}`: the connection's base URL, `{key}`: the linked key, URL-encoded). Required. |
 | `browseUrlTemplate` | `https://github.com/acme/line/issues/{key}` | Link shown to users (default: the status URL). |
 | `statusPath` / `titlePath` / `assigneePath` / `idPath` | `fields.System.State` | Dot paths into the JSON answer; array indices allowed (`assignees.0.login`), property names may contain dots (`System.State`). |

@@ -1,3 +1,5 @@
+# Lua scripting
+
 As the complexity of the project has become much much higher, defining a rule system for each and every aspect is crazy.
 So lua scripting it is.
 
@@ -26,7 +28,7 @@ sandbox, the agent's Lua plugins, a plugin design guide, a cookbook and an index
 [`docs/api/LUA_REFERENCE.md`](../../../docs/api/LUA_REFERENCE.md), derived from the code:
 
 | Topic | Reference section |
-|---|---|
+| --- | --- |
 | Which interface (server script, schedule, UI extension, browser script, agent plugin, REST) | [1](../../../docs/api/LUA_REFERENCE.md#1-which-interface-to-use) |
 | The runtimes (MoonSharp 5.2 on the server and agent, wasmoon 5.4 in the browser), limits, dialect differences | [2](../../../docs/api/LUA_REFERENCE.md#2-the-three-runtimes) |
 | Conventions: refusals, ids, dates, limits, dry runs | [3](../../../docs/api/LUA_REFERENCE.md#3-conventions-shared-by-all-apis) |

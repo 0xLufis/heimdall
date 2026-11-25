@@ -8,7 +8,7 @@ This document details the architecture, execution lifecycle, scheduling algorith
 
 The Heimdall Agent runs as a continuous background daemon on edge compute hardware: as a Windows service (e.g. Windows IoT Enterprise) or as a systemd service on Linux (e.g. Debian, Ubuntu). Beckhoff TwinCAT/BSD is not a supported target. It reports operating-system, hardware and software inventory to the central backend and, when PLC drivers are configured (`AgentConfig.PlcDrivers`), publishes PLC values read over OPC UA, Modbus TCP or Beckhoff ADS (section 7). Without configured drivers an agent publishes no PLC values outside the dev-only ADS simulation.
 
-```
+```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │                          HEIMDALL EDGE AGENT DAEMON                          │
 │                                                                              │
@@ -58,6 +58,7 @@ The Heimdall Agent runs as a continuous background daemon on edge compute hardwa
 ```
 
 ### 1.1 Initialization & Anti-Thundering-Herd Jitter
+
 When hundreds of industrial controllers restart simultaneously (for example, following a plant-wide power interruption), immediate simultaneous network connections can overwhelm network switches and central collectors.
 
 The daemon prevents this by introducing a randomized startup delay (`Worker.cs`):
@@ -66,11 +67,13 @@ $$\Delta t_{\text{startup}} \sim \text{Uniform}(0, 3\,000\text{ ms})$$
 After repeated abnormal ends (two or more in a row) the collectors additionally wait $5\text{ s} \cdot 2^{n-2}$, capped at 5 minutes (`SessionTracker.BackoffFor`).
 
 ### 1.2 Polling Loop & Drift Compensation
+
 The background worker evaluates its report triggers every 10 seconds with $\pm 1$ s jitter to avoid cyclical lockstep with other nodes:
 $$T_{\text{cycle}} = 10\,\text{s} + \text{Uniform}(-1\,\text{s}, +1\,\text{s})$$
 A report is sent only when a trigger fires (section 11); the heartbeat trigger fires at least every 60 seconds. An on-demand request (`POST /api/trigger-report`, tray icon) wakes the loop at once; one that arrives while a report is being sent is kept for the next one.
 
 ### 1.3 Local Diagnostic Web API
+
 The daemon hosts an HTTP listener on port 5998 (`LocalApi/LocalApiEndpoints.cs`). It binds to `AGENT_URLS`, which defaults to `http://127.0.0.1:5998` (loopback only); containers and the Windows test VM set `http://0.0.0.0:5998` explicitly, and the agent logs a warning at start-up when it listens on a non-loopback address. It answers only requests whose `Host` is an IP address, `localhost`, the machine's own name or a host name of `AGENT_URLS`, plus the names in `AGENT_ALLOWED_HOSTS` (400 otherwise), so a web page cannot reach it through DNS rebinding.
 
 Routes that change state or dump diagnostics require the **local API key** in the `X-Heimdall-Local-Key` header (401 otherwise; a custom header also stops cross-site browser requests). The key is `HEIMDALL_LOCAL_API_KEY` when set; otherwise the agent generates 256 random bits on first start and keeps them in `<state dir>/local-api.key`, readable only by the service account (mode 0600 on Linux; SYSTEM, Administrators and the service account on Windows, inheritance removed). The dashboard asks for the key and keeps it in `sessionStorage`; the tray icon reads the variable or the file and sends it only while the `HeimdallAgent` service alone listens on the port (section 12).
@@ -94,6 +97,7 @@ A **Recipe** is a declarative configuration document specifying what data points
 **Implementation status**: design only. The JSON Schema in 2.1 is the recipe format's only definition. The C# recipe models (`RecipeDocument` and its source, strategy and egress records in `Domain/Recipes/RecipeModels.cs`) were removed in November 2026: nothing loaded them and they had drifted from the schema (`sourceType` / `sourceConfig` / `pollingStrategy` against `sourceDriver` / `target` / `strategy`); only `EgressPriority` remains, used by the trigger engine (`Domain/Recipes/EgressPriority.cs`). The runtime merger, deadband evaluator and egress throttler sketched in sections 3 to 5 were removed in November 2026 because nothing produced readings for them (no recipe loader, no probe executors, no PLC driver) and the throttler's gzip/JSON batches had no backend consumer; they are in the git history (`MultiRecipeRuntimeMerger`, `DeadbandEvaluator`, `PriorityBandwidthThrottler`) for when the recipe engine is built. The running agent does not load or execute recipes, and nothing verifies a recipe signature. Signed commands (section 1.4) use RSA-SHA256 only; `Ed25519` in the schema below is not implemented.
 
 ### 2.1 JSON Schema
+
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -173,6 +177,7 @@ The **Multi-Recipe Runtime Merger** consolidates multiple recipes into a single 
 **Implementation status**: not implemented (design reference; an unwired prototype was removed, see section 2).
 
 ### 3.1 Canonical Source Target Key (CSTK) Deduplication
+
 Every data point target is normalized into a deterministic string key:
 $$\text{CSTK} = \text{DriverType} : \text{TargetAddress} : \text{ResourcePath}$$
 
@@ -181,11 +186,13 @@ $$\text{CSTK} = \text{DriverType} : \text{TargetAddress} : \text{ResourcePath}$$
 * The engine merges these into **exactly one physical hardware probe**.
 
 ### 3.2 Strictest Minimum-Interval Scheduling
+
 If recipe $A$ requests a tag every $1\,000\text{ ms}$ and recipe $B$ requests the same tag every $250\text{ ms}$, the merged probe executes at:
 $$T_{\text{exec}} = \min(T_1, T_2, \dots, T_k) = 250\text{ ms}$$
 Design (not implemented): when a sample arrives, it is dispatched immediately to the $250\text{ ms}$ subscriber, and decimated (downsampled) for the $1\,000\text{ ms}$ subscriber.
 
 ### 3.3 Scope & Property Union
+
 * For WMI / CIM queries: When multiple queries inspect `Win32_OperatingSystem`, their projected property lists are merged via set union ($\bigcup \text{Columns}$), running a single query rather than multiple WMI round-trips.
 * For Process monitoring: Inspection depth promotes to $\max(\text{Depth}_1, \dots, \text{Depth}_k)$.
 
@@ -224,12 +231,15 @@ The agent design uses a 4-tier prioritized queue architecture to protect factory
 | **`P3_LowInventory`** | 50,000 items | **5 m - 15 m** | ≥ 1,000 items or 5 mins elapsed | Installed software versions, SMART disk wear metrics, OS patch levels. |
 
 ### Dynamic Alarm Threshold Escalation
+
 Design (not implemented): if a standard metric in tier `P2` (e.g., motor temperature) breaches an alarm threshold ($T > 85^\circ\text{C}$), the evaluator promotes that specific telemetry packet to **`P0_CriticalAlarm`**, flushing it to the network immediately. No code promotes packets yet; the live trigger engine (section 11) escalates whole reports instead.
 
 ### Token Bucket Rate Limiter
+
 Design: a token bucket fed by an egress limit (formerly `AgentConfig.MaxNetworkEgressBytesPerSec`, removed from the configuration together with `DeadbandTolerancePercentage` and `DeltaEvaluationAlgorithm`; existing `agent.json` files that contain them still load and keep them as unknown properties), refilled continuously by elapsed wall-clock time, delaying sends when empty (`P0` exempt).
 
 ### Adaptive Compression
+
 Design: batch payloads ≥ 256 bytes compressed with GZip. Live reports are protobuf over MQTT without compression.
 
 ---
@@ -251,6 +261,7 @@ During network partitions or central server maintenance, the agent keeps every s
 **Implementation status** (November 2026): OPC UA (7.3), Modbus TCP (7.4) and ADS (7.1) clients and an OPC UA PubSub subscriber (7.7) exist and run from `AgentConfig.PlcDrivers` in every environment (7.6). OPC UA, Modbus TCP and OPC UA PubSub over MQTT are verified against real protocol implementations in tests; the ADS client is not verified against a TwinCAT runtime (7.1, *Unverified*), PubSub UDP multicast and vendor publishers are not verified (7.7). ADS sum commands, EtherCAT diagnostics, the double-buffered `_data` block read (7.2), writes to the PLC other than into the command inbox of the Heimdall bridge block over ADS (7.1, 7.2; Lua `plc.write` / `plc.command`, not verified against a TwinCAT runtime) and PubSub message security are not implemented. The operating-system probes (7.5) are real.
 
 ### 7.1 Beckhoff TwinCAT ADS & EtherCAT Diagnostics
+
 * **ADS client**: `AdsPlcDriver` (`Infrastructure/Beckhoff/`) on Beckhoff's `Beckhoff.TwinCAT.Ads` 7.0.389 and `Beckhoff.TwinCAT.Ads.TcpRouter` 7.0.389 (both MIT; the PLC side still needs its TwinCAT runtime licence). One driver per `PlcDrivers` entry with `Kind: "Ads"`; `Endpoint` is `AmsNetId[:port]` (port 851 = PLC runtime 1 by default). Per connection it connects through the AMS router, loads the symbol table, reads every configured symbol by its instance path (`MAIN.fSpindleRpm`, `GVL.stLine.nParts`; members of structures are looked up as sub-symbols), then registers an on-change ADS device notification per symbol (`Ads.ReadMode: "Notification"`, cycle = the point's `SamplingIntervalMs`) or reads all symbols every publish interval (`"Poll"`). The ADS state (`Run`, `Stop`, `Config`, ...) is read every 5 s as keep-alive and shown in the driver health (`detail`); a failed read ends the connection and the driver host reconnects with back-off. Values are good only while the runtime is in `Run`: in any other state the program does not update them, so they are bad (no data, nothing is published), also in `Poll` mode. When the runtime returns to `Run`, or the target reports that the notification handles are invalid (a downloaded program changes the symbol version, `AdsSymbolVersionChanged`; 0-size notifications, `AdsNotificationsInvalidated`), the session ends and the next one reloads the symbols and registers the notifications again. An unknown symbol is reported in the health and has no value, as is a symbol that reads but whose notification the target refuses (an ADS error of that symbol, such as the target's notification limit); the others keep updating. Values: IEC primitives as such, `TIME` / `LTIME` as milliseconds, arrays as lists; structures (struct, union, function block, program, or arrays of them) have no value: the point is bad and the driver health says the structure is not supported (configure its members as points).
 * **Writes (bridge block only)**: `AdsPlcDriver` is the only driver that implements `IPlcWriter`; OPC UA, Modbus TCP and PubSub drivers refuse writes. It writes only the scalar members of `stCommand` of the Heimdall bridge block named by `Ads.BridgeInstance` (e.g. `MAIN.fbBridge`; unset by default = every write refused; validated as a plain instance path), on behalf of Lua plugins with capability `plc.write` (`plc.write`, `plc.command`, `docs/api/LUA_AGENT_API.md` 4.6). A write is refused, with nothing sent, unless the driver is connected with the runtime in `Run`, the instance's type is `FB_HeimdallTelemetryBridge` and its `stCommand` a `ST_HeimdallBridgeCommand` (fail closed on any other type), the member path is well formed (no `..`, `^`, whitespace, negative or non-decimal index), the symbol table resolves the target to exactly that instance path below `stCommand` as a writable primitive (not a pointer, reference, property, array or structure; the comparison is on the resolved symbol's instance path, not on the requested text), the value converts to the member's type without loss (`AdsWriteValueConverter`: no truncation, rounding or wrap; NaN and infinities refused; REAL only when exact), no command is pending (`nAckRequestId` = `stCommand.nRequestId`), `fParam[i]` has i < 4, and `nRequestId` is written only as the next id. `IAdsConnection.Describe` / `WriteAsync` carry this; `BeckhoffAdsConnection` walks member and array-element sub-symbols and writes with `IValueSymbol.WriteValueAsync`. A command (`SendCommandAsync`) checks all targets first, is refused while the block's `nAckRequestId` differs from `stCommand.nRequestId`, then writes `fParam[0..3]`, `nCommand` and `nRequestId` last as separate ADS writes (not a sum command), serialised per driver. Writes are refused when the agent cannot audit them durably (no machine identity yet). Every attempt that passed the plugin's capability check is audited (refusals coalesced: one per second per plugin, the same reason once a minute, the rest counted into the next record; refusals stop being stored once the outbox is half full): agent log plus the durable audit outbox (`<state>/audit-outbox`, `IAgentAuditOutbox` in `AgentLifecycleService`), published on the `events` topic as source `AgentPlcWrite` (`heimdall.plc-write/1`) and stored by the backend in `agent_events` (message text with every field; the JSON payload is not stored). *Unverified* against a TwinCAT runtime, like the rest of the ADS client; `AdsPlcDriverTests` covers the checks against a fake connection.
 * **Router** (`Ads.RouterMode`): `System` (default) uses the host's AMS router (TwinCAT XAR or the TwinCAT ADS router service on Windows; the route to the PLC is configured there). `Embedded` starts Beckhoff's managed router (`AmsTcpIpRouter`, `AdsRouterService`) inside the agent with `Ads.LocalAmsNetId` and adds a route to `Ads.RemoteHost` per target, for Linux and Windows hosts without TwinCAT. It listens on TCP 48898, so it cannot run next to a TwinCAT router or the dev ADS simulation server; a router that does not start (port taken) is not kept: the driver reports `the embedded ADS router did not start` and its next connect attempt tries again, and a router that stopped is started again. All embedded drivers of one agent share the same `LocalAmsNetId`. The PLC needs a static route back to that Net ID and the agent's IP address (TwinCAT XAE: *Routes*, or `StaticRoutes.xml` on the PLC).
@@ -275,13 +286,16 @@ During network partitions or central server maintenance, the agent keeps every s
   * Register range `0x0300..0x0307`: Hardware ESC physical CRC error counters per port.
 
 ### 7.2 TcOpen OOP Standard & Standalone Double-Buffered Bridge
+
 * **`ITcoHeimdallTelemetry` Contract**:
   Industrial software implementing the TcOpen framework standardizes telemetry via an interface defining:
+
   ```pascal
   INTERFACE ITcoHeimdallTelemetry EXTENDS ITcoComponent
   METHOD UpdateTelemetry : BOOL
   PROPERTY SequenceId : ULINT
   ```
+
   Components output their data into a flat, strongly-typed `_data` variable containing pure IEC standard types (scalars, DUTs, flat arrays).
 * **Pointer-Free Network Safety**:
   The Heimdall Agent is designed to read `<SymbolPath>._data` as a fixed byte layout. It never attempts to dynamically traverse `POINTER TO` or `REFERENCE TO` fields across the network, eliminating memory violation risks in real-time PLC kernels. The byte-layout decoder (`StructTelemetryBinder`) exists and is unit-tested but is not used by `AdsPlcDriver`, which reads symbols through Beckhoff's typed symbol loader; reading `_data` as one raw block (and the double-buffer sequence check of `FB_HeimdallTelemetryBridge`) is not implemented. Configure the `_data` members as points instead.
@@ -290,7 +304,9 @@ During network partitions or central server maintenance, the agent keeps every s
 * **Command inbox of the bridge block** (`docs/plc/FB_HeimdallTelemetryBridge.TcPOU`): the only place the agent writes on a PLC. `stCommand : ST_HeimdallBridgeCommand` (`nRequestId : UDINT`, `nCommand : UDINT`, `fParam : ARRAY[0..3] OF LREAL`) is a `VAR_INPUT` that ADS clients write and the call of the block never assigns. When `stCommand.nRequestId` is not 0 and differs from `nAckRequestId`, the block copies the inbox to `stReceivedCommand`, sets `nAckRequestId` to its request id, counts `nCommandsReceived` and sets `bNewCommand` for that one call. Because the agent writes `nRequestId` last and writes nothing into the inbox while a command is pending, a command sent with `plc.command` is never handed over half-written, although the writes are separate ADS requests (a plugin building a command member by member with `plc.write` must also write `nRequestId` last). The lock is per driver: two driver entries for the same PLC and bridge instance are not serialised against each other. The block only latches and hands over: the PLC programmer decides what each `nCommand` means, ignores unknown ones and validates every `fParam` against the machine's limits and state. `nAckRequestId` means received, not executed; the agent reads it as a normal configured point when a plugin needs it. Not compiled or run in TwinCAT here.
 
 ### 7.3 OPC UA Client Driver
+
 `OpcUaPlcDriver` (`Infrastructure/Opc/`), on the OPC Foundation .NET Standard stack (`OPCFoundation.NetStandard.Opc.Ua.Client` 1.5.378.182, MIT). One driver per `PlcDrivers` entry with `Kind: "OpcUa"`; it runs in every environment and never produces simulated values (section 7.6 for the shared driver host).
+
 * **Endpoint selection**: `GetEndpoints` on the configured `opc.tcp://` URL, then the endpoint with exactly the configured `SecurityPolicy` (`None`, `Basic256Sha256`, `Aes128_Sha256_RsaOaep`, `Aes256_Sha256_RsaPss`) and `SecurityMode` (`None`, `Sign`, `SignAndEncrypt`); there is no downgrade when the server lacks it (the error lists what it offers). The announced host name is replaced by the configured one (servers in containers or behind NAT announce names the agent cannot resolve). Defaults: `Basic256Sha256` / `SignAndEncrypt`. `None` in the Production environment needs `AllowUnsecured: true` on the driver (section 7.6, validation).
 * **Certificates** (`OpcUaClientApplication`, under `<state dir>/opcua/pki`): `own/` holds the agent's application instance certificate (RSA 2048, SHA-256, self-signed, created on first connect; application URI `urn:<host>:Heimdall:EdgeAgent`). The server must trust it for `Sign` / `SignAndEncrypt`: copy `own/certs/*.der` into the server's trusted store. `trusted/<driver>/` and `issuers/<driver>/` (the driver name; a name that starts or ends with a dot, or is a Windows device name, is stored as `~` and its hexadecimal UTF-8, so every driver has a directory of its own) are rewritten from the configuration at every connect: the driver's `OpcUa.TrustedServerCertificatesPem` (server certificates or their CAs) and, only with `OpcUa.TrustAgentCaCertificates: true`, the agent's `TrustedCaCertificatesPem` (the agent's general trust bundle, e.g. an enterprise CA that also issues machine certificates, does not vouch for PLC servers by default). For `Sign` / `SignAndEncrypt` the server certificate must name the host of the configured `Endpoint` (DNS name or IP address in its subject alternative names; `BadCertificateHostNameInvalid` otherwise), unless that exact certificate is listed in `TrustedServerCertificatesPem` (pinned), where the host name adds nothing. Untrusted server certificates are never accepted automatically; a refused one is copied to `rejected/` and logged with its thumbprint, so an operator can review it and add it to `TrustedServerCertificatesPem`.
 * **Session**: anonymous, or `UserName` / `Password` (the password is redacted by the local API). Session timeout, keep-alive interval and operation timeout are configurable (60 s / 5 s / 15 s).
@@ -301,7 +317,9 @@ During network partitions or central server maintenance, the agent keeps every s
 * **Verified** against the OPC PLC simulation server (`mcr.microsoft.com/iotedge/opc-plc:2.15.13`) by the gated tests in `OpcUaPlcDriverTests` (`HEIMDALL_TEST_OPCUA`): unsecured read and subscription, an unknown node next to good ones, a node whose monitored item the server refuses (bad, not frozen at its first value), `Basic256Sha256` / `SignAndEncrypt` refused for an untrusted server and accepted once its certificate is configured (pinned: opc-plc's certificate names its container, not `localhost`), and reconnect after a server restart. The host-name check for CA-issued certificates and the agent CA opt-in are tested against the stack's certificate validator with a test CA (`OpcUaPlcDriverTests`), not against a server presenting a CA-issued certificate.
 
 ### 7.4 Modbus TCP Driver
+
 `ModbusTcpPlcDriver` (`Infrastructure/Modbus/`), with FluentModbus 5.3.2 (MIT) for the Modbus TCP framing. One driver per `PlcDrivers` entry with `Kind: "ModbusTcp"`; `Endpoint` is `host[:port]` (port 502 by default).
+
 * **Function codes**: `FC01` Read Coils, `FC02` Read Discrete Inputs, `FC03` Read Holding Registers, `FC04` Read Input Registers, selected by the point's `Area` (`Coil`, `DiscreteInput`, `HoldingRegister` (default), `InputRegister`). Addresses are 0-based protocol addresses (`40001` in Modicon notation is holding register `0`). Writes (`FC05`/`FC06`/`FC16`) are not implemented.
 * **Unit id**: `Modbus.UnitId` (default 1; many TCP-native devices answer only on 255 or 0).
 * **Data types** (`DataType`): `Bool` (coils and discrete inputs only), `Int16`, `UInt16` (default for registers), `Int32`, `UInt32`, `Float32`. 32-bit values span two registers in the order of `WordOrder`: `ABCD` (default, big endian, e.g. Siemens), `CDAB` (word swap, e.g. Schneider, ABB and many meters), `BADC`, `DCBA`. `ModbusEndiannessConverter` decodes them (the `Int32` decoder previously honoured only `CDAB`; it now handles all four orders and `UInt32` was added). `Scale` / `Offset` turn raw counts into engineering units (`raw * Scale + Offset`).
@@ -310,6 +328,7 @@ During network partitions or central server maintenance, the agent keeps every s
 * **Verified** in `ModbusTcpPlcDriverTests` against FluentModbus' in-process Modbus TCP server on a loopback port (hermetic, part of the default suite): unit id, all four areas, `Int16` / `UInt16` / `Int32 CDAB` / `Float32 ABCD`, scaling, an exception response next to good requests, and reconnect after the server went away. Not verified against vendor hardware.
 
 ### 7.5 Operating System & Hardware Inspection Probes
+
 * **Windows Hardware Probes**:
   * P/Invoke queries against `setupapi.dll` and `cfgmgr32.dll` matching `GUID_DEVCLASS_NET` to detect installed Beckhoff Real-Time Virtual Ethernet adapters (`TcRTEthernet`, `TcEth`).
   * Registry scanner querying 32-bit and 64-bit uninstall hives:
@@ -321,8 +340,8 @@ During network partitions or central server maintenance, the agent keeps every s
 * **Process CPU Delta Sampling**:
   Measures process CPU usage by recording user/kernel time deltas divided by system wall-clock elapsed time across sampling intervals, rather than relying on instantaneous, uncalibrated counters.
 
-
 ### 7.6 Driver Host, Configuration & Health
+
 * **Configuration**: `AgentConfig.PlcDrivers` in `agent.json` (local file or signed `UPDATE_CONFIG`; `POST /api/config` changes only `BackendUrl`), a list of `{ Name, Kind, Enabled, Endpoint, StationId, SymbolName, PublishIntervalMs, Points[], OpcUa | Modbus | Ads | OpcUaPubSub }`. A point is `{ Field, Address, Scale, Offset }` plus the protocol's own settings (`SamplingIntervalMs`, `DeadbandType` / `DeadbandValue` for OPC UA; `Area`, `DataType`, `WordOrder` for Modbus; `DataType` for PubSub RawData fields). `packaging/agent/plc-drivers.example.json` has one example per kind and ships with the agent packages; the test suite validates it.
 * **Validation** (`PlcDriverConfigValidator`, part of `AgentConfigValidator`): unique names (at most 32 drivers), a block symbol (`SymbolName`, default `{Kind}.{Name}`) that no other enabled driver publishes (ADS: for the same `AmsNetId:port`), because the backend tells blocks apart by AMS address and symbol name, known kinds, endpoint syntax per kind (opc.tcp URL, `host[:port]`, AMS Net ID), 1-1000 points with unique field names, node id / register / symbol syntax, Modbus area and data type compatibility, finite scale, interval and timeout ranges, matching OPC UA policy and mode, parseable trust list, OPC UA `None` in the Production environment only with `AllowUnsecured`, embedded ADS router settings (one shared `LocalAmsNetId`), the PubSub settings of 7.7. A configuration update with a broken enabled driver is refused; a broken driver read from disk is disabled (`Enabled: false`, kept in the file) and the issue is listed under `diagnostics.configuration.issues` in `/api/status`. Problems of disabled drivers are warnings.
 * **Running** (`PlcDriverHost`, hosted service): starts every enabled driver in every environment, without dev features and without any simulation fallback, and restarts all drivers when the enabled driver configuration or the agent's CA bundle (`TrustedCaCertificatesPem`, which OPC UA trust lists and `mqtts://` PubSub drivers use) changes (checked every 5 s). Publishing, the configuration check, the Modbus poll interval, the ADS keep-alive and the PubSub message timeout are timed on the monotonic clock, so a wall-clock step (NTP, an operator setting the clock) does not pause them; the timestamps in blocks and health stay wall-clock times. Each driver reconnects on its own with back-off (1 s doubling to 60 s, +/- 20 % jitter, reset after a session that delivered values stayed connected for at least 60 s); while it is disconnected its values are marked bad and nothing is published for it.
@@ -331,7 +350,9 @@ During network partitions or central server maintenance, the agent keeps every s
 * **Packaging**: the OPC Foundation stack (client and PubSub) and the Beckhoff libraries are bundled into `heimdall-agent.exe`; single-file publishing of them is not verified on Windows.
 
 ### 7.7 OPC UA PubSub Subscriber
+
 `OpcUaPubSubPlcDriver` (`Infrastructure/OpcPubSub/`), one driver per `PlcDrivers` entry with `Kind: "OpcUaPubSub"`, for PLCs that publish OPC UA Part 14 NetworkMessages instead of (or next to) serving an OPC UA server. It sits behind the same `IPlcDriver` contract, so validation, back-off, health and the `plc_memory` publish path (7.6) are unchanged.
+
 * **Stack**: decoding uses the OPC Foundation PubSub library (`OPCFoundation.NetStandard.Opc.Ua.PubSub` 1.5.378.182, MIT, the same version as the client stack): `UadpNetworkMessage` / `JsonNetworkMessage` decode each message against one `DataSetReaderDataType` built from the driver configuration (`OpcUaPubSubDecoder`). There is no Heimdall UADP or JSON decoder. The library's own `UaPubSubApplication` and transports are not used: its MQTT connection does not report the broker session, reconnects on its own 5 s loop, logs every message at Information, validates broker certificates through OPC certificate stores on disk and is built against MQTTnet 5.0 (the agent uses 5.2); the agent's transports below feed the library's decoders instead. The library's publisher side (`UaPubSubApplication` with MQTT and UDP transports, `CreateNetworkMessages`) is what the tests publish with.
 * **Transports** (by `Endpoint` scheme):
   * `mqtt://host[:1883]` / `mqtts://host[:8883]` (`MqttPubSubTransport`, MQTTnet, MQTT 3.1.1, clean session): `OpcUaPubSub.Topic` (data, `+` / `#` allowed) and `MetaDataTopic`, both at QoS 0; `UserName` / `Password` (the password is redacted like the other secrets); `ClientId` (default `heimdall-pubsub-<name>-<random>`). `mqtts://` checks the broker certificate (host name and chain) against `TrustedBrokerCertificatesPem` plus the agent's `TrustedCaCertificatesPem`, or the operating system's trust store when both are empty; `ClientCertificatePath` / `ClientCertificatePassword` add a PKCS #12 client certificate. "Connected" is the broker session; a lost session or a refused subscription reconnects with the driver back-off. Encodings: `Json` (default) and `Uadp`.
@@ -356,7 +377,7 @@ There is no gRPC in Heimdall. Agents and the fleet simulator publish protobuf me
 
 **External broker** (`MQTT_EMBEDDED_BROKER=false`): the ACL above is the embedded broker's; configure the same on the external broker. Mosquitto example (`mosquitto.conf`: `allow_anonymous false`, `password_file`, `acl_file`; one password entry per agent user name or a plugin that checks the agent key):
 
-```
+```text
 # backend ingestion account (MQTT_BACKEND_USERNAME / MQTT_BACKEND_PASSWORD)
 user heimdall_backend
 topic read heimdall/devices/+/system_info
@@ -400,14 +421,14 @@ EMQX / HiveMQ: an authorization rule per client that allows publish on `heimdall
 
 **Parallel ingestion** (`Services/Mqtt/MqttIngestionDispatcher.cs`): the MQTT receive handler only copies the message, stamps the receive time and queues it; it never waits for the database. Each device (machine identifier in the topic) has its own FIFO lane, so one controller's messages are processed in order (heartbeat before PLC block, change gate per symbol), while up to `Mqtt:IngestionParallelism` devices are processed at once (default `0` = core count clamped to 2..8; `1` = the old strictly sequential behaviour). A worker takes at most 16 messages from a lane before moving it to the back of the ready queue, so a chatty controller cannot starve the others.
 
-- **Coalescing** (`Mqtt:CoalescePlcMemory`, default on): a queued `AdsPlcMemoryBlock` is replaced in place by a newer block of the same symbol (`PlcMemoryChangeGate.Key`), so under load the backend skips intermediate samples instead of falling further behind. Batches (`AdsPlcMemoryBatch`), system info and events are never coalesced.
-- **Bound** (`Mqtt:IngestionLaneCapacity`, default 256 per device): on overflow the oldest queued PLC block is dropped. System info and agent events may overrun the capacity, but at most up to twice it per device, and only while all lanes together hold less than `Mqtt:IngestionMaxPendingBytes` (default 256 MiB) of payload; beyond either bound the incoming message is dropped and counted (`overflowed`).
-- **Packet size** (`MQTT_MAX_PACKET_SIZE` / `Mqtt:MaxPacketSizeBytes`, default 4 MiB, fixed header included): the embedded broker's TCP endpoint (`PacketSizeLimitedTcpServerAdapter`) follows the MQTT framing on the read side and closes a connection as soon as a packet announces more, before the packet is buffered (MQTTnet 5.2 has no limit of its own and buffers up to 256 MiB); counted and logged. The backend's own client is raised to the protocol maximum after it authenticated (plugin packages travel as commands).
-- **Quarantine**: `malformed_telemetry_quarantine` stores at most 64 KiB of a payload (Base64 of the first 48 KiB, with a truncation note in the reason) and keeps records `Telemetry:QuarantineRetentionDays` (default 14), deleted by the hourly retention sweep of `TelemetryHistoryRecorder`.
-- **Receive-time freshness**: `ProcessPlcMemoryAsync` gets the MQTT receive time, which the change gate and `StationFreshnessTracker` use, so a backlog no longer makes old data look fresh.
-- **Shared state**: the station snapshot read-merge-write is serialised per station (striped in-process locks), since two controllers bound to one station can now be ingested at the same time. Across several backend instances the snapshot is still last-writer-wins.
-- **Delivery**: QoS 1 messages are acknowledged when queued. On shutdown the workers get 5 s to drain; whatever is still queued then is lost (the agents resend system info and PLC blocks on their next cycle).
-- **Monitoring**: `GET /api/v1/admin/mqtt-ingestion` (system administrators) returns received / processed / failed / coalesced / dropped / overflowed counts, pending messages and bytes, device lanes and the last and maximum queue delay. The backend logs a warning at most once a minute while the queue delay exceeds 5 s.
+* **Coalescing** (`Mqtt:CoalescePlcMemory`, default on): a queued `AdsPlcMemoryBlock` is replaced in place by a newer block of the same symbol (`PlcMemoryChangeGate.Key`), so under load the backend skips intermediate samples instead of falling further behind. Batches (`AdsPlcMemoryBatch`), system info and events are never coalesced.
+* **Bound** (`Mqtt:IngestionLaneCapacity`, default 256 per device): on overflow the oldest queued PLC block is dropped. System info and agent events may overrun the capacity, but at most up to twice it per device, and only while all lanes together hold less than `Mqtt:IngestionMaxPendingBytes` (default 256 MiB) of payload; beyond either bound the incoming message is dropped and counted (`overflowed`).
+* **Packet size** (`MQTT_MAX_PACKET_SIZE` / `Mqtt:MaxPacketSizeBytes`, default 4 MiB, fixed header included): the embedded broker's TCP endpoint (`PacketSizeLimitedTcpServerAdapter`) follows the MQTT framing on the read side and closes a connection as soon as a packet announces more, before the packet is buffered (MQTTnet 5.2 has no limit of its own and buffers up to 256 MiB); counted and logged. The backend's own client is raised to the protocol maximum after it authenticated (plugin packages travel as commands).
+* **Quarantine**: `malformed_telemetry_quarantine` stores at most 64 KiB of a payload (Base64 of the first 48 KiB, with a truncation note in the reason) and keeps records `Telemetry:QuarantineRetentionDays` (default 14), deleted by the hourly retention sweep of `TelemetryHistoryRecorder`.
+* **Receive-time freshness**: `ProcessPlcMemoryAsync` gets the MQTT receive time, which the change gate and `StationFreshnessTracker` use, so a backlog no longer makes old data look fresh.
+* **Shared state**: the station snapshot read-merge-write is serialised per station (striped in-process locks), since two controllers bound to one station can now be ingested at the same time. Across several backend instances the snapshot is still last-writer-wins.
+* **Delivery**: QoS 1 messages are acknowledged when queued. On shutdown the workers get 5 s to drain; whatever is still queued then is lost (the agents resend system info and PLC blocks on their next cycle).
+* **Monitoring**: `GET /api/v1/admin/mqtt-ingestion` (system administrators) returns received / processed / failed / coalesced / dropped / overflowed counts, pending messages and bytes, device lanes and the last and maximum queue delay. The backend logs a warning at most once a minute while the queue delay exceeds 5 s.
 
 **Backend processing** of PLC memory blocks: `PlcMemoryChangeGate` drops unchanged blocks (keep-alive every 10 s; arrival is still recorded for freshness), `StationTelemetryExtractor` builds the station snapshot, which is cached and pushed over SignalR (`StationTelemetryReceived`, `StationOscillationReceived`).
 
@@ -440,26 +461,29 @@ sequenceDiagram
 ## 8. Cryptographically Signed Plugins, Sandboxing & Extension API
 
 ### 8.1 Plugin signatures: user signature and Heimdall countersignature
+
 Plugins are double-signed; the whole model, the envelope format and the backend checks are in
 `SECURITY_AND_COMPLIANCE.md` section 11:
-- **Engineer**: signs the SHA-256 of the package (`package.json`, manifest and files) with their user certificate
+
+* **Engineer**: signs the SHA-256 of the package (`package.json`, manifest and files) with their user certificate
   (`scripts/sign-plugin.sh`, `Sign-HeimdallPlugin.ps1`) and registers it with `POST /api/v1/plugin/signed`
   (`PluginManagement`). The backend checks the signature, the chain to a trusted CA, revocation and that the
   certificate maps to the caller, then countersigns with its server certificate (`urn:heimdall:machine:heimdall-server`,
   issued by the Heimdall CA). The `INSTALL_PLUGIN` command that carries the bundle is signed with the command key like
   every command (section 1.4).
-- **Agent** (`PluginManager.VerifyDoubleSignature`): verifies both signatures and both certificate chains against
+* **Agent** (`PluginManager.VerifyDoubleSignature`): verifies both signatures and both certificate chains against
   `TrustedCaCertificatesPem`, requires the countersigner's server identity and an issuer the trust bundle marks as the
   Heimdall CA (the `Heimdall-Trust-Source: heimdall-self-signed` / `heimdall-subordinate` line the backend's bundle
   writes before each certificate), checks that the files equal the signed package and takes the manifest and files
   from the signed package. A bundle without the marks (written by hand or before the marks existed) makes the agent
   refuse new plugins with a reason that says to push the trust bundle; plugins installed earlier keep loading on the
   check they passed, with a warning, until the marked bundle arrives. Stored bundles are verified again at every start.
-- **Legacy signature**: the backend also signs the payload hash with its command key; the agent counts that single
+* **Legacy signature**: the backend also signs the payload hash with its command key; the agent counts that single
   signature (checked against `ServerPublicKey`, or `HEIMDALL_MASTER_PUBLIC_KEY` when that is empty) only in plugin
   dev mode (8.2).
 
 ### 8.2 Plugin dev mode exists only in dev builds
+
 Release builds have no plugin dev mode: they install, load and run only double-signed plugins in every environment,
 and log at start that `AllowUnsignedPlugins` is ignored when it is set. In dev builds (`HEIMDALL_DEV`, `PluginDevMode`)
 dev mode applies when `Environment` in `agent.json` is `Development` or `Test`, or with the local
@@ -468,11 +492,13 @@ switch on). In dev mode unsigned, single-signed or legacy-signed bundles are ins
 reported so); everything else about them (capabilities, confinement, supervision) is unchanged.
 
 ### 8.3 Secret Scrubbing & Path Traversal Protections
-- **Secret Scrubbing**: Sensitive environment variables (`HEIMDALL_AGENT_KEY`, `HEIMDALL_MASTER_PRIVATE_KEY`, `HEIMDALL_ENCRYPTION_KEY`, `HEIMDALL_LOCAL_API_KEY`, `HEIMDALL_EXTENSION_KEY`, `HEIMDALL_TERMINAL_TOKEN`) are stripped before spawning child plugin processes; the extension key is handed over only to plugins that declare `localapi`.
-- **Path Containment**: plugin ids are lower-case slugs (`PluginIds`), and every per-plugin directory (stored versions, sandbox, data) must be a direct child of its root (`PluginDirectories.ChildOf`); the sandbox is rebuilt from the signed files for every start and execution without following links, and is read-only for the plugin (`AGENT_PLUGINS.md` section 3).
-- **Process Supervision**: Command plugins run with strict execution timeouts controlled via `CancellationTokenSource`; service plugins run under the plugin host's supervisor (8.5).
+
+* **Secret Scrubbing**: Sensitive environment variables (`HEIMDALL_AGENT_KEY`, `HEIMDALL_MASTER_PRIVATE_KEY`, `HEIMDALL_ENCRYPTION_KEY`, `HEIMDALL_LOCAL_API_KEY`, `HEIMDALL_EXTENSION_KEY`, `HEIMDALL_TERMINAL_TOKEN`) are stripped before spawning child plugin processes; the extension key is handed over only to plugins that declare `localapi`.
+* **Path Containment**: plugin ids are lower-case slugs (`PluginIds`), and every per-plugin directory (stored versions, sandbox, data) must be a direct child of its root (`PluginDirectories.ChildOf`); the sandbox is rebuilt from the signed files for every start and execution without following links, and is read-only for the plugin (`AGENT_PLUGINS.md` section 3).
+* **Process Supervision**: Command plugins run with strict execution timeouts controlled via `CancellationTokenSource`; service plugins run under the plugin host's supervisor (8.5).
 
 ### 8.5 Plugin lifecycle, capabilities and built-in plugins
+
 Manifest schema 2 (optional fields, schema-1 manifests keep working) adds the plugin kind (`Command` one-shot or
 `Service` long-running), declared capabilities (`network`, `fs.read:<path>`, `plc.read`, `plc.write`,
 `localapi`, `display`, `process`, `secret:<name>`) checked against `AllowedPluginCapabilities`, agent version /
@@ -486,26 +512,31 @@ status is reported as inventory component `plugin:<id>`. The first built-in plug
 windows on Windows services). Design and details: [`AGENT_PLUGINS.md`](AGENT_PLUGINS.md).
 
 ### 8.4 Local Extension REST API (`/api/v1/extensions/*`)
+
 For local applications (e.g., Python vision algorithms, barcode scanners, proprietary C++ test benches), the daemon exposes an authenticated HTTP REST interface:
-- `GET /api/v1/agent/status`: Status check and health reporting.
-- `POST /api/v1/extensions/components`: Register custom hardware sensors or sub-devices.
-- `POST /api/v1/extensions/telemetry`: Push custom time-series measurements.
-- `POST /api/v1/extensions/events`: Stream custom alarms and operational events.
-- `POST /api/v1/agent/sync`: Trigger immediate synchronization to the backend.
-- Guarded by `ExtensionAuthFilter` (constant-time comparison): every caller presents the key, loopback ones too (401 otherwise). There always is one: `ExtensionApiKey` in `agent.json`, `HEIMDALL_EXTENSION_KEY`, or the key the agent generates on its first start in `<state>/extension-api.key`. `GET /api/v1/agent/status` is open.
-- Telemetry and events are queued in bounded queues (10,000 points / 1,000 events, 4 MiB each, oldest dropped first) and forwarded by `ExtensionForwarder` while the broker connection is up: points on the device's `telemetry` topic (`canonical_key` `Extension:<source>:<key>`), events on its `events` topic with source `Extension.<source>`. Requests and answers: `docs/api/API_REFERENCE.md` section 6.1.
+
+* `GET /api/v1/agent/status`: Status check and health reporting.
+* `POST /api/v1/extensions/components`: Register custom hardware sensors or sub-devices.
+* `POST /api/v1/extensions/telemetry`: Push custom time-series measurements.
+* `POST /api/v1/extensions/events`: Stream custom alarms and operational events.
+* `POST /api/v1/agent/sync`: Trigger immediate synchronization to the backend.
+* Guarded by `ExtensionAuthFilter` (constant-time comparison): every caller presents the key, loopback ones too (401 otherwise). There always is one: `ExtensionApiKey` in `agent.json`, `HEIMDALL_EXTENSION_KEY`, or the key the agent generates on its first start in `<state>/extension-api.key`. `GET /api/v1/agent/status` is open.
+* Telemetry and events are queued in bounded queues (10,000 points / 1,000 events, 4 MiB each, oldest dropped first) and forwarded by `ExtensionForwarder` while the broker connection is up: points on the device's `telemetry` topic (`canonical_key` `Extension:<source>:<key>`), events on its `events` topic with source `Extension.<source>`. Requests and answers: `docs/api/API_REFERENCE.md` section 6.1.
 
 ### 8.5 Component Tree Integration & Inventory Attachment
+
 Custom components registered via the Extension API are merged into the machine hierarchy:
-- `ExtensionComponentContributor` packages active sensors into the agent's telemetry payload.
-- `TelemetryIngestionService` links the sensor to its parent equipment using `BaseInventoryItem.ParentId`.
-- The station component views (`StationPhysicalView.vue`) display custom sensors with `[Signed]` and `[Dev Sandbox]` trust badges, allowing operators to inspect dynamic JSON state directly from the CAD map or machinery views.
+
+* `ExtensionComponentContributor` packages active sensors into the agent's telemetry payload.
+* `TelemetryIngestionService` links the sensor to its parent equipment using `BaseInventoryItem.ParentId`.
+* The station component views (`StationPhysicalView.vue`) display custom sensors with `[Signed]` and `[Dev Sandbox]` trust badges, allowing operators to inspect dynamic JSON state directly from the CAD map or machinery views.
 
 ---
 
 ## 9. Beckhoff TwinCAT ADS Simulation Server (Port 48898)
 
 The agent daemon includes a high-performance in-memory Beckhoff TwinCAT ADS simulation server (`AdsSimulationServer.cs`) listening on standard ADS TCP port **48898**:
+
 * **AMS Net ID**: `5.80.201.44.1.1:851` (TwinCAT 3 PLC Runtime 1).
 * **AMS/TCP Protocol Framing**:
   * Decodes 6-byte AMS/TCP headers and 32-byte AMS packet headers.
@@ -532,6 +563,7 @@ The agent daemon includes a high-performance in-memory Beckhoff TwinCAT ADS simu
 ## 11. Reporting Trigger Engine & Selective Slice Filtering
 
 To eliminate redundant bandwidth usage across industrial OT networks, the worker evaluates `TelemetryTriggerEngine.cs` every 10 s (± 10 %) and sends a report only when a trigger fires:
+
 * **`HeartbeatTrigger`**: a liveness report every 60 s. The interval is fixed in code; `HeartbeatIntervalSeconds` in `agent.json` sets how often the supervisor runs its checks, not this interval. The first report after a start is a full snapshot, later ones carry `HeartbeatOnly` slices.
 * **`ThresholdTrigger`**: reports once when a value enters a worse band, not on every 10 s cycle while it stays there (the heartbeat keeps reporting the values); a band is left only 1 GB (1 °C) past its threshold, so a value hovering at a threshold does not fire again and again:
   * OS Drive free space $\le 15$ GB: Triggers `P1_HighOperational`.
@@ -574,5 +606,3 @@ To eliminate redundant bandwidth usage across industrial OT networks, the worker
   * Industrial dark-theme interface matching Heimdall design language.
   * Live status cards: Host Environment, TwinCAT ADS Simulation, PLC Drivers (state, points, errors per configured driver), and Trigger Engine.
   * Diagnostic and control APIs: `GET /api/status`, `POST /api/trigger-report`, `POST /api/ads/toggle`, and `GET/POST /api/config`; the control and write calls send the local API key typed into the Connection Settings card (section 1.3).
-
-

@@ -1,6 +1,7 @@
 # Agent
 
 ## Plugins (design: `docs/architecture/AGENT_PLUGINS.md`)
+
 - [x] Manifest schema 2 (kind, capabilities, agent version range, target OS, dependencies, configuration schema, service options); schema-1 manifests still load as Command plugins with the legacy capability set.
 - [x] Signed manifest authoritative: kind / capabilities / versions come from the double-signed package, not from the unsigned copy in the bundle.
 - [x] Capability policy (`AllowedPluginCapabilities`) enforced at install, rollback, every start / execution and in the plugin context (secrets, process launch, paths); a remote config update cannot widen it.
@@ -32,6 +33,7 @@
 - [ ] `PLUGIN_CONTROL` configure payloads with secrets (e.g. the kiosk token) are stored in plain text in `queued_agent_commands` like `UPDATE_CONFIG`; encrypt command payloads at rest.
 
 ## Kiosk browser (`heimdall.kiosk-browser`)
+
 - [x] Headless / Kiosk / App modes; Edge / Chrome / Chromium discovery on Windows and Linux; dedicated profile; loopback DevTools; health via `/json/version` + page target; restart with back-off; `Browser.close` then kill on stop.
 - [x] Token delivered by DevTools navigation (never on the command line), redacted in logs and statuses, in the launch spec only with the local API key.
 - [x] Visible modes delegated to the tray runner when the agent cannot show windows (Windows service, session 0); tray re-opens the window; agent monitors and reloads it over DevTools.

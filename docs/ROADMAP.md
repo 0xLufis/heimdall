@@ -5,6 +5,7 @@
 ---
 
 ## Milestone 1: Monorepo Organization, Direct V1 API & Contracts
+
 - [x] Standardize repository structure (`frontend/web`, `simulators/fleet/`, `shared/Heimdall.Contracts/`, `tools/cad/`, `tools/dev_manager.py`).
 - [x] Version REST API controllers directly under `api/v1/` (`[Route("api/v1/[controller]")]`) without legacy fallbacks.
 - [x] Version Protobuf contracts (`package heimdall.telemetry.v1;`). *(Originally gRPC; superseded by MQTT 5 transport, the protos now only define messages.)*
@@ -13,6 +14,7 @@
 ---
 
 ## Milestone 2: Enterprise Identity, Dynamic Security Groups & RBAC Governance
+
 - [x] Add fine-grained ASP.NET Core authorization policies (`SystemAdministration`, `EndpointConfigManagement`, `RemoteExecution`, `MaintenanceOperations`).
 - [x] Lock endpoint configuration updates and remote execution behind engineering and higher roles (`admin`, `system_admin`, `lead_engineer`, `engineer`, `controls_engineer`).
 - [x] Implement dynamic Active Directory and Microsoft Entra ID Security Group mapping (`SecurityGroupMapping`, `DynamicSecurityGroupClaimsTransformer`).
@@ -21,6 +23,7 @@
 ---
 
 ## Milestone 3: Master System Governance & Edge Agent Encryption Policies
+
 - [x] Create Master System Settings entity and backend management controllers (`SystemSetting`, `SystemSettingsController`).
 - [x] Create Master System Governance Admin UI (`/dashboard/admin/system-settings`) covering:
   - Auth & Session Governance (Session TTL, MFA enforcement, failed login lockout).
@@ -32,6 +35,7 @@
 ---
 
 ## Milestone 4: Seed Data Pipeline & Industrial Simulator Suite
+
 - [x] Create unified transactional seed generator and referential integrity validator (`seed_data/seed_pipeline.py`).
 - [x] Build multi-device object-oriented Industrial Edge Fleet Simulator (`simulators/fleet/fleet_simulator.py`) supporting TwinCAT ADS, SIMATIC, Linux edge terminals, sine-wave telemetry, anomaly injection, and live CLI monitoring.
 - [x] Build Dev Manager orchestrator & health checker (`tools/dev_manager.py`).
@@ -39,6 +43,7 @@
 ---
 
 ## Milestone 5: Specialized Subagent Roster for Future Development
+
 The following subagents are defined for specialized execution of upcoming roadmap features:
 
 1. **`agent_system_governance`**: Oversees RBAC policies, certificate lifecycles, and configuration synchronization between the master backend and edge daemons.
@@ -50,6 +55,7 @@ The following subagents are defined for specialized execution of upcoming roadma
 ---
 
 ## Milestone 6: Upcoming Milestones
+
 - [ ] Implement a live OPC UA server node manager (the in-memory `OpcUaGatewayService` placeholder had no listener or caller and was removed in refactoring round r5).
 - [x] Implement Copia Git webhook handler in `backend/Heimdall.Backend.Api/Services/CopiaIntegrationService.cs`.
 - [x] Build `/dashboard/telemetry` live SignalR gauge visualizer in Nuxt 4.
@@ -60,6 +66,7 @@ The following subagents are defined for specialized execution of upcoming roadma
 ## Milestone 7: Security Audit Remediation & Hardening
 
 ### Critical Priority (Immediate Action Required)
+
 - [x] **SEC-001**: Remove hardcoded database credentials and connection strings from version-controlled configs (`appsettings.json`, `appsettings.Development.json`, `docker-compose.yml`, `Program.cs`, `db.ts`, `AppDbContextFactory.cs`).
 - [x] **SEC-002**: Disallow hardcoded AES-256-GCM dev encryption key fallback across non-development environments and strictly enforce `HEIMDALL_ENCRYPTION_KEY` (`AppDbContext.cs`).
 - [x] **SEC-003**: Enforce `[Authorize]` attributes on all unauthenticated GET API endpoints across `ClientPcController`, `MachineController`, `InventoryController`, `MaintenanceTicketController`, and `DashboardController`.
@@ -67,6 +74,7 @@ The following subagents are defined for specialized execution of upcoming roadma
 - [x] **SEC-005**: Secure the telemetry ingestion endpoint to prevent unauthenticated telemetry injection and command interception. *(Originally the gRPC `SystemInfoCollectorService` with mTLS; superseded: gRPC was removed, ingestion is MQTT 5 authenticated by the agent key.)*
 
 ### High Priority
+
 - [x] **SEC-006**: Deprecate or gate the HTTP dev seed endpoint (`seed-admin.get.ts`) behind authenticated administrative CLI tooling to prevent unauthorized mass account generation.
 - [x] **SEC-007**: Restrict Swagger UI and OpenAPI documentation generation to `Development` environment only (`Program.cs`).
 - [x] **SEC-008**: Implement ASP.NET Core rate limiting middleware (`Microsoft.AspNetCore.RateLimiting`) on sensitive API routes and authentication endpoints.
@@ -76,6 +84,7 @@ The following subagents are defined for specialized execution of upcoming roadma
 - [x] **SEC-012**: Parameterize PostgreSQL role initialization scripts (`01-init-roles.sql`) using secrets or environment variables instead of plaintext DDL passwords.
 
 ### Medium Priority
+
 - [x] **SEC-013**: Configure strict Content Security Policy (CSP) headers in Nuxt/Nitro server config.
 - [x] **SEC-014**: Enable HTTP Strict Transport Security (HSTS) with `app.UseHsts()` in backend production pipelines.
 - [x] **SEC-015**: Secure or disable pgAdmin container exposure on public port 5050 in default compose files.
@@ -84,21 +93,23 @@ The following subagents are defined for specialized execution of upcoming roadma
 - [x] **SEC-018**: Pin Docker container base images to immutable SHA256 digests rather than mutable tags (`latest`, `18`, `10.0`).
 
 ### Low Priority
+
 - [x] **SEC-019**: Replace `Math.random()` with `crypto.randomUUID()` for organization and member ID generation (`seed-admin.get.ts`).
 - [x] **SEC-020**: Restrict `AllowedHosts` in `appsettings.json` from `*` to specific production domains.
 - [x] **SEC-021**: Evaluate encryption or session-scoped isolation for offline operational data stored in browser `localStorage`.
 - [x] **SEC-022**: Integrate automated SAST, dependency auditing (`dotnet list package --vulnerable`, `bun audit`), and license compliance scanning into `.github/workflows/ci.yml`.
 - [x] **SEC-023**: Enforce strict requirement for `BETTER_AUTH_SECRET` without fallback in production runtime configuration (`auth.ts`).
 
-
 ## Better UI for Telemetry, SignalR fixes, Fix the broken organizations tab
-###UI
+
+### UI
+
 - [x] **Look abd feel**: General UI/UX experience for configuring
 - [x] **Backend for the templating**: Make sure templating works for sane use cases (test for edge cases and bugs later)
 - [x] **Fix the org tab**: Make sure the org tag actually uses the OU based org structure if any exists
 
-
 ## Decouple from Current AD Specific Feature
+
 - [x] **Make user mgmt an interfaced function for use with non AD deployments**: Specified `IIdentityDirectoryService` interface with `DatabaseIdentityService` (Better-Auth default), `LdapOpenDirectoryService` (RFC 4511/FreeIPA), and `EntraIdGraphIdentityService` in `docs/architecture/IDENTITY_AND_COMPUTER_MANAGEMENT_DECOUPLING.md`.
 - [x] **Look into alternative computer mgmt systems**: Evaluated autonomous edge self-registration (originally outbound gRPC port 5001, now outbound MQTT port 1883), subnet mDNS/ARP discovery, EtherCAT/PROFINET bus scanning, and Ansible/SaltStack inventory sync.
 - [x] **Look into how much the day to day operation relies on AD in case of downtimes or migration away from AD**: Verified zero operational impact — local Better-Auth credentials, edge telemetry streaming, real-time SignalR notifications, and maintenance ticketing function independently of AD connectivity.
@@ -110,11 +121,13 @@ The following subagents are defined for specialized execution of upcoming roadma
 > Halted investigation goals — carry forward for implementation.
 
 ### Crash & Scaling
+
 - [x] **STAB-001**: Investigate OOM/crash root cause — confirm EF Core 5-level Include chain with Cartesian explosion is fully mitigated after `AsNoTracking()` + 2-level Include cap applied to `AssetRepository.cs`.
 - [x] **STAB-002**: Profile Redis serialization under load — ensure no cyclic object graphs reach `CacheService.SetAsync`. Added `ReferenceHandler.IgnoreCycles` and cyclic reference suppression in `CacheService.cs`.
 - [x] **STAB-003**: Add Redis diffing — before writing to Redis, compare the new payload hash (SHA-256 of serialized value) against a stored hash key in `CacheService.cs`. Skip the write if unchanged. Prevents redundant full-object overwrites under high-frequency polling scenarios.
 
 ### Hardware Component Polling
+
 - [x] **POLL-001**: Reduce hardware component telemetry polling interval from 2 seconds to a configurable minimum of 10–30 seconds for stable components (CPU clock, memory slots, disk specs). Added static hardware and OS config cache with configurable TTL in `SystemInfoService.cs`.
 - [x] **POLL-002**: Gate polling interval via `HardwarePollIntervalSeconds` in `AgentConfig` and `ConfigurationService` so it can be tuned at runtime via signed config payloads.
 
@@ -142,6 +155,7 @@ The following subagents are defined for specialized execution of upcoming roadma
 ---
 
 ## Milestone 11: Enterprise Organization Model, Inventory Segmentation & Machine Hierarchy
+
 - [x] **ORG-GOV-001**: Expand system administrative roles to `system_admin`, `heimdall_admin`, `it_admin`, and `engineering_admin` (segregating engineering admin from line management) with dynamic claims transformation and pseudo-IT admin role inheritance.
 - [x] **USER-CARD-001**: Implement user profile card and user account settings page (`/dashboard/settings`) with title, department, presence, and MFA policy configuration.
 - [x] **INV-SEG-001**: Segment inventory model into Serialized Parts (`isStockItem = false`, `InMachine`, `InStorage`, `UnderRepair`) and Bulk Stock Items (`isStockItem = true`, `stockQuantity`, `minStockThreshold`).
@@ -155,14 +169,17 @@ The following subagents are defined for specialized execution of upcoming roadma
 ## Milestone 12: UX Refinement, Remote Control & Analytics
 
 ### UI Color Palette Overhaul
+
 - [x] **UI-COLOR-001**: Audit and replace all neon/vibrant accent colors across the frontend with a muted, industrial palette — grey-greens, warm taupes, desaturated browns, and slate tones. No neon blues, electric greens, or vivid purples. Update Tailwind/CSS design tokens and component-level overrides site-wide.
 
 ### Remote Control Quick View
+
 - [x] **RMC-001**: Research and prototype VNC-based in-browser remote view for monitored machines (e.g. noVNC WebSocket bridge, LibVNCServer integration). Assess feasibility for quick read-only viewport without full remote session overhead.
 - [x] **RMC-002**: Investigate DameWare MRC/Mini Remote Control integration — evaluate REST/COM API availability for launching sessions directly from a machine card or alert context. Consider deep-link URI schemes (`dwmrc://`) as a fallback.
 - [x] **RMC-003**: Design a unified "Quick View" panel component on machine detail pages that can host either a VNC canvas or a DameWare launch button depending on configured remote provider per endpoint.
 
 ### Predictive Maintenance, Analytics & BI Integration
+
 - [x] **PM-001**: Research predictive maintenance approaches suitable for OT/ICS telemetry data — time-series anomaly detection, MTBF trend modeling, threshold-based degradation alerts.
 - [x] **PM-002**: Implement trends tracking for key machine metrics — store rolling historical snapshots and expose trend lines on telemetry dashboards (e.g. temperature drift, cycle time deviation, error rate growth).
 - [x] **PM-003**: Build a custom KPI graph builder — allow engineers to define, pin, and visualize KPIs (OEE, uptime %, fault frequency, MTTR) as configurable chart widgets on machine and line dashboards.
@@ -173,6 +190,7 @@ The following subagents are defined for specialized execution of upcoming roadma
 ---
 
 ## Milestone 13: Codebase Cleanup, Dead File Removal, Documentation Alignment & Code-to-Sequence-Diagram Generation
+
 - [x] **CLEAN-001**: Remove monolithic inline initialTickets array from `ticketsStore.ts` and modularize to `initialTickets.ts`.
 - [x] **CLEAN-002**: Initialize `machineGroupsStore.ts` and `technicianRulesStore.ts` dynamically from canonical plant fixtures (`datasetLoader.ts`) with backwards-compatible hierarchy fallbacks.
 - [x] **CLEAN-003**: Dynamic machine pool sampling in `devTicketGenerator.ts` from canonical `getPlantClientPcs()`.
@@ -189,6 +207,7 @@ The following subagents are defined for specialized execution of upcoming roadma
 ## Milestone 14: Environment-Gated Simulation Controls, Performance & Stability Investigations
 
 ### Simulation & Placeholder Feature Gating
+
 - [x] **SIM-GATE-001**: Gate all frontend simulation controls and placeholder action buttons behind `NUXT_PUBLIC_ENABLE_SIMULATION` / `ENABLE_SIMULATION` environment variables.
   - Gated "Fleet Sim" / `SimulatorControlModal` in `tickets.vue` behind `enableSimulation`.
   - Gated simulated directory group claims testing sandbox in `/dashboard/security-groups` when simulation is disabled.
@@ -199,6 +218,7 @@ The following subagents are defined for specialized execution of upcoming roadma
 - [x] **SIM-GATE-003**: Centralize environment variable configuration in `nuxt.config.ts`, `.env.example`, `.env.staging`, `.env.dev`, and production manifests (`ENABLE_SIMULATION=false` by default in production).
 
 ### Performance & Stability Investigations
+
 - [ ] **PERF-001**: Telemetry Ingestion Throughput & Long-Run Memory Profiling.
   - **Estimated Investigation Time**: 16 hours (2 Days).
   - **Stability Soak Duration**: 24-hour continuous stream test under simulated 50–100 edge nodes emitting at 10 Hz.
@@ -219,6 +239,7 @@ The following subagents are defined for specialized execution of upcoming roadma
 ---
 
 ## Milestone 15: Repository-Wide TODO Elimination, UI Polish & Standalone Packaging Independence
+
 - [x] **TODO-CLEAN-001**: Complete repository audit and resolution of all dangling `TODO` / `FIXME` comments in `Heimdall.Backend.Api` controllers (`ActiveDirectoryController`, `CertificateManagementController`, `ClientPcController`, `DashboardController`) and `Heimdall.Agent.Daemon`.
 - [x] **UI-OMNI-003**: Resolve search popup premature disappearance during keystrokes and dropdown navigation:
   - Decoupled intermediate debounced search events from modal navigation / close triggers in `OmniSearchBar.vue` and `GlobalOmniSearchModal.vue`.
@@ -239,6 +260,7 @@ The following subagents are defined for specialized execution of upcoming roadma
 ---
 
 ## Milestone 16: Code Quality, Diagnostics & Extended UI Quality-of-Life Refactoring
+
 - [x] **NET-WARN-001**: Zero-warning build baseline across entire .NET solution:
   - Resolved `CS8601` nullability warning in `PredictiveMaintenanceService.cs`.
   - Maintained 208/208 test pass rate with 0 warnings.
@@ -256,6 +278,7 @@ The following subagents are defined for specialized execution of upcoming roadma
   - Added autocompletions for `run_dev.sh package` in both Bash and Zsh completions.
 
 ## Milestone 17: Search Routing, Binary Code Signing, Ticket Templates & TwinCAT Copia Integration
+
 - [x] **SEARCH-ROUTING-001**: Fix Search redirects & Machine View filtering:
   - Upgraded `machines.vue` with deep linking support for `q.id`, `q.search`, `q.query`, activating the machines card view and matching machine GUIDs.
   - Added visual highlight ring for target machines selected via search.

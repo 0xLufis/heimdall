@@ -42,7 +42,7 @@ A common enterprise licensing question is: **"Does this workflow operate as inte
 **Answer: Yes, 100% legal and operational.** Here is why:
 
 | Dimension | Copia DeviceLink™ (Proprietary Add-On) | Heimdall Two-Stage Integration (Source Control Seats Only) |
-|---|---|---|
+| --- | --- | --- |
 | **What It Is** | Copia's proprietary appliance agent that actively connects to physical PLCs over OT networks and initiates automated cloud commits. | Design: Heimdall's own edge daemon (`heimdall-agent`) connects to TwinCAT via standard Beckhoff ADS and manages local on-prem Git tracking. Not implemented yet: the agent has no ADS client, and local tracking is a backend record (section 4.1). |
 | **Licensing Metric** | Per physical controller / connected asset. | **Zero DeviceLink licenses required.** Uses standard per-seat named user licenses for Copia Source Control. |
 | **Edge Git Operations** | Managed by Copia DeviceLink cloud services. | Design: purely local on-premise Git repository using open-source Git tooling (`heimdall-probe`). Zero Copia Cloud involvement. Today no Git command runs; the backend keeps a pending-sync record with a generated commit id. |
@@ -51,7 +51,7 @@ A common enterprise licensing question is: **"Does this workflow operate as inte
 
 Because Heimdall performs all edge runtime monitoring and local change tracking independently, and synchronization to Copia Cloud is authorized by a licensed engineer under their personal credentials, **no Copia DeviceLink license is required or invoked.**
 
-```
+```text
 +-----------------------------------------------------------------------------------------+
 |                                    FACTORY OT NETWORK                                   |
 |                                                                                         |
@@ -108,7 +108,7 @@ TwinCAT 3 project solutions (`.sln`) contain both XML-based source definitions (
 
 ### 2.1 Recommended Repository Structure
 
-```
+```text
 MyPlcSolution/
 ├── .gitignore
 ├── .gitattributes
@@ -199,6 +199,7 @@ To ensure Copia accurately parses TwinCAT XML definitions and line endings acros
 TwinCAT runtime communication occurs over the **Automation Device Specification (ADS)** routing protocol (port 10000 on AMS Net ID target).
 
 During engineering interventions, the following events occur:
+
 1. **ADS Login**: An engineer attaches the TwinCAT XAE debugger to runtime port 851.
 2. **Online Change**: Incremental code swap without stopping the PLC task cycle.
 3. **Full Download**: Target PLC transitions from `ADSSTATE_STOP` to `ADSSTATE_RESET` to `ADSSTATE_RUN` with full memory re-allocation.
@@ -206,6 +207,7 @@ During engineering interventions, the following events occur:
 ### 3.2 The Event Storm Problem
 
 During commissioning, a PLC engineer may trigger dozens of online changes or ADS logins per minute. Naively triggering a Copia commit or cloud webhook on every raw ADS frame results in:
+
 - Rate-limit exhaustion against the Copia REST API (`HTTP 429 Too Many Requests`).
 - Redundant Git commit clutter consisting of incomplete, intermediate code snippets.
 - Unnecessary network bandwidth utilization on cell-level industrial switches.
@@ -214,7 +216,7 @@ During commissioning, a PLC engineer may trigger dozens of online changes or ADS
 
 Heimdall implements a two-tier debouncing algorithm in `CopiaIntegrationService`:
 
-```
+```text
 Incoming ADS Event (Download / Login)
                  │
                  ▼
@@ -233,6 +235,7 @@ Incoming ADS Event (Download / Login)
 ```
 
 #### Algorithm Details
+
 - **Debounce Window**: Configurable per controller (defaults to `30s` for online changes, `120s` for logins).
 - **Concurrency**: Thread-safe evaluation via `ConcurrentDictionary<string, DateTimeOffset>`.
 - **Sliding Guard**: If rapid continuous events occur, only the initial trigger and the final stable state trigger are forwarded.
@@ -244,6 +247,7 @@ Incoming ADS Event (Download / Login)
 ### 4.1 Stage 1: Local On-Premise Git Tracking (`heimdall-probe`)
 
 When an ADS event clears the debouncer:
+
 1. **Heimdall Edge Agent** captures the PLC project files and hashes them. *Not implemented*: the agent neither detects downloads nor captures project files. Stage 1 starts when an authenticated caller posts the change to `POST /api/v1/copia/track-local` (device, repository path, branch, modified files) or uploads a `CurrentConfig.tnzip` archive to `POST /api/v1/copia/ingest-current-config`. The debouncer (`ShouldProcessPlcEvent`) exists but these endpoints do not apply it.
 2. **`ICopiaIntegrationService.TrackLocalPlcChangeAsync(...)`** records the change; the design creates a commit in the local edge Git repository, but no Git command runs yet:
    - **Commit Author**: `heimdall-probe <heimdall-probe@internal>`
@@ -256,6 +260,7 @@ When an ADS event clears the debouncer:
 ### 4.2 Stage 2: User-Authenticated Cloud Sync (Personal Copia PAT)
 
 To synchronize changes to Copia Cloud:
+
 1. The engineer accesses **Settings > Security > Copia Automation Personal Credentials** (`/dashboard/settings`) or the pending changes card.
 2. The engineer enters their personal Copia API key / PAT. Keys are stored per-user and never shared.
 3. The engineer triggers **"Sync with My Key"** (BFF `POST /api/integrations/copia/sync`, which calls `POST /api/v1/copia/sync-cloud`):
@@ -272,6 +277,7 @@ To synchronize changes to Copia Cloud:
 Once Copia commits the new PLC logic in the cloud, it dispatches an automated webhook (`POST /api/v1/copia/webhook`) to Heimdall.
 
 #### Webhook Security & Processing
+
 1. **HMAC-SHA256 Signature Verification**: Evaluates `X-Copia-Signature-256` (`sha256=<hex>`) against the shared secret `COPIA_WEBHOOK_SECRET` using constant-time cryptographic comparisons (`CryptographicOperations.FixedTimeEquals`). The check runs only when the secret is set and the header is present; otherwise the anonymous endpoint accepts the payload unverified, so production must set `COPIA_WEBHOOK_SECRET`.
 2. **Metadata Extraction**:
    - Repository name & active branch
@@ -332,7 +338,7 @@ sequenceDiagram
 ### Backend Endpoints (`Heimdall.Backend.Api.Controllers.V1.CopiaController`)
 
 | Endpoint | Method | Description | Auth Requirement |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `/api/v1/copia/track-local` | `POST` | Records a pending local change attributed to `heimdall-probe` (generated commit id, no Git operation) | Authenticated caller (`[Authorize]`); the edge agent does not call it yet |
 | `/api/v1/copia/ingest-current-config` | `POST` | Extracts an uploaded `CurrentConfig.tnzip`, filters volatile files and records a pending sync | Authenticated caller (`[Authorize]`) |
 | `/api/v1/copia/pending-syncs` | `GET` | Lists unpushed local changes pending user key: the caller's organisation's only (a record belongs to the tenant that created it, or for a platform administrator to the device's machine organisation; records without one are visible to platform administrators only). In-process list, at most 200 records per organisation and 2000 in total (oldest dropped); a backend restart empties it | Authenticated User |
@@ -342,7 +348,7 @@ sequenceDiagram
 ### Frontend BFF Endpoints (`frontend/web/server/api/`)
 
 | Endpoint | Method | Description |
-|---|---|---|
+| --- | --- | --- |
 | `/api/user/copia-key` | `GET` | Retrieves masked personal Copia key status |
 | `/api/user/copia-key` | `POST` | Saves the personal Copia API key in the BFF's in-memory key store (per user, lost on restart) |
 | `/api/integrations/copia/pending-syncs` | `GET` | Fetches pending sync queue for the current user |

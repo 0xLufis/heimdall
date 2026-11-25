@@ -13,7 +13,7 @@ Everything here is derived from the code (`src/shared/lua/`, `src/shared/lua-san
 intent behind the scripting platform is in [`src/shared/lua/spec.md`](../../src/shared/lua/spec.md). The REST endpoints
 that manage scripts, schedules and access requests are in [API Reference 1.14](API_REFERENCE.md#114-lua-automation-apiv1lua).
 
-**Contents**
+**Contents:**
 
 1. [Which interface to use](#1-which-interface-to-use)
 2. [The three runtimes](#2-the-three-runtimes)
@@ -31,7 +31,7 @@ that manage scripts, schedules and access requests are in [API Reference 1.14](A
 ## 1. Which interface to use
 
 | I want to ... | Use | Where it runs |
-|---|---|---|
+| --- | --- | --- |
 | Open a ticket when a station metric crosses a limit | server script, trigger `TelemetryChange` ([4.1](#41-triggers-and-context-variables)) | backend, on every ingested station metric |
 | Run a check every hour / every night (overdue tasks, preventive maintenance, handover summary) | server script, trigger `Scheduled` with a schedule ([4.4](#44-schedules-and-run-history)) | backend, `LuaScheduleRunner` |
 | Compute a KPI (OEE, scrap rate) and look at it in the editor | server script, trigger `Manual`, "New KPI" wizard ([8.7](#87-kpi-scrap-rate-of-a-station)) | backend, test run (dry) |
@@ -91,7 +91,7 @@ snake_case in Lua and camelCase in JSON.
 ## 2. The three runtimes
 
 | | Server scripts | Browser client scripts | Agent Lua plugins |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Engine, dialect | MoonSharp 2.0, **Lua 5.2** dialect | wasmoon 1.16 (C Lua compiled to WebAssembly), **Lua 5.4** | MoonSharp 2.0, **Lua 5.2** dialect (the same sandbox as the server: `src/shared/lua-sandbox`) |
 | Where | backend process (`LuaScriptEngine`) | the viewer's browser, lazily loaded | edge agent process (`LuaPluginEngine`) |
 | Code comes from | `backend.lua_scripts` (scripts page, `POST /api/v1/lua/scripts`), or ad-hoc test runs (`POST /api/v1/lua/execute`) | `props.client_script` of a UI extension a server script registered | a signed plugin package (manifest `runtimeType: "Lua"`) |
@@ -118,7 +118,7 @@ Checked against the runtimes (MoonSharp behaviour from the backend tests and the
 wasmoon 1.16 under Node, 2026-11-23):
 
 | Code | Server and agent (MoonSharp, 5.2) | Browser (Lua 5.4) |
-|---|---|---|
+| --- | --- | --- |
 | `7 // 2` | syntax error | `3` |
 | `3 & 5`, `1 << 4`, `~x` | syntax error; use `bit32.band(3, 5)`, `bit32.lshift(1, 4)`, `bit32.bnot(x)` | `1`, `16`, ... ; `bit32` does not exist |
 | `local x <const> = 1`, `<close>` | syntax error | allowed |
@@ -145,7 +145,7 @@ camelCase spelling of a filter key (`machineType`, `groupId`, `machineId`), list
 ### 3.2 Refusals: nil, false, empty, and `nil, reason` on the agent
 
 | Runtime | A refused or impossible call answers | The reason is |
-|---|---|---|
+| --- | --- | --- |
 | Server | `nil` for a function that returns a record, `false` for one that returns a boolean, an empty table for a list, `0` for a count | not returned; an access refusal adds an `[access] ...` line to the run's output and log ([4.3](#43-identity-scope-rights-and-access-requests)) |
 | Agent | `nil, "<reason>"` (two values) | the second value, e.g. `capability 'plc.read' is not granted` |
 | Browser | `false` from `ui.toast` / `ui.badge` beyond the per-run limit; `''` from a `fmt.*` helper given a value it cannot format | not returned |
@@ -168,7 +168,7 @@ error:
 ### 3.3 Ids, keys and numbers
 
 | Entity | Accepted as | Notes |
-|---|---|---|
+| --- | --- | --- |
 | Machine (station) | id (GUID), custom identifier (`L01-CNC-01`) or name | `machines.*`, `groupings.*` members, `tickets.list{ machine_id }`, `tickets.create{ machine_id }`, `telemetry.*` (resolved to the id, [4.8](#48-telemetry)). |
 | Ticket | id (GUID) | `tickets.get`, `update_status`, `escalate`, `escalation`, `check_sla`. The ticket number (`TKT-000042`) is accepted by the task functions (`tasks.links`, `tasks.link`, `tasks.list{ ticket_id }`, `tasks.create{ ticket_id }`). |
 | Task | id (GUID) or key (`TASK-000012`) | every `tasks.*` function except `tasks.mention('task', id)`, which takes the id |
@@ -234,7 +234,7 @@ A run receives its context as **global variables**, by convention named `context
 becomes a global; it cannot shadow an API table or a standard global). What each trigger passes:
 
 | Trigger | Runs when | Context globals |
-|---|---|---|
+| --- | --- | --- |
 | `Manual` | `POST /api/v1/lua/scripts/{id}/run` (API), test runs | whatever the caller sends as the JSON body; the scripts page's test run and "Run for real" (both `POST /api/v1/lua/execute` with the editor's code; "Run for real" runs with the caller's own rights, not the script's run-as user) send `context_test_mode = true`, `context_simulated_time` (ISO) and `context_machine_id` (the picked test station) |
 | `TelemetryChange` | every numeric station metric the backend ingests: global scripts and the station's organisation's scripts; `POST /api/v1/lua/telemetry/evaluate`: global scripts and those of the caller's organisation | `context_machine_id` (ingestion: the station's id; the endpoint: the `machineId` as sent), `context_metric`, `context_value` |
 | `Scheduled` | its schedule ([4.4](#44-schedules-and-run-history)), "Run now" | `context_trigger = "Scheduled"`, `context_run_trigger` (`Schedule`, `CatchUp`, `RunNow`), `context_run_id`, `context_scheduled_for` (ISO; nil for run now), `context_schedule_time_zone`, `context_target_station_ids`, `context_target_machine_group_ids` (arrays, empty = the script decides) |
@@ -285,7 +285,7 @@ card ([8.7](#87-kpi-scrap-rate-of-a-station)).
 * **Rights per write**, the same the REST API asks for the same write, in the row's organisation:
 
   | Right | Needed by | REST policy |
-  |---|---|---|
+  | --- | --- | --- |
   | `machines.write` | `machines.update_status`, `machines.set_property` | `EndpointConfigManagement` |
   | `machine_groups.write` | `groupings.add_member` / `remove_member` on machine groups | `EndpointConfigManagement` (groups without organisation: `EngineeringAdministration` too) |
   | `personnel_groups.write` | `groupings.add_member` / `remove_member` on personnel groups | `DelegationManagement` |
@@ -329,7 +329,7 @@ Each section lists every function of one global. Columns: **Function** (signatur
 ### 4.6 `machines`
 
 | Function | Arguments | Returns | nil / false when | Right | Dry run |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | `machines.get(id)` | `id`: id, custom identifier or name | machine record | unknown, not visible, outside a confined run's targets | read | - |
 | `machines.list([filter])` | `filter.status` (exact, e.g. `'active'`), `filter.machine_type` (alias `machineType`, exact), `filter.line_group_id` (alias `groupId`: a GUID matches the line or sub-line group, other text the machine's `group_id`) | array of machine records, ordered by name, at most 1,000 | empty array | read | - |
 | `machines.is_operational(id)` | `id` as `get` | `true` when `status` is `active` or `operational_state` is `Running` (case-insensitive) | `false` for unknown | read | - |
@@ -356,7 +356,7 @@ Group types: `'machine'` (machine groups; the default when the type is nil or `'
 personnel groups). Any other type has no store: lists are empty, reads `nil`, writes `false`.
 
 | Function | Arguments | Returns | nil / false when | Right | Dry run |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | `groupings.get(id[, group_type])` | `id`: id or name | machine group: `{ id, name, description, color, parent_id, group_type = 'machine' }` (`''` when not set); personnel group: `{ id, name, description, group_type = 'user' }` | `nil`: unknown, other type | read | - |
 | `groupings.list([group_type])` | | machine groups: array of `{ id, name, group_type }` (all of them); personnel groups: `{ id, name, description, group_type }` by name, at most 1,000 | empty array | read | - |
 | `groupings.get_members(group_id[, group_type])` | | array of member ids: for a machine group the machines placed in it by the hierarchy (line, sub-line, project or business-unit group) and its explicit members, without duplicates (at most 1,000 of each); for a personnel group the user ids | empty array | read | - |
@@ -391,7 +391,7 @@ ingestion wrote. A run in an organisation's scope (or a confined scheduled run) 
 it can see; an unscoped run may also use a key that names no known station (a series only scripts write).
 
 | Function | Arguments | Returns | nil / false when | Right | Dry run |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | `telemetry.get_latest(machine_id, metric)` | | the newest value (number) | `nil`: no point, machine not visible | read | - |
 | `telemetry.get_history(machine_id, metric[, count])` | `count`: left out, nil, 0 or less = 20, at most 1,000; the buffer holds 200 | array of `{ value, timestamp }`, **oldest first** (the newest is `h[#h]`) | empty array | read | - |
 | `telemetry.emit(machine_id, metric, value[, metadata])` | `machine_id`, `metric` at most 128 characters; `metadata` is accepted and not stored | `true` | `false`: empty `machine_id` or `metric`. Answers `true` also when the point is dropped (machine not visible, too long, buffer full) | none | `telemetry.emit` |
@@ -417,7 +417,7 @@ return { current = current, avg10 = telemetry.moving_average(history, 10), spike
 ### 4.9 `tickets`
 
 | Function | Arguments | Returns | nil / false when | Right | Dry run |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | `tickets.get(id)` | `id`: the ticket id (GUID) | ticket record | `nil`: not a GUID, unknown, not visible, outside a confined run's targets | read | - |
 | `tickets.list([filter])` | `filter.status` (exact: `Open`, `InProgress`, `Pending`, `Resolved`, `Closed`), `filter.machine_id` (alias `machineId`; id, custom identifier or name; unknown = empty list), `filter.priority` (exact: `Low`, `Medium`, `High`, `Critical`), `filter.is_escalated` (boolean) | array of ticket records, newest first, at most 1,000 | empty array | read | - |
 | `tickets.create(opts)` | `title` (default `Automated Maintenance Ticket`), `description` (default `Automated ticket generated via Lua rule. Alarm: <alarm_code or N/A>`), `machine_id` (alias `machineId`; a GUID is stored as given, a custom identifier or name that does not resolve leaves the ticket without a machine), `priority` (default `Medium`), `issue_type` (default `Maintenance`), `is_line_stop` (default false), `alarm_code`, `error_number`, `catalog_version` (numbers: the reported error and catalog revision, resolved like every ticket's), `assigned_to` (default `Unassigned`); `sla_hours` raises (the due time follows the priority) | the new ticket record: status `Open`, originator `MachineAutomatic`, organisation = the run's scope | `nil` when `opts` is nil. **Raises** (the run fails) when refused: no `tickets.write`, or a confined run and the machine is not a target | `tickets.write` | `tickets.create` |
@@ -462,7 +462,7 @@ print(t.ticket_number .. ': ' .. sla.remaining_minutes .. ' min left')
 ### 4.10 `escalation`
 
 | Function | Arguments | Returns | nil / false when | Right | Dry run |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | `escalation.matrix()` | | the escalation matrix in force for the script's scope (an organisation's own, else the inherited platform default) | never nil | read | - |
 
 **Matrix**: `{ version, inherited, suspend_while_pending, levels, rows }`. `levels` is an array of
@@ -490,7 +490,7 @@ Scales: status `ToDo`, `InProgress`, `Done`; priority (urgency) `Low`, `Medium`,
 `Minor`, `Moderate`, `Major`, `Critical`; all case-insensitive on input.
 
 | Function | Arguments | Returns | nil / false when | Right | Dry run |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | `tasks.list([filter])` | `status`, `priority`, `severity` (scales above), `assignee` (display text), `assignee_user_id`, `ticket_id` (id or number), `linked` (boolean), `blocked` (boolean: with / without an open blocker), `mentions` (`'kind:id'`, e.g. `'machine:<id>'`), `text`, `sort` (`manual` default, `priority`, `severity`, `status` / `state`, `due`, `created`, `key`, `title`), `desc` (boolean; default: the key's natural direction), `limit` (1 to 1,000) | array of task records. Ties: `priority` / `severity` / `status` sorts fall back to the other ranks and the due date, `due` to the priority, `manual` is column then board order; always creation last | empty array: a value outside a scale, an unknown sort, a malformed `mentions`, a ticket number without links | read | - |
 | `tasks.get(id_or_key)` | | task record | `nil`: unknown, not visible | read | - |
 | `tasks.create(opts)` | `title` (required), `description`, `priority` (default `Medium`, or the ticket's), `severity` (default `Moderate`; `Critical` for a line-stop ticket), `assignee`, `due_at` (ISO or Unix seconds), `status` (default `ToDo`), `ticket_id` (id or number: links the task, which then belongs to the ticket's organisation), `blocks_closure` (default true) | the new task record; mentions in `description` are resolved | `nil`: no title, a bad date, unknown ticket, a value outside a scale, refused | `tasks.write` | `tasks.create` |
@@ -545,7 +545,7 @@ end
 A script-internal event bus: listeners live only for the run (nothing is delivered to other scripts or later runs).
 
 | Function | Arguments | Returns | nil / false when | Right | Dry run |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | `events.on(name, handler)` | `handler(payload)`; `name` `'*'` receives every event | `true` | `false`: empty name, no function, 100 listeners already | - | - |
 | `events.trigger(name[, payload])` | `payload`: a table, passed to every handler as is | the number of handlers that ran without a Lua error (those of `name` and of `'*'`) | `0`: empty name or no handler | - | - |
 
@@ -567,7 +567,7 @@ writes inside handlers: a top-level write never takes effect, and its reads run 
 runs that script in the browser instead ([5](#5-browser-client-scripts)).
 
 | Function | Arguments | Returns | nil / false when | Right | Dry run |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | `ui.register_action(def)` | `id` (1 to 64 of `[A-Za-z0-9_.:-]`; default random), `title` (at most 200, default `Custom Action`), `description` (at most 1,000), `target` (default `machine`), `icon` (`i-<set>-<name>`, default `i-lucide-sparkles`), `color` (a lowercase colour name, optionally `-NNN`: `indigo`, `red-500`), `handler` (`function(ctx) ... end`), `props` | `true` | `false`: `def` nil, unknown `target`. Raises: unsafe id, more than 50 extensions | - | - |
 | `ui.register_badge(def)` | `id`, `title` (default `Status`), `target` (default `machine`), `icon`, `color` (default `blue`), `props` | `true` | as above | - | - |
 | `ui.register_banner(def)` | `id`, `message` (the text, at most 200; else `title`, else `Notice`), `level` (the colour, default `amber`; `color` is ignored), `target` (default `dashboard`), `icon`, `props` | `true` | as above | - | - |
@@ -621,7 +621,7 @@ scripts report the runtime as unavailable). Each run gets a fresh Lua state. Cod
 `src/frontend/web/app/utils/lua/browser/sandbox.ts`.
 
 | Global | Contents |
-|---|---|
+| --- | --- |
 | `ctx.route` | `{ path, name, params, query }` of the page (strings; arrays reduced to their first value; at most 32 keys) |
 | `ctx.zone` | the extension's zone, e.g. `MachineDetails` |
 | `ctx.now` | the current time, ISO 8601 UTC |
@@ -630,7 +630,7 @@ scripts report the runtime as unavailable). Each run gets a fresh Lua state. Cod
 | `print(...)` | output lines (at most 100, each cut to 1,000 characters) |
 
 | Function | Arguments | Returns | false / `''` when |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `ui.toast(message[, level])` | `level`: `info` (default), `success`, `warning`, `error`; the message is cut to 300 characters | `true` | `false` after 3 toasts in the run |
 | `ui.badge(label[, color])` | `color`: `gray`, `blue` (default), `green`, `amber`, `red`, `indigo`, `purple`; label cut to 60 characters | `true` | `false` after 8 badges in the run |
 | `fmt.number(n[, decimals])` | `decimals` 0 to 6, default 0 | `n` with thousands separators (`en-US`) | `''` for a non-number |
@@ -673,7 +673,7 @@ plugin model (manifest, lifecycle, supervision, security) is
 What differs from server scripts, in short:
 
 | | Server script | Agent Lua plugin |
-|---|---|---|
+| --- | --- | --- |
 | Refusals | `nil` / `false` | `nil, reason` |
 | `telemetry.emit` | `(machine_id, metric, value[, metadata])`, into the backend's Lua buffer only | `(key, value[, meta])`: the agent is the machine; queued to the backend over MQTT as metric `Extension:<plugin id>:<key>`, stored as `dp.<key>` |
 | `events` | `on` / `trigger`: in-run bus | `emit(level, message[, payload])`: an event to the backend |
@@ -773,7 +773,7 @@ them like a small service.
 ### 7.4 Patterns and anti-patterns
 
 | Do | Instead of |
-|---|---|
+| --- | --- |
 | `on_telemetry(sample)` for "when this PLC value changes" | reading every symbol in a 100 ms `on_tick` |
 | Look up an unresolved ticket by machine and `alarm_code` before `tickets.create` | creating a ticket on every trigger run |
 | Remember the last state in `kv` (agent) or in a machine custom field (server) and act on edges | acting on every sample above a limit |
@@ -1145,7 +1145,7 @@ Runtime: **S** server script, **B** browser client script, **A** agent Lua plugi
 section of [LUA_AGENT_API.md](LUA_AGENT_API.md).
 
 | Function | Runtime | Section |
-|---|---|---|
+| --- | --- | --- |
 | `agent.capabilities()` | A | [agent 4.1](LUA_AGENT_API.md#41-agent) |
 | `agent.config([key])` | A | [agent 4.1](LUA_AGENT_API.md#41-agent) |
 | `agent.has(capability)` | A | [agent 4.1](LUA_AGENT_API.md#41-agent) |
@@ -1257,7 +1257,7 @@ or the agent chapter, or the index names one that does not exist.
 Stated as of 2026-11-23. Items found while writing this reference are also in the defects list of that day's work;
 the others come from `docs/TODO/`.
 
-**Server scripts**
+**Server scripts:**
 
 * The trigger `MachineStateChange` is offered by the scripts page but nothing fires it: such a script never runs.
 * The periodic `SlaPreventiveCheck` runs record no run history (only the script's last-execution status); use
@@ -1274,7 +1274,7 @@ the others come from `docs/TODO/`.
 * The editor checks syntax with Lua 5.4; the lint covers `//`, bitwise operators and `<const>` / `<close>`, not number
   formatting differences. A server-side compile check on save would close the gap (`docs/TODO/TODO.md`).
 
-**Browser client scripts**
+**Browser client scripts:**
 
 * The 250 ms limit is checked every 1,000 VM instructions; a single long `string.rep` / `table.concat` inside the 4 MiB
   memory cap is not interrupted (`docs/TODO/TODO.md`: move browser runs into a Web Worker if scripts get heavier).

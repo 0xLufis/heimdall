@@ -12,7 +12,7 @@ Roles come from the catalogue in `shared/roles.ts` (BFF and Better-Auth; `app/ut
 The administration policies:
 
 | Policy | Roles | Covers |
-|---|---|---|
+| --- | --- | --- |
 | SystemAdministration | `system_admin`, `heimdall_admin`, `admin` (the platform administrators) | system settings, audit log, MFA policy, admin role delegation, global trust store and Heimdall CA, master policy push to every organisation, logging and ingestion administration |
 | PlantWideAccess | the platform administrators and `plant_director` (unscoped, see section 2) | plant data of every organisation, read and write: machines, machine groups, tickets (including force close), tasks, inventory, escalation matrix, delegations, organisations, scripts, alert rules, templates |
 | ItAdministration | `system_admin`, `it_admin`, `it_site_admin` (+ Heimdall admins when *Admin Role Delegation* is on) | AD / Entra integration, OU approvals, security-group mappings, automation API keys, certificate issuance and revocation |
@@ -259,7 +259,7 @@ host in a trusted range can choose the address it is counted under. `docs/guide/
 ## 8. Monitoring and logs
 
 | What | Where |
-|---|---|
+| --- | --- |
 | MQTT ingestion backlog (queue delay, coalesced / dropped PLC blocks) | `GET /api/v1/admin/mqtt-ingestion`; a warning is logged while the delay exceeds 5 s |
 | Log levels at runtime | `GET/POST /api/v1/admin/logging` |
 | Rate limits in force and throttled callers | `GET /api/v1/admin/rate-limits` (SystemAdministration); a bucket `ip:<BFF address>` there means the BFF is missing from `RateLimiting:TrustedProxies` |

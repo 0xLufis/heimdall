@@ -8,7 +8,7 @@ This document details the architecture, configuration, and testing procedures fo
 
 Running Windows in a Linux Docker environment requires hardware-assisted full virtualization (QEMU/KVM) wrapped inside a container. The setup uses `dockurr/windows` as the base engine with customized OEM unattended provisioning.
 
-```
+```text
 +----------------------------------------------------------------------------------------------------------------+
 | Linux Host (KVM Accelerated)                                                                                   |
 |                                                                                                                |
@@ -37,6 +37,7 @@ Running Windows in a Linux Docker environment requires hardware-assisted full vi
 ```
 
 ### Why Windows 10 LTSC (`10l`)?
+
 - **Low RAM Footprint**: Idle memory is only ~1.2 GB - 1.8 GB (compared to 3.5+ GB on Windows 11).
 - **Intact Subsystems**: Unlike stripped third-party ISOs (e.g. Tiny10), Windows 10 LTSC retains 100% of official Microsoft WMI providers (`System.Management`), Windows Event Log channels, WinRM services, and Cryptography / DPAPI providers.
 - **Enterprise & EULA Compliance**: Adheres to Heimdall's engineering guidelines (`AGENTS.MD`), complying with Microsoft Evaluation terms, NIS2, and TISAX auditability.
@@ -45,7 +46,7 @@ Running Windows in a Linux Docker environment requires hardware-assisted full vi
 
 ## 2. Directory Structure
 
-```
+```text
 infra/windows/
 ├── Dockerfile           # Extends dockurr/windows:latest with Windows 10 LTSC defaults
 ├── oem/
@@ -65,7 +66,7 @@ infra/windows/
 ## 3. Network Ports & Services
 
 | Port | Service | Description | Credentials |
-|------|---------|-------------|-------------|
+| ------ | --------- | ------------- | ------------- |
 | `8006` | Web VNC Viewer | Interactive browser-based display of the Windows desktop | N/A |
 | `3389` | RDP | Windows Remote Desktop Protocol | `Docker` / `Password123!` |
 | `5985` | WinRM HTTP | Windows Remote Management for headless CLI automation | `Docker` / `Password123!` |
@@ -77,25 +78,32 @@ infra/windows/
 ## 4. Quick Start Guide
 
 ### Prerequisites
+
 - Linux host with Intel VT-x or AMD-V enabled in BIOS/UEFI.
 - `/dev/kvm` accessible to user/docker.
 - .NET 10 SDK and Docker Compose.
 
 ### Step 1: Check Prerequisites & Compile Agent for Windows
+
 ```bash
 python3 tools/test_windows_agent.py --check-prereqs
 just windows-build
 ```
+
 This builds a self-contained `win-x64` executable `heimdall-agent.exe` (the project's `AssemblyName`) directly into `infra/windows/shared/agent/`, with the dev features (`-p:HeimdallDevFeatures=true`): the VM runs the agent's ADS / OPC UA simulation servers, which a plain Release build does not contain.
 
 ### Step 2: Start the Windows Container
+
 The Windows container is gated under the `windows` profile in `docker-compose.yml`; `just windows-start` builds the agent first when `heimdall-agent.exe` is missing:
+
 ```bash
 just windows-start
 ```
+
 *Note: First boot will download the official Windows 10 LTSC image and execute the automated unattended setup. You can observe progress in your web browser at `http://localhost:8006`.*
 
 ### Step 3: Check Container Status
+
 ```bash
 just windows-status      # = python3 tools/test_windows_agent.py --status
 ```
@@ -105,19 +113,25 @@ just windows-status      # = python3 tools/test_windows_agent.py --status
 ## 5. Running the Tests
 
 ### A. Backend Windows Invariant Integration Tests (xUnit)
+
 Validates that the backend MQTT telemetry pipeline accurately ingests and persists Windows-specific WMI UUIDs, `C:\` disk metrics, EventLog items, Beckhoff RT drivers, and command queues:
+
 ```bash
 dotnet test tests/backend/Heimdall.Backend.Tests/Heimdall.Backend.Tests.csproj --filter "FullyQualifiedName~WindowsEndpointTelemetryTests"
 ```
 
 ### B. Live Windows Endpoint Integration Suite
+
 Validates reachability and hits the agent's HTTP endpoint and backend registration:
+
 ```bash
 python3 tests/integration/test_windows_endpoint.py
 ```
 
 ### C. Direct Agent HTTP Configurator Query
+
 Once the agent daemon is active in the Windows container, hit its embedded HTTP API:
+
 ```bash
 curl -s http://localhost:5998/api/config | jq .   # secrets (ExtensionApiKey, ...) come back as "***"
 curl -s -X POST http://localhost:5998/api/config \
@@ -141,19 +155,20 @@ the agent installed as the service (`tools/launch_agent_win.py`) gets them.
 A real installation leaves the variable unset: the agent then generates `local-api.key` in its state directory.
 
 ### D. PLC Drivers on the Windows Agent
+
 The VM has no PLC. The agent's dev features still start the simulated ADS server (port 48898) and the
 OPC UA `HEL`/`ACK` listener (port 4840); neither is a driver target. To exercise the real drivers
 (`PlcDrivers` in `agent.json`, `docs/architecture/EDGE_AGENT_AND_PROTOCOLS.md` 7.1-7.6):
 
-* **OPC UA**: run the OPC PLC simulation server on the host
+- **OPC UA**: run the OPC PLC simulation server on the host
   (`docker run -d --rm --name opcplc -p 50000:50000 mcr.microsoft.com/iotedge/opc-plc:2.15.13 --pn=50000 --autoaccept --unsecuretransport`)
   and point a driver at `opc.tcp://<host IP>:50000` with `SecurityPolicy`/`SecurityMode` `None`
   (the VM's `agent.json` says `"Environment": "Development"`, written by `setup.ps1` and `tools/launch_agent_win.py`;
   `DOTNET_ENVIRONMENT` does not count for this, and in `Production` `AllowUnsecured: true` is required) and node ids such as `nsu=http://microsoft.com/Opc/OpcPlc/;s=StepUp`. For
   `Basic256Sha256`, copy the refused server certificate from
   `%ProgramData%\Heimdall\state\opcua\pki\rejected\certs` into `TrustedServerCertificatesPem`.
-* **Modbus TCP**: any Modbus TCP simulator reachable from the VM (for example `pymodbus` on the host).
-* **ADS**: `RouterMode: "System"` needs TwinCAT XAR or the TwinCAT ADS router on the VM, which the
+- **Modbus TCP**: any Modbus TCP simulator reachable from the VM (for example `pymodbus` on the host).
+- **ADS**: `RouterMode: "System"` needs TwinCAT XAR or the TwinCAT ADS router on the VM, which the
   image does not install; `Embedded` cannot run there because the dev ADS simulation server holds port
   48898. Real ADS connectivity is untested.
 
@@ -262,7 +277,7 @@ The agent can run the terminal itself as a supervised built-in plugin (design:
 `HeimdallAgent` service (LocalSystem), driven over WinRM:
 
 | Scenario | Result |
-|---|---|
+| --- | --- |
 | Headless, agent as LocalSystem, before the fix | `BackingOff`: "The browser exited during start-up (code 1002)". Reproduced by hand: `msedge --headless=new` exits 1002 as SYSTEM, also with `--no-sandbox`; runs as the user, LocalService and NetworkService |
 | Headless after the fix | `Running` / `Healthy` (`Edg/157.0.4341.46`); `tasklist /v`: `msedge.exe` as `NT AUTHORITY\LOCAL SERVICE`, session 0; profile ACL `LOCAL SERVICE: Modify`; screenshot over the local API; `Stop-Process` of the browser -> restarted (`restarts 1`, Healthy) |
 | App mode, tray hand-off | status `Delegated`; the tray runner in session 1 opens Edge `--app=...` (DevTools 9230, no token on the command line) docked right `860,30-1280,730`, `WS_EX_TOPMOST`; agent health "Tray browser reachable", reload action 200, screenshot 200 (420x700); window killed -> re-opened by the tray within ~10 s |
@@ -273,12 +288,13 @@ the dev frontend was served on port 1883 for the test (the embedded MQTT broker 
 `MQTT_EMBEDDED_PORT`), because the host firewall only opens 1883 / 5001 to the Docker range.
 
 | Mode | Result |
-|---|---|
+| --- | --- |
 | Headless (service, LocalService) | station terminal of L01-OP100 with live PLC values, tickets and fault presets in the agent's screenshot |
 | Kiosk (tray) | Edge `--kiosk --edge-kiosk-type=fullscreen` (InPrivate, Edge's kiosk behaviour) full-screen `0,0-1280,799` without caption on the 1280x800 desktop; same page |
 | App (tray) | app window `Heimdall Terminal - LINE-01-OP100`, topmost, docked `860,30-1280,730` (420x700), compact overlay with live values |
 | Token | never on the tray browser's command line: found there first (the launch spec carried `?token=`), fixed: the spec opens the terminal URL without the token and the agent navigates each new tray window once over DevTools to the URL with it (`agentNavigates`). `--app=about:blank` was tried and rejected: Edge opens it as an ordinary tabbed window (516 px wide, partly off-screen) |
- Interactive tasks for session 1 were started with
+
+Interactive tasks for session 1 were started with
 `Register-ScheduledTask` + `New-ScheduledTaskPrincipal -LogonType Interactive` (`schtasks /Run` of an `/IT` task
 created over WinRM fails with "Element not found").
 
@@ -344,7 +360,7 @@ Windows 10 Enterprise LTSC Evaluation 10.0.19044, Windows PowerShell 5.1.19041, 
 reach the host's backend/MQTT (host firewall), so every result below was read inside the VM.
 
 | Scenario | Result | Evidence |
-|---|---|---|
+| --- | --- | --- |
 | Install via `install-service.ps1` | OK with `-BinaryPath` (default path fails, see below) | `sc qc`: `AUTO_START`, `LocalSystem`, `ACCEPTS_SHUTDOWN`; `sc qfailure`: reset 86400 s, restart 5 s / 10 s / 60 s; `sc qfailureflag`: `FAILURE_ACTIONS_ON_NONCRASH_FAILURES: TRUE` |
 | `local-api.key` / `spool.key` | OK | both ACLs `NT AUTHORITY\SYSTEM:(F)`, `BUILTIN\Administrators:(F)`, inheritance removed; `spool.key` starts with the DPAPI blob header `01 00 00 00 d0 8c 9d df 01 15 d1 11 8c 7a 00 c0 4f c2 97 eb` (needs a non-`Plaintext` `SpoolEncryptionMode` and a spooled record) |
 | `sc stop` / `sc start` | `service_stop`, initiator `operator` | marker `Signal: SERVICE_CONTROL_STOP`, `CleanShutdown: true`; `sameBoot: true` |
@@ -377,7 +393,7 @@ VM reach the backend, so every result below was also read from the backend
 (`GET /api/v1/ClientPc/{id}/agent-events?source=AgentLifecycle`).
 
 | Scenario | Result | Evidence |
-|---|---|---|
+| --- | --- | --- |
 | Install / reinstall via `install-service.ps1` (no `-BinaryPath`, Windows PowerShell 5.1) | OK | `BINARY_PATH_NAME "C:\Program Files\Heimdall\Agent\HeimdallAgent.exe"`, recovery 5/10/60 s, `FAILURE_ACTIONS_ON_NONCRASH_FAILURES: TRUE`; "Keeping the existing configuration C:\ProgramData\Heimdall\agent.json" (hash unchanged), no `agent.json` in Program Files; a second run over the running service upgrades it (the first fixed version failed there with "file in use") |
 | `sc stop` / `sc start` | `service_stop`, initiator `operator`, **no crash record** | `WIN32_EXIT_CODE 0`, no `crash.json`, no Application 1000/1026; the next `started` has no `crash` (before: every start after a stop carried the `ObjectDisposedException`) |
 | Supervised restart (`MaxMemoryMb: 64`) | **restarted by the SCM** | supervisor: "working set 71 MB stayed above MaxMemoryMb 64 MB for 3 checks"; `STOPPED` with `WIN32_EXIT_CODE 75`; System 7031 "... Restart the service" (and 7023); running again 5-6 s later; `stopping`: reason `service_restart`, initiator `supervisor`, signal `INTENT`; next `started`: `service_stop` by `DaemonSupervisorService`, initiator `supervisor`, planned, down 5 s. Config restored to 512 MB afterwards |

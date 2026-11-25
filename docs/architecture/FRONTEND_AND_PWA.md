@@ -8,7 +8,7 @@ This document details the architecture, component design, reactive state composa
 
 The frontend is implemented as a Nuxt application with a server-side **Nitro Backend-for-Frontend (BFF)** layer. This design offloads data aggregation, session validation, and header injection from the browser client.
 
-```
+```text
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                    BROWSER / MOBILE PWA / KIOSK TERMINAL                    │
 │                                                                             │
@@ -44,7 +44,9 @@ The frontend is implemented as a Nuxt application with a server-side **Nitro Bac
 ```
 
 ### 1.1 Nitro BFF Reverse Proxy (`server/api/proxy/[...path].ts`)
+
 Browser clients do not connect directly to internal backend microservice ports. All API communication flows through the Nitro BFF reverse proxy:
+
 1. Validates the active user session cookie via Better-Auth.
 2. Extracts the user's active tenant organization ID from session state.
 3. Injects `Authorization: Bearer <token>` and `X-Organization-Id: <org_id>` request headers.
@@ -69,7 +71,7 @@ Nitro keeps some state in process memory (`server/utils/*Store.ts`). Anything th
 
 The maintenance ticketing module (`/dashboard/tickets`) coordinates real-time equipment incident handling, field telemetry snapshots, error template auto-fill, and photographic audit trails across a 5-column Kanban lifecycle; escalation is a separate flag, not a column.
 
-```
+```text
 ┌──────────┐   ┌─────────────┐   ┌────────────┐   ┌──────────┐
 │   Open   │──►│ In Progress │──►│  Resolved  │──►│  Closed  │
 └──────────┘   └───┬─────▲───┘   └────────────┘   └──────────┘
@@ -86,12 +88,14 @@ without moving it. Resolved tickets are closed manually or by auto-close.
 ```
 
 ### 2.1 Kanban Status Columns & Operational Roles
+
 The backend stores exactly five statuses (`Open`, `InProgress`, `Pending`, `Resolved`, `Closed`):
-* **`Open`**: Newly reported incidents awaiting review. Reserving a ticket (`POST /api/v1/tickets/{id}/reserve`) assigns a technician but keeps the status.
-* **`In Progress`** (`InProgress`): Active diagnostics or repair by the designated technician; set by a status change or a QR pickup, which also records the reaction time.
-* **`Pending`**: Paused, with a reason: `Parts` (awaiting components or seals), `ExternalOk` (external sign-off, e.g. AOK calibration), `Action`, `SignOff`, `Custom`, plus free-text details. Resuming moves it back to `In Progress`.
-* **`Resolved`**: Verified operational and documented, with MTTR metrics.
-* **`Closed`**: Retired, either from `Resolved` (manually or by auto-close) or by retracting the ticket (e.g., duplicate, obsolete station). The backend endpoints (`POST /api/v1/tickets/{id}/auto-close`, `.../retract`) append the change-history entry (`ChangeHistory` JSON, same item shape as the BFF's `changeHistory`) and the transition comment (`ticket_comments`) themselves (`TicketAuditTrail`), so direct backend calls are recorded too. On retract the authenticated caller is the author of record and the name sent in `retractedBy` is kept in the note ("on behalf of ...").
+
+- **`Open`**: Newly reported incidents awaiting review. Reserving a ticket (`POST /api/v1/tickets/{id}/reserve`) assigns a technician but keeps the status.
+- **`In Progress`** (`InProgress`): Active diagnostics or repair by the designated technician; set by a status change or a QR pickup, which also records the reaction time.
+- **`Pending`**: Paused, with a reason: `Parts` (awaiting components or seals), `ExternalOk` (external sign-off, e.g. AOK calibration), `Action`, `SignOff`, `Custom`, plus free-text details. Resuming moves it back to `In Progress`.
+- **`Resolved`**: Verified operational and documented, with MTTR metrics.
+- **`Closed`**: Retired, either from `Resolved` (manually or by auto-close) or by retracting the ticket (e.g., duplicate, obsolete station). The backend endpoints (`POST /api/v1/tickets/{id}/auto-close`, `.../retract`) append the change-history entry (`ChangeHistory` JSON, same item shape as the BFF's `changeHistory`) and the transition comment (`ticket_comments`) themselves (`TicketAuditTrail`), so direct backend calls are recorded too. On retract the authenticated caller is the author of record and the name sent in `retractedBy` is kept in the note ("on behalf of ...").
 
 **Large ticket lists** (`useTicketPages`, `GET /api/tickets/page` -> backend `GET /api/v1/tickets?limit=`): above `TICKET_SERVER_PAGING_THRESHOLD` (500) tickets and without a page-level filter (URL, tags, metric card), `TicketList` reads server pages of 50 (status tab, priority, group, debounced search and sort go to the server; "Show more" loads the next page) and every kanban column reads `status=<column>` 25 at a time with its header from `countsByStatus`. The pending-reason sub-filter, which the server does not know, falls back to the full list. Both refetch their loaded pages one second after the live list changes. Smaller lists (the enterprise dataset has ~230) keep slicing the full list in the browser (`useIncrementalList`, 25 cards per column). `useMaintenance` still loads the full list for the metrics, tags and deep links.
 
@@ -100,7 +104,9 @@ The backend stores exactly five statuses (`Open`, `InProgress`, `Pending`, `Reso
 **Escalation** is orthogonal to the status: a ticket in any column can be escalated (`POST /api/v1/tickets/{id}/escalate`, handover state `Notification`, `HandOff` or `ParallelWork`; e.g. safety lockouts or an external vendor) and de-escalated without moving it.
 
 ### 2.2 Error Template Engine (`utils/errorTemplateEngine.ts`)
+
 Standardizes incident reporting across 4 industrial categories: `Prevention`, `Error`, `Improvement`, and `ETC`. Selecting a template automatically populates:
+
 - Incident title and detailed diagnostic description.
 - Standardized error codes (e.g., `E-MOT-01`, `E-SAFE-01`, `P-CAL-01`).
 - Function block states (e.g., `FB_AxisControl` in `ERROR_STOP`).
@@ -108,7 +114,9 @@ Standardizes incident reporting across 4 industrial categories: `Prevention`, `E
 - SFC serial tagging (`#SFC-...`).
 
 ### 2.3 SVG Action QR Renderer (`utils/qrSvgRenderer.ts`)
+
 To avoid native Node/canvas QR dependencies in SSR containers, Heimdall renders QR codes as SVG:
+
 - The matrix comes from the `qrcode` library (ISO/IEC 18004, Reed-Solomon error correction level M); the in-house GF(256) encoder was replaced.
 - Synchronously renders vector SVG data URLs (`data:image/svg+xml;utf8,...`) without native canvas or C++ bindings.
 - Fully compatible with browser, Bun, Node.js, and Nitro SSR.
@@ -119,6 +127,7 @@ To avoid native Node/canvas QR dependencies in SSR containers, Heimdall renders 
 Technician rules, absences, delegation / component recipes, personnel groups and Lua scripts carry `organizationId`; a row without one is global (platform-owned) and read-only for tenants (`isGlobalRowReadOnly`, `app/utils/tenantRows.ts`): the delegations manager shows a *Global* badge instead of delete / return, the Lua console offers *Save as copy* instead of Save / Delete, and a refused change (403) is shown with the backend's message. People named on a rule, an absence or a ticket must exist; nobody gets an account from such a body.
 
 Resolves preferred technicians dynamically through a 4-tier hierarchy:
+
 1. **Machine Override**: Specific technician assigned directly to an individual machine.
 2. **Line / Group Rule**: Technician dedicated to an entire production cell or assembly line.
 3. **Technology Rule**: Engineer dedicated to a machine type (e.g., `Milling`, `AOI`, `Pressing`).
@@ -131,9 +140,11 @@ Resolves preferred technicians dynamically through a 4-tier hierarchy:
 To deliver instantaneous alerts without wasteful client polling, the frontend integrates with the backend's SignalR hub (`/hubs/maintenance`):
 
 ### 3.1 Lifecycle & Reconnection Strategy
+
 `HeimdallSignalRMaintenanceProvider` (`app/services/maintenance/`) initializes a `HubConnection` with automatic reconnection. The hub URL is `runtimeConfig.public.signalrHubUrl` (`SIGNALR_HUB_URL`; outside production it defaults to `http://localhost:5099/hubs/maintenance`, the compose files and the production default use the same-origin `/hubs/maintenance`).
 
 Authentication is the httpOnly Better-Auth session cookie, sent by the browser (`withCredentials`); there is no `accessTokenFactory`, because scripts cannot read that cookie and must not hold the session token:
+
 ```typescript
 const connection = new HubConnectionBuilder()
   .withUrl(hubUrl, {
@@ -146,21 +157,24 @@ const connection = new HubConnectionBuilder()
 ```
 
 Who carries the cookie to the backend (`BetterAuthHandler.ResolveSessionToken`, hub policy `MaintenanceOperations`):
-* **HTTP legs through the BFF** (`server/routes/hubs/[...path].ts`: negotiate, Server-Sent Events, long polling): the BFF converts the session into `Authorization: Bearer` plus the session's `X-Organization-Id` (`backendAuthHeaders`) and drops the cookie jar and any client tenant header.
-* **WebSocket**: development goes through Vite's `/hubs` proxy (`ws: true`) or straight to `localhost:5099` (same site, the cookie is sent); production routes `/hubs/` to the backend in the reverse proxy, which receives the cookie itself. Behind HTTPS Better-Auth names the cookie `__Secure-better-auth.session_token`; the BFF reads both names (`server/utils/sessionCookie.ts`), the backend so far only the unprefixed one. Until the backend accepts the prefixed name, an HTTPS deployment whose reverse proxy sends `/hubs/` straight to the backend gets 401 from the hub; routing `/hubs/` to Nuxt instead works over SSE / long polling (the BFF route cannot upgrade WebSockets).
+
+- **HTTP legs through the BFF** (`server/routes/hubs/[...path].ts`: negotiate, Server-Sent Events, long polling): the BFF converts the session into `Authorization: Bearer` plus the session's `X-Organization-Id` (`backendAuthHeaders`) and drops the cookie jar and any client tenant header.
+- **WebSocket**: development goes through Vite's `/hubs` proxy (`ws: true`) or straight to `localhost:5099` (same site, the cookie is sent); production routes `/hubs/` to the backend in the reverse proxy, which receives the cookie itself. Behind HTTPS Better-Auth names the cookie `__Secure-better-auth.session_token`; the BFF reads both names (`server/utils/sessionCookie.ts`), the backend so far only the unprefixed one. Until the backend accepts the prefixed name, an HTTPS deployment whose reverse proxy sends `/hubs/` straight to the backend gets 401 from the hub; routing `/hubs/` to Nuxt instead works over SSE / long polling (the BFF route cannot upgrade WebSockets).
 
 **Per-station subscriptions.** The hub sends station telemetry to the organisation-wide station group unless the connection calls `SubscribeStations(ids)` (then only those stations; `Unsubscribe()` returns to the organisation-wide group; other events are unaffected). One hub connection serves the whole app, so the provider keeps a registry (`app/utils/stationSubscriptions.ts`): a single-station view (`useTelemetryStream`, e.g. the kiosk terminal) asks for its station GUID and releases it on switch / leave; a fleet view (the station KPI store behind the map, station grid and telemetry hub) holds the organisation-wide telemetry, which wins while it is mounted. The provider applies the difference after connecting and on every change, and again from scratch after each reconnect (the server forgets a connection's groups). `TelemetryReceived` (`TelemetryBroadcastDto`, every agent report) updates the controller's last seen, disk and CPU / RAM averages in the shared list (`app/utils/controllerTelemetry.ts`); `InventoryUpdated` only fires when the inventory changed.
 
 ### 3.2 Real-Time Events
+
 The backend sends these `IMaintenanceClient` events to the caller's organization group (`org:{id}`) and `platform-admins`; the provider forwards them to its listeners (Kanban board, notification center, plant map):
-* `TicketCreated`, `TicketUpdated`, `TicketDeleted`: Add, refresh or remove the ticket on the active board across all connected technician screens.
-* `StatusChanged`: Moves the target ticket to its new status column in real time.
-* `ReceiveNotification`: Shows a server notification.
-* `InventoryUpdated`, `TelemetryReceived`: Controller inventory and system-info updates (also sent on agent lifecycle changes). Item changes (create, edit, stock movement, delete) send `InventoryUpdated` with `itemIds`; `useInventoryLive` coalesces the events of a 3 s window into one `InventoryChange` (`itemIds: null` when any event named none) and the registry refetches its loaded window only when a loaded row, the row set or an unnamed change is involved, else just its counts.
-* `AgentLifecycleChanged` (`AgentLifecycleBroadcastDto`: client PC, phase `started` / `online` / `stopping` / `connection_lost` / `recovered` (the running agent restored or set aside damaged files), folded state `online` / `stopped` / `offline`, stop reason, previous-run classification): `useControllers` updates the controller in the shared list at once (`app/utils/agentLifecycle.ts`), so a graceful stop shows as "Stopped" and a lost connection as "Offline" without waiting for the heartbeat window; an unknown client PC reloads the list. The stored state is read from `systemMetadata.AgentLifecycle` on load. The selected controller's details panel (`ControllerTelemetryCard` → `AgentLifecycleTimeline`) shows a lifecycle timeline: the last report of each phase from `systemMetadata.AgentLifecycle` (`LastStart` with the previous run's classification, cause, initiator, downtime and crash summary; `LastStop` with reason and initiator; `LastConnectionLost`, the MQTT last will; `LastOnline`) plus the live reports of the session, colour-coded by how the previous run ended (crash red, power loss / OS crash dark red, killed / unreported OS shutdown amber). The panel also loads the full history from `GET /api/v1/ClientPc/{id}/agent-events?source=AgentLifecycle&take=50` (through `/api/proxy`, `useAgentLifecycleHistory`; "Older reports" pages back with `before=` the oldest timestamp) and merges it with the summary and the live reports, each report once (`mergeTimelines`).
-* `PlcMemoryReceived`: A PLC memory block's descriptor changed.
-* `StationTelemetryReceived`, `StationOscillationReceived`: Station KPIs and live dynamics for the plant map, station cards and the 3D twin.
-* `AlertRaised` (`AlertRaisedBroadcastDto`): a backend alert rule fired; `useAlertRules` prepends it to the alert feed. Rules are stored and evaluated by the backend only (`/api/v1/alert-rules`, `/api/v1/alerts`, acknowledge with `POST /api/v1/alerts/{id}/acknowledge`; mapping in `app/utils/alertRules.ts`); the rules page's sandbox only previews which stored metric rules a sample would trip.
+
+- `TicketCreated`, `TicketUpdated`, `TicketDeleted`: Add, refresh or remove the ticket on the active board across all connected technician screens.
+- `StatusChanged`: Moves the target ticket to its new status column in real time.
+- `ReceiveNotification`: Shows a server notification.
+- `InventoryUpdated`, `TelemetryReceived`: Controller inventory and system-info updates (also sent on agent lifecycle changes). Item changes (create, edit, stock movement, delete) send `InventoryUpdated` with `itemIds`; `useInventoryLive` coalesces the events of a 3 s window into one `InventoryChange` (`itemIds: null` when any event named none) and the registry refetches its loaded window only when a loaded row, the row set or an unnamed change is involved, else just its counts.
+- `AgentLifecycleChanged` (`AgentLifecycleBroadcastDto`: client PC, phase `started` / `online` / `stopping` / `connection_lost` / `recovered` (the running agent restored or set aside damaged files), folded state `online` / `stopped` / `offline`, stop reason, previous-run classification): `useControllers` updates the controller in the shared list at once (`app/utils/agentLifecycle.ts`), so a graceful stop shows as "Stopped" and a lost connection as "Offline" without waiting for the heartbeat window; an unknown client PC reloads the list. The stored state is read from `systemMetadata.AgentLifecycle` on load. The selected controller's details panel (`ControllerTelemetryCard` → `AgentLifecycleTimeline`) shows a lifecycle timeline: the last report of each phase from `systemMetadata.AgentLifecycle` (`LastStart` with the previous run's classification, cause, initiator, downtime and crash summary; `LastStop` with reason and initiator; `LastConnectionLost`, the MQTT last will; `LastOnline`) plus the live reports of the session, colour-coded by how the previous run ended (crash red, power loss / OS crash dark red, killed / unreported OS shutdown amber). The panel also loads the full history from `GET /api/v1/ClientPc/{id}/agent-events?source=AgentLifecycle&take=50` (through `/api/proxy`, `useAgentLifecycleHistory`; "Older reports" pages back with `before=` the oldest timestamp) and merges it with the summary and the live reports, each report once (`mergeTimelines`).
+- `PlcMemoryReceived`: A PLC memory block's descriptor changed.
+- `StationTelemetryReceived`, `StationOscillationReceived`: Station KPIs and live dynamics for the plant map, station cards and the 3D twin.
+- `AlertRaised` (`AlertRaisedBroadcastDto`): a backend alert rule fired; `useAlertRules` prepends it to the alert feed. Rules are stored and evaluated by the backend only (`/api/v1/alert-rules`, `/api/v1/alerts`, acknowledge with `POST /api/v1/alerts/{id}/acknowledge`; mapping in `app/utils/alertRules.ts`); the rules page's sandbox only previews which stored metric rules a sample would trip.
 
 The provider also listens for `NewTicketComment` and `CriticalAlertRaised`, but the backend does not send them; there is no comment or critical-alert hub event yet.
 
@@ -171,13 +185,16 @@ The provider also listens for `NewTicketComment` and `CriticalAlertRaised`, but 
 Industrial plants frequently have areas with weak or shielded Wi-Fi coverage. Heimdall implements an **Offline-First** strategy allowing technicians to view cached tickets and record actions while completely disconnected.
 
 ### 4.1 IndexedDB Multi-Store (`OfflineQueueMaintenanceProvider.ts`)
+
 The offline layer uses IndexedDB database `heimdall-maintenance-db` with two stores:
+
 1. **`cached-tickets`**:
-   * Stores complete JSON representations of all fetched tickets.
-   * Enables immediate read availability upon app launch, even with zero network connectivity.
+   - Stores complete JSON representations of all fetched tickets.
+   - Enables immediate read availability upon app launch, even with zero network connectivity.
 2. **`offline-mutation-queue`**:
-   * Captures actions executed while offline: ticket creation, status updates, technician notes.
-   * Records are serialized with client timestamp and retry counters:
+   - Captures actions executed while offline: ticket creation, status updates, technician notes.
+   - Records are serialized with client timestamp and retry counters:
+
      ```typescript
      interface QueuedMutation {
        id: string;
@@ -188,15 +205,18 @@ The offline layer uses IndexedDB database `heimdall-maintenance-db` with two sto
      ```
 
 ### 4.2 Automated Replay on Reconnection
+
 When network connectivity returns (`window.addEventListener('online')`):
+
 1. The provider locks the queue to prevent concurrent modifications.
 2. Mutations are drained and replayed against the server in chronological FIFO order.
 3. The local cache is refreshed with authoritative server state.
 
 ### 4.3 Service Worker (`public/sw.js`)
-* **Pre-caches**: Core application shell, stylesheets, icons, and fonts.
-* **Network-First Strategy**: Applies to dynamic `/api/proxy/*` data routes, falling back to cached responses when offline.
-* **Cache-First Strategy**: Applies to static assets, SVG icons, and plant DXF layout files.
+
+- **Pre-caches**: Core application shell, stylesheets, icons, and fonts.
+- **Network-First Strategy**: Applies to dynamic `/api/proxy/*` data routes, falling back to cached responses when offline.
+- **Cache-First Strategy**: Applies to static assets, SVG icons, and plant DXF layout files.
 
 ---
 
@@ -204,7 +224,7 @@ When network connectivity returns (`window.addEventListener('online')`):
 
 Heimdall renders factory floor AutoCAD DXF drawings as interactive SVG, with an HTML overlay layer for station pins and station cards.
 
-```
+```text
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                            INTERACTIVE PLANT MAP                            │
 │                                                                             │
@@ -232,25 +252,28 @@ Heimdall renders factory floor AutoCAD DXF drawings as interactive SVG, with an 
 ```
 
 ### 5.1 DXF Parsing & SVG Pipeline
+
 1. Plant floor layout files (`production_hall.dxf`, `LINE-A.dxf` through `LINE-J.dxf`) are loaded from `public/sample/`.
 2. The parser extracts DXF `ENTITIES` sections (lines, polylines, circles, blocks, text labels).
 3. Entities are converted into SVG `<path>` and `<g>` elements, preserving CAD layers and entity handles.
 4. The canvas applies a pan-and-zoom transformation matrix with smooth mouse wheel and touch gesture support.
 
 ### 5.2 Spatial Asset Pinning
-* **Handle Linking**: Each machine block in the CAD drawing has an AutoCAD handle (e.g., `5A1F` or `L01-OP010`).
-* **Station Association**: In the map editor, clicking a machine block binds its handle to a `ProductionStation.PinnedObjectHandle`.
-* **Hover Interaction**: Hovering over a computer row in `/dashboard/clients` highlights its physical machine bounding box on the map canvas.
+
+- **Handle Linking**: Each machine block in the CAD drawing has an AutoCAD handle (e.g., `5A1F` or `L01-OP010`).
+- **Station Association**: In the map editor, clicking a machine block binds its handle to a `ProductionStation.PinnedObjectHandle`.
+- **Hover Interaction**: Hovering over a computer row in `/dashboard/clients` highlights its physical machine bounding box on the map canvas.
 
 ### 5.3 Station Pins & Station Cards (`MapStationOverlays.vue`, `StationMapPin.vue`, `StationTelemetryBubble.vue`)
+
 To avoid switching between analytics tabs and the shop-floor geography, the map layers an HTML overlay over the SVG drawing: a colour-coded pin per station, and the station card of an opened station.
 
 1. **Viewport transform and placement** (`utils/telemetryOverlayPlacement.ts`):
    Drawing coordinates $(x, y)$ map to overlay pixels with the active viewBox and container size (`preserveAspectRatio="xMidYMid meet"`):
    $$\text{screenX} = \text{offsetX} + (x - \text{viewBox.x}) \times \text{scale}$$
    $$\text{screenY} = \text{offsetY} + (y - \text{viewBox.y}) \times \text{scale}$$
-   * **Pins** stand on their station (the tip touches the top edge of the station glyph) and are hidden rather than clamped when they would leave the safe area (14 px at the sides, 62 px under the HUD toolbar, 20 px at the bottom), so a pin never points at the wrong place.
-   * **Station cards** are clamped horizontally into the safe area, flip below the station when there is no room above, are height-bounded (`max-h-[min(500px,calc(100vh-140px))]`), and open one at a time; an open card replaces its station's pin.
+   - **Pins** stand on their station (the tip touches the top edge of the station glyph) and are hidden rather than clamped when they would leave the safe area (14 px at the sides, 62 px under the HUD toolbar, 20 px at the bottom), so a pin never points at the wrong place.
+   - **Station cards** are clamped horizontally into the safe area, flip below the station when there is no room above, are height-bounded (`max-h-[min(500px,calc(100vh-140px))]`), and open one at a time; an open card replaces its station's pin.
 
 2. **Pin colours** (`utils/stationPinState.ts`), most urgent first:
 
@@ -269,31 +292,30 @@ To avoid switching between analytics tabs and the shop-floor geography, the map 
    Pin states are sampled instead of bound to the live store. Each pin is recomputed once every 500 ms, a fifth of the pins every 100 ms, and a pin is redrawn only when its state changed. Hub events that matter at once refresh pins immediately, after the ticket list and KPI store have applied the same message: `TicketCreated`, `TicketUpdated`, `TicketDeleted`, `StatusChanged`, `CriticalAlert`, and a `StationTelemetryReceived` whose operational status differs from the pin's. SLA lookups use a per-station ticket index (`indexTicketsByStation`) built once per ticket-list change. The drawing itself does not animate: an animated element inside the SVG repaints the whole floor plan every frame. With live simulator traffic and all 128 pins shown, the page keeps the browser's main thread about 7 % busy (about 40 % with the former pills and pulsing station dots).
 
 4. **Station card** (click a pin):
-   * **Operational status** (`RUNNING`, `IDLE`, `WARNING`, `FAULTED`, `MAINTENANCE`, or `NO DATA`).
-   * **OEE breakdown**: Availability, Performance and Quality with micro progress bars.
-   * **First-pass yield**: yield and scrap parts.
-   * **Output cadence**: parts per hour against the target, and the measured cycle time.
-   * **SLA tickets**: open maintenance tickets with priority badge and a link to the ticket.
-   * **Actions**: "+ Ticket" and "Select Node".
+   - **Operational status** (`RUNNING`, `IDLE`, `WARNING`, `FAULTED`, `MAINTENANCE`, or `NO DATA`).
+   - **OEE breakdown**: Availability, Performance and Quality with micro progress bars.
+   - **First-pass yield**: yield and scrap parts.
+   - **Output cadence**: parts per hour against the target, and the measured cycle time.
+   - **SLA tickets**: open maintenance tickets with priority badge and a link to the ticket.
+   - **Actions**: "+ Ticket" and "Select Node".
 
 5. **HUD map controls**:
-   * **Telemetry HUD toggle**: shows or hides the overlay layer.
-   * **Filter modes**:
-     * `Alerts & SLA`: pins only on stations that are red or amber, or have open tickets.
-     * `All Nodes`: a pin on every visible station.
-     * `Hover Focus`: a pin only on the hovered or selected station.
-   * **Fleet metric ticker**: average OEE, average yield, fleet output rate and open SLA tickets.
+   - **Telemetry HUD toggle**: shows or hides the overlay layer.
+   - **Filter modes**:
+     - `Alerts & SLA`: pins only on stations that are red or amber, or have open tickets.
+     - `All Nodes`: a pin on every visible station.
+     - `Hover Focus`: a pin only on the hovered or selected station.
+   - **Fleet metric ticker**: average OEE, average yield, fleet output rate and open SLA tickets.
 
 6. **Sub-Second Dynamic Oscillation Streaming & 3D Digital Twin HUD Viewport**:
-   * **SignalR Live Stream**: `/hubs/maintenance` delivers `StationTelemetryReceived` and `StationOscillationReceived`. The station telemetry store (`useStationTelemetry.ts`) applies them per station and commits at most every 250 ms, a change of operational status at once, so only the views of the stations that changed re-render.
-   * **SVG Sparkline Waveform**: Live rolling vibration RMS oscilloscope waveform with gradient fill and pulse dot rendered inside the station card.
-   * **3D Three.js Projection**: `useCadModelViewer.ts` calculates real-time 2D screen coordinates from 3D mesh bounding boxes:
+   - **SignalR Live Stream**: `/hubs/maintenance` delivers `StationTelemetryReceived` and `StationOscillationReceived`. The station telemetry store (`useStationTelemetry.ts`) applies them per station and commits at most every 250 ms, a change of operational status at once, so only the views of the stations that changed re-render.
+   - **SVG Sparkline Waveform**: Live rolling vibration RMS oscilloscope waveform with gradient fill and pulse dot rendered inside the station card.
+   - **3D Three.js Projection**: `useCadModelViewer.ts` calculates real-time 2D screen coordinates from 3D mesh bounding boxes:
      $$\text{screenX} = (v_{\text{ndc}}.x \times 0.5 + 0.5) \times W_{\text{canvas}}$$
      $$\text{screenY} = (-v_{\text{ndc}}.y \times 0.5 + 0.5) \times H_{\text{canvas}}$$
-   * **3D Floating HUD Bubbles**: `Machine3dDigitalTwin.vue` displays interactive telemetry badges and expandable cards over mechanical component slots (`GANTRY-X-01`, `TOOL-HEAD-01`, `CONVEYOR-01`), supporting isometric camera resets, wireframe toggles, and health heatmaps.
+   - **3D Floating HUD Bubbles**: `Machine3dDigitalTwin.vue` displays interactive telemetry badges and expandable cards over mechanical component slots (`GANTRY-X-01`, `TOOL-HEAD-01`, `CONVEYOR-01`), supporting isometric camera resets, wireframe toggles, and health heatmaps.
 
 ---
-
 
 **Bubble presets.** Which readings the station bubbles show (OEE, yield, parts / h, SLA, dynamics) is chosen with `TelemetryBubblePresetPicker.vue`: built-in presets (Everything, Production, Maintenance), per-reading toggles and the user's own saved presets (at most 20, validated by `app/utils/telemetryBubblePresets.ts`), stored per user by the BFF (`GET/PUT /api/user/preferences/telemetry-bubble-presets`, own account only, table `auth.user_preference`, Drizzle migration `0009_user_preference`).
 
@@ -316,8 +338,9 @@ acts, like KRunner or Raycast. Page filters (ticket tag pills, inventory / machi
 controller filter field) are separate and stay page-local. User documentation: USER_GUIDE section 7.
 
 ### 7.1 Pieces
+
 | File | Role |
-|---|---|
+| --- | --- |
 | `types/launcher.ts` | `LauncherProvider`, `LauncherResult`, `LauncherAction`, `LauncherMatchContext`, `LauncherRunContext` |
 | `utils/launcher/launcherEngine.ts` | Runs a query: aborts the previous run, answers local providers synchronously, remote ones after `REMOTE_DEBOUNCE_MS` (120 ms) and streams them in; keeps still-matching stale remote rows until the provider answers again |
 | `utils/launcher/launcherRanking.ts` | `match x provider weight + exact-id boost + frecency x 0.35`; groups ordered by their best hit, deduped by frecency key |
@@ -341,6 +364,7 @@ arrives; the panel is only mounted while open and subscribes to nothing live, so
 (~60 messages/s) never re-renders it.
 
 ### 7.2 Adding a runner
+
 A runner is a `LauncherProvider`. Register it while a page is mounted (it is removed with the page),
 or at app level with `registerLauncherProvider`:
 
@@ -383,6 +407,7 @@ leaves the launcher open. Results must not hold reactive data. A new keyword sco
 `LAUNCHER_SCOPES` (`launcherQuery.ts`) and `LauncherScopeId`.
 
 ### 7.3 Backend contract
+
 `GET /api/search?q=&kinds=&limit=&offset=` (BFF -> `GET /api/v1/search`, tenant-scoped, trigram-indexed)
 returns one list per kind plus `paging.<kind> = { offset, count, hasMore }`. Hits carry what the
 preview and actions need: stations their controller and open-ticket count, controllers their CAD handle
@@ -393,27 +418,30 @@ threshold, condition and installed-in station. Paging reaches `MaxOffset` (500).
 
 ## 8. Frontend Component & Composable Catalog
 
-### Core Composables:
-* **`useMaintenance()`**: Manages Kanban tickets, SignalR subscription lifecycle, status mutation queues, and offline fallback.
-  * `tickets`: Reactive list of maintenance tickets.
-  * `updateTicketStatus(id, status)`: Transitions a ticket status with optimistic UI update.
-  * `addComment(id, text)`: Appends a comment to a ticket.
-* **`useLauncher()`**, **`useLauncherProviders()`**: Open the global launcher and register launcher runners (section 7).
-* **`useGlobalContextMenu()`**: Manages application-wide right-click context menu state, viewport bounding, and target entity context data.
-* **`useOpsDashboard()`**: The operations dashboard (`/dashboard`): `GET /api/dashboard/summary` (BFF, `server/utils/dashboardSummary.ts`) computes line stops, SLA breaches, unassigned work, the urgency-ranked "needs attention" list, stations with open tickets, the caller's own tickets, controllers not reporting (5 min), spares below minimum and a 7-day opened/resolved trend from the caller's own data; refreshed every 20 s while visible.
+### Core Composables
 
-### Core Components:
-* **`InteractiveMapCanvas.vue`**: AutoCAD DXF vector map renderer with zoom/pan, context menus, and clickable anchor pins.
-* **`GlobalContextMenu.vue`**: Viewport-clamped context menu providing deep entity navigation and native browser menu pass-through.
-* **`TicketMetricsOverview.vue`**: Interactive hero metrics banner with accessible click-to-filter, active rings, and clear toggling.
-* **`ui/qr-scanner/QrScanner.vue`**: Camera-based barcode and QR code scanner for mobile floor inspections.
-* **`LauncherDialog.vue`** / **`LauncherTrigger.vue`**: The global launcher and the field-like buttons that open it (sidebar, overview).
+- **`useMaintenance()`**: Manages Kanban tickets, SignalR subscription lifecycle, status mutation queues, and offline fallback.
+  - `tickets`: Reactive list of maintenance tickets.
+  - `updateTicketStatus(id, status)`: Transitions a ticket status with optimistic UI update.
+  - `addComment(id, text)`: Appends a comment to a ticket.
+- **`useLauncher()`**, **`useLauncherProviders()`**: Open the global launcher and register launcher runners (section 7).
+- **`useGlobalContextMenu()`**: Manages application-wide right-click context menu state, viewport bounding, and target entity context data.
+- **`useOpsDashboard()`**: The operations dashboard (`/dashboard`): `GET /api/dashboard/summary` (BFF, `server/utils/dashboardSummary.ts`) computes line stops, SLA breaches, unassigned work, the urgency-ranked "needs attention" list, stations with open tickets, the caller's own tickets, controllers not reporting (5 min), spares below minimum and a 7-day opened/resolved trend from the caller's own data; refreshed every 20 s while visible.
+
+### Core Components
+
+- **`InteractiveMapCanvas.vue`**: AutoCAD DXF vector map renderer with zoom/pan, context menus, and clickable anchor pins.
+- **`GlobalContextMenu.vue`**: Viewport-clamped context menu providing deep entity navigation and native browser menu pass-through.
+- **`TicketMetricsOverview.vue`**: Interactive hero metrics banner with accessible click-to-filter, active rings, and clear toggling.
+- **`ui/qr-scanner/QrScanner.vue`**: Camera-based barcode and QR code scanner for mobile floor inspections.
+- **`LauncherDialog.vue`** / **`LauncherTrigger.vue`**: The global launcher and the field-like buttons that open it (sidebar, overview).
 
 ---
 
 ## 9. Global Application Context Menu & Interaction System
 
 The platform provides a unified right-click context menu mounted at the root (`app.vue`) via `GlobalContextMenu.vue` and `useGlobalContextMenu.ts`:
+
 - **Boundary-Aware Clamping**: Dynamically checks window inner width and height, shifting the menu upward or leftward if rendered near viewport edges to prevent clipping.
 - **Deep Domain Navigation**:
   - **Go to Machine**: Routes directly to `/dashboard/machines?id=...` with automatic scrolling and search filtering.
@@ -433,7 +461,9 @@ The platform provides a unified right-click context menu mounted at the root (`a
 ## 10. Dashboard Route Architecture & Interactive Hero Filtering
 
 ### 10.1 Descriptive Computer Science Naming (Zero `index.vue`)
+
 To eliminate ambiguous file tabs in development environments, all dashboard pages use clean, descriptive CS names while preserving 100% URL route parity via Nuxt 4 routing and aliases:
+
 - `/dashboard` ➔ `pages/dashboard/overview.vue` (with `alias: ['/dashboard']`)
 - `/dashboard/analytics` ➔ `pages/dashboard/analytics.vue`
 - `/dashboard/clients` ➔ `pages/dashboard/clients/index.vue`
@@ -441,6 +471,7 @@ To eliminate ambiguous file tabs in development environments, all dashboard page
 - `/dashboard/admin` ➔ `pages/dashboard/admin/system-settings.vue` (with `alias: ['/dashboard/admin']`)
 
 ### 10.1.1 Entity pages (every entity has a URL of its own)
+
 A list page shows many entities; one entity is always opened on its own route, never only in a drawer or an expanded card. A slide-out may stay as a quick view for triage, but it links to the page ("Open page").
 
 | Entity | Route | Accepts | Tabs (`?tab=`) |
@@ -464,19 +495,24 @@ A list page shows many entities; one entity is always opened on its own route, n
 - Shared layout pieces live in `app/components/common/`: `PageHeader`, `PageTabs` (with `useTabQuery`), `DetailLayout` (main column plus facts rail), `PageSection`, `PropertyList`, `DataTable` (sortable, grouped, stacks into rows below 640 px), `StatusBadge`, `EntityLink`, `EmptyState`, `PageState` (not found / no access / error) and `Timeline`. Their props are documented at the top of each file.
 
 ### 10.1.2 User text with entity references (mentions)
+
 Task descriptions and comments carry mentions as tokens `@[label](kind:id)` (API reference 1.16). They are shown with `components/tasks/MentionText.vue`, which renders the segments of `utils/taskMentions.ts` as text nodes and components: never `v-html` on user text. A resolved mention becomes `MentionChip` (kind icon, the server's current name, a link built from `entityLinks.ts`, a right-click menu through `v-ctx` with *Show tasks mentioning this*); a token the server did not resolve stays muted text without a link; code spans are literal. Editors use `MentionTextarea.vue` (the `@` picker). Other user text that refers to entities should follow the same split: parse in a Vue-free util, render nodes.
 
 ### 10.1.3 Live lists from hub events that carry ids only
+
 An event that only names what changed (`TaskBoardChanged`) is subscribed through a composable (`useTaskBoardLive`) that collects a burst in a fixed window (`utils/taskBoardLive.ts`) and hands over one batch; the page re-reads the named records once each, and reloads the list once when the batch is large. A form the user is editing is never refilled from a live update.
 
 ### 10.2 Interactive Hero Metrics Filtering (`TicketMetricsOverview.vue`)
+
 - Incident metric cards (Total Open, Critical, Pending Parts, Overdue SLA, Resolved, SLA Health) serve as accessible toggle buttons (`role="button"`, `tabindex="0"`, Enter/Space keybindings).
 - Clicking applies the corresponding filter with an active colored ring (`ring-2 ring-indigo-500`, `ring-rose-500`, etc.) and slight elevation.
 - Clicking an active card toggles the filter off.
 - An active filter chip bar renders below the cards displaying matched incident counts and a direct "Clear Filter" button.
 
 ### 10.3 Intuitive Page Header Click-to-Reset Actions
+
 Clicking any page header title or icon block across dashboard views (`tickets.vue`, `machines.vue`, `clients.vue`, `analytics.vue`, `map.vue`, `stream.vue`) acts as an intuitive reset action:
+
 - Clears active search queries and filter chips.
 - Cleans URL query parameters (e.g. `?id=...`, `?selected=...`).
 - Restores default view modes (e.g. list, grid).
@@ -488,7 +524,7 @@ Clicking any page header title or icon block across dashboard views (`tickets.vu
 
 To ensure intuitive discoverability and eliminate modal popup congestion, the platform organizes its frontend navigation into four explicit operational tiers:
 
-```
+```text
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │                               4-TIER SIDEBAR NAVIGATION                                │
 ├────────────────────────────┬───────────────────────┬─────────────┬─────────────────────┤
@@ -509,18 +545,22 @@ To ensure intuitive discoverability and eliminate modal popup congestion, the pl
 ```
 
 ### 11.1 Dedicated Delegations & Roster Workspace (`/dashboard/delegations`)
+
 Elevated from an overburdened modal into a first-class responsive workspace:
-* **Shift Attendance Tab**: Live clock-in tracking, absence registration (Sick, Vacation, Training), designated backup support, and Microsoft Teams Out-of-Office (OOO) status synchronization.
-* **Technician Dedication Tab**: Declarative assignment rules mapping technicians to specific Machine Technologies (Milling, Screwing, AOI), Line Envelopes, or individual machines, guarded by multi-tier RBAC authority tiers (`Self`, `Shift Leader`, `Group Leader`, `Manager`).
-* **Machine Group Clusters Tab**: Recursive clustering of factory automation cells and technology groups.
-* **Live Role Simulator Bar**: Integrated persona bar (`DEMO_PERSONAS`) enabling instant verification of role-based governance policies.
+
+- **Shift Attendance Tab**: Live clock-in tracking, absence registration (Sick, Vacation, Training), designated backup support, and Microsoft Teams Out-of-Office (OOO) status synchronization.
+- **Technician Dedication Tab**: Declarative assignment rules mapping technicians to specific Machine Technologies (Milling, Screwing, AOI), Line Envelopes, or individual machines, guarded by multi-tier RBAC authority tiers (`Self`, `Shift Leader`, `Group Leader`, `Manager`).
+- **Machine Group Clusters Tab**: Recursive clustering of factory automation cells and technology groups.
+- **Live Role Simulator Bar**: Integrated persona bar (`DEMO_PERSONAS`) enabling instant verification of role-based governance policies.
 
 ### 11.2 Dedicated Machine Groups & Factory Hierarchy (`/dashboard/machine-groups`)
+
 Dedicated workspace for managing production envelopes:
-* **Hierarchy Tree Explorer**: Multi-level tree visualizing Plant Level &rarr; Production Lines &rarr; Automation Cells &rarr; Workstations.
-* **Technology Clusters A through X**: Real-time assignment of equipment specializations (Optical Inspection, Screwing, Soldering, Milling, Pressing, Manipulators).
-* **Engineering Ownership**: Dedicated lead engineer metadata, operational descriptions, and line capacity notes.
-* **Full CRUD Lifecycle**: Integrated with `/api/machine-groups` REST endpoints for real-time creation, editing, and reparenting.
+
+- **Hierarchy Tree Explorer**: Multi-level tree visualizing Plant Level &rarr; Production Lines &rarr; Automation Cells &rarr; Workstations.
+- **Technology Clusters A through X**: Real-time assignment of equipment specializations (Optical Inspection, Screwing, Soldering, Milling, Pressing, Manipulators).
+- **Engineering Ownership**: Dedicated lead engineer metadata, operational descriptions, and line capacity notes.
+- **Full CRUD Lifecycle**: Integrated with `/api/machine-groups` REST endpoints for real-time creation, editing, and reparenting.
 
 ---
 
@@ -534,21 +574,21 @@ search registry).
 ## 13. Enterprise Notification Center, Optimistic UI & Unified Audit Trail
 
 ### 13.1 Notification Center Popover & Toast Overlay
-* **`NotificationCenterPopover.vue`**: Mounted in the top header, displaying unread badges, multi-source alerts (machine alarms, ticket escalations, Copia Git staging, system policies), and one-click "Mark All as Read" actions.
-* **`NotificationToastOverlay.vue`**: Fixed top-right toast notification manager providing non-blocking visual feedback, duration timeouts, action triggers, and undo capabilities.
-* **Out-of-App Web Notifications**: Subscribes to HTML5 / Android Web Notification API for critical line-stop alarms when the browser tab is backgrounded.
+
+- **`NotificationCenterPopover.vue`**: Mounted in the top header, displaying unread badges, multi-source alerts (machine alarms, ticket escalations, Copia Git staging, system policies), and one-click "Mark All as Read" actions.
+- **`NotificationToastOverlay.vue`**: Fixed top-right toast notification manager providing non-blocking visual feedback, duration timeouts, action triggers, and undo capabilities.
+- **Out-of-App Web Notifications**: Subscribes to HTML5 / Android Web Notification API for critical line-stop alarms when the browser tab is backgrounded.
 
 ### 13.2 Optimistic Actions with Rollback (`runOptimisticAction`)
-* Industrial operations (e.g. ticket reservation, status change, equipment transfer) update the Vue reactive state immediately.
-* If the asynchronous network request fails or is rejected by backend RBAC:
+
+- Industrial operations (e.g. ticket reservation, status change, equipment transfer) update the Vue reactive state immediately.
+- If the asynchronous network request fails or is rejected by backend RBAC:
   1. Executes the provided `rollbackFn()` to restore previous state.
   2. Surfaces a high-priority error toast alerting the operator.
   3. Dispatches a system audit notification detailing the rollback reason.
 
 ### 13.3 Unified Audit Log Visualizer (`AuditLogsVisualizer.vue`)
-* Integrated into `/dashboard/analytics` under the "Audit Logs" tab.
-* Ingests and renders unified audit records spanning tickets, machines, inventory stock movements, policy changes, and machine PLC auto-closures.
-* Provides search, entity filtering, severity badges, and an interactive cryptographic diff viewer displaying full JSON payloads.
 
-
-
+- Integrated into `/dashboard/analytics` under the "Audit Logs" tab.
+- Ingests and renders unified audit records spanning tickets, machines, inventory stock movements, policy changes, and machine PLC auto-closures.
+- Provides search, entity filtering, severity badges, and an interactive cryptographic diff viewer displaying full JSON payloads.

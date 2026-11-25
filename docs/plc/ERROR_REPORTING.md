@@ -11,7 +11,7 @@ Each organization has one error catalog (the ticket error templates); a shared c
 fallback for every organization. An error definition has:
 
 | Field | Meaning |
-|---|---|
+| --- | --- |
 | `id` | Stable identity. Never changes, also not when the definition is renamed or renumbered. |
 | `errorCode` | Symbolic name, the PLC enum member (`E_GRIPPER_TIMEOUT`, `E-MOT-01`). Upper case, unique in the catalog. |
 | `numericCode` | Optional number the PLC reports (`4012`). Unique in the catalog among current definitions. |
@@ -41,7 +41,7 @@ name or number is refused (409) as a whole.
 `docs/api/API_REFERENCE.md` 1.4). Error fields, all optional:
 
 | Field | Since | Meaning |
-|---|---|---|
+| --- | --- | --- |
 | `alarmCode` | always | Free-form code as the controller has it. A number (`"4012"`, `"0x0FAC"`) is read as the numeric code, anything else as the symbolic name. Stored on the ticket exactly as sent. |
 | `errorNumber` | versioned catalog | Numeric code (`4012`). |
 | `errorName` | versioned catalog | Symbolic name (`E_GRIPPER_TIMEOUT`). Case-insensitive; `_` and `-` are equivalent (PLC enums cannot contain `-`). |

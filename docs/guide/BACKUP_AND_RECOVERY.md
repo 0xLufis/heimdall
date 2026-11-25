@@ -7,7 +7,7 @@ What a Heimdall installation must back up, how, and how to restore it. Settings 
 ## 1. What holds state
 
 | Store | Contents | Back up? |
-|---|---|---|
+| --- | --- | --- |
 | **PostgreSQL** (one database, schemas `backend` and `auth`) | everything durable: plant model, tickets, inventory and its usage ledger, telemetry minute history, alerts, users, sessions, MFA enrollments, organisations, PKI (CA certificates **and their private keys**), trust store, plugins, uploaded files (attachments, 3D models), automation key hashes, audit records | **yes**, the primary backup |
 | **Secrets** (environment / secret store) | `HEIMDALL_ENCRYPTION_KEY`, `HEIMDALL_MASTER_PRIVATE_KEY`, `BETTER_AUTH_SECRET`, `HEIMDALL_AGENT_KEY`, `HEIMDALL_BFF_SERVICE_KEY`, `COPIA_WEBHOOK_SECRET` | **yes**, separately from the database |
 | **Redis** | cache, cache namespaces, shared station freshness | no: rebuilt automatically after a restart |

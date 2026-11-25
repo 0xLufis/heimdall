@@ -1,3 +1,5 @@
+# Machines
+
 ## 1 Shift from data-driven only approach, as features or new machine types can be added overtime, no need for universal coverege rn
 
     Pivot from the strictly data-driven component - machine - station tree towards a class library of standard machinery with the ability to tweak it's properties

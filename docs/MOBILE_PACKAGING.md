@@ -8,7 +8,8 @@ This document describes the Progressive Web App (PWA) capabilities and the two w
 
 Heimdall Web operates as an installable Progressive Web Application (PWA) optimized for mobile viewports, industrial tablets, and ruggedized handheld scanners (e.g. Zebra TC52 / Honeywell ScanPal).
 
-### Key Mobile Capabilities:
+### Key Mobile Capabilities
+
 - **Offline Caching**: Service worker precaches active floor tickets and spare parts catalogs for operation in Wi-Fi blackspots.
 - **Hardware Scanning**: Utilizes the native browser `BarcodeDetector` API with fallback to WASM scanning, providing camera torch control, 880Hz audio feedback, and haptic vibration.
 - **Touch Workflows**: Swipe-right gestures advance maintenance ticket lifecycle (`Open` -> `InProgress` -> `Resolved`), swipe-left marks tickets `Pending`.
@@ -19,12 +20,16 @@ Heimdall Web operates as an installable Progressive Web Application (PWA) optimi
 ## 2. Android Wrapper Options: TWA vs. Capacitor
 
 ### Option A: Trusted Web Activity (TWA) with Bubblewrap (Recommended for Pure Web)
+
 A Trusted Web Activity opens the Heimdall PWA inside an Android app shell using Chrome Custom Tabs without URL bars or browser controls.
+
 - **Prerequisites**: `bubblewrap` CLI or Node package `@bubblewrap/cli`.
 - **Digital Asset Links**: Requires `/.well-known/assetlinks.json` hosted on the Heimdall server matching the Android signing key SHA-256 fingerprint.
 
 ### Option B: Capacitor Wrapper (Recommended for Deep Hardware Integration)
+
 Capacitor wraps the web assets inside a native Android Studio project:
+
 ```bash
 npm install @capacitor/core @capacitor/android
 npx cap init "Heimdall Field" "io.heimdall.field"

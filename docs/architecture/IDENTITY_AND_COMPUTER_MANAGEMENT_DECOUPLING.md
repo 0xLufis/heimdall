@@ -8,7 +8,8 @@ This document assesses the operational dependency on Microsoft Active Directory 
 
 In industrial automation environments, Operational Technology (OT) networks frequently operate with air-gapped network segments, workgroup-based Industrial PCs (IPCs), or alternative Linux/BSD-based soft-PLC controllers where a central Microsoft Active Directory domain controller is absent, unreliable, or politically segregated between corporate IT and factory OT.
 
-### Current AD Touchpoints in Heimdall:
+### Current AD Touchpoints in Heimdall
+
 | Component | Functionality | Criticality | Fallback / Standalone Capability |
 | :--- | :--- | :--- | :--- |
 | **Authentication** | User login and session management | **Low (Non-blocking)** | Better-Auth maintains local accounts (`auth.user`), hashed passwords, and database sessions. AD/Entra ID is used only for external claims. |
@@ -63,7 +64,8 @@ public record DirectorySyncResult(
 );
 ```
 
-### Supported Provider Implementations:
+### Supported Provider Implementations
+
 1. **`DatabaseIdentityService` (Default / Standalone)**:
    - Queries Better-Auth database tables directly (`auth.user`, `auth.account`, `auth.member`).
    - Requires zero external network connectivity.
@@ -81,15 +83,18 @@ public record DirectorySyncResult(
 When client PCs are not joined to an Active Directory domain (e.g. Windows 10 IoT in WORKGROUP mode, Beckhoff TwinCAT/BSD FreeBSD, Ubuntu Core, or Debian Industrial), the following alternative discovery and fleet management strategies are supported:
 
 ### 3.1 Autonomous MQTT Self-Registration (Current Primary Mechanism)
+
 - **Architecture**: The edge agent daemon (`Heimdall.Agent.Daemon`) connects outbound over MQTT 5 to the backend's embedded broker (port 1883), authenticated by the agent key.
 - **Workflow**: On boot, the agent reports its hardware UUID, MAC address, hostname, OS version, and network configuration. If the node is not registered in `client_pcs`, the backend automatically provisions a candidate record.
 - **Benefits**: Zero incoming port exposure on the edge PC (the agent also receives commands over its outbound MQTT connection); functions seamlessly through NAT firewalls and VLAN gateways.
 
 ### 3.2 Network Layer Discovery (Passive / Active ARP & mDNS)
+
 - **Passive Subnet Scanners**: Probes local factory subnets (VLAN 10–60) via ICMP echo, ARP tables, and mDNS (`_heimdall-edge._tcp.local`).
 - **PROFINET / EtherCAT Topology Parsing**: Queries TwinCAT ADS and industrial network master interfaces to enumerate slave nodes, bus couplers, and connected controllers.
 
 ### 3.3 Configuration Management & CMDB Integration
+
 - **Ansible / SaltStack Dynamic Inventory**: Exporting and importing node inventories via REST API (`/api/v1/ClientPc/batch-register`).
 - **OEM Provisioning USB / Token**: Inserting a pre-configured `agent.json` with machine token on installation, bypassing all directory enrollment steps.
 

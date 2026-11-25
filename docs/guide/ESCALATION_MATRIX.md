@@ -8,7 +8,7 @@ and the escalations overview.
 Pages (sidebar *Maintenance → Escalations*):
 
 | Page | What it is for |
-|---|---|
+| --- | --- |
 | `/dashboard/escalations` | Escalated tickets in one lane per level, each with station, time at level, target, handover, automatic / manual source and the live countdown to its next level; KPIs (escalated now, next level within 1 h, levels reached and closed in 7 days, mean time to de-escalate); a per-day × level table of the last 7 days. Refreshes every minute. |
 | `/dashboard/escalations/matrix` | The visual editor (below). Read-only for everyone without the editing right. |
 | Ticket page | *Escalation* panel: the ladder of the ticket's row to scale with "now", levels reached with their times, the current level, the next level with a countdown, who each level resolves to, the history, *Escalate* (choose a level, optionally another target) and *De-escalate*. |
@@ -33,7 +33,7 @@ Pages (sidebar *Maintenance → Escalations*):
 The built-in default (version 0, until someone saves a matrix):
 
 | Row | L1 Shift lead (role shift_leader, notify) | L2 Responsible engineer (dedications, hand off) | L3 Maintenance manager (role manager, parallel) | L4 Plant management (role plant_director, notify) |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Line stop | 5 min | 15 min | 30 min | 1 h |
 | Critical | 15 min | 30 min | 1 h | 2 h |
 | High | 30 min | 2 h | 4 h | off |

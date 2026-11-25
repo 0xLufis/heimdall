@@ -17,7 +17,7 @@ source is triple-licensed AGPLv3 / SSPL / Elastic License 2.0 (AGPLv3 added Augu
 Docker images are ELv2, which is not an open-source licence. The Apache-2.0 fork is **OpenSearch**.
 
 | | OpenSearch 3.x | Meilisearch 1.x | Typesense | PostgreSQL 18 `ILIKE` + `pg_trgm` (+ FTS) |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Licence | Apache-2.0 (Linux Foundation) | MIT (Community Edition; sharding is BUSL "Enterprise") | GPL-3.0 server, Apache-2.0 clients | PostgreSQL licence, already deployed |
 | Extra runtime | JVM container, 1 GB default heap, docs ask for >= 4 GB host memory, `vm.max_map_count`, admin password bootstrap | 1 container, measured 101 MiB empty / 230-254 MiB with our 1,167 rows | 1 container, whole index held in RAM | none (the whole Postgres container uses ~160 MiB) |
 | Identifier tokens (`L01-OP020`, hostnames, IPs, MACs, `TKT-F2AF7680`) | needs custom analyzers (n-gram / wildcard / keyword sub-fields) per field | splits on `-` `.` `:`; prefix on the last word only, no infix | infix only per opted-in field | substring match as typed, any position |
@@ -37,7 +37,7 @@ Measured on the dev data set (929 inventory rows of which 100 are stations, 56 c
 - Growth, measured on scaled copies in a scratch database (execution time; "trgm" = GIN trigram indexes available):
 
   | query | 1x seq | 100x trgm | 100x seq | 1000x trgm | 1000x seq |
-  |---|---|---|---|---|---|
+  | --- | --- | --- | --- | --- | --- |
   | inventory `siemens` (9% of rows match, top 20) | 1.8 ms | 19 ms | 211 ms | 156 ms | 1,979 ms |
   | inventory serial number (selective) | 1.8 ms | 2.7 ms | 264 ms | 23 ms | 2,387 ms |
   | inventory two tokens (`siemens s7-1500`) | - | 14 ms | 233 ms | 185 ms | 2,115 ms |
@@ -74,6 +74,7 @@ outbox-driven indexer, a reindex job and an organization filter on every documen
 source of truth and the tenant check repeated on the rows that are returned.
 
 ## Done
+
 - [x] Server-side search: `GET /api/v1/search?q=&kinds=&limit=` (BFF: `GET /api/search`) returns stations,
   controllers, tickets, users and inventory in one request. Every query runs through the tenant-scoped
   `AppDbContext`, so the EF organization filters apply; platform administrators stay unscoped. Matching is
@@ -114,6 +115,7 @@ source of truth and the tenant check repeated on the rows that are returned.
 - [x] Removed unused `AdvancedSearchUI.vue` and `useSearch.ts`.
 
 ## Open
+
 - [x] (applied to the dev database on 2026-11-13, with `TicketSearchTrigramIndexes`) Apply the migration when wanted: `dotnet ef database update --project src/shared/Heimdall.Shared` (or the usual
   `just` target). Not applied to the dev database; the search works without it.
 - [x] (manufacturer / status / type / condition tags go through `/api/v1/search?filters=`; other tag keys still use `GET /api/v1/inventory/search`) Inventory filter tags (`mfr:`, `status:`, `type:` ...) still go through the older `GET /api/v1/inventory/search`,
@@ -137,6 +139,7 @@ launcher that finds *and acts*, instead of a search modal with a tag syntax. Pag
 `useHeimdallSearch.ts`) and turns `/dashboard/search` into the "all results" view of a launcher query.
 
 ### Behaviour
+
 - [x] **Summon anywhere**: Ctrl/Cmd+K and `/` (outside text fields) open a centred launcher over the
   current page; Esc closes and restores focus; the sidebar search entry opens the same launcher. Full-screen
   sheet on phones.

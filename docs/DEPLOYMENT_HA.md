@@ -6,7 +6,7 @@ This document defines high availability clustering, frontend operation behind re
 
 ## 1. High Availability Cluster Architecture
 
-```
+```text
              CLIENTS / OT BROWSERS / KIOSK TERMINALS                  EDGE AGENTS /
                                 |                                     FLEET SIMULATOR
                                 v                                            |
@@ -52,6 +52,7 @@ This document defines high availability clustering, frontend operation behind re
 ## 2. Frontend State & Session Sharing
 
 The target is a stateless Nuxt 4 / Nitro frontend; the current code is not there yet:
+
 - **Session Tokens**: Better-Auth session tokens are stored in HTTP-only cookies and validated against the `auth.session` table in PostgreSQL (Drizzle), which every Nuxt node shares. The backend validates the same bearer token against that table and caches the result for 5 minutes (`BetterAuthHandler`). Redis is not involved.
 - **In-memory BFF stores**: Nitro keeps several stores in process memory: the ticket store with its edit history, MFA enrollments, personal Copia keys, automation API keys, the AD governance fallback, asset templates and spare-part policies. They are neither shared between nodes nor persisted, so a second Nuxt node (even with sticky sessions) sees different data. Run a single Nuxt node until these move to the backend or a shared store. The ticket cache, parts inventory, skills and ticket templates are partitioned by the session's organisation (`docs/architecture/FRONTEND_AND_PWA.md`, section 1.2); that isolates tenants within one node, not across nodes.
 - **WebSocket / SSE**: SignalR has no Redis backplane (`AddSignalR()` only), so a hub event reaches only the clients of the backend instance that sent it. Run a single backend instance, or add a backplane before scaling out.
@@ -127,4 +128,3 @@ Production runs PostgreSQL 18 (`postgres:18-alpine` in `docker-compose.prod.yml`
 3. starts PostgreSQL 18, restores the dump and compares the table count with the old cluster (it stops with an error and keeps the old data when they differ).
 
 Running it again on an upgraded volume does nothing. Start the stack with `just prod-up` afterwards and remove the backup volume once the application is verified. Tested on 2026-11-13 with a seeded 16 volume (data and roles restored on 18.7).
-

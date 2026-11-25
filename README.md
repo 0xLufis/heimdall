@@ -1,8 +1,12 @@
 > [!NOTE]
 > **Heimdall** is an industrial management system developed as a Bachelor of Science (BSc) Thesis project at the University of Pécs, Faculty of Engineering and Information Technology (PTE MIK).
 
+<!-- markdownlint-disable-file MD041 -- the notices stand above the title on purpose -->
+
 > [!WARNING]
+>
 > ### ⚠️ Pre-Alpha Advisory: AI-Assisted Engineering, Security Notice & Breaking Changes
+>
 > - **Early Development Phase:** This project is in an active, experimental pre-alpha stage. Core components, data contracts, and workflows are subject to **constant breaking changes** without backwards compatibility guarantees.
 > - **Heavily AI-Generated Codebase:** Substantial portions of this repository—including backend services, frontend logic, infrastructure definitions, and test suites—are engineered and iterated upon with autonomous AI agents and large language models.
 > - **High Likelihood of Security Vulnerabilities:** The code may contain unvetted implementations, hardcoded development defaults, or exploitable security flaws. **Do NOT deploy or expose this platform in production, internet-facing environments, or live operational technology (OT/ICS) networks** without exhaustive manual code review, hardening, and independent penetration testing.
@@ -167,7 +171,7 @@ Heimdall is a multi-tenant industrial asset management, configuration tracking, 
 
 ## Repository Structure
 
-```
+```text
 heimdall/
 ├── src/                     # Core Application Modules
 │   ├── agent/                        # .NET 10 Worker Service Daemon (References Heimdall.Contracts only)
@@ -206,7 +210,6 @@ heimdall/
 │   └── e2e/                 # Playwright browser automation tests
 └── justfile                 # Modern command runner for dev, staging, testing, and production
 ```
-
 
 ---
 
@@ -306,6 +309,7 @@ sequenceDiagram
 ### Prerequisites
 
 Ensure you have the following installed on your machine:
+
 - **.NET 10 SDK** (`dotnet`) **and the ASP.NET Core 10 runtime** (`dotnet --list-runtimes` must list `Microsoft.AspNetCore.App 10.x`; on Arch it is the separate `aspnet-runtime` package)
 - **Bun** 1.2+ (`bun`)
 - **Python 3.12+** (with `venv`)
@@ -423,6 +427,7 @@ just prod-down
 ### 4.1 Environment Configuration Files
 
 Heimdall includes pre-configured environment templates at the repository root:
+
 - **[`.env.example`](.env.example)**: Comprehensive configuration template documenting every variable across the stack.
 - **[`.env.dev`](.env.dev)**: Local development defaults (`HEIMDALL_ENABLE_DEV=true`, `HEIMDALL_ENABLE_DEBUG=true`).
 - **[`.env.staging`](.env.staging)**: Staging configuration (`HEIMDALL_ENABLE_DEV=false`, `HEIMDALL_ENABLE_DEBUG=true`, `heimdall_staging_db`); debug features exist only in dev-feature builds, so `docker-compose.staging.yml` builds its images that way.
@@ -430,6 +435,7 @@ Heimdall includes pre-configured environment templates at the repository root:
 > [!IMPORTANT]
 > Dev-only conveniences are enabled only by an explicit `HEIMDALL_ENABLE_DEV=true`. These include the BFF's anonymous "System Administrator" fallback, the demo kiosk tokens, and the `mock_auth` route-guard bypass. A non-production `NODE_ENV` alone no longer enables them.
 > Kiosk terminals (`/api/terminal/*`) authenticate with one of the following:
+>
 > - a token from `HEIMDALL_TERMINAL_TOKENS` (comma-separated, ≥ 16 characters each; generate with `openssl rand -hex 24`)
 > - a computer certificate verified by the TLS-terminating proxy and forwarded in `X-Client-Cert` (only with `HEIMDALL_TRUST_CLIENT_CERT_HEADER=true` and the proxy listed in `HEIMDALL_TRUSTED_PROXIES`); it must chain to the PKI trust store and map to a controller bound to the requested station
 > - in development only (`HEIMDALL_ENABLE_DEV=true`, never under `NODE_ENV=production`) the terminal needs no authentication
@@ -475,12 +481,12 @@ python3 tools/generate_sequence_diagrams.py --check
 cd src/frontend/web && bun x playwright test
 ```
 
-
 ---
 
 ## Enterprise Integrations & Governance
 
 Heimdall includes built-in enterprise tooling for manufacturing IT/OT environments:
+
 - **Canonical Plant Dataset:** Driven by `fixtures/enterprise_plant_dataset.json`, defining 16 tenant organizations, 10 directory security groups, 60 consolidated users, 14 VLAN-partitioned OUs (VLANs 10–60), 56 edge IPC controllers, and 100 plant machines across 8 automated lines.
 - **Simulated Directory & Mock Graph:** Emulates directory query protocols (`/api/ad-mock/v1.0/*`, served by the web BFF in dev builds) and RFC 4511 LDAP directory search endpoints.
 - **Mock CMI Runner & Edge PC Containers:** Emulates Windows WMI (`wmic`) and PowerShell (`Get-CimInstance`) queries on Linux edge containers (`simulators/fleet/docker-compose.simulated-pc.yml`), exposing hardware diagnostics on port 8080.
@@ -492,6 +498,7 @@ Heimdall includes built-in enterprise tooling for manufacturing IT/OT environmen
 ## Security & Compliance (TISAX)
 
 Heimdall is designed in accordance with **VDA ISA 6.0 (TISAX High Protection Needs)** guidelines:
+
 - Multi-tenant data segregation with EF Core Global Query Filters (`OrganizationId`). `TenantScopeMiddleware` sets the active organization from the `OrgId` claim on every request. Non-admins without an organization see only global rows.
 - Org-scoped real-time delivery: SignalR broadcasts go only to `org:{orgId}` and `platform-admins` groups, never to all clients.
 - Hardened BFF → backend proxy:
@@ -538,5 +545,3 @@ Heimdall is dual-licensed:
 
 - **Free & Open Source Community Edition:** [GNU Affero General Public License v3.0 (AGPL-3.0-or-later)](LICENSE). Free for individual engineers, researchers, and open-source contributors. In accordance with Section 13 of the AGPLv3, if you run a modified version of Heimdall across a network, the corresponding source code must be made available under the AGPLv3.
 - **Commercial Enterprise License:** For industrial enterprises, manufacturing OEMs, and organizations that require deploying Heimdall on factory floor networks without AGPL-3.0 copyleft obligations, or who require closed-source proprietary extensions, dedicated support SLAs, and warranty indemnification, a Commercial Enterprise License is available. Inquire via the repository maintainer.
-
-

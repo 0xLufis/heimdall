@@ -3,7 +3,7 @@
 One command formats the repository, one checks it, and the editor produces the same result.
 
 | Command | What it does |
-|---|---|
+| --- | --- |
 | `just fmt` | formats everything in place |
 | `just fmt-check` | fails when a file is not formatted; changes nothing (CI job *Lint & Format Check*) |
 | `just lint` | ESLint for the frontend and ruff for Python; the C# analyzers run in every build (0 warnings) |
@@ -11,13 +11,14 @@ One command formats the repository, one checks it, and the editor produces the s
 Per language (`just fmt-dotnet`, `fmt-frontend`, `fmt-python`, `fmt-lua`, `fmt-shell`):
 
 | Code | Formatter | Linter | Configuration |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | C# | `dotnet format whitespace` | Roslyn analyzers in the build | `.editorconfig` |
 | TypeScript, Vue (`src/frontend/web`) | ESLint stylistic rules (`bun run format` = `eslint . --fix`) | ESLint (`bun run lint`) | `src/frontend/web/eslint.config.mjs` |
 | Python | `ruff format` | `ruff check` | `ruff.toml`; the version is pinned in the `justfile` (`RUFF_VERSION`) and run through `uvx` |
 | Lua | `stylua` (when installed) | none | `stylua.toml` |
 | Shell | `shfmt` (when installed) | none | `.editorconfig` |
-| Markdown, JSON, YAML | none | `just docs-check` for links | `.editorconfig` (indentation, final newline) |
+| Markdown | `markdownlint-cli2 --fix` (when installed) | `markdownlint-cli2` (also the editor's LSP diagnostics), `just docs-check` for links | `.markdownlint-cli2.yaml`, `.editorconfig` |
+| JSON, YAML | none | none | `.editorconfig` (indentation, final newline) |
 
 ## Why these tools
 

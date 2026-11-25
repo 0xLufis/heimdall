@@ -46,7 +46,7 @@ when** and **Capability** ("none" = always available).
 ## 2. What a script has
 
 | Global | Capability | Section |
-|---|---|---|
+| --- | --- | --- |
 | `string`, `table`, `math`, `bit32`, `assert`, `error`, `ipairs`, `pairs`, `next`, `select`, `tonumber`, `tostring`, `type`, `unpack`, `print` | none | Lua standard library as in the sandbox (3) |
 | `require(name)` | none | modules of the plugin's own package (3) |
 | `agent` | partly | 4.1 |
@@ -70,7 +70,7 @@ Lua function uses them).
 ## 3. Sandbox and budgets
 
 | Limit | Value | When exceeded |
-|---|---|---|
+| --- | --- | --- |
 | Time per call (service: loading the script, each handler) | manifest `lua.callBudgetMs`, default 1,000 ms, 10 to 30,000 | the call fails, the instance is dead (overrun) |
 | Time per command run (load + `main`) | the agent's `PluginExecutionTimeoutSeconds` (default 30 s) | the run fails |
 | Memory per call (bytes allocated on the executing thread) | manifest `lua.memoryMb`, default 32 MiB, at most 256 | as time |
@@ -97,7 +97,7 @@ Information (rate-limited like `log.info`).
 ### 4.1 `agent`
 
 | Function | Arguments | Returns | `nil, reason` when | Capability |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `agent.info()` | | `{ id, hostname, version, os, os_description, architecture, environment, plugin = { id, version, kind, runtime }, clock = { utc, unix, uptime_s } }` | never | none |
 | `agent.config([key])` | `key`: a configuration property name (case-insensitive) | the plugin's effective configuration value for `key` (schema defaults merged with `Plugins.<id>.Configuration`), or the whole table without a key | `key` is not a string; `'<key>' is not set` | none |
 | `agent.secret(name)` | `name`, e.g. `terminal-token` | the named agent secret: `HEIMDALL_<NAME>` from the agent's environment (upper case, dashes as underscores) | not granted; not set on this agent | `secret:<name>` |
@@ -121,7 +121,7 @@ if agent.has('localapi') then telemetry.emit('alive', 1) end
 ### 4.2 `log`
 
 | Function | Arguments | Returns | `nil, reason` when | Capability |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `log.debug(...)`, `log.info(...)`, `log.warn(...)`, `log.error(...)` | any values | nothing | never | none |
 
 The arguments are converted with `tostring` and joined with a tab, written to the agent log under the category
@@ -133,7 +133,7 @@ configuration filters out costs nothing.
 ### 4.3 `time`
 
 | Function | Arguments | Returns | `nil, reason` when | Capability |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `time.now()` | | the current UTC time, ISO 8601 | never | none |
 | `time.unix()` | | Unix seconds (with milliseconds) | never | none |
 | `time.monotonic()` | | milliseconds since the plugin instance was created; never jumps with the wall clock (use it for intervals) | never | none |
@@ -145,7 +145,7 @@ There is no `sleep`: a plugin is driven by its events (`on_tick`), and a busy wa
 ### 4.4 `json`
 
 | Function | Arguments | Returns | `nil, reason` when | Capability |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `json.encode(value)` | any value | JSON text; functions become `"<function>"`, non-finite numbers `null`; a table with only keys 1..n is an array, an empty table `{}` | no argument; longer than 1 MiB | none |
 | `json.decode(text)` | JSON text, at most 1 MiB, nesting 32 | the Lua value (objects and arrays become tables, `null` becomes `nil`) | not a string; too long; `invalid JSON: ...` | none |
 
@@ -156,7 +156,7 @@ Agent only (the backend sandbox has no `json`).
 Persistent plugin state.
 
 | Function | Arguments | Returns | `nil, reason` when | Capability |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `kv.get(key)` | `key`: 1 to 128 characters, no control characters | the stored value, or `nil` (one value) when the key is not set | invalid key | none |
 | `kv.set(key, value)` | `value`: nil, boolean, finite number, string or a table of those; `nil` removes the key | `true` | invalid key; a function or other non-data value; a non-finite number; the value is larger than 64 Ki JSON characters; 1,024 keys already; the store would exceed 1 MiB | none |
 | `kv.delete(key)` | | `true` when the key existed, `false` when not | invalid key | none |
@@ -182,7 +182,7 @@ cannot address points that are not configured. A **symbol** of a read is `<drive
 (`Line1/SpindleRpm`), or the field alone when exactly one driver has it (writes: see below).
 
 | Function | Arguments | Returns | `nil, reason` when | Capability |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `plc.read(symbol)` | | the value (number, string or boolean, after the point's scale and offset) | unknown or ambiguous symbol; never read; the last reading has bad quality | `plc.read` |
 | `plc.sample(symbol)` | | sample `{ symbol, driver, field, kind, value, good, timestamp }`, also for a bad reading (`good = false`, `value` = the last value the driver holds, `timestamp` = its source or read time) | unknown or ambiguous symbol | `plc.read` |
 | `plc.read_many(symbols)` | array of symbols (at most 1,000 are read) | two tables: `values[symbol] = value` for each readable symbol, `missing[symbol] = reason` for the others | not a table | `plc.read` |
@@ -286,7 +286,7 @@ end
 ### 4.7 `telemetry`
 
 | Function | Arguments | Returns | `nil, reason` when | Capability |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `telemetry.emit(key, value[, meta])` | `key` 1 to 200 characters without control characters; `value` a finite number (`true` / `false` are sent as 1 / 0); `meta.unit` (longer than 32 characters is cut), `meta.timestamp` (Unix seconds or ISO 8601; default now) | `true` | not granted; no key; not a finite number; a bad timestamp; `rate limit: ...`; the queue refused it | `localapi` |
 | `telemetry.latest(key)` | a bare key = the plugin's own metric; `<plugin id>:<key>` another Lua plugin's | `{ key, source, value, unit, timestamp }` of the latest value a Lua plugin emitted since the agent started | not granted; nothing emitted under that key | `localapi` |
 | `telemetry.moving_average(values[, window])` | array of numbers or of `{ value = n }`; `window` nil or 0 or less = all | the mean of the last `window` numbers | `nil` (one value) for an empty array | none |
@@ -307,7 +307,7 @@ end
 ### 4.8 `events`
 
 | Function | Arguments | Returns | `nil, reason` when | Capability |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `events.emit(level, message[, payload])` | `level`: `Info`, `Warning`, `High` or `Critical` (case-insensitive); `message` 1 to 4,000 characters; `payload` any data value (sent as JSON) | `true` | not granted; no level or message; an unknown level; a message too long; `rate limit: ...` | `localapi` |
 
 The event is queued like `POST /api/v1/extensions/events` (1,000 events / 4 MiB) and forwarded on the device's `events`
@@ -317,7 +317,7 @@ table (`events.on`, `events.trigger`) is a script-internal event bus; the agent'
 ### 4.9 `system`
 
 | Function | Arguments | Returns | `nil, reason` when | Capability |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `system.metrics()` | | `{ cpu_percent, memory = { total_bytes, available_bytes, used_percent }, disk = { path, total_bytes, free_bytes, used_percent }, uptime_s, agent_process = { working_set_bytes } }` | never | none |
 
 Linux reads `/proc/stat` and `/proc/meminfo`, Windows `GetSystemTimes` and `GlobalMemoryStatusEx`; `disk` is the volume
@@ -330,7 +330,7 @@ shared by all Lua plugins). Every value the platform does not provide is `nil`.
 Files.
 
 | Function | Arguments | Returns | `nil, reason` when | Capability |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `fs.read(path)` | | the file's text (UTF-8, at most 1 MiB) | no such file; larger than 1 MiB; refused path; I/O error | own data directory: none; else `fs.read:<dir>` or `fs.write:<dir>` covering it |
 | `fs.write(path, text)` | `text`: a string (a number is written as its text), at most 1 MiB | `true` (replaces the file, creates missing directories) | not a string; too large; a directory; refused path; I/O error | own data directory: none; else `fs.write:<dir>` |
 | `fs.append(path, text)` | as `fs.write` | `true` (the file may grow to 16 MiB) | as `fs.write`; the file would grow beyond 16 MiB | as `fs.write` |
@@ -352,7 +352,7 @@ Files.
 ### 4.11 `http`
 
 | Function | Arguments | Returns | `nil, reason` when | Capability |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `http.request(options)` or `http.request(url)` | `url` (absolute `http://` or `https://`), `method` (`GET` default, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`), `headers` (table of strings; no CR / LF), `body` (string, at most 1 MiB; `Content-Type` from `headers`, default `text/plain`), `timeout_ms` (default 5,000, at most 30,000, and never longer than what is left of the call's budget) | `{ status, ok, headers, body, truncated }` | not granted; a bad option; a header refused; the budget is spent; `timed out after <n> ms`; connection or TLS errors; with the loopback-only grant, a host that is not a loopback address | `network`: any host; `network.loopback` or `localapi`: the local host only |
 
 * The answer: `status` (number), `ok` (2xx), `headers` (names lower-cased, repeated headers joined with `, `), `body`
@@ -391,7 +391,7 @@ Supervised by the agent like every service plugin (restart policy, back-off, cra
 `AGENT_PLUGINS.md` section 4). All handlers are optional globals:
 
 | Handler | Called |
-|---|---|
+| --- | --- |
 | top-level code | once per start, defines the handlers |
 | `on_start()` | after the top-level code |
 | `on_tick(dt)` | every `lua.tickIntervalMs` (default 1,000 ms, 100 ms to one day); `dt` = seconds since the previous tick (or the start) |

@@ -9,6 +9,7 @@ This document provides a comprehensive, senior-level architectural refactoring p
 ## 1. Architectural Review & Guiding Principles
 
 ### 1.1 Guiding Principles & Architectural Invariants
+
 In accordance with the project engineering guidelines (`AGENTS.MD`) and industrial compliance standards (IEC 62443, TISAX ISA 5.1, NIS2 Article 21):
 
 1. **Layer Prioritization:** Refactoring tasks are strictly sequenced as **Agent > Middleware > Backend > Webapp**.
@@ -27,6 +28,7 @@ The edge agent runs with administrative privileges on industrial controllers (Be
 ### 2.1 Security Analysis: Arbitrary Remote Execution Risks
 
 #### Smell 1: Procedural Command Switching & Arbitrary Shell Execution
+
 - **Location:** `agent/App.Agent.Daemon/CommandHandling/CommandHandler.cs#L58-L86` (`agent/App.Agent.Daemon/CommandHandling/CommandHandler.cs:58-86`) and `#L144-L160` (`agent/App.Agent.Daemon/CommandHandling/CommandHandler.cs:144-160`)
 - **Issue:** The command handler switches on raw strings (`"UPDATE_CONFIG"`, `"SHELL_EXEC"`, `"FILE_CHECK"`). For `SHELL_EXEC`, it validates user input using `CommandSanitizer.IsSafeCommandString` (`shared/App.Contracts/Sanitization/CommandSanitizer.cs:30`), which relies on a blacklist of metacharacters and keyword substrings (`"rm -rf"`, `"curl http"`). Blacklists are inherently fragile and bypassable (e.g. encoded commands, alternative shell invocations, `python -c`).
 - **Remediation:**
@@ -36,23 +38,29 @@ The edge agent runs with administrative privileges on industrial controllers (Be
   - Implement a polymorphic Command Dispatcher (`IAgentCommandDispatcher` + `IAgentCommandHandler<TCommand>`) replacing the procedural switch statement.
 
 #### Smell 2: Vulnerable Subprocess Execution in Fleet Simulator & Mock CMI
+
 - **Location:** `simulators/fleet/wmic_simulator.py#L22-L35` (`simulators/fleet/wmic_simulator.py:22-35`) and `simulators/fleet/mock_cmi_runner.py#L30-L109` (`simulators/fleet/mock_cmi_runner.py:30-109`)
 - **Issue:** `run_command` executes:
+
   ```python
   subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, shell=True)
   ```
+
   Passing user or agent strings into `shell=True` is a critical Remote Code Execution (RCE) vector. Furthermore, `MockCmiEngine.execute` uses simple string splitting (`tokens = cmd.split()`), which does not validate inputs or parameters.
 - **Remediation:**
   - In `wmic_simulator.py`, remove `shell=True`. Use an explicit argument list `subprocess.run(["wmic", alias, "get", ...], shell=False)`.
   - Restrict `MockCmiEngine` to an explicit enum of supported CIM classes (`CimClass.Win32_OperatingSystem`, `CimClass.Win32_Processor`, `CimClass.Win32_PhysicalMemory`, etc.) with a property whitelist. Reject any query not matching the schema.
 
 #### Smell 3: Argument Concatenation & Incomplete Sandboxing in Plugins
+
 - **Location:** `agent/App.Agent.Daemon/Infrastructure/Plugins/PluginSandboxService.cs#L133-L162` (`agent/App.Agent.Daemon/Infrastructure/Plugins/PluginSandboxService.cs:133-162`)
 - **Issue:** Plugin arguments are appended as a single concatenated space-delimited string:
+
   ```csharp
   argsBuilder.Append(' ');
   argsBuilder.Append(arg);
   ```
+
   This creates command injection hazards if arguments contain spaces, quotes, or control characters. In .NET, `ProcessStartInfo.ArgumentList` must be used instead. Additionally, entrypoints directly invoke `/bin/bash` or `python3` with user-provided scripts without sandboxing (no cgroups, no namespace isolation, no Windows Job Objects).
 - **Remediation:**
   - Migrate `ProcessStartInfo` to use `ArgumentList.Add(arg)` instead of `Arguments = argsBuilder.ToString()`.
@@ -62,20 +70,24 @@ The edge agent runs with administrative privileges on industrial controllers (Be
 ### 2.2 OOP Principles & Structural Integrity in Agent
 
 #### Smell 4: Direct Instantiation & Tight Coupling in Worker
+
 - **Location:** `agent/App.Agent.Daemon/Worker.cs#L21-L60` (`agent/App.Agent.Daemon/Worker.cs:21-60`)
 - **Issue:** `Worker` directly takes or instantiates concrete classes:
+
   ```csharp
   _adsServer = adsServer ?? new AdsSimulationServer();
   _opcServer = opcServer ?? new MinimalOpcServer();
   _opcClient = opcClient ?? new MinimalOpcClient();
   _triggerEngine = triggerEngine ?? new TelemetryTriggerEngine();
   ```
+
   This violates the Dependency Inversion Principle (DIP) and project rule #25 (`IService` -> `Service`).
 - **Remediation:**
   - Extract interfaces: `IAdsSimulationServer`, `IMinimalOpcServer`, `IMinimalOpcClient`, `ITelemetryTriggerEngine`.
   - Register these interfaces as singletons or scoped services in `Program.cs` and inject them into `Worker`.
 
 #### Smell 5: Dangerous Registry Side-Effects During Read Telemetry
+
 - **Location:** `agent/App.Agent.Daemon/SystemInfoService.cs#L384-L420` (`agent/App.Agent.Daemon/SystemInfoService.cs:384-420`)
 - **Issue:** `GetSystemInfo()` -> `GetSoftwareConfig()` -> `GetInstalledPackages()` calls `EnsureIndustrialSoftwareRegistryKeys()`, which opens `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall` with write access (`writable: true`) and mutates registry keys. Telemetry gathering should be strictly read-only; write mutations in a read loop can trigger antivirus alerts, fail under least-privilege accounts, and corrupt host registry state.
 - **Remediation:**
@@ -104,6 +116,7 @@ Middleware coordinates data flow between distributed edge nodes and the backend.
 ### 3.1 Hardcoded Strings & Missing Domain Enums
 
 #### Smell 6: Ubiquitous Raw Strings in Contracts & Entities
+
 - **Location:** `shared/App.Shared/Entities.cs`
 - **Issue:** Throughout the domain model, critical state machines and operational types are modeled as unbounded strings:
   - `BaseInventoryItem.EquipmentStatus` (default `"InStorage"`)
@@ -128,13 +141,16 @@ Middleware coordinates data flow between distributed edge nodes and the backend.
   Configure EF Core entity type configurations to store these as lowercase/snake_case strings via `EnumToStringConverter` to preserve database readability while guaranteeing compile-time type safety.
 
 #### Smell 7: Magic Strings in gRPC Telemetry Ingestion
+
 - **Location:** `backend/App.Backend.Api/Services/SystemInfoCollectorService.cs#L149-L215` (`backend/App.Backend.Api/Services/SystemInfoCollectorService.cs:149-215`)
 - **Issue:** Component discovery relies on fragile string comparisons:
+
   ```csharp
   request.Components.Where(c => c.Name != "Events" && c.Name != "OS Environment" && c.Name != "Live Telemetry")
   // ...
   c.Name == "OS Environment" || c.Name == "OS & Driver Telemetry" || c.Name == "Operating System & CMI" || c.Name == "Software"
   ```
+
 - **Remediation:**
   - Define `TelemetryComponentType` enum in `App.Contracts/Enums/` and mirror in protobuf (`telemetry.proto`).
   - Use pattern matching with enum discriminators instead of multi-clause string disjunctions.
@@ -142,6 +158,7 @@ Middleware coordinates data flow between distributed edge nodes and the backend.
 ### 3.2 Authentication Middleware & Claims Pipeline
 
 #### Smell 8: Database Hammer in Authentication Handler
+
 - **Location:** `backend/App.Backend.Api/Security/BetterAuthHandler.cs#L78-L90` (`backend/App.Backend.Api/Security/BetterAuthHandler.cs:78-90`)
 - **Issue:** For every incoming HTTP request, `BetterAuthHandler` executes an EF Core query against the PostgreSQL `auth.session` table (`dbContext.AuthSessions.Include(s => s.User)...`). In an industrial monitoring portal receiving frequent polling and WebSocket heartbeat traffic, this creates severe database contention.
 - **Remediation:**
@@ -150,6 +167,7 @@ Middleware coordinates data flow between distributed edge nodes and the backend.
   - When sessions are revoked or updated, invalidate `auth:session:{token}`.
 
 #### Smell 9: Hardcoded Roles and Unsafe Dev-Mode Fallbacks
+
 - **Location:** `backend/App.Backend.Api/Security/BetterAuthHandler.cs#L45-L64` (`backend/App.Backend.Api/Security/BetterAuthHandler.cs:45-64`) and `Program.cs#L126-L155` (`backend/App.Backend.Api/Program.cs:126-155`)
 - **Issue:** Roles (`"admin"`, `"system_admin"`, `"plant_director"`, `"it_admin"`, `"controls_engineer"`) are defined as arbitrary string literals across policies and claims transformers. In Development/Test, if a request lacks an Authorization header, `BetterAuthHandler` automatically grants full God-mode permissions to every request without checking an explicit configuration flag (`AllowAnonymousDevAdmin`).
 - **Remediation:**
@@ -157,6 +175,7 @@ Middleware coordinates data flow between distributed edge nodes and the backend.
   - Require explicit configuration `Security:AllowDevBypass = true` before allowing unauthenticated mock claims injection.
 
 #### Smell 10: Anonymous Object Payloads in SignalR Broadcasts
+
 - **Location:** `backend/App.Backend.Api/Services/SystemInfoCollectorService.cs#L344-L353` (`backend/App.Backend.Api/Services/SystemInfoCollectorService.cs:344-353`)
 - **Issue:** Broadcasts push anonymous types (`new { hostname = ..., macAddress = ..., ... }`) across SignalR. Clients cannot share or validate typings.
 - **Remediation:**
@@ -184,19 +203,23 @@ The backend ASP.NET Core API (`App.Backend.Api`) and persistence layer (`App.Inf
 ### 4.1 Missing Server-Side Logic & Frontend Duplication
 
 #### Smell 11: Missing Server-Side Filtering, Sorting & Aggregation
+
 - **Location:** `backend/App.Backend.Api/Controllers/V1/InventoryController.cs#L88-L102` (`backend/App.Backend.Api/Controllers/V1/InventoryController.cs:88-102`) vs `frontend/web/server/api/inventory/filter.ts`
 - **Issue:** The backend `InventoryController` only exposes a rudimentary `Search` endpoint returning 50 unpaged items. Because the backend lacked server-side pagination, sorting, tag parsing, and KPI aggregation, the frontend team wrote a **712-line backend-in-a-route** in Nitro (`filter.ts`), which connects directly to Redis, queries both `/api/v1/inventory` and `/api/v1/ClientPc`, and performs in-memory filtering.
 - **Remediation:**
   - Implement a comprehensive query endpoint on the backend:
+
     ```csharp
     [HttpGet("filter")]
     public async Task<ActionResult<PagedResultDto<InventoryItemDto>>> FilterInventory([FromQuery] InventoryFilterQueryDto query);
     ```
+
   - Implement server-side filtering, sorting, pagination, and KPI calculation directly in `AssetRepository` via EF Core IQueryable.
   - Cache results using the existing hybrid `ICacheService`.
   - Delete `frontend/web/server/api/inventory/filter.ts`.
 
 #### Smell 12: Missing Machine Groups & Technician Domain in Backend
+
 - **Location:** `frontend/web/server/utils/machineGroupsStore.ts` and `frontend/web/server/utils/technicianRulesStore.ts`
 - **Issue:** Machine Groups and Technician Assignment Rules only exist as in-memory state inside the frontend Nitro server. Any changes made through the UI are lost upon container restart and are invisible to the backend API.
 - **Remediation:**
@@ -208,8 +231,10 @@ The backend ASP.NET Core API (`App.Backend.Api`) and persistence layer (`App.Inf
 ### 4.2 Entity Framework Core Anti-Patterns
 
 #### Smell 13: Manual Deep Eager Loading (Cartesian Explosion)
+
 - **Location:** `backend/App.Infrastructure/Repositories/ControllerRepository.cs#L25-L33` (`backend/App.Infrastructure/Repositories/ControllerRepository.cs:25-33`)
 - **Issue:**
+
   ```csharp
   .Include(c => c.InventoryItems)
       .ThenInclude(i => i.Children)
@@ -217,22 +242,27 @@ The backend ASP.NET Core API (`App.Backend.Api`) and persistence layer (`App.Inf
               .ThenInclude(c => c.Children)
                   .ThenInclude(c => c.Children)
   ```
+
   Manually chaining `.ThenInclude()` 4 levels deep is brittle, does not handle arbitrary tree depths, and generates massive SQL Cartesian products.
 - **Remediation:**
   - Load root entities and project hierarchy via recursive CTE or load flat items with parent IDs and assemble the hierarchy in memory using a dictionary lookup `O(N)` algorithm.
 
 #### Smell 14: Hardcoded SQL Schema and Magic Substrings in Repositories
+
 - **Location:** `backend/App.Infrastructure/Repositories/AssetRepository.cs#L61-L63` (`backend/App.Infrastructure/Repositories/AssetRepository.cs:61-63`) and `#L113-L126` (`backend/App.Infrastructure/Repositories/AssetRepository.cs:113-126`)
 - **Issue:**
+
   ```csharp
   _context.Database.SqlQueryRaw<string>(@"SELECT DISTINCT jsonb_object_keys(metadata) FROM backend.inventory_items ...")
   ```
+
   Hardcodes the `backend.` schema name. In `SearchAsync`, type filtering uses `val.StartsWith("stat")` or `val.StartsWith("hard")`.
 - **Remediation:**
   - Parameterize schema or query via EF Core model metadata (`_context.Model.FindEntityType(...)?.GetTableName()`).
   - Replace `val.StartsWith()` with exact enum matching (`Enum.TryParse<InventoryItemType>`).
 
 #### Smell 15: Anonymous Types in Public Repository APIs
+
 - **Location:** `backend/App.Infrastructure/Repositories/AssetRepository.cs#L285-L353` (`backend/App.Infrastructure/Repositories/AssetRepository.cs:285-353`)
 - **Issue:** `GetStationComponentTreeAsync` returns `Task<object?>` using an anonymous object structure. This prevents consumers from having compile-time type safety.
 - **Remediation:**
@@ -259,6 +289,7 @@ The web application is built with Nuxt 3 and Vue 3. Currently, it suffers from a
 ### 5.1 Decommissioning the "Shadow BFF" & Direct DB/Redis Removal
 
 #### Smell 16: Direct Database Access from Frontend Server
+
 - **Location:** `frontend/web/server/utils/db.ts` and `frontend/web/server/api/organizations.get.ts`, `frontend/web/server/api/users.get.ts`
 - **Issue:** Nitro initializes a direct connection to PostgreSQL via `postgres` and Drizzle ORM. Nitro routes directly query `user`, `session`, `organization`, and `member` tables. Having two separate backend runtimes (C# ASP.NET Core and Node.js/Nitro) connecting to the same relational database creates connection pool exhaustion, schema synchronization hazards, and distributed transaction issues.
 - **Remediation:**
@@ -267,6 +298,7 @@ The web application is built with Nuxt 3 and Vue 3. Currently, it suffers from a
   - Prohibit any direct SQL queries from frontend routes.
 
 #### Smell 17: Direct Redis Access from Frontend Server
+
 - **Location:** `frontend/web/server/utils/redis.ts` and `frontend/web/server/utils/telemetryCacheStore.ts`
 - **Issue:** Nitro opens an `ioredis` connection to Redis, managing cache keys directly (`heimdall:telemetry:series:...`). This duplicates the Redis caching logic already present in the backend (`CacheService.cs`).
 - **Remediation:**
@@ -275,6 +307,7 @@ The web application is built with Nuxt 3 and Vue 3. Currently, it suffers from a
   - The frontend accesses telemetry data through standard HTTP `/api/proxy` calls.
 
 #### Smell 18: Shadow In-Memory Stores Duplicating Backend Logic
+
 - **Location:**
   - `frontend/web/server/utils/mfaPolicyStore.ts` (duplicates `SystemSettingsController.cs`)
   - `frontend/web/server/utils/pkiStore.ts` (duplicates `CertificateManagementController.cs`)
@@ -288,6 +321,7 @@ The web application is built with Nuxt 3 and Vue 3. Currently, it suffers from a
 ### 5.2 Frontend SQL View Caching & Locality of Behavior
 
 #### Concept: Keeping SQL Views in Cache on the Frontend
+
 - **Requirement:** *"make sure to keep sql views in cache on the frontend but do not directly query the db or redis when not needed. Try to keep to dry but balance it with locality of behaviour."*
 - **Solution Architecture:**
   1. **Backend Exposes Materialized Read Models (SQL Views):**
@@ -320,6 +354,7 @@ The web application is built with Nuxt 3 and Vue 3. Currently, it suffers from a
 ### 6.1 Blueprint 1: Edge Agent Command Dispatcher & Diagnostic Whitelist (AGT-01, AGT-02)
 
 #### Before: Procedural Switch with Arbitrary Shell Execution
+
 ```csharp
 // Fragile switch on raw strings, accepting arbitrary shell commands
 switch (command.Type)
@@ -333,6 +368,7 @@ switch (command.Type)
 ```
 
 #### After: Polymorphic Strategy Pattern with Diagnostic Whitelist
+
 ```csharp
 namespace App.Contracts.Enums;
 
@@ -395,12 +431,14 @@ public class ExecuteDiagnosticCommandExecutor : IAgentCommandExecutor
 ### 6.2 Blueprint 2: Fleet Simulator & CMI Query Hardening (AGT-03, AGT-04)
 
 #### Before: Shell Injection in `wmic_simulator.py`
+
 ```python
 # CRITICAL VULNERABILITY: shell=True with unescaped string
 result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, shell=True)
 ```
 
 #### After: Parameterized Whitelist Execution
+
 ```python
 import subprocess
 from enum import Enum
@@ -439,9 +477,11 @@ def run_safe_cmi_query(command_type: AllowedCmiCommand, hostname: str = None) ->
 ### 6.3 Blueprint 3: Backend Server-Side Inventory Query & Filter (BE-01, WEB-03)
 
 #### Before: Frontend Nitro Route Handling Filtering & Direct Redis
+
 - `frontend/web/server/api/inventory/filter.ts` (712 lines) connects to Redis, loads all assets, parses AST tags, filters, and paginates in Node.js.
 
 #### After: Native Backend C# Query with EF Core & Redis L1/L2
+
 ```csharp
 // DTOs in App.Contracts
 public class InventoryFilterQueryDto
@@ -490,6 +530,7 @@ public async Task<ActionResult<InventoryFilterResultDto>> FilterInventory(
 ### 6.4 Blueprint 4: Frontend SQL View Caching Pattern (WEB-05)
 
 #### Client-Side Composable Utilizing Backend View Projections
+
 ```typescript
 // useAssetReferenceCache.ts
 import { ref, computed } from 'vue'
@@ -625,24 +666,32 @@ flowchart TD
 To ensure that refactoring causes zero functional regressions while fulfilling all architectural invariants:
 
 1. **Edge Simulator & CMI Verification:**
+
    ```bash
    pytest simulators/fleet/test_mock_cmi_runner.py simulators/fleet/test_simulated_pc_integration.py
    ```
+
    *Expectation:* 9/9 passing tests; no calls with `shell=True`; valid CMI responses returned.
 2. **Backend & Agent Unit Tests:**
+
    ```bash
    dotnet test tests/backend/App.Backend.Tests/App.Backend.Tests.csproj
    ```
+
    *Expectation:* All unit and integration tests passing; no regression in gRPC, telemetry, or RBAC.
 3. **Frontend Vitest & Component Verification:**
+
    ```bash
    cd frontend/web && bun test
    ```
+
    *Expectation:* All frontend unit and composable tests passing without reliance on `db.ts` or `redis.ts`.
 4. **End-to-End Governance & Flow Verification:**
+
    ```bash
    bun run test:e2e
    ```
+
    *Expectation:* Playwright E2E suites confirm that inventory search, telemetry streaming, Active Directory onboarding, and ticket workflows execute seamlessly through the ASP.NET Core backend.
 
 ---
@@ -652,6 +701,7 @@ To ensure that refactoring causes zero functional regressions while fulfilling a
 All refactoring tasks and architectural improvements specified in this master plan were executed across 3 sequential passes by specialized agents, with full test verification at each step.
 
 ### 9.1 Pass 1: Edge Agent & Industrial OT Layer (`agent_ot_specialist`)
+
 - **Code Comment TODOs Resolved:**
   - `FileSystemScanner.cs`: Created `FileSystemScannerOptions.cs` offering configurable custom banned extensions, custom banned file names, additional allowed extensions, and regex patterns for versioned Siemens TIA / Step 7 project backups (`^.+\.(zal|zap|ap)\d+$`). Removed TODO.
   - `SecureIndustrialFileScanner.cs`: Extracted `ISecureIndustrialFileScanner`, cleaned architecture, added streaming SHA-256 calculation and XML documentation. Removed TODO.
@@ -665,6 +715,7 @@ All refactoring tasks and architectural improvements specified in this master pl
   - Python Fleet Simulator Tests: 9/9 passing.
 
 ### 9.2 Pass 2: Backend API, Middleware & Data Layer (`backend_api_specialist`)
+
 - **Code Comment TODOs Resolved:**
   - Audited and verified zero unresolved TODOs or unimplemented stubs across `backend/App.Backend.Api`, `backend/App.Infrastructure`, and `shared/App.Shared`.
 - **Feature Flags Implementation:**
@@ -682,6 +733,7 @@ All refactoring tasks and architectural improvements specified in this master pl
   - C# Tests: 205/205 passing (100%).
 
 ### 9.3 Pass 3: Frontend / Webapp & Nitro BFF Layer (`frontend_webapp_specialist`)
+
 - **Code Comment TODOs Resolved:**
   - Verified zero dangling TODO/FIXME comments across all TypeScript, JavaScript, and Vue files in `frontend/web/server` and `frontend/web/app`.
 - **Feature Flags Implementation:**
@@ -703,6 +755,7 @@ All refactoring tasks and architectural improvements specified in this master pl
   - Vitest: 38 / 38 test files passing, 291 / 291 unit tests passing (100%).
 
 ### 9.4 Pass 4: Global TODO/FIXME Elimination, Anti-Pattern Modernization & Housekeeping
+
 - **Dependency & Component Housekeeping:**
   - `package.json`: Removed deprecated `radix-vue` and unused Vue 2 `vuedraggable`; migrated UI components (`ui/select/*`, `ui/label/Label.vue`) to `reka-ui`.
   - `tailwind.css`: Overhauled light-mode `:root` palette tokens to a glare-free industrial scheme (`#f3f4f6`, `#ffffff`, `#d1d5db`, `#1e232a`), resolving "flashbang white" issues.
@@ -732,5 +785,3 @@ All refactoring tasks and architectural improvements specified in this master pl
   - Python Fleet Simulator: 9 / 9 passed (100%).
   - Sequence diagram generator check: PASS.
   - Repository-wide audit: Zero dangling TODO or FIXME comments remaining in any source file.
-
-

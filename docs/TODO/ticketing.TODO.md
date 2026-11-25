@@ -11,6 +11,7 @@ Tests: `tests/backend/Heimdall.Backend.Tests/TicketTaskLinkTests.cs` (one `[Post
 `tests/frontend/unit/TicketTaskLinks.test.ts`.
 
 Decisions:
+
 - Every transition *into* Closed is gated, from any state (not only Resolved -> Closed), so the gate cannot be
   bypassed through InProgress -> Closed. Other transitions and re-opening are never gated.
 - `Unknown` (not synced, tracker down at link time, issue deleted) blocks like an open task: fail closed.

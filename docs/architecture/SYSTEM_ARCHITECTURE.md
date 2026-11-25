@@ -7,6 +7,7 @@ This document defines the system architecture, domain data model, database schem
 ## 1. Domain Topology & The Graph-Relational Model
 
 In manufacturing automation environments, production lines do not follow rigid hierarchical trees. A single manufacturing station (such as a robotic welding cell or an automated packaging station) often involves multiple controllers:
+
 * A primary **Industrial PC (IPC)** running human-machine interface (HMI) software and telemetry agents.
 * A **Hardware PLC** or **Soft-PLC** (e.g., Beckhoff TwinCAT) executing real-time cyclic control logic.
 * Specialized controllers for safety gates, vision inspection, motion control, and dispensing heads.
@@ -15,7 +16,7 @@ Conversely, a high-performance multi-core IPC may control multiple physical stat
 
 To model this reality without artificial constraints, Heimdall implements a **graph-relational data model** with explicit many-to-many (M:N) junctions and typed directional interconnects between equipment.
 
-```
+```text
 ┌────────────────────────────┐                M:N                ┌────────────────────────────┐
 │ ProductionStation          │◄─────────────────────────────────►│ IndustrialController       │
 │ Machine, table stations    │    StationController junction     │ ClientPc, table client_pcs │
@@ -51,7 +52,9 @@ To model this reality without artificial constraints, Heimdall implements a **gr
 The platform uses Entity Framework Core with Table-per-Type (TPT) inheritance for asset tracking, combined with explicit graph edge tables and JSONB document columns for dynamic metadata.
 
 ### 2.1 Base Inventory Asset (`inventory_items`)
+
 The abstract foundation for all physical and logical assets:
+
 * `id` (`uuid`, PK): Immutable unique identifier.
 * `name` (`varchar(255)`): Internal asset name (e.g., `L01-OP10`).
 * `display_name` (`varchar(255)`): Human-readable descriptive name (e.g., `Line 01 - Body Assembly Alpha - Station 10`).
@@ -76,7 +79,9 @@ The abstract foundation for all physical and logical assets:
 * `technology` (`varchar(100)`): Manufacturing technology domain (e.g. `Assembly`, `Test`, `SMT`, `Welding`, `Fastening`, `Dispensing`, `Robotics`).
 
 ### 2.2 Production Stations & Lines (`stations`)
+
 Extends `BaseInventoryItem` (TPT child) representing a process node or machine cell on the factory floor:
+
 * `custom_identifier` (`varchar(255)`): Factory floor station code (e.g., `L01-OP10`, `STATION-OP20-02`).
 * `machine_type` (`varchar(100)`): Functional automation classification (e.g. `Automatic Optical Inspection`, `Gap Filler`, `Screwing Station`, `Soldering`, `Milling`, `Fitting`, `Pressing`, `Manipulator`, `Tester Cell`).
 * `group_id` (`varchar(100)`): Production line envelope identifier (e.g. `Line 01 - Body Assembly Alpha`, `Line 06 - Automated Battery Module Line`).
@@ -88,7 +93,9 @@ Extends `BaseInventoryItem` (TPT child) representing a process node or machine c
   * `InstalledComponents`: Components where `machine_id == station.id`.
 
 ### 2.3 Discrete Parts vs. Bulk Stock Inventory Model
+
 Heimdall enforces a strict distinction between two categories of inventory assets:
+
 1. **Discrete High-Value Parts (`is_stock_item = false`)**:
    * Individual one-of serialized pieces of equipment (e.g., Siemens S7-1500 PLC, Cognex In-Sight 9000 camera, KUKA servo drive, Fanuc robot controller).
    * Tracked by unique `serial_number`.
@@ -101,7 +108,9 @@ Heimdall enforces a strict distinction between two categories of inventory asset
    * Low-stock reorder warnings triggered dynamically when `stock_quantity <= min_stock_threshold`.
 
 ### 2.4 Enterprise Engineering Organization & Governance Role Hierarchy
+
 The security and permission model reflects real-world plant organizational structures, strictly separating engineering administrative domains from operational shift management:
+
 * **`system_admin`**: Superuser / god user with root permissions across all platform subsystems and administrative role overrides.
 * **`it_admin` / `it_site_admin`**: IT infrastructure administrator. Authoritative for Active Directory and Microsoft Entra ID OU read/write approval, PKI certificates, and IT security policies.
 * **`heimdall_admin`**: OT platform administrator managing overall Heimdall operational settings, telemetry pipelines, and security group mappings. May inherit pseudo-IT admin capabilities when enabled by system admin.
@@ -114,7 +123,9 @@ The security and permission model reflects real-world plant organizational struc
 * **`operative_planner`**: Line planning managers responsible for production scheduling, takt time monitoring, and requesting/authorizing scheduled line stops.
 
 ### 2.5 Industrial Controllers (`client_pcs`)
+
 Represents edge compute nodes, industrial PCs, and soft-PLC hosts:
+
 * `mac_address` (`varchar(17)`, unique index): Normalized primary hardware identifier (`XX:XX:XX:XX:XX:XX`).
 * `hostname` (`text`): Network device hostname, indexed for lookup.
 * `ip_address` (`text`): Current primary IPv4 address.
@@ -127,7 +138,9 @@ Represents edge compute nodes, industrial PCs, and soft-PLC hosts:
 * `system_metadata` (`jsonb`, GIN indexed): Detailed OS specifications, kernel version, installed Beckhoff driver versions, and network adapter hardware info.
 
 ### 2.6 Station-to-Controller Junction (`StationControllers`)
+
 Models the many-to-many (M:N) mapping between physical stations and managing edge computers:
+
 * `id` (`uuid`, PK): Junction row identifier.
 * `machine_id` (`uuid`, FK): Production station (`stations`).
 * `client_pc_id` (`uuid`, FK): Industrial controller (`client_pcs`).
@@ -135,7 +148,9 @@ Models the many-to-many (M:N) mapping between physical stations and managing edg
 * `created_at` (`timestamptz`) and `metadata` (`jsonb`): Edge properties.
 
 ### 2.7 Equipment Interconnects (`equipment_interconnects`)
+
 Directional fieldbus and network connections between edge nodes:
+
 * `id` (`uuid`, PK): Interconnect identifier.
 * `source_controller_id` (`uuid`, FK): Originating controller.
 * `target_controller_id` (`uuid`, FK): Destination device or controller.
@@ -143,7 +158,9 @@ Directional fieldbus and network connections between edge nodes:
 * `channel_info` (`text`): Physical interface, subnet, or slave address details (e.g., `Port 1 -> Slave 04 (EK1100)`).
 
 ### 2.8 Incident Maintenance Tickets (`maintenance_tickets`)
+
 Tracks equipment malfunctions, maintenance requests, and repairs:
+
 * `id` (`uuid`, PK): Unique ticket identifier.
 * `ticket_number` (`varchar`): Display number `TKT-000042`, sequential per organisation (assigned on save from `ticket_number_counters`). The web app shows only this number; it no longer derives `TKT-<first eight id characters>`.
 * `title` (`varchar(255)`): Short summary of the defect or task.
@@ -160,7 +177,9 @@ Tracks equipment malfunctions, maintenance requests, and repairs:
 * `created_at`, `started_at`, `qr_scanned_at`, `resolved_at` (`timestamptz`) and `reaction_time_minutes`: Audit timestamps and reaction time. There is no `updated_at` and no stored SLA deadline.
 
 ### 2.9 OmniSearch 2.0 Language-Server Search Pipeline
+
 Heimdall includes an advanced industrial search engine styled after autocompletion language servers:
+
 * **3-Stage Search Engine**:
   1. *Prefix Tokenizer*: Identifies filter directives (`@technology`, `#status`, `!priority`, `typ:`, `org:`).
   2. *Live Tag Suggestions*: Floating completion dropdown offering matching technology tags, operational statuses, and equipment categories with keyboard navigation (`ArrowUp`, `ArrowDown`, `Enter`, `Tab`).
@@ -173,7 +192,7 @@ Heimdall includes an advanced industrial search engine styled after autocompleti
 
 The relational store is partitioned into two schemas to enforce separation of concerns and least-privilege database access:
 
-```
+```text
 Database: heimdall_dev_db (staging: heimdall_staging_db, production: heimdall_db)
 ├── Schema: backend (Managed by EF Core Migrations, snake_case naming)
 │   ├── inventory_items / stations / hardware_assets / software_assets / software_components / pc_hardware
@@ -202,13 +221,16 @@ Database: heimdall_dev_db (staging: heimdall_staging_db, production: heimdall_db
     └── auth_events (id, type, timestamp, status, userId, sessionId, organizationId, ...)
 ```
 
-### Database Roles & Least Privilege:
+### Database Roles & Least Privilege
+
 1. `ef_admin`: Owns the `backend` schema. Used strictly for schema migration execution (`CREATE TABLE`, `ALTER TABLE`, `CREATE INDEX`).
 2. `dotnet_backend`: Used by the backend application runtime. Granted `SELECT`, `INSERT`, `UPDATE`, `DELETE` privileges on tables and sequences in `backend`. Has no DDL (`DROP`/`ALTER`) rights.
 3. `nuxt_frontend`: Used by the Nuxt Nitro BFF runtime. Granted DML privileges on the `auth` schema and read access to necessary reporting views.
 
 ### Multi-Tenancy via Global Query Filters
+
 Multi-tenancy is enforced at the data access level in `AppDbContext`:
+
 ```csharp
 modelBuilder.Entity<ClientPc>().HasQueryFilter(e => 
     _tenantService.IsSuperAdmin || e.OrganizationId == _tenantService.CurrentOrganizationId);
@@ -219,6 +241,7 @@ modelBuilder.Entity<BaseInventoryItem>().HasQueryFilter(e =>
 modelBuilder.Entity<MaintenanceTicket>().HasQueryFilter(e => 
     _tenantService.IsSuperAdmin || e.OrganizationId == _tenantService.CurrentOrganizationId);
 ```
+
 Every query issued by EF Core automatically appends `AND (organization_id = @currentOrg OR @isSuperAdmin)` to the generated SQL, preventing cross-tenant data leakage.
 
 ---
@@ -227,7 +250,7 @@ Every query issued by EF Core automatically appends `AND (organization_id = @cur
 
 The backend adopts clean separation between controllers, business services, and repository layers:
 
-```
+```text
   Nitro BFF / clients            Edge agents / fleet simulator                  Browsers
   [ HTTP REST / JSON ]    [ MQTT 5 + protobuf, embedded broker :1883 ]  [ WebSockets / SignalR ]
            │                                   │                                    ▲
@@ -261,7 +284,9 @@ The backend adopts clean separation between controllers, business services, and 
 ```
 
 ### 4.1 Hybrid Multi-Tier Caching (`CacheService`)
+
 To handle frequent telemetry queries without saturating the database, a two-level caching strategy is employed:
+
 1. **L1 Local Memory (`IMemoryCache`)**: Sub-millisecond reads for high-frequency reads (dashboard summary KPIs, system settings).
 2. **L2 Distributed Cache (`IDistributedCache` on Redis, instance prefix `heimdall:`)**: Shared cache across API instances.
 3. **Resilient Offline Bypass**: If Redis is unreachable, `CacheService` catches connection exceptions, logs a warning, and falls back to L1 local memory without failing incoming user requests.
@@ -269,11 +294,12 @@ To handle frequent telemetry queries without saturating the database, a two-leve
 5. **Namespace generations instead of wildcard deletion**: every key is stored as `{namespace}@{generation}:{key}` (`ICacheService.NamespacedKeyAsync`). `InvalidateNamespaceAsync("tickets")` writes a new generation token to Redis (and L1), so every instance and every tenant stops reading the old entries, which then expire with their TTL. An instance trusts its L1 copy of a token for 2 seconds, which bounds how long another instance can serve an invalidated entry. Ticket writes invalidate `tickets` and `dashboard`; inventory writes invalidate `inventory`, and so does a `system_info` report, but only when it changes inventory-relevant data (new controller, hostname, MAC, machine identifier, IP address, system metadata or hardware items; `ClientPcUpsertResult.InventoryChanged`). Last seen, free disk space and CPU / RAM averages arrive with every report: they are stored, pushed live in `TelemetryReceived`, and shown by cached lists with up to their 2-minute TTL of delay. `InventoryUpdated` is sent only together with such an invalidation.
 
 ### 4.2 Real-Time Event Broadcasting
+
 Modifications to maintenance tickets or incoming critical alarms trigger real-time notifications:
+
 1. Controller or service updates entity in the database.
 2. Relevant cache keys are evicted.
 3. `IHubContext<MaintenanceHub, IMaintenanceClient>` broadcasts the event to the owning organization's group (`org:{id}`) and to `platform-admins`, never to all clients. Events (`IMaintenanceClient`): `TicketCreated`, `TicketUpdated`, `TicketDeleted`, `StatusChanged`, `ReceiveNotification`, `InventoryUpdated`, `TelemetryReceived`, `PlcMemoryReceived` (only when a PLC block's descriptor changes), `StationTelemetryReceived`, `StationOscillationReceived`, `AlertRaised` (alert rules, evaluated by `AlertEvaluator` as an `IStationTelemetrySink` on the ingestion path and by `AlertSweepService` every 30 s). The hub's only client-callable methods are `SubscribeStations(ids)` / `Unsubscribe(ids)`, which narrow station telemetry from the organization-wide `org-stations:{id}` group to `station:{id}` groups of stations the caller can see.
-
 
 ### 4.3 Telemetry Ingestion Pipeline
 

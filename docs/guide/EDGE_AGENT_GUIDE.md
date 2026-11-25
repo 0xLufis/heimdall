@@ -98,7 +98,7 @@ has not been built or installed in this repository's test setup yet (`docs/WINDO
 ## 4. Connect to the backend
 
 | Setting | Where | Value |
-|---|---|---|
+| --- | --- | --- |
 | Broker | `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT` (Linux: `agent.env`; Windows: service environment) or the host of `BackendUrl` in `agent.json` | the backend host, 1883 |
 | Backend HTTP API | `BackendUrl` in `agent.json`; `BACKEND_URL` (or `Backend__Url`) in the agent's environment fills it in while `agent.json` still has the built-in default | the backend's HTTP address as the controller reaches it, e.g. `http://heimdall.plant.example:5001` (the port the backend's `ASPNETCORE_URLS` / reverse proxy serves). **Required for crash reports and recipe change events** (`POST /api/v1/DiagnosticSnapshot/crash-telemetry` and `recipe-changed`, with the agent key); the default `http://localhost:5001` works only with the backend on the controller itself. Open this port from the controller next to the broker port. Failures are logged as warnings that name the URL; crash reports wait and are sent again, and so do recipe change events (queued in `state/recipe-outbox/`, oldest first, at most 1000 events / 4 MB; beyond that the oldest are dropped and counted in `GET /api/status` → `diagnostics.recipeEvents`). |
 | Agent key | `HEIMDALL_AGENT_KEY` | the backend's `HEIMDALL_AGENT_KEY`; the agent connects as `heimdall_agent:{machineIdentifier}` and the broker restricts it to its own topics (agents older than 2026-11-13 are refused unless the backend sets `MQTT_REQUIRE_AGENT_IDENTITY=false`) |
@@ -140,7 +140,7 @@ the controller serves several), `PublishIntervalMs`, `Points` (`Field` = the sta
 state, KPIs, alerts and history from them. Other names are stored but not shown as station telemetry.
 
 | Kind | Endpoint | Specific settings | Point `Address` |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `OpcUa` | `opc.tcp://host:4840` | `OpcUa.SecurityPolicy` (default `Basic256Sha256`), `SecurityMode` (`SignAndEncrypt`), `UserName` / `Password`, `TrustedServerCertificatesPem`; per point `SamplingIntervalMs`, `DeadbandType` (`Absolute` / `Percent`), `DeadbandValue` | node id, e.g. `ns=2;s=Line1.Spindle.Speed` |
 | `OpcUaPubSub` | `mqtt[s]://broker:port` or `opc.udp://239.0.0.1:4840` | `OpcUaPubSub.Encoding` (`Json` / `Uadp`), `Topic`, `MetaDataTopic`, `PublisherId`, `DataSetWriterId`, `MetaDataSource` (`Configured` / `Publisher`), `DataSetFields`, `MessageTimeoutMs`, credentials | DataSet field name |
 | `ModbusTcp` | `host:502` | `Modbus.UnitId`, `PollIntervalMs`, `TimeoutMs`; per point `Area` (`HoldingRegister`, `InputRegister`, `Coil`, `DiscreteInput`), `DataType` (`Int16` … `Float32`, `Bool`), `WordOrder` (`ABCD`, `CDAB`, `BADC`, `DCBA`) | register address |
@@ -175,7 +175,7 @@ own key, required also on loopback: `ExtensionApiKey` / `HEIMDALL_EXTENSION_KEY`
 ## 7. Files to keep
 
 | File | Purpose |
-|---|---|
+| --- | --- |
 | `agent.json` (and the agent's backup `agent.json.bak`) | configuration |
 | `state/identity.json`, `state/session.json`, `state/crash.json` | identity, session markers used to classify the previous run, last crash |
 | `state/local-api.key`, `state/spool.key`, `state/extension-api.key` | local API key, spool data key (DPAPI-wrapped on Windows, 0600 on Linux), extension API key |

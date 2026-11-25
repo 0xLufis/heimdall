@@ -8,7 +8,7 @@ are in the [API Reference](../api/API_REFERENCE.md); the security model is in
 ## 1. Choose the right door
 
 | You are | Use | Authenticate with |
-|---|---|---|
+| --- | --- | --- |
 | A script or service acting for a person (reports, bulk edits) | backend REST `/api/v1/*` | a Better-Auth session token of a dedicated user, `Authorization: Bearer <token>`, plus `X-Organization-Id` |
 | Identity governance / ticketing automation (security-group mappings, membership sync) | `/api/v1/automation/security-groups/*` | an automation API key (`X-Api-Key: hmd_auto_…`) with scopes |
 | A device or gateway publishing machine data | MQTT 5 on the backend broker | the agent key (`HEIMDALL_AGENT_KEY`) |
@@ -45,7 +45,7 @@ An IT administrator creates a key under *Security Groups → API Keys*, bound to
 explicit scopes and an expiry; the raw key is shown once.
 
 | Scope | Allows |
-|---|---|
+| --- | --- |
 | `security_groups:read` | `GET /api/v1/automation/security-groups/mappings` |
 | `security_groups:write` | create / update / delete mappings; `POST …/sync` (add organisation memberships) |
 | `security_groups:evaluate` | `POST …/evaluate` (which roles / organisations a set of groups yields) |

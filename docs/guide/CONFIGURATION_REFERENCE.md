@@ -17,7 +17,7 @@ runtime switches below that are marked **dev builds only** do nothing (the code 
 backend, agent and BFF log a start-up warning when one is set anyway. Details: [Security & Compliance](../architecture/SECURITY_AND_COMPLIANCE.md#35-dev-and-debug-features-are-compiled-out-of-release-builds).
 
 | Build switch | Component | Default | Purpose |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `HeimdallDevFeatures` (MSBuild, `-p:HeimdallDevFeatures=true\|false`) | backend, agent | `true` for Debug (`dotnet run`, `dotnet watch`, `dotnet test`), `false` for Release (`-c Release`: Dockerfiles, `scripts/package.py`, `deployment/`) | Defines `HEIMDALL_DEV`: dev endpoints, the anonymous dev administrator, developer exception page, Swagger UI, dev CORS origins, the agent's ADS / OPC UA simulation servers and ADS toggle; and the debug features: `DiagnosticSnapshot/{id}/raw-dump`, `ClientPc/{id}/telemetry/raw-dump`, `ClientPc/{id}/snapshots/{snapshotId}/download`, the agent's `GET /api/diagnostics/dump`, `DIAGNOSTIC_DUMP` command and live OPC UA node values in `/api/status`. A release build that is asked for them (`HEIMDALL_ENABLE_DEV`, Development environment, `HEIMDALL_ENABLE_DEBUG`) logs a warning (`DevFeaturesNotInBuild`, `DebugFeaturesNotInBuild`) and runs without. Dockerfiles: build arg `HEIMDALL_DEV_FEATURES` (default `false`). |
 | `HEIMDALL_DEV_BUILD` (`true` / `false`, at build time) | frontend | on for `nuxi dev` and Vitest, off for `nuxi build` | Sets `__HEIMDALL_DEV__`: SSO simulation, `/api/dev/*`, `/api/ad-mock/*`, simulator proxy and panel, claims sandbox, kiosk dev bypass and demo tokens, BFF synthetic administrator, dev bootstrap plugins; and the debug UI (`app/components/debug/`): diagnostic snapshot panel of the telemetry stream (capture, payload, history, export), raw-stream delta option, alert-rule preview sandbox, persona simulation. A release build with a dev / debug switch set logs `[heimdall-build] ... ignored` at start-up. Dockerfile build arg of the same name (default `false`). |
 
@@ -32,7 +32,7 @@ release images, which ignore `HEIMDALL_ENABLE_DEBUG`.
 ## 1. Secrets shared by several components
 
 | Variable | Used by | Purpose | Production |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `HEIMDALL_AGENT_KEY` | backend, agent, simulator | Shared key of edge agents: MQTT credential, `x-agent-key` user property, `X-Heimdall-Agent-Key` on the agent's HTTP calls (crash telemetry, recipe events, machine-raised tickets, which also name the device in `X-Heimdall-Machine-Identifier`). `AgentKeyPolicy` compares it in constant time. | **required (prod)**: without it the broker refuses every client outside Development / Test. |
 | `HEIMDALL_ENCRYPTION_KEY` | backend, frontend (BFF) | Backend: AES-256-GCM column encryption. BFF: HKDF source for MFA secrets (`server/utils/fieldEncryption.ts`). Same value on both. 32+ bytes. | **required (prod)**; a built-in development key is used only in Development / Test. |
 | `HEIMDALL_BFF_SERVICE_KEY` | backend, frontend | `X-Heimdall-Service-Key` the BFF presents for workstation (kiosk) calls: `pki/workstation-identity`, `terminal/tickets`, `terminal/stations/{key}`, machine-raised tickets. 32+ characters. | **required (prod)** for kiosks; those endpoints answer 503 without it. |
@@ -42,7 +42,7 @@ release images, which ignore `HEIMDALL_ENABLE_DEBUG`.
 ## 2. Backend (`src/backend/Heimdall.Backend.Api`)
 
 | Variable / setting | Default | Purpose |
-|---|---|---|
+| --- | --- | --- |
 | `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` and `Test` relax the fail-closed rules (dev administrator for unauthenticated requests in dev builds only, temporary signing key, open broker). |
 | `ASPNETCORE_URLS` | — | Listen addresses (compose: `http://+:5001`). |
 | `ConnectionStrings__DefaultConnection` | — | PostgreSQL connection string (runtime role `dotnet_backend`; migrations use `ef_admin`). |
@@ -117,7 +117,7 @@ only together with a valid key. Metric: counter `heimdall.rate_limit.rejections`
 ## 3. Frontend / BFF (`src/frontend/web`)
 
 | Variable | Default | Purpose |
-|---|---|---|
+| --- | --- | --- |
 | `NODE_ENV` | — | `production` disables every dev path (SSO simulation, kiosk dev bypass, dev mocks) regardless of other flags. A production `nuxi build` does not contain them at all (section 0). |
 | `DATABASE_URL` | — | PostgreSQL for the auth schema (Better-Auth, Drizzle; runtime role `nuxt_frontend`). |
 | `BETTER_AUTH_URL` | — | Public origin of the web app. |
@@ -160,7 +160,7 @@ a certificate listed itself is accepted whatever host it names). The connection 
 `docs/guide/EDGE_AGENT_GUIDE.md` section 4. Environment variables the agent reads:
 
 | Variable | Default | Purpose |
-|---|---|---|
+| --- | --- | --- |
 | `MQTT_BROKER_HOST` | the host of `BackendUrl`, else `127.0.0.1` | Broker the agent connects to: the backend's embedded broker (the backend's own `MQTT_BROKER_*` in section 2 are its ingestion client, a different thing). |
 | `MQTT_BROKER_PORT` | `1883`; `8883` with TLS | Broker port, used only together with `MQTT_BROKER_HOST` (with the `BackendUrl` host the agent takes the default). |
 | `MQTT_USE_TLS` | `MqttUseTls` in `agent.json` (`false`) | TLS to the broker (`true` / `false`, `1` / `0`, `yes` / `no`; overrides `MqttUseTls`). The broker certificate is checked against `TrustedCaCertificatesPem` (host name and chain), else the OS trust store. `AuthType` `HeimdallCert` / `UserCert` with a client certificate always uses TLS. |
@@ -184,13 +184,14 @@ a certificate listed itself is accepted whatever host it names). The connection 
 Logging (`appsettings.json` next to the binary, or environment variables such as `Logging__EventLog__LogLevel__Default`):
 
 | Setting | Default | Purpose |
-|---|---|---|
+| --- | --- | --- |
 | `Logging:LogLevel:Default` (and per category) | `Information` | Console, and the systemd journal under systemd (systemd format: `journalctl -u heimdall-agent -p warning` filters by priority). |
 | `Logging:EventLog:LogLevel:Default` (and per category) | `Warning` | Windows service only: the Application event log, source `Heimdall Agent` (registered by `install-service.ps1` and the MSI). The global `Logging:LogLevel` does not lower it. Event IDs: the call's own, else a fixed ID per category (1000-60999). Interactive runs write no Event Log entries. |
 
 `Environment` in `agent.json` (default `Production`; `Staging`, `Development` and `Test` are the other values, and
 anything else is treated as `Production` and reported under `diagnostics.configuration.issues`) is the agent's own
 security environment, separate from `DOTNET_ENVIRONMENT`. Outside `Production` the agent relaxes:
+
 - OPC UA drivers may use security policy `None`, and OPC UA PubSub drivers an unsecured `opc.udp://` or `mqtt://`
   transport, without `AllowUnsecured: true` (in `Production` such a driver is refused without it);
 - in dev builds only, plugin dev mode (unsigned, single-signed or legacy-signed plugin bundles installed and run as
@@ -226,7 +227,7 @@ and refuses confined plugins unless this switch runs them unconfined; the Arch p
 ## 5. Fleet simulator (`simulators/fleet`)
 
 | Variable | Default | Purpose |
-|---|---|---|
+| --- | --- | --- |
 | `MQTT_BROKER` (`host:port`), else `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT` | `127.0.0.1`, `1883` | Broker the simulated agents publish to. |
 | `HEIMDALL_AGENT_KEY` | — | Sent as MQTT password (user name `heimdall_agent:{machineIdentifier}`) and `X-Heimdall-Agent-Key`. |
 | `BACKEND_API_URL`, `HEIMDALL_SIM_API_TOKEN`, `SIM_ALLOW_REMOTE_BACKEND` | `http://127.0.0.1:5099`, —, off | REST target for plant activity (tickets, spare parts); non-local backends need the explicit switch. |
@@ -244,7 +245,7 @@ have is refused (exit code 2): the backend would register it as a new client PC 
 ## 6. Developer tooling
 
 | Variable | Purpose |
-|---|---|
+| --- | --- |
 | `HEIMDALL_LOG_MAX_MB`, `HEIMDALL_LOG_BACKUPS`, `HEIMDALL_LOG_MAX_AGE_DAYS` | Rotation of the dev logs in `.logs/` (`tools/logpipe.py`; defaults 10 MB, 3 backups). |
 | `E2E_BASE_URL`, `E2E_SSO_EMAIL`, `E2E_STORAGE_STATE`, `E2E_ALLOW_MUTATIONS`, `E2E_TERMINAL_TOKEN`, `E2E_START_SERVER`, `PLAYWRIGHT_CHROME_PATH` | Playwright e2e (`just test-e2e`): target, sign-in user, stored session, opt-in for suites that change PKI / MFA / AD state, kiosk token, start a server, system Chrome. |
 | `HEIMDALL_TEST_POSTGRES`, `HEIMDALL_TEST_OPCUA`, `HEIMDALL_TEST_OPCUA_CONTAINER`, `HEIMDALL_TEST_OPCUA_PUBSUB_MULTICAST` | Gated backend / agent integration tests (throwaway PostgreSQL, OPC UA `opc-plc` container, UDP multicast). |

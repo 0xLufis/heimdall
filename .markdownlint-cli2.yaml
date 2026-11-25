@@ -1,0 +1,15 @@
+# markdownlint settings (the editor's LSP and `markdownlint-cli2` both read this file).
+config:
+  # Line breaks are left alone, as for the code (docs/guide/LINT_AND_FORMAT.md): prose is not wrapped and table rows cannot be.
+  MD013: false
+  # Tables are written compact (one space inside each pipe, no column alignment): rows are too long to align.
+  MD060:
+    style: compact
+  # CHANGELOG.md repeats "Added" / "Changed" / "Fixed" under every release.
+  MD024:
+    siblings_only: true
+  # README.md lays out its badges and screenshots in HTML.
+  MD033:
+    allowed_elements: [a, b, br, img, sub, table, tr, td]
+  # A trailing space inside a code span is meant where it occurs (the launcher prefixes `t `, `s `; `Bearer `).
+  MD038: false

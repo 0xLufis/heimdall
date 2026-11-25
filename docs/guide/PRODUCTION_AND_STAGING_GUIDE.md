@@ -23,7 +23,9 @@ Dev and debug features are compiled only into dev builds ([Configuration Referen
 Heimdall uses [just](https://github.com/casey/just) as its unified command orchestrator across development, testing, staging, and production.
 
 ### 2.1 Prerequisites
+
 Ensure the target server or runner has the following packages:
+
 - **`just`** (`1.50+`)
 - **Docker Engine** (`24.0+`) & **Docker Compose v2** (`docker compose` plugin)
 - **.NET 10 SDK** (for bare-metal/systemd agent deployments)
@@ -38,9 +40,10 @@ Ensure the target server or runner has the following packages:
 | `just prod-down` | `docker compose -f docker-compose.prod.yml down` | Gracefully stops all production services and disconnects container networks. |
 | `just prod-restart` | `just prod-down && sleep 1 && just prod-up` | Safely restarts the entire production stack. |
 | `just prod-status` | `docker compose -f docker-compose.prod.yml ps` | Displays healthcheck statuses, port mappings, and container uptimes. |
-| `just prod-logs [svc]`| `docker compose -f docker-compose.prod.yml logs -f [svc]` | Streams production logs for `backend`, `frontend`, `postgres`, `redis`, or all services. |
+| `just prod-logs [svc]` | `docker compose -f docker-compose.prod.yml logs -f [svc]` | Streams production logs for `backend`, `frontend`, `postgres`, `redis`, or all services. |
 
-#### Step-by-Step Production Deployment:
+#### Step-by-Step Production Deployment
+
 ```bash
 # 1. Switch to production configuration
 cp .env.example /etc/heimdall/heimdall.env
@@ -69,7 +72,7 @@ The Staging environment provides an identical configuration to production with *
 | :--- | :--- | :--- |
 | `just staging-up` | `just db-staging-seed && docker compose -f docker-compose.staging.yml up -d` | Automatically verifies seed data and brings up the staging environment stack. |
 | `just staging-down` | `docker compose -f docker-compose.staging.yml down` | Stops the staging stack. |
-| `just staging-restart`| `just staging-down && just staging-up` | Restarts the staging stack. |
+| `just staging-restart` | `just staging-down && just staging-up` | Restarts the staging stack. |
 | `just staging-seed` | Seeds `heimdall_staging_db` | Applies `seed_data/incremental_seed.sql` to populate 100 machines and enterprise seed data. |
 | `just staging-status` | `docker compose -f docker-compose.staging.yml ps` | Checks container status for staging. |
 | `just test-staging` | `python3 tools/test_staging.py` | Executes the complete verification test suite under staging configuration (DB counts, dev gating, backend & frontend unit tests). |
@@ -81,7 +84,7 @@ The Staging environment provides an identical configuration to production with *
 
 For bare-metal, systemd, or containerized Linux server installations, Heimdall follows the Linux Filesystem Hierarchy Standard (FHS):
 
-```
+```text
 /
 ├── opt/
 │   └── heimdall/                             # Application root directory (owned by heimdall:heimdall, 0755)
@@ -145,19 +148,25 @@ For bare-metal, systemd, or containerized Linux server installations, Heimdall f
 ```
 
 ### 3.1 Permissions & Security Hardening
+
 1. **Service User & Group**:
+
    ```bash
    sudo useradd -r -s /usr/sbin/nologin -d /opt/heimdall heimdall
    sudo groupadd heimdall
    ```
+
 2. **Configuration Protection**:
+
    ```bash
    sudo chown -R root:heimdall /etc/heimdall
    sudo chmod 750 /etc/heimdall
    sudo chmod 600 /etc/heimdall/*.env
    sudo chmod 600 /etc/heimdall/certs/*.key
    ```
+
 3. **Data Directories**:
+
    ```bash
    sudo chown -R heimdall:heimdall /var/lib/heimdall /var/log/heimdall
    sudo chmod 750 /var/lib/heimdall
@@ -168,6 +177,7 @@ For bare-metal, systemd, or containerized Linux server installations, Heimdall f
 ## 4. Required Configuration Reference
 
 Every environment requires specific variables defined in `.env` (or `/etc/heimdall/heimdall.env`). Templates are provided at:
+
 - **`.env.example`**: General reference template with comments and instructions.
 - **`.env.dev`**: Ready-to-use local development configuration.
 - **`.env.staging`**: Staging environment configuration (dev features disabled, debug enabled).
@@ -228,10 +238,12 @@ Every environment requires specific variables defined in `.env` (or `/etc/heimda
 
 **Kiosk terminal authentication**: the proxy verifies the computer certificate (`ssl_verify_client`) and forwards it in `X-Client-Cert`. The Nuxt BFF only trusts that header when `HEIMDALL_TRUST_CLIENT_CERT_HEADER=true` and the peer address is listed in `HEIMDALL_TRUSTED_PROXIES`. Telemetry agents do not use client certificates.
 
-#### Recommended Nginx Reverse Proxy Snippet:
+#### Recommended Nginx Reverse Proxy Snippet
+
 Only the backend's own prefixes (`/api/v1/` and `/hubs/`) go to the backend; everything else, including the BFF's `/api/*` routes (`/api/auth`, `/api/proxy`, `/api/tickets`, ...), goes to Nuxt. The upstream port is `5001` for `docker-compose.prod.yml` (`5099` in staging).
 
 The remote-desktop gateway (`HEIMDALL_REMOTE_DESKTOP_GATEWAY=true`) is a WebSocket served by the BFF at `/api/remote-desktop/{controllerId}`: its location must forward the upgrade (`proxy_http_version 1.1`, `Upgrade`, `Connection`), or every session reaches Nitro as a plain GET and is answered 426. The BFF accepts the upgrade only from the web UI's own origin, so forward `Host` as below (or set `BETTER_AUTH_URL` to the public origin). Sessions can be quiet for minutes; the BFF pings the browser every 30 s and closes idle relays itself (`HEIMDALL_REMOTE_DESKTOP_IDLE_MINUTES`), so a long `proxy_read_timeout` is safe.
+
 ```nginx
 server {
     listen 443 ssl http2;
@@ -293,6 +305,7 @@ server {
 ## 5. Verification & Health Monitoring
 
 To verify any deployment:
+
 ```bash
 # Check service topology and latency across all subsystems
 just status
@@ -305,6 +318,7 @@ just logs backend
 ```
 
 In production, health endpoints can be probed by external orchestrators (Kubernetes / Prometheus / Consul):
+
 - **Web Frontend Probe**: `http://localhost:3000/` (HTTP 200)
 - **Backend API Probe**: there is no health endpoint yet; probe the anonymous `GET http://localhost:5001/api/v1/certificatemanagement/trust-bundle` (port `5099` in staging) or the TCP ports 5001 / 1883
 - **Database Probe**: `pg_isready -h localhost -p 5432 -U postgres`

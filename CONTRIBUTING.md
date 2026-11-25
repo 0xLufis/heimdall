@@ -32,7 +32,7 @@ setting up the stack is in the [Developer Guide](docs/guide/DEV_GUIDE.md).
 ## 3. What a change must include
 
 | Change | Also update |
-|---|---|
+| --- | --- |
 | Behaviour visible to users or operators | `CHANGELOG.md` `[Unreleased]` under the one matching heading (Added, Security, Changed, Fixed, Removed); new secrets, migrations or one-off steps as an **Operator action** entry |
 | An item from `docs/TODO/` | tick it (`- [x]`) with a short note of what was done and what remains |
 | An endpoint, DTO or MQTT / SignalR contract | `docs/api/API_REFERENCE.md` |
@@ -43,7 +43,7 @@ setting up the stack is in the [Developer Guide](docs/guide/DEV_GUIDE.md).
 ## 4. Checks before landing
 
 | Area | Command | Notes |
-|---|---|---|
+| --- | --- | --- |
 | Backend + agent | `dotnet test tests/backend/Heimdall.Backend.Tests` | build must stay at 0 warnings (analyzers are on); PostgreSQL-only tests run with `HEIMDALL_TEST_POSTGRES` against a throwaway container |
 | Frontend unit | `cd src/frontend/web && bun x vitest run --maxWorkers=2` | `ServerImportCycles.test.ts` guards against BFF import cycles; DB tests use `useTestDatabase()` |
 | Frontend types | `vue-tsc -b --noEmit` (per `.nuxt/tsconfig.app.json` / `tsconfig.server.json`) | 0 errors |

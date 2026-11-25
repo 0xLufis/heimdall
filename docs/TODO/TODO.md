@@ -5,7 +5,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 ## Decisions taken (with sanity check)
 
 | Decision | Implemented as | Sanity check |
-|---|---|---|
+| --- | --- | --- |
 | User directory is global | Every signed-in user lists and searches all users (`/api/users`, `GET /api/v1/auth/users`, search) | Fine inside one company; e-mail and role become visible to operators too (TISAX data minimisation: acceptable, note it in the ISMS). |
 | Organisations are managed by Heimdall admins, the plant director, middle managers and up, and anyone granted the right | `OrganizationManagement` policy: `system_admin`, `heimdall_admin`, `admin`, `plant_director` manage all; `engineering_admin`, `plant_engineering_manager`, `senior_engineering_manager`, `group_leader`, `manager` and holders of `organizations.manage` manage the organisations they belong to | Consistent in backend, BFF and Better-Auth. |
 | Lua runs under a user identity, with access requests to managers / administrators (2026-11-16) | Scripts run as their last editor (`lua_scripts.run_as_user_id`), schedules as the schedule's last editor; `LuaRunAccessResolver` resolves the user, role, policies (Program.cs) and memberships when the run starts; `DbPlantDataProvider` checks every write against them and the script's grants (`lua_access_requests`, approved by a manager of the script's organisation or a platform administrator, never the requester, never beyond the approver's own rights, bound to the source hash, optional expiry, revocable, audited) | Grants cover the script's own scope only. A manual run still needs the caller's `RemoteExecution` and uses the caller's tenant scope, with the run-as user's rights on top. Trigger runs cache the resolved identity for 15 s. |
@@ -25,12 +25,14 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 ## Open items
 
 ### Telemetry and ingestion
+
 - [x] MQTT messages were processed one at a time. Now queued per device and processed in parallel (`Services/Mqtt/MqttIngestionDispatcher.cs`), pending PLC blocks coalesced per symbol, queues bounded; counters at `GET /api/v1/admin/mqtt-ingestion`.
 - [x] Freshness is recorded at MQTT receive time (`ProcessPlcMemoryAsync(..., receivedAt)`).
 - [x] (shared through Redis every 5 s) The station arrival map is per backend instance (`StationFreshness.cs`); other instances fall back to the snapshot and the 60 s rule.
 - [x] (`SubscribeStations` / `Unsubscribe`; single-station views subscribe; fleet views keep the organisation feed by design) SignalR sends every station event to every dashboard of the organisation (~23 KiB/s, ~60 messages/s per dashboard for 100 stations). The browser now applies them per station and at most every 250 ms (`useStationTelemetry.ts`), but the bandwidth remains: subscribe per page or throttle per client.
 
 ### Edge agent and Windows
+
 - [x] Firewall: the developer allowed the Docker range to reach the host backend (2026-11-13); the Windows VM agent's lifecycle and crash reports now reach the backend over MQTT / HTTP.
 - [x] Windows-only paths exercised on the Windows 10 LTSC VM as a real service (2026-11-13): service stop, OS shutdown and restart with event-log evidence and the volatile-registry boot id, kill, supervised restart through SCM recovery, power loss (QEMU reset), tray, terminal overlay, UWF exclusions; bugs found there fixed (WINDOWS_AGENT_TESTING §9). Not covered: MSI build (no WiX), a UWF filter actually enabled, a real (licensed) Windows host.
 - [x] `RecordStopIntent` is used by the supervisor's memory-overrun restart; `AgentLifecycleChanged` SignalR event added. Lifecycle timeline UI and simulator lifecycle reports added.
@@ -45,6 +47,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] The backend no longer subscribes to `recipes/request` (nothing published or answered it; agents load recipes from files). A server-side recipe sync needs a recipe store first.
 
 ### Security and identity
+
 - [x] **High: agent local API is open** (fixed: loopback default, secrets redacted, `X-Heimdall-Local-Key` for writes). `src/agent/Heimdall.Agent.Daemon/Program.cs` binds `http://0.0.0.0:5998` unless `AGENT_URLS` is set; `GET /api/config` returns the whole configuration including `ExtensionApiKey`, and `POST /api/config` changes `BackendUrl`, both without authentication. Bind to loopback by default, redact secrets, require a key for writes (check the tray app, the local configurator and the Windows VM test setup, which publish 5998).
 - [x] **High: MFA verification** (fixed 2026-11-13: session user only, no bypass code, unenrolled users refused). Still open: persist enrollments (no table; Better-Auth twoFactor not configured). Original note: `server/api/user/mfa/challenge.post.ts` / `verify.post.ts` take `userId` from the request body before the session, and `verifyMfaChallenge` (`server/utils/userMfaStore.ts`) accepts any 6-character code for users without an enrollment in every environment (`123456` for enrolled users outside production). Enrollments live in Nitro memory. Use the session user only, refuse unenrolled users, persist enrollments.
 - [x] (fixed: server-signed commands, fail-closed agent key / Copia secret / dev flags in Production) `FILE_CHECK` commands are queued unsigned, so agents with a `ServerPublicKey` reject them; with `HEIMDALL_AGENT_KEY` unset the embedded broker accepts any client (ingestion still rejects outside dev); the Copia webhook is accepted unverified when `COPIA_WEBHOOK_SECRET` is unset; the ADS toggle and other dev endpoints depend only on feature flags.
@@ -73,6 +76,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] (the BFF appends the address of the request socket to `X-Forwarded-For` on its backend calls: the user-session proxies and `backendFetch`, the anonymous relays - task tracker webhooks, OCSP / CRL - and kiosk tickets, `server/utils/forwardedFor.ts`; **operator: list the BFF host under `RateLimiting:TrustedProxies`**; the kiosk station lookup, the workstation-identity calls and machine-raised tickets carry it too (2026-11-16; without it, because no request socket is at hand: the session-cache eviction and the directory group evaluation made from Better-Auth hooks, and the remote-desktop WebSocket upgrade's `remote-access` read, a user-session call counted per user); the backend counts a BFF-key request that names no kiosk by that forwarded address and refused station lookups per address, `RateLimiting:Reporters:KioskStationMiss`; the production and staging compose files list the frontend container; the automation API key endpoints stay unlimited) Rate limits behind the BFF: the BFF did not send `X-Forwarded-For`, so what it forwards without credentials (task tracker webhooks through `proxyToBackendAnonymous`) shares the BFF's address bucket even with `RateLimiting:TrustedProxies` set. Have the BFF append the client address, then list the BFF under `TrustedProxies`. Automation API key endpoints (`api/v1/automation/...`) are not limited.
 
 ### Analytics, inventory, machine groups
+
 - [x] Alert rules are stored and evaluated in the backend; the UI uses `/api/v1/alert-rules`, `/api/v1/alerts` and `AlertRaised`; runtime MTBF from PLC hour counters.
 - [x] Inventory: atomic take / restock, usage ledger, serialized parts with atomic naming and template numbering, lifecycle condition, full `PUT`, timestamps; suppliers, asset templates, spare-part policies and machine import live in the backend and the BFF proxies them.
 - [x] (UI fixed: any depth, type / members / owner, real machine types, delete confirmation, dead store removed) Machine groups UI: only three levels render (sub-lines invisible), machine types list does not match real types, delete without confirmation, no UI for group type / members / owning organisation; `UpdateAsync` ignores `GroupType`; `machineGroupsStore.ts` is dead code.
@@ -80,6 +84,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] Simulator: tickets left open by a restart are auto-closed on start. The demo `tickets.json` stays a seed by design (time tokens resolve relative to now; live tickets come from the simulator).
 
 ### Lua automation (scheduling and browser runtime, 2026-11-14)
+
 - [x] Scheduled scripts run: `lua_script_schedules` / `lua_script_runs` (migration `LuaScriptSchedules`), hosted `LuaScheduleRunner` with an optimistic lease (safe with several instances), cron (Cronos, IANA zones, DST) or intervals, missed-run policy, per-run time limit, targets, run history with retention, `LuaScriptRunFinished`; schedule editor, run history and overview on the scripts page.
 - [x] Lua in the browser (wasmoon, lazily loaded): syntax check and lint while typing; UI extensions with a `client_script` run in a read-only, bounded browser sandbox.
 - [x] (installed, checked 2026-11-16) Owner action: `bun install` in `src/frontend/web` to install `wasmoon@1.16.0` (added to `package.json` / `bun.lock` on `feature/lua-scheduling`); without it the editor falls back to lint only and browser scripts report the runtime as unavailable.
@@ -99,10 +104,12 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] Lua ticket writes: ~~`tickets.update_status(id, nil)` fails the run instead of answering false~~ (fixed 2026-11-25, also `escalate` with a nil reason); ~~a status change from Lua sends no `StatusChanged` to open boards~~ (fixed 2026-11-25); ~~`telemetry.process_change` runs `'*'` handlers only when the metric has none (unlike `events.trigger`)~~ (fixed 2026-11-25).
 
 ### Search
+
 - [x] **Search revamp: launcher like the Linux / macOS runner apps** (done 2026-11-13) (KRunner, Ulauncher, Alfred, Spotlight, Raycast): keyboard-first global launcher with runners, keyword scopes, per-result actions, frecency ranking and a preview pane. Plan in `docs/TODO/search.TODO.md` ("Revamp").
 - [x] Inventory filter tags go through global search `filters=` (other tag keys still use `/api/v1/inventory/search`); ticket search is index-backed (stored ticket numbers, trigram indexes). (Done: `/dashboard/users?q=`; unmounted `TagContextSearch` removed.)
 
 ### Frontend and dev tooling
+
 - [x] **Put debug and dev features behind compiler flags** (requested and done 2026-11-14): dev and debug features compile only into dev builds (`HeimdallDevFeatures` → `HEIMDALL_DEV`, Nuxt `__HEIMDALL_DEV__`; owner decision: debug features share the dev flag); release builds ignore the runtime switches with a warning; `DevFeatureBuildTests`, `just check-release-backend` / `check-release-frontend` prove it; staging builds dev-feature images with dev features off and debug on.
 - [x] About ten secondary lists have no right-click menu (machine groups, security groups, alert rules, templates, spare-part policies, delegations).
 - [x] Nuxt DevTools is opt-in (`HEIMDALL_NUXT_DEVTOOLS=true`); the Vite main process growth itself is toolchain.
@@ -110,6 +117,7 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] Production runs PostgreSQL 18 like dev and staging (owner decision 2026-11-13); existing 16 volumes upgrade with `just prod-pg-upgrade` (dump, backup volume, restore, table-count check; tested on a seeded 16 volume).
 
 ### UI
+
 - [x] The station slide-out panel (`StationDetailWorkbench.vue`) is not exposed as a dialog (`role="dialog"`, `aria-modal`, focus trap), and opening it for a new station loads topology, dedications and users twice (separate `open` and `machine` watchers).
 
 ## UI rework (2026-11-16)

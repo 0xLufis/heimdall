@@ -6,7 +6,7 @@ This guide provides practical instructions for setting up, developing, testing, 
 
 ## 1. Monorepo Structure
 
-```
+```text
 heimdall/
 ├── src/
 │   ├── agent/                        # Industrial Edge Agent daemon
@@ -45,6 +45,7 @@ heimdall/
 ## 2. Environment Prerequisites
 
 Ensure the following tools are installed on your workstation:
+
 * **.NET SDK** (version `10.0+`)
 * **Bun** (version `1.2+`)
 * **Python 3** (version `3.12+`) with `protobuf`
@@ -56,14 +57,19 @@ Ensure the following tools are installed on your workstation:
 ## 3. Local Development Setup
 
 ### 3.1 Starting Infrastructure Services
+
 The development PostgreSQL and Redis containers are defined in `infra/database/docker-compose.yml`. On first run, create the secrets and TLS certificate (see the README Quickstart), then start them:
+
 ```bash
 just db-up
 ```
+
 `just db-up` starts both containers and waits until ports `5432` and `6379` accept connections. Alternatively, `just dev-setup` checks prerequisites, starts the containers, applies migrations, and seeds the enterprise dataset in one step.
 
 ### 3.2 Applying Database Migrations
+
 Migrations are stored in `src/shared/Heimdall.Shared/Migrations`:
+
 ```bash
 DOTNET_ROLL_FORWARD=Major dotnet ef database update \
   --project src/shared/Heimdall.Shared \
@@ -79,15 +85,18 @@ A database created before the squash has the old chain in its history (last row
 `20261118194559_AuditLogImmutability`). `dotnet ef database update` would try to run the baseline on it and fail
 with "relation already exists", so baseline it once first; the script changes only the history table and refuses
 unless that is the last applied migration:
+
 ```bash
 psql -v ON_ERROR_STOP=1 "postgresql://ef_admin:migrate@127.0.0.1:5432/heimdall_dev_db" \
   -f infra/database/baseline-existing-database.sql
 ```
+
 A database on an older migration is first brought to `20261118194559_AuditLogImmutability` with a pre-squash
 checkout (commit `75f8fb42`: `dotnet ef database update`), then baselined. Alternatively, rebuild the dev database
 from scratch with `just db-rebuild` (below; this deletes its data).
 
 #### Rebuilding the dev database from scratch (`just db-rebuild`)
+
 ```bash
 just stop backend && just stop frontend   # required: the command refuses while either runs
 just db-rebuild                           # schema only (DATASET none)
@@ -95,6 +104,7 @@ just db-rebuild enterprise                # + the enterprise dataset (just db-se
 just db-rebuild demo                      # + the Nordvik NV1 demo dataset (just demo-seed)
 SKIP_BACKUP=1 just db-rebuild demo        # without the backup
 ```
+
 `tools/db_rebuild.py`, dev database only: it refuses unless the database is `heimdall_dev_db` (`POSTGRES_DB`, if set)
 and the backend and frontend dev services are stopped (their PID files under `/tmp/heimdall_dev_pids`, as `just stop`
 uses them; a service started by hand outside `just` is not detected). Then it
@@ -110,10 +120,12 @@ uses them; a service started by hand outside `just` is not detected). Then it
 The demo dataset's templates extend the backend's built-in generic templates by code (`extends_code` in
 `seed_data/demo/templates.json`), and the backend inserts its built-ins only on its first `GET /api/v1/templates`.
 After `just db-rebuild demo` the links are therefore still empty; once the backend runs, finish with the command it prints:
+
 ```bash
 just start backend
 curl -fsS http://127.0.0.1:5099/api/v1/templates >/dev/null && just demo-seed && just demo-runtime
 ```
+
 (`demo-seed` is idempotent; the second run links the templates, `demo-runtime` registers the demo Lua scripts and
 replays the demo telemetry.) Then start the frontend and the simulator (`just start frontend`, `just sim-reset demo` or
 `just sim-demo`). On a `none` rebuild the frontend's dev plugin `ensureAdminUser` creates the sign-in account `admin`
@@ -125,6 +137,7 @@ replays the demo telemetry.) Then start the frontend and the simulator (`just st
 `just demo-seed` honour `HEIMDALL_PG_CONTAINER` as well. The database name is always `heimdall_dev_db`.
 
 To create a new migration after modifying domain models:
+
 ```bash
 dotnet ef migrations add <MigrationName> \
   --project src/shared/Heimdall.Shared \
@@ -133,6 +146,7 @@ dotnet ef migrations add <MigrationName> \
 ```
 
 ### 3.3 Running the Backend API
+
 ```bash
 just start backend      # background: dotnet watch, rebuilds and restarts the backend on every saved C# file
 just restart backend    # stop + start
@@ -142,6 +156,7 @@ just logs backend       # console output incl. build errors (.logs/backend.log)
 # or in the foreground, without file watching
 cd src/backend/Heimdall.Backend.Api && dotnet run
 ```
+
 `just start backend` runs `dotnet watch --no-hot-reload`: every save rebuilds and restarts the app (about
 13-18 s until Swagger and the MQTT broker answer again). Hot reload is off on purpose: with SDK 10.0.113 C# edits
 crashed the watcher in Roslyn's edit-and-continue, after which nothing restarted. The watcher waits for the old
@@ -162,11 +177,13 @@ to start while another process holds one of the ports and names it.
 * **SignalR WebSocket Hub**: `http://localhost:5099/hubs/maintenance`
 
 ### 3.4 Running the Frontend Dashboard
+
 ```bash
 cd src/frontend/web
 bun install
 bun run dev
 ```
+
 Access the application at `http://localhost:3000`.
 
 `just start frontend` (and `just dev`) additionally exports the dev feature flags from the repository's
@@ -185,12 +202,13 @@ other hosts. Use the switch above or a firewall there. A plain `bun run dev` doe
 
 **Two dev gates in the BFF.** Both require a dev build (`__HEIMDALL_DEV__`: `nuxi dev`, Vitest or
 `HEIMDALL_DEV_BUILD=true`) and differ at run time:
-- `featureFlags.enableDevFeatures` (`server/utils/featureFlags.ts`, and `useFeatureFlags().enableDevFeatures` in the
+
+* `featureFlags.enableDevFeatures` (`server/utils/featureFlags.ts`, and `useFeatureFlags().enableDevFeatures` in the
   app): `HEIMDALL_ENABLE_DEV` when it is set, otherwise **on whenever `NODE_ENV` is not `production`**. A plain
   `bun run dev` therefore has it on. It gates the dev routes (`/api/ad-mock`; `/api/simulator` uses the simulation flag derived from it), the dev boot plugin
   (`ensureAdminUser`), the inventory tree / filter sample fallback, the simulated Teams presence and the dev UI aids
   (sample root CA, QR scanner aids, telemetry template preview).
-- `isExplicitDevMode()` (`server/utils/devMode.ts`): only `HEIMDALL_ENABLE_DEV=true` (or a Vitest run). It gates the
+* `isExplicitDevMode()` (`server/utils/devMode.ts`): only `HEIMDALL_ENABLE_DEV=true` (or a Vitest run). It gates the
   stronger shortcuts and sample stores: the SSO simulation, the BFF parts store pre-fill, the demo machine fleet of
   `machinesStore`, the AD reconciliation sample directory and the sign-in directory match.
 So `HEIMDALL_ENABLE_DEV=false` turns both off, while an unset variable with a non-production `NODE_ENV` turns on only
@@ -203,12 +221,13 @@ Nuxt DevTools is off by default: it keeps module graphs and inspectors in the Vi
 > On startup, the dev-only Nitro server plugin (`server/dev/plugins/ensureAdminUser.ts`) checks if a platform administrator exists. If not, it automatically seeds `admin@heimdall.dev` (password: `AdminPassword123!`). Sample data comes only from `just db-seed` (enterprise dataset) and `just demo-seed` (Nordvik demo); the former `GET /api/dev/seed-admin` route was removed.
 
 ### 3.5 Running the Edge Fleet Simulator
+
 The fleet simulator (`simulators/fleet/fleet_simulator.py`) impersonates the plant's edge IPCs the same way the
 real agent talks to the backend: binary protobuf over **MQTT 5** on the backend's embedded broker (`:1883`,
 credentials `heimdall_agent` / `HEIMDALL_AGENT_KEY`, user property `x-agent-key`). There is no gRPC ingestion.
 
 | Topic | Message | Effect |
-|---|---|---|
+| --- | --- | --- |
 | `heimdall/devices/{machineIdentifier}/system_info` | `SystemInfoRequest` | IPC heartbeat: online state, CPU/RAM, disks |
 | `heimdall/devices/{machineIdentifier}/plc_memory` | `AdsPlcMemoryBlock` | Station process data: live dynamics + production KPIs (station KPIs, plant-map HUD, `StationOscillationReceived` / `StationTelemetryReceived`, Lua `TelemetryChange`) |
 | `heimdall/devices/{machineIdentifier}/events` | `AgentEventMessage` (source `AgentLifecycle`) | Agent lifecycle (contract `heimdall.lifecycle/1`): `started` with the previous run's classification, `online` after a reconnect, `stopping` on SIGTERM / Ctrl+C, `connection_lost` as each IPC's MQTT last will (client details → lifecycle timeline, `AgentLifecycleChanged`) |
@@ -259,7 +278,7 @@ control API. `backend_client.py` performs the work through the real REST API. On
 (tickets without a controller source, i.e. raised by people, are left alone; `SIM_CLEANUP_TICKETS=0` keeps them):
 
 | Step | Endpoint |
-|---|---|
+| --- | --- |
 | alarm raises a ticket (assignee from the delegation rules) | `POST /api/v1/tickets/machine-raised` (machine endpoint: agent key in `X-Heimdall-Agent-Key` and the station's controller in `X-Heimdall-Machine-Identifier`, no session) |
 | crew technician takes it / arrives | `POST /api/v1/tickets/{id}/reserve`, `POST …/qr-pickup` (station goes to MAINTENANCE) |
 | part not in the store | `PATCH …/pending` (Parts), later `PATCH …/status "InProgress"` |
@@ -287,7 +306,7 @@ goodbye (last will), its heartbeats stop, and after `duration_s` (default 30) it
 The web UI reaches it through the BFF proxy `/api/simulator/*` (`SIMULATOR_HOST`, simulation feature flag).
 
 | Method / path | Body | Purpose |
-|---|---|---|
+| --- | --- | --- |
 | `GET /api/status` | – | fleet counters, MQTT link state, lines, nodes, stations (state, scenario, current values) |
 | `GET /api/stations` | – | stations only |
 | `POST /api/station/fault` | `{station, duration_s?}` | fault a station (latched until recover when no duration) |
@@ -306,6 +325,7 @@ The web UI reaches it through the BFF proxy `/api/simulator/*` (`SIMULATOR_HOST`
 `station` accepts the station id, name or floor-plan handle (`NV-L2-OP060`, `L02-OP060`).
 
 ### 3.6 Frontend Architecture & Key Utilities
+
 * **Global launcher (`components/launcher/*`, `utils/launcher/*`)**:
   * `Ctrl/Cmd+K` launcher with keyword scopes, streamed provider results, fzf-style ranking with per-user frecency and an action panel per result. Add a runner with `useLauncherProviders().register(...)`; see FRONTEND_AND_PWA.md section 7.
 * **Canonical 5-State Ticketing & Orthogonal Escalation (`types/maintenance.ts`)**:
@@ -330,7 +350,7 @@ RAM-backed on dev machines; an unbounded backend log once grew to 4.7 GB there o
 bounded by size and age:
 
 | Output | Location | Bounded by |
-|---|---|---|
+| --- | --- | --- |
 | Console output of each service started by `just` (backend incl. build errors, frontend, simulator, agent) | `.logs/<service>.log`; the previous run and full files go to `.log.1` (newest) … `.log.3` | `tools/logpipe.py`: 10 MB per file, 3 backups, backups older than 7 days deleted. Override with `HEIMDALL_LOG_MAX_MB`, `HEIMDALL_LOG_BACKUPS` and `HEIMDALL_LOG_MAX_AGE_DAYS` |
 | Backend file log (`Logging:File`, enabled in Development) | `.logs/backend/backend.log`; rotated files are `backend-YYYYMMDD-HHMMSS-fff.log` | 20 MB per file and a new file each day; files older than 7 days deleted; at most 200 MB in total (the oldest rotated files are deleted first) |
 
@@ -389,7 +409,7 @@ are a second gate inside them ([Configuration Reference](CONFIGURATION_REFERENCE
 A release build with such a switch set logs a start-up warning and ignores it.
 
 | Build | Dev and debug features |
-|---|---|
+| --- | --- |
 | `dotnet run` / `dotnet watch` / `dotnet test` (Debug), `nuxi dev` (`just start`), Vitest | in |
 | `dotnet publish -c Release` (Dockerfiles, `scripts/package.py`, `deployment/`), `nuxi build` | out |
 
@@ -417,6 +437,7 @@ worktree or CI, not next to a running `nuxt dev`: both use `.nuxt`); with `--exp
 ## 4. Running With Docker Compose
 
 The complete 7-service ecosystem can be executed inside container networks:
+
 ```bash
 # Build all container images
 docker compose build
@@ -434,49 +455,59 @@ docker compose logs -f backend simulator agent
 docker compose down
 ```
 
-### Service Port Allocations:
+### Service Port Allocations
+
 | Service | Container Name | Port Mapping | Purpose |
 | :--- | :--- | :--- | :--- |
 | **Frontend** | `heimdall_frontend` | `3000:3000` | Nuxt web dashboard & Nitro BFF |
 | **Backend API** | `heimdall_backend` | `5099:5099` | REST API, Swagger, SignalR |
-| **Backend (alt HTTP)**| `heimdall_backend` | `5001:5001` | Secondary cleartext API port |
-| **Backend MQTT**| `heimdall_backend` | `1883:1883` | Embedded MQTT broker |
-| **PostgreSQL** | `heimdall_postgres`| `5432:5432` | Primary database with SSL |
+| **Backend (alt HTTP)** | `heimdall_backend` | `5001:5001` | Secondary cleartext API port |
+| **Backend MQTT** | `heimdall_backend` | `1883:1883` | Embedded MQTT broker |
+| **PostgreSQL** | `heimdall_postgres` | `5432:5432` | Primary database with SSL |
 | **Redis** | `heimdall_redis` | `6379:6379` | L2 distributed cache |
 | **pgAdmin** | `heimdall_pgadmin` (`pgadmin_heimdall` with `just db-up`) | `127.0.0.1:5050:80` | Web database management, `just pgadmin` |
-| **Agent** | `heimdall_agent` | `5998` (internal)| Local edge daemon |
-| **Simulator** | `heimdall_simulator`| *(Internal)* | Simulated factory node |
+| **Agent** | `heimdall_agent` | `5998` (internal) | Local edge daemon |
+| **Simulator** | `heimdall_simulator` | *(Internal)* | Simulated factory node |
 
 ---
 
 ## 5. Automated Test Verification
 
 ### 5.0 Unified Test Execution via `just`
+
 To run all verification suites in one command:
+
 ```bash
 just test
 ```
+
 Executes seed validation (`just test-seed`), backend xUnit tests (`just test-backend`), and frontend Vitest suites (`just test-frontend`).
 
 ### 5.1 Backend & Agent Unit Tests (xUnit)
+
 ```bash
 dotnet test Heimdall.sln
 ```
+
 About 1,050 tests (2026-11-13; the backend and the edge agent share `tests/backend/Heimdall.Backend.Tests`, so an agent compile error breaks the whole run). Gated integration tests run only with their variables: `HEIMDALL_TEST_POSTGRES` (throwaway PostgreSQL), `HEIMDALL_TEST_OPCUA` / `HEIMDALL_TEST_OPCUA_CONTAINER` (OPC PLC server), `HEIMDALL_TEST_OPCUA_PUBSUB_MULTICAST`. With an `--artifacts-path` outside the repository, three tests fail because they look for the repository root from the output directory (`SimulatorStationBlockContractTests` ×2, `WindowsDockerfileAndSetupPs1_…`). Covers multi-tenancy global query filters, MFA policy rules, Active Directory OU synchronization, entity inheritance, AES-256-GCM encryption roundtrips, PII exclusion rules, predictive maintenance thresholds, MQTT broker communication, centralized cache key generation, and API endpoints.
 
 ### 5.2 Frontend Unit Tests (Vitest)
+
 ```bash
 cd src/frontend/web
 bun run test
 ```
+
 About 147 files / 1,450 tests (2026-11-13). Run with `--maxWorkers=2` on a 15 GB machine (the full run is OOM-killed otherwise); files that use the database call `useTestDatabase()` (per-file in-memory PGlite, never the dev database). They cover rule reordering with drag-and-drop point-of-click anchoring, HeimdallSearch keyboard shortcuts, 5-state ticket lifecycle and orthogonal escalation, error template catalog, technician delegation inheritance, zero-dependency SVG QR generation, Better-Auth security group org mapping, remote controller modal quick view, predictive maintenance metrics, feature flag gating, and all page routing.
 
 ### 5.3 Python Fleet Simulator & Mock CMI Tests
+
 ```bash
 just test-simulator
 # or: ./venv/bin/python3 -m unittest discover -s simulators/fleet -p "test_*.py"
 python3 -m unittest tests/test_logpipe.py   # dev log pipe: size rotation at line breaks, backups, age limit, --pidfile
 ```
+
 Executes 57 unit tests (plus `python3 -m unittest discover -s seed_data`, run by `just test-seed`, for the seed datasets): `MockCmiEngine` queries (`wmic`, `Get-CimInstance`), `SimulatedPcDaemon` diagnostics, and the
 fleet simulator's station model (determinism, counters, state machine, drift story), PLC block encoding against a
 mirror of the backend extractor's alias list, dataset topology, MQTT 5 framing (in-process broker stub) and the
@@ -485,6 +516,7 @@ HTTP stub, and the agent lifecycle reports (contract checks mirroring `AgentLife
 classification, start / stop / power loss, the last will on the wire). No backend or broker is required.
 
 ### 5.4 End-to-End Browser Tests (Playwright)
+
 ```bash
 just start                                   # the suites need the running dev stack; they never start or stop it
 just test-e2e                                # all suites, headless, system Chrome
@@ -492,6 +524,7 @@ just test-e2e auth_and_navigation            # one file (args go to `playwright 
 just test-e2e --grep "kanban"
 E2E_BASE_URL=http://127.0.0.1:3000 just test-e2e
 ```
+
 `tests/e2e/*.spec.ts`, config `src/frontend/web/playwright.config.ts`. The browser is the system Chrome
 (`PLAYWRIGHT_CHROME_PATH`, default `/opt/google/chrome/chrome`), headless, so no Playwright browser download is needed;
 without it Playwright uses its own Chromium (`bun x playwright install chromium`). `just test-e2e` refuses to run when
@@ -508,7 +541,7 @@ the state holds only the bypass cookie and the real-session test in `auth_and_na
 still need the seeded backend.
 
 | Needs | Suites |
-|---|---|
+| --- | --- |
 | Nuxt dev server only (dev features, inventory / ticketing modules on) | `auth_and_navigation`, `controllers_and_map`, `launcher`, `qr_generator_and_scanner`, `maintenance_and_kanban`, `all_pages_deep_audit`, `inventory_and_assets` (tests 1-4), `inventory_details_and_lifecycle` (not-found test), `tickets_lifecycle_and_studio` (dashboard, templates) |
 | Backend + seeded data | `machines_and_cad_topology_navigation`, `inventory_details_and_lifecycle` (asset detail, drawers), `security_groups_and_ad_sim`, `tickets_lifecycle_and_studio` (studio, ticket page, inspector), `tickets_teams_escalation_tree`, `kiosk_touch_workflow` (dispatch) |
 | Writes data | `kiosk_touch_workflow` and `tickets_lifecycle_and_studio` create tickets; `tickets_teams_escalation_tree` escalates one |
@@ -522,6 +555,7 @@ the kiosk bypass; the SSO simulation and the demo kiosk tokens stay) and a works
 the station the test opens (`E2E_TERMINAL_STATION`, default `LINE-01-OP020`, controlled by `IPC-L01-CONVEYOR-MAIN` in
 the seeded data). A station's ClientPc, in SQL:
 `select sc.client_pc_id from backend."StationControllers" sc join backend.stations s on s.id = sc.machine_id where s.custom_identifier = 'LINE-01-OP020'`.
+
 ```bash
 # second Nuxt server on :3100 next to the main one (from src/frontend/web, same backend)
 HEIMDALL_ENABLE_DEV=true HEIMDALL_ENABLE_DEBUG=true HEIMDALL_DEBUG=true NUXT_PUBLIC_ENABLE_DEV_FEATURES=true \
@@ -532,19 +566,24 @@ HEIMDALL_TERMINAL_TOKENS='e2e-kiosk-l01-op020-token@<clientPcId of LINE-01-OP020
 E2E_BASE_URL=http://127.0.0.1:3100 E2E_ALLOW_MUTATIONS=1 E2E_TERMINAL_TOKEN=e2e-kiosk-l01-op020-token \
   just test-e2e --workers=1 kiosk_touch_workflow tickets_lifecycle_and_studio tickets_teams_escalation_tree mfa_ad_and_pki_governance
 ```
+
 Tokens are at least 16 characters; `<token>@<clientPcId>` takes the stations the backend binds to that ClientPc,
 `<token>@<clientPcId>:<stationKey>|<stationKey>` pins them. A second server in the same checkout shares the main
 one's Vite optimizer cache (`node_modules/.cache`); run it from a separate worktree whose `node_modules` links every
 entry of the main one except `.cache`. Each run leaves a 7-day SSO simulation session in `auth.session`.
 
 ### 5.5 Sequence Diagram Verification
+
 ```bash
 python3 tools/generate_sequence_diagrams.py --check
 ```
+
 Validates that `docs/architecture/SEQUENCE_DIAGRAMS.md` matches what the script generates. The diagrams are written by hand in the script (they are not derived from the C# code), so update them there when the controllers, the MQTT ingestion or the SignalR hub change, then regenerate with `python3 tools/generate_sequence_diagrams.py`. `--update-docs` additionally inserts the embedded diagrams into `SYSTEM_ARCHITECTURE.md` (4.3), `EDGE_AGENT_AND_PROTOCOLS.md` (1.4) and `API_REFERENCE.md` (2.5), but only where the section heading is missing; existing sections are left unchanged.
 
 ### 5.6 Documentation Links
+
 ```bash
 just docs-check            # python3 tools/check_doc_links.py
 ```
+
 Checks that every relative link and `#anchor` in the repository's markdown files resolves (external links are not fetched); exits 1 on a broken link. Run it after moving or renaming documents or headings.

@@ -3,6 +3,7 @@
 ## Completed Features
 
 ### 1. Station-Level Telemetry & Floor Plan Overlays (real data path)
+
 - [x] **Ingestion → station snapshot**: `TelemetryIngestionService` extracts station fields from ADS struct blocks
   (`StationTelemetryExtractor`), attributes them to the machine bound to the IPC and merges them into the cached
   `StationTelemetrySnapshot` (`telemetry:station:{machineId}`).
@@ -19,10 +20,12 @@
   `utils/telemetryOverlayPlacement.ts`), `map.vue`, `Machine3dDigitalTwin.vue`.
 
 ### 2. High-Frequency PLC & IPC Ingestion
+
 - [x] Ring buffer stream visualization (`CircularBuffer.ts`, `useTelemetryStream.ts`).
 - [x] Telemetry metric catalog (built-in + user-defined definitions) in `telemetryCacheStore.ts`.
 
 ### 3. Live Telemetry Hub & Dev Simulation
+
 - [x] `/dashboard/telemetry` is station-centric: fleet summary tiles (filter the directory), station directory grouped by
   line, per-station live dynamics (6 metrics with trend + min/avg/max), OEE / production KPIs, tickets + SLA flags and the
   controllers bound to the station; deep links `?station=<id|handle>` and `?controllerId=`.
@@ -40,6 +43,7 @@
 - [x] `Machine3dDigitalTwin` receives the station id (live HUD) and is re-created per station / model.
 
 ## Open Items
+
 - [x] Station telemetry history persisted per minute (`station_telemetry_minutes`); trends read it.
 - [x] PLC operating-hours counters give `totalMachineHours` and runtime-based MTBF.
 - [x] SLA due dates stored on tickets; compliance and warnings computed server-side.
@@ -51,5 +55,6 @@
 - [x] Station model upload / `model3dUrl` (backend storage, upload and URL editor, twin loads stored models).
 
 ## Future Enhancements
+
 - [x] OPC UA PubSub subscriber driver (`Kind: "OpcUaPubSub"`, MQTT JSON / UADP and UDP UADP); unsecured messages only, UDP multicast unverified on this host.
 - [x] User-customizable bubble widget presets saved per user profile.

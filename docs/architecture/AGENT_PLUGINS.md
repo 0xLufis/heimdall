@@ -13,7 +13,7 @@ contracts), `src/agent/Heimdall.Agent.Daemon/LocalApi/PluginLocalApi.cs` (local 
 
 ## 1. Overview
 
-```
+```text
  backend ──signed INSTALL_PLUGIN / UNINSTALL_PLUGIN / EXECUTE_PLUGIN / PLUGIN_CONTROL──► CommandHandler
                                                                                           │
    PluginManager (catalogue)                         PluginHost (BackgroundService)       │
@@ -76,7 +76,7 @@ an id. Dependency ids follow the same rule.
 ```
 
 | Field | Schema-1 / absent | Meaning |
-|---|---|---|
+| --- | --- | --- |
 | `manifestSchemaVersion` | 1 | A manifest newer than the agent understands (> 2) is refused. |
 | `kind` | `Command` | `Command` or `Service`. |
 | `capabilities` | legacy set (below) | What the plugin may access (§3). Schema 2 without the field = none. |
@@ -96,7 +96,7 @@ after signing, also not by editing the stored bundle.
 ## 3. Capabilities and their enforcement
 
 | Capability | Grants |
-|---|---|
+| --- | --- |
 | `network` | Outbound network access. |
 | `network.loopback` | Local services only (e.g. the browser DevTools port). |
 | `fs.read[:<path>]`, `fs.write[:<path>]` | Files below the path (unscoped = anywhere). The plugin's own data directory is always writable. |
@@ -138,7 +138,7 @@ The confinement depends on the plugin, so the plugin declares it in its signed m
 ```
 
 | Level | Meaning |
-|---|---|
+| --- | --- |
 | `standard` (also when the field is missing) | No new privileges, private temporary directory, the operating system directories and home directories read-only, kernel interfaces protected; the network follows the capabilities. |
 | `strict` | Additionally the whole file system is read-only except the plugin's data directory and its `fs.write:<path>` scopes, home directories are hidden except declared paths, devices are closed, no capabilities, restricted namespaces and system calls, and without `process` no further process (Windows). |
 | `none` | No OS confinement. The manifest is supplied by the plugin, so this only takes effect on agents whose own configuration sets `AllowUnconfinedPlugins`. |
@@ -220,7 +220,7 @@ never started, and the Job object code was not executed (Linux). The level and c
 `SupervisedPlugin` runs one plugin; options come from the manifest's `service` section and `agent.json`:
 
 | Setting | Default |
-|---|---|
+| --- | --- |
 | Restart delay | `PluginRestartBackoffSeconds` (2 s), doubling per consecutive failure up to `PluginRestartBackoffMaxSeconds` (300 s) |
 | Failure count reset | after a run of 60 s |
 | Crash-loop limit | `PluginMaxConsecutiveFailures` (0 = keep retrying at the maximum delay); then `Failed` until started again |
@@ -230,12 +230,13 @@ never started, and the Job object code was not executed (Linux). The level and c
 
 **What a stop does** (operator stop, restart, configuration or version change, disable, uninstall, a revoked
 capability, a hang, agent shutdown): the run is cancelled.
-- **Process plugins get no grace period.** The cancellation kills the process tree at once (`TerminateProcess` on
+
+* **Process plugins get no grace period.** The cancellation kills the process tree at once (`TerminateProcess` on
   Windows, `SIGKILL` on Linux); a confined Linux plugin's transient unit is then stopped with
   `systemctl stop`. A plugin cannot flush buffers or close sessions on a stop: write data as it goes.
-- **Built-in plugins** (the kiosk browser closes its browser, which is killed after 5 s) get `StopTimeout` (15 s) to
+* **Built-in plugins** (the kiosk browser closes its browser, which is killed after 5 s) get `StopTimeout` (15 s) to
   end; a run still going then is killed and gets `KillTimeout` (5 s) more.
-- A run that still lives after that stays `Stopping` and is never started a second time next to itself (a restart or
+* A run that still lives after that stays `Stopping` and is never started a second time next to itself (a restart or
   a changed version waits); it becomes `Stopped` once it has ended.
 
 **Command plugins** run once per `EXECUTE_PLUGIN` with `PluginExecutionTimeoutSeconds`; the timeout kills the process
@@ -284,10 +285,10 @@ keeps the Program Files permissions (readable by local users; the code is not se
 makes `/var/lib/heimdall-agent` 0750 for the service account; the Arch package's root unit leaves systemd's 0755, and a
 confined plugin's data directory is 0700 for the `heimdall-plugin` account.
 
-**Control**
+**Control:**
 
 | Where | What |
-|---|---|
+| --- | --- |
 | Backend | `POST api/v1/AgentCommand/{clientPcId}/plugin-control` (EndpointConfigManagement) queues the signed `PLUGIN_CONTROL` command: `{ "pluginId", "operation": "start" \| "stop" \| "restart" \| "rollback" \| "configure" \| "action", "enabled", "configuration", "actionName", "arguments" }`. The command result carries the plugin status. Install / uninstall / execute stay `INSTALL_PLUGIN` / `UNINSTALL_PLUGIN` / `EXECUTE_PLUGIN`. |
 | Local API (open reads) | `GET /api/plugins`, `GET /api/plugins/{id}` (status, manifest, redacted configuration), `GET /api/kiosk`. |
 | Local API (`X-Heimdall-Local-Key`) | `POST /api/plugins/{id}/start\|stop\|restart\|rollback`, `PUT /api/plugins/{id}/settings` `{ enabled, configuration }` (values merge; `null` removes one), `POST /api/plugins/{id}/actions/{action}`, `GET /api/kiosk/screenshot`. |
@@ -301,7 +302,7 @@ the queued command (the same id as in `GET api/v1/AgentCommand/{clientPcId}`, wh
 `Install plugin <id> <version>` and `createdBy` is the pushing user). The result is worded by what is known:
 
 | Shown | Meaning |
-|---|---|
+| --- | --- |
 | Queued | The server stored a signed `INSTALL_PLUGIN` command; the agent has not fetched it yet (an offline agent gets it with its next report). |
 | Delivered | The agent fetched the command (`GET api/v1/AgentCommand/{clientPcId}`) and has not reported its outcome yet (an agent too old to report outcomes never does). This does not say the plugin is installed. |
 | Run by the agent | The agent reported that it ran the install command (status `completed`), with its message. |
@@ -337,7 +338,7 @@ Chromium-family browser that the agent launches, controls over the Chrome DevToo
 ### Modes
 
 | `mode` | Browser | Use |
-|---|---|---|
+| --- | --- | --- |
 | `Headless` (default) | `--headless=new`, 1920x1080, no window | Unattended clients: keeps the terminal session warm, screenshots / remote view for support, monitoring. **A headless browser shows nothing on the screen.** Operators who need to see the terminal need `Kiosk` or `App`. |
 | `Kiosk` | `--kiosk` (Edge: `--edge-kiosk-type=fullscreen`), full terminal view | IPC without an HMI, dedicated terminal screen. |
 | `App` | `--app=<url>`, overlay layout (`?overlay=1`), 420x700 docked right (`dock`, `windowX/Y`, `windowWidth/Height`), always on top (`topmost`, tray runner on Windows) | Next to / over the machine HMI, as today's tray script. |
@@ -423,7 +424,7 @@ under the packaged unit (`agent.TODO.md`).
 ### Configuration reference
 
 | Key | Default | |
-|---|---|---|
+| --- | --- | --- |
 | `mode` | `Headless` | `Headless`, `Kiosk`, `App` |
 | `baseUrl` | `HEIMDALL_WEB_URL` | Heimdall web front end (http/https) |
 | `stationId` | `HEIMDALL_STATION_ID` | Machine id or custom identifier |
@@ -472,7 +473,7 @@ for process plugins and custom reporting.
 ### Manifest
 
 | Field | Lua plugin |
-|---|---|
+| --- | --- |
 | `runtimeType` | `Lua` (case-insensitive). Any other value, or none, is a process plugin: every existing manifest keeps its meaning. |
 | `entrypoint` | A relative `.lua` path inside the package, without `..` (`main.lua`). Other modules are `require`d from the package. |
 | `kind` | `Command` (one run per `EXECUTE_PLUGIN`) or `Service` (supervised, event handlers). |

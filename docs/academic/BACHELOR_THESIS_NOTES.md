@@ -14,6 +14,7 @@
 Modern industrial manufacturing environments increasingly demand real-time visibility, automated telemetry acquisition, and synchronized maintenance orchestration across complex, heterogeneous cyber-physical systems (CPS). Historically, operational technology (OT) and information technology (IT) have operated within strictly partitioned silos defined by the traditional Purdue Enterprise Reference Architecture (ISA-95). Legacy supervisory control and data acquisition (SCADA) and manufacturing execution systems (MES) struggle to integrate high-frequency machine telemetry with flexible web-based user interfaces and predictive maintenance pipelines.
 
 This research document details the architectural foundation, engineering principles, and implementation strategies of **Heimdall**: a unified edge-to-cloud telemetry, asset management, and reactive incident orchestration platform. The system bridges OT field devices (Beckhoff TwinCAT Soft-PLCs, Siemens S7, KUKA industrial robotics, and OPC UA endpoints) with modern IT services: all of them are tracked as assets, and live process data arrives as TwinCAT ADS-style PLC memory blocks published by edge agents or, in development and demonstrations, by a fleet simulator. Key contributions explored herein include:
+
 1. A cross-platform .NET 10 Edge Daemon that publishes protobuf messages over MQTT 5 to a broker embedded in the backend, with a durable store-and-forward spool (atomic, checksummed records), lifecycle reports backed by an MQTT last will, crash records, and signature-verified remote commands.
 2. An event-driven ASP.NET Core backend featuring an embedded MQTT 5 broker, a change gate that drops unchanged PLC memory blocks, per-station telemetry freshness, PostgreSQL 18 JSONB persistence with dual-schema security isolation, multi-tier Redis/Memory caching, real-time SignalR state broadcasting, sandboxed Lua scripting, and a PKI for AD-issued and Heimdall-issued certificates.
 3. A responsive Nuxt 4 / Vue 3 web interface utilizing a Nitro Backend-for-Frontend (BFF) with Better-Auth sessions and organizations, server-side tag-context omnisearch with FZF-style client-side ranking as fallback, batched live station updates, and optimistic UI updates backed by automatic rollback.
@@ -53,17 +54,20 @@ This research document details the architectural foundation, engineering princip
 ## 1. Background & Industrial Context
 
 ### 1.1 Industry 4.0 & Cyber-Physical Systems (CPS)
+
 The Fourth Industrial Revolution (Industry 4.0) represents the convergence of digital computing, cloud infrastructure, and operational machinery into smart, autonomous Cyber-Physical Systems (CPS). In a modern smart factory, physical production equipment—such as multi-axis CNC milling centers, robotic welding cells, and automated optical inspection (AOI) lines—is no longer isolated. Instead, machines continuously generate multidimensional time-series data reflecting operating temperatures, harmonic vibration envelopes, pneumatic and hydraulic pressures, and cycle execution times.
 
 Transforming this raw telemetry into actionable intelligence enables:
+
 - **Condition-Based Monitoring (CBM):** Real-time tracking of asset operating parameters against safe operating envelopes.
 - **Predictive Maintenance (PdM):** Algorithmic identification of mechanical and electrical wear before catastrophic failure occurs, mitigating unplanned downtime.
 - **Overall Equipment Effectiveness (OEE) Optimization:** Continuous mathematical derivation of Availability, Performance, and Quality KPIs across plant cells.
 
 ### 1.2 The Purdue Model (ISA-95) & The Unified Namespace (UNS)
+
 Historically, industrial automation was structured according to the **Purdue Enterprise Reference Architecture (PERA)**, standardized under ANSI/ISA-95 (IEC 62264):
 
-```
+```text
 ┌─────────────────────────────────────────────────────────────────────────┐
 │ Level 4: Enterprise Resource Planning (ERP, SAP, Business Logistics)    │
 ├─────────────────────────────────────────────────────────────────────────┤
@@ -78,12 +82,14 @@ Historically, industrial automation was structured according to the **Purdue Ent
 ```
 
 While the Purdue Model established strict security zoning and deterministic traffic isolation, it created severe data friction:
+
 1. **Hierarchical Point-to-Point Coupling:** Telemetry generated at Level 0/1 had to be manually translated through Level 2 SCADA, aggregated into Level 3 MES, and batch-loaded into Level 4 ERP.
 2. **Loss of High-Fidelity Signal:** Lower-level drivers often downsampled or discarded critical high-frequency transient anomalies (e.g. 10 kHz vibration bursts or micro-stoppages) to accommodate legacy polling cycles.
 3. **Emergence of the Unified Namespace (UNS):** Modern industrial architectures advocate for an event-driven, decoupled ecosystem where edge devices publish semantically structured data directly into a shared broker or ingestion engine, democratizing access across all organizational tiers. Heimdall adopts the publish side of this pattern: agents publish to the MQTT topic hierarchy `heimdall/devices/{machine_identifier}/{channel}` on a broker embedded in the backend. In the current system the backend's ingestion service is the only consumer of these topics, so the broker is a device-to-platform channel rather than a plant-wide UNS.
 
 ### 1.3 The IT/OT Convergence Imperative
-Operational Technology (OT) prioritizes **availability, determinism, and physical safety**, traditionally operating under 24/7/365 lifecycles where software updates are rare and downtime is unacceptable. Conversely, Information Technology (IT) prioritizes **confidentiality, agility, rapid iteration, and horizontal scalability**. 
+
+Operational Technology (OT) prioritizes **availability, determinism, and physical safety**, traditionally operating under 24/7/365 lifecycles where software updates are rare and downtime is unacceptable. Conversely, Information Technology (IT) prioritizes **confidentiality, agility, rapid iteration, and horizontal scalability**.
 
 Bridging this gap requires platforms that respect OT constraints (zero interference with PLC real-time scan cycles, strict bandwidth management, read-only fieldbus taps) while delivering IT capabilities (rich web dashboards, automated notifications, cryptographic access control, and containerized deployment).
 
@@ -92,7 +98,9 @@ Bridging this gap requires platforms that respect OT constraints (zero interfere
 ## 2. Problem Statement & Industrial Challenges
 
 ### 2.1 Fieldbus & Protocol Heterogeneity
+
 Manufacturing shop floors contain a heterogeneous mixture of vendors, legacy revisions, and proprietary protocols:
+
 - **Beckhoff TwinCAT (ADS):** Communicates via AMS Net ID routing and TwinCAT ADS (Automation Device Specification) over TCP/IP, accessing symbolic variables in soft-PLC memory.
 - **Siemens SIMATIC S7:** Relies on ISO-on-TCP (RFC 1006) and PROFINET, requiring DB block offsets or S7-comm handshakes.
 - **OPC Unified Architecture (OPC UA):** An open standard (IEC 62541) offering platform-independent, object-oriented information modeling, but often incurring significant memory and configuration overhead on resource-constrained embedded controllers.
@@ -102,27 +110,35 @@ Manufacturing shop floors contain a heterogeneous mixture of vendors, legacy rev
 Without a unified abstraction layer, platform maintainers must write bespoke integration code for every workstation on the factory floor.
 
 ### 2.2 Network Unreliability, Jitter & Air-Gapped Topologies
+
 Industrial factory environments present hostile network conditions:
+
 - **Electromagnetic Interference (EMI):** High-power arc welding, frequency inverters, and heavy motor drives generate electrical noise that degrades Wi-Fi and industrial Ethernet runs.
 - **Air-Gapped Subnets:** OT networks are frequently partitioned across isolated Virtual LANs (VLANs) with restrictive egress routing.
 - **Downtime and Failures:** Telemetry collector nodes may experience transient network disconnects during machine reconfiguration or switch reboots. If edge devices fail to spool telemetry locally, critical fault data generated immediately prior to a line stoppage is permanently lost.
 
 ### 2.3 High-Frequency Sampling vs. Ingestion Bottlenecks
+
 A production plant with 100 machines and 50 data points per machine, sampled at 100 Hz, generates:
 $$\text{Throughput} = 100 \times 50 \times 100 = 500,000 \text{ samples/second}$$
-Transmitting and storing half a million raw records per second into a conventional relational database creates immediate CPU, network, and I/O bottlenecks. 
+Transmitting and storing half a million raw records per second into a conventional relational database creates immediate CPU, network, and I/O bottlenecks.
 An industrial edge telemetry system must perform **in-situ edge filtering**, computing:
+
 - Deadband evaluation (only reporting when values deviate by more than $\Delta$).
 - Cryptographic or fast content hashing (e.g. SHA-256 or `xxHash64`) to suppress transmission or reprocessing of static process state values while preserving heartbeat liveness.
 
 ### 2.4 Disjointed Maintenance & Incident Workflows
+
 When a machine faults on the factory floor, existing enterprise ticketing platforms (e.g. Jira, SAP PM) suffer from critical operational disconnects:
+
 1. **Lack of Instant Machine State:** Tickets are filed manually with vague descriptions ("Line 2 stopped"), lacking the exact function block error code, PLC state, and sensor telemetry snapshot captured at the millisecond of failure.
 2. **No Reaction Time Traceability:** Without physical kiosk scanning or action QR codes, management cannot accurately measure the delta between when an alarm fired and when a technician arrived on site ($\Delta t_{\text{reaction}}$).
 3. **Manual Overhead for Self-Clearing Faults:** Transient errors (e.g. safety light curtain momentarily interrupted) that clear themselves often leave orphaned "Open" tickets, cluttering the Kanban board and degrading data integrity.
 
 ### 2.5 Industrial Cybersecurity & Compliance (TISAX, IEC 62443)
+
 Automotive and mission-critical manufacturing mandates strict cybersecurity compliance under **TISAX (Trusted Information Security Assessment Exchange / VDA ISA 6.0 Level 3)** and **IEC 62443**:
+
 - **Field-Level Encryption:** Sensitive process recipes and diagnostic logs must be encrypted at rest using AES-256-GCM.
 - **Command Authenticity:** Any remote control command dispatched to an industrial PC (e.g., triggering a diagnostic snapshot, rebooting a runtime service) must carry an asymmetric cryptographic signature (ECDSA/RSA) verifiable by the edge daemon.
 - **PII Scrubbing:** Diagnostic snapshots must actively sanitize process argument strings, user directories, and sensitive system artifacts to prevent GDPR violations.
@@ -201,9 +217,11 @@ graph TB
 *The Tier 1 edges show the agent's protocol endpoints. In the current implementation they are protocol-level simulations (an in-process ADS server and a minimal OPC UA client, see 3.2); plant-scale data in development and demonstrations comes from the fleet simulator, which publishes `system_info` and `plc_memory` over MQTT like an agent (without lifecycle reports).*
 
 ### 3.2 Edge Daemon Subsystem (.NET 10 Worker)
+
 The edge daemon (`Heimdall.Agent.Daemon`) is engineered as a lightweight, cross-platform background worker, published as self-contained single-file executables for `linux-x64` and `win-x64` and run as a systemd unit or a Windows service. It references only `Heimdall.Contracts` (protobuf messages, MQTT topic names, certificate and plugin-signature helpers), preserving total architectural decoupling from backend database entities.
 
 Key edge mechanisms include:
+
 - **Lock-Free Atomic Double-Buffering:** In TwinCAT environments, `FB_HeimdallTelemetryBridge.TcPOU` (PLC-side reference implementation in `docs/plc`) exposes a double-buffered shared memory struct with a sequence counter, preventing race conditions between the hard real-time PLC task (e.g. a 1 ms scan) and the non-deterministic OS daemon.
 - **Protocol Endpoints:** The daemon speaks TwinCAT ADS (AMS/TCP framing, with an in-process ADS simulation server on port 48898 that starts only with development features enabled) and contains a minimal OPC UA binary client (port 4840) that performs the HEL/ACK handshake and falls back to simulated values when no server answers. Modbus TCP support is limited to register decoding helpers (word and byte order, contiguous register batching); no vendor ADS client, Siemens S7 or robot driver is integrated. PLC memory is published as typed `AdsPlcMemoryBlock` messages (raw bytes plus a structured value), currently only in that development mode, where it is read from the simulation server.
 - **MQTT 5 Transport:** Reports are serialized as protobuf and published with QoS 1 (`MqttAgentClient`, MQTTnet) to `heimdall/devices/{machine_identifier}/{system_info|plc_memory|events}` on the backend's embedded broker (port 1883). The daemon authenticates with the shared agent key (MQTT credentials `heimdall_agent` / agent key, and the MQTT 5 user property `x-agent-key` on every publish, the last will included) and subscribes to its own `commands` topic.
@@ -214,7 +232,9 @@ Key edge mechanisms include:
 - **Cryptographic Command Validation:** Commands are queued in the backend and delivered on the device's MQTT `commands` topic when its next `system_info` report arrives. Each `ServerCommand` carries an RSA-SHA256 (PKCS#1 v1.5) signature that the daemon verifies against its configured server public key before execution, preventing unauthorized control actions; a command is rejected when no key is configured (fail-secure) unless unsigned commands are explicitly allowed for development. Outside development mode, plugins additionally need two signatures, the installing user's and the server's countersignature, both chaining to the daemon's trusted CA bundle.
 
 ### 3.3 Backend Ingestion & MQTT Ingestion Engine
+
 The central backend (`Heimdall.Backend.Api`) is built upon ASP.NET Core (.NET 10 / C# 14) and serves the REST API (`/api/v1`) and the SignalR hub on port 5099:
+
 - **Embedded MQTT 5 Broker:** An MQTTnet broker runs inside the backend process on TCP port 1883 and, when an agent key is configured, checks it when a client connects. `MqttIngestionHostedService` connects to it as a client, subscribes at QoS 1 to `heimdall/devices/+/system_info`, `plc_memory`, `telemetry` and `events`, parses each protobuf payload in its own dependency-injection scope and passes it to the ingestion service; payloads that cannot be parsed are quarantined in `malformed_telemetry_quarantine`.
 - **Design Evolution (gRPC to MQTT):** The first implementation ingested over gRPC (`SystemInfoCollectorService`, HTTP/2 with mTLS, ports 5001/5099). In September 2026 the gRPC host was replaced by the embedded broker, the monolithic collector was split into the transport-independent `TelemetryIngestionService`, and the `.proto` files were kept as pure message contracts (`GrpcServices="None"`). The final design relies on four MQTT 5 properties: (1) the **last will**, which the broker publishes when an agent's connection is lost, giving an OFFLINE signal without polling; (2) the **topic hierarchy** with wildcard subscriptions, so one subscription covers every device while commands travel back on each device's own topic over the agent's outbound connection; (3) **QoS 1 acknowledgements**, from which the agent decides whether a report must be spooled; (4) **user properties**, which carry the agent key on every publish, the last will included.
 - **Telemetry Ingestion Service (`ITelemetryIngestionService`):** Validates the agent key, upserts the controller and its inventory from `system_info` reports, stores agent events and lifecycle reports (`AgentLifecycleIngestor`, deduplicated by event id), and returns queued commands on the device's `commands` topic. PLC memory blocks pass a **change gate** (`PlcMemoryChangeGate`): a SHA-256 hash of the block without its timestamp is compared with the last forwarded state held in the two-level cache, and an unchanged block is dropped unless the 10 s keep-alive is due, so it causes no database write and no broadcast. Forwarded blocks become station snapshots (`StationTelemetryExtractor`, cached in memory and Redis), are broadcast as `StationTelemetryReceived` / `StationOscillationReceived` to the owning organization's SignalR group (plus `platform-admins`), and feed Lua `TelemetryChange` scripts; controller metadata is persisted at most every 30 s unless the block descriptor changes. Batches on the `telemetry` topic are acknowledged but not yet decoded. Statistical anomaly detection (Z-scores; warning above |z| = 2.5, critical above 3.0) runs at query time on trend series in `PredictiveMaintenanceService`, not during ingestion.
@@ -226,22 +246,28 @@ The central backend (`Heimdall.Backend.Api`) is built upon ASP.NET Core (.NET 10
   - *L2 Distributed Cache (`StackExchange.Redis`):* Centralized Redis instance caching inventory trees, machine status summaries, active ticket metrics, station telemetry snapshots and the change-gate state; when Redis is unreachable, the service falls back to L1. Invalidation uses namespace generations instead of key patterns: keys are stored as `{namespace}@{generation}:{key}`, and invalidating a namespace (`inventory`, `tickets`, `dashboard`) writes a new generation token to Redis and L1, so every instance and every tenant stops reading the old entries, which then expire with their TTL. Telemetry ingestion invalidates `inventory` only when a report changes inventory-relevant data (identity, address, system metadata, hardware items), not for the live values every report carries.
 
 ### 3.4 Data Modeling: Graph-Relational M:N Topology & Dual-Schema Isolation
+
 Industrial assembly lines do not map cleanly to rigid 1:1 hierarchical trees. In real-world automation:
+
 - A single complex production station (e.g. Battery Module Pack EOL) may be orchestrated by **multiple controlling IPCs and Soft-PLCs**.
 - Conversely, a high-performance industrial server running virtualized Soft-PLCs may control **multiple adjacent workstations**.
 
 Heimdall models this as a **Graph-Relational Many-to-Many (M:N) Topology**:
+
 - `Machine` (Production Station) represents the physical kinematic station on the plant CAD layout.
 - `ClientPc` represents the physical or virtual computing node executing the OS and soft-PLC runtimes.
 - An explicit relational join entity (`StationController`, table `StationControllers`) records the control role (e.g. `Primary`, `Secondary`, `Gateway`, `Safety`) with JSONB metadata, while a separate `EquipmentInterconnect` entity models the bus between two pieces of equipment (`EtherCAT`, `PROFINET`, `OPC UA`, `Modbus TCP`, ...).
 
 **Database Schema Isolation (PostgreSQL 18):**
+
 - Schema `auth`: Dedicated tables managed by Better-Auth through Drizzle migrations (`user`, `session`, `account`, `verification`, `organization`, `member`, `invitation`); its organizations are the tenants.
 - Schema `backend`: Enterprise domain entities managed by EF Core migrations (`inventory_items` with table-per-type children such as `stations`, plus `client_pcs`, `StationControllers`, `maintenance_tickets`, `agent_events`, `queued_agent_commands`, `trusted_ca_certificates`). Tenant isolation is enforced here: EF Core global query filters on `organization_id` and the per-request `TenantScopeMiddleware`.
 - Semi-structured payloads (inventory and station metadata, controller `system_metadata` including the last PLC block descriptor and the agent lifecycle state) leverage native PostgreSQL `JSONB` columns with GIN indexes. Live station snapshots are held in the cache (memory + Redis); their history is stored in PostgreSQL as per-station, per-metric, per-minute aggregates (`station_telemetry_minutes`: count, sum, min, max, last), aggregated in memory on the ingestion path and upserted in batches every 15 s, with a configurable retention (default 30 days). Trends and the runtime-based MTBF (from the PLC's operating hours counter) read it.
 
 ### 3.5 Web Frontend & Nitro BFF Architecture
+
 The web layer (`src/frontend/web`) utilizes Nuxt 4 (with compatibility version 4 and descriptive CS file routing) and Vue 3:
+
 - **Nitro BFF Proxy:** Browser REST traffic goes to the Nitro BFF (dedicated `/api/*` routes and the generic `/api/proxy/*` pass-through to `/api/v1/*`), which forwards the Better-Auth session token as a bearer token (validated by the backend) and derives the tenant organization header (`X-Organization-Id`) from that session only (a client-supplied header is never forwarded) before proxying to the internal .NET API.
 - **Better-Auth Identity:** Sessions, organizations (tenants), SSO (Entra ID, GitHub, Google) and TOTP multi-factor authentication with a role-based re-authentication policy; directory security-group claims map users to organizations and roles.
 - **Live Updates:** The browser connects directly to the backend's SignalR hub (`/hubs/maintenance`) over WebSockets, and the server places each connection in its organization's group. Station events are merged per station and committed at most every 250 ms (`useStationTelemetry.ts`); before this change every hub message replaced the whole station-KPI map, which re-rendered all station cards about 60 times a second with 100 simulated stations (`CHANGELOG.md`).
@@ -250,7 +276,9 @@ The web layer (`src/frontend/web`) utilizes Nuxt 4 (with compatibility version 4
 - **Operator Kiosk Terminals:** A compact, always-on-top overlay (`?overlay=1`) on the machine HMI. In production, the TLS-terminating reverse proxy verifies the workstation's computer certificate and passes it to the BFF (`X-Client-Cert`), which asks the backend PKI (`POST /api/v1/pki/workstation-identity`) for the mapped controller; the terminal then serves only the stations bound to that controller.
 
 ### 3.6 Keyboard-First Launcher
+
 To enable rapid navigation across tens of thousands of factory assets, the platform combines a server-side, tenant-scoped search (`GET /api/v1/search`, `GlobalSearchService`: PostgreSQL `ILIKE`, with `pg_trgm` word similarity for typos where the extension is installed; proxied by the BFF as `/api/search`, paged per kind) with a launcher in the browser modelled on KRunner, Alfred and Raycast (`Ctrl/Cmd+K`):
+
 - **Engine Choice:** PostgreSQL was kept over OpenSearch, Meilisearch and Typesense after a measured evaluation (`docs/TODO/search.TODO.md`): on the development data set, one global search over all five entity kinds took 4.3 ms (2.9 ms with prepared statements) without any additional runtime.
 - **Runners:** A provider registry answers each query; local runners (pages, commands, calculator and unit conversion) on every keystroke, remote ones (stations, controllers, tickets, people, inventory, Lua actions) debounced, aborted when stale and streamed in. Entity kinds asked together are coalesced into one request.
 - **Ranking:** fzf-style subsequence scoring (word-boundary, camel-case and consecutive bonuses, gap penalties), exact-identifier boosts (`TKT-000042`, CAD handles), provider weights, and per-user frecency (recency buckets times the logarithm of the use count), stored in the user's preferences.
@@ -258,6 +286,7 @@ To enable rapid navigation across tens of thousands of factory assets, the platf
 - **Actions:** Every result carries its action panel (the same rules as the right-click menu: open, plant map, telemetry, create ticket, assign to me, copy, QR) and a preview built from the search hit, so acting needs no further request.
 
 ### 3.7 Reactive Maintenance & Incident State Machine
+
 The maintenance subsystem implements a canonical 5-state lifecycle:
 
 ```mermaid
@@ -288,6 +317,7 @@ stateDiagram-v2
 ## 4. Critical Analysis & Engineering Evaluation
 
 ### 4.1 Anti-Patterns Identified and Refactored
+
 During the iterative development of Heimdall, several anti-patterns common in industrial telemetry platforms were identified and resolved:
 
 | Anti-Pattern | Manifestation | Resolution in Heimdall |
@@ -301,7 +331,9 @@ During the iterative development of Heimdall, several anti-patterns common in in
 | **Render Storm on Live Telemetry** | Replacing the whole station-KPI map on every SignalR message re-rendered all station cards about 60 times a second with 100 simulated stations. | Updates are merged per station and committed at most every 250 ms (`useStationTelemetry.ts`). |
 
 ### 4.2 Store-and-Forward vs. Real-Time Streaming Trade-offs
+
 A fundamental trade-off in industrial telemetry lies between **instantaneous delivery** and **guaranteed delivery**:
+
 - Pure WebSockets or raw MQTT brokers without persistence risk silent data drops when networks fail during critical line stoppage events. Heimdall's embedded broker is such a broker: clients connect with clean sessions and the broker has no persistent storage.
 - Heimdall balances this through a tiered pipeline:
   1. Trigger-based reporting at the edge (60 s heartbeat, threshold and state-change triggers) behind a client-side sanity filter.
@@ -311,9 +343,11 @@ A fundamental trade-off in industrial telemetry lies between **instantaneous del
 - The delivery guarantee is bounded rather than absolute: records beyond the spool quota (500 MB by default) are evicted oldest-first, records damaged by a power loss are skipped, and PLC memory blocks are not spooled at all, so a network partition loses the PLC samples taken during it. The change gate saves database writes and broadcasts but not network traffic, because unchanged blocks are still transmitted; moving that filter to the edge (the existing `DeadbandEvaluator`) would save the traffic as well.
 
 ### 4.3 Optimistic UI Verification & Rollback Guarantees
+
 In manufacturing execution software, operator trust is paramount. If an operator clicks "Reserve Ticket" or "Decommission Machine" and the user interface updates, but an asynchronous network timeout or RBAC rejection occurs silently in the background, the operator may proceed with dangerous physical maintenance under false assumptions.
 
 Heimdall enforces **Verifiable Optimism** for ticket status changes (`useMaintenance.updateStatus`):
+
 1. Visual state mutates immediately to provide instant feedback.
 2. The previous state (status, pending reason, pending details) is captured before the request is sent.
 3. If the server returns a 4xx/5xx status code or the request fails:
@@ -323,7 +357,9 @@ Heimdall enforces **Verifiable Optimism** for ticket status changes (`useMainten
 An earlier generic helper (`runOptimisticAction`), which also raised a notification for the rolled-back action, was removed in October 2026 when modal overlays and alert pop-ups were replaced by dedicated pages and workbenches; the rollback now lives in the ticket composable, and no audit-log entry is written for it.
 
 ### 4.4 Known Limitations of the Current Implementation
+
 The evaluation also records where the implementation stops short of the design (sources: `docs/TODO/TODO.md`, `docs/TODO/telemetry.TODO.md`):
+
 - **Ingestion throughput:** MQTT messages are processed one at a time. With 100 stations sampled every 4 s, the debug backend uses about 75–100 % of one core and falls 20–50 s behind under load; because freshness is measured when a block is processed, such a backlog makes old data look fresh.
 - **Live fan-out:** SignalR sends every station event to every dashboard of the organization (about 23 KiB/s and 60 messages/s per dashboard for 100 stations); the browser batches rendering, not bandwidth.
 - **Scale-out:** The station arrival map behind freshness lives in one backend process; other instances fall back to the snapshot timestamp and the 60 s rule.
@@ -335,13 +371,17 @@ The evaluation also records where the implementation stops short of the design (
 ## 5. Academic & Industry References
 
 ### 5.1 Standards & Industrial Specifications
+
 1. **ANSI/ISA-95.00.01-2010 (IEC 62264-1):** *Enterprise-Control System Integration – Part 1: Common Object Models and Attributes.* International Society of Automation, 2010.
 2. **IEC 62541:2020:** *OPC Unified Architecture (OPC UA) – Part 1 to Part 14: Architecture, Data Access, Alarms and Conditions.* International Electrotechnical Commission, 2020.
 3. **IEC 62443-3-3:2018:** *Security for industrial automation and control systems – Part 3-3: System security requirements and security levels.* International Electrotechnical Commission, 2018.
 4. **VDA Information Security Assessment (ISA 6.0 / TISAX):** *Requirements for Information Security in the Automotive Industry.* Verband der Automobilindustrie (VDA), 2023.
 5. **ISO 13374-1:2003:** *Condition monitoring and diagnostics of machines – Data processing, communication and presentation – Part 1: General guidelines.* International Organization for Standardization, 2003.
 
+<!-- markdownlint-disable MD029 -- the references are numbered through 5.1 to 5.4 -->
+
 ### 5.2 Academic Literature & Conference Proceedings
+
 6. **L. Thames and D. Schaefer:** *Software-defined Cloud Manufacturing for Industry 4.0.* Procedia CIRP, vol. 52, pp. 12–17, 2016. [DOI: 10.1016/j.procir.2016.07.041]
 7. **J. Lee, B. Bagheri, and H.-A. Kao:** *A Cyber-Physical Systems architecture for Industry 4.0-based manufacturing systems.* Manufacturing Letters, vol. 3, pp. 18–23, 2015. [DOI: 10.1016/j.mfglet.2014.12.001]
 8. **M. Wollschlaeger, T. Sauter, and J. Jasperneite:** *The Future of Industrial Communication: Automation Networks in the Era of the Internet of Things and Industry 4.0.* IEEE Industrial Electronics Magazine, vol. 11, no. 1, pp. 17–27, Mar. 2017. [DOI: 10.1109/MIE.2017.2649104]
@@ -354,6 +394,7 @@ The evaluation also records where the implementation stops short of the design (
 15. **S. Jeschke, C. Brecher, T. Meisen, D. Özdemir, and T. Eschert:** *Industrial Internet of Things and Cyber Manufacturing Systems.* In *Industrial Internet of Things*, Springer Series in Wireless Technology, pp. 3–19, 2017.
 
 ### 5.3 Software Architecture & Distributed Systems Foundations
+
 16. **R. C. Martin:** *Clean Architecture: A Craftsman's Guide to Software Structure and Design.* Prentice Hall, 2017.
 17. **M. Fowler:** *Patterns of Enterprise Application Architecture.* Addison-Wesley, 2002.
 18. **J. Bonér, D. Farley, R. Kuhn, and M. Thompson:** *The Reactive Manifesto.* reactivemanifesto.org, 2014.
@@ -361,5 +402,8 @@ The evaluation also records where the implementation stops short of the design (
 20. **M. Kleppmann:** *Designing Data-Intensive Applications: The Big Ideas Behind Reliable, Scalable, and Maintainable Systems.* O'Reilly Media, 2017.
 
 ### 5.4 Protocol & Symbology Standards Used by the Implementation
+
 21. **A. Banks, E. Briggs, K. Borgendale, and R. Gupta (eds.):** *MQTT Version 5.0.* OASIS Standard, 7 March 2019.
 22. **ISO/IEC 18004:2015:** *Information technology – Automatic identification and data capture techniques – QR Code bar code symbology specification.* International Organization for Standardization, 2015.
+
+<!-- markdownlint-enable MD029 -->
