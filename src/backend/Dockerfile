@@ -47,4 +47,4 @@ EXPOSE 5001 5099 1883
 ENV ASPNETCORE_ENVIRONMENT=Production
 ENV ASPNETCORE_URLS=http://+:5001;http://+:5099
 
-ENTRYPOINT ["dotnet", "Heimdall.Backend.Api.dll"]
+ENTRYPOINT ["dotnet", "heimdall-backend.dll"]

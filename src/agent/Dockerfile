@@ -46,4 +46,4 @@ EXPOSE 5998
 ENV DOTNET_ENVIRONMENT=Production
 ENV AGENT_URLS=http://0.0.0.0:5998
 
-ENTRYPOINT ["dotnet", "Heimdall.Agent.Daemon.dll"]
+ENTRYPOINT ["dotnet", "heimdall-agent.dll"]
