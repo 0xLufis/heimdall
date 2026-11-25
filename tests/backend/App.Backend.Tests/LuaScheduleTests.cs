@@ -143,6 +143,9 @@ public class LuaScheduleTests
             return new LuaOwnerRunResult(new LuaScriptRecord { Id = scriptId, Name = "fake" },
                 new LuaExecutionResult { Success = true, Output = "ok" }, 2, false);
         }
+
+        public Task<IReadOnlyList<LuaExecutionResult>> EvaluateSlaPreventiveRulesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<LuaExecutionResult>>(Array.Empty<LuaExecutionResult>());
     }
 
     private sealed class Host : IAsyncDisposable
@@ -222,6 +225,69 @@ public class LuaScheduleTests
             ? new LuaAutomationService(provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<LuaAutomationService>.Instance)
             : new FakeOwnerRunner();
         return new Host { Provider = provider, DbName = dbName, Clock = new ManualClock(T0), Lua = lua };
+    }
+
+    // ---------------------------------------------------------------- SLA preventive check (defect 2 of the Lua reference)
+
+    private static async Task<DateTimeOffset?> LastRunAsync(Host host, Guid scriptId)
+    {
+        await using var db = host.Db();
+        return (await db.LuaScripts.AsNoTracking().SingleAsync(s => s.Id == scriptId)).LastExecutedAt;
+    }
+
+    [Fact]
+    public async Task SlaPreventiveCheckScripts_RunPeriodically_OncePerIntervalAcrossInstances()
+    {
+        await using var host = NewHost(realLua: true);
+        var script = await host.AddScriptAsync("print('sla scan') return 1", org: null, trigger: LuaScriptTriggerType.SlaPreventiveCheck, name: "sla");
+        var options = new LuaScheduleOptions { SlaCheckIntervalSeconds = 300 };
+        var a = host.Runner(options, "instance-a");
+        var b = host.Runner(new LuaScheduleOptions { SlaCheckIntervalSeconds = 300 }, "instance-b");
+
+        await a.TickAsync(waitForRuns: true);
+        var first = await LastRunAsync(host, script.Id);
+        Assert.NotNull(first);
+
+        // The same interval: neither instance runs it again.
+        await a.TickAsync(waitForRuns: true);
+        await b.TickAsync(waitForRuns: true);
+        Assert.Equal(first, await LastRunAsync(host, script.Id));
+        Assert.False(await b.TryClaimSlaCheckAsync(host.Clock.GetUtcNow(), TimeSpan.FromMinutes(5), default));
+
+        // The next interval: exactly one claim wins.
+        host.Clock.Advance(TimeSpan.FromMinutes(5));
+        Assert.True(await b.TryClaimSlaCheckAsync(host.Clock.GetUtcNow(), TimeSpan.FromMinutes(5), default));
+        Assert.False(await a.TryClaimSlaCheckAsync(host.Clock.GetUtcNow(), TimeSpan.FromMinutes(5), default));
+    }
+
+    [PostgresFact]
+    public async Task Postgres_SlaPreventiveCheckClaim_IsWonByExactlyOneInstance()
+    {
+        await using var scratch = await ScratchPostgresDatabase.CreateAsync("lua_sla_claim");
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDbContext<AppDbContext>(o => o.UseNpgsql(scratch.ConnectionString).UseSnakeCaseNamingConvention());
+        await using var provider = services.BuildServiceProvider();
+        LuaScheduleRunner Runner(string instance) => new(provider.GetRequiredService<IServiceScopeFactory>(), new FakeOwnerRunner(),
+            Options.Create(new LuaScheduleOptions { InstanceId = instance }), NullLogger<LuaScheduleRunner>.Instance, clock: new ManualClock(T0));
+        var runners = Enumerable.Range(0, 4).Select(i => Runner($"instance-{i}")).ToList();
+        var interval = TimeSpan.FromMinutes(5);
+
+        // First interval (the row is inserted), the same interval again, the next interval (the row is updated).
+        foreach (var (now, winners) in new[] { (T0, 1), (T0.AddMinutes(1), 0), (T0.AddMinutes(5), 1) })
+        {
+            var claims = await Task.WhenAll(runners.Select(r => r.TryClaimSlaCheckAsync(now, interval, default)));
+            Assert.Equal(winners, claims.Count(c => c));
+        }
+    }
+
+    [Fact]
+    public async Task SlaPreventiveCheck_IntervalZero_SwitchesThePeriodicRunOff()
+    {
+        await using var host = NewHost(realLua: true);
+        var script = await host.AddScriptAsync("return 1", org: null, trigger: LuaScriptTriggerType.SlaPreventiveCheck, name: "sla");
+        await host.Runner(new LuaScheduleOptions { SlaCheckIntervalSeconds = 0 }).TickAsync(waitForRuns: true);
+        Assert.Null(await LastRunAsync(host, script.Id));
     }
 
     [Fact]

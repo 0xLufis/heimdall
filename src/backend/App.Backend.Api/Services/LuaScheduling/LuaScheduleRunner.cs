@@ -26,6 +26,11 @@ public sealed class LuaScheduleConflictException(string message) : Exception(mes
 /// schedule's time budget), is recorded in <c>lua_script_runs</c> (pruned by count and age) and announced with
 /// <see cref="IMaintenanceClient.LuaScriptRunFinished"/> to the owner's organisation group and platform administrators.
 /// A failing or timed-out script only fails its own run.
+///
+/// Each round also starts the <see cref="LuaScriptTriggerType.SlaPreventiveCheck"/> scripts when their interval
+/// (<see cref="LuaScheduleOptions.SlaCheckIntervalSeconds"/>) is due, claimed like an occurrence: the due time lives in
+/// the <c>system_settings</c> row <see cref="SlaCheckSettingKey"/> and is advanced by a conditional update
+/// (<c>UPDATE ... WHERE key = @key AND value_json = @read</c>), so one instance per interval wins and runs them.
 /// </summary>
 public sealed class LuaScheduleRunner : BackgroundService
 {
@@ -42,6 +47,10 @@ public sealed class LuaScheduleRunner : BackgroundService
     private readonly object _inFlightGate = new();
     private readonly HashSet<Task> _inFlight = new();
     private DateTimeOffset _lastRetentionSweep = DateTimeOffset.MinValue;
+    private int _slaCheckRunning;
+
+    /// <summary>Key (and category) of the <c>system_settings</c> row holding the next due time of the SLA check.</summary>
+    public const string SlaCheckSettingKey = "LuaSlaPreventiveCheck";
 
     public LuaScheduleRunner(
         IServiceScopeFactory scopeFactory,
@@ -170,8 +179,108 @@ public sealed class LuaScheduleRunner : BackgroundService
             }, CancellationToken.None)));
         }
 
-        if (waitForRuns) await Task.WhenAll(started);
+        var slaCheck = await TryStartSlaCheckAsync(now, cancellationToken);
+        if (waitForRuns) await Task.WhenAll(slaCheck == null ? started : started.Append(slaCheck));
         return started.Count;
+    }
+
+    /// <summary>
+    /// Starts the SLA preventive check when its interval is due and this instance wins the claim; null otherwise (off,
+    /// not due, another instance claimed it, or this instance's previous check still runs).
+    /// </summary>
+    private async Task<Task?> TryStartSlaCheckAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (_options.SlaCheckInterval is not { } interval) return null;
+        if (Interlocked.CompareExchange(ref _slaCheckRunning, 1, 0) != 0) return null;
+        bool claimed;
+        try
+        {
+            claimed = await TryClaimSlaCheckAsync(now, interval, cancellationToken);
+        }
+        catch
+        {
+            Interlocked.Exchange(ref _slaCheckRunning, 0);
+            throw;
+        }
+        if (!claimed)
+        {
+            Interlocked.Exchange(ref _slaCheckRunning, 0);
+            return null;
+        }
+        return Track(Task.Run(async () =>
+        {
+            try
+            {
+                var results = await _lua.EvaluateSlaPreventiveRulesAsync(CancellationToken.None);
+                var failed = results.Count(r => !r.Success);
+                if (failed > 0) _logger.LogWarning("SLA preventive check: {Failed} of {Count} scripts failed", failed, results.Count);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "SLA preventive check failed outside the sandbox");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _slaCheckRunning, 0);
+            }
+        }, CancellationToken.None));
+    }
+
+    /// <summary>The stored next due time of the SLA check (<see cref="SlaCheckSettingKey"/>).</summary>
+    private sealed record SlaCheckState(DateTimeOffset NextRunAt, string? Owner);
+
+    /// <summary>
+    /// Claims the SLA check for this interval: advances the stored due time to <paramref name="now"/> + interval in one
+    /// conditional update of the row read (an insert when there is none yet). True when this instance won.
+    /// </summary>
+    public async Task<bool> TryClaimSlaCheckAsync(DateTimeOffset now, TimeSpan interval, CancellationToken cancellationToken)
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var read = await db.SystemSettings.AsNoTracking().Where(s => s.Key == SlaCheckSettingKey).Select(s => s.ValueJson).FirstOrDefaultAsync(cancellationToken);
+        if (read != null && ParseSlaCheckState(read) is { } state && state.NextRunAt > now) return false;
+
+        var next = System.Text.Json.JsonSerializer.Serialize(new SlaCheckState(now + interval, InstanceId));
+        var owner = InstanceId.Length > 100 ? InstanceId[..100] : InstanceId;
+        if (read == null)
+        {
+            db.SystemSettings.Add(new SystemSetting { Key = SlaCheckSettingKey, Category = SlaCheckSettingKey, ValueJson = next, UpdatedBy = owner, UpdatedAt = now });
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return true;
+            }
+            catch (DbUpdateException)
+            {
+                return false; // another instance inserted the row first
+            }
+        }
+        if (db.Database.IsRelational())
+        {
+            return await db.SystemSettings.Where(s => s.Key == SlaCheckSettingKey && s.ValueJson == read)
+                .ExecuteUpdateAsync(u => u.SetProperty(s => s.ValueJson, next).SetProperty(s => s.UpdatedBy, owner).SetProperty(s => s.UpdatedAt, now),
+                    cancellationToken) == 1;
+        }
+        // The in-memory test database has no conditional update (one process: nothing to race with).
+        var row = await db.SystemSettings.FirstAsync(s => s.Key == SlaCheckSettingKey, cancellationToken);
+        row.ValueJson = next;
+        row.UpdatedBy = owner;
+        row.UpdatedAt = now;
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    /// <summary>The stored state; null for an unreadable value (then the check is due and the claim rewrites it).</summary>
+    private static SlaCheckState? ParseSlaCheckState(string json)
+    {
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<SlaCheckState>(json);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 
     private Task Track(Task task)

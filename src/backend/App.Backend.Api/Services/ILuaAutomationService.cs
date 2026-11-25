@@ -66,4 +66,10 @@ public interface ILuaScriptOwnerRunner
     /// </param>
     Task<LuaOwnerRunResult?> RunInOwnerScopeAsync(Guid scriptId, Dictionary<string, object?>? context, TimeSpan maxExecutionTime,
         CancellationToken cancellationToken = default, App.Backend.Api.Services.LuaAccess.LuaRunOptions? run = null);
+
+    /// <summary>
+    /// Runs every active <see cref="LuaScriptTriggerType.SlaPreventiveCheck"/> script, each in its owner's scope as its
+    /// run-as user (the periodic check of <c>LuaScheduleRunner</c>; <c>POST /api/v1/lua/sla/evaluate</c> runs the same).
+    /// </summary>
+    Task<IReadOnlyList<LuaExecutionResult>> EvaluateSlaPreventiveRulesAsync(CancellationToken cancellationToken = default);
 }

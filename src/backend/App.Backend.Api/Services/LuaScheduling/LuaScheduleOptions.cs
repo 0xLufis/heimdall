@@ -40,6 +40,17 @@ public sealed class LuaScheduleOptions
     /// <summary>Lease owner name of this instance; empty = host name, process id and a random suffix.</summary>
     public string? InstanceId { get; set; }
 
+    /// <summary>
+    /// Seconds between two runs of the <see cref="App.Shared.Entities.LuaScriptTriggerType.SlaPreventiveCheck"/> scripts
+    /// (0 = never; <c>POST /api/v1/lua/sla/evaluate</c> still runs them). One instance per interval runs them.
+    /// </summary>
+    public int SlaCheckIntervalSeconds { get; set; } = DefaultSlaCheckIntervalSeconds;
+
+    /// <summary>Default of <see cref="SlaCheckIntervalSeconds"/>: five minutes.</summary>
+    public const int DefaultSlaCheckIntervalSeconds = 300;
+
     internal TimeSpan Tick => TimeSpan.FromSeconds(Math.Max(1, TickSeconds));
+    /// <summary>The SLA check interval; null when switched off. Never shorter than a scheduling round.</summary>
+    internal TimeSpan? SlaCheckInterval => SlaCheckIntervalSeconds <= 0 ? null : TimeSpan.FromSeconds(Math.Max(Math.Max(1, TickSeconds), SlaCheckIntervalSeconds));
     internal TimeSpan MissedRunGrace => TimeSpan.FromSeconds(Math.Max(TickSeconds * 2, MissedRunGraceSeconds));
 }

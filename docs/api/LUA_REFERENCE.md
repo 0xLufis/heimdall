@@ -239,7 +239,7 @@ becomes a global; it cannot shadow an API table or a standard global). What each
 | `TelemetryChange` | every numeric station metric the backend ingests: global scripts and the station's organisation's scripts; `POST /api/v1/lua/telemetry/evaluate`: global scripts and those of the caller's organisation | `context_machine_id` (ingestion: the station's id; the endpoint: the `machineId` as sent), `context_metric`, `context_value` |
 | `Scheduled` | its schedule ([4.4](#44-schedules-and-run-history)), "Run now" | `context_trigger = "Scheduled"`, `context_run_trigger` (`Schedule`, `CatchUp`, `RunNow`), `context_run_id`, `context_scheduled_for` (ISO; nil for run now), `context_schedule_time_zone`, `context_target_station_ids`, `context_target_machine_group_ids` (arrays, empty = the script decides) |
 | `UiExtension` | registration: when the script is saved and when the registry is first built after a start (dry); an action: `POST /api/v1/lua/ui-extensions/{id}/invoke` | none as globals; an action's handler receives the request's context as its argument ([4.13](#413-ui)) |
-| `SlaPreventiveCheck` | only `POST /api/v1/lua/sla/evaluate` (nothing calls it periodically, [10](#10-known-limitations-and-open-items)) | none |
+| `SlaPreventiveCheck` | every `Lua:Scheduling:SlaCheckIntervalSeconds` (default 300; one backend instance per interval, `0` = off), run by the scheduled-script runner; and `POST /api/v1/lua/sla/evaluate`. Each active script runs in its owner's scope as its run-as user | none |
 | `MachineStateChange` | never: no code path fires it ([10](#10-known-limitations-and-open-items)) | |
 
 Every dry run adds `context_dry_run = true`. A telemetry trigger runs every active `TelemetryChange` script for every
@@ -697,7 +697,8 @@ them like a small service.
 ### 7.1 A server-side extension
 
 1. **Pick the trigger by the event, not by habit.** React to station data with `TelemetryChange`; anything periodic
-   with `Scheduled` (not `SlaPreventiveCheck` or `MachineStateChange`, [10](#10-known-limitations-and-open-items));
+   with `Scheduled` (its own cron or interval, targets and run history; `SlaPreventiveCheck` runs on the plant-wide SLA
+   interval without targets or run history; not `MachineStateChange`, [10](#10-known-limitations-and-open-items));
    user-initiated work with a UI action; ad-hoc analysis with `Manual`.
 2. **Split read from write.** A report script that only reads can be called by anyone with `RemoteExecution`, dry, and
    from BI over REST (`?dryRun=true`). A script that writes gets one clear purpose, a name that says what it changes and
@@ -1258,8 +1259,8 @@ the others come from `docs/TODO/`.
 **Server scripts**
 
 * The trigger `MachineStateChange` is offered by the scripts page but nothing fires it: such a script never runs.
-* The trigger `SlaPreventiveCheck` runs only when `POST /api/v1/lua/sla/evaluate` is called; nothing calls it
-  periodically. Use `Scheduled` for periodic checks.
+* The periodic `SlaPreventiveCheck` runs record no run history (only the script's last-execution status); use
+  `Scheduled` when a run history or targets matter.
 * The telemetry buffer holds 200 points per series, is per backend instance and starts empty after a restart; there is
   no Lua access to the stored minute history.
 * `telemetry.emit` feeds only the Lua buffer (not dashboards, history or alert rules) and its metadata is dropped.
