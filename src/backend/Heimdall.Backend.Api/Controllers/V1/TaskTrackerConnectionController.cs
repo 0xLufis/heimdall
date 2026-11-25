@@ -9,6 +9,7 @@ using Heimdall.Shared.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -21,6 +22,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/integrations/task-trackers")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Ticketing)]
 public sealed class TaskTrackerConnectionController : ControllerBase
 {
     private readonly AppDbContext _db;

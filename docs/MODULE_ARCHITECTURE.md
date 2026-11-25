@@ -66,7 +66,8 @@ Heimdall can be tailored to constrained environments or specific shopfloor roles
 
 ## 4. Multi-Layer Gating & Enforcement
 
-Module decoupling is enforced across three distinct architectural layers:
+Module decoupling is enforced across four layers. The backend (D) is the one that holds for every caller: the
+browser reaches `/api/v1` and `/hubs` directly through the reverse proxy, without the BFF.
 
 ### A. Navigation Layer (`AppSidebar.vue`, `menus.ts`)
 
@@ -92,6 +93,52 @@ Nitro server middleware intercepts the BFF's own `/api/*` routes of each module;
   }
   ```
 
+### D. Backend API Layer (`Security/ModuleGate.cs`, `[PlatformModule]`)
+
+Every controller and the SignalR hub carries `[PlatformModule(PlatformModuleId.X)]`; `Core` marks one that is always
+available, and an action may name another module than its controller (with a stated reason). `ModuleGateMiddleware`
+runs before authentication and answers a request to an endpoint of a disabled module, from **any** caller (browser
+session, BFF, kiosk, automation key, webhook, agent), with `503` and the BFF's message as an `ApiError`:
+
+```json
+{
+  "code": 5004,
+  "codeName": "ModuleDisabled",
+  "message": "Service Unavailable: Module 'ticketing' is currently disabled on this instance.",
+  "details": "ticketing",
+  "timestamp": "..."
+}
+```
+
+The switches are read once at start-up from the same environment variables as the BFF, with the same precedence
+(`PlatformModuleFlags`, section 5), so **give the backend and the frontend the same values** (the production and
+staging compose files pass `HEIMDALL_MODULE_PRESET`, `HEIMDALL_MODULES`, `HEIMDALL_DISABLED_MODULES` and
+`HEIMDALL_MODULE_TICKETING|INVENTORY|TELEMETRY` to both). The backend logs the disabled modules at start-up.
+
+| Module | Controllers (route) |
+| --- | --- |
+| `ticketing` | `MaintenanceTicket` (`MaintenanceTicket`, `tickets`), `TicketAttachment` (`tickets/{id}/attachments`), `TicketTaskLink` (`tickets/{id}/task-links`), `TicketTemplate` (`ticket-templates`), `Delegation`, `Technician`, `TaskBoard` (`tasks`), `TaskTrackerConnection` (`integrations/task-trackers`), `TaskTrackerWebhook` (`integrations/task-trackers/webhooks`), `TerminalTicket` (`terminal/tickets`), `Escalation` (`escalations`) |
+| `inventory` | `Inventory`, `Component`, `PartsCatalogue` (`parts-catalogue`); `ReportExport/inventory` |
+| `telemetry` | `Analytics`, `DiagnosticSnapshot` (except the two agent report actions below) |
+| `core` (always) | every other controller, the maintenance hub (`/hubs/maintenance`), and `DiagnosticSnapshot/crash-telemetry` and `DiagnosticSnapshot/recipe-changed` |
+
+Decisions:
+
+- **Machine callers are refused too.** A disabled module accepts nothing from anyone: machine-raised tickets
+  (agent key or BFF service key), kiosk tickets, task tracker webhooks (the tracker retries) and automation callers get
+  503. This matches the BFF for what it relays (it refused kiosk tickets).
+- **Except the agents' report endpoints.** `crash-telemetry` and `recipe-changed` stay available with `telemetry` off:
+  an agent cannot know the installation's modules, and its outboxes keep a refused report and retry it in order forever,
+  so a 503 would stall them. What they store becomes readable when the module is enabled.
+- **Not in a module:** alert rules, component telemetry of a machine, station models, client PC metrics, skills,
+  dashboards and search are core (the BFF does not gate them either); the telemetry exports of `ReportExport` are core.
+
+`PlatformModuleGateTests` fails for a controller or hub without a module, checks the table above, sends a request to
+every endpoint of each disabled module (503 `ModuleDisabled`), and compares the switches (variables, presets, list
+names, switch words) and the BFF proxy's backend path map (`PROXY_MODULE_SEGMENTS`) with the TypeScript source. The
+BFF proxy does not yet gate `escalations`, `integrations/task-trackers` or `terminal/tickets` by backend path (the test
+lists them; docs/TODO/TODO.md).
+
 ---
 
 ## 5. Configuration & Governance
@@ -116,8 +163,13 @@ Heimdall supports multiple mechanisms for configuring and toggling modules via e
    - `HEIMDALL_MODULES` / `HEIMDALL_ENABLED_MODULES`: Comma-separated list of enabled modules (e.g. `core,ticketing`). Unlisted modules are disabled.
    - `HEIMDALL_DISABLED_MODULES` / `HEIMDALL_DISABLE_MODULES`: Comma-separated list of disabled modules (e.g. `inventory,telemetry`).
 
-*Note: Explicit individual module flags always take highest precedence over presets and lists.*
+*Note: Explicit individual module flags always take highest precedence over presets and lists. The first of a module's
+switch variables that is set at all decides, even when empty (then the earlier steps stand); a preset or list variable
+that is empty falls through to its alias. The backend reads the same variables (`PlatformModuleFlags`), including the
+`NUXT_PUBLIC_ENABLE_*` aliases.*
 
 ### Runtime Governance UI
 
-System Administrators can inspect and toggle modules dynamically in `/dashboard/admin/system-settings` under **Modular Feature Governance**. Preconfigured presets allow one-click alignment to target shopfloor deployment profiles.
+System Administrators can inspect and toggle modules dynamically in `/dashboard/admin/system-settings` under **Modular Feature Governance**. Preconfigured presets allow one-click alignment to target shopfloor deployment profiles. These toggles are kept in the
+browser (`localStorage`, `heimdall_modules_config`) and change only that browser's navigation; they enable or disable
+nothing on the server, where the environment variables above decide (BFF and backend).

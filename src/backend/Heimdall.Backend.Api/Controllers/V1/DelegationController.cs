@@ -17,10 +17,12 @@ using Microsoft.AspNetCore.Http;
 using Heimdall.Infrastructure.Services;
 using Heimdall.Shared.Data;
 using Heimdall.Shared.Entities;
+using Heimdall.Contracts.Configuration;
 
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Ticketing)]
 public class DelegationController : ControllerBase
 {
     private readonly IDelegationRecipeService _delegationService;

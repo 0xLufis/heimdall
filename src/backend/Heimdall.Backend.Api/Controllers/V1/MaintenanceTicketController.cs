@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -23,6 +24,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [Route("api/v1/[controller]")]
 [Route("api/v1/tickets")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Ticketing)]
 public class MaintenanceTicketController : ControllerBase
 {
     private readonly IMaintenanceTicketRepository _repository;

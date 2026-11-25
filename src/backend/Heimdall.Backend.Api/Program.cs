@@ -74,6 +74,10 @@ Heimdall.Backend.Api.Logging.HeimdallLoggingExtensions.AddHeimdallLogging(builde
 var featureFlags = builder.Configuration.ToBackendFeatureFlags(builder.Environment.EnvironmentName);
 builder.Services.AddSingleton(featureFlags);
 
+// Platform modules (ticketing, inventory, telemetry): the same environment variables and precedence as the BFF
+// (src/frontend/web/app/utils/moduleFlags.ts). Endpoints of a disabled module answer 503 (ModuleGateMiddleware).
+builder.Services.AddSingleton(PlatformModuleFlags.FromProvider(key => builder.Configuration[key]));
+
 // --- 1. Database ---
 if (!builder.Environment.IsEnvironment("Test"))
 {
@@ -487,6 +491,9 @@ else
     app.UseExceptionHandler("/error");
     app.UseHsts();
 }
+
+// Endpoints of a disabled platform module answer 503 to every caller, before authentication (as the BFF does).
+app.UseMiddleware<ModuleGateMiddleware>();
 
 app.UseAuthentication();
 // After authentication (limits are per signed-in user where there is one), before authorization.

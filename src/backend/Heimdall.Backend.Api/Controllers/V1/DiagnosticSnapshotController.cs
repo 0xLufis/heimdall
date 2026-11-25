@@ -25,6 +25,7 @@ using Microsoft.Extensions.Logging;
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Telemetry)]
 public partial class DiagnosticSnapshotController : ControllerBase
 {
     /// <summary>Largest crash report body accepted (stack traces are truncated when stored).</summary>
@@ -32,6 +33,13 @@ public partial class DiagnosticSnapshotController : ControllerBase
     /// <summary>Default and maximum page size of <c>GET crash-reports</c>.</summary>
     private const int DefaultCrashReportLimit = 50;
     private const int MaxCrashReportLimit = 200;
+
+    /// <summary>
+    /// Why the agents' report endpoints stay available with the telemetry module off: an agent cannot know the
+    /// installation's modules, and its outboxes keep a refused report and retry it (in order) forever, so a 503 would
+    /// stall them. What they store stays readable once the module is enabled again.
+    /// </summary>
+    private const string AgentOutboxReason = "agent outboxes retry a refused report forever; agents cannot know the modules";
 
     private readonly IControllerRepository _repository;
     private readonly ILogger<DiagnosticSnapshotController> _logger;
@@ -69,6 +77,7 @@ public partial class DiagnosticSnapshotController : ControllerBase
     /// </summary>
     [HttpPost("crash-telemetry")]
     [AllowAnonymous]
+    [PlatformModule(PlatformModuleId.Core, AgentOutboxReason)]
     [EnableRateLimiting(RateLimitPolicies.Reports)]
     [RequestSizeLimit(MaxCrashReportBytes)]
     public async Task<IActionResult> IngestCrashTelemetry(
@@ -144,6 +153,7 @@ public partial class DiagnosticSnapshotController : ControllerBase
     /// </summary>
     [HttpPost("recipe-changed")]
     [AllowAnonymous]
+    [PlatformModule(PlatformModuleId.Core, AgentOutboxReason)]
     [EnableRateLimiting(RateLimitPolicies.Reports)]
     public IActionResult IngestRecipeChangeEvent(
         [FromBody] Heimdall.Contracts.Diagnostics.RecipeChangedEventDto changeEvent,

@@ -10,6 +10,7 @@ using Heimdall.Contracts.Errors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Heimdall.Contracts.Configuration;
 
 /// <summary>
 /// Ticket error-template catalogue (formerly held in BFF memory). Organization-scoped like the skills catalogue:
@@ -22,6 +23,7 @@ using Microsoft.EntityFrameworkCore;
 [ApiController]
 [Route("api/v1/ticket-templates")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Ticketing)]
 public class TicketTemplateController : ControllerBase
 {
     /// <summary>Most templates one import may carry.</summary>

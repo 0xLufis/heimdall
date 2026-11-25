@@ -13,6 +13,8 @@ using Heimdall.Contracts.Errors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 /// <summary>
 /// A station's 3D model (glb / gltf / stl, <see cref="StoredFilePolicy.StationModels"/>). Uploading stores it and points
@@ -21,6 +23,7 @@ using Microsoft.EntityFrameworkCore;
 [ApiController]
 [Route("api/v1/machine/{stationId:guid}/model")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Core)]
 public class StationModelController : ControllerBase
 {
     private const long MaxRequestBytes = 50 * 1024 * 1024 + 64 * 1024;

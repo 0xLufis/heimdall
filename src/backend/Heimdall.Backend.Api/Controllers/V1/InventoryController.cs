@@ -12,6 +12,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -21,6 +23,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Inventory)]
 public class InventoryController : ControllerBase
 {
     private readonly IAssetRepository _assetRepository;

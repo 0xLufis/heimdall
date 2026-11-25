@@ -8,6 +8,7 @@ using Heimdall.Infrastructure.Security;
 using Heimdall.Contracts.Errors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -19,6 +20,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/automation-api-keys")]
 [Authorize(Policy = AuthorizationPolicies.ItAdministration)]
+[PlatformModule(PlatformModuleId.Core)]
 public class AutomationApiKeyController : ControllerBase
 {
     /// <summary>Longest lifetime a key can be created with.</summary>

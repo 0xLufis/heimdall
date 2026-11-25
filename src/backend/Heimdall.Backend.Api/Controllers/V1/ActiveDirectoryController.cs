@@ -19,6 +19,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize(Policy = "ItAdministration")]
+[PlatformModule(PlatformModuleId.Core)]
 public partial class ActiveDirectoryController : ControllerBase
 {
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;

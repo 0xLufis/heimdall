@@ -7,11 +7,13 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
 [ApiController]
 [Route("api/v1/[controller]")]
+[PlatformModule(PlatformModuleId.Core)]
 public class OrganizationController : ControllerBase
 {
     private readonly AppDbContext _context;

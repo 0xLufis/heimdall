@@ -2,6 +2,8 @@ using Heimdall.Backend.Api.Services.Mqtt;
 using Heimdall.Contracts.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -12,6 +14,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/admin/mqtt-ingestion")]
 [Authorize(Policy = AuthorizationPolicies.SystemAdministration)]
+[PlatformModule(PlatformModuleId.Core)]
 public class MqttIngestionAdminController : ControllerBase
 {
     private readonly IMqttIngestionService _ingestion;

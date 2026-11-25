@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Heimdall.Backend.Api.Hubs;
 
 [Authorize(Policy = "MaintenanceOperations")]
+[PlatformModule(Heimdall.Contracts.Configuration.PlatformModuleId.Core)]
 public class MaintenanceHub : Hub<IMaintenanceClient>
 {
     /// <summary>Most stations one connection can subscribe to.</summary>

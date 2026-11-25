@@ -4,6 +4,8 @@ using Heimdall.Contracts.Security;
 using Heimdall.Shared.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -15,6 +17,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/lua")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Core)]
 public class LuaAccessRequestController : ControllerBase
 {
     private readonly LuaAccessRequestService _requests;

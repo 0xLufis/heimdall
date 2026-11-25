@@ -9,12 +9,14 @@ using Heimdall.Backend.Api.Dtos;
 using Heimdall.Backend.Api.Security;
 using Heimdall.Contracts.Security;
 using Heimdall.Contracts.Errors;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize(Policy = AuthorizationPolicies.ItAdministration)]
+[PlatformModule(PlatformModuleId.Core)]
 public class SecurityGroupMappingController : ControllerBase
 {
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;

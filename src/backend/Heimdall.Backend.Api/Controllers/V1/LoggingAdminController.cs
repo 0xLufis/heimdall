@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Console;
 using Microsoft.Extensions.Options;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -16,6 +18,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/admin/logging")]
 [Authorize(Policy = AuthorizationPolicies.SystemAdministration)]
+[PlatformModule(PlatformModuleId.Core)]
 public class LoggingAdminController : ControllerBase
 {
     private static readonly string[] DefaultCategories =

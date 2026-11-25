@@ -5,6 +5,7 @@ using Heimdall.Backend.Api.Dtos;
 using Heimdall.Backend.Api.Services.Pki;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -20,6 +21,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [AllowAnonymous]
 [Heimdall.Backend.Api.Security.RequireBffServiceKey]
 [EnableRateLimiting(RateLimitPolicies.WorkstationIdentity)]
+[PlatformModule(PlatformModuleId.Core)]
 public class PkiWorkstationController : ControllerBase
 {
     private readonly PkiService _pki;

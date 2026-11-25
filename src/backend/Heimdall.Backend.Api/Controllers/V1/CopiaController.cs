@@ -6,11 +6,13 @@ using Heimdall.Backend.Api.Security;
 using Heimdall.Backend.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
 [ApiController]
 [Route("api/v1/[controller]")]
+[PlatformModule(PlatformModuleId.Core)]
 public class CopiaController : ControllerBase
 {
     /// <summary>Environment variable holding the HMAC secret Copia signs webhooks with.</summary>

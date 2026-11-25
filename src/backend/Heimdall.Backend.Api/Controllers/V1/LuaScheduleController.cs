@@ -8,6 +8,8 @@ using Heimdall.Shared.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 /// <summary>
 /// Schedules and run history of Lua scripts (trigger <c>Scheduled</c>). Reading follows the script list
@@ -17,6 +19,7 @@ using Microsoft.AspNetCore.Mvc;
 [ApiController]
 [Route("api/v1/lua")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Core)]
 public class LuaScheduleController : ControllerBase
 {
     private readonly LuaScheduleService _schedules;

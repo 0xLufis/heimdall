@@ -11,6 +11,8 @@ using Heimdall.Contracts.Security;
 using Heimdall.Contracts.Templates;
 using Heimdall.Infrastructure.Services;
 using Heimdall.Shared.Data;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 /// <summary>
 /// Generic template catalog. All endpoints require an authenticated caller; reads are scoped to the
@@ -20,6 +22,7 @@ using Heimdall.Shared.Data;
 [ApiController]
 [Route("api/v1/templates")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Core)]
 public class GenericTemplatesController : ControllerBase
 {
     private readonly IGenericTemplateService _templateService;

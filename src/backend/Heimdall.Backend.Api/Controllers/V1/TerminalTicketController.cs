@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -28,6 +29,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [AllowAnonymous]
 [RequireBffServiceKey]
 [EnableRateLimiting(RateLimitPolicies.Reports)]
+[PlatformModule(PlatformModuleId.Ticketing)]
 public class TerminalTicketController : ControllerBase
 {
     private static readonly string[] Priorities = { "Low", "Medium", "High", "Critical" };

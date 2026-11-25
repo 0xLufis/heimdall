@@ -11,6 +11,7 @@ using Heimdall.Shared.Escalations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -65,6 +66,7 @@ public sealed record EscalationMatrixResponse(EscalationMatrixDocument Matrix, b
 [ApiController]
 [Route("api/v1/escalations")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Ticketing)]
 public sealed class EscalationController : ControllerBase
 {
     private readonly TicketEscalationService _service;

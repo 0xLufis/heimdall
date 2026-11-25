@@ -10,6 +10,7 @@ using Heimdall.Shared.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -23,6 +24,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [AllowAnonymous]
 [RequireBffServiceKey]
 [EnableRateLimiting(RateLimitPolicies.Anonymous)]
+[PlatformModule(PlatformModuleId.Core)]
 public class TerminalStationController : ControllerBase
 {
     /// <summary>Header carrying the workstation's client certificate (PEM, URL-encoded as reverse proxies forward it).</summary>

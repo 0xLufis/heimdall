@@ -13,10 +13,13 @@ using Heimdall.Shared.Lua.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 [ApiController]
 [Route("api/v1/lua")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Core)]
 public class LuaScriptController : ControllerBase
 {
     private static readonly int MaxStoredScriptLength = new Heimdall.Lua.Sandbox.LuaSandboxOptions().MaxScriptLength;

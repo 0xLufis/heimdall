@@ -15,6 +15,7 @@ using Heimdall.Backend.Api.Services.Pki;
 using Heimdall.Contracts.Security;
 using Heimdall.Shared.Data;
 using Heimdall.Shared.Entities;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -27,6 +28,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize(Policy = "ItAdministration")]
+[PlatformModule(PlatformModuleId.Core)]
 public class CertificateManagementController : ControllerBase
 {
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;

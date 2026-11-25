@@ -8,6 +8,8 @@ using Heimdall.Shared.Entities;
 using Heimdall.Contracts.Errors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 /// <summary>
 /// Files attached to a maintenance ticket (photos, PDFs, logs). Visible to whoever sees the ticket; adding and
@@ -16,6 +18,7 @@ using Microsoft.AspNetCore.Mvc;
 [ApiController]
 [Route("api/v1/tickets/{ticketId:guid}/attachments")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Ticketing)]
 public class TicketAttachmentController : ControllerBase
 {
     /// <summary>Request body limit: the largest attachment plus multipart overhead.</summary>

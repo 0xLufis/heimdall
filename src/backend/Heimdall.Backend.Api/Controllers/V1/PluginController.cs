@@ -13,6 +13,8 @@ using Heimdall.Contracts.Errors;
 using Heimdall.Contracts.Plugins;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 /// <summary>
 /// Agent plugins. Every endpoint requires the EndpointConfigManagement policy. Installing goes
@@ -22,6 +24,7 @@ using Microsoft.AspNetCore.Mvc;
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize(Policy = AuthorizationPolicies.PluginManagement)]
+[PlatformModule(PlatformModuleId.Core)]
 public partial class PluginController : ControllerBase
 {
     private readonly IPluginService _pluginService;

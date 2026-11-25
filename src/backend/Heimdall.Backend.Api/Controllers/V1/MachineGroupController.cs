@@ -14,6 +14,7 @@ using Heimdall.Shared.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Heimdall.Contracts.Configuration;
 
 /// <summary>
 /// Machine groups (business units, projects, lines, sub-lines, technology fleets, manual groups).
@@ -36,6 +37,7 @@ using Microsoft.AspNetCore.Mvc;
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Core)]
 public class MachineGroupController : ControllerBase
 {
     private readonly IMachineGroupRepository _repository;

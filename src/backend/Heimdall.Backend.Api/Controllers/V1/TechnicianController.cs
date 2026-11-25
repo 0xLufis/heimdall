@@ -13,10 +13,13 @@ using Heimdall.Shared.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Ticketing)]
 public class TechnicianController : ControllerBase
 {
     private readonly ITechnicianRepository _repository;

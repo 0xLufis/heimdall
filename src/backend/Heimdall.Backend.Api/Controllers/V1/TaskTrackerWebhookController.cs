@@ -8,6 +8,8 @@ using Heimdall.Shared.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -21,6 +23,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 /// </summary>
 [ApiController]
 [Route("api/v1/integrations/task-trackers/webhooks")]
+[PlatformModule(PlatformModuleId.Ticketing)]
 public sealed class TaskTrackerWebhookController : ControllerBase
 {
     /// <summary>Largest accepted delivery.</summary>

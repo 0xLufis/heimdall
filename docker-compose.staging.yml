@@ -98,6 +98,14 @@ services:
       # it shares one bucket. docs/guide/CONFIGURATION_REFERENCE.md, RateLimiting:TrustedProxies.
       - RateLimiting__TrustedProxies__0=${HEIMDALL_BFF_ADDRESS:-172.30.242.10}
       - RateLimiting__TrustedProxies__1=${HEIMDALL_REVERSE_PROXY_ADDRESS:-}
+      # Platform modules (docs/MODULE_ARCHITECTURE.md section 5): give backend and frontend the same values. The
+      # backend refuses a disabled module's /api/v1 endpoints itself (503 ModuleDisabled); the BFF gates its routes.
+      - HEIMDALL_MODULE_PRESET=${HEIMDALL_MODULE_PRESET:-}
+      - HEIMDALL_MODULES=${HEIMDALL_MODULES:-}
+      - HEIMDALL_DISABLED_MODULES=${HEIMDALL_DISABLED_MODULES:-}
+      - HEIMDALL_MODULE_TICKETING=${HEIMDALL_MODULE_TICKETING:-}
+      - HEIMDALL_MODULE_INVENTORY=${HEIMDALL_MODULE_INVENTORY:-}
+      - HEIMDALL_MODULE_TELEMETRY=${HEIMDALL_MODULE_TELEMETRY:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -128,6 +136,14 @@ services:
       - NUXT_PUBLIC_ENABLE_DEV_FEATURES=false
       - NUXT_PUBLIC_ENABLE_DEBUG_FEATURES=true
       - BACKEND_API_URL=http://backend:5099
+      # Platform modules (docs/MODULE_ARCHITECTURE.md section 5): give backend and frontend the same values. The
+      # backend refuses a disabled module's /api/v1 endpoints itself (503 ModuleDisabled); the BFF gates its routes.
+      - HEIMDALL_MODULE_PRESET=${HEIMDALL_MODULE_PRESET:-}
+      - HEIMDALL_MODULES=${HEIMDALL_MODULES:-}
+      - HEIMDALL_DISABLED_MODULES=${HEIMDALL_DISABLED_MODULES:-}
+      - HEIMDALL_MODULE_TICKETING=${HEIMDALL_MODULE_TICKETING:-}
+      - HEIMDALL_MODULE_INVENTORY=${HEIMDALL_MODULE_INVENTORY:-}
+      - HEIMDALL_MODULE_TELEMETRY=${HEIMDALL_MODULE_TELEMETRY:-}
       # Browser-facing: same origin, routed to the backend by the reverse proxy (/hubs/) or the BFF.
       - SIGNALR_HUB_URL=/hubs/maintenance
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-heimdall_staging_auth_secret_minimum_32_characters_long!}

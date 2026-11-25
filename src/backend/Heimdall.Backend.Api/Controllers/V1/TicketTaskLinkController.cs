@@ -5,6 +5,7 @@ using Heimdall.Contracts.Errors;
 using Heimdall.Contracts.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -16,6 +17,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/tickets/{ticketId:guid}/task-links")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Ticketing)]
 public sealed class TicketTaskLinkController : ControllerBase
 {
     private readonly TicketTaskLinkService _links;

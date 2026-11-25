@@ -1,6 +1,8 @@
 using Heimdall.Backend.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -10,6 +12,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Core)]
 public class ReportExportController : ControllerBase
 {
     private readonly IReportExportService _exportService;
@@ -23,6 +26,7 @@ public class ReportExportController : ControllerBase
     /// Generates and streams an Excel workbook containing the complete plant inventory.
     /// </summary>
     [HttpGet("inventory")]
+    [PlatformModule(PlatformModuleId.Inventory, "the inventory workbook is the inventory module's data; the other exports are core")]
     public async Task<IActionResult> ExportInventory(CancellationToken cancellationToken)
     {
         var bytes = await _exportService.ExportInventoryWorkbookAsync(cancellationToken);

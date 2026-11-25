@@ -69,6 +69,14 @@ services:
       # it shares one bucket. docs/guide/CONFIGURATION_REFERENCE.md, RateLimiting:TrustedProxies.
       - RateLimiting__TrustedProxies__0=${HEIMDALL_BFF_ADDRESS:-172.30.241.10}
       - RateLimiting__TrustedProxies__1=${HEIMDALL_REVERSE_PROXY_ADDRESS:-}
+      # Platform modules (docs/MODULE_ARCHITECTURE.md section 5): give backend and frontend the same values. The
+      # backend refuses a disabled module's /api/v1 endpoints itself (503 ModuleDisabled); the BFF gates its routes.
+      - HEIMDALL_MODULE_PRESET=${HEIMDALL_MODULE_PRESET:-}
+      - HEIMDALL_MODULES=${HEIMDALL_MODULES:-}
+      - HEIMDALL_DISABLED_MODULES=${HEIMDALL_DISABLED_MODULES:-}
+      - HEIMDALL_MODULE_TICKETING=${HEIMDALL_MODULE_TICKETING:-}
+      - HEIMDALL_MODULE_INVENTORY=${HEIMDALL_MODULE_INVENTORY:-}
+      - HEIMDALL_MODULE_TELEMETRY=${HEIMDALL_MODULE_TELEMETRY:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -91,6 +99,14 @@ services:
       - PORT=3000
       - HOST=0.0.0.0
       - BACKEND_API_URL=http://backend:5001
+      # Platform modules (docs/MODULE_ARCHITECTURE.md section 5): give backend and frontend the same values. The
+      # backend refuses a disabled module's /api/v1 endpoints itself (503 ModuleDisabled); the BFF gates its routes.
+      - HEIMDALL_MODULE_PRESET=${HEIMDALL_MODULE_PRESET:-}
+      - HEIMDALL_MODULES=${HEIMDALL_MODULES:-}
+      - HEIMDALL_DISABLED_MODULES=${HEIMDALL_DISABLED_MODULES:-}
+      - HEIMDALL_MODULE_TICKETING=${HEIMDALL_MODULE_TICKETING:-}
+      - HEIMDALL_MODULE_INVENTORY=${HEIMDALL_MODULE_INVENTORY:-}
+      - HEIMDALL_MODULE_TELEMETRY=${HEIMDALL_MODULE_TELEMETRY:-}
       # Browser-facing: same origin, routed to the backend by the reverse proxy (/hubs/) or the BFF.
       - SIGNALR_HUB_URL=/hubs/maintenance
       # Required, unique per installation (openssl rand -hex 32): signs sessions and keys the Identity Studio cookie.

@@ -6,11 +6,13 @@ using Heimdall.Contracts.Configuration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Heimdall.Backend.Api.Security;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
 [ApiController]
 [Route("api/v1/[controller]")]
+[PlatformModule(PlatformModuleId.Core)]
 public partial class AuthController : ControllerBase
 {
     private readonly BackendFeatureFlags _featureFlags;

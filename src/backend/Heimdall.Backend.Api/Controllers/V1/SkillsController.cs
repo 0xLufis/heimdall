@@ -15,6 +15,7 @@ using Heimdall.Contracts.Security;
 using Heimdall.Shared.Data;
 using Heimdall.Shared.Entities;
 using Heimdall.Contracts.Errors;
+using Heimdall.Contracts.Configuration;
 
 /// <summary>
 /// Skills catalogue and personnel certifications. Organization-scoped: the request context's query filters show a
@@ -24,6 +25,7 @@ using Heimdall.Contracts.Errors;
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Core)]
 public class SkillsController : ControllerBase
 {
     private readonly AppDbContext _context;

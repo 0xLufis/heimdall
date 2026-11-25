@@ -9,6 +9,7 @@ using Heimdall.Contracts.Errors;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -19,6 +20,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 /// </summary>
 [ApiController]
 [Authorize]
+[PlatformModule(PlatformModuleId.Core)]
 public class AlertRuleController : ControllerBase
 {
     /// <summary>Longest page of raised alerts.</summary>

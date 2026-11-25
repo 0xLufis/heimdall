@@ -13,10 +13,13 @@ using Heimdall.Contracts.Security;
 using Heimdall.Infrastructure.Services;
 using Heimdall.Shared.Data;
 using Heimdall.Shared.Entities;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Inventory)]
 public class ComponentController : ControllerBase
 {
     private readonly IComponentInventoryBridge _bridge;

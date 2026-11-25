@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -18,6 +19,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 /// </summary>
 [ApiController]
 [Route("api/v1/systemsettings/admin-role-delegation")]
+[PlatformModule(PlatformModuleId.Core)]
 public class AdminRoleDelegationController : ControllerBase
 {
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;

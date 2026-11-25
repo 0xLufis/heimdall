@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -21,6 +22,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [ApiController]
 [Route("api/v1/tasks")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Ticketing)]
 public sealed class TaskBoardController : ControllerBase
 {
     /// <summary>Default and largest number of picker candidates per kind.</summary>

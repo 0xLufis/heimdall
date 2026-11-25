@@ -1,6 +1,7 @@
 namespace Heimdall.Backend.Api.Security;
 
 using System;
+using System.Linq;
 using Heimdall.Contracts.Configuration;
 using Heimdall.Infrastructure.Security;
 using Microsoft.AspNetCore.Builder;
@@ -37,6 +38,13 @@ public static class StartupSecurityPosture
         if (flags.DevFeaturesRefusedInProduction)
         {
             logger.LogWarning("Dev features were requested ({Variable}) but stay off in the Production environment.", BackendFeatureFlags.EnableDevEnvVar);
+        }
+
+        var modules = app.Services.GetRequiredService<PlatformModuleFlags>();
+        var disabled = Enum.GetValues<PlatformModuleId>().Where(m => !modules.IsEnabled(m)).Select(PlatformModuleFlags.Name).ToList();
+        if (disabled.Count > 0)
+        {
+            logger.LogInformation("Platform modules disabled: {Modules}. Their endpoints answer 503 ModuleDisabled; give the web app the same module variables.", string.Join(", ", disabled));
         }
 
         if (string.IsNullOrEmpty(configuration["HEIMDALL_AGENT_KEY"]))

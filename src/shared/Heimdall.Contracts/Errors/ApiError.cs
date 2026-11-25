@@ -80,6 +80,7 @@ public class ApiError
         ErrorCode.SpoolError => "Local telemetry spooler operation failed.",
         ErrorCode.DatabaseError => "Database persistence operation failed.",
         ErrorCode.CommunicationError => "Network or message broker communication failure.",
+        ErrorCode.ModuleDisabled => "The module this endpoint belongs to is disabled on this instance.",
         _ => "An internal system error occurred."
     };
 }

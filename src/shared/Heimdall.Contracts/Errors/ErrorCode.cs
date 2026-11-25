@@ -63,5 +63,7 @@ public enum ErrorCode
     InternalError = 5000,
     DatabaseError = 5001,
     SpoolError = 5002,
-    CommunicationError = 5003
+    CommunicationError = 5003,
+    /// <summary>The endpoint belongs to a platform module that is disabled on this installation (HTTP 503).</summary>
+    ModuleDisabled = 5004
 }

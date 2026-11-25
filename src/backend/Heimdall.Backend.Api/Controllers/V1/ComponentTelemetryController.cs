@@ -12,6 +12,8 @@ using Heimdall.Shared.Lua.Bridge;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 /// <summary>
 /// Per-component live telemetry. Station telemetry is station-level; this maps station metrics to components of the
@@ -20,6 +22,7 @@ using Microsoft.EntityFrameworkCore;
 [ApiController]
 [Route("api/v1/machine/{stationId:guid}/component-telemetry")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Core)]
 public partial class ComponentTelemetryController : ControllerBase
 {
     /// <summary>Most bindings one station may hold.</summary>

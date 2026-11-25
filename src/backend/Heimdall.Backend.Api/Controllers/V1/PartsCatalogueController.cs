@@ -11,6 +11,7 @@ using Heimdall.Shared.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Heimdall.Contracts.Configuration;
 
 /// <summary>
 /// Parts-inventory catalogues (formerly BFF in-process stores): suppliers, asset templates and machine spare-part
@@ -22,6 +23,7 @@ using Microsoft.EntityFrameworkCore;
 [ApiController]
 [Route("api/v1/parts-catalogue")]
 [Authorize]
+[PlatformModule(PlatformModuleId.Inventory)]
 public partial class PartsCatalogueController : ControllerBase
 {
     private readonly AppDbContext _db;

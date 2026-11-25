@@ -7,12 +7,15 @@ using Heimdall.Shared.Data;
 using Heimdall.Shared.Entities;
 using Heimdall.Contracts.Errors;
 using Heimdall.Infrastructure.Security;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
 [ApiController]
 [Route("api/v1/[controller]")]
 [Authorize(Policy = "SystemAdministration")]
+[PlatformModule(PlatformModuleId.Core)]
 public partial class SystemSettingsController : ControllerBase
 {
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;

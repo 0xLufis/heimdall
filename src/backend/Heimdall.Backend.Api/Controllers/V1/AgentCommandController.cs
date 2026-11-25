@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Heimdall.Contracts.Configuration;
 
 /// <summary>
 /// Queues signed commands for one agent. Every command is signed by the backend over its envelope
@@ -24,6 +25,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 [ApiController]
 [Route("api/v1/[controller]")]
+[PlatformModule(PlatformModuleId.Core)]
 public class AgentCommandController : ControllerBase
 {
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
