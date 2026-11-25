@@ -39,6 +39,7 @@ MARKERS: list[tuple[str, str]] = [
     ("dev:unauthenticated-kiosk", "kiosk dev bypass (server/utils/terminalAuth.ts)"),
     ("agent/power-loss", "simulator proxy action list"),
     ("OP-10 CNC Machining Cell", "BFF demo station fleet (server/utils/machinesStore.ts SEED_MACHINES)"),
+    ("swagger-redirect", "dev-server path shims and the /swagger redirect (server/dev/handlers/devPathShims.ts)"),
     # Debug features (same build flag as the dev features).
     ("Diagnostic Snapshot Payload", "diagnostic snapshot payload view (components/debug/DiagnosticSnapshotPanel.vue)"),
     ("Historical Diagnostic Snapshots", "diagnostic snapshot history (components/debug/DiagnosticSnapshotPanel.vue)"),

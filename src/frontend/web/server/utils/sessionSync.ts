@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { useDb } from './db'
 import * as hbSchema from '../database/drizzle/schema'
+import { backendBaseUrl } from './backendBaseUrl'
 
 /**
  * Keeps the backend's view of a session in step with Better-Auth.
@@ -54,10 +55,6 @@ export async function resolveDefaultOrganizationId(userId: string): Promise<stri
   }
 }
 
-function backendBase(): string {
-  return (process.env.BACKEND_API_URL || 'http://localhost:5099').replace(/\/+$/, '')
-}
-
 /**
  * Asks the backend to drop its cached entry for each session token. The token itself is the
  * credential (`POST /api/v1/auth/session/evict` only ever evicts the caller's own entry), so no
@@ -68,7 +65,7 @@ export async function evictBackendSessionCache(tokens: Array<string | null | und
   const unique = [...new Set(tokens.filter((t): t is string => typeof t === 'string' && t.length > 0))]
   await Promise.all(unique.map(async (token) => {
     try {
-      await fetch(`${backendBase()}/api/v1/auth/session/evict`, {
+      await fetch(`${backendBaseUrl()}/api/v1/auth/session/evict`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(1500)

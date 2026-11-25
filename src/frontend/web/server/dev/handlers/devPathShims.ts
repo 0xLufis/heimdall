@@ -1,5 +1,17 @@
 import fs from 'node:fs'
-import { defineEventHandler, getRequestURL, sendRedirect } from 'h3'
+import { defineEventHandler, getRequestURL, sendRedirect, setResponseHeader } from 'h3'
+import { backendBaseUrl } from '../../utils/backendBaseUrl'
+
+/**
+ * Dev-server path shims (dev builds only: registered as a middleware by the dev-features module in nuxt.config.ts,
+ * never part of a production build). A production build has hashed `/_nuxt/` assets and no Swagger UI (the backend
+ * serves it only in dev builds with dev features on), so none of this applies there.
+ * - Docker / host bundle paths: a tab opened against the dev container (`/app`) or the host checkout asks for the
+ *   other one's Vite paths after a switch; they are redirected.
+ * - `/swagger`, `/api-docs`: redirected to the backend's Swagger UI on this host, at the backend's port
+ *   (`BACKEND_API_URL`, 5099 by default).
+ * - `/_vfs`: Nuxt DevTools' virtual file system from the Docker bridge address.
+ */
 
 const isDocker = fs.existsSync('/.dockerenv') || process.cwd().startsWith('/app')
 const appRoot = process.cwd()
@@ -41,9 +53,9 @@ export default defineEventHandler((event) => {
     pathname === '/api-docs' ||
     pathname.startsWith('/api-docs/')
   ) {
-    const backendPort = '5099'
-    const backendUrl = `http://${url.hostname}:${backendPort}/swagger`
-    return sendRedirect(event, backendUrl, 302)
+    const backendPort = new URL(backendBaseUrl()).port || '5099'
+    setResponseHeader(event, 'X-Heimdall-Dev', 'swagger-redirect')
+    return sendRedirect(event, `http://${url.hostname}:${backendPort}/swagger`, 302)
   }
 
   // 4. Allow Docker container bridge IP for DevTools Virtual File System (VFS) inspection

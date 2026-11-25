@@ -11,7 +11,9 @@ import { isNuxtDevtoolsEnabled, isDevFeaturesBuild } from './app/utils/devToolin
  * production `nuxi build` contains none of them. A new dev route or plugin goes here, not under
  * `server/api` / `server/plugins` (CONTRIBUTING.md, "Dev features").
  */
-const DEV_SERVER_HANDLERS: ReadonlyArray<{ route: string; method?: 'get' | 'post'; file: string }> = [
+const DEV_SERVER_HANDLERS: ReadonlyArray<{ route: string; method?: 'get' | 'post'; middleware?: boolean; file: string }> = [
+  // Dev-server path shims (bundle paths, /swagger, DevTools VFS): a middleware on every request of `nuxi dev`.
+  { route: '', middleware: true, file: 'devPathShims.ts' },
   { route: '/api/ad-mock/**:path', file: 'ad-mock.ts' },
   { route: '/api/simulator/**:action', file: 'simulator.ts' },
   { route: '/api/auth/sso/simulate', method: 'post', file: 'sso-simulate.post.ts' }
@@ -35,7 +37,7 @@ export default defineNuxtConfig({
       nuxt.options.nitro.replace = { ...nuxt.options.nitro.replace, __HEIMDALL_DEV__: literal }
       if (devBuild) {
         for (const h of DEV_SERVER_HANDLERS) {
-          nuxt.options.serverHandlers.push({ route: h.route, method: h.method, handler: devServerFile('handlers', h.file) })
+          nuxt.options.serverHandlers.push({ route: h.route, method: h.method, middleware: h.middleware, handler: devServerFile('handlers', h.file) })
         }
         nuxt.options.nitro.plugins = [...(nuxt.options.nitro.plugins || []), ...DEV_NITRO_PLUGINS.map(f => devServerFile('plugins', f))]
       } else {
