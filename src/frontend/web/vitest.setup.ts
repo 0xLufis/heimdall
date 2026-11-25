@@ -31,5 +31,5 @@ config.global.mocks = {
   appFormatDate: i18n.formatDate,
   appFormatDateTime: i18n.formatDateTime,
   appFormatCurrency: i18n.formatCurrency,
-  appFormatNumber: i18n.formatNumber,
+  appFormatNumber: i18n.formatNumber
 }

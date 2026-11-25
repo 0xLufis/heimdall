@@ -22,18 +22,18 @@ const defaultAppSettings: AppSettings = {
   sidebar: {
     collapsible: 'offcanvas',
     side: 'left',
-    variant: 'sidebar',
+    variant: 'sidebar'
   },
   theme: {
     color: 'default',
-    type: 'default',
-  },
+    type: 'default'
+  }
 }
 
 /**
  * Composable for managing and accessing application settings.
  * It merges default settings with app configuration and stores them in a cookie.
- * 
+ *
  * @returns {object} An object containing:
  *   - `updateAppSettings`: A function to update application settings.
  *   - `sidebar`: A computed property for sidebar-related settings.
@@ -49,7 +49,7 @@ export function useAppSettings() {
    * @type {Ref<AppSettings>}
    */
   const cookieAppSettings = useCookie<AppSettings>('app_settings', {
-    default: () => processedConfig,
+    default: () => processedConfig
   })
 
   /**
@@ -72,6 +72,6 @@ export function useAppSettings() {
      * Computed property for theme settings.
      * @type {ComputedRef<AppSettings['theme']>}
      */
-    theme: computed(() => cookieAppSettings.value.theme),
+    theme: computed(() => cookieAppSettings.value.theme)
   }
 }

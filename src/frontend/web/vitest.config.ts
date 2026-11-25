@@ -7,12 +7,12 @@ export default defineConfig({
   // Unit tests run the dev build (the dev routes and gates are under test); the production build's lack of
   // them is checked on the real `.output` (`just check-release-frontend`).
   define: {
-    __HEIMDALL_DEV__: 'true',
+    __HEIMDALL_DEV__: 'true'
   },
   server: {
     fs: {
-      allow: ['../../..'],
-    },
+      allow: ['../../..']
+    }
   },
   resolve: {
     alias: {
@@ -24,14 +24,14 @@ export default defineConfig({
       '~': path.resolve(__dirname, './app'),
       '@': path.resolve(__dirname, './app'),
       '~~': path.resolve(__dirname, '.'),
-      '@@': path.resolve(__dirname, '.'),
-    },
+      '@@': path.resolve(__dirname, '.')
+    }
   },
   test: {
     environment: 'jsdom',
     setupFiles: [path.resolve(__dirname, './vitest.setup.ts')],
     include: ['tests/**/*.test.ts', '../../../tests/frontend/unit/**/*.test.ts'],
     clearMocks: true,
-    restoreMocks: true,
-  },
+    restoreMocks: true
+  }
 })

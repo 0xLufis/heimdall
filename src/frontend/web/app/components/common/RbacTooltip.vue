@@ -11,7 +11,7 @@ withDefaults(defineProps<{
   disabled: false,
   tooltip: '',
   side: 'top',
-  align: 'center',
+  align: 'center'
 })
 </script>
 

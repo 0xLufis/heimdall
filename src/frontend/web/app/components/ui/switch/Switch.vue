@@ -17,7 +17,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   modelValue: false,
   disabled: false,
-  size: 'md',
+  size: 'md'
 })
 
 const emit = defineEmits<{
@@ -46,7 +46,7 @@ function toggle() {
       'disabled:cursor-not-allowed disabled:opacity-50',
       size === 'sm' ? 'h-4 w-7' : 'h-5 w-9',
       modelValue ? 'bg-primary' : 'bg-slate-300 dark:bg-slate-600',
-      props.class,
+      props.class
     )"
     @click="toggle"
   >
@@ -55,7 +55,7 @@ function toggle() {
       :class="cn(
         'pointer-events-none block rounded-full bg-white transition-transform',
         size === 'sm' ? 'size-3' : 'size-4',
-        modelValue ? (size === 'sm' ? 'translate-x-3' : 'translate-x-4') : 'translate-x-0',
+        modelValue ? (size === 'sm' ? 'translate-x-3' : 'translate-x-4') : 'translate-x-0'
       )"
     />
   </button>

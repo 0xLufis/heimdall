@@ -79,7 +79,7 @@ export function extractHostDna(controller: any): HostDna {
     const ouMatches = adOuPath.match(/OU=([^,]+)/gi) || []
     ouMatches.forEach((m: string) => {
       const val = m.replace(/^OU=/i, '').trim()
-      tokenizeText(val).forEach(t => {
+      tokenizeText(val).forEach((t) => {
         tokens.add(t)
         ouTokens.push(t)
         displayTagsSet.add(`OU:${val}`)
@@ -298,7 +298,7 @@ export function evaluateFleetAssignments(
 
   const results: Record<string, HostAssignmentEvaluation> = {}
 
-  controllers.forEach(ctrl => {
+  controllers.forEach((ctrl) => {
     const dna = extractHostDna(ctrl)
     const ctrlId = ctrl.id
 
@@ -398,7 +398,7 @@ export function filterAndPaginateControllers(
   const normalizedQuery = query.trim().toLowerCase()
   const effectivePageSize = Math.max(1, Number(pageSize) || 10)
 
-  const filtered = controllers.filter(ctrl => {
+  const filtered = controllers.filter((ctrl) => {
     const evalData = evaluations[ctrl.id]
     if (!evalData) return false
 

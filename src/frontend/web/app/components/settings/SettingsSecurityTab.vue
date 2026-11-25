@@ -31,7 +31,7 @@ import {
   Trash2Icon,
   ArrowRightIcon,
   KeyRoundIcon,
-  GitBranchIcon,
+  GitBranchIcon
 } from 'lucide-vue-next'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 
@@ -486,445 +486,445 @@ onMounted(() => {
   <div class="space-y-6">
     <SkeletonCardGrid v-if="showSkeleton" :count="4" grid-class="grid-cols-1 gap-6" card-class="h-56" data-testid="security-tab-skeleton" />
     <template v-else>
-    <!-- Enterprise Single Sign-On (Azure AD / Entra ID) Card -->
-    <Card class="border-sky-500/30 bg-sky-500/5 dark:bg-sky-950/15">
-      <CardHeader>
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div class="space-y-1">
-            <CardTitle class="text-base flex items-center gap-2">
-              <svg class="size-5 shrink-0" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect x="1" y="1" width="9" height="9" fill="#F25022"/>
-                <rect x="11" y="1" width="9" height="9" fill="#7FBA00"/>
-                <rect x="1" y="11" width="9" height="9" fill="#00A4EF"/>
-                <rect x="11" y="11" width="9" height="9" fill="#FFB900"/>
-              </svg>
-              <span>Enterprise Single Sign-On &amp; Identity Provider</span>
-            </CardTitle>
-            <CardDescription>
-              Enterprise authentication managed via Microsoft Entra ID (Azure SSO) and corporate Active Directory.
-            </CardDescription>
-          </div>
-          <Badge 
-            :variant="ssoStatus?.isConfigured ? 'default' : 'outline'" 
-            class="self-start sm:self-center font-mono text-xs px-2.5 py-0.5"
-            :class="ssoStatus?.isConfigured ? 'bg-emerald-600 text-white' : 'border-sky-500/40 text-sky-400 bg-sky-500/10'"
-          >
-            {{ ssoStatus?.isConfigured ? 'Azure Cloud Connected' : 'Dev SSO Sandbox' }}
-          </Badge>
-        </div>
-      </CardHeader>
-      <CardContent class="space-y-4">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-          <div class="p-3 rounded-lg bg-background/80 border border-border">
-            <div class="text-xs font-medium text-muted-foreground mb-1">Identity Provider</div>
-            <div class="font-semibold text-foreground">Microsoft Entra ID (Azure AD)</div>
-            <div class="text-2xs text-muted-foreground mt-0.5">OAuth 2.0 / OpenID Connect</div>
-          </div>
-          <div class="p-3 rounded-lg bg-background/80 border border-border">
-            <div class="text-xs font-medium text-muted-foreground mb-1">Configured Tenant ID</div>
-            <div class="font-mono text-2xs text-foreground font-semibold truncate">
-              {{ ssoStatus?.tenantId || '00000000-de70-4e1d-8000-00000000c0de' }}
+      <!-- Enterprise Single Sign-On (Azure AD / Entra ID) Card -->
+      <Card class="border-sky-500/30 bg-sky-500/5 dark:bg-sky-950/15">
+        <CardHeader>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <CardTitle class="text-base flex items-center gap-2">
+                <svg class="size-5 shrink-0" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="1" y="1" width="9" height="9" fill="#F25022" />
+                  <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
+                  <rect x="1" y="11" width="9" height="9" fill="#00A4EF" />
+                  <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
+                </svg>
+                <span>Enterprise Single Sign-On &amp; Identity Provider</span>
+              </CardTitle>
+              <CardDescription>
+                Enterprise authentication managed via Microsoft Entra ID (Azure SSO) and corporate Active Directory.
+              </CardDescription>
             </div>
-            <div class="text-2xs text-muted-foreground mt-0.5">Multi-tenant Plant Partition</div>
+            <Badge
+              :variant="ssoStatus?.isConfigured ? 'default' : 'outline'"
+              class="self-start sm:self-center font-mono text-xs px-2.5 py-0.5"
+              :class="ssoStatus?.isConfigured ? 'bg-emerald-600 text-white' : 'border-sky-500/40 text-sky-400 bg-sky-500/10'"
+            >
+              {{ ssoStatus?.isConfigured ? 'Azure Cloud Connected' : 'Dev SSO Sandbox' }}
+            </Badge>
           </div>
-          <div class="p-3 rounded-lg bg-background/80 border border-border">
-            <div class="text-xs font-medium text-muted-foreground mb-1">Claims Transformation</div>
-            <div class="font-semibold text-emerald-500">Auto-Role &amp; Org Provisioning</div>
-            <div class="text-2xs text-muted-foreground mt-0.5">Claims: groups, roles, wids</div>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-
-    <!-- Two-Factor Authentication (TOTP) Card -->
-    <Card class="border-border/80">
-      <CardHeader>
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div class="space-y-1">
-            <CardTitle class="text-base flex items-center gap-2">
-              <SmartphoneIcon class="h-5 w-5 text-indigo-500" />
-              <span>Two-Factor Authentication (TOTP / Authenticator App)</span>
-            </CardTitle>
-            <CardDescription>
-              Protect your Heimdall account with time-based one-time passcodes from Google Authenticator, 1Password, or Microsoft Authenticator.
-            </CardDescription>
-          </div>
-          <Badge 
-            :variant="mfaState.enabled ? 'default' : 'outline'" 
-            class="self-start sm:self-center font-mono text-xs px-2.5 py-0.5"
-            :class="mfaState.enabled ? 'bg-emerald-600 hover:bg-emerald-600 text-white' : 'border-amber-500/50 text-amber-500 bg-amber-500/10'"
-          >
-            <ShieldCheckIcon v-if="mfaState.enabled" class="size-3.5 mr-1" />
-            <ShieldAlertIcon v-else class="size-3.5 mr-1" />
-            {{ mfaState.enabled ? 'Enrolled & Active' : 'Not Configured' }}
-          </Badge>
-        </div>
-      </CardHeader>
-      <CardContent class="space-y-5">
-        <!-- Case 1: Setup Wizard Active -->
-        <div v-if="isSettingUpMfa" class="space-y-6 rounded-lg border border-indigo-500/20 bg-indigo-500/5 p-5">
-          <div class="flex items-center justify-between border-b border-border/60 pb-3">
-            <div class="flex items-center gap-2">
-              <div class="flex items-center justify-center size-6 rounded-full bg-indigo-600 text-white text-xs font-bold font-mono">
-                {{ setupStep }}
+        </CardHeader>
+        <CardContent class="space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div class="p-3 rounded-lg bg-background/80 border border-border">
+              <div class="text-xs font-medium text-muted-foreground mb-1">Identity Provider</div>
+              <div class="font-semibold text-foreground">Microsoft Entra ID (Azure AD)</div>
+              <div class="text-2xs text-muted-foreground mt-0.5">OAuth 2.0 / OpenID Connect</div>
+            </div>
+            <div class="p-3 rounded-lg bg-background/80 border border-border">
+              <div class="text-xs font-medium text-muted-foreground mb-1">Configured Tenant ID</div>
+              <div class="font-mono text-2xs text-foreground font-semibold truncate">
+                {{ ssoStatus?.tenantId || '00000000-de70-4e1d-8000-00000000c0de' }}
               </div>
-              <span class="font-semibold text-sm">
-                {{ setupStep === 1 ? 'Step 1: Link Authenticator App' : setupStep === 2 ? 'Step 2: Verify 6-Digit Passcode' : 'Step 3: Save Backup Recovery Codes' }}
-              </span>
+              <div class="text-2xs text-muted-foreground mt-0.5">Multi-tenant Plant Partition</div>
             </div>
-            <Button v-if="setupStep !== 3" variant="ghost" size="sm" class="text-xs text-muted-foreground hover:text-foreground cursor-pointer" @click="cancelMfaSetup">
-              Cancel Setup
-            </Button>
+            <div class="p-3 rounded-lg bg-background/80 border border-border">
+              <div class="text-xs font-medium text-muted-foreground mb-1">Claims Transformation</div>
+              <div class="font-semibold text-emerald-500">Auto-Role &amp; Org Provisioning</div>
+              <div class="text-2xs text-muted-foreground mt-0.5">Claims: groups, roles, wids</div>
+            </div>
           </div>
+        </CardContent>
+      </Card>
 
-          <!-- Wizard Step 1 -->
-          <div v-if="setupStep === 1" class="space-y-5">
-            <p class="text-xs text-muted-foreground leading-relaxed">
-              Open your mobile authenticator app, tap <strong>Add Account</strong>, and scan the QR code below.
-            </p>
-
-            <div class="flex flex-col md:flex-row items-center gap-6 p-4 rounded-lg bg-background/80 border border-border">
-              <div class="shrink-0 p-2 rounded-lg bg-white border border-border">
-                <img 
-                  v-if="mfaSetupData?.qrCode" 
-                  :src="mfaSetupData.qrCode" 
-                  alt="Heimdall MFA QR Code" 
-                  class="size-44 object-contain"
-                />
-                <div v-else class="size-44 flex items-center justify-center bg-muted text-muted-foreground text-xs">
-                  Loading QR...
+      <!-- Two-Factor Authentication (TOTP) Card -->
+      <Card class="border-border/80">
+        <CardHeader>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <CardTitle class="text-base flex items-center gap-2">
+                <SmartphoneIcon class="h-5 w-5 text-indigo-500" />
+                <span>Two-Factor Authentication (TOTP / Authenticator App)</span>
+              </CardTitle>
+              <CardDescription>
+                Protect your Heimdall account with time-based one-time passcodes from Google Authenticator, 1Password, or Microsoft Authenticator.
+              </CardDescription>
+            </div>
+            <Badge
+              :variant="mfaState.enabled ? 'default' : 'outline'"
+              class="self-start sm:self-center font-mono text-xs px-2.5 py-0.5"
+              :class="mfaState.enabled ? 'bg-emerald-600 hover:bg-emerald-600 text-white' : 'border-amber-500/50 text-amber-500 bg-amber-500/10'"
+            >
+              <ShieldCheckIcon v-if="mfaState.enabled" class="size-3.5 mr-1" />
+              <ShieldAlertIcon v-else class="size-3.5 mr-1" />
+              {{ mfaState.enabled ? 'Enrolled & Active' : 'Not Configured' }}
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent class="space-y-5">
+          <!-- Case 1: Setup Wizard Active -->
+          <div v-if="isSettingUpMfa" class="space-y-6 rounded-lg border border-indigo-500/20 bg-indigo-500/5 p-5">
+            <div class="flex items-center justify-between border-b border-border/60 pb-3">
+              <div class="flex items-center gap-2">
+                <div class="flex items-center justify-center size-6 rounded-full bg-indigo-600 text-white text-xs font-bold font-mono">
+                  {{ setupStep }}
                 </div>
+                <span class="font-semibold text-sm">
+                  {{ setupStep === 1 ? 'Step 1: Link Authenticator App' : setupStep === 2 ? 'Step 2: Verify 6-Digit Passcode' : 'Step 3: Save Backup Recovery Codes' }}
+                </span>
               </div>
+              <Button v-if="setupStep !== 3" variant="ghost" size="sm" class="text-xs text-muted-foreground hover:text-foreground cursor-pointer" @click="cancelMfaSetup">
+                Cancel Setup
+              </Button>
+            </div>
 
-              <div class="space-y-3 w-full">
-                <div>
-                  <label class="text-xs font-medium text-muted-foreground block mb-1">
-                    Manual Base32 Secret Key
-                  </label>
-                  <div class="flex items-center gap-2">
-                    <code class="px-3 py-2 rounded-lg bg-muted border border-border font-mono text-xs sm:text-sm text-foreground select-all break-all flex-1 font-semibold">
-                      {{ mfaSetupData?.secret }}
-                    </code>
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      class="shrink-0 cursor-pointer"
-                      @click="copyToClipboard(mfaSetupData?.secret || '', 'secret')"
-                    >
-                      <CheckIcon v-if="copiedSecret" class="size-3.5 text-emerald-500 mr-1" />
-                      <CopyIcon v-else class="size-3.5 mr-1" />
-                      {{ copiedSecret ? 'Copied' : 'Copy Key' }}
-                    </Button>
+            <!-- Wizard Step 1 -->
+            <div v-if="setupStep === 1" class="space-y-5">
+              <p class="text-xs text-muted-foreground leading-relaxed">
+                Open your mobile authenticator app, tap <strong>Add Account</strong>, and scan the QR code below.
+              </p>
+
+              <div class="flex flex-col md:flex-row items-center gap-6 p-4 rounded-lg bg-background/80 border border-border">
+                <div class="shrink-0 p-2 rounded-lg bg-white border border-border">
+                  <img
+                    v-if="mfaSetupData?.qrCode"
+                    :src="mfaSetupData.qrCode"
+                    alt="Heimdall MFA QR Code"
+                    class="size-44 object-contain"
+                  />
+                  <div v-else class="size-44 flex items-center justify-center bg-muted text-muted-foreground text-xs">
+                    Loading QR...
+                  </div>
+                </div>
+
+                <div class="space-y-3 w-full">
+                  <div>
+                    <label class="text-xs font-medium text-muted-foreground block mb-1">
+                      Manual Base32 Secret Key
+                    </label>
+                    <div class="flex items-center gap-2">
+                      <code class="px-3 py-2 rounded-lg bg-muted border border-border font-mono text-xs sm:text-sm text-foreground select-all break-all flex-1 font-semibold">
+                        {{ mfaSetupData?.secret }}
+                      </code>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        class="shrink-0 cursor-pointer"
+                        @click="copyToClipboard(mfaSetupData?.secret || '', 'secret')"
+                      >
+                        <CheckIcon v-if="copiedSecret" class="size-3.5 text-emerald-500 mr-1" />
+                        <CopyIcon v-else class="size-3.5 mr-1" />
+                        {{ copiedSecret ? 'Copied' : 'Copy Key' }}
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
 
-            <div class="flex justify-end gap-2 pt-2">
-              <Button variant="outline" size="sm" class="cursor-pointer" @click="cancelMfaSetup">Cancel</Button>
-              <Button size="sm" class="bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer" @click="setupStep = 2">
-                Next: Enter Code
-                <ArrowRightIcon class="size-3.5 ml-1.5" />
-              </Button>
-            </div>
-          </div>
-
-          <!-- Wizard Step 2 -->
-          <div v-else-if="setupStep === 2" class="space-y-4">
-            <p class="text-xs text-muted-foreground">
-              Enter the 6-digit one-time code shown in your authenticator app to verify that setup was completed properly.
-            </p>
-
-            <div v-if="setupError" class="p-3 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive text-xs flex items-center gap-2">
-              <AlertCircleIcon class="h-4 w-4 shrink-0" />
-              <span>{{ setupError }}</span>
-            </div>
-
-            <div class="flex flex-col items-center justify-center py-4 space-y-3">
-              <div class="space-y-1.5 text-center">
-                <label class="text-xs font-medium text-muted-foreground">
-                  6-Digit Security Code
-                </label>
-                <Input 
-                  v-model="setupTotpCode" 
-                  type="text" 
-                  inputmode="numeric"
-                  pattern="[0-9]*"
-                  maxlength="6" 
-                  placeholder="000000" 
-                  class="font-mono text-center text-2xl max-w-[220px] h-12 font-bold"
-                  @keyup.enter="handleVerifyAndEnableMfa"
-                />
+              <div class="flex justify-end gap-2 pt-2">
+                <Button variant="outline" size="sm" class="cursor-pointer" @click="cancelMfaSetup">Cancel</Button>
+                <Button size="sm" class="bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer" @click="setupStep = 2">
+                  Next: Enter Code
+                  <ArrowRightIcon class="size-3.5 ml-1.5" />
+                </Button>
               </div>
             </div>
 
-            <div class="flex justify-between items-center pt-2">
-              <Button variant="outline" size="sm" class="cursor-pointer" @click="setupStep = 1">
-                Back to QR Code
-              </Button>
-              <Button 
-                size="sm" 
-                class="bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
-                :disabled="verifyingSetup || setupTotpCode.trim().length < 6"
-                @click="handleVerifyAndEnableMfa"
-              >
-                <RefreshCwIcon v-if="verifyingSetup" class="size-3.5 mr-2 animate-spin" />
-                <ShieldCheckIcon v-else class="size-3.5 mr-2" />
-                Verify &amp; Activate MFA
-              </Button>
-            </div>
-          </div>
+            <!-- Wizard Step 2 -->
+            <div v-else-if="setupStep === 2" class="space-y-4">
+              <p class="text-xs text-muted-foreground">
+                Enter the 6-digit one-time code shown in your authenticator app to verify that setup was completed properly.
+              </p>
 
-          <!-- Wizard Step 3 -->
-          <div v-else-if="setupStep === 3" class="space-y-5">
-            <div class="p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs flex items-center gap-2">
-              <CheckCircle2Icon class="h-4 w-4 shrink-0" />
-              <span>{{ setupSuccess || 'Multi-Factor Authentication enabled successfully!' }}</span>
-            </div>
+              <div v-if="setupError" class="p-3 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive text-xs flex items-center gap-2">
+                <AlertCircleIcon class="h-4 w-4 shrink-0" />
+                <span>{{ setupError }}</span>
+              </div>
 
-            <div class="space-y-2">
-              <div class="flex items-center justify-between">
-                <div>
-                  <h4 class="text-xs font-bold uppercase tracking-wide text-foreground">One-Time Backup Recovery Codes</h4>
-                  <p class="text-2xs text-muted-foreground mt-0.5">
-                    Save these one-time recovery codes in a safe place.
-                  </p>
-                </div>
-                <div class="flex items-center gap-2">
-                  <Button 
-                    variant="outline" 
-                    size="sm" 
-                    class="text-xs h-8 cursor-pointer"
-                    @click="copyToClipboard((mfaSetupData?.backupCodes || []).join('\n'), 'setupCodes')"
-                  >
-                    <CheckIcon v-if="copiedBackupCodes" class="size-3 text-emerald-500 mr-1" />
-                    <CopyIcon v-else class="size-3 mr-1" />
-                    {{ copiedBackupCodes ? 'Copied' : 'Copy All' }}
-                  </Button>
-                  <Button 
-                    variant="outline" 
-                    size="sm" 
-                    class="text-xs h-8 cursor-pointer"
-                    @click="downloadBackupCodes(mfaSetupData?.backupCodes || [])"
-                  >
-                    <DownloadIcon class="size-3 mr-1" />
-                    Download (.txt)
-                  </Button>
+              <div class="flex flex-col items-center justify-center py-4 space-y-3">
+                <div class="space-y-1.5 text-center">
+                  <label class="text-xs font-medium text-muted-foreground">
+                    6-Digit Security Code
+                  </label>
+                  <Input
+                    v-model="setupTotpCode"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
+                    maxlength="6"
+                    placeholder="000000"
+                    class="font-mono text-center text-2xl max-w-[220px] h-12 font-bold"
+                    @keyup.enter="handleVerifyAndEnableMfa"
+                  />
                 </div>
               </div>
 
-              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 p-3 rounded-lg bg-muted/60 border border-border font-mono text-xs text-center font-bold">
-                <div 
-                  v-for="(code, idx) in mfaSetupData?.backupCodes" 
-                  :key="idx" 
-                  class="p-2 rounded bg-background border border-border/80 text-foreground"
+              <div class="flex justify-between items-center pt-2">
+                <Button variant="outline" size="sm" class="cursor-pointer" @click="setupStep = 1">
+                  Back to QR Code
+                </Button>
+                <Button
+                  size="sm"
+                  class="bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+                  :disabled="verifyingSetup || setupTotpCode.trim().length < 6"
+                  @click="handleVerifyAndEnableMfa"
                 >
-                  {{ code }}
+                  <RefreshCwIcon v-if="verifyingSetup" class="size-3.5 mr-2 animate-spin" />
+                  <ShieldCheckIcon v-else class="size-3.5 mr-2" />
+                  Verify &amp; Activate MFA
+                </Button>
+              </div>
+            </div>
+
+            <!-- Wizard Step 3 -->
+            <div v-else-if="setupStep === 3" class="space-y-5">
+              <div class="p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs flex items-center gap-2">
+                <CheckCircle2Icon class="h-4 w-4 shrink-0" />
+                <span>{{ setupSuccess || 'Multi-Factor Authentication enabled successfully!' }}</span>
+              </div>
+
+              <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <h4 class="text-xs font-bold uppercase tracking-wide text-foreground">One-Time Backup Recovery Codes</h4>
+                    <p class="text-2xs text-muted-foreground mt-0.5">
+                      Save these one-time recovery codes in a safe place.
+                    </p>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      class="text-xs h-8 cursor-pointer"
+                      @click="copyToClipboard((mfaSetupData?.backupCodes || []).join('\n'), 'setupCodes')"
+                    >
+                      <CheckIcon v-if="copiedBackupCodes" class="size-3 text-emerald-500 mr-1" />
+                      <CopyIcon v-else class="size-3 mr-1" />
+                      {{ copiedBackupCodes ? 'Copied' : 'Copy All' }}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      class="text-xs h-8 cursor-pointer"
+                      @click="downloadBackupCodes(mfaSetupData?.backupCodes || [])"
+                    >
+                      <DownloadIcon class="size-3 mr-1" />
+                      Download (.txt)
+                    </Button>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 p-3 rounded-lg bg-muted/60 border border-border font-mono text-xs text-center font-bold">
+                  <div
+                    v-for="(code, idx) in mfaSetupData?.backupCodes"
+                    :key="idx"
+                    class="p-2 rounded bg-background border border-border/80 text-foreground"
+                  >
+                    {{ code }}
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex justify-end pt-2">
+                <Button size="sm" class="bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer" @click="finishMfaSetup">
+                  Done &amp; Return to Settings
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Case 2: Not Configured -->
+          <div v-else-if="!mfaState.enabled" class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-lg bg-muted/30 border border-border/70">
+            <div class="space-y-1">
+              <div class="font-semibold text-sm text-foreground flex items-center gap-2">
+                <span>Enhance Identity Security</span>
+                <Badge variant="outline" class="text-2xs text-amber-500 border-amber-500/40">Recommended</Badge>
+              </div>
+              <p class="text-xs text-muted-foreground max-w-xl">
+                Two-Factor Authentication is currently not enabled for your account.
+              </p>
+            </div>
+            <Button size="sm" class="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 cursor-pointer" @click="startMfaSetup">
+              <ShieldCheckIcon class="size-4 mr-2" />
+              Configure Two-Factor
+            </Button>
+          </div>
+
+          <!-- Case 3: Enrolled & Active -->
+          <div v-else class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="p-3.5 rounded-lg border border-border/60 bg-muted/20">
+                <div class="text-xs font-medium text-muted-foreground">MFA Method</div>
+                <div class="text-xs font-bold mt-1 text-foreground flex items-center gap-1.5">
+                  <SmartphoneIcon class="size-3.5 text-indigo-400" />
+                  <span>Authenticator App (TOTP)</span>
+                </div>
+              </div>
+
+              <div class="p-3.5 rounded-lg border border-border/60 bg-muted/20">
+                <div class="text-xs font-medium text-muted-foreground">Enrolled Since</div>
+                <div class="text-xs font-bold mt-1 text-foreground">
+                  {{ mfaState.enrolledAt ? new Date(mfaState.enrolledAt).toLocaleDateString() : 'Active' }}
+                </div>
+              </div>
+
+              <div class="p-3.5 rounded-lg border border-border/60 bg-muted/20">
+                <div class="text-xs font-medium text-muted-foreground">Backup Recovery Codes</div>
+                <div class="text-xs font-bold mt-1 text-foreground flex items-center gap-1.5">
+                  <KeyRoundIcon class="size-3.5 text-cyan-400" />
+                  <span>{{ mfaState.backupCodesCount }} codes remaining</span>
                 </div>
               </div>
             </div>
 
-            <div class="flex justify-end pt-2">
-              <Button size="sm" class="bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer" @click="finishMfaSetup">
-                Done &amp; Return to Settings
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/50">
+              <div class="flex flex-wrap items-center gap-2">
+                <Button variant="outline" size="sm" class="text-xs cursor-pointer" @click="openChallengeModal">
+                  <KeyRoundIcon class="size-3.5 mr-1.5 text-indigo-400" />
+                  Test / Re-verify Challenge
+                </Button>
+                <Button variant="outline" size="sm" class="text-xs cursor-pointer" @click="openBackupCodesModal">
+                  <LockIcon class="size-3.5 mr-1.5 text-cyan-400" />
+                  Manage Recovery Codes
+                </Button>
+              </div>
+              <Button variant="outline" size="sm" class="text-xs text-destructive hover:bg-destructive/10 hover:border-destructive/40 cursor-pointer" @click="openDisableMfaModal">
+                <Trash2Icon class="size-3.5 mr-1.5" />
+                Disable 2FA
               </Button>
             </div>
           </div>
-        </div>
+        </CardContent>
+      </Card>
 
-        <!-- Case 2: Not Configured -->
-        <div v-else-if="!mfaState.enabled" class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-lg bg-muted/30 border border-border/70">
-          <div class="space-y-1">
-            <div class="font-semibold text-sm text-foreground flex items-center gap-2">
-              <span>Enhance Identity Security</span>
-              <Badge variant="outline" class="text-2xs text-amber-500 border-amber-500/40">Recommended</Badge>
+      <!-- Copia Automation Personal Credentials & EULA Anti-Pooling Card -->
+      <Card class="border-border/80">
+        <CardHeader>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <CardTitle class="text-base flex items-center gap-2">
+                <GitBranchIcon class="h-5 w-5 text-indigo-400" />
+                <span>Copia Automation Personal Credentials &amp; EULA Compliance</span>
+              </CardTitle>
+              <CardDescription>
+                Named-user personal API access token (PAT) for pulling/pushing TwinCAT repositories to Copia Cloud.
+              </CardDescription>
             </div>
-            <p class="text-xs text-muted-foreground max-w-xl">
-              Two-Factor Authentication is currently not enabled for your account.
-            </p>
-          </div>
-          <Button size="sm" class="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 cursor-pointer" @click="startMfaSetup">
-            <ShieldCheckIcon class="size-4 mr-2" />
-            Configure Two-Factor
-          </Button>
-        </div>
-
-        <!-- Case 3: Enrolled & Active -->
-        <div v-else class="space-y-4">
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div class="p-3.5 rounded-lg border border-border/60 bg-muted/20">
-              <div class="text-xs font-medium text-muted-foreground">MFA Method</div>
-              <div class="text-xs font-bold mt-1 text-foreground flex items-center gap-1.5">
-                <SmartphoneIcon class="size-3.5 text-indigo-400" />
-                <span>Authenticator App (TOTP)</span>
-              </div>
-            </div>
-
-            <div class="p-3.5 rounded-lg border border-border/60 bg-muted/20">
-              <div class="text-xs font-medium text-muted-foreground">Enrolled Since</div>
-              <div class="text-xs font-bold mt-1 text-foreground">
-                {{ mfaState.enrolledAt ? new Date(mfaState.enrolledAt).toLocaleDateString() : 'Active' }}
-              </div>
-            </div>
-
-            <div class="p-3.5 rounded-lg border border-border/60 bg-muted/20">
-              <div class="text-xs font-medium text-muted-foreground">Backup Recovery Codes</div>
-              <div class="text-xs font-bold mt-1 text-foreground flex items-center gap-1.5">
-                <KeyRoundIcon class="size-3.5 text-cyan-400" />
-                <span>{{ mfaState.backupCodesCount }} codes remaining</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/50">
-            <div class="flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="sm" class="text-xs cursor-pointer" @click="openChallengeModal">
-                <KeyRoundIcon class="size-3.5 mr-1.5 text-indigo-400" />
-                Test / Re-verify Challenge
-              </Button>
-              <Button variant="outline" size="sm" class="text-xs cursor-pointer" @click="openBackupCodesModal">
-                <LockIcon class="size-3.5 mr-1.5 text-cyan-400" />
-                Manage Recovery Codes
-              </Button>
-            </div>
-            <Button variant="outline" size="sm" class="text-xs text-destructive hover:bg-destructive/10 hover:border-destructive/40 cursor-pointer" @click="openDisableMfaModal">
-              <Trash2Icon class="size-3.5 mr-1.5" />
-              Disable 2FA
-            </Button>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-
-    <!-- Copia Automation Personal Credentials & EULA Anti-Pooling Card -->
-    <Card class="border-border/80">
-      <CardHeader>
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div class="space-y-1">
-            <CardTitle class="text-base flex items-center gap-2">
-              <GitBranchIcon class="h-5 w-5 text-indigo-400" />
-              <span>Copia Automation Personal Credentials &amp; EULA Compliance</span>
-            </CardTitle>
-            <CardDescription>
-              Named-user personal API access token (PAT) for pulling/pushing TwinCAT repositories to Copia Cloud.
-            </CardDescription>
-          </div>
-          <Badge
-            variant="outline"
-            class="font-mono text-2xs px-2.5 py-0.5 text-indigo-400 border-indigo-500/40 bg-indigo-500/10"
-          >
-            EULA STRICT 1:1 SEAT ENFORCEMENT
-          </Badge>
-        </div>
-      </CardHeader>
-      <CardContent class="space-y-4">
-        <div class="p-3.5 rounded-lg bg-muted/40 border border-border/60 text-xs text-muted-foreground space-y-2">
-          <div class="flex items-center gap-2 text-foreground font-semibold">
-            <ShieldCheckIcon class="size-4 text-emerald-400" />
-            <span>Anti-User Pooling Architecture</span>
-          </div>
-          <p>
-            To strictly comply with Copia Automation licensing terms (which prohibit service account pooling),
-            Heimdall separates PLC version control into two stages:
-          </p>
-          <ul class="list-disc list-inside space-y-1 pl-1 text-2xs">
-            <li><strong>Local Git Tracking:</strong> ADS download snapshots are captured on-premise using the service identity <code class="text-indigo-400 font-mono">heimdall-probe</code> without cloud calls.</li>
-            <li><strong>Cloud Synchronization:</strong> Pushing or pulling repositories into Copia Cloud requires your personal named API token below.</li>
-          </ul>
-        </div>
-
-        <div v-if="copiaKeySuccess" class="p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs flex items-center gap-2">
-          <CheckCircle2Icon class="h-4 w-4 shrink-0" />
-          <span>{{ copiaKeySuccess }}</span>
-        </div>
-        <div v-if="copiaKeyError" class="p-3 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive text-xs flex items-center gap-2">
-          <AlertCircleIcon class="h-4 w-4 shrink-0" />
-          <span>{{ copiaKeyError }}</span>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-          <div class="sm:col-span-2 space-y-1.5">
-            <label class="text-xs font-semibold text-muted-foreground flex items-center justify-between">
-              <span>My Personal Copia API Key / PAT</span>
-              <span v-if="hasCopiaKey" class="text-emerald-400 font-mono text-2xs lowercase font-normal">Active: {{ maskedCopiaKey }}</span>
-            </label>
-            <Input
-              v-model="personalCopiaKey"
-              type="password"
-              placeholder="copia_pat_..."
-              class="font-mono text-xs"
-            />
-          </div>
-          <div class="flex gap-2">
-            <Button
-              size="sm"
-              class="bg-indigo-600 hover:bg-indigo-700 text-white flex-1 cursor-pointer"
-              :disabled="savingCopiaKey || !personalCopiaKey.trim()"
-              @click="handleSaveCopiaKey"
-            >
-              <RefreshCwIcon v-if="savingCopiaKey" class="h-3.5 w-3.5 mr-2 animate-spin" />
-              <KeyRoundIcon v-else class="h-3.5 w-3.5 mr-2" />
-              Save Key
-            </Button>
-            <Button
-              v-if="hasCopiaKey"
-              size="sm"
+            <Badge
               variant="outline"
-              class="text-destructive hover:bg-destructive/10 cursor-pointer"
-              :disabled="savingCopiaKey"
-              @click="handleClearCopiaKey"
+              class="font-mono text-2xs px-2.5 py-0.5 text-indigo-400 border-indigo-500/40 bg-indigo-500/10"
             >
-              Remove
+              EULA STRICT 1:1 SEAT ENFORCEMENT
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent class="space-y-4">
+          <div class="p-3.5 rounded-lg bg-muted/40 border border-border/60 text-xs text-muted-foreground space-y-2">
+            <div class="flex items-center gap-2 text-foreground font-semibold">
+              <ShieldCheckIcon class="size-4 text-emerald-400" />
+              <span>Anti-User Pooling Architecture</span>
+            </div>
+            <p>
+              To strictly comply with Copia Automation licensing terms (which prohibit service account pooling),
+              Heimdall separates PLC version control into two stages:
+            </p>
+            <ul class="list-disc list-inside space-y-1 pl-1 text-2xs">
+              <li><strong>Local Git Tracking:</strong> ADS download snapshots are captured on-premise using the service identity <code class="text-indigo-400 font-mono">heimdall-probe</code> without cloud calls.</li>
+              <li><strong>Cloud Synchronization:</strong> Pushing or pulling repositories into Copia Cloud requires your personal named API token below.</li>
+            </ul>
+          </div>
+
+          <div v-if="copiaKeySuccess" class="p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs flex items-center gap-2">
+            <CheckCircle2Icon class="h-4 w-4 shrink-0" />
+            <span>{{ copiaKeySuccess }}</span>
+          </div>
+          <div v-if="copiaKeyError" class="p-3 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive text-xs flex items-center gap-2">
+            <AlertCircleIcon class="h-4 w-4 shrink-0" />
+            <span>{{ copiaKeyError }}</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+            <div class="sm:col-span-2 space-y-1.5">
+              <label class="text-xs font-semibold text-muted-foreground flex items-center justify-between">
+                <span>My Personal Copia API Key / PAT</span>
+                <span v-if="hasCopiaKey" class="text-emerald-400 font-mono text-2xs lowercase font-normal">Active: {{ maskedCopiaKey }}</span>
+              </label>
+              <Input
+                v-model="personalCopiaKey"
+                type="password"
+                placeholder="copia_pat_..."
+                class="font-mono text-xs"
+              />
+            </div>
+            <div class="flex gap-2">
+              <Button
+                size="sm"
+                class="bg-indigo-600 hover:bg-indigo-700 text-white flex-1 cursor-pointer"
+                :disabled="savingCopiaKey || !personalCopiaKey.trim()"
+                @click="handleSaveCopiaKey"
+              >
+                <RefreshCwIcon v-if="savingCopiaKey" class="h-3.5 w-3.5 mr-2 animate-spin" />
+                <KeyRoundIcon v-else class="h-3.5 w-3.5 mr-2" />
+                Save Key
+              </Button>
+              <Button
+                v-if="hasCopiaKey"
+                size="sm"
+                variant="outline"
+                class="text-destructive hover:bg-destructive/10 cursor-pointer"
+                :disabled="savingCopiaKey"
+                @click="handleClearCopiaKey"
+              >
+                Remove
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <!-- Active Sessions Card -->
+      <Card class="border-border/80">
+        <CardHeader>
+          <div class="flex items-center justify-between">
+            <div>
+              <CardTitle class="text-base flex items-center gap-2">
+                <MonitorIcon class="h-5 w-5 text-cyan-400" />
+                <span>Active Sessions &amp; Authorized Devices</span>
+              </CardTitle>
+              <CardDescription>
+                Review and revoke active sign-in sessions for this identity.
+              </CardDescription>
+            </div>
+            <Button size="sm" variant="outline" class="cursor-pointer" @click="handleRevokeOtherSessions">
+              Revoke Other Sessions
             </Button>
           </div>
-        </div>
-      </CardContent>
-    </Card>
-
-    <!-- Active Sessions Card -->
-    <Card class="border-border/80">
-      <CardHeader>
-        <div class="flex items-center justify-between">
-          <div>
-            <CardTitle class="text-base flex items-center gap-2">
-              <MonitorIcon class="h-5 w-5 text-cyan-400" />
-              <span>Active Sessions &amp; Authorized Devices</span>
-            </CardTitle>
-            <CardDescription>
-              Review and revoke active sign-in sessions for this identity.
-            </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div v-if="sessionSuccess" class="p-3 mb-4 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs flex items-center gap-2">
+            <CheckCircle2Icon class="h-4 w-4 shrink-0" />
+            <span>{{ sessionSuccess }}</span>
           </div>
-          <Button size="sm" variant="outline" class="cursor-pointer" @click="handleRevokeOtherSessions">
-            Revoke Other Sessions
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <div v-if="sessionSuccess" class="p-3 mb-4 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs flex items-center gap-2">
-          <CheckCircle2Icon class="h-4 w-4 shrink-0" />
-          <span>{{ sessionSuccess }}</span>
-        </div>
-        <div v-if="sessionError" class="p-3 mb-4 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive text-xs flex items-center gap-2">
-          <AlertCircleIcon class="h-4 w-4 shrink-0" />
-          <span>{{ sessionError }}</span>
-        </div>
+          <div v-if="sessionError" class="p-3 mb-4 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive text-xs flex items-center gap-2">
+            <AlertCircleIcon class="h-4 w-4 shrink-0" />
+            <span>{{ sessionError }}</span>
+          </div>
 
-        <div class="divide-y divide-border rounded-md border border-border">
-          <div v-for="s in (Array.isArray(sessions) ? sessions : [])" :key="s?.id || 'sess-default'" class="p-3 flex items-center justify-between text-xs">
-            <div class="space-y-0.5">
-              <div class="font-bold flex items-center gap-2">
-                <span>{{ s?.userAgent || 'Web Browser' }}</span>
-                <Badge v-if="s?.isCurrent" variant="default" class="text-2xs">Current Session</Badge>
+          <div class="divide-y divide-border rounded-md border border-border">
+            <div v-for="s in (Array.isArray(sessions) ? sessions : [])" :key="s?.id || 'sess-default'" class="p-3 flex items-center justify-between text-xs">
+              <div class="space-y-0.5">
+                <div class="font-bold flex items-center gap-2">
+                  <span>{{ s?.userAgent || 'Web Browser' }}</span>
+                  <Badge v-if="s?.isCurrent" variant="default" class="text-2xs">Current Session</Badge>
+                </div>
+                <div class="text-muted-foreground font-mono text-2xs">{{ s?.ipAddress }}</div>
               </div>
-              <div class="text-muted-foreground font-mono text-2xs">{{ s?.ipAddress }}</div>
-            </div>
-            <div class="text-muted-foreground text-2xs">
-              Started: {{ s?.createdAt ? new Date(s.createdAt).toLocaleDateString() : 'Active' }}
+              <div class="text-muted-foreground text-2xs">
+                Started: {{ s?.createdAt ? new Date(s.createdAt).toLocaleDateString() : 'Active' }}
+              </div>
             </div>
           </div>
-        </div>
-      </CardContent>
-    </Card>
+        </CardContent>
+      </Card>
     </template>
 
     <!-- Dialog 1: Challenge Modal -->
@@ -952,10 +952,10 @@ onMounted(() => {
 
           <div class="space-y-1.5">
             <label class="text-xs font-medium text-muted-foreground">Passcode or Recovery Code</label>
-            <Input 
-              v-model="challengeCode" 
-              type="text" 
-              placeholder="e.g. 123456" 
+            <Input
+              v-model="challengeCode"
+              type="text"
+              placeholder="e.g. 123456"
               class="font-mono text-center text-lg font-bold"
               @keyup.enter="handleVerifyChallenge"
             />
@@ -966,9 +966,9 @@ onMounted(() => {
           <Button variant="outline" size="sm" class="cursor-pointer" @click="showChallengeModal = false">
             Cancel
           </Button>
-          <Button 
-            size="sm" 
-            class="bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer" 
+          <Button
+            size="sm"
+            class="bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
             :disabled="challengingMfa || !challengeCode.trim()"
             @click="handleVerifyChallenge"
           >
@@ -1010,9 +1010,9 @@ onMounted(() => {
           <div v-else class="space-y-3">
             <p class="text-xs text-amber-500">Save these codes now - they will not be shown again.</p>
             <div class="grid grid-cols-2 gap-2 p-3 rounded-lg bg-muted/60 border border-border font-mono text-xs text-center font-bold">
-              <div 
-                v-for="(code, idx) in userBackupCodes" 
-                :key="idx" 
+              <div
+                v-for="(code, idx) in userBackupCodes"
+                :key="idx"
                 class="p-2 rounded bg-background border border-border/80 text-foreground"
               >
                 {{ code }}
@@ -1022,9 +1022,9 @@ onMounted(() => {
         </div>
 
         <DialogFooter class="flex flex-col sm:flex-row sm:justify-between items-center gap-2">
-          <Button 
-            variant="outline" 
-            size="sm" 
+          <Button
+            variant="outline"
+            size="sm"
             class="text-xs text-destructive hover:bg-destructive/10 cursor-pointer"
             :disabled="regeneratingBackupCodes"
             @click="handleRegenerateBackupCodes"
@@ -1077,8 +1077,8 @@ onMounted(() => {
           <Button variant="outline" size="sm" class="cursor-pointer" @click="showDisableMfaModal = false">
             Cancel
           </Button>
-          <Button 
-            size="sm" 
+          <Button
+            size="sm"
             variant="destructive"
             class="cursor-pointer"
             :disabled="disablingMfa || !disableCode.trim()"

@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
   const allOrganizations = body.allOrganizations === true
   const organizationId = typeof body.organizationId === 'string' ? body.organizationId : null
   if ((allOrganizations || organizationId) && !isPlatformAdminRole(user.role)) {
-    throw createError({ statusCode: 403, statusMessage: "Forbidden: only platform administrators push to other organisations' agents." })
+    throw createError({ statusCode: 403, statusMessage: 'Forbidden: only platform administrators push to other organisations\' agents.' })
   }
   const res = await pkiBackend<TrustBundlePushResult>(event, 'trust-bundle/push', { method: 'POST', body: trustBundlePushRequest({ allOrganizations, organizationId }) })
   return { ...res, message: describeTrustBundlePush(res, allOrganizations) }

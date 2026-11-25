@@ -21,21 +21,111 @@ const devServerFile = (dir: string, file: string) => fileURLToPath(new URL(`./se
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  compatibilityDate: '2025-07-15',
-  future: {
-    compatibilityVersion: 4
+  modules: [
+    // Build-time dev and debug features (`__HEIMDALL_DEV__`, shared/heimdall-build.d.ts): `nuxi dev` builds
+    // contain them, a production `nuxi build` does not (HEIMDALL_DEV_BUILD=true|false overrides). In a build
+    // without them the dev routes and plugins are not registered, the constant is `false` in the app
+    // (Vite define) and the BFF (Nitro replace) so the code behind it is dropped, and the runtime switches
+    // (HEIMDALL_ENABLE_DEV, HEIMDALL_ENABLE_DEBUG, HEIMDALL_ENABLE_SIMULATION) default to off.
+    // `just check-release-frontend` verifies the production output.
+    function heimdallDevFeatures(_options: unknown, nuxt: Nuxt) {
+      const devBuild = isDevFeaturesBuild(process.env, nuxt.options.dev)
+      const literal = JSON.stringify(devBuild)
+      nuxt.options.vite.define = { ...nuxt.options.vite.define, __HEIMDALL_DEV__: literal }
+      nuxt.options.nitro.replace = { ...nuxt.options.nitro.replace, __HEIMDALL_DEV__: literal }
+      if (devBuild) {
+        for (const h of DEV_SERVER_HANDLERS) {
+          nuxt.options.serverHandlers.push({ route: h.route, method: h.method, handler: devServerFile('handlers', h.file) })
+        }
+        nuxt.options.nitro.plugins = [...(nuxt.options.nitro.plugins || []), ...DEV_NITRO_PLUGINS.map(f => devServerFile('plugins', f))]
+      } else {
+        const config = nuxt.options.runtimeConfig
+        config.enableDevFeatures = false
+        config.enableDebugFeatures = false
+        config.enableSimulation = false
+        config.public.enableDevFeatures = false
+        config.public.enableDebugFeatures = false
+        config.public.enableSimulation = false
+      }
+    },
+    '@nuxtjs/i18n',
+    'shadcn-nuxt',
+    '@nuxt/icon',
+    '@vueuse/nuxt',
+    '@nuxtjs/color-mode'
+  ],
+  ssr: true,
+  imports: {
+    dirs: [
+      './app/lib'
+    ]
   },
   // Opt-in (HEIMDALL_NUXT_DEVTOOLS=true): DevTools grows the Vite main process during long dev sessions.
   devtools: { enabled: isNuxtDevtoolsEnabled(process.env) },
+  css: ['~/assets/css/tailwind.css'],
+  colorMode: {
+    classSuffix: '',
+    preference: 'dark',
+    fallback: 'dark'
+  },
+  runtimeConfig: {
+    databaseUrl: process.env.DATABASE_URL,
+    enableDevFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEV) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_DEV !== 'false'),
+    enableDebugFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEBUG) ?? parseEnvBoolean(process.env.HEIMDALL_DEBUG) ?? false,
+    enableSimulation: parseEnvBoolean(process.env.HEIMDALL_ENABLE_SIMULATION) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_SIMULATION !== 'false'),
+    enableTicketing: resolveModuleFlagsFromEnv(process.env).enableTicketing,
+    enableInventory: resolveModuleFlagsFromEnv(process.env).enableInventory,
+    enableTelemetry: resolveModuleFlagsFromEnv(process.env).enableTelemetry,
+    public: {
+      signalrHubUrl: process.env.SIGNALR_HUB_URL || (process.env.NODE_ENV !== 'production' ? 'http://localhost:5099/hubs/maintenance' : '/hubs/maintenance'),
+      // noVNC goes through the BFF's authenticated relay instead of straight to the controller. Only a
+      // default: server/plugins/remoteDesktopRuntimeConfig.ts sets it per page from the run-time
+      // HEIMDALL_REMOTE_DESKTOP_GATEWAY, the switch the relay itself reads.
+      remoteDesktopGateway: process.env.HEIMDALL_REMOTE_DESKTOP_GATEWAY === 'true',
+      enableDevFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEV) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_DEV !== 'false'),
+      enableDebugFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEBUG) ?? parseEnvBoolean(process.env.HEIMDALL_DEBUG) ?? false,
+      enableSimulation: parseEnvBoolean(process.env.HEIMDALL_ENABLE_SIMULATION) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_SIMULATION !== 'false'),
+      enableTicketing: resolveModuleFlagsFromEnv(process.env).enableTicketing,
+      enableInventory: resolveModuleFlagsFromEnv(process.env).enableInventory,
+      enableTelemetry: resolveModuleFlagsFromEnv(process.env).enableTelemetry
+    }
+  },
   sourcemap: {
     server: process.env.NODE_ENV === 'development',
     client: process.env.NODE_ENV === 'development'
   },
-  ssr: true,
-  css: ['~/assets/css/tailwind.css'],
+  future: {
+    compatibilityVersion: 4
+  },
+  experimental: {
+    payloadExtraction: false,
+    appManifest: false
+  },
+  compatibilityDate: '2025-07-15',
+  nitro: {
+    // WebSocket routes (crossws): the remote-desktop gateway (server/api/remote-desktop/[controllerId].ts).
+    experimental: {
+      websocket: true
+    },
+    // Ensure the pg module is externalized correctly for the server to avoid driver issues
+    externals: {
+      external: ['pg'],
+      trace: false
+    },
+    routeRules: {
+      '/**': {
+        headers: {
+          'Content-Security-Policy': 'default-src \'self\'; frame-src \'self\' data: blob:; script-src \'self\' \'unsafe-inline\' \'unsafe-eval\'; worker-src \'self\' blob:; style-src \'self\' \'unsafe-inline\' https://fonts.googleapis.com; font-src \'self\' data: https://fonts.gstatic.com; img-src \'self\' data: blob:; connect-src \'self\' ws: wss: http: https:;',
+          'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'SAMEORIGIN',
+          'Referrer-Policy': 'strict-origin-when-cross-origin'
+        }
+      }
+    }
+  },
   vite: {
     plugins: [
-      tailwindcss(),
+      tailwindcss()
     ],
     build: {
       modulePreload: {
@@ -79,115 +169,6 @@ export default defineNuxtConfig({
           target: process.env.BACKEND_API_URL || 'http://localhost:5099',
           ws: true,
           changeOrigin: true
-        }
-      }
-    }
-  },
-  experimental: {
-    payloadExtraction: false,
-    appManifest: false
-  },
-  modules: [
-    // Build-time dev and debug features (`__HEIMDALL_DEV__`, shared/heimdall-build.d.ts): `nuxi dev` builds
-    // contain them, a production `nuxi build` does not (HEIMDALL_DEV_BUILD=true|false overrides). In a build
-    // without them the dev routes and plugins are not registered, the constant is `false` in the app
-    // (Vite define) and the BFF (Nitro replace) so the code behind it is dropped, and the runtime switches
-    // (HEIMDALL_ENABLE_DEV, HEIMDALL_ENABLE_DEBUG, HEIMDALL_ENABLE_SIMULATION) default to off.
-    // `just check-release-frontend` verifies the production output.
-    function heimdallDevFeatures(_options: unknown, nuxt: Nuxt) {
-      const devBuild = isDevFeaturesBuild(process.env, nuxt.options.dev)
-      const literal = JSON.stringify(devBuild)
-      nuxt.options.vite.define = { ...nuxt.options.vite.define, __HEIMDALL_DEV__: literal }
-      nuxt.options.nitro.replace = { ...nuxt.options.nitro.replace, __HEIMDALL_DEV__: literal }
-      if (devBuild) {
-        for (const h of DEV_SERVER_HANDLERS) {
-          nuxt.options.serverHandlers.push({ route: h.route, method: h.method, handler: devServerFile('handlers', h.file) })
-        }
-        nuxt.options.nitro.plugins = [...(nuxt.options.nitro.plugins || []), ...DEV_NITRO_PLUGINS.map(f => devServerFile('plugins', f))]
-      } else {
-        const config = nuxt.options.runtimeConfig
-        config.enableDevFeatures = false
-        config.enableDebugFeatures = false
-        config.enableSimulation = false
-        config.public.enableDevFeatures = false
-        config.public.enableDebugFeatures = false
-        config.public.enableSimulation = false
-      }
-    },
-    '@nuxtjs/i18n',
-    'shadcn-nuxt',
-    '@nuxt/icon',
-    '@vueuse/nuxt',
-    '@nuxtjs/color-mode'
-  ],
-  i18n: {
-    locales: [
-      { code: 'en', language: 'en-US', name: 'English', file: 'en.json' },
-      { code: 'hu', language: 'hu-HU', name: 'Magyar', file: 'hu.json' }
-    ],
-    defaultLocale: 'en',
-    strategy: 'no_prefix',
-    detectBrowserLanguage: {
-      useCookie: true,
-      cookieKey: 'heimdall_locale',
-      redirectOn: 'root',
-      alwaysRedirect: false,
-      fallbackLocale: 'en'
-    }
-  },
-  colorMode: {
-    classSuffix: '',
-    preference: 'dark',
-    fallback: 'dark'
-  },
-  shadcn: {
-    prefix: '',
-    componentDir: './app/components/ui'
-  },
-  imports: {
-    dirs: [
-      './app/lib'
-    ]
-  },
-  runtimeConfig: {
-    databaseUrl: process.env.DATABASE_URL,
-    enableDevFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEV) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_DEV !== 'false'),
-    enableDebugFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEBUG) ?? parseEnvBoolean(process.env.HEIMDALL_DEBUG) ?? false,
-    enableSimulation: parseEnvBoolean(process.env.HEIMDALL_ENABLE_SIMULATION) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_SIMULATION !== 'false'),
-    enableTicketing: resolveModuleFlagsFromEnv(process.env).enableTicketing,
-    enableInventory: resolveModuleFlagsFromEnv(process.env).enableInventory,
-    enableTelemetry: resolveModuleFlagsFromEnv(process.env).enableTelemetry,
-    public: {
-      signalrHubUrl: process.env.SIGNALR_HUB_URL || (process.env.NODE_ENV !== 'production' ? 'http://localhost:5099/hubs/maintenance' : '/hubs/maintenance'),
-      // noVNC goes through the BFF's authenticated relay instead of straight to the controller. Only a
-      // default: server/plugins/remoteDesktopRuntimeConfig.ts sets it per page from the run-time
-      // HEIMDALL_REMOTE_DESKTOP_GATEWAY, the switch the relay itself reads.
-      remoteDesktopGateway: process.env.HEIMDALL_REMOTE_DESKTOP_GATEWAY === 'true',
-      enableDevFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEV) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_DEV !== 'false'),
-      enableDebugFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEBUG) ?? parseEnvBoolean(process.env.HEIMDALL_DEBUG) ?? false,
-      enableSimulation: parseEnvBoolean(process.env.HEIMDALL_ENABLE_SIMULATION) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_SIMULATION !== 'false'),
-      enableTicketing: resolveModuleFlagsFromEnv(process.env).enableTicketing,
-      enableInventory: resolveModuleFlagsFromEnv(process.env).enableInventory,
-      enableTelemetry: resolveModuleFlagsFromEnv(process.env).enableTelemetry
-    }
-  },
-  nitro: {
-    // WebSocket routes (crossws): the remote-desktop gateway (server/api/remote-desktop/[controllerId].ts).
-    experimental: {
-      websocket: true
-    },
-    // Ensure the pg module is externalized correctly for the server to avoid driver issues
-    externals: {
-      external: ['pg'],
-      trace: false
-    },
-    routeRules: {
-      '/**': {
-        headers: {
-          'Content-Security-Policy': "default-src 'self'; frame-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' ws: wss: http: https:;",
-          'X-Content-Type-Options': 'nosniff',
-          'X-Frame-Options': 'SAMEORIGIN',
-          'Referrer-Policy': 'strict-origin-when-cross-origin'
         }
       }
     }
@@ -272,5 +253,24 @@ export default defineNuxtConfig({
         }
       })
     }
+  },
+  i18n: {
+    locales: [
+      { code: 'en', language: 'en-US', name: 'English', file: 'en.json' },
+      { code: 'hu', language: 'hu-HU', name: 'Magyar', file: 'hu.json' }
+    ],
+    defaultLocale: 'en',
+    strategy: 'no_prefix',
+    detectBrowserLanguage: {
+      useCookie: true,
+      cookieKey: 'heimdall_locale',
+      redirectOn: 'root',
+      alwaysRedirect: false,
+      fallbackLocale: 'en'
+    }
+  },
+  shadcn: {
+    prefix: '',
+    componentDir: './app/components/ui'
   }
 })

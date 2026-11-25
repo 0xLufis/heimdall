@@ -133,7 +133,7 @@ const filteredOptions = computed(() => {
     return internalOptions.value.slice(0, 12)
   }
   const query = normalizeText(rawQuery)
-  return internalOptions.value.filter(item => {
+  return internalOptions.value.filter((item) => {
     const matchLabel = normalizeText(item.label).includes(query)
     const matchSublabel = item.sublabel ? normalizeText(item.sublabel).includes(query) : false
     const matchId = normalizeText(item.id).includes(query)

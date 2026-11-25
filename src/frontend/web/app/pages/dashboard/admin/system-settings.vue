@@ -38,7 +38,7 @@ import {
   ShieldCheckIcon,
   ClockIcon,
   Trash2Icon,
-  LayersIcon,
+  LayersIcon
 } from 'lucide-vue-next'
 
 definePageMeta({
@@ -73,7 +73,7 @@ const masterPolicy = ref({
   allowRemoteExecution: true,
   maxSpoolDiskMb: 500,
   maxMemoryMb: 512,
-  heartbeatIntervalSeconds: 10,
+  heartbeatIntervalSeconds: 10
 })
 
 // General Auth Policy
@@ -81,7 +81,7 @@ const authPolicy = ref({
   sessionTtlMinutes: 1440,
   requireMfaForEngineers: true,
   allowAnonymousTelemetryIngestion: true,
-  maxFailedLoginAttempts: 5,
+  maxFailedLoginAttempts: 5
 })
 
 // Admin Role Delegation (system_admin only). Off unless the backend value is exactly `true`.
@@ -108,7 +108,7 @@ const mfaPolicy = ref({
       targetName: 'SystemAdministrator',
       forceMfa: true,
       timeoutThreshold: 'always',
-      description: 'System administrators must always authenticate with MFA on every sign-in',
+      description: 'System administrators must always authenticate with MFA on every sign-in'
     },
     {
       id: 'rule-engineer',
@@ -116,7 +116,7 @@ const mfaPolicy = ref({
       targetName: 'Engineer',
       forceMfa: true,
       timeoutThreshold: '7d',
-      description: 'Engineers must authenticate with MFA once a week (7 days)',
+      description: 'Engineers must authenticate with MFA once a week (7 days)'
     },
     {
       id: 'rule-technician',
@@ -124,7 +124,7 @@ const mfaPolicy = ref({
       targetName: 'Technician',
       forceMfa: true,
       timeoutThreshold: '30d',
-      description: 'Technicians must authenticate with MFA once a month (30 days)',
+      description: 'Technicians must authenticate with MFA once a month (30 days)'
     },
     {
       id: 'rule-maint-leads',
@@ -132,9 +132,9 @@ const mfaPolicy = ref({
       targetName: 'Maintenance Leads',
       forceMfa: true,
       timeoutThreshold: '14d',
-      description: 'Shift leaders and group leads bi-weekly verification',
-    },
-  ] as MfaRule[],
+      description: 'Shift leaders and group leads bi-weekly verification'
+    }
+  ] as MfaRule[]
 })
 
 // Add New MFA Rule Form
@@ -152,7 +152,6 @@ const knownTargetSuggestions = computed(() => {
   return ['Maintenance Leads', 'Quality Assurance', 'Automation Engineers', 'External Contractors', 'Shift Leaders', 'Plant Operations']
 })
 
-
 // OU certificate auto-enrollment rules (edited on the Certificates tab)
 const ouRules = ref<any[]>([])
 
@@ -160,13 +159,12 @@ const ouRules = ref<any[]>([])
 const adOus = ref<any[]>([])
 const adHostModalOpen = ref(false)
 
-
 // OT Integrations
 const integrations = ref({
   opcUaEndpoint: 'opc.tcp://0.0.0.0:4840/Heimdall',
   opcUaSecurityPolicy: 'Basic256Sha256',
   copiaWebhookUrl: '/api/v1/integrations/copia/webhook',
-  copiaAutoSyncEnabled: true,
+  copiaAutoSyncEnabled: true
 })
 
 async function loadAllData() {
@@ -219,7 +217,6 @@ async function loadAllData() {
       console.warn('[system-settings] Active Directory OUs unavailable:', err)
     }
 
-
     // 5. OU Certificate Rules (counted on the AD tab; the Certificates tab lists them)
     try {
       let rulesRes: any = null
@@ -256,7 +253,7 @@ async function saveCurrentCategory() {
     if (activeTab.value === 'agent-master') {
       await $fetch('/api/proxy/v1/systemsettings/AgentMasterTemplate', {
         method: 'PUT',
-        body: { valueJson: JSON.stringify(masterPolicy.value) },
+        body: { valueJson: JSON.stringify(masterPolicy.value) }
       })
       // Then sign and queue it, scoped to the active organisation unless a system administrator
       // explicitly targets every organisation (backend PushMasterPolicyDto).
@@ -266,7 +263,7 @@ async function saveCurrentCategory() {
       try {
         const res = await $fetch<{ dispatchedCount?: number; skippedCount?: number }>('/api/proxy/v1/systemsettings/push-agent-master-policy', {
           method: 'POST',
-          body: masterPolicyPushBody(masterPolicy.value, scope),
+          body: masterPolicyPushBody(masterPolicy.value, scope)
         })
         message.value = describeMasterPolicyPush(res, scope)
       } catch (pushErr) {
@@ -277,25 +274,25 @@ async function saveCurrentCategory() {
       // Save global auth policy
       await $fetch('/api/proxy/v1/systemsettings/AuthPolicy', {
         method: 'PUT',
-        body: { valueJson: JSON.stringify(authPolicy.value) },
+        body: { valueJson: JSON.stringify(authPolicy.value) }
       })
       // Save MFA Policy
       try {
         await $fetch('/api/proxy/v1/systemsettings/mfa-policy', {
           method: 'PUT',
-          body: mfaPolicy.value,
+          body: mfaPolicy.value
         })
       } catch {
         await $fetch('/api/system/mfa-policy', {
           method: 'PUT',
-          body: mfaPolicy.value,
+          body: mfaPolicy.value
         })
       }
       // Save Admin Role Delegation (always both switches, as explicit booleans)
       try {
         await $fetch('/api/proxy/v1/systemsettings/admin-role-delegation', {
           method: 'PUT',
-          body: normalizeAdminRoleDelegation(adminRoleDelegation.value),
+          body: normalizeAdminRoleDelegation(adminRoleDelegation.value)
         })
         setAdminRoleDelegation(adminRoleDelegation.value)
       } catch (err) {
@@ -307,9 +304,9 @@ async function saveCurrentCategory() {
         body: {
           valueJson: JSON.stringify({
             endpoint: integrations.value.opcUaEndpoint,
-            securityPolicy: integrations.value.opcUaSecurityPolicy,
-          }),
-        },
+            securityPolicy: integrations.value.opcUaSecurityPolicy
+          })
+        }
       })
     }
     message.value = 'Configuration successfully persisted.'
@@ -330,7 +327,7 @@ function addMfaRule() {
     forceMfa: newRuleForceMfa.value,
     timeoutThreshold: newRuleThreshold.value,
     customDays: newRuleThreshold.value === 'custom' ? newRuleCustomDays.value : undefined,
-    description: newRuleDescription.value.trim() || `Enforce MFA for ${newRuleTargetType.value} '${newRuleTargetName.value}'`,
+    description: newRuleDescription.value.trim() || `Enforce MFA for ${newRuleTargetType.value} '${newRuleTargetName.value}'`
   }
 
   mfaPolicy.value.rules.push(rule)
@@ -343,8 +340,6 @@ function removeMfaRule(id: string) {
   mfaPolicy.value.rules = mfaPolicy.value.rules.filter(r => r.id !== id)
   saveCurrentCategory()
 }
-
-
 
 // The tab body is a form skeleton in the server render and until the first load settles: the forms
 // start from built-in defaults that the stored settings replace, so they are not shown (or editable)
@@ -416,517 +411,517 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
 
     <SkeletonPage v-if="showSkeleton" variant="form" :header="false" label="Loading system settings..." data-testid="system-settings-skeleton" />
     <template v-else>
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <!-- TAB 1: MFA Policy & Timeout Governance                            -->
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <div v-if="activeTab === 'auth'" id="system-settings-panel-auth" role="tabpanel" aria-labelledby="system-settings-tab-auth" class="space-y-6">
-      <!-- Admin Role Delegation & Pseudo-IT Admin Governance Card (SysAdmin Privileged) -->
-      <Card class="bg-card border-border">
-        <CardHeader>
-          <div class="flex items-center justify-between">
-            <div>
-              <CardTitle class="text-base text-foreground flex items-center gap-2">
-                <ShieldCheckIcon class="h-5 w-5 text-cyan-600 dark:text-cyan-400" />
-                Admin Role Delegation & Inheritance Governance
-              </CardTitle>
-              <CardDescription class="text-xs text-muted-foreground">
-                Configure dynamic administrative privileges and pseudo-role inheritance. System Administrators can delegate IT Site Admin authority to Heimdall platform administrators.
-              </CardDescription>
-            </div>
-            <Badge variant="outline" class="border-cyan-500/40 text-cyan-700 dark:text-cyan-400 text-xs">
-              SysAdmin Privileged
-            </Badge>
-          </div>
-        </CardHeader>
-        <CardContent class="space-y-4">
-          <div class="p-4 rounded-lg bg-muted/40 border border-border flex items-center justify-between gap-4">
-            <div>
-              <div class="text-sm font-bold text-foreground flex items-center gap-2">
-                <span>Heimdall Admins are Pseudo IT-Admins</span>
-                <Badge variant="secondary" class="text-2xs bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30">
-                  {{ adminRoleDelegation.heimdallAdminIsPseudoItAdmin ? 'Active' : 'Disabled' }}
-                </Badge>
-              </div>
-              <p class="text-xs text-muted-foreground mt-1">
-                When enabled, users with role <code class="text-muted-foreground">heimdall_admin</code> automatically inherit full IT Site Admin privileges (<code class="text-cyan-700 dark:text-cyan-300">it_site_admin</code> / <code class="text-cyan-700 dark:text-cyan-300">it_admin</code>), allowing them to approve/revoke Active Directory & Entra ID OUs for Read/Write host ingestion and govern PKI mTLS root certificate rules.
-              </p>
-            </div>
-            <RbacTooltip :disabled="!isSystemAdmin" :tooltip="RBAC_TOOLTIPS.SYSTEM_ADMIN">
-              <input
-                type="checkbox"
-                :disabled="!isSystemAdmin"
-                v-model="adminRoleDelegation.heimdallAdminIsPseudoItAdmin"
-                class="h-5 w-5 rounded border-input bg-background text-cyan-600 focus:ring-cyan-500 shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              />
-            </RbacTooltip>
-          </div>
-
-          <div class="p-4 rounded-lg bg-muted/40 border border-border flex items-center justify-between gap-4">
-            <div>
-              <div class="text-sm font-bold text-foreground">
-                Engineering Admin Main App User Creation
-              </div>
-              <p class="text-xs text-muted-foreground mt-1">
-                Allows <code class="text-amber-700 dark:text-amber-300">engineering_admin</code> users to create and administer application accounts in <code class="text-foreground font-mono">/dashboard/users</code> (Identity Studio stays reserved to platform administrators). Off by default; enforced by the BFF.
-              </p>
-            </div>
-            <RbacTooltip :disabled="!isSystemAdmin" :tooltip="RBAC_TOOLTIPS.SYSTEM_ADMIN">
-              <input
-                type="checkbox"
-                :disabled="!isSystemAdmin"
-                v-model="adminRoleDelegation.allowEngineeringAdminUserCreation"
-                class="h-5 w-5 rounded border-input bg-background text-amber-600 focus:ring-amber-500 shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              />
-            </RbacTooltip>
-          </div>
-        </CardContent>
-      </Card>
-
-      <!-- Master MFA & Inactivity Settings Card -->
-      <Card class="bg-card border-border">
-        <CardHeader>
-          <div class="flex items-center justify-between">
-            <div>
-              <CardTitle class="text-base text-foreground flex items-center gap-2">
-                <KeyIcon class="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
-                Adaptive MFA Governance & Session Lifetimes
-              </CardTitle>
-              <CardDescription class="text-xs text-muted-foreground">
-                Force multi-factor authentication (FIDO2 / WebAuthn / TOTP) for any group or role with configurable timeout thresholds.
-              </CardDescription>
-            </div>
-            <div class="flex items-center gap-3">
-              <span class="text-xs text-foreground font-medium">Global MFA Enforced</span>
-              <input
-                type="checkbox"
-                v-model="mfaPolicy.enabled"
-                class="h-5 w-5 rounded border-input bg-background text-indigo-600 focus:ring-indigo-500"
-              />
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent class="space-y-4">
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label class="text-xs font-semibold text-muted-foreground">Default Timeout Threshold</label>
-              <NativeSelect
-                v-model="mfaPolicy.defaultThreshold"
-                aria-label="Default Timeout Threshold"
-                size="md"
-                block
-                wrapper-class="mt-1.5"
-              >
-                <option value="always">Always (Every sign-in)</option>
-                <option value="12h">12 Hours</option>
-                <option value="24h">24 Hours (Daily)</option>
-                <option value="7d">Once a Week (7 Days)</option>
-                <option value="14d">Bi-weekly (14 Days)</option>
-                <option value="30d">Once a Month (30 Days)</option>
-                <option value="90d">Quarterly (90 Days)</option>
-                <option value="never">Never (Session TTL only)</option>
-              </NativeSelect>
-            </div>
-            <div>
-              <label class="text-xs font-semibold text-muted-foreground">Session Inactivity TTL (Minutes)</label>
-              <Input type="number" v-model.number="authPolicy.sessionTtlMinutes" class="mt-1.5 bg-background border-border text-foreground" />
-            </div>
-            <div>
-              <label class="text-xs font-semibold text-muted-foreground">Max Failed Login Lockout</label>
-              <Input type="number" v-model.number="authPolicy.maxFailedLoginAttempts" class="mt-1.5 bg-background border-border text-foreground" />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <!-- MFA Group & Role Threshold Enforcement Table -->
-      <Card class="bg-card border-border">
-        <CardHeader>
-          <CardTitle class="text-base text-foreground flex items-center justify-between">
-            <span>Enforced Group & Role Policies</span>
-            <Badge variant="outline" class="border-indigo-500/40 text-indigo-600 dark:text-indigo-400">
-              {{ mfaPolicy.rules.length }} Active Rules
-            </Badge>
-          </CardTitle>
-          <CardDescription class="text-xs text-muted-foreground">
-            Rules evaluate in sequence. Roles and security groups can have independent timeouts (e.g. Always for Sys Admins, Weekly for Engineers, Monthly for Technicians).
-          </CardDescription>
-        </CardHeader>
-        <CardContent class="space-y-4">
-          <div class="overflow-x-auto rounded-lg border border-border">
-            <table class="w-full text-left text-sm">
-              <thead class="bg-muted/50 text-xs text-muted-foreground border-b border-border">
-                <tr>
-                  <th class="px-4 py-3">Target Scope</th>
-                  <th class="px-4 py-3">Role / Security Group</th>
-                  <th class="px-4 py-3">MFA Timeout Threshold</th>
-                  <th class="px-4 py-3">Policy Rationale</th>
-                  <th class="px-4 py-3 text-center">Enforce MFA</th>
-                  <th class="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-border font-sans">
-                <tr v-for="rule in mfaPolicy.rules" :key="rule.id" class="hover:bg-muted/40 transition-colors">
-                  <td class="px-4 py-3">
-                    <Badge
-                      :class="rule.targetType === 'role' ? 'bg-muted text-muted-foreground border-border' : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30'"
-                    >
-                      {{ rule.targetType.toUpperCase() }}
-                    </Badge>
-                  </td>
-                  <td class="px-4 py-3 font-semibold text-foreground">
-                    {{ rule.targetName }}
-                  </td>
-                  <td class="px-4 py-3">
-                    <div class="flex items-center gap-1.5">
-                      <ClockIcon class="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-                      <span class="font-mono text-xs text-indigo-700 dark:text-indigo-300">
-                        <template v-if="rule.timeoutThreshold === 'always'">Always (Every sign-in)</template>
-                        <template v-else-if="rule.timeoutThreshold === '7d'">Once a week (7 days)</template>
-                        <template v-else-if="rule.timeoutThreshold === '30d'">Once a month (30 days)</template>
-                        <template v-else-if="rule.timeoutThreshold === 'custom'">{{ rule.customDays }} days (Custom)</template>
-                        <template v-else>{{ rule.timeoutThreshold }}</template>
-                      </span>
-                    </div>
-                  </td>
-                  <td class="px-4 py-3 text-xs text-muted-foreground">
-                    {{ rule.description || 'Configured via governance policy' }}
-                  </td>
-                  <td class="px-4 py-3 text-center">
-                    <input
-                      type="checkbox"
-                      v-model="rule.forceMfa"
-                      class="h-4 w-4 rounded border-input bg-background text-indigo-600 focus:ring-indigo-500"
-                    />
-                  </td>
-                  <td class="px-4 py-3 text-right">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      class="text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10 h-8 px-2"
-                      @click="removeMfaRule(rule.id)"
-                    >
-                      <Trash2Icon class="h-4 w-4" />
-                    </Button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <!-- Add Group / Role Rule Section -->
-          <div class="p-4 rounded-lg border border-border bg-muted/30 space-y-3">
-            <h4 class="text-xs font-semibold text-foreground uppercase tracking-wide flex items-center gap-1.5">
-              <PlusIcon class="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-              Add Group or Role MFA Requirement
-            </h4>
-
-            <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <!-- TAB 1: MFA Policy & Timeout Governance                            -->
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <div v-if="activeTab === 'auth'" id="system-settings-panel-auth" role="tabpanel" aria-labelledby="system-settings-tab-auth" class="space-y-6">
+        <!-- Admin Role Delegation & Pseudo-IT Admin Governance Card (SysAdmin Privileged) -->
+        <Card class="bg-card border-border">
+          <CardHeader>
+            <div class="flex items-center justify-between">
               <div>
-                <label class="text-2xs font-medium text-muted-foreground">Target Type</label>
-                <SegmentedControl
-                  v-model="newRuleTargetType"
-                  aria-label="Target Type"
-                  :options="[{ value: 'group', label: 'Security Group' }, { value: 'role', label: 'System Role' }]"
-                  block
-                  class="mt-1"
-                />
+                <CardTitle class="text-base text-foreground flex items-center gap-2">
+                  <ShieldCheckIcon class="h-5 w-5 text-cyan-600 dark:text-cyan-400" />
+                  Admin Role Delegation & Inheritance Governance
+                </CardTitle>
+                <CardDescription class="text-xs text-muted-foreground">
+                  Configure dynamic administrative privileges and pseudo-role inheritance. System Administrators can delegate IT Site Admin authority to Heimdall platform administrators.
+                </CardDescription>
               </div>
-
-              <div class="md:col-span-2">
-                <label class="text-2xs font-medium text-muted-foreground">Group / Role Identifier (Query or Free Text)</label>
-                <Input
-                  v-model="newRuleTargetName"
-                  placeholder="e.g. Quality Assurance or Maintenance Leads"
-                  class="mt-1 h-8 bg-background border-border text-xs text-foreground"
-                />
-                <!-- Suggestions -->
-                <div class="mt-1 flex flex-wrap gap-1">
-                  <button
-                    v-for="s in knownTargetSuggestions"
-                    :key="s"
-                    type="button"
-                    @click="newRuleTargetName = s"
-                    class="text-2xs px-1.5 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border/50 text-foreground transition-colors"
-                  >
-                    {{ s }}
-                  </button>
+              <Badge variant="outline" class="border-cyan-500/40 text-cyan-700 dark:text-cyan-400 text-xs">
+                SysAdmin Privileged
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent class="space-y-4">
+            <div class="p-4 rounded-lg bg-muted/40 border border-border flex items-center justify-between gap-4">
+              <div>
+                <div class="text-sm font-bold text-foreground flex items-center gap-2">
+                  <span>Heimdall Admins are Pseudo IT-Admins</span>
+                  <Badge variant="secondary" class="text-2xs bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30">
+                    {{ adminRoleDelegation.heimdallAdminIsPseudoItAdmin ? 'Active' : 'Disabled' }}
+                  </Badge>
                 </div>
+                <p class="text-xs text-muted-foreground mt-1">
+                  When enabled, users with role <code class="text-muted-foreground">heimdall_admin</code> automatically inherit full IT Site Admin privileges (<code class="text-cyan-700 dark:text-cyan-300">it_site_admin</code> / <code class="text-cyan-700 dark:text-cyan-300">it_admin</code>), allowing them to approve/revoke Active Directory & Entra ID OUs for Read/Write host ingestion and govern PKI mTLS root certificate rules.
+                </p>
               </div>
+              <RbacTooltip :disabled="!isSystemAdmin" :tooltip="RBAC_TOOLTIPS.SYSTEM_ADMIN">
+                <input
+                  type="checkbox"
+                  :disabled="!isSystemAdmin"
+                  v-model="adminRoleDelegation.heimdallAdminIsPseudoItAdmin"
+                  class="h-5 w-5 rounded border-input bg-background text-cyan-600 focus:ring-cyan-500 shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                />
+              </RbacTooltip>
+            </div>
 
+            <div class="p-4 rounded-lg bg-muted/40 border border-border flex items-center justify-between gap-4">
               <div>
-                <label class="text-2xs font-medium text-muted-foreground">MFA Threshold</label>
+                <div class="text-sm font-bold text-foreground">
+                  Engineering Admin Main App User Creation
+                </div>
+                <p class="text-xs text-muted-foreground mt-1">
+                  Allows <code class="text-amber-700 dark:text-amber-300">engineering_admin</code> users to create and administer application accounts in <code class="text-foreground font-mono">/dashboard/users</code> (Identity Studio stays reserved to platform administrators). Off by default; enforced by the BFF.
+                </p>
+              </div>
+              <RbacTooltip :disabled="!isSystemAdmin" :tooltip="RBAC_TOOLTIPS.SYSTEM_ADMIN">
+                <input
+                  type="checkbox"
+                  :disabled="!isSystemAdmin"
+                  v-model="adminRoleDelegation.allowEngineeringAdminUserCreation"
+                  class="h-5 w-5 rounded border-input bg-background text-amber-600 focus:ring-amber-500 shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                />
+              </RbacTooltip>
+            </div>
+          </CardContent>
+        </Card>
+
+        <!-- Master MFA & Inactivity Settings Card -->
+        <Card class="bg-card border-border">
+          <CardHeader>
+            <div class="flex items-center justify-between">
+              <div>
+                <CardTitle class="text-base text-foreground flex items-center gap-2">
+                  <KeyIcon class="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+                  Adaptive MFA Governance & Session Lifetimes
+                </CardTitle>
+                <CardDescription class="text-xs text-muted-foreground">
+                  Force multi-factor authentication (FIDO2 / WebAuthn / TOTP) for any group or role with configurable timeout thresholds.
+                </CardDescription>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="text-xs text-foreground font-medium">Global MFA Enforced</span>
+                <input
+                  type="checkbox"
+                  v-model="mfaPolicy.enabled"
+                  class="h-5 w-5 rounded border-input bg-background text-indigo-600 focus:ring-indigo-500"
+                />
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent class="space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label class="text-xs font-semibold text-muted-foreground">Default Timeout Threshold</label>
                 <NativeSelect
-                  v-model="newRuleThreshold"
-                  aria-label="MFA Threshold"
-                  size="sm"
+                  v-model="mfaPolicy.defaultThreshold"
+                  aria-label="Default Timeout Threshold"
+                  size="md"
                   block
-                  wrapper-class="mt-1"
+                  wrapper-class="mt-1.5"
                 >
                   <option value="always">Always (Every sign-in)</option>
                   <option value="12h">12 Hours</option>
-                  <option value="24h">24 Hours</option>
-                  <option value="7d">Once a Week (7 days)</option>
-                  <option value="14d">Bi-weekly (14 days)</option>
-                  <option value="30d">Once a Month (30 days)</option>
-                  <option value="90d">Quarterly (90 days)</option>
-                  <option value="custom">Custom Days</option>
+                  <option value="24h">24 Hours (Daily)</option>
+                  <option value="7d">Once a Week (7 Days)</option>
+                  <option value="14d">Bi-weekly (14 Days)</option>
+                  <option value="30d">Once a Month (30 Days)</option>
+                  <option value="90d">Quarterly (90 Days)</option>
+                  <option value="never">Never (Session TTL only)</option>
                 </NativeSelect>
-                <div v-if="newRuleThreshold === 'custom'" class="mt-1">
-                  <Input
-                    type="number"
-                    min="1"
-                    v-model.number="newRuleCustomDays"
-                    placeholder="Days"
-                    class="h-7 bg-background border-border text-xs text-foreground"
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-muted-foreground">Session Inactivity TTL (Minutes)</label>
+                <Input type="number" v-model.number="authPolicy.sessionTtlMinutes" class="mt-1.5 bg-background border-border text-foreground" />
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-muted-foreground">Max Failed Login Lockout</label>
+                <Input type="number" v-model.number="authPolicy.maxFailedLoginAttempts" class="mt-1.5 bg-background border-border text-foreground" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <!-- MFA Group & Role Threshold Enforcement Table -->
+        <Card class="bg-card border-border">
+          <CardHeader>
+            <CardTitle class="text-base text-foreground flex items-center justify-between">
+              <span>Enforced Group & Role Policies</span>
+              <Badge variant="outline" class="border-indigo-500/40 text-indigo-600 dark:text-indigo-400">
+                {{ mfaPolicy.rules.length }} Active Rules
+              </Badge>
+            </CardTitle>
+            <CardDescription class="text-xs text-muted-foreground">
+              Rules evaluate in sequence. Roles and security groups can have independent timeouts (e.g. Always for Sys Admins, Weekly for Engineers, Monthly for Technicians).
+            </CardDescription>
+          </CardHeader>
+          <CardContent class="space-y-4">
+            <div class="overflow-x-auto rounded-lg border border-border">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-muted/50 text-xs text-muted-foreground border-b border-border">
+                  <tr>
+                    <th class="px-4 py-3">Target Scope</th>
+                    <th class="px-4 py-3">Role / Security Group</th>
+                    <th class="px-4 py-3">MFA Timeout Threshold</th>
+                    <th class="px-4 py-3">Policy Rationale</th>
+                    <th class="px-4 py-3 text-center">Enforce MFA</th>
+                    <th class="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-border font-sans">
+                  <tr v-for="rule in mfaPolicy.rules" :key="rule.id" class="hover:bg-muted/40 transition-colors">
+                    <td class="px-4 py-3">
+                      <Badge
+                        :class="rule.targetType === 'role' ? 'bg-muted text-muted-foreground border-border' : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30'"
+                      >
+                        {{ rule.targetType.toUpperCase() }}
+                      </Badge>
+                    </td>
+                    <td class="px-4 py-3 font-semibold text-foreground">
+                      {{ rule.targetName }}
+                    </td>
+                    <td class="px-4 py-3">
+                      <div class="flex items-center gap-1.5">
+                        <ClockIcon class="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                        <span class="font-mono text-xs text-indigo-700 dark:text-indigo-300">
+                          <template v-if="rule.timeoutThreshold === 'always'">Always (Every sign-in)</template>
+                          <template v-else-if="rule.timeoutThreshold === '7d'">Once a week (7 days)</template>
+                          <template v-else-if="rule.timeoutThreshold === '30d'">Once a month (30 days)</template>
+                          <template v-else-if="rule.timeoutThreshold === 'custom'">{{ rule.customDays }} days (Custom)</template>
+                          <template v-else>{{ rule.timeoutThreshold }}</template>
+                        </span>
+                      </div>
+                    </td>
+                    <td class="px-4 py-3 text-xs text-muted-foreground">
+                      {{ rule.description || 'Configured via governance policy' }}
+                    </td>
+                    <td class="px-4 py-3 text-center">
+                      <input
+                        type="checkbox"
+                        v-model="rule.forceMfa"
+                        class="h-4 w-4 rounded border-input bg-background text-indigo-600 focus:ring-indigo-500"
+                      />
+                    </td>
+                    <td class="px-4 py-3 text-right">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        class="text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10 h-8 px-2"
+                        @click="removeMfaRule(rule.id)"
+                      >
+                        <Trash2Icon class="h-4 w-4" />
+                      </Button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Add Group / Role Rule Section -->
+            <div class="p-4 rounded-lg border border-border bg-muted/30 space-y-3">
+              <h4 class="text-xs font-semibold text-foreground uppercase tracking-wide flex items-center gap-1.5">
+                <PlusIcon class="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                Add Group or Role MFA Requirement
+              </h4>
+
+              <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
+                <div>
+                  <label class="text-2xs font-medium text-muted-foreground">Target Type</label>
+                  <SegmentedControl
+                    v-model="newRuleTargetType"
+                    aria-label="Target Type"
+                    :options="[{ value: 'group', label: 'Security Group' }, { value: 'role', label: 'System Role' }]"
+                    block
+                    class="mt-1"
                   />
                 </div>
+
+                <div class="md:col-span-2">
+                  <label class="text-2xs font-medium text-muted-foreground">Group / Role Identifier (Query or Free Text)</label>
+                  <Input
+                    v-model="newRuleTargetName"
+                    placeholder="e.g. Quality Assurance or Maintenance Leads"
+                    class="mt-1 h-8 bg-background border-border text-xs text-foreground"
+                  />
+                  <!-- Suggestions -->
+                  <div class="mt-1 flex flex-wrap gap-1">
+                    <button
+                      v-for="s in knownTargetSuggestions"
+                      :key="s"
+                      type="button"
+                      @click="newRuleTargetName = s"
+                      class="text-2xs px-1.5 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border/50 text-foreground transition-colors"
+                    >
+                      {{ s }}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="text-2xs font-medium text-muted-foreground">MFA Threshold</label>
+                  <NativeSelect
+                    v-model="newRuleThreshold"
+                    aria-label="MFA Threshold"
+                    size="sm"
+                    block
+                    wrapper-class="mt-1"
+                  >
+                    <option value="always">Always (Every sign-in)</option>
+                    <option value="12h">12 Hours</option>
+                    <option value="24h">24 Hours</option>
+                    <option value="7d">Once a Week (7 days)</option>
+                    <option value="14d">Bi-weekly (14 days)</option>
+                    <option value="30d">Once a Month (30 days)</option>
+                    <option value="90d">Quarterly (90 days)</option>
+                    <option value="custom">Custom Days</option>
+                  </NativeSelect>
+                  <div v-if="newRuleThreshold === 'custom'" class="mt-1">
+                    <Input
+                      type="number"
+                      min="1"
+                      v-model.number="newRuleCustomDays"
+                      placeholder="Days"
+                      class="h-7 bg-background border-border text-xs text-foreground"
+                    />
+                  </div>
+                </div>
+
+                <div class="flex items-end">
+                  <Button
+                    size="sm"
+                    class="w-full h-8 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium"
+                    :disabled="!newRuleTargetName.trim()"
+                    @click="addMfaRule"
+                  >
+                    <PlusIcon class="h-3.5 w-3.5 mr-1" />
+                    Enforce Policy Rule
+                  </Button>
+                </div>
               </div>
+            </div>
+          </CardContent>
+        </Card>
 
-              <div class="flex items-end">
-                <Button
-                  size="sm"
-                  class="w-full h-8 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium"
-                  :disabled="!newRuleTargetName.trim()"
-                  @click="addMfaRule"
-                >
-                  <PlusIcon class="h-3.5 w-3.5 mr-1" />
-                  Enforce Policy Rule
-                </Button>
+        <!-- Interactive Live Evaluation Sandbox -->
+        <MfaPolicySandbox />
+      </div>
+
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <!-- TAB 2: Active Directory & VLAN Host Discovery                     -->
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <div v-if="activeTab === 'vlan-ad-import'" id="system-settings-panel-vlan-ad-import" role="tabpanel" aria-labelledby="system-settings-tab-vlan-ad-import" class="space-y-6">
+        <Card class="bg-card border-border">
+          <CardHeader>
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <CardTitle class="text-base text-foreground flex items-center gap-2">
+                  <FolderTreeIcon class="h-5 w-5 text-cyan-600 dark:text-cyan-400" />
+                  Active Directory Organizational Units (VLAN Partitioned)
+                </CardTitle>
+                <CardDescription class="text-xs text-muted-foreground">
+                  Discover factory floor IPCs, PLCs, and edge nodes grouped by network VLAN via corporate Active Directory OUs.
+                </CardDescription>
               </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <!-- Interactive Live Evaluation Sandbox -->
-      <MfaPolicySandbox />
-    </div>
-
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <!-- TAB 2: Active Directory & VLAN Host Discovery                     -->
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <div v-if="activeTab === 'vlan-ad-import'" id="system-settings-panel-vlan-ad-import" role="tabpanel" aria-labelledby="system-settings-tab-vlan-ad-import" class="space-y-6">
-      <Card class="bg-card border-border">
-        <CardHeader>
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <CardTitle class="text-base text-foreground flex items-center gap-2">
-                <FolderTreeIcon class="h-5 w-5 text-cyan-600 dark:text-cyan-400" />
-                Active Directory Organizational Units (VLAN Partitioned)
-              </CardTitle>
-              <CardDescription class="text-xs text-muted-foreground">
-                Discover factory floor IPCs, PLCs, and edge nodes grouped by network VLAN via corporate Active Directory OUs.
-              </CardDescription>
-            </div>
-            <RbacButton
-              size="sm"
-              capability="canManageActiveDirectory"
-              class="bg-cyan-600 hover:bg-cyan-500 text-white font-medium"
-              @click="adHostModalOpen = true"
-            >
-              Launch Host Ingestion Wizard
-            </RbacButton>
-          </div>
-        </CardHeader>
-        <CardContent class="space-y-6">
-          <!-- Summary Badges -->
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div class="p-3 rounded-lg bg-muted/40 border border-border">
-              <div class="text-xs text-muted-foreground">Total OUs Discovered</div>
-              <div class="text-xl font-bold text-foreground mt-1">{{ adOus.length }}</div>
-            </div>
-            <div class="p-3 rounded-lg bg-muted/40 border border-border">
-              <div class="text-xs text-muted-foreground">Isolated VLANs</div>
-              <div class="text-xl font-bold text-cyan-600 dark:text-cyan-400 mt-1">5 VLANs</div>
-            </div>
-            <div class="p-3 rounded-lg bg-muted/40 border border-border">
-              <div class="text-xs text-muted-foreground">Candidate Edge Hosts</div>
-              <div class="text-xl font-bold text-foreground mt-1">
-                {{ adOus.reduce((acc, o) => acc + (o.candidateHosts?.length || 0), 0) }}
-              </div>
-            </div>
-            <div class="p-3 rounded-lg bg-muted/40 border border-border">
-              <div class="text-xs text-muted-foreground">Auto-Enroll Profiles</div>
-              <div class="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{{ ouRules.length }} Active</div>
-            </div>
-          </div>
-
-          <!-- OUs Table -->
-          <div class="overflow-x-auto rounded-lg border border-border">
-            <table class="w-full text-left text-sm">
-              <thead class="bg-muted/50 text-muted-foreground text-xs border-b border-border">
-                <tr>
-                  <th class="px-4 py-3">OU Name & Path</th>
-                  <th class="px-4 py-3">VLAN ID & Subnet</th>
-                  <th class="px-4 py-3">Factory Location</th>
-                  <th class="px-4 py-3">Functional Purpose</th>
-                  <th class="px-4 py-3">Technology Type</th>
-                  <th class="px-4 py-3 text-right">Host Count</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-border font-sans">
-                <tr v-for="ou in adOus" :key="ou.ouPath" class="hover:bg-muted/40 transition-colors">
-                  <td class="px-4 py-3">
-                    <div class="font-semibold text-foreground">{{ ou.name }}</div>
-                    <div class="text-2xs font-mono text-muted-foreground">{{ ou.ouPath }}</div>
-                  </td>
-                  <td class="px-4 py-3">
-                    <Badge class="bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30 text-xs">
-                      VLAN {{ ou.vlanId }}
-                    </Badge>
-                    <div class="text-2xs font-mono text-muted-foreground mt-0.5">{{ ou.subnet }}</div>
-                  </td>
-                  <td class="px-4 py-3 text-xs text-foreground">{{ ou.location }}</td>
-                  <td class="px-4 py-3 text-xs text-muted-foreground">{{ ou.purpose }}</td>
-                  <td class="px-4 py-3">
-                    <Badge variant="outline" class="border-border text-foreground text-xs">
-                      {{ ou.machineType }}
-                    </Badge>
-                  </td>
-                  <td class="px-4 py-3 text-right font-mono font-semibold text-foreground">
-                    {{ ou.candidateHosts?.length || 0 }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <!-- TAB 3: Project Root CA & OU Certificate Rules                     -->
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <CertificatesSettingsTab v-if="activeTab === 'certificates'" id="system-settings-panel-certificates" role="tabpanel" aria-labelledby="system-settings-tab-certificates" v-model:message="message" v-model:error="error" v-model:ou-rules="ouRules" />
-
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <!-- TAB 4: Agent Fleet Master Template                                -->
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <div v-if="activeTab === 'agent-master'" id="system-settings-panel-agent-master" role="tabpanel" aria-labelledby="system-settings-tab-agent-master" class="space-y-6">
-      <!-- Who the backend's rate limits are turning away (a flooding agent shows here). -->
-      <ThrottledReportersPanel />
-      <Card class="bg-card border-border">
-        <CardHeader>
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <CardTitle class="text-base text-foreground">Edge Fleet Master Policy Template (V1)</CardTitle>
-              <CardDescription class="text-xs text-muted-foreground">
-                Enforces cryptographically signed baseline configurations, disk spool encryption, and execution constraints across all IPCs.
-              </CardDescription>
-            </div>
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <label v-if="isSystemAdmin" class="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="policy-push-all-orgs">
-                <input v-model="policyPushAllOrganizations" type="checkbox" class="h-4 w-4 rounded border-input" />
-                All organisations
-              </label>
-              <RbacButton size="sm" capability="canAdministerSystem" class="bg-primary hover:bg-primary/90 text-white text-xs" @click="saveCurrentCategory">
-                <SendIcon class="h-3.5 w-3.5 mr-1.5" />
-                {{ policyPushAllOrganizations && isSystemAdmin ? 'Push Policy to All Organisations' : 'Push Policy to Organisation' }}
+              <RbacButton
+                size="sm"
+                capability="canManageActiveDirectory"
+                class="bg-cyan-600 hover:bg-cyan-500 text-white font-medium"
+                @click="adHostModalOpen = true"
+              >
+                Launch Host Ingestion Wizard
               </RbacButton>
             </div>
-          </div>
-        </CardHeader>
-        <CardContent class="space-y-6">
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div class="flex items-center justify-between p-4 rounded-lg border border-border bg-muted/40">
-              <div>
-                <div class="font-medium text-sm text-foreground">Hardware-Bound Cryptographic Sealing</div>
-                <div class="text-xs text-muted-foreground mt-0.5">Binds secrets and agent tokens to CPU/Machine-ID and TPM state</div>
+          </CardHeader>
+          <CardContent class="space-y-6">
+            <!-- Summary Badges -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div class="p-3 rounded-lg bg-muted/40 border border-border">
+                <div class="text-xs text-muted-foreground">Total OUs Discovered</div>
+                <div class="text-xl font-bold text-foreground mt-1">{{ adOus.length }}</div>
               </div>
-              <input type="checkbox" v-model="masterPolicy.enforceHardwareBinding" class="h-5 w-5 rounded border-input bg-background text-muted-foreground focus:ring-ring" />
-            </div>
-
-            <div class="flex items-center justify-between p-4 rounded-lg border border-border bg-muted/40">
-              <div>
-                <div class="font-medium text-sm text-foreground">Allow Remote Diagnostic & File Checks</div>
-                <div class="text-xs text-muted-foreground mt-0.5">Master kill-switch for remote commands (locked to Engineering role)</div>
+              <div class="p-3 rounded-lg bg-muted/40 border border-border">
+                <div class="text-xs text-muted-foreground">Isolated VLANs</div>
+                <div class="text-xl font-bold text-cyan-600 dark:text-cyan-400 mt-1">5 VLANs</div>
               </div>
-              <input type="checkbox" v-model="masterPolicy.allowRemoteExecution" class="h-5 w-5 rounded border-input bg-background text-muted-foreground focus:ring-ring" />
+              <div class="p-3 rounded-lg bg-muted/40 border border-border">
+                <div class="text-xs text-muted-foreground">Candidate Edge Hosts</div>
+                <div class="text-xl font-bold text-foreground mt-1">
+                  {{ adOus.reduce((acc, o) => acc + (o.candidateHosts?.length || 0), 0) }}
+                </div>
+              </div>
+              <div class="p-3 rounded-lg bg-muted/40 border border-border">
+                <div class="text-xs text-muted-foreground">Auto-Enroll Profiles</div>
+                <div class="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{{ ouRules.length }} Active</div>
+              </div>
             </div>
 
-            <div>
-              <label class="text-xs font-semibold text-muted-foreground">Offline Spool Encryption Mode</label>
-              <NativeSelect
-                v-model="masterPolicy.spoolEncryptionMode"
-                aria-label="Offline Spool Encryption Mode"
-                size="md"
-                block
-                wrapper-class="mt-1.5"
-              >
-                <option value="AES_256_GCM">AES-256-GCM Authenticated Envelope (Recommended)</option>
-                <option value="DPAPI">Windows DPAPI Machine Scope</option>
-                <option value="Plaintext">Plaintext (Development Only)</option>
-              </NativeSelect>
+            <!-- OUs Table -->
+            <div class="overflow-x-auto rounded-lg border border-border">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-muted/50 text-muted-foreground text-xs border-b border-border">
+                  <tr>
+                    <th class="px-4 py-3">OU Name & Path</th>
+                    <th class="px-4 py-3">VLAN ID & Subnet</th>
+                    <th class="px-4 py-3">Factory Location</th>
+                    <th class="px-4 py-3">Functional Purpose</th>
+                    <th class="px-4 py-3">Technology Type</th>
+                    <th class="px-4 py-3 text-right">Host Count</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-border font-sans">
+                  <tr v-for="ou in adOus" :key="ou.ouPath" class="hover:bg-muted/40 transition-colors">
+                    <td class="px-4 py-3">
+                      <div class="font-semibold text-foreground">{{ ou.name }}</div>
+                      <div class="text-2xs font-mono text-muted-foreground">{{ ou.ouPath }}</div>
+                    </td>
+                    <td class="px-4 py-3">
+                      <Badge class="bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30 text-xs">
+                        VLAN {{ ou.vlanId }}
+                      </Badge>
+                      <div class="text-2xs font-mono text-muted-foreground mt-0.5">{{ ou.subnet }}</div>
+                    </td>
+                    <td class="px-4 py-3 text-xs text-foreground">{{ ou.location }}</td>
+                    <td class="px-4 py-3 text-xs text-muted-foreground">{{ ou.purpose }}</td>
+                    <td class="px-4 py-3">
+                      <Badge variant="outline" class="border-border text-foreground text-xs">
+                        {{ ou.machineType }}
+                      </Badge>
+                    </td>
+                    <td class="px-4 py-3 text-right font-mono font-semibold text-foreground">
+                      {{ ou.candidateHosts?.length || 0 }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
+          </CardContent>
+        </Card>
+      </div>
 
-            <div>
-              <label class="text-xs font-semibold text-muted-foreground">Heartbeat Cadence (Seconds)</label>
-              <Input v-model.number="masterPolicy.heartbeatIntervalSeconds" type="number" min="1" max="300" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
-              <p class="text-2xs text-muted-foreground mt-1">Health check interval across edge client PC fleet (default: 10s)</p>
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <!-- TAB 3: Project Root CA & OU Certificate Rules                     -->
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <CertificatesSettingsTab v-if="activeTab === 'certificates'" id="system-settings-panel-certificates" role="tabpanel" aria-labelledby="system-settings-tab-certificates" v-model:message="message" v-model:error="error" v-model:ou-rules="ouRules" />
+
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <!-- TAB 4: Agent Fleet Master Template                                -->
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <div v-if="activeTab === 'agent-master'" id="system-settings-panel-agent-master" role="tabpanel" aria-labelledby="system-settings-tab-agent-master" class="space-y-6">
+        <!-- Who the backend's rate limits are turning away (a flooding agent shows here). -->
+        <ThrottledReportersPanel />
+        <Card class="bg-card border-border">
+          <CardHeader>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <CardTitle class="text-base text-foreground">Edge Fleet Master Policy Template (V1)</CardTitle>
+                <CardDescription class="text-xs text-muted-foreground">
+                  Enforces cryptographically signed baseline configurations, disk spool encryption, and execution constraints across all IPCs.
+                </CardDescription>
+              </div>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <label v-if="isSystemAdmin" class="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="policy-push-all-orgs">
+                  <input v-model="policyPushAllOrganizations" type="checkbox" class="h-4 w-4 rounded border-input" />
+                  All organisations
+                </label>
+                <RbacButton size="sm" capability="canAdministerSystem" class="bg-primary hover:bg-primary/90 text-white text-xs" @click="saveCurrentCategory">
+                  <SendIcon class="h-3.5 w-3.5 mr-1.5" />
+                  {{ policyPushAllOrganizations && isSystemAdmin ? 'Push Policy to All Organisations' : 'Push Policy to Organisation' }}
+                </RbacButton>
+              </div>
             </div>
+          </CardHeader>
+          <CardContent class="space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div class="flex items-center justify-between p-4 rounded-lg border border-border bg-muted/40">
+                <div>
+                  <div class="font-medium text-sm text-foreground">Hardware-Bound Cryptographic Sealing</div>
+                  <div class="text-xs text-muted-foreground mt-0.5">Binds secrets and agent tokens to CPU/Machine-ID and TPM state</div>
+                </div>
+                <input type="checkbox" v-model="masterPolicy.enforceHardwareBinding" class="h-5 w-5 rounded border-input bg-background text-muted-foreground focus:ring-ring" />
+              </div>
 
-            <div>
-              <label class="text-xs font-semibold text-muted-foreground">Process Memory Limit (MB)</label>
-              <Input v-model.number="masterPolicy.maxMemoryMb" type="number" min="64" max="8192" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
-              <p class="text-2xs text-muted-foreground mt-1">Triggers aggressive GC and supervisor watchdog alerts above threshold (default: 512MB)</p>
+              <div class="flex items-center justify-between p-4 rounded-lg border border-border bg-muted/40">
+                <div>
+                  <div class="font-medium text-sm text-foreground">Allow Remote Diagnostic & File Checks</div>
+                  <div class="text-xs text-muted-foreground mt-0.5">Master kill-switch for remote commands (locked to Engineering role)</div>
+                </div>
+                <input type="checkbox" v-model="masterPolicy.allowRemoteExecution" class="h-5 w-5 rounded border-input bg-background text-muted-foreground focus:ring-ring" />
+              </div>
+
+              <div>
+                <label class="text-xs font-semibold text-muted-foreground">Offline Spool Encryption Mode</label>
+                <NativeSelect
+                  v-model="masterPolicy.spoolEncryptionMode"
+                  aria-label="Offline Spool Encryption Mode"
+                  size="md"
+                  block
+                  wrapper-class="mt-1.5"
+                >
+                  <option value="AES_256_GCM">AES-256-GCM Authenticated Envelope (Recommended)</option>
+                  <option value="DPAPI">Windows DPAPI Machine Scope</option>
+                  <option value="Plaintext">Plaintext (Development Only)</option>
+                </NativeSelect>
+              </div>
+
+              <div>
+                <label class="text-xs font-semibold text-muted-foreground">Heartbeat Cadence (Seconds)</label>
+                <Input v-model.number="masterPolicy.heartbeatIntervalSeconds" type="number" min="1" max="300" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
+                <p class="text-2xs text-muted-foreground mt-1">Health check interval across edge client PC fleet (default: 10s)</p>
+              </div>
+
+              <div>
+                <label class="text-xs font-semibold text-muted-foreground">Process Memory Limit (MB)</label>
+                <Input v-model.number="masterPolicy.maxMemoryMb" type="number" min="64" max="8192" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
+                <p class="text-2xs text-muted-foreground mt-1">Triggers aggressive GC and supervisor watchdog alerts above threshold (default: 512MB)</p>
+              </div>
+
+              <div>
+                <label class="text-xs font-semibold text-muted-foreground">Offline Spool Disk Limit (MB)</label>
+                <Input v-model.number="masterPolicy.maxSpoolDiskMb" type="number" min="50" max="50000" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
+                <p class="text-2xs text-muted-foreground mt-1">Maximum local offline storage for buffered telemetry (default: 500MB)</p>
+              </div>
             </div>
+          </CardContent>
+        </Card>
+      </div>
 
-            <div>
-              <label class="text-xs font-semibold text-muted-foreground">Offline Spool Disk Limit (MB)</label>
-              <Input v-model.number="masterPolicy.maxSpoolDiskMb" type="number" min="50" max="50000" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
-              <p class="text-2xs text-muted-foreground mt-1">Maximum local offline storage for buffered telemetry (default: 500MB)</p>
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <!-- TAB 5: OT Integrations                                            -->
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <div v-if="activeTab === 'integrations'" id="system-settings-panel-integrations" role="tabpanel" aria-labelledby="system-settings-tab-integrations" class="space-y-6">
+        <Card class="bg-card border-border">
+          <CardHeader>
+            <CardTitle class="text-base text-foreground">OPC UA & Copia Industrial Integrations</CardTitle>
+            <CardDescription class="text-xs text-muted-foreground">Configure northbound SCADA bridges and PLC version control webhooks.</CardDescription>
+          </CardHeader>
+          <CardContent class="space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <label class="text-xs font-semibold text-muted-foreground">OPC UA Server Endpoint</label>
+                <Input v-model="integrations.opcUaEndpoint" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
+              </div>
+
+              <div>
+                <label class="text-xs font-semibold text-muted-foreground">OPC UA Security Policy</label>
+                <NativeSelect
+                  v-model="integrations.opcUaSecurityPolicy"
+                  aria-label="OPC UA Security Policy"
+                  size="md"
+                  block
+                  wrapper-class="mt-1.5"
+                >
+                  <option value="Basic256Sha256">Basic256Sha256 (Sign & Encrypt)</option>
+                  <option value="Aes128_Sha256_RsaOaep">Aes128_Sha256_RsaOaep</option>
+                  <option value="None">None (Unsecured Ingestion)</option>
+                </NativeSelect>
+              </div>
+
+              <div class="md:col-span-2">
+                <label class="text-xs font-semibold text-muted-foreground">Copia Automation Webhook URL</label>
+                <Input v-model="integrations.copiaWebhookUrl" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
+              </div>
             </div>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+          </CardContent>
+        </Card>
+      </div>
 
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <!-- TAB 5: OT Integrations                                            -->
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <div v-if="activeTab === 'integrations'" id="system-settings-panel-integrations" role="tabpanel" aria-labelledby="system-settings-tab-integrations" class="space-y-6">
-      <Card class="bg-card border-border">
-        <CardHeader>
-          <CardTitle class="text-base text-foreground">OPC UA & Copia Industrial Integrations</CardTitle>
-          <CardDescription class="text-xs text-muted-foreground">Configure northbound SCADA bridges and PLC version control webhooks.</CardDescription>
-        </CardHeader>
-        <CardContent class="space-y-4">
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label class="text-xs font-semibold text-muted-foreground">OPC UA Server Endpoint</label>
-              <Input v-model="integrations.opcUaEndpoint" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
-            </div>
-
-            <div>
-              <label class="text-xs font-semibold text-muted-foreground">OPC UA Security Policy</label>
-              <NativeSelect
-                v-model="integrations.opcUaSecurityPolicy"
-                aria-label="OPC UA Security Policy"
-                size="md"
-                block
-                wrapper-class="mt-1.5"
-              >
-                <option value="Basic256Sha256">Basic256Sha256 (Sign & Encrypt)</option>
-                <option value="Aes128_Sha256_RsaOaep">Aes128_Sha256_RsaOaep</option>
-                <option value="None">None (Unsecured Ingestion)</option>
-              </NativeSelect>
-            </div>
-
-            <div class="md:col-span-2">
-              <label class="text-xs font-semibold text-muted-foreground">Copia Automation Webhook URL</label>
-              <Input v-model="integrations.copiaWebhookUrl" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <!-- TAB 6: Modular Feature Governance & Decoupling                     -->
-    <!-- ═══════════════════════════════════════════════════════════════════ -->
-    <div v-if="activeTab === 'modules'" id="system-settings-panel-modules" role="tabpanel" aria-labelledby="system-settings-tab-modules" class="space-y-6" data-testid="tab-modules-content">
-      <ModularFeaturesManager />
-    </div>
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <!-- TAB 6: Modular Feature Governance & Decoupling                     -->
+      <!-- ═══════════════════════════════════════════════════════════════════ -->
+      <div v-if="activeTab === 'modules'" id="system-settings-panel-modules" role="tabpanel" aria-labelledby="system-settings-tab-modules" class="space-y-6" data-testid="tab-modules-content">
+        <ModularFeaturesManager />
+      </div>
 
     </template>
 

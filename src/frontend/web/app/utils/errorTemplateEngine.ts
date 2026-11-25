@@ -245,7 +245,7 @@ export const ERROR_TEMPLATES: ErrorTemplate[] = [
     defaultTags: ['#Firmware', '#TwinCAT', '#PLC', '#IT'],
     affectedMachineTypes: ['Milling', 'Pressing', 'Screwing Station', 'Manipulator', 'Gap Filler'],
     assignedTechnologies: ['Assembly', 'Robotics', 'Test']
-  },
+  }
 ]
 
 export const CATEGORIES = ['Prevention', 'Error', 'Improvement', 'ETC'] as const
@@ -280,8 +280,8 @@ export function applyTemplate(template: ErrorTemplate, context: {
     description: template.detailedDescription,
     tags: [
       ...template.defaultTags,
-      ...(context.sfcSerial ? [`#SFC-${context.sfcSerial.split('-').pop()}`] : []),
-    ],
+      ...(context.sfcSerial ? [`#SFC-${context.sfcSerial.split('-').pop()}`] : [])
+    ]
   }
 }
 
@@ -295,7 +295,7 @@ export const MACHINE_TYPES = [
   'Pressing',
   'Manipulator',
   'Tester Cell',
-  'Painting',
+  'Painting'
 ] as const
 
 export type MachineTypeName = typeof MACHINE_TYPES[number]

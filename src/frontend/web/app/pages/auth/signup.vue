@@ -14,7 +14,7 @@ import { asFetchError } from '~/utils/fetchError'
 import { INVITATION_QUERY_PARAM, type InvitationPreview } from '~/utils/invitations'
 
 definePageMeta({
-  layout: false,
+  layout: false
 })
 
 const route = useRoute()

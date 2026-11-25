@@ -281,7 +281,7 @@ watch(() => props.dxfUrl, (newUrl) => {
 
         <!-- Layer 3: Circular Entities & Chemical Vessels -->
         <template v-for="(entity, idx) in parsedEntities" :key="`circ-${idx}`">
-          <g 
+          <g
             v-if="entity.type === 'CIRCLE' && entity.center"
             class="cursor-pointer group"
             @mouseenter="hoveredEntity = entity.handle || 'tank'"

@@ -15,7 +15,7 @@ import {
   Edit2,
   ArrowLeft,
   CheckCircle2,
-  History,
+  History
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'

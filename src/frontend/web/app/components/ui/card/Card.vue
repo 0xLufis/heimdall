@@ -13,7 +13,7 @@ const props = defineProps<{
     :class="
       cn(
         'rounded-lg border bg-card text-card-foreground',
-        props.class,
+        props.class
       )
     "
   >

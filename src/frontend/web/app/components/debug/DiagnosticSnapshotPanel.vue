@@ -196,7 +196,7 @@ async function copyHash(hash: string) {
       <div class="flex flex-wrap items-center gap-3 text-2xs text-muted-foreground pt-1 border-t border-border/80">
         <span>ID: <code class="text-foreground font-mono">{{ latestSnapshot.id.substring(0, 8) }}...</code></span>
         <span class="flex items-center gap-1">
-          SHA-256: 
+          SHA-256:
           <code class="text-indigo-600 dark:text-indigo-300 font-mono">{{ latestSnapshot.payloadHashSha256.substring(0, 16) }}...</code>
           <button
             type="button"

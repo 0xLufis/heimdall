@@ -1,3 +1,3 @@
-import { createStudioRouteHandler } from "../../../utils/studioHandler";
+import { createStudioRouteHandler } from '../../../utils/studioHandler'
 
-export default createStudioRouteHandler();
+export default createStudioRouteHandler()

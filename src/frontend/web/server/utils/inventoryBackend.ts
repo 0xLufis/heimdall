@@ -175,7 +175,7 @@ export async function loadBackendParts(event: H3Event): Promise<BackendInventory
     backendFetch<BackendInventoryItem[]>(event, 'inventory/stock')
   ])
   const seen = new Set<string>()
-  return [...(stock || []), ...(parts || [])].filter(item => {
+  return [...(stock || []), ...(parts || [])].filter((item) => {
     if (!item?.id || seen.has(item.id) || !isRegistryItem(item)) return false
     seen.add(item.id)
     return true

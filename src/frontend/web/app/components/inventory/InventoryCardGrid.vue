@@ -6,7 +6,7 @@ import {
   ExternalLink,
   Edit3,
   Send,
-  History,
+  History
 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
@@ -49,7 +49,6 @@ const getConditionBadge = (condition: string) => {
   }
 }
 
-
 // One formatter per currency, not one per card and render (Intl.NumberFormat construction is slow).
 const HUF_FORMAT = new Intl.NumberFormat('hu-HU')
 const USD_FORMAT = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2 })
@@ -85,7 +84,7 @@ const { range } = useVirtualRows({
   // A card (~210 px) plus the 16 px row gap, which each row carries as bottom padding.
   estimateRowHeight: 226,
   overscan: 3,
-  initialRows: 6,
+  initialRows: 6
 })
 const visibleRows = computed(() => cardRows.value.slice(range.value.start, range.value.end))
 </script>

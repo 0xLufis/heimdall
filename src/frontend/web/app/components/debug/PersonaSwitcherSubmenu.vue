@@ -19,9 +19,9 @@ const { simulatedPersona, setSimulatedPersona, clearSimulatedPersona, DEMO_PERSO
       <div class="px-2 py-1 text-2xs uppercase font-bold text-muted-foreground tracking-wide">
         Simulate Role Privileges
       </div>
-      <DropdownMenuItem 
-        v-for="p in DEMO_PERSONAS" 
-        :key="p.id" 
+      <DropdownMenuItem
+        v-for="p in DEMO_PERSONAS"
+        :key="p.id"
         @click="setSimulatedPersona(p)"
         class="flex items-center justify-between gap-2 text-xs py-1.5 cursor-pointer"
         :class="{ 'bg-primary/10 font-bold': simulatedPersona?.id === p.id }"
@@ -30,7 +30,7 @@ const { simulatedPersona, setSimulatedPersona, clearSimulatedPersona, DEMO_PERSO
         <RoleBadge :role="p.role" class="scale-75 origin-right shrink-0" />
       </DropdownMenuItem>
       <DropdownMenuSeparator />
-      <DropdownMenuItem 
+      <DropdownMenuItem
         @click="clearSimulatedPersona"
         class="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer"
         :disabled="!simulatedPersona"

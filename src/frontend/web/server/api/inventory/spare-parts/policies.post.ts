@@ -24,10 +24,10 @@ export default defineEventHandler(async (event) => {
 
   const saved = body.id
     ? await (async () => {
-      const id = catalogueKey(body.id)
-      const current = await getSparePartPolicy(event, id)
-      return putSparePartPolicy(event, id, { ...current, ...updates, id } as any)
-    })()
+        const id = catalogueKey(body.id)
+        const current = await getSparePartPolicy(event, id)
+        return putSparePartPolicy(event, id, { ...current, ...updates, id } as any)
+      })()
     : await createSparePartPolicy(event, updates as any)
 
   const store = partsInventoryStoreFor(await organizationKeyFor(event))

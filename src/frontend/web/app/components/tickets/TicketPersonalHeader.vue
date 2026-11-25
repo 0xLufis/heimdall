@@ -6,7 +6,7 @@ import {
   Flame,
   Clock,
   Play,
-  ChevronRight,
+  ChevronRight
 } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
@@ -37,13 +37,13 @@ const dedicatedTickets = computed(() => {
   const user = loggedInUser.value.trim().toLowerCase()
   if (!user) {
     // If no explicit user logged in, check for tickets assigned to common demo technician or reserved
-    return props.tickets.filter(t => 
+    return props.tickets.filter(t =>
       (t.reservedBy || t.assignedTechnicianName) &&
       (t.status === 'Open' || t.status === 'InProgress' || t.status === 'Pending')
     ).slice(0, 3)
   }
 
-  return props.tickets.filter(t => {
+  return props.tickets.filter((t) => {
     const isAssigned = (t.assignedTechnicianName?.toLowerCase() || '') === user
     const isReserved = (t.reservedBy?.toLowerCase() || '') === user
     const isActive = t.status === 'Open' || t.status === 'InProgress' || t.status === 'Pending'

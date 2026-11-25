@@ -12,7 +12,7 @@ import {
   MapPin,
   Link,
   Eye,
-  Send,
+  Send
 } from 'lucide-vue-next'
 import AgentCrashReportsPanel from '~/components/diagnostics/AgentCrashReportsPanel.vue'
 import { useAuthSession } from '~/composables/useAuthSession'
@@ -280,8 +280,8 @@ const filteredProperties = computed(() => {
   }
   if (propertySearchQuery.value) {
     const q = propertySearchQuery.value.toLowerCase()
-    list = list.filter(p => 
-      p.name.toLowerCase().includes(q) || 
+    list = list.filter(p =>
+      p.name.toLowerCase().includes(q) ||
       p.value.toLowerCase().includes(q) ||
       p.category.toLowerCase().includes(q) ||
       (p.description && p.description.toLowerCase().includes(q)) ||
@@ -579,8 +579,8 @@ const getStatusColor = (status?: string) => {
                 type="button"
                 @click="togglePin(prop.id)"
                 class="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border cursor-pointer"
-                :class="isPinned(prop.id) 
-                  ? 'bg-primary/15 border-primary/30 text-primary hover:bg-primary/25' 
+                :class="isPinned(prop.id)
+                  ? 'bg-primary/15 border-primary/30 text-primary hover:bg-primary/25'
                   : 'bg-card border-border text-muted-foreground hover:text-foreground hover:bg-accent'"
                 :title="isPinned(prop.id) ? 'Unpin from quick metrics' : 'Pin to quick metrics'"
               >

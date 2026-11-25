@@ -25,7 +25,7 @@ const props = withDefaults(defineProps<{
   mode: 'disable',
   showLockIcon: true,
   disabled: false,
-  type: 'button',
+  type: 'button'
 })
 
 const emit = defineEmits<{

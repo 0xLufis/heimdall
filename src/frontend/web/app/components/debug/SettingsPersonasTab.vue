@@ -31,10 +31,10 @@ const {
               Instantly switch between role personas to test and verify RBAC permissions and UI features live.
             </CardDescription>
           </div>
-          <Button 
-            variant="outline" 
-            size="sm" 
-            @click="clearSimulatedPersona" 
+          <Button
+            variant="outline"
+            size="sm"
+            @click="clearSimulatedPersona"
             :disabled="!simulatedPersona"
           >
             Reset to Real Session
@@ -65,8 +65,8 @@ const {
               <div class="font-mono text-2xs text-muted-foreground mt-0.5">{{ p.email }}</div>
               <p class="text-xs text-muted-foreground mt-2 line-clamp-2">{{ p.description }}</p>
             </div>
-            <Button 
-              size="sm" 
+            <Button
+              size="sm"
               variant="outline"
               class="w-full text-xs cursor-pointer"
               :class="simulatedPersona?.id === p.id ? 'bg-primary text-primary-foreground hover:bg-primary/90' : ''"

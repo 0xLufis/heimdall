@@ -35,13 +35,13 @@ const { isModuleEnabled } = useFeatureFlags()
  */
 const visibleNavMenu = computed(() => {
   return navMenu
-    .filter(group => {
+    .filter((group) => {
       if (group.requiredModule && !isModuleEnabled(group.requiredModule)) {
         return false
       }
       return true
     })
-    .map(group => {
+    .map((group) => {
       const visibleItems = group.items.filter((item: any) => {
         if (item.requiredModule && !isModuleEnabled(item.requiredModule)) {
           return false
@@ -99,7 +99,7 @@ const teams: {
   {
     name: 'Heimdall',
     logo: 'i-lucide-shield',
-    plan: 'Monitoring System',
+    plan: 'Monitoring System'
   }
 ]
 
@@ -110,7 +110,7 @@ const user = computed(() => ({
   name: userName.value,
   email: userEmail.value,
   avatar: userAvatar.value,
-  role: role.value,
+  role: role.value
 }))
 
 const { sidebar } = useAppSettings()

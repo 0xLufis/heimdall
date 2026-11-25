@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
     const query = getQuery(event)
     const userId = (query.userId as string) || 'usr-sally-01'
     const user = dataset.users.find(u => u.id === userId || u.email === userId || u.username === userId)
-    
+
     const userGroupIds = user ? user.securityGroupIds : []
     const groups = dataset.securityGroups.filter(g =>
       userGroupIds.some(gid => gid.toLowerCase() === g.groupIdentifier.toLowerCase() || gid.toLowerCase() === g.id.toLowerCase())

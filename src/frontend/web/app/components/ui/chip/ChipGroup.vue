@@ -34,7 +34,7 @@ const props = withDefaults(defineProps<{
   emptyValue: null,
   size: 'md',
   nowrap: false,
-  disabled: false,
+  disabled: false
 })
 
 const emit = defineEmits<{
@@ -91,7 +91,7 @@ function onKeydown(event: KeyboardEvent, index: number) {
 const sizeClass = computed(() => ({
   sm: 'h-6 px-2 text-xs gap-1',
   md: 'h-7 px-2.5 text-xs gap-1.5',
-  lg: 'h-9 px-3.5 text-sm gap-2',
+  lg: 'h-9 px-3.5 text-sm gap-2'
 }[props.size]))
 </script>
 
@@ -105,7 +105,7 @@ const sizeClass = computed(() => ({
       'flex items-center gap-1.5',
       nowrap ? 'overflow-x-auto' : 'flex-wrap',
       disabled && 'opacity-60',
-      props.class,
+      props.class
     )"
   >
     <button
@@ -129,9 +129,9 @@ const sizeClass = computed(() => ({
         sizeClass,
         isSelected(option)
           ? (option.activeClass ?? (option.tone && option.tone !== 'neutral'
-              ? choiceToneClass[option.tone]
-              : 'bg-primary text-primary-foreground border-primary'))
-          : 'bg-transparent text-muted-foreground border-border hover:bg-muted hover:text-foreground',
+            ? choiceToneClass[option.tone]
+            : 'bg-primary text-primary-foreground border-primary'))
+          : 'bg-transparent text-muted-foreground border-border hover:bg-muted hover:text-foreground'
       )"
       @click="toggle(option)"
       @keydown="onKeydown($event, index)"

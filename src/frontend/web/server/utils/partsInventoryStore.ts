@@ -166,7 +166,7 @@ class PartsInventoryStore {
 
     if (params.search && params.search.trim()) {
       const q = params.search.toLowerCase().trim()
-      list = list.filter(p => 
+      list = list.filter(p =>
         p.name.toLowerCase().includes(q) ||
         p.customIdentifier.toLowerCase().includes(q) ||
         p.manufacturer.name.toLowerCase().includes(q) ||
@@ -177,7 +177,7 @@ class PartsInventoryStore {
     }
 
     // Attach converted live currency fields and effective min quantity
-    const enriched = list.map(p => {
+    const enriched = list.map((p) => {
       const scalar = p.minQuantityScalar !== undefined ? Number(p.minQuantityScalar) : 1.0
       const effectiveMinQuantity = p.effectiveMinQuantity !== undefined
         ? p.effectiveMinQuantity
@@ -226,7 +226,7 @@ class PartsInventoryStore {
 
   public getPartByIdOrIdentifier(lookup: string, targetCurrency: string = 'EUR'): InventoryPart | undefined {
     const q = lookup.trim().toLowerCase()
-    const part = Array.from(this.parts.values()).find(p => 
+    const part = Array.from(this.parts.values()).find(p =>
       p.id.toLowerCase() === q ||
       p.customIdentifier.toLowerCase() === q ||
       p.serialNumber?.toLowerCase() === q ||

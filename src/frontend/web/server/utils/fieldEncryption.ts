@@ -79,4 +79,3 @@ export function decryptField(encrypted: string, purpose: FieldKeyPurpose, associ
 export function keyedDigest(value: string, purpose: FieldKeyPurpose): string {
   return createHmac('sha256', derivedKey(purpose)).update(value, 'utf8').digest('base64url')
 }
-

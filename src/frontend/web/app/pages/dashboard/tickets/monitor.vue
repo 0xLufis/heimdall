@@ -13,7 +13,7 @@ import {
   BarChart3,
   CheckCircle2,
   Users,
-  AlertTriangle,
+  AlertTriangle
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'

@@ -9,7 +9,7 @@
  *  - invitation  what the link is for (address, organisation, role, expiry)
  */
 import { Loader2 } from 'lucide-vue-next'
-import { authClient } from "~/utils/auth-client"
+import { authClient } from '~/utils/auth-client'
 import { formatDateTime } from '~/utils/dateFormat'
 import type { InvitationPreview } from '~/utils/invitations'
 
@@ -37,7 +37,7 @@ async function onSubmit(event: Event) {
       name: name.value,
       username: username.value,
       invitationToken: props.token,
-      callbackURL: "/dashboard"
+      callbackURL: '/dashboard'
     }
     const { error: authError } = await authClient.signUp.email(request)
 

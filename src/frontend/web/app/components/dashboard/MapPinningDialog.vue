@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogHeader, 
-  DialogTitle, 
-  DialogDescription, 
-  DialogFooter 
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter
 } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -138,10 +138,10 @@ const isCurrentlyPinned = computed(() => {
 // Find existing pins for lateral link sources
 const pinnedObjects = computed(() => {
   const list: any[] = []
-  props.clients.forEach(c => {
+  props.clients.forEach((c) => {
     if (c.pinnedObjectHandle) list.push({ id: c.id, name: c.hostname || c.name, handle: c.pinnedObjectHandle, type: 'client' })
   })
-  props.machines.forEach(m => {
+  props.machines.forEach((m) => {
     if (m.pinnedObjectHandle) list.push({ id: m.id, name: m.customIdentifier || m.name, handle: m.pinnedObjectHandle, type: 'machine' })
   })
   return list
@@ -172,12 +172,12 @@ const pinnedObjects = computed(() => {
       </DialogHeader>
 
       <div class="grid gap-6 p-7 overflow-y-auto max-h-[62vh] custom-scrollbar">
-        
+
         <!-- Mapping Target Category -->
         <div class="space-y-3">
           <Label class="text-xs font-medium text-muted-foreground ml-1">Asset Mapping Mode</Label>
           <div class="flex p-1 bg-muted/60 rounded-lg border border-border gap-1">
-            <Button 
+            <Button
               type="button"
               variant="ghost"
               @click="targetType = 'client'"
@@ -187,7 +187,7 @@ const pinnedObjects = computed(() => {
               <MonitorIcon class="h-3.5 w-3.5" />
               Controller PC
             </Button>
-            <Button 
+            <Button
               type="button"
               variant="ghost"
               @click="targetType = 'machine'"
@@ -197,7 +197,7 @@ const pinnedObjects = computed(() => {
               <CpuIcon class="h-3.5 w-3.5" />
               Station / Machine
             </Button>
-            <Button 
+            <Button
               type="button"
               variant="ghost"
               @click="targetType = 'lateral'"
@@ -253,7 +253,7 @@ const pinnedObjects = computed(() => {
               </Label>
               <span class="text-2xs text-muted-foreground font-mono">{{ associatedIds.length }} Selected</span>
             </div>
-            
+
             <div class="grid grid-cols-1 gap-2 max-h-44 overflow-y-auto pr-2 custom-scrollbar bg-muted/30 p-2 rounded-lg border border-border">
               <template v-if="targetType === 'client'">
                 <div
@@ -309,7 +309,7 @@ const pinnedObjects = computed(() => {
           <div class="p-4 bg-indigo-500/10 dark:bg-indigo-950/30 border border-indigo-500/20 dark:border-indigo-900/50 rounded-lg text-2xs text-indigo-700 dark:text-indigo-300 font-bold leading-relaxed">
             Define a lateral peer dependency between DXF handle <span class="font-mono text-foreground font-semibold">{{ currentHandle || 'N/A' }}</span> and another pinned node.
           </div>
-          
+
           <div class="space-y-2">
             <Label class="text-xs font-medium text-muted-foreground ml-1">Peer Link Target</Label>
             <SearchableSelect
@@ -323,10 +323,10 @@ const pinnedObjects = computed(() => {
       </div>
 
       <DialogFooter class="p-7 pt-2 flex flex-col sm:flex-row items-center gap-3 border-t border-border bg-muted/20">
-        <Button 
+        <Button
           v-if="isCurrentlyPinned && targetType !== 'lateral'"
           type="button"
-          variant="outline" 
+          variant="outline"
           @click="handleUnpin"
           :disabled="isSaving"
           class="w-full sm:w-auto rounded-lg h-11 text-2xs font-semibold text-rose-600 dark:text-rose-400 border-rose-500/30 dark:border-rose-900/40 bg-rose-500/10 dark:bg-rose-950/20 hover:bg-rose-500/20 dark:hover:bg-rose-950/50 flex items-center gap-1.5 px-4"
@@ -338,15 +338,15 @@ const pinnedObjects = computed(() => {
         <div class="flex-1 hidden sm:block"></div>
 
         <div class="flex items-center gap-2.5 w-full sm:w-auto justify-end">
-          <Button 
+          <Button
             type="button"
-            variant="ghost" 
+            variant="ghost"
             @click="emit('update:open', false)"
             class="rounded-lg h-11 text-2xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors px-4"
           >
             Cancel
           </Button>
-          <Button 
+          <Button
             type="button"
             @click="handleSave"
             :disabled="(!targetId && targetType !== 'lateral') || isSaving || !currentHandle"

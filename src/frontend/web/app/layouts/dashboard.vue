@@ -36,10 +36,10 @@ async function handleSignOut() {
           <span class="text-xl font-bold tracking-tight text-zinc-100">Heimdall</span>
         </div>
       </div>
-      
+
       <nav class="flex-grow px-4 space-y-1 mt-4">
-        <NuxtLink 
-          to="/dashboard" 
+        <NuxtLink
+          to="/dashboard"
           class="flex items-center gap-3 px-3 py-2 rounded-lg transition-colors"
           :class="route.path === '/dashboard' ? 'bg-white/5 text-white ring-1 ring-white/10' : 'text-zinc-400 hover:bg-white/5 hover:text-white'"
         >
@@ -48,8 +48,8 @@ async function handleSignOut() {
           </svg>
           Dashboard
         </NuxtLink>
-        <NuxtLink 
-          to="/dashboard/clients" 
+        <NuxtLink
+          to="/dashboard/clients"
           class="flex items-center gap-3 px-3 py-2 rounded-lg transition-colors"
           :class="route.path.startsWith('/dashboard/clients') ? 'bg-white/5 text-white ring-1 ring-white/10' : 'text-zinc-400 hover:bg-white/5 hover:text-white'"
         >
@@ -58,8 +58,8 @@ async function handleSignOut() {
           </svg>
           Client PCs
         </NuxtLink>
-        <NuxtLink 
-          to="/dashboard/inventory" 
+        <NuxtLink
+          to="/dashboard/inventory"
           class="flex items-center gap-3 px-3 py-2 rounded-lg transition-colors"
           :class="route.path.startsWith('/dashboard/inventory') ? 'bg-white/5 text-white ring-1 ring-white/10' : 'text-zinc-400 hover:bg-white/5 hover:text-white'"
         >
@@ -68,9 +68,9 @@ async function handleSignOut() {
           </svg>
           Inventory
         </NuxtLink>
-        
-        <NuxtLink 
-          to="/dashboard/map" 
+
+        <NuxtLink
+          to="/dashboard/map"
           class="flex items-center gap-3 px-3 py-2 rounded-lg transition-colors"
           :class="route.path.startsWith('/dashboard/map') ? 'bg-white/5 text-white ring-1 ring-white/10' : 'text-zinc-400 hover:bg-white/5 hover:text-white'"
         >
@@ -80,8 +80,8 @@ async function handleSignOut() {
           Plant Map
         </NuxtLink>
 
-        <NuxtLink 
-          to="/dashboard/tickets" 
+        <NuxtLink
+          to="/dashboard/tickets"
           class="flex items-center gap-3 px-3 py-2 rounded-lg transition-colors"
           :class="route.path.startsWith('/dashboard/tickets') ? 'bg-white/5 text-white ring-1 ring-white/10' : 'text-zinc-400 hover:bg-white/5 hover:text-white'"
         >
@@ -90,11 +90,11 @@ async function handleSignOut() {
           </svg>
           Tickets
         </NuxtLink>
-        
+
         <div class="pt-4 pb-2 px-3 text-2xs font-bold text-zinc-600 select-none">Administration</div>
-        
-        <NuxtLink 
-          to="/dashboard/users" 
+
+        <NuxtLink
+          to="/dashboard/users"
           class="flex items-center gap-3 px-3 py-2 rounded-lg transition-colors"
           :class="route.path.includes('/users') ? 'bg-white/5 text-white ring-1 ring-white/10' : 'text-zinc-400 hover:bg-white/5 hover:text-white'"
         >
@@ -104,8 +104,8 @@ async function handleSignOut() {
           Users & Roles
         </NuxtLink>
 
-        <NuxtLink 
-          to="/dashboard/organizations" 
+        <NuxtLink
+          to="/dashboard/organizations"
           class="flex items-center gap-3 px-3 py-2 rounded-lg transition-colors"
           :class="route.path.startsWith('/dashboard/organizations') ? 'bg-white/5 text-white ring-1 ring-white/10' : 'text-zinc-400 hover:bg-white/5 hover:text-white'"
         >
@@ -138,10 +138,10 @@ async function handleSignOut() {
       <header class="h-16 bg-[#15181e] border-b border-[#232730] flex items-center justify-between px-8 sticky top-0 z-10">
         <h2 class="text-lg font-bold text-zinc-100 tracking-tight">{{ pageTitle }}</h2>
         <div class="flex items-center gap-4">
-           <div class="h-8 w-px bg-[#232730]"></div>
-           <div class="text-2xs font-bold text-zinc-400 bg-[#0c0e12] px-3 py-1.5 rounded-full border border-[#232730]">
-             Env: <span class="text-zinc-200">{{ environment }}</span>
-           </div>
+          <div class="h-8 w-px bg-[#232730]"></div>
+          <div class="text-2xs font-bold text-zinc-400 bg-[#0c0e12] px-3 py-1.5 rounded-full border border-[#232730]">
+            Env: <span class="text-zinc-200">{{ environment }}</span>
+          </div>
         </div>
       </header>
       <div class="p-8 overflow-y-auto max-h-[calc(100vh-64px)]">

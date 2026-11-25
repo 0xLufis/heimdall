@@ -10,7 +10,7 @@ import {
   ArrowRight,
   ExternalLink,
   ShieldCheck,
-  Building2,
+  Building2
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'

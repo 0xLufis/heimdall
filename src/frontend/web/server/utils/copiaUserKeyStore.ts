@@ -10,7 +10,7 @@ export function setUserCopiaKey(userId: string, apiKey: string): void {
     userCopiaKeyStore.delete(userId)
     return
   }
-  
+
   if (
     trimmed.toLowerCase() === 'service-user' ||
     trimmed.toLowerCase() === 'heimdall-probe' ||

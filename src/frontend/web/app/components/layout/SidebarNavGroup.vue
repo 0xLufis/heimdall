@@ -7,7 +7,7 @@ withDefaults(defineProps<{
   item: NavGroup
   size?: SidebarMenuButtonVariants['size']
 }>(), {
-  size: 'default',
+  size: 'default'
 })
 
 const { setOpenMobile } = useSidebar()

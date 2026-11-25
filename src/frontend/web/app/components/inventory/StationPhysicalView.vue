@@ -114,7 +114,7 @@ const loadTree = async (stationId: string) => {
 }
 
 watch(needsPicker, (needed) => { if (needed && stationOptions.value.length === 0) loadStationOptions() }, { immediate: true })
-watch(effectiveStationId, (id) => loadTree(id), { immediate: true })
+watch(effectiveStationId, id => loadTree(id), { immediate: true })
 
 const classify = (part: any): PhysicalNode['subsystem'] => {
   const text = `${part.technology || ''} ${part.name || ''} ${part.displayName || ''} ${part.functionalSlotIdentifier || ''}`.toLowerCase()

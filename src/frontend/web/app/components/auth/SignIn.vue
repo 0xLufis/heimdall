@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Loader2 } from 'lucide-vue-next'
-import { authClient } from "~/utils/auth-client"
+import { authClient } from '~/utils/auth-client'
 import { asFetchError } from '~/utils/fetchError'
 import type { AuthSessionState } from '~/composables/useAuthSession'
 
@@ -50,7 +50,7 @@ async function onSubmit(event: Event) {
 
   try {
     const isEmail = email.value.includes('@')
-    const res = isEmail 
+    const res = isEmail
       ? await authClient.signIn.email({
           email: email.value,
           password: password.value
@@ -123,7 +123,7 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
   try {
     await authClient.signIn.social({
       provider,
-      callbackURL: "/dashboard"
+      callbackURL: '/dashboard'
     })
   } catch (e) {
     error.value = `Failed to sign in with ${provider}`
@@ -145,10 +145,10 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
         <div class="flex items-center gap-3">
           <!-- Microsoft 4-Color Corporate Logo -->
           <svg class="size-5 shrink-0" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect x="1" y="1" width="9" height="9" fill="#F25022"/>
-            <rect x="11" y="1" width="9" height="9" fill="#7FBA00"/>
-            <rect x="1" y="11" width="9" height="9" fill="#00A4EF"/>
-            <rect x="11" y="11" width="9" height="9" fill="#FFB900"/>
+            <rect x="1" y="1" width="9" height="9" fill="#F25022" />
+            <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
+            <rect x="1" y="11" width="9" height="9" fill="#00A4EF" />
+            <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
           </svg>
           <div class="text-left">
             <div class="text-xs font-bold tracking-tight">Sign in with Microsoft Entra ID</div>
@@ -160,8 +160,8 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
 
         <div class="flex items-center gap-1.5">
           <Loader2 v-if="isSsoLoading" class="size-4 animate-spin text-primary" />
-          <span 
-            v-else 
+          <span
+            v-else
             class="text-2xs font-mono font-bold px-2 py-0.5 rounded-full border border-sky-500/30 bg-sky-500/10 text-sky-400"
           >
             SSO
@@ -171,21 +171,21 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
 
       <!-- Secondary Developer & Social Providers -->
       <div class="grid grid-cols-2 gap-2">
-        <Button 
-          @click="handleSocialSignIn('github')" 
-          variant="outline" 
-          type="button" 
-          size="sm" 
+        <Button
+          @click="handleSocialSignIn('github')"
+          variant="outline"
+          type="button"
+          size="sm"
           class="w-full text-xs font-medium gap-2 h-9"
         >
           <Icon name="i-lucide-github" class="size-3.5" />
           <span>GitHub</span>
         </Button>
-        <Button 
-          @click="handleSocialSignIn('google')" 
-          variant="outline" 
-          type="button" 
-          size="sm" 
+        <Button
+          @click="handleSocialSignIn('google')"
+          variant="outline"
+          type="button"
+          size="sm"
           class="w-full text-xs font-medium gap-2 h-9"
         >
           <Icon name="i-lucide-chrome" class="size-3.5" />
@@ -193,7 +193,7 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
         </Button>
       </div>
     </div>
-    
+
     <!-- Visual Divider -->
     <div class="relative my-1">
       <div class="absolute inset-0 flex items-center">
@@ -205,7 +205,7 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
         </span>
       </div>
     </div>
-    
+
     <div class="grid gap-2">
       <Label for="email" class="text-xs font-medium text-muted-foreground">
         Identity Identifier

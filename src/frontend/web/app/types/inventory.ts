@@ -227,16 +227,16 @@ export interface InventoryPart {
 /** Where an inventory item is (`GET /api/inventory/registry?placement=`). */
 export type PartPlacement = 'in_stock' | 'in_machine' | 'elsewhere'
 
-export type PartAuditAction = 
-  | 'log_part' 
-  | 'bulk_log' 
-  | 'use_part' 
+export type PartAuditAction =
+  | 'log_part'
+  | 'bulk_log'
+  | 'use_part'
   | 'serialize_on_use'
-  | 'condition_update' 
-  | 'operational_state_update' 
-  | 'resell_price_update' 
-  | 'relocate' 
-  | 'scrap' 
+  | 'condition_update'
+  | 'operational_state_update'
+  | 'resell_price_update'
+  | 'relocate'
+  | 'scrap'
   | 'policy_update'
   /** Backend ledger kinds without a dedicated UI action. */
   | 'restock'

@@ -10,5 +10,5 @@ const userAdminRoles: readonly string[] = USER_ADMIN_ROLES
  * client's `admin.setRole` accepts every Heimdall role, not only Better-Auth's `user` / `admin`.
  */
 export const adminPluginRoles = Object.fromEntries(
-  HEIMDALL_ROLES.map((role) => [role, userAdminRoles.includes(role) ? adminAc : userAc])
+  HEIMDALL_ROLES.map(role => [role, userAdminRoles.includes(role) ? adminAc : userAc])
 )

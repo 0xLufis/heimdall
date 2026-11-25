@@ -7,14 +7,14 @@
  * Attributes (`aria-label`, `data-testid`, `disabled`, `id`) land on the `<select>` itself; `class` too.
  * `v-model.number` is honoured. `block` makes it fill its container.
  */
-import type { AcceptableValue } from "reka-ui"
-import type { HTMLAttributes } from "vue"
-import { computed } from "vue"
-import { ChevronDown as ChevronDownIcon } from "lucide-vue-next"
-import { cn } from "@/lib/utils"
+import type { AcceptableValue } from 'reka-ui'
+import type { HTMLAttributes } from 'vue'
+import { computed } from 'vue'
+import { ChevronDown as ChevronDownIcon } from 'lucide-vue-next'
+import { cn } from '@/lib/utils'
 
 defineOptions({
-  inheritAttrs: false,
+  inheritAttrs: false
 })
 
 const props = withDefaults(defineProps<{
@@ -24,20 +24,20 @@ const props = withDefaults(defineProps<{
   size?: 'xs' | 'sm' | 'md'
   /** Fill the container instead of hugging the content. */
   block?: boolean
-  class?: HTMLAttributes["class"]
-  wrapperClass?: HTMLAttributes["class"]
+  class?: HTMLAttributes['class']
+  wrapperClass?: HTMLAttributes['class']
 }>(), {
   // The value may be a list (multiple), so the rule wants an array default; an empty string is the
   // single-select default this component always had (a factory, since the type includes arrays).
   // eslint-disable-next-line vue/require-valid-default-prop
-  modelValue: () => "",
+  modelValue: () => '',
   modelModifiers: () => ({}),
   size: 'md',
-  block: false,
+  block: false
 })
 
 const emit = defineEmits<{
-  "update:modelValue": [value: any]
+  'update:modelValue': [value: any]
 }>()
 
 const model = computed({
@@ -45,18 +45,17 @@ const model = computed({
   set: (value) => {
     if (props.modelModifiers.number && typeof value === 'string') {
       const parsed = Number.parseFloat(value)
-      emit("update:modelValue", Number.isNaN(parsed) ? value : parsed)
+      emit('update:modelValue', Number.isNaN(parsed) ? value : parsed)
+    } else {
+      emit('update:modelValue', value)
     }
-    else {
-      emit("update:modelValue", value)
-    }
-  },
+  }
 })
 
 const sizeClass = computed(() => ({
   xs: 'h-7 rounded px-1.5 pr-6 text-xs',
   sm: 'h-8 rounded-md px-2.5 pr-7 text-xs',
-  md: 'h-9 rounded-md px-3 pr-9 text-sm',
+  md: 'h-9 rounded-md px-3 pr-9 text-sm'
 }[props.size]))
 </script>
 
@@ -74,7 +73,7 @@ const sizeClass = computed(() => ({
         'focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-2',
         'aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive',
         sizeClass,
-        props.class,
+        props.class
       )"
     >
       <slot />

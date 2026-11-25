@@ -41,7 +41,7 @@ let policyState: MfaPolicy = {
       targetName: 'SystemAdministrator',
       forceMfa: true,
       timeoutThreshold: 'always',
-      description: 'System Administrators must re-verify MFA on every sign-in (always)',
+      description: 'System Administrators must re-verify MFA on every sign-in (always)'
     },
     {
       id: 'rule-engineer',
@@ -49,7 +49,7 @@ let policyState: MfaPolicy = {
       targetName: 'Engineer',
       forceMfa: true,
       timeoutThreshold: '7d',
-      description: 'Engineers must re-verify MFA once a week (7 days)',
+      description: 'Engineers must re-verify MFA once a week (7 days)'
     },
     {
       id: 'rule-technician',
@@ -57,7 +57,7 @@ let policyState: MfaPolicy = {
       targetName: 'Technician',
       forceMfa: true,
       timeoutThreshold: '30d',
-      description: 'Technicians must re-verify MFA once a month (30 days)',
+      description: 'Technicians must re-verify MFA once a month (30 days)'
     },
     {
       id: 'rule-maint-leads',
@@ -65,9 +65,9 @@ let policyState: MfaPolicy = {
       targetName: 'Maintenance Leads',
       forceMfa: true,
       timeoutThreshold: '14d',
-      description: 'Maintenance shift and group leaders must re-verify MFA bi-weekly (14 days)',
-    },
-  ],
+      description: 'Maintenance shift and group leaders must re-verify MFA bi-weekly (14 days)'
+    }
+  ]
 }
 
 export function getMfaPolicy(): MfaPolicy {
@@ -78,7 +78,7 @@ export function updateMfaPolicy(updated: Partial<MfaPolicy>): MfaPolicy {
   policyState = {
     ...policyState,
     ...updated,
-    rules: updated.rules ? [...updated.rules] : policyState.rules,
+    rules: updated.rules ? [...updated.rules] : policyState.rules
   }
   return getMfaPolicy()
 }
@@ -91,7 +91,7 @@ export function evaluateMfa(request: MfaEvaluationRequest): MfaEvaluationResult 
       mfaRequired: false,
       reason: 'Global MFA enforcement is currently disabled.',
       appliedThreshold: 'disabled',
-      isExpired: false,
+      isExpired: false
     }
   }
 
@@ -103,14 +103,14 @@ export function evaluateMfa(request: MfaEvaluationRequest): MfaEvaluationResult 
   // 1. Role match
   if (userRole) {
     matchedRule = policy.rules.find(
-      r => r.targetType === 'role' && r.targetName.toLowerCase() === userRole && r.forceMfa,
+      r => r.targetType === 'role' && r.targetName.toLowerCase() === userRole && r.forceMfa
     )
   }
 
   // 2. Group match
   if (!matchedRule && userGroups.length > 0) {
     matchedRule = policy.rules.find(
-      r => r.targetType === 'group' && userGroups.includes(r.targetName.toLowerCase()) && r.forceMfa,
+      r => r.targetType === 'group' && userGroups.includes(r.targetName.toLowerCase()) && r.forceMfa
     )
   }
 
@@ -122,7 +122,7 @@ export function evaluateMfa(request: MfaEvaluationRequest): MfaEvaluationResult 
       reason: `MFA explicitly exempt for ${matchedRule.targetType} '${matchedRule.targetName}'.`,
       matchedRuleTarget: matchedRule.targetName,
       appliedThreshold: 'exempt',
-      isExpired: false,
+      isExpired: false
     }
   }
 
@@ -134,7 +134,7 @@ export function evaluateMfa(request: MfaEvaluationRequest): MfaEvaluationResult 
         : 'Default policy requires MFA challenge on every sign-in.',
       matchedRuleTarget: matchedRule?.targetName,
       appliedThreshold: 'always',
-      isExpired: true,
+      isExpired: true
     }
   }
 
@@ -144,7 +144,7 @@ export function evaluateMfa(request: MfaEvaluationRequest): MfaEvaluationResult 
       reason: 'Policy threshold is configured to never require recurring MFA.',
       matchedRuleTarget: matchedRule?.targetName,
       appliedThreshold: 'never',
-      isExpired: false,
+      isExpired: false
     }
   }
 
@@ -154,7 +154,7 @@ export function evaluateMfa(request: MfaEvaluationRequest): MfaEvaluationResult 
       reason: 'No previous MFA authentication timestamp recorded for session.',
       matchedRuleTarget: matchedRule?.targetName,
       appliedThreshold: threshold,
-      isExpired: true,
+      isExpired: true
     }
   }
 
@@ -164,7 +164,7 @@ export function evaluateMfa(request: MfaEvaluationRequest): MfaEvaluationResult 
     '7d': 7 * 24 * 60,
     '14d': 14 * 24 * 60,
     '30d': 30 * 24 * 60,
-    '90d': 90 * 24 * 60,
+    '90d': 90 * 24 * 60
   }
 
   let durationMinutes = minutesMap[threshold]
@@ -192,6 +192,6 @@ export function evaluateMfa(request: MfaEvaluationRequest): MfaEvaluationResult 
     matchedRuleTarget: matchedRule?.targetName,
     appliedThreshold: threshold,
     expiresAt,
-    isExpired,
+    isExpired
   }
 }

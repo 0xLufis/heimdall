@@ -12,7 +12,7 @@ import {
   ShieldAlert,
   Globe,
   Smartphone,
-  Wifi,
+  Wifi
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { toast } from 'vue-sonner'
-import { authClient } from "~/utils/auth-client"
+import { authClient } from '~/utils/auth-client'
 import { Button } from '@/components/ui/button'
 import RbacButton from '@/components/common/RbacButton.vue'
 import { Card, CardContent } from '@/components/ui/card'
@@ -55,24 +55,24 @@ const assignableRoles = computed(() => grantableRoles(userRole.value))
 
 const filteredUsers = computed(() => {
   let result = users.value
-  
+
   if (searchQuery.value) {
     const q = searchQuery.value.toLowerCase()
-    result = result.filter(u => 
-      u.email.toLowerCase().includes(q) || 
+    result = result.filter(u =>
+      u.email.toLowerCase().includes(q) ||
       u.name.toLowerCase().includes(q) ||
       (u.username && u.username.toLowerCase().includes(q))
     )
   }
-  
+
   if (roleFilter.value && roleFilter.value !== 'all') {
     result = result.filter(u => u.role === roleFilter.value)
   }
-  
+
   if (statusFilter.value && statusFilter.value !== 'all') {
     result = result.filter(u => statusFilter.value === 'banned' ? u.banned : !u.banned)
   }
-  
+
   return result
 })
 
@@ -99,7 +99,7 @@ async function handleRoleChange(userId: string, newRole: string) {
       toast.error(roleError.message || 'Failed to update role')
     } else {
       toast.success(`Role updated to ${newRole}`)
-      await fetchUsers() 
+      await fetchUsers()
     }
   } catch (caught) {
     const e = asFetchError(caught)
@@ -179,31 +179,31 @@ onMounted(() => {
 
     <!-- Filters & Search -->
     <Card class="border-border bg-card rounded-lg overflow-hidden">
-       <CardContent class="p-4 flex flex-col md:flex-row gap-3 items-center">
-          <div class="relative flex-grow w-full md:w-auto group">
-              <SearchIcon class="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground group-focus-within:text-indigo-600 dark:group-focus-within:text-indigo-400 transition-colors z-10" />
-              <Input 
-                v-model="searchQuery" 
-                placeholder="Search by name, email, or identifier..." 
-                class="w-full pl-9 pr-3 h-8 bg-background border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground" 
-              />
-          </div>
-          <div class="flex items-center gap-2 w-full md:w-auto">
-              <SearchableSelect
-                v-model="roleFilter"
-                :options="[{ id: 'all', label: 'All Roles' }, ...availableRoles.map(role => ({ id: role, label: role }))]"
-                size="sm"
-                class="w-full md:w-44"
-                aria-label="Role"
-              />
-              <ChipGroup
-                v-model="statusFilter"
-                :options="[{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'banned', label: 'Banned' }]"
-                nowrap
-                aria-label="Status"
-              />
-          </div>
-       </CardContent>
+      <CardContent class="p-4 flex flex-col md:flex-row gap-3 items-center">
+        <div class="relative flex-grow w-full md:w-auto group">
+          <SearchIcon class="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground group-focus-within:text-indigo-600 dark:group-focus-within:text-indigo-400 transition-colors z-10" />
+          <Input
+            v-model="searchQuery"
+            placeholder="Search by name, email, or identifier..."
+            class="w-full pl-9 pr-3 h-8 bg-background border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground"
+          />
+        </div>
+        <div class="flex items-center gap-2 w-full md:w-auto">
+          <SearchableSelect
+            v-model="roleFilter"
+            :options="[{ id: 'all', label: 'All Roles' }, ...availableRoles.map(role => ({ id: role, label: role }))]"
+            size="sm"
+            class="w-full md:w-44"
+            aria-label="Role"
+          />
+          <ChipGroup
+            v-model="statusFilter"
+            :options="[{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'banned', label: 'Banned' }]"
+            nowrap
+            aria-label="Status"
+          />
+        </div>
+      </CardContent>
     </Card>
 
     <!-- Error State -->
@@ -217,10 +217,10 @@ onMounted(() => {
 
     <!-- User Table Component -->
     <SkeletonTable v-if="showSkeleton" :columns="5" :toolbar="false" />
-    <DashboardUserTable 
+    <DashboardUserTable
       v-else
-      :users="filteredUsers" 
-      :roles="assignableRoles" 
+      :users="filteredUsers"
+      :roles="assignableRoles"
       :loading="loading"
       @update-role="handleRoleChange"
       @ban-user="handleBanUser"

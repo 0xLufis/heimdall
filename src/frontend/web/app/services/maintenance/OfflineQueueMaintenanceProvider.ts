@@ -108,7 +108,7 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
   }
 
   private notifyListeners(event: MaintenanceEvent) {
-    this.eventListeners.forEach(listener => {
+    this.eventListeners.forEach((listener) => {
       try {
         listener(event)
       } catch (e) {

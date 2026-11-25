@@ -244,7 +244,7 @@ const handleObjectContextMenu = (handle: string, blockName: string, e: MouseEven
     }
   }
 
-  const relevantTickets = tickets.value.filter(t => 
+  const relevantTickets = tickets.value.filter(t =>
     (resolvedStation && (t.stationId === resolvedStation.id || t.stationId === resolvedStation.customIdentifier)) ||
     (t.tags && t.tags.includes(handle))
   )
@@ -282,12 +282,12 @@ const handlePinnedAssetContextMenu = (asset: any, e: MouseEvent) => {
 
 const pinnedAssets = computed(() => {
   const list: any[] = []
-  controllers.value.forEach(c => {
+  controllers.value.forEach((c) => {
     if (c.pinnedObjectHandle) {
       list.push({ id: c.id, name: c.hostname || c.name, handle: c.pinnedObjectHandle, type: 'Client PC' })
     }
   })
-  stations.value.forEach(m => {
+  stations.value.forEach((m) => {
     if (m.pinnedObjectHandle) {
       list.push({ id: m.id, name: m.customIdentifier || m.name, handle: m.pinnedObjectHandle, type: 'Machine' })
     }

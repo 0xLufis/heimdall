@@ -6,7 +6,7 @@ import { ScrollAreaScrollbar, ScrollAreaThumb } from 'reka-ui'
 import { cn } from '~/lib/utils'
 
 const props = withDefaults(defineProps<ScrollAreaScrollbarProps & { class?: HTMLAttributes['class'] }>(), {
-  orientation: 'vertical',
+  orientation: 'vertical'
 })
 
 const delegatedProps = reactiveOmit(props, 'class')

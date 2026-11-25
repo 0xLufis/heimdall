@@ -25,7 +25,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Undo2,
-  GripVertical,
+  GripVertical
 } from 'lucide-vue-next'
 import { reorderAndPrioritize, setDragImageAtClickPoint } from '~/utils/reorderList'
 import { Button } from '@/components/ui/button'
@@ -44,7 +44,7 @@ import {
   evaluateFleetAssignments,
   filterAndPaginateControllers,
   type HostAssignmentEvaluation,
-  type PaginationResult,
+  type PaginationResult
 } from '~/utils/ouTagRuleEngine'
 import { asFetchError } from '~/utils/fetchError'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
@@ -183,7 +183,7 @@ const newOuPatternInput = ref('')
 // Template Names lookup
 const templateNamesById = computed(() => {
   const map: Record<string, string> = {}
-  allTemplates.value.forEach(t => {
+  allTemplates.value.forEach((t) => {
     map[t.recipeId] = t.name
   })
   return map
@@ -226,7 +226,7 @@ const paginationResult = computed<PaginationResult<any>>(() => {
 // Filtered All Controllers (for bulk push across all matching pages)
 const filteredAllControllers = computed(() => {
   const normalizedQuery = searchQuery.value.trim().toLowerCase()
-  return controllers.value.filter(ctrl => {
+  return controllers.value.filter((ctrl) => {
     const evalData = fleetEvaluations.value[ctrl.id]
     if (!evalData) return false
     if (filterMode.value !== 'all' && evalData.assignmentMode !== filterMode.value) return false
@@ -251,7 +251,7 @@ const countsByMode = computed(() => {
   let ruleCount = 0
   let manualCount = 0
   let defaultCount = 0
-  Object.values(fleetEvaluations.value).forEach(ev => {
+  Object.values(fleetEvaluations.value).forEach((ev) => {
     if (ev.assignmentMode === 'rule') ruleCount++
     else if (ev.assignmentMode === 'manual') manualCount++
     else defaultCount++
@@ -626,626 +626,626 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
 
     <SkeletonCardGrid v-if="showSkeleton" :count="3" grid-class="grid-cols-1 gap-6" card-class="h-80" data-testid="telemetry-configure-skeleton" />
     <template v-else>
-    <!-- Section 1: OU & Asset Tag Recipe Rules -->
-    <Card class="bg-card border-border rounded-lg">
-      <CardHeader class="p-5 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div class="flex items-center gap-2">
-            <CardTitle class="text-base font-semibold text-foreground">
-              Active Directory OU & Asset Tag Recipe Rules
-            </CardTitle>
-          </div>
-          <CardDescription class="text-xs text-muted-foreground mt-1">
-            Rules evaluate in priority order. When a controller's Active Directory OU and asset tags match (e.g. Beckhoff + IPC + Controller), it automatically receives the designated telemetry recipe.
-          </CardDescription>
-        </div>
-        <div class="flex items-center gap-3">
-          <Button size="sm" @click="openAddRuleModal" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium px-3 h-8 border-0 transition-colors">
-            <Plus class="size-3.5 mr-1.5" />
-            Add Rule
-          </Button>
-        </div>
-      </CardHeader>
-
-      <CardContent class="p-5">
-        <div v-if="!fleetPolicy.ouTagRules || fleetPolicy.ouTagRules.length === 0" class="text-center py-8 text-muted-foreground text-xs font-medium">
-          No OU/Tag rules configured. Nodes will use the default fleet recipe.
-        </div>
-
-        <div v-else class="space-y-3">
-          <div
-            v-for="(rule, idx) in fleetPolicy.ouTagRules"
-            :key="rule.id"
-            draggable="true"
-            @dragstart="onRuleDragStart($event, idx)"
-            @dragover.prevent="onRuleDragOver($event, idx)"
-            @dragenter.prevent="onRuleDragEnter(idx)"
-            @dragleave="onRuleDragLeave(idx)"
-            @drop.prevent="onRuleDrop($event, idx)"
-            @dragend="onRuleDragEnd"
-            class="flex flex-col lg:flex-row lg:items-center justify-between p-4 rounded-lg border transition-colors select-none"
-            :class="[
-              rule.enabled ? 'bg-card border-border hover:border-border/80' : 'bg-muted/30 border-border/60 opacity-60',
-              draggedRuleIdx === idx ? 'opacity-40 border-dashed border-indigo-500/70 scale-[0.99]' : '',
-              dragOverRuleIdx === idx && draggedRuleIdx !== idx ? 'border-indigo-500 ring-2 ring-indigo-500/40 bg-indigo-500/10' : ''
-            ]"
-          >
-            <!-- Left Info -->
-            <div class="flex items-start gap-3 min-w-0">
-              <!-- Drag Grip Handle -->
-              <div
-                class="cursor-grab active:cursor-grabbing p-1 text-muted-foreground hover:text-foreground rounded-md hover:bg-muted transition-colors flex items-center justify-center mt-0.5 shrink-0"
-                title="Drag and drop to reorder evaluation priority"
-              >
-                <GripVertical class="size-4" />
-              </div>
-
-              <!-- Priority Badge -->
-              <div class="flex flex-col items-center gap-1 mt-0.5 shrink-0">
-                <Badge variant="outline" class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/30 text-xs font-mono font-medium px-2 py-0.5 rounded-md">
-                  #{{ rule.priority }}
-                </Badge>
-                <div class="flex items-center gap-0.5">
-                  <button
-                    @click.stop="moveRulePriority(idx, 'up')"
-                    @mousedown.stop
-                    :disabled="idx === 0"
-                    class="p-1 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30"
-                    title="Increase Priority"
-                  >
-                    <ArrowUp class="size-3" />
-                  </button>
-                  <button
-                    @click.stop="moveRulePriority(idx, 'down')"
-                    @mousedown.stop
-                    :disabled="idx === (fleetPolicy.ouTagRules?.length || 0) - 1"
-                    class="p-1 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30"
-                    title="Decrease Priority"
-                  >
-                    <ArrowDown class="size-3" />
-                  </button>
-                </div>
-              </div>
-
-              <!-- Rule Details (may shrink: names, patterns and tags wrap instead of widening the page) -->
-              <div class="space-y-1.5 min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                  <span class="text-sm font-semibold text-foreground">{{ rule.name }}</span>
-                  <Badge class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs font-medium px-2 py-0.5 rounded-md max-w-full whitespace-normal break-words">
-                    → {{ templateNamesById[rule.targetTemplateId] || rule.targetTemplateId }}
-                  </Badge>
-                  <span v-if="!rule.enabled" class="text-xs text-amber-600 dark:text-amber-500 font-medium">
-                    (Disabled)
-                  </span>
-                </div>
-
-                <p v-if="rule.description" class="text-xs text-muted-foreground">
-                  {{ rule.description }}
-                </p>
-
-                <!-- Criteria Chips -->
-                <div class="flex flex-wrap items-center gap-2 pt-1">
-                  <!-- OU Pattern -->
-                  <div v-if="rule.ouPatterns && rule.ouPatterns.length > 0" class="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
-                    <span class="text-xs text-muted-foreground font-medium">OU ({{ rule.ouMatchMode }}):</span>
-                    <Badge v-for="ou in rule.ouPatterns" :key="ou" variant="outline" class="bg-muted border-border text-foreground text-xs font-mono px-2 py-0.5 rounded-md max-w-full whitespace-normal break-all">
-                      {{ ou }}
-                    </Badge>
-                  </div>
-                  <div v-else class="text-xs text-muted-foreground/80">
-                    <span class="text-muted-foreground font-medium">OU:</span> All OUs
-                  </div>
-
-                  <!-- Tag Criteria -->
-                  <div v-if="rule.tags && rule.tags.length > 0" class="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
-                    <span class="text-xs text-muted-foreground font-medium">Tags ({{ rule.tagMatchMode }}):</span>
-                    <Badge v-for="tag in rule.tags" :key="tag" class="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-xs font-medium px-2 py-0.5 rounded-md">
-                      {{ tag }}
-                    </Badge>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Right Actions -->
-            <div class="flex items-center gap-2 mt-4 lg:mt-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-border" @mousedown.stop>
-              <input
-                type="checkbox"
-                v-model="rule.enabled"
-                @change="saveFleetPolicy"
-                @click.stop
-                @mousedown.stop
-                class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500 mr-2"
-                title="Enable / Disable Rule"
-              />
-              <Button variant="ghost" size="sm" @click.stop="openEditRuleModal(rule)" @mousedown.stop class="text-muted-foreground hover:text-foreground hover:bg-muted text-xs rounded-lg h-8">
-                <Edit2 class="size-3.5 mr-1" />
-                Edit
-              </Button>
-              <Button variant="ghost" size="sm" @click.stop="deleteRule(rule.id)" @mousedown.stop class="text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10 text-xs rounded-lg h-8">
-                <Trash2 class="size-3.5 mr-1" />
-                Delete
-              </Button>
-            </div>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-
-    <!-- Section 2: Fleet Agent Master Policy -->
-    <Card class="bg-card border-border rounded-lg">
-      <CardHeader class="p-5 border-b border-border">
-        <CardTitle class="text-base font-semibold text-foreground">
-          Fleet Agent Master Policy & Security Controls
-        </CardTitle>
-        <CardDescription class="text-xs text-muted-foreground mt-1">
-          Global operational baselines and cryptographic tamper protection applied to all nodes
-        </CardDescription>
-      </CardHeader>
-      <CardContent class="p-5 space-y-6">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <!-- Operational agent settings: every endpoint manager pushes these -->
-          <div v-for="{ field, setting } in FLEET_POLICY_AGENT_SETTINGS" :key="field" class="space-y-1.5">
-            <Label class="text-xs font-medium text-muted-foreground">{{ setting.label }}</Label>
-            <Input
-              v-model.number="fleetPolicy[field]"
-              type="number"
-              step="1"
-              :min="setting.min"
-              :max="setting.max"
-              :aria-invalid="fleetSettingProblems[field] ? 'true' : undefined"
-              :data-testid="`fleet-setting-${field}`"
-              class="bg-background border-border text-foreground font-mono text-xs h-9 rounded-lg"
-            />
-            <p v-if="fleetSettingProblems[field]" class="text-2xs text-destructive" :data-testid="`fleet-setting-problem-${field}`">{{ fleetSettingProblems[field] }}</p>
-            <p v-else class="text-2xs text-muted-foreground">{{ setting.description }}</p>
-          </div>
-
-          <!-- Default Template -->
-          <div class="space-y-1.5">
-            <Label class="text-xs font-medium text-muted-foreground">Default Fleet Recipe (Fallback)</Label>
-            <SearchableSelect
-              v-model="fleetPolicy.assignedTemplateId"
-              aria-label="Default Fleet Recipe (Fallback)"
-              :options="allTemplates.map(t => ({ id: t.recipeId, label: t.name }))"
-            />
-          </div>
-        </div>
-
-        <!-- Trust and transport anchors: system administrators only (backend AgentConfigUpdatePolicy) -->
-        <div v-if="canAdministerSystem" class="space-y-4 pt-4 border-t border-border" data-testid="fleet-security-settings">
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <!-- Backend URL -->
-            <div class="space-y-1.5">
-              <Label class="text-xs font-medium text-muted-foreground">Master Ingestion URL</Label>
-              <Input v-model="fleetPolicy.backendUrl" placeholder="Not pushed when empty" class="bg-background border-border text-foreground font-mono text-xs h-9 rounded-lg" />
-            </div>
-
-            <!-- Encryption Mode -->
-            <div class="space-y-1.5">
-              <Label class="text-xs font-medium text-muted-foreground">Spool Disk Encryption</Label>
-              <NativeSelect
-                v-model="fleetPolicy.spoolEncryptionMode"
-                aria-label="Spool Disk Encryption"
-                size="md"
-                block
-              >
-                <option value="AES_256_GCM">AES-256-GCM (Hardware Bound)</option>
-                <option value="DPAPI">Windows DPAPI</option>
-                <option value="Plaintext">Plaintext (Development only)</option>
-              </NativeSelect>
-            </div>
-          </div>
-
-          <!-- Master Security Switches -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="flex items-center justify-between p-3.5 rounded-lg bg-muted/30 border border-border">
-              <div>
-                <div class="text-xs font-semibold text-foreground">Hardware-Bound Cryptographic Sealing</div>
-                <div class="text-xs text-muted-foreground mt-0.5">Binds secrets and agent tokens to CPU/Machine-ID and TPM</div>
-              </div>
-              <input type="checkbox" v-model="fleetPolicy.enforceHardwareBinding" class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500" />
-            </div>
-
-            <div class="flex items-center justify-between p-3.5 rounded-lg bg-muted/30 border border-border">
-              <div>
-                <div class="text-xs font-semibold text-foreground">Allow Remote Diagnostic & File Checks</div>
-                <div class="text-xs text-muted-foreground mt-0.5">Master kill-switch for remote commands (locked to Admin)</div>
-              </div>
-              <input type="checkbox" v-model="fleetPolicy.allowRemoteExecution" class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500" />
-            </div>
-          </div>
-
-          <label class="flex items-start gap-2.5 p-3.5 rounded-lg border border-amber-500/30 bg-amber-500/5 text-xs text-foreground">
-            <input v-model="pushAnchors" type="checkbox" class="size-4 mt-0.5 rounded border-border text-indigo-600 focus:ring-indigo-500" data-testid="fleet-push-anchors" />
-            <span>
-              <span class="font-semibold">Push these security and transport settings with Push Config</span>
-              <span class="block text-muted-foreground mt-0.5">They replace each agent's own values (system administrators only). Without the tick, Push Config sends the operational settings above only.</span>
-            </span>
-          </label>
-        </div>
-        <p v-else class="pt-4 border-t border-border text-xs text-muted-foreground" data-testid="fleet-security-settings-admin-only">
-          The security and transport settings (ingestion URL, spool encryption, PII scrubbing, hardware binding, remote execution) are changed on agents by system administrators only. Push Config sends the operational settings above.
-        </p>
-      </CardContent>
-    </Card>
-
-    <!-- Section 3: Fleet Node Deployment & Assignment Matrix -->
-    <Card class="bg-card border-border rounded-lg">
-      <CardHeader class="p-5 border-b border-border flex flex-col gap-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <!-- Section 1: OU & Asset Tag Recipe Rules -->
+      <Card class="bg-card border-border rounded-lg">
+        <CardHeader class="p-5 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <CardTitle class="text-base font-semibold text-foreground flex items-center gap-2">
-              <Server class="size-4 text-indigo-600 dark:text-indigo-400" />
-              Fleet Node Deployment & Assignment Matrix
-            </CardTitle>
+            <div class="flex items-center gap-2">
+              <CardTitle class="text-base font-semibold text-foreground">
+                Active Directory OU & Asset Tag Recipe Rules
+              </CardTitle>
+            </div>
             <CardDescription class="text-xs text-muted-foreground mt-1">
-              Real-time rule evaluation, Active Directory OU & asset tag badges, and high-scale paginated dispatch
+              Rules evaluate in priority order. When a controller's Active Directory OU and asset tags match (e.g. Beckhoff + IPC + Controller), it automatically receives the designated telemetry recipe.
             </CardDescription>
-            <p class="text-2xs text-muted-foreground mt-1" data-testid="fleet-push-summary">
-              Push Config queues a signed UPDATE_CONFIG with the fleet policy's agent settings<template v-if="policyAgentConfig.summary"> ({{ policyAgentConfig.summary }})</template>. Telemetry recipes are not agent settings and are not sent.
-            </p>
           </div>
-          <div class="flex flex-wrap items-center gap-2.5">
-            <Button variant="outline" size="sm" @click="fetchControllers(false)" class="border-border bg-card hover:bg-muted text-foreground text-xs font-medium rounded-lg h-8">
-              <RefreshCw class="size-3.5 mr-1" />
-              Refresh Nodes
+          <div class="flex items-center gap-3">
+            <Button size="sm" @click="openAddRuleModal" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium px-3 h-8 border-0 transition-colors">
+              <Plus class="size-3.5 mr-1.5" />
+              Add Rule
             </Button>
-            <RbacButton
-              capability="canManageEndpoints"
-              size="sm"
-              @click="pushToFilteredHosts"
-              :disabled="filteredAllControllers.length === 0 || isPushingBulk"
-              class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium px-3 h-8 border-0 transition-colors"
-            >
-              <Send class="size-3.5 mr-1.5" />
-              Push to Filtered ({{ filteredAllControllers.length }})
-            </RbacButton>
-            <RbacButton
-              capability="canManageEndpoints"
-              size="sm"
-              @click="pushToAllHosts"
-              :disabled="controllers.length === 0 || isPushingBulk"
-              class="bg-muted hover:bg-muted/80 text-foreground rounded-lg text-xs font-medium px-3 h-8 border border-border transition-colors"
-            >
-              Push Entire Fleet ({{ controllers.length }})
-            </RbacButton>
           </div>
-        </div>
+        </CardHeader>
 
-        <!-- Real-Time Search Bar & Filter Mode Bar -->
-        <div class="flex flex-col md:flex-row items-center justify-between gap-4 pt-3 border-t border-border">
-          <!-- Omni Search Input -->
-          <div class="relative w-full md:w-80">
-            <Search class="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-            <Input
-              v-model="searchQuery"
-              placeholder="Search hostname, IP, MAC, OU, or tags..."
-              class="pl-9 pr-8 bg-background border-border text-xs text-foreground h-8 rounded-lg"
-            />
-            <button
-              v-if="searchQuery"
-              @click="searchQuery = ''"
-              class="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-muted-foreground hover:text-foreground"
-            >
-              <X class="size-3.5" />
-            </button>
+        <CardContent class="p-5">
+          <div v-if="!fleetPolicy.ouTagRules || fleetPolicy.ouTagRules.length === 0" class="text-center py-8 text-muted-foreground text-xs font-medium">
+            No OU/Tag rules configured. Nodes will use the default fleet recipe.
           </div>
 
-          <!-- Filter Category Chips -->
-          <div class="flex items-center gap-1.5 w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
-            <button
-              @click="filterMode = 'all'"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium transition-colors"
-              :class="filterMode === 'all' ? 'bg-indigo-600 text-white' : 'bg-card text-muted-foreground hover:text-foreground border border-border'"
+          <div v-else class="space-y-3">
+            <div
+              v-for="(rule, idx) in fleetPolicy.ouTagRules"
+              :key="rule.id"
+              draggable="true"
+              @dragstart="onRuleDragStart($event, idx)"
+              @dragover.prevent="onRuleDragOver($event, idx)"
+              @dragenter.prevent="onRuleDragEnter(idx)"
+              @dragleave="onRuleDragLeave(idx)"
+              @drop.prevent="onRuleDrop($event, idx)"
+              @dragend="onRuleDragEnd"
+              class="flex flex-col lg:flex-row lg:items-center justify-between p-4 rounded-lg border transition-colors select-none"
+              :class="[
+                rule.enabled ? 'bg-card border-border hover:border-border/80' : 'bg-muted/30 border-border/60 opacity-60',
+                draggedRuleIdx === idx ? 'opacity-40 border-dashed border-indigo-500/70 scale-[0.99]' : '',
+                dragOverRuleIdx === idx && draggedRuleIdx !== idx ? 'border-indigo-500 ring-2 ring-indigo-500/40 bg-indigo-500/10' : ''
+              ]"
             >
-              All ({{ countsByMode.all }})
-            </button>
-            <button
-              @click="filterMode = 'rule'"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium transition-colors flex items-center gap-1"
-              :class="filterMode === 'rule' ? 'bg-indigo-600 text-white' : 'bg-card text-muted-foreground hover:text-foreground border border-border'"
-            >
-              Rule Matched ({{ countsByMode.rule }})
-            </button>
-            <button
-              @click="filterMode = 'manual'"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium transition-colors"
-              :class="filterMode === 'manual' ? 'bg-indigo-600 text-white' : 'bg-card text-muted-foreground hover:text-foreground border border-border'"
-            >
-              Manual Override ({{ countsByMode.manual }})
-            </button>
-            <button
-              @click="filterMode = 'default'"
-              class="px-2.5 py-1 rounded-lg text-xs font-medium transition-colors"
-              :class="filterMode === 'default' ? 'bg-indigo-600 text-white' : 'bg-card text-muted-foreground hover:text-foreground border border-border'"
-            >
-              Default ({{ countsByMode.default }})
-            </button>
-          </div>
-        </div>
-      </CardHeader>
+              <!-- Left Info -->
+              <div class="flex items-start gap-3 min-w-0">
+                <!-- Drag Grip Handle -->
+                <div
+                  class="cursor-grab active:cursor-grabbing p-1 text-muted-foreground hover:text-foreground rounded-md hover:bg-muted transition-colors flex items-center justify-center mt-0.5 shrink-0"
+                  title="Drag and drop to reorder evaluation priority"
+                >
+                  <GripVertical class="size-4" />
+                </div>
 
-      <CardContent class="p-0">
-        <Table>
-          <TableHeader class="bg-muted/50 border-b border-border">
-            <TableRow class="border-b border-border hover:bg-transparent">
-              <TableHead
-                sortable
-                :sort-direction="sortKey === 'hostname' ? sortOrder : null"
-                @sort="handleSort('hostname', $event)"
-                class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide"
-              >
-                Host Node / Controller
-              </TableHead>
-              <TableHead
-                sortable
-                :sort-direction="sortKey === 'ou' ? sortOrder : null"
-                @sort="handleSort('ou', $event)"
-                class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide"
-              >
-                Active Directory OU & Tags
-              </TableHead>
-              <TableHead
-                sortable
-                :sort-direction="sortKey === 'network' ? sortOrder : null"
-                @sort="handleSort('network', $event)"
-                class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide"
-              >
-                Network Identity
-              </TableHead>
-              <TableHead
-                sortable
-                :sort-direction="sortKey === 'status' ? sortOrder : null"
-                @sort="handleSort('status', $event)"
-                class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide"
-              >
-                Status & Heartbeat
-              </TableHead>
-              <TableHead
-                sortable
-                :sort-direction="sortKey === 'recipe' ? sortOrder : null"
-                @sort="handleSort('recipe', $event)"
-                class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide w-72"
-              >
-                Assigned Telemetry Recipe
-              </TableHead>
-              <TableHead class="px-4 py-3 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                Action
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-
-          <TableBody>
-            <template v-if="paginationResult.items.length === 0">
-              <TableRow>
-                <TableCell colspan="6" class="h-32 text-center text-muted-foreground font-medium text-xs">
-                  {{ controllers.length === 0 ? 'No controllers detected. Verify fleet agents are running.' : 'No controllers match the specified search query or filter.' }}
-                </TableCell>
-              </TableRow>
-            </template>
-
-            <template v-else>
-              <TableRow
-                v-for="c in paginationResult.items"
-                :key="c.id"
-                class="hover:bg-muted/40 border-b border-border/60"
-              >
-                <!-- Host Identity -->
-                <TableCell class="px-4 py-3">
-                  <div class="flex items-center gap-3">
-                    <Server class="size-4 shrink-0 text-muted-foreground" />
-                    <div>
-                      <div class="text-foreground font-semibold text-xs">{{ c.hostname }}</div>
-                      <div class="text-2xs text-muted-foreground font-mono">{{ c.id }}</div>
-                    </div>
+                <!-- Priority Badge -->
+                <div class="flex flex-col items-center gap-1 mt-0.5 shrink-0">
+                  <Badge variant="outline" class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/30 text-xs font-mono font-medium px-2 py-0.5 rounded-md">
+                    #{{ rule.priority }}
+                  </Badge>
+                  <div class="flex items-center gap-0.5">
+                    <button
+                      @click.stop="moveRulePriority(idx, 'up')"
+                      @mousedown.stop
+                      :disabled="idx === 0"
+                      class="p-1 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30"
+                      title="Increase Priority"
+                    >
+                      <ArrowUp class="size-3" />
+                    </button>
+                    <button
+                      @click.stop="moveRulePriority(idx, 'down')"
+                      @mousedown.stop
+                      :disabled="idx === (fleetPolicy.ouTagRules?.length || 0) - 1"
+                      class="p-1 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-30"
+                      title="Decrease Priority"
+                    >
+                      <ArrowDown class="size-3" />
+                    </button>
                   </div>
-                </TableCell>
+                </div>
 
-                <!-- Active Directory OU & Tags -->
-                <TableCell class="px-4 py-3">
-                  <div class="space-y-1 max-w-xs">
-                    <!-- AD OU Path Badge -->
-                    <div v-if="fleetEvaluations[c.id]?.adOuPath" class="text-muted-foreground font-mono text-2xs truncate" :title="fleetEvaluations[c.id]?.adOuPath">
-                      <span class="text-indigo-600 dark:text-indigo-400 font-medium">OU:</span> {{ fleetEvaluations[c.id]?.adOuPath }}
-                    </div>
-                    <!-- Detected Tags Chips -->
-                    <div class="flex flex-wrap gap-1">
-                      <Badge
-                        v-for="tag in (fleetEvaluations[c.id]?.detectedTags || []).slice(0, 4)"
-                        :key="tag"
-                        variant="outline"
-                        class="bg-muted border-border text-muted-foreground text-2xs px-1.5 py-0.5 rounded"
-                      >
-                        {{ tag }}
-                      </Badge>
-                      <span v-if="(fleetEvaluations[c.id]?.detectedTags?.length || 0) > 4" class="text-2xs text-muted-foreground">
-                        +{{ (fleetEvaluations[c.id]?.detectedTags?.length || 0) - 4 }}
-                      </span>
-                    </div>
-                  </div>
-                </TableCell>
-
-                <!-- Network -->
-                <TableCell class="px-4 py-3 text-xs font-mono text-muted-foreground">
-                  <div>{{ c.ipAddress || '10.10.x.x' }}</div>
-                  <div class="text-xs text-muted-foreground/80">{{ c.macAddress }}</div>
-                </TableCell>
-
-                <!-- Heartbeat -->
-                <TableCell class="px-4 py-3">
-                  <div class="flex items-center gap-2">
-                    <span class="size-2 rounded-full" :class="c.telemetry?.isOnline ? 'bg-emerald-400' : 'bg-rose-500'" />
-                    <span class="text-xs font-medium" :class="c.telemetry?.isOnline ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'">
-                      {{ c.telemetry?.isOnline ? 'Online' : 'Offline' }}
+                <!-- Rule Details (may shrink: names, patterns and tags wrap instead of widening the page) -->
+                <div class="space-y-1.5 min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <span class="text-sm font-semibold text-foreground">{{ rule.name }}</span>
+                    <Badge class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-xs font-medium px-2 py-0.5 rounded-md max-w-full whitespace-normal break-words">
+                      → {{ templateNamesById[rule.targetTemplateId] || rule.targetTemplateId }}
+                    </Badge>
+                    <span v-if="!rule.enabled" class="text-xs text-amber-600 dark:text-amber-500 font-medium">
+                      (Disabled)
                     </span>
                   </div>
-                  <div class="text-2xs text-muted-foreground mt-0.5">
-                    CPU: {{ c.telemetry?.cpuUsagePercent || 0 }}% • RAM: {{ c.telemetry?.ramUsagePercent || 0 }}%
-                  </div>
-                </TableCell>
 
-                <!-- Assigned Recipe with Rule / Manual Badges -->
-                <TableCell class="px-4 py-3">
-                  <div class="space-y-1.5">
-                    <SearchableSelect
-                      :model-value="fleetEvaluations[c.id]?.recipeId"
-                      @update:model-value="handleHostRecipeChange(c.id, $event)"
-                      aria-label="Recipe"
-                      :options="allTemplates.map(tpl => ({ id: tpl.recipeId, label: tpl.name }))"
-                      size="sm"
-                    />
+                  <p v-if="rule.description" class="text-xs text-muted-foreground">
+                    {{ rule.description }}
+                  </p>
 
-                    <!-- Origin Indicator Badge -->
-                    <div class="flex items-center justify-between gap-1 text-xs">
-                      <!-- Rule Mode -->
-                      <Badge
-                        v-if="fleetEvaluations[c.id]?.assignmentMode === 'rule'"
-                        class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/30 text-xs px-1.5 py-0 flex items-center gap-1 font-medium rounded"
-                        :title="`Matched Rule #${fleetEvaluations[c.id]?.matchedRule?.priority}: ${fleetEvaluations[c.id]?.matchedRule?.name}`"
-                      >
-                        Rule: {{ fleetEvaluations[c.id]?.matchedRule?.name }}
+                  <!-- Criteria Chips -->
+                  <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <!-- OU Pattern -->
+                    <div v-if="rule.ouPatterns && rule.ouPatterns.length > 0" class="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
+                      <span class="text-xs text-muted-foreground font-medium">OU ({{ rule.ouMatchMode }}):</span>
+                      <Badge v-for="ou in rule.ouPatterns" :key="ou" variant="outline" class="bg-muted border-border text-foreground text-xs font-mono px-2 py-0.5 rounded-md max-w-full whitespace-normal break-all">
+                        {{ ou }}
                       </Badge>
+                    </div>
+                    <div v-else class="text-xs text-muted-foreground/80">
+                      <span class="text-muted-foreground font-medium">OU:</span> All OUs
+                    </div>
 
-                      <!-- Manual Override Mode -->
-                      <div v-else-if="fleetEvaluations[c.id]?.assignmentMode === 'manual'" class="flex items-center gap-1.5">
-                        <Badge class="bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30 text-xs px-1.5 py-0 font-medium rounded">
-                          Manual Override
-                        </Badge>
-                        <button
-                          @click="revertToRule(c.id)"
-                          class="text-2xs text-muted-foreground hover:text-foreground underline flex items-center gap-0.5"
-                          title="Revert to evaluated rule recipe"
-                        >
-                          <Undo2 class="size-2.5" />
-                          Revert
-                        </button>
-                      </div>
-
-                      <!-- Default Mode -->
-                      <Badge v-else class="bg-muted text-muted-foreground border-0 text-2xs px-1.5 py-0 rounded">
-                        Fleet Default
+                    <!-- Tag Criteria -->
+                    <div v-if="rule.tags && rule.tags.length > 0" class="flex flex-wrap items-center gap-1.5 text-xs min-w-0">
+                      <span class="text-xs text-muted-foreground font-medium">Tags ({{ rule.tagMatchMode }}):</span>
+                      <Badge v-for="tag in rule.tags" :key="tag" class="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-xs font-medium px-2 py-0.5 rounded-md">
+                        {{ tag }}
                       </Badge>
                     </div>
                   </div>
-                </TableCell>
+                </div>
+              </div>
 
-                <!-- Action Button -->
-                <TableCell class="px-4 py-3 text-right">
-                  <RbacButton
-                    capability="canManageEndpoints"
-                    size="sm"
-                    @click="dispatchConfigToHost(c)"
-                    :disabled="dispatchingHostId === c.id"
-                    class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium h-8 px-3 border-0 transition-colors"
-                  >
-                    <RefreshCw v-if="dispatchingHostId === c.id" class="size-3 mr-1 animate-spin" />
-                    <Send v-else class="size-3 mr-1" />
-                    Push Config
-                  </RbacButton>
-                </TableCell>
-              </TableRow>
-            </template>
-          </TableBody>
-        </Table>
-
-        <!-- Configurable Pagination Bar -->
-        <div class="p-4 bg-muted/30 border-t border-border flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs text-muted-foreground">
-          <!-- Left: Showing items count -->
-          <div>
-            Showing <span class="text-foreground font-medium">{{ paginationResult.startItem }}</span> to
-            <span class="text-foreground font-medium">{{ paginationResult.endItem }}</span> of
-            <span class="text-foreground font-medium">{{ paginationResult.filteredTotal }}</span> controllers
-            <span v-if="paginationResult.filteredTotal < controllers.length" class="text-muted-foreground/80">
-              (filtered from {{ controllers.length }} total)
-            </span>
+              <!-- Right Actions -->
+              <div class="flex items-center gap-2 mt-4 lg:mt-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-border" @mousedown.stop>
+                <input
+                  type="checkbox"
+                  v-model="rule.enabled"
+                  @change="saveFleetPolicy"
+                  @click.stop
+                  @mousedown.stop
+                  class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500 mr-2"
+                  title="Enable / Disable Rule"
+                />
+                <Button variant="ghost" size="sm" @click.stop="openEditRuleModal(rule)" @mousedown.stop class="text-muted-foreground hover:text-foreground hover:bg-muted text-xs rounded-lg h-8">
+                  <Edit2 class="size-3.5 mr-1" />
+                  Edit
+                </Button>
+                <Button variant="ghost" size="sm" @click.stop="deleteRule(rule.id)" @mousedown.stop class="text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10 text-xs rounded-lg h-8">
+                  <Trash2 class="size-3.5 mr-1" />
+                  Delete
+                </Button>
+              </div>
+            </div>
           </div>
+        </CardContent>
+      </Card>
 
-          <!-- Center: Page Size Selector (5, 10, 100, 1000, Custom) -->
-          <div class="flex items-center gap-2">
-            <span class="text-xs text-muted-foreground font-medium">Show:</span>
-            <div class="inline-flex rounded-lg bg-card border border-border p-0.5">
-              <button
-                v-for="opt in ['5', '10', '100', '1000'] as const"
-                :key="opt"
-                @click="selectedPageSizeOption = opt"
-                class="px-2 py-1 rounded-md text-xs font-medium transition-colors"
-                :class="selectedPageSizeOption === opt ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
-              >
-                {{ opt }}
-              </button>
-              <button
-                @click="selectedPageSizeOption = 'custom'"
-                class="px-2 py-1 rounded-md text-xs font-medium transition-colors"
-                :class="selectedPageSizeOption === 'custom' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
-              >
-                Custom
-              </button>
+      <!-- Section 2: Fleet Agent Master Policy -->
+      <Card class="bg-card border-border rounded-lg">
+        <CardHeader class="p-5 border-b border-border">
+          <CardTitle class="text-base font-semibold text-foreground">
+            Fleet Agent Master Policy & Security Controls
+          </CardTitle>
+          <CardDescription class="text-xs text-muted-foreground mt-1">
+            Global operational baselines and cryptographic tamper protection applied to all nodes
+          </CardDescription>
+        </CardHeader>
+        <CardContent class="p-5 space-y-6">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <!-- Operational agent settings: every endpoint manager pushes these -->
+            <div v-for="{ field, setting } in FLEET_POLICY_AGENT_SETTINGS" :key="field" class="space-y-1.5">
+              <Label class="text-xs font-medium text-muted-foreground">{{ setting.label }}</Label>
+              <Input
+                v-model.number="fleetPolicy[field]"
+                type="number"
+                step="1"
+                :min="setting.min"
+                :max="setting.max"
+                :aria-invalid="fleetSettingProblems[field] ? 'true' : undefined"
+                :data-testid="`fleet-setting-${field}`"
+                class="bg-background border-border text-foreground font-mono text-xs h-9 rounded-lg"
+              />
+              <p v-if="fleetSettingProblems[field]" class="text-2xs text-destructive" :data-testid="`fleet-setting-problem-${field}`">{{ fleetSettingProblems[field] }}</p>
+              <p v-else class="text-2xs text-muted-foreground">{{ setting.description }}</p>
             </div>
 
-            <!-- Custom Page Size Input -->
-            <div v-if="selectedPageSizeOption === 'custom'" class="flex items-center gap-1">
-              <Input
-                type="number"
-                min="1"
-                max="10000"
-                v-model.number="customPageSizeInput"
-                class="w-16 h-8 bg-background border-border text-foreground text-xs text-center font-mono p-1 rounded-lg"
+            <!-- Default Template -->
+            <div class="space-y-1.5">
+              <Label class="text-xs font-medium text-muted-foreground">Default Fleet Recipe (Fallback)</Label>
+              <SearchableSelect
+                v-model="fleetPolicy.assignedTemplateId"
+                aria-label="Default Fleet Recipe (Fallback)"
+                :options="allTemplates.map(t => ({ id: t.recipeId, label: t.name }))"
               />
             </div>
           </div>
 
-          <!-- Right: Page Navigation (<< < Page X of Y > >>) -->
-          <div class="flex items-center gap-1.5">
-            <Button
-              variant="outline"
-              size="sm"
-              @click="currentPage = 1"
-              :disabled="paginationResult.currentPage === 1"
-              class="size-8 p-0 border-border bg-card hover:bg-muted text-foreground rounded-lg disabled:opacity-30"
-              title="First Page"
-            >
-              <ChevronsLeft class="size-4" />
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              @click="currentPage = Math.max(1, currentPage - 1)"
-              :disabled="paginationResult.currentPage === 1"
-              class="size-8 p-0 border-border bg-card hover:bg-muted text-foreground rounded-lg disabled:opacity-30"
-              title="Previous Page"
-            >
-              <ChevronLeft class="size-4" />
-            </Button>
+          <!-- Trust and transport anchors: system administrators only (backend AgentConfigUpdatePolicy) -->
+          <div v-if="canAdministerSystem" class="space-y-4 pt-4 border-t border-border" data-testid="fleet-security-settings">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+              <!-- Backend URL -->
+              <div class="space-y-1.5">
+                <Label class="text-xs font-medium text-muted-foreground">Master Ingestion URL</Label>
+                <Input v-model="fleetPolicy.backendUrl" placeholder="Not pushed when empty" class="bg-background border-border text-foreground font-mono text-xs h-9 rounded-lg" />
+              </div>
 
-            <span class="px-2 font-medium text-foreground">
-              Page {{ paginationResult.currentPage }} of {{ paginationResult.totalPages }}
-            </span>
+              <!-- Encryption Mode -->
+              <div class="space-y-1.5">
+                <Label class="text-xs font-medium text-muted-foreground">Spool Disk Encryption</Label>
+                <NativeSelect
+                  v-model="fleetPolicy.spoolEncryptionMode"
+                  aria-label="Spool Disk Encryption"
+                  size="md"
+                  block
+                >
+                  <option value="AES_256_GCM">AES-256-GCM (Hardware Bound)</option>
+                  <option value="DPAPI">Windows DPAPI</option>
+                  <option value="Plaintext">Plaintext (Development only)</option>
+                </NativeSelect>
+              </div>
+            </div>
 
-            <Button
-              variant="outline"
-              size="sm"
-              @click="currentPage = Math.min(paginationResult.totalPages, currentPage + 1)"
-              :disabled="paginationResult.currentPage === paginationResult.totalPages"
-              class="size-8 p-0 border-border bg-card hover:bg-muted text-foreground rounded-lg disabled:opacity-30"
-              title="Next Page"
-            >
-              <ChevronRight class="size-4" />
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              @click="currentPage = paginationResult.totalPages"
-              :disabled="paginationResult.currentPage === paginationResult.totalPages"
-              class="size-8 p-0 border-border bg-card hover:bg-muted text-foreground rounded-lg disabled:opacity-30"
-              title="Last Page"
-            >
-              <ChevronsRight class="size-4" />
-            </Button>
+            <!-- Master Security Switches -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="flex items-center justify-between p-3.5 rounded-lg bg-muted/30 border border-border">
+                <div>
+                  <div class="text-xs font-semibold text-foreground">Hardware-Bound Cryptographic Sealing</div>
+                  <div class="text-xs text-muted-foreground mt-0.5">Binds secrets and agent tokens to CPU/Machine-ID and TPM</div>
+                </div>
+                <input type="checkbox" v-model="fleetPolicy.enforceHardwareBinding" class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500" />
+              </div>
+
+              <div class="flex items-center justify-between p-3.5 rounded-lg bg-muted/30 border border-border">
+                <div>
+                  <div class="text-xs font-semibold text-foreground">Allow Remote Diagnostic & File Checks</div>
+                  <div class="text-xs text-muted-foreground mt-0.5">Master kill-switch for remote commands (locked to Admin)</div>
+                </div>
+                <input type="checkbox" v-model="fleetPolicy.allowRemoteExecution" class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500" />
+              </div>
+            </div>
+
+            <label class="flex items-start gap-2.5 p-3.5 rounded-lg border border-amber-500/30 bg-amber-500/5 text-xs text-foreground">
+              <input v-model="pushAnchors" type="checkbox" class="size-4 mt-0.5 rounded border-border text-indigo-600 focus:ring-indigo-500" data-testid="fleet-push-anchors" />
+              <span>
+                <span class="font-semibold">Push these security and transport settings with Push Config</span>
+                <span class="block text-muted-foreground mt-0.5">They replace each agent's own values (system administrators only). Without the tick, Push Config sends the operational settings above only.</span>
+              </span>
+            </label>
           </div>
-        </div>
-      </CardContent>
-    </Card>
+          <p v-else class="pt-4 border-t border-border text-xs text-muted-foreground" data-testid="fleet-security-settings-admin-only">
+            The security and transport settings (ingestion URL, spool encryption, PII scrubbing, hardware binding, remote execution) are changed on agents by system administrators only. Push Config sends the operational settings above.
+          </p>
+        </CardContent>
+      </Card>
+
+      <!-- Section 3: Fleet Node Deployment & Assignment Matrix -->
+      <Card class="bg-card border-border rounded-lg">
+        <CardHeader class="p-5 border-b border-border flex flex-col gap-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <CardTitle class="text-base font-semibold text-foreground flex items-center gap-2">
+                <Server class="size-4 text-indigo-600 dark:text-indigo-400" />
+                Fleet Node Deployment & Assignment Matrix
+              </CardTitle>
+              <CardDescription class="text-xs text-muted-foreground mt-1">
+                Real-time rule evaluation, Active Directory OU & asset tag badges, and high-scale paginated dispatch
+              </CardDescription>
+              <p class="text-2xs text-muted-foreground mt-1" data-testid="fleet-push-summary">
+                Push Config queues a signed UPDATE_CONFIG with the fleet policy's agent settings<template v-if="policyAgentConfig.summary"> ({{ policyAgentConfig.summary }})</template>. Telemetry recipes are not agent settings and are not sent.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <Button variant="outline" size="sm" @click="fetchControllers(false)" class="border-border bg-card hover:bg-muted text-foreground text-xs font-medium rounded-lg h-8">
+                <RefreshCw class="size-3.5 mr-1" />
+                Refresh Nodes
+              </Button>
+              <RbacButton
+                capability="canManageEndpoints"
+                size="sm"
+                @click="pushToFilteredHosts"
+                :disabled="filteredAllControllers.length === 0 || isPushingBulk"
+                class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium px-3 h-8 border-0 transition-colors"
+              >
+                <Send class="size-3.5 mr-1.5" />
+                Push to Filtered ({{ filteredAllControllers.length }})
+              </RbacButton>
+              <RbacButton
+                capability="canManageEndpoints"
+                size="sm"
+                @click="pushToAllHosts"
+                :disabled="controllers.length === 0 || isPushingBulk"
+                class="bg-muted hover:bg-muted/80 text-foreground rounded-lg text-xs font-medium px-3 h-8 border border-border transition-colors"
+              >
+                Push Entire Fleet ({{ controllers.length }})
+              </RbacButton>
+            </div>
+          </div>
+
+          <!-- Real-Time Search Bar & Filter Mode Bar -->
+          <div class="flex flex-col md:flex-row items-center justify-between gap-4 pt-3 border-t border-border">
+            <!-- Omni Search Input -->
+            <div class="relative w-full md:w-80">
+              <Search class="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+              <Input
+                v-model="searchQuery"
+                placeholder="Search hostname, IP, MAC, OU, or tags..."
+                class="pl-9 pr-8 bg-background border-border text-xs text-foreground h-8 rounded-lg"
+              />
+              <button
+                v-if="searchQuery"
+                @click="searchQuery = ''"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-muted-foreground hover:text-foreground"
+              >
+                <X class="size-3.5" />
+              </button>
+            </div>
+
+            <!-- Filter Category Chips -->
+            <div class="flex items-center gap-1.5 w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
+              <button
+                @click="filterMode = 'all'"
+                class="px-2.5 py-1 rounded-lg text-xs font-medium transition-colors"
+                :class="filterMode === 'all' ? 'bg-indigo-600 text-white' : 'bg-card text-muted-foreground hover:text-foreground border border-border'"
+              >
+                All ({{ countsByMode.all }})
+              </button>
+              <button
+                @click="filterMode = 'rule'"
+                class="px-2.5 py-1 rounded-lg text-xs font-medium transition-colors flex items-center gap-1"
+                :class="filterMode === 'rule' ? 'bg-indigo-600 text-white' : 'bg-card text-muted-foreground hover:text-foreground border border-border'"
+              >
+                Rule Matched ({{ countsByMode.rule }})
+              </button>
+              <button
+                @click="filterMode = 'manual'"
+                class="px-2.5 py-1 rounded-lg text-xs font-medium transition-colors"
+                :class="filterMode === 'manual' ? 'bg-indigo-600 text-white' : 'bg-card text-muted-foreground hover:text-foreground border border-border'"
+              >
+                Manual Override ({{ countsByMode.manual }})
+              </button>
+              <button
+                @click="filterMode = 'default'"
+                class="px-2.5 py-1 rounded-lg text-xs font-medium transition-colors"
+                :class="filterMode === 'default' ? 'bg-indigo-600 text-white' : 'bg-card text-muted-foreground hover:text-foreground border border-border'"
+              >
+                Default ({{ countsByMode.default }})
+              </button>
+            </div>
+          </div>
+        </CardHeader>
+
+        <CardContent class="p-0">
+          <Table>
+            <TableHeader class="bg-muted/50 border-b border-border">
+              <TableRow class="border-b border-border hover:bg-transparent">
+                <TableHead
+                  sortable
+                  :sort-direction="sortKey === 'hostname' ? sortOrder : null"
+                  @sort="handleSort('hostname', $event)"
+                  class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide"
+                >
+                  Host Node / Controller
+                </TableHead>
+                <TableHead
+                  sortable
+                  :sort-direction="sortKey === 'ou' ? sortOrder : null"
+                  @sort="handleSort('ou', $event)"
+                  class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide"
+                >
+                  Active Directory OU & Tags
+                </TableHead>
+                <TableHead
+                  sortable
+                  :sort-direction="sortKey === 'network' ? sortOrder : null"
+                  @sort="handleSort('network', $event)"
+                  class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide"
+                >
+                  Network Identity
+                </TableHead>
+                <TableHead
+                  sortable
+                  :sort-direction="sortKey === 'status' ? sortOrder : null"
+                  @sort="handleSort('status', $event)"
+                  class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide"
+                >
+                  Status & Heartbeat
+                </TableHead>
+                <TableHead
+                  sortable
+                  :sort-direction="sortKey === 'recipe' ? sortOrder : null"
+                  @sort="handleSort('recipe', $event)"
+                  class="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide w-72"
+                >
+                  Assigned Telemetry Recipe
+                </TableHead>
+                <TableHead class="px-4 py-3 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                  Action
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+
+            <TableBody>
+              <template v-if="paginationResult.items.length === 0">
+                <TableRow>
+                  <TableCell colspan="6" class="h-32 text-center text-muted-foreground font-medium text-xs">
+                    {{ controllers.length === 0 ? 'No controllers detected. Verify fleet agents are running.' : 'No controllers match the specified search query or filter.' }}
+                  </TableCell>
+                </TableRow>
+              </template>
+
+              <template v-else>
+                <TableRow
+                  v-for="c in paginationResult.items"
+                  :key="c.id"
+                  class="hover:bg-muted/40 border-b border-border/60"
+                >
+                  <!-- Host Identity -->
+                  <TableCell class="px-4 py-3">
+                    <div class="flex items-center gap-3">
+                      <Server class="size-4 shrink-0 text-muted-foreground" />
+                      <div>
+                        <div class="text-foreground font-semibold text-xs">{{ c.hostname }}</div>
+                        <div class="text-2xs text-muted-foreground font-mono">{{ c.id }}</div>
+                      </div>
+                    </div>
+                  </TableCell>
+
+                  <!-- Active Directory OU & Tags -->
+                  <TableCell class="px-4 py-3">
+                    <div class="space-y-1 max-w-xs">
+                      <!-- AD OU Path Badge -->
+                      <div v-if="fleetEvaluations[c.id]?.adOuPath" class="text-muted-foreground font-mono text-2xs truncate" :title="fleetEvaluations[c.id]?.adOuPath">
+                        <span class="text-indigo-600 dark:text-indigo-400 font-medium">OU:</span> {{ fleetEvaluations[c.id]?.adOuPath }}
+                      </div>
+                      <!-- Detected Tags Chips -->
+                      <div class="flex flex-wrap gap-1">
+                        <Badge
+                          v-for="tag in (fleetEvaluations[c.id]?.detectedTags || []).slice(0, 4)"
+                          :key="tag"
+                          variant="outline"
+                          class="bg-muted border-border text-muted-foreground text-2xs px-1.5 py-0.5 rounded"
+                        >
+                          {{ tag }}
+                        </Badge>
+                        <span v-if="(fleetEvaluations[c.id]?.detectedTags?.length || 0) > 4" class="text-2xs text-muted-foreground">
+                          +{{ (fleetEvaluations[c.id]?.detectedTags?.length || 0) - 4 }}
+                        </span>
+                      </div>
+                    </div>
+                  </TableCell>
+
+                  <!-- Network -->
+                  <TableCell class="px-4 py-3 text-xs font-mono text-muted-foreground">
+                    <div>{{ c.ipAddress || '10.10.x.x' }}</div>
+                    <div class="text-xs text-muted-foreground/80">{{ c.macAddress }}</div>
+                  </TableCell>
+
+                  <!-- Heartbeat -->
+                  <TableCell class="px-4 py-3">
+                    <div class="flex items-center gap-2">
+                      <span class="size-2 rounded-full" :class="c.telemetry?.isOnline ? 'bg-emerald-400' : 'bg-rose-500'" />
+                      <span class="text-xs font-medium" :class="c.telemetry?.isOnline ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'">
+                        {{ c.telemetry?.isOnline ? 'Online' : 'Offline' }}
+                      </span>
+                    </div>
+                    <div class="text-2xs text-muted-foreground mt-0.5">
+                      CPU: {{ c.telemetry?.cpuUsagePercent || 0 }}% • RAM: {{ c.telemetry?.ramUsagePercent || 0 }}%
+                    </div>
+                  </TableCell>
+
+                  <!-- Assigned Recipe with Rule / Manual Badges -->
+                  <TableCell class="px-4 py-3">
+                    <div class="space-y-1.5">
+                      <SearchableSelect
+                        :model-value="fleetEvaluations[c.id]?.recipeId"
+                        @update:model-value="handleHostRecipeChange(c.id, $event)"
+                        aria-label="Recipe"
+                        :options="allTemplates.map(tpl => ({ id: tpl.recipeId, label: tpl.name }))"
+                        size="sm"
+                      />
+
+                      <!-- Origin Indicator Badge -->
+                      <div class="flex items-center justify-between gap-1 text-xs">
+                        <!-- Rule Mode -->
+                        <Badge
+                          v-if="fleetEvaluations[c.id]?.assignmentMode === 'rule'"
+                          class="bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-500/30 text-xs px-1.5 py-0 flex items-center gap-1 font-medium rounded"
+                          :title="`Matched Rule #${fleetEvaluations[c.id]?.matchedRule?.priority}: ${fleetEvaluations[c.id]?.matchedRule?.name}`"
+                        >
+                          Rule: {{ fleetEvaluations[c.id]?.matchedRule?.name }}
+                        </Badge>
+
+                        <!-- Manual Override Mode -->
+                        <div v-else-if="fleetEvaluations[c.id]?.assignmentMode === 'manual'" class="flex items-center gap-1.5">
+                          <Badge class="bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30 text-xs px-1.5 py-0 font-medium rounded">
+                            Manual Override
+                          </Badge>
+                          <button
+                            @click="revertToRule(c.id)"
+                            class="text-2xs text-muted-foreground hover:text-foreground underline flex items-center gap-0.5"
+                            title="Revert to evaluated rule recipe"
+                          >
+                            <Undo2 class="size-2.5" />
+                            Revert
+                          </button>
+                        </div>
+
+                        <!-- Default Mode -->
+                        <Badge v-else class="bg-muted text-muted-foreground border-0 text-2xs px-1.5 py-0 rounded">
+                          Fleet Default
+                        </Badge>
+                      </div>
+                    </div>
+                  </TableCell>
+
+                  <!-- Action Button -->
+                  <TableCell class="px-4 py-3 text-right">
+                    <RbacButton
+                      capability="canManageEndpoints"
+                      size="sm"
+                      @click="dispatchConfigToHost(c)"
+                      :disabled="dispatchingHostId === c.id"
+                      class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium h-8 px-3 border-0 transition-colors"
+                    >
+                      <RefreshCw v-if="dispatchingHostId === c.id" class="size-3 mr-1 animate-spin" />
+                      <Send v-else class="size-3 mr-1" />
+                      Push Config
+                    </RbacButton>
+                  </TableCell>
+                </TableRow>
+              </template>
+            </TableBody>
+          </Table>
+
+          <!-- Configurable Pagination Bar -->
+          <div class="p-4 bg-muted/30 border-t border-border flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs text-muted-foreground">
+            <!-- Left: Showing items count -->
+            <div>
+              Showing <span class="text-foreground font-medium">{{ paginationResult.startItem }}</span> to
+              <span class="text-foreground font-medium">{{ paginationResult.endItem }}</span> of
+              <span class="text-foreground font-medium">{{ paginationResult.filteredTotal }}</span> controllers
+              <span v-if="paginationResult.filteredTotal < controllers.length" class="text-muted-foreground/80">
+                (filtered from {{ controllers.length }} total)
+              </span>
+            </div>
+
+            <!-- Center: Page Size Selector (5, 10, 100, 1000, Custom) -->
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-muted-foreground font-medium">Show:</span>
+              <div class="inline-flex rounded-lg bg-card border border-border p-0.5">
+                <button
+                  v-for="opt in ['5', '10', '100', '1000'] as const"
+                  :key="opt"
+                  @click="selectedPageSizeOption = opt"
+                  class="px-2 py-1 rounded-md text-xs font-medium transition-colors"
+                  :class="selectedPageSizeOption === opt ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
+                >
+                  {{ opt }}
+                </button>
+                <button
+                  @click="selectedPageSizeOption = 'custom'"
+                  class="px-2 py-1 rounded-md text-xs font-medium transition-colors"
+                  :class="selectedPageSizeOption === 'custom' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
+                >
+                  Custom
+                </button>
+              </div>
+
+              <!-- Custom Page Size Input -->
+              <div v-if="selectedPageSizeOption === 'custom'" class="flex items-center gap-1">
+                <Input
+                  type="number"
+                  min="1"
+                  max="10000"
+                  v-model.number="customPageSizeInput"
+                  class="w-16 h-8 bg-background border-border text-foreground text-xs text-center font-mono p-1 rounded-lg"
+                />
+              </div>
+            </div>
+
+            <!-- Right: Page Navigation (<< < Page X of Y > >>) -->
+            <div class="flex items-center gap-1.5">
+              <Button
+                variant="outline"
+                size="sm"
+                @click="currentPage = 1"
+                :disabled="paginationResult.currentPage === 1"
+                class="size-8 p-0 border-border bg-card hover:bg-muted text-foreground rounded-lg disabled:opacity-30"
+                title="First Page"
+              >
+                <ChevronsLeft class="size-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                @click="currentPage = Math.max(1, currentPage - 1)"
+                :disabled="paginationResult.currentPage === 1"
+                class="size-8 p-0 border-border bg-card hover:bg-muted text-foreground rounded-lg disabled:opacity-30"
+                title="Previous Page"
+              >
+                <ChevronLeft class="size-4" />
+              </Button>
+
+              <span class="px-2 font-medium text-foreground">
+                Page {{ paginationResult.currentPage }} of {{ paginationResult.totalPages }}
+              </span>
+
+              <Button
+                variant="outline"
+                size="sm"
+                @click="currentPage = Math.min(paginationResult.totalPages, currentPage + 1)"
+                :disabled="paginationResult.currentPage === paginationResult.totalPages"
+                class="size-8 p-0 border-border bg-card hover:bg-muted text-foreground rounded-lg disabled:opacity-30"
+                title="Next Page"
+              >
+                <ChevronRight class="size-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                @click="currentPage = paginationResult.totalPages"
+                :disabled="paginationResult.currentPage === paginationResult.totalPages"
+                class="size-8 p-0 border-border bg-card hover:bg-muted text-foreground rounded-lg disabled:opacity-30"
+                title="Last Page"
+              >
+                <ChevronsRight class="size-4" />
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
     </template>
 
     <!-- Dispatched Audit History -->

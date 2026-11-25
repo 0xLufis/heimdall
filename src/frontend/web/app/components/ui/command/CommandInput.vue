@@ -9,7 +9,7 @@ import { useCommand } from '.'
 import { watch } from 'vue'
 
 defineOptions({
-  inheritAttrs: false,
+  inheritAttrs: false
 })
 
 const props = defineProps<ListboxFilterProps & {

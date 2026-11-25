@@ -1,35 +1,35 @@
 export type ControllerRole = 'Primary' | 'Secondary' | 'Safety' | 'Motion' | 'Vision' | 'Gateway' | 'Autonomous'
 
-export type ControllerType = 
-  | 'IPC' 
-  | 'PLC' 
-  | 'SoftPLC' 
-  | 'RobotController' 
-  | 'Dispenser' 
-  | 'VisionController' 
+export type ControllerType =
+  | 'IPC'
+  | 'PLC'
+  | 'SoftPLC'
+  | 'RobotController'
+  | 'Dispenser'
+  | 'VisionController'
   | 'AutonomousDevice'
 
-export type HardwareCategory = 
-  | 'NIC' 
-  | 'CPU' 
-  | 'RAM' 
-  | 'Storage' 
-  | 'Servo' 
-  | 'FieldbusCoupler' 
-  | 'DispenserHead' 
-  | 'Sensor' 
-  | 'Motor' 
-  | 'Camera' 
-  | 'Valve' 
+export type HardwareCategory =
+  | 'NIC'
+  | 'CPU'
+  | 'RAM'
+  | 'Storage'
+  | 'Servo'
+  | 'FieldbusCoupler'
+  | 'DispenserHead'
+  | 'Sensor'
+  | 'Motor'
+  | 'Camera'
+  | 'Valve'
   | 'General'
 
-export type SoftwareType = 
-  | 'OS' 
-  | 'Driver' 
-  | 'SoftPLC_Project' 
-  | 'MES_Connector' 
-  | 'OPC_UA_NodeSet' 
-  | 'Patch' 
+export type SoftwareType =
+  | 'OS'
+  | 'Driver'
+  | 'SoftPLC_Project'
+  | 'MES_Connector'
+  | 'OPC_UA_NodeSet'
+  | 'Patch'
   | 'License'
 
 export interface ResponsibleTeam {

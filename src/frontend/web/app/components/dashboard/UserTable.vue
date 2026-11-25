@@ -44,9 +44,9 @@ function onRoleMenuOpenChange(userId: string, open: boolean) {
 
 function formatDate(date: string | Date) {
   return new Date(date).toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric'
   })
 }
 </script>
@@ -132,33 +132,33 @@ function formatDate(date: string | Date) {
             </TableCell>
             <TableCell class="px-4 py-3 text-right">
               <div class="flex items-center justify-end gap-1">
-                <Button 
-                  variant="ghost" 
-                  size="icon" 
-                  @click="navigateTo(`/dashboard/users/${user.id}`)" 
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  @click="navigateTo(`/dashboard/users/${user.id}`)"
                   class="size-8 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg"
                   title="View User Profile"
                 >
                   <Eye class="size-4" />
                 </Button>
                 <RbacTooltip :disabled="!canManageUsers" :tooltip="RBAC_TOOLTIPS.USER_MANAGEMENT">
-                  <Button 
-                    v-if="!user.banned" 
-                    variant="ghost" 
+                  <Button
+                    v-if="!user.banned"
+                    variant="ghost"
                     size="icon"
                     :disabled="!canManageUsers"
-                    @click="canManageUsers && $emit('ban-user', user.id)" 
+                    @click="canManageUsers && $emit('ban-user', user.id)"
                     class="size-8 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 rounded-lg disabled:opacity-40 disabled:pointer-events-none"
                     title="Suspend Account"
                   >
                     <Ban class="size-4" />
                   </Button>
-                  <Button 
-                    v-else 
-                    variant="ghost" 
+                  <Button
+                    v-else
+                    variant="ghost"
                     size="icon"
                     :disabled="!canManageUsers"
-                    @click="canManageUsers && $emit('unban-user', user.id)" 
+                    @click="canManageUsers && $emit('unban-user', user.id)"
                     class="size-8 text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg disabled:opacity-40 disabled:pointer-events-none"
                     title="Restore Access"
                   >
@@ -171,7 +171,7 @@ function formatDate(date: string | Date) {
         </TableBody>
       </Table>
     </div>
-    
+
     <!-- Empty State -->
     <div v-if="!loading && users.length === 0" class="flex flex-col items-center justify-center py-20 px-4">
       <Users class="size-6 shrink-0 text-muted-foreground" />

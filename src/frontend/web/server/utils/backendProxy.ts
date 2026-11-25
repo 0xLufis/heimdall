@@ -27,7 +27,6 @@ import { forwardedForHeaders } from './forwardedFor'
 const RETRYABLE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 const SAFE_SEGMENT = /^[A-Za-z0-9._~@:+-]+$/
 
-
 /**
  * Returns the normalized relative path, or `null` when the path is unsafe.
  * Exported for unit tests.

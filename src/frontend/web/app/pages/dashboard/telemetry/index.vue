@@ -116,7 +116,7 @@ const fleet = computed(() => {
 
 const filteredStations = computed(() => {
   const q = stationSearch.value.trim().toLowerCase()
-  return stations.value.filter(s => {
+  return stations.value.filter((s) => {
     if (statusFilter.value === 'reporting' && !isReporting(s)) return false
     if (statusFilter.value === 'attention' && !needsAttention(s)) return false
     if (statusFilter.value === 'silent' && isReporting(s)) return false

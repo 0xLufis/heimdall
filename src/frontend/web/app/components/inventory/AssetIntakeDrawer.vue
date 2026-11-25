@@ -10,7 +10,7 @@ import {
   CheckCircle2,
   Upload,
   Camera,
-  ArrowRight,
+  ArrowRight
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'
@@ -64,7 +64,6 @@ const handleTemplateSelect = (tmplId: string) => {
     if (found.fixedFields?.manufacturer) singleForm.value.manufacturerName = String(found.fixedFields.manufacturer)
     // A numbered template's identifier is reserved in the backend on save (next-identifier), not guessed here.
     if (found.identifierPattern) singleForm.value.customIdentifier = ''
-
   }
 }
 

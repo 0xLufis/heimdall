@@ -15,7 +15,7 @@ import {
   AlertTriangle,
   X,
   Package,
-  Link2,
+  Link2
 } from 'lucide-vue-next'
 import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.vue'
 import { levelBadge, type TicketEscalationState } from '~/utils/escalationMatrix'
@@ -112,7 +112,7 @@ const escalateDraftReason = ref<string>('')
 
 // ── Filtering ────────────────────────────────────────────────────────────────
 const getTicketsByColumn = (colId: TicketStatus) => {
-  return props.tickets.filter(t => {
+  return props.tickets.filter((t) => {
     if (t.status !== colId) return false
     if (colId === 'Pending' && pendingSubFilter.value !== 'All') {
       return (t.pendingReason || 'None') === pendingSubFilter.value
@@ -376,7 +376,7 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
                 {{ getPendingCountByReason('All') }} Total
               </span>
             </div>
-            
+
             <div class="flex flex-wrap gap-1">
               <button
                 type="button"

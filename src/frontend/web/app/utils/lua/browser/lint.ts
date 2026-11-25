@@ -58,7 +58,7 @@ export function stripCommentsAndStrings(code: string): string {
       continue
     }
     const ch = code[i]!
-    if (ch === '"' || ch === "'") {
+    if (ch === '"' || ch === '\'') {
       let j = i + 1
       while (j < code.length && code[j] !== ch && code[j] !== '\n') j += code[j] === '\\' ? 2 : 1
       const stop = Math.min(code.length, j + 1)
@@ -133,7 +133,7 @@ export function lintLua(code: string, target: LuaLintTarget = 'server'): LuaDiag
       }
     }
     if (target === 'server') {
-      if (/\/\//.test(text)) report(line, 'warning', "Integer division '//' is Lua 5.3+; the server runtime (MoonSharp, Lua 5.2) rejects it.")
+      if (/\/\//.test(text)) report(line, 'warning', 'Integer division \'//\' is Lua 5.3+; the server runtime (MoonSharp, Lua 5.2) rejects it.')
       if (/<<|>>|[^~<>=]&[^&]|[\w)\]]\s*\|\s*[\w(]|[\w)\]]\s*~\s*[\w(]/.test(text)) {
         report(line, 'warning', 'Bitwise operators are Lua 5.3+; on the server use bit32.* instead.')
       }

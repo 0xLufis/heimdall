@@ -21,7 +21,7 @@ import {
   BanIcon,
   ShieldCheckIcon,
   DownloadIcon,
-  Trash2Icon,
+  Trash2Icon
 } from 'lucide-vue-next'
 
 /**
@@ -159,7 +159,7 @@ async function issueCertificate() {
   try {
     const res = await $fetch<any>('/api/proxy/v1/certificatemanagement/generate', {
       method: 'POST',
-      body: { commonName: newCertCN.value, validityYears: 1 },
+      body: { commonName: newCertCN.value, validityYears: 1 }
     })
     if (res) certificates.value.unshift(res)
     newCertCN.value = ''
@@ -181,12 +181,12 @@ onMounted(() => {
 
 <template>
   <div class="space-y-6">
-      <p class="text-xs text-muted-foreground">
-        Trust store, subordinate CA (CSR) and certificate issuance:
-        <NuxtLink to="/dashboard/admin/pki" class="text-primary hover:underline">Certificates &amp; Trust</NuxtLink>.
-      </p>
-      <SkeletonCardGrid v-if="showSkeleton" :count="3" grid-class="grid-cols-1 gap-6" card-class="h-56" data-testid="certificates-tab-skeleton" />
-      <template v-else>
+    <p class="text-xs text-muted-foreground">
+      Trust store, subordinate CA (CSR) and certificate issuance:
+      <NuxtLink to="/dashboard/admin/pki" class="text-primary hover:underline">Certificates &amp; Trust</NuxtLink>.
+    </p>
+    <SkeletonCardGrid v-if="showSkeleton" :count="3" grid-class="grid-cols-1 gap-6" card-class="h-56" data-testid="certificates-tab-skeleton" />
+    <template v-else>
       <!-- Project Root CA Card -->
       <Card class="bg-card border-border">
         <CardHeader>
@@ -377,12 +377,12 @@ onMounted(() => {
                     </Badge>
                   </td>
                   <td class="px-4 py-3 text-right">
-                    <RbacButton 
+                    <RbacButton
                       v-if="c.status === 'Active'"
                       capability="canManageActiveDirectory"
-                      variant="ghost" 
-                      size="sm" 
-                      class="text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10 text-xs h-8 px-2" 
+                      variant="ghost"
+                      size="sm"
+                      class="text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10 text-xs h-8 px-2"
                       @click="revokeCertificate(c.id)"
                     >
                       <BanIcon class="h-3.5 w-3.5 mr-1" />
@@ -395,7 +395,7 @@ onMounted(() => {
           </div>
         </CardContent>
       </Card>
-      </template>
+    </template>
 
     <RootCertImportModal
       :open="rootCertModalOpen"

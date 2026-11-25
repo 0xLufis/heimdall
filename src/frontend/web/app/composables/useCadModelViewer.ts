@@ -19,7 +19,6 @@ export interface Projected3dNode {
 /** Health state of a CAD node, derived by the caller from real component data. */
 export type CadNodeStatus = 'healthy' | 'warning' | 'fault'
 
-
 const STATUS_EMISSIVE: Record<CadNodeStatus, { color: number; intensity: number }> = {
   healthy: { color: 0x10b981, intensity: 0.35 },
   warning: { color: 0xf59e0b, intensity: 0.5 },
@@ -280,7 +279,6 @@ export const useCadModelViewer = () => {
         rendererRef.value.setSize(newW, newH)
       })
       resizeObserver.observe(container)
-
     } catch (caught) {
       const err = asFetchError(caught)
       if (isDisposed) return

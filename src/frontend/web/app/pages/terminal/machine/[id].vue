@@ -121,7 +121,7 @@ const selectedTicket = computed<TerminalTicket | null>(() => {
   if (!selectedTicketId.value) return null
   return recentTickets.value.find(t => t.id === selectedTicketId.value) ?? lastSelectedTicket.value
 })
-watch(selectedTicket, t => { if (t) lastSelectedTicket.value = t })
+watch(selectedTicket, (t) => { if (t) lastSelectedTicket.value = t })
 const showStationQr = ref(false)
 
 function openTicket(ticket: TerminalTicket) {
@@ -879,9 +879,9 @@ onUnmounted(() => {
         <div
           class="flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-semibold transition-colors"
           :class="[
-            stationStatus === 'active' ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-400' :
-            stationStatus === 'maintenance' ? 'bg-amber-950/60 border-amber-500/50 text-amber-400' :
-            'bg-slate-800 border-slate-700 text-slate-300'
+            stationStatus === 'active' ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-400'
+            : stationStatus === 'maintenance' ? 'bg-amber-950/60 border-amber-500/50 text-amber-400'
+              : 'bg-slate-800 border-slate-700 text-slate-300'
           ]"
         >
           <span class="w-3 h-3 rounded-full" :class="stationDotClass" />
@@ -1018,260 +1018,260 @@ onUnmounted(() => {
       <div class="grid grid-cols-12 gap-6 flex-1">
         <!-- LEFT COLUMN: READ-ONLY LIVE TELEMETRY (5 COLS) -->
         <section class="col-span-12 lg:col-span-5 flex flex-col gap-5">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-semibold text-slate-400 flex items-center gap-2">
-            <Gauge class="w-4 h-4 text-cyan-400" />
-            <span>PLC Telemetry (Read-Only)</span>
-          </h2>
-          <span class="text-xs font-mono text-slate-500">Polled every {{ POLL_INTERVAL_MS / 1000 }} s</span>
-        </div>
-        <div
-          v-if="telemetryFreshness.text"
-          data-testid="terminal-telemetry-freshness"
-          class="-mt-3 text-xs font-mono"
-          :class="telemetryFreshness.stale ? 'text-amber-300' : 'text-slate-500'"
-        >{{ telemetryFreshness.text }}</div>
-
-        <!-- Telemetry Metrics Grid: the station's real readings, "No data" until reported -->
-        <div class="grid grid-cols-2 gap-3.5" :class="{ 'opacity-60': telemetryFreshness.stale }">
-          <!-- Metric 1: PLC State -->
-          <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
-            <div class="flex items-center justify-between text-xs text-slate-400">
-              <span class="font-bold">PLC State</span>
-              <Activity class="w-4 h-4 text-cyan-400" />
-            </div>
-            <div class="text-3xl font-semibold font-mono mt-2" :class="telemetryStateClass" data-testid="terminal-telemetry-state">
-              {{ telemetryState.label }}
-            </div>
-          </div>
-
-          <!-- Metric 2: Cycle Time -->
-          <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
-            <div class="flex items-center justify-between text-xs text-slate-400">
-              <span class="font-bold">Cycle Time</span>
-              <Clock class="w-4 h-4 text-cyan-400" />
-            </div>
-            <div class="text-3xl font-semibold font-mono text-cyan-400 mt-2" data-testid="terminal-telemetry-cycle">
-              {{ formatTelemetryValue(liveTelemetry.cycleTimeMs, 1) }} <span v-if="liveTelemetry.cycleTimeMs !== null" class="text-sm text-slate-400">ms</span>
-            </div>
-          </div>
-
-          <!-- Metric 3: Temperature -->
-          <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
-            <div class="flex items-center justify-between text-xs text-slate-400">
-              <span class="font-bold">Temperature</span>
-              <Thermometer class="w-4 h-4 text-orange-400" />
-            </div>
-            <div class="text-3xl font-semibold font-mono text-orange-400 mt-2" data-testid="terminal-telemetry-temperature">
-              {{ formatTelemetryValue(liveTelemetry.temperatureC, 1) }} <span v-if="liveTelemetry.temperatureC !== null" class="text-sm text-slate-400">°C</span>
-            </div>
-          </div>
-
-          <!-- Metric 4: Vibration -->
-          <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
-            <div class="flex items-center justify-between text-xs text-slate-400">
-              <span class="font-bold">Vibration (RMS)</span>
-              <Zap class="w-4 h-4 text-yellow-400" />
-            </div>
-            <div class="text-3xl font-semibold font-mono text-yellow-400 mt-2" data-testid="terminal-telemetry-vibration">
-              {{ formatTelemetryValue(liveTelemetry.vibrationMmS, 2) }} <span v-if="liveTelemetry.vibrationMmS !== null" class="text-sm text-slate-400">mm/s</span>
-            </div>
-          </div>
-
-          <!-- Metric 5: Spindle Speed -->
-          <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
-            <div class="flex items-center justify-between text-xs text-slate-400">
-              <span class="font-bold">Spindle Speed</span>
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-400 flex items-center gap-2">
               <Gauge class="w-4 h-4 text-cyan-400" />
-            </div>
-            <div class="text-3xl font-semibold font-mono text-cyan-400 mt-2" data-testid="terminal-telemetry-rpm">
-              {{ formatTelemetryValue(liveTelemetry.spindleRpm, 0) }} <span v-if="liveTelemetry.spindleRpm !== null" class="text-sm text-slate-400">rpm</span>
-            </div>
+              <span>PLC Telemetry (Read-Only)</span>
+            </h2>
+            <span class="text-xs font-mono text-slate-500">Polled every {{ POLL_INTERVAL_MS / 1000 }} s</span>
           </div>
+          <div
+            v-if="telemetryFreshness.text"
+            data-testid="terminal-telemetry-freshness"
+            class="-mt-3 text-xs font-mono"
+            :class="telemetryFreshness.stale ? 'text-amber-300' : 'text-slate-500'"
+          >{{ telemetryFreshness.text }}</div>
 
-          <!-- Metric 6: Production Count -->
-          <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
-            <div class="flex items-center justify-between text-xs text-slate-400">
-              <span class="font-bold">Parts Produced</span>
-              <Layers class="w-4 h-4 text-cyan-400" />
-            </div>
-            <div class="text-3xl font-semibold font-mono text-white mt-2" data-testid="terminal-telemetry-parts">
-              {{ formatTelemetryValue(liveTelemetry.totalPartsProduced, 0) }}
-            </div>
-            <div class="text-2xs text-slate-500 mt-1 font-mono" data-testid="terminal-telemetry-scrap">Scrap: {{ formatTelemetryValue(liveTelemetry.scrapParts, 0) }}</div>
-          </div>
-        </div>
-
-        <!-- RECENT TICKETS SUMMARY (READ-ONLY); tapping a ticket shows it in place of the list -->
-        <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex-1 flex flex-col">
-          <TerminalTicketDetail
-            v-if="selectedTicket"
-            :ticket="selectedTicket"
-            :station="machineData || { id: machineId }"
-            @close="closeTicket"
-          />
-          <template v-else>
-          <div class="flex items-center justify-between mb-3">
-            <h3 class="text-xs font-bold text-slate-400 flex items-center gap-2">
-              <Clock class="w-4 h-4 text-slate-400" />
-              <span data-testid="terminal-active-count">Active Shift Dispatches ({{ openTickets.length }})</span>
-            </h3>
-            <span class="text-2xs text-slate-500 font-mono">Read-Only View</span>
-          </div>
-
-          <div v-if="openTickets.length === 0" class="text-center py-6 text-slate-500 text-xs font-mono">
-            No active tickets for this station.
-          </div>
-          <div v-if="listedTickets.length > 0" class="space-y-2 overflow-y-auto max-h-48 pr-1">
-            <template v-for="(t, i) in listedTickets" :key="t.id">
-            <div
-              v-if="!isOpenTicket(t) && (i === 0 || isOpenTicket(listedTickets[i - 1]!))"
-              data-testid="terminal-recently-closed"
-              class="pt-2 text-2xs font-bold text-slate-500"
-            >Recently closed</div>
-            <button
-              type="button"
-              data-testid="terminal-ticket-row"
-              class="w-full text-left bg-slate-950/60 border border-slate-800/80 rounded-lg p-3 flex items-center justify-between cursor-pointer hover:border-cyan-500/50 transition-colors"
-              :class="{ 'opacity-60': !isOpenTicket(t) }"
-              :aria-label="`Open ticket ${t.ticketNumber} (read-only)`"
-              @click="openTicket(t)"
-            >
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="text-xs font-mono font-bold text-cyan-400">{{ t.ticketNumber }}</span>
-                  <span 
-                    class="text-2xs px-1.5 py-0.5 rounded font-bold"
-                    :class="t.priority === 'Critical' ? 'bg-red-950 text-red-400' : 'bg-amber-950 text-amber-400'"
-                  >
-                    {{ t.priority }}
-                  </span>
-                </div>
-                <div class="text-xs text-slate-300 font-medium truncate max-w-[280px] mt-0.5">
-                  {{ t.title }}
-                </div>
+          <!-- Telemetry Metrics Grid: the station's real readings, "No data" until reported -->
+          <div class="grid grid-cols-2 gap-3.5" :class="{ 'opacity-60': telemetryFreshness.stale }">
+            <!-- Metric 1: PLC State -->
+            <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
+              <div class="flex items-center justify-between text-xs text-slate-400">
+                <span class="font-bold">PLC State</span>
+                <Activity class="w-4 h-4 text-cyan-400" />
               </div>
-              <span class="text-2xs font-mono font-semibold px-2 py-1 rounded bg-slate-800 text-slate-300">
-                {{ t.status }}
-              </span>
-            </button>
+              <div class="text-3xl font-semibold font-mono mt-2" :class="telemetryStateClass" data-testid="terminal-telemetry-state">
+                {{ telemetryState.label }}
+              </div>
+            </div>
+
+            <!-- Metric 2: Cycle Time -->
+            <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
+              <div class="flex items-center justify-between text-xs text-slate-400">
+                <span class="font-bold">Cycle Time</span>
+                <Clock class="w-4 h-4 text-cyan-400" />
+              </div>
+              <div class="text-3xl font-semibold font-mono text-cyan-400 mt-2" data-testid="terminal-telemetry-cycle">
+                {{ formatTelemetryValue(liveTelemetry.cycleTimeMs, 1) }} <span v-if="liveTelemetry.cycleTimeMs !== null" class="text-sm text-slate-400">ms</span>
+              </div>
+            </div>
+
+            <!-- Metric 3: Temperature -->
+            <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
+              <div class="flex items-center justify-between text-xs text-slate-400">
+                <span class="font-bold">Temperature</span>
+                <Thermometer class="w-4 h-4 text-orange-400" />
+              </div>
+              <div class="text-3xl font-semibold font-mono text-orange-400 mt-2" data-testid="terminal-telemetry-temperature">
+                {{ formatTelemetryValue(liveTelemetry.temperatureC, 1) }} <span v-if="liveTelemetry.temperatureC !== null" class="text-sm text-slate-400">°C</span>
+              </div>
+            </div>
+
+            <!-- Metric 4: Vibration -->
+            <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
+              <div class="flex items-center justify-between text-xs text-slate-400">
+                <span class="font-bold">Vibration (RMS)</span>
+                <Zap class="w-4 h-4 text-yellow-400" />
+              </div>
+              <div class="text-3xl font-semibold font-mono text-yellow-400 mt-2" data-testid="terminal-telemetry-vibration">
+                {{ formatTelemetryValue(liveTelemetry.vibrationMmS, 2) }} <span v-if="liveTelemetry.vibrationMmS !== null" class="text-sm text-slate-400">mm/s</span>
+              </div>
+            </div>
+
+            <!-- Metric 5: Spindle Speed -->
+            <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
+              <div class="flex items-center justify-between text-xs text-slate-400">
+                <span class="font-bold">Spindle Speed</span>
+                <Gauge class="w-4 h-4 text-cyan-400" />
+              </div>
+              <div class="text-3xl font-semibold font-mono text-cyan-400 mt-2" data-testid="terminal-telemetry-rpm">
+                {{ formatTelemetryValue(liveTelemetry.spindleRpm, 0) }} <span v-if="liveTelemetry.spindleRpm !== null" class="text-sm text-slate-400">rpm</span>
+              </div>
+            </div>
+
+            <!-- Metric 6: Production Count -->
+            <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
+              <div class="flex items-center justify-between text-xs text-slate-400">
+                <span class="font-bold">Parts Produced</span>
+                <Layers class="w-4 h-4 text-cyan-400" />
+              </div>
+              <div class="text-3xl font-semibold font-mono text-white mt-2" data-testid="terminal-telemetry-parts">
+                {{ formatTelemetryValue(liveTelemetry.totalPartsProduced, 0) }}
+              </div>
+              <div class="text-2xs text-slate-500 mt-1 font-mono" data-testid="terminal-telemetry-scrap">Scrap: {{ formatTelemetryValue(liveTelemetry.scrapParts, 0) }}</div>
+            </div>
+          </div>
+
+          <!-- RECENT TICKETS SUMMARY (READ-ONLY); tapping a ticket shows it in place of the list -->
+          <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex-1 flex flex-col">
+            <TerminalTicketDetail
+              v-if="selectedTicket"
+              :ticket="selectedTicket"
+              :station="machineData || { id: machineId }"
+              @close="closeTicket"
+            />
+            <template v-else>
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="text-xs font-bold text-slate-400 flex items-center gap-2">
+                  <Clock class="w-4 h-4 text-slate-400" />
+                  <span data-testid="terminal-active-count">Active Shift Dispatches ({{ openTickets.length }})</span>
+                </h3>
+                <span class="text-2xs text-slate-500 font-mono">Read-Only View</span>
+              </div>
+
+              <div v-if="openTickets.length === 0" class="text-center py-6 text-slate-500 text-xs font-mono">
+                No active tickets for this station.
+              </div>
+              <div v-if="listedTickets.length > 0" class="space-y-2 overflow-y-auto max-h-48 pr-1">
+                <template v-for="(t, i) in listedTickets" :key="t.id">
+                  <div
+                    v-if="!isOpenTicket(t) && (i === 0 || isOpenTicket(listedTickets[i - 1]!))"
+                    data-testid="terminal-recently-closed"
+                    class="pt-2 text-2xs font-bold text-slate-500"
+                  >Recently closed</div>
+                  <button
+                    type="button"
+                    data-testid="terminal-ticket-row"
+                    class="w-full text-left bg-slate-950/60 border border-slate-800/80 rounded-lg p-3 flex items-center justify-between cursor-pointer hover:border-cyan-500/50 transition-colors"
+                    :class="{ 'opacity-60': !isOpenTicket(t) }"
+                    :aria-label="`Open ticket ${t.ticketNumber} (read-only)`"
+                    @click="openTicket(t)"
+                  >
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <span class="text-xs font-mono font-bold text-cyan-400">{{ t.ticketNumber }}</span>
+                        <span
+                          class="text-2xs px-1.5 py-0.5 rounded font-bold"
+                          :class="t.priority === 'Critical' ? 'bg-red-950 text-red-400' : 'bg-amber-950 text-amber-400'"
+                        >
+                          {{ t.priority }}
+                        </span>
+                      </div>
+                      <div class="text-xs text-slate-300 font-medium truncate max-w-[280px] mt-0.5">
+                        {{ t.title }}
+                      </div>
+                    </div>
+                    <span class="text-2xs font-mono font-semibold px-2 py-1 rounded bg-slate-800 text-slate-300">
+                      {{ t.status }}
+                    </span>
+                  </button>
+                </template>
+              </div>
             </template>
           </div>
-          </template>
-        </div>
-      </section>
+        </section>
 
-      <!-- RIGHT COLUMN: 2-CLICK ISSUE REPORTING INTERFACE (7 COLS) -->
-      <section class="col-span-12 lg:col-span-7 flex flex-col gap-4 bg-slate-900/50 border border-slate-800/80 rounded-lg p-6">
-        <div class="flex items-center justify-between border-b border-slate-800 pb-4">
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-red-500" />
-              <h2 class="text-lg font-semibold text-white">
-                2-Click Issue Reporting
-              </h2>
+        <!-- RIGHT COLUMN: 2-CLICK ISSUE REPORTING INTERFACE (7 COLS) -->
+        <section class="col-span-12 lg:col-span-7 flex flex-col gap-4 bg-slate-900/50 border border-slate-800/80 rounded-lg p-6">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-red-500" />
+                <h2 class="text-lg font-semibold text-white">
+                  2-Click Issue Reporting
+                </h2>
+              </div>
+              <p class="text-xs text-slate-400 mt-0.5">
+                Click 1: Select Fault Code Preset &bull; Click 2: Dispatch Ticket to Floor Technicians
+              </p>
             </div>
-            <p class="text-xs text-slate-400 mt-0.5">
-              Click 1: Select Fault Code Preset &bull; Click 2: Dispatch Ticket to Floor Technicians
-            </p>
+
+            <div class="text-right">
+              <span class="text-xs font-mono font-semibold text-slate-400">Step 1 of 2</span>
+            </div>
           </div>
 
-          <div class="text-right">
-            <span class="text-xs font-mono font-semibold text-slate-400">Step 1 of 2</span>
-          </div>
-        </div>
+          <!-- CLICK 1: PRESET FAULT CATEGORY CARDS (GRID) -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3.5 my-auto">
+            <button
+              v-for="preset in faultPresets"
+              :key="preset.code"
+              type="button"
+              @click="selectPreset(preset)"
+              class="min-h-[110px] p-4 rounded-lg border text-left flex flex-col justify-between transition-colors duration-150 cursor-pointer relative overflow-hidden"
+              :class="[
+                preset.colorClass,
+                selectedPreset?.code === preset.code ? 'ring-4 ring-cyan-500 border-cyan-400 scale-[1.02]' : 'opacity-85 hover:opacity-100'
+              ]"
+            >
+              <div class="flex items-center justify-between w-full">
+                <component :is="preset.icon" class="w-6 h-6" />
+                <span class="text-2xs font-mono font-bold px-2 py-0.5 rounded bg-black/40">
+                  {{ preset.code }}
+                </span>
+              </div>
+              <div>
+                <div class="text-sm font-semibold leading-tight mt-2 text-white">
+                  {{ preset.label }}
+                </div>
+                <div class="text-2xs opacity-75 font-mono mt-0.5">
+                  Priority: {{ preset.priority }}
+                </div>
+              </div>
 
-        <!-- CLICK 1: PRESET FAULT CATEGORY CARDS (GRID) -->
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3.5 my-auto">
+              <!-- Active check badge -->
+              <div v-if="selectedPreset?.code === preset.code" class="absolute top-2 right-2 w-5 h-5 bg-cyan-500 rounded-full flex items-center justify-center text-slate-950">
+                <Check class="w-3.5 h-3.5 stroke-[3]" />
+              </div>
+            </button>
+          </div>
+
+          <!-- SELECTION DETAILS & QUICK CONTROLS -->
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-4 mt-auto">
+            <div class="flex items-center justify-between mb-2">
+              <div class="text-xs font-bold text-slate-400">
+                Selected Fault Preset
+              </div>
+              <div v-if="selectedPreset" class="text-xs font-mono text-cyan-400 font-bold">
+                {{ selectedPreset.code }} &bull; {{ selectedPreset.category }}
+              </div>
+            </div>
+
+            <div v-if="selectedPreset" class="text-sm text-slate-200 font-medium mb-3">
+              {{ selectedPreset.description }}
+            </div>
+            <div v-else class="text-sm text-slate-500 italic mb-3">
+              Touch any fault preset card above to configure ticket...
+            </div>
+
+            <!-- Quick Touch Line-Stop Toggle -->
+            <div class="flex items-center justify-between pt-3 border-t border-slate-800/80">
+              <div class="flex items-center gap-3">
+                <button
+                  type="button"
+                  @click="isLineStopOverride = !isLineStopOverride"
+                  class="px-3 py-1.5 rounded-lg border text-xs font-bold font-mono transition-colors"
+                  :class="isLineStopOverride ? 'bg-red-950 border-red-500 text-red-400' : 'bg-slate-900 border-slate-700 text-slate-400'"
+                >
+                  Line Stop: {{ isLineStopOverride ? 'HALTED (YES)' : 'NO' }}
+                </button>
+              </div>
+
+              <input
+                v-model="customNote"
+                type="text"
+                placeholder="Optional operator touch note..."
+                class="flex-1 ml-4 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+          </div>
+
+          <!-- CLICK 2: SUBMIT ISSUE BUTTON (LARGE TOUCH TARGET) -->
           <button
-            v-for="preset in faultPresets"
-            :key="preset.code"
             type="button"
-            @click="selectPreset(preset)"
-            class="min-h-[110px] p-4 rounded-lg border text-left flex flex-col justify-between transition-colors duration-150 cursor-pointer relative overflow-hidden"
+            :disabled="!selectedPreset || submitting"
+            @click="submitIssue"
+            class="w-full min-h-[64px] rounded-lg font-semibold text-lg flex items-center justify-center gap-3 transition-colors duration-200 cursor-pointer"
             :class="[
-              preset.colorClass,
-              selectedPreset?.code === preset.code ? 'ring-4 ring-cyan-500 border-cyan-400 scale-[1.02]' : 'opacity-85 hover:opacity-100'
+              selectedPreset
+                ? 'text-white bg-muted'
+                : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
             ]"
           >
-            <div class="flex items-center justify-between w-full">
-              <component :is="preset.icon" class="w-6 h-6" />
-              <span class="text-2xs font-mono font-bold px-2 py-0.5 rounded bg-black/40">
-                {{ preset.code }}
-              </span>
-            </div>
-            <div>
-              <div class="text-sm font-semibold leading-tight mt-2 text-white">
-                {{ preset.label }}
-              </div>
-              <div class="text-2xs opacity-75 font-mono mt-0.5">
-                Priority: {{ preset.priority }}
-              </div>
-            </div>
-
-            <!-- Active check badge -->
-            <div v-if="selectedPreset?.code === preset.code" class="absolute top-2 right-2 w-5 h-5 bg-cyan-500 rounded-full flex items-center justify-center text-slate-950">
-              <Check class="w-3.5 h-3.5 stroke-[3]" />
-            </div>
+            <Send class="w-6 h-6" :class="{ 'animate-spin': submitting }" />
+            <span>{{ submitting ? 'DISPATCHING TICKET...' : (selectedPreset ? `CLICK 2: DISPATCH ${selectedPreset.code} TICKET NOW` : 'SELECT PRESET ABOVE TO DISPATCH') }}</span>
           </button>
-        </div>
-
-        <!-- SELECTION DETAILS & QUICK CONTROLS -->
-        <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-4 mt-auto">
-          <div class="flex items-center justify-between mb-2">
-            <div class="text-xs font-bold text-slate-400">
-              Selected Fault Preset
-            </div>
-            <div v-if="selectedPreset" class="text-xs font-mono text-cyan-400 font-bold">
-              {{ selectedPreset.code }} &bull; {{ selectedPreset.category }}
-            </div>
-          </div>
-
-          <div v-if="selectedPreset" class="text-sm text-slate-200 font-medium mb-3">
-            {{ selectedPreset.description }}
-          </div>
-          <div v-else class="text-sm text-slate-500 italic mb-3">
-            Touch any fault preset card above to configure ticket...
-          </div>
-
-          <!-- Quick Touch Line-Stop Toggle -->
-          <div class="flex items-center justify-between pt-3 border-t border-slate-800/80">
-            <div class="flex items-center gap-3">
-              <button 
-                type="button"
-                @click="isLineStopOverride = !isLineStopOverride"
-                class="px-3 py-1.5 rounded-lg border text-xs font-bold font-mono transition-colors"
-                :class="isLineStopOverride ? 'bg-red-950 border-red-500 text-red-400' : 'bg-slate-900 border-slate-700 text-slate-400'"
-              >
-                Line Stop: {{ isLineStopOverride ? 'HALTED (YES)' : 'NO' }}
-              </button>
-            </div>
-
-            <input 
-              v-model="customNote"
-              type="text" 
-              placeholder="Optional operator touch note..." 
-              class="flex-1 ml-4 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
-            />
-          </div>
-        </div>
-
-        <!-- CLICK 2: SUBMIT ISSUE BUTTON (LARGE TOUCH TARGET) -->
-        <button
-          type="button"
-          :disabled="!selectedPreset || submitting"
-          @click="submitIssue"
-          class="w-full min-h-[64px] rounded-lg font-semibold text-lg flex items-center justify-center gap-3 transition-colors duration-200 cursor-pointer"
-          :class="[
-            selectedPreset 
-              ? 'text-white bg-muted'
-              : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
-          ]"
-        >
-          <Send class="w-6 h-6" :class="{ 'animate-spin': submitting }" />
-          <span>{{ submitting ? 'DISPATCHING TICKET...' : (selectedPreset ? `CLICK 2: DISPATCH ${selectedPreset.code} TICKET NOW` : 'SELECT PRESET ABOVE TO DISPATCH') }}</span>
-        </button>
-      </section>
+        </section>
       </div>
     </main>
 

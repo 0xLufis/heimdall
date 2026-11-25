@@ -83,7 +83,7 @@ export function evaluateSecurityGroupOrgMapping(groupIdentifiers: string[]): {
   const combinedGroups = [...(allGroups || []), ...missingDefaults]
   const lowerInputs = new Set(groupIdentifiers.map(g => g.toLowerCase().trim()))
 
-  const matched = combinedGroups.filter(g => 
+  const matched = combinedGroups.filter(g =>
     g.isEnabled && (lowerInputs.has(g.groupIdentifier.toLowerCase()) || lowerInputs.has(g.id.toLowerCase()))
   )
 
@@ -94,7 +94,7 @@ export function evaluateSecurityGroupOrgMapping(groupIdentifiers: string[]): {
       const slug = securityGroupOrgSlug(m.mappedOrganizationName)
       const existing = orgMap.get(slug)
       const targetRole = m.mappedOrgRole || (m.mappedRole === 'system_admin' ? 'owner' : m.mappedRole === 'admin' ? 'admin' : 'member')
-      
+
       if (!existing || (targetRole === 'owner' && existing.role !== 'owner') || (targetRole === 'admin' && existing.role === 'member')) {
         orgMap.set(slug, {
           name: m.mappedOrganizationName,

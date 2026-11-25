@@ -61,7 +61,7 @@ const ROUTE_SKELETONS: ReadonlyArray<readonly [pattern: string, variant: PageSke
   ['/dashboard/admin/system-settings', 'form'],
   ['/dashboard/settings', 'form'],
   ['/dashboard/help', 'form'],
-  ['/dashboard/search', 'table'],
+  ['/dashboard/search', 'table']
 ]
 
 function matches(pattern: string, path: string): boolean {

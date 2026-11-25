@@ -225,429 +225,429 @@ function close() {
   <div v-if="open" role="dialog" class="fixed inset-y-0 right-0 z-40 w-full max-w-xl bg-card border-l border-border shadow-2xl flex flex-col animate-in slide-in-from-right duration-200">
     <!-- Header -->
     <div class="p-5 border-b border-border flex items-center justify-between bg-muted/40 shrink-0">
-        <div class="flex items-center gap-3">
-          <Activity class="h-5 w-5 shrink-0 text-muted-foreground" />
-          <div>
-            <h3 class="text-base font-semibold tracking-tight text-foreground flex items-center gap-2">
-              Interactive Fleet Simulator & Dev Generator
-            </h3>
-            <p class="text-2xs font-bold text-muted-foreground mt-0.5">
-              Live Edge Anomaly Injection, MQTT Station Telemetry & Dev Ticketing
-            </p>
-          </div>
-        </div>
-
-        <Button variant="ghost" size="icon" @click="close" class="text-muted-foreground hover:text-foreground rounded-lg">
-          <X class="h-5 w-5" />
-        </Button>
-      </div>
-
-      <!-- Action Message Alert -->
-      <div
-        v-if="actionMessage"
-        role="status"
-        class="mx-6 mt-4 p-3 border rounded-lg flex items-center gap-2.5 text-xs"
-        :class="actionFailed
-          ? 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
-          : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-700 dark:text-indigo-300'"
-      >
-        <AlertTriangle v-if="actionFailed" class="h-4 w-4 shrink-0" />
-        <CheckCircle2 v-else class="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
-        <span>{{ actionMessage }}</span>
-      </div>
-
-      <!-- Body -->
-      <div class="p-6 space-y-6 flex-1 overflow-y-auto">
-
-        <!-- Simulator offline / broker down -->
-        <div
-          v-if="simOffline"
-          data-testid="sim-offline"
-          class="p-4 bg-amber-500/10 border border-amber-500/30 rounded-lg flex items-start gap-3 text-xs text-amber-800 dark:text-amber-300"
-        >
-          <WifiOff class="h-4 w-4 shrink-0 mt-0.5" />
-          <div class="space-y-1">
-            <div class="font-semibold">Fleet simulator offline</div>
-            <p>
-              No simulator is answering, so no simulated telemetry is being sent and the scenario controls are disabled.
-              Start it with <code class="font-mono">just start simulator</code> (enterprise dataset) or
-              <code class="font-mono">just sim-demo</code> (demo plant).
-            </p>
-            <p v-if="status?.error" class="font-mono text-2xs opacity-80 break-all">{{ status.error }}</p>
-          </div>
-        </div>
-        <div
-          v-else-if="brokerDown"
-          data-testid="sim-broker-down"
-          class="p-4 bg-amber-500/10 border border-amber-500/30 rounded-lg flex items-start gap-3 text-xs text-amber-800 dark:text-amber-300"
-        >
-          <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5" />
-          <div class="space-y-1">
-            <div class="font-semibold">Simulator cannot reach the MQTT broker</div>
-            <p>
-              The simulator runs, but its telemetry is not delivered ({{ status?.transport?.broker }}).
-              Start the backend; the simulator reconnects by itself.
-            </p>
-            <p v-if="status?.transport?.error" class="font-mono text-2xs opacity-80 break-all">{{ status.transport.error }}</p>
-          </div>
-        </div>
-
-        <!-- Live Fleet Telemetry Stats -->
+      <div class="flex items-center gap-3">
+        <Activity class="h-5 w-5 shrink-0 text-muted-foreground" />
         <div>
-          <div class="text-xs font-medium text-muted-foreground mb-2.5 flex items-center justify-between">
-            <span>
-              Fleet Simulator Status
-              <span v-if="status?.dataset" class="font-mono normal-case tracking-normal">· {{ status.dataset }} dataset</span>
-            </span>
-            <span v-if="simOffline" class="text-muted-foreground flex items-center gap-1.5">
-              <span class="h-2 w-2 rounded-full bg-muted-foreground/50"></span>
-              Offline
-            </span>
-            <span v-else-if="brokerDown" class="text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-              <span class="h-2 w-2 rounded-full bg-amber-500"></span>
-              Broker unreachable
-            </span>
-            <span v-else class="text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-              <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-              Streaming Active
-            </span>
-          </div>
-
-          <div class="grid grid-cols-4 gap-3 text-center">
-            <div class="p-3 bg-muted/30 rounded-lg border border-border">
-              <span class="text-xs font-medium text-muted-foreground block">IPC Nodes</span>
-              <span class="text-lg font-semibold text-foreground font-mono mt-0.5 block">
-                {{ simOffline ? '–' : status?.active_fleet }}
-              </span>
-            </div>
-            <div class="p-3 bg-muted/30 rounded-lg border border-border">
-              <span class="text-xs font-medium text-muted-foreground block">Stations</span>
-              <span class="text-lg font-semibold text-foreground font-mono mt-0.5 block">
-                {{ simOffline ? '–' : stations.length }}
-              </span>
-            </div>
-            <div class="p-3 bg-muted/30 rounded-lg border border-border">
-              <span class="text-xs font-medium text-muted-foreground block">Dispatched</span>
-              <span class="text-lg font-semibold text-indigo-600 dark:text-indigo-400 font-mono mt-0.5 block">
-                {{ simOffline ? '–' : status?.total_dispatched }}
-              </span>
-            </div>
-            <div class="p-3 bg-muted/30 rounded-lg border border-border">
-              <span class="text-xs font-medium text-muted-foreground block">Send Errors</span>
-              <span class="text-lg font-semibold text-amber-600 dark:text-amber-400 font-mono mt-0.5 block">
-                {{ simOffline ? '–' : status?.total_errors }}
-              </span>
-            </div>
-          </div>
-
-          <div v-if="!simOffline && stations.length" class="mt-3 flex flex-wrap gap-1.5">
-            <Badge
-              v-for="(count, state) in stationCounts"
-              :key="state"
-              variant="outline"
-              class="text-2xs font-mono"
-              :class="count ? stateClass(String(state)) : 'border-border text-muted-foreground/60'"
-            >
-              {{ state }} {{ count }}
-            </Badge>
-          </div>
-        </div>
-
-        <!-- Station Process Scenarios -->
-        <div class="p-4 bg-muted/30 rounded-lg border border-border space-y-4">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-foreground flex items-center gap-1.5">
-              <Factory class="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-              Station Process Scenarios
-            </span>
-            <Badge variant="outline" class="text-2xs font-mono border-indigo-500/30 text-indigo-700 dark:text-indigo-400">
-              PLC telemetry
-            </Badge>
-          </div>
-
-          <p v-if="!simOffline && !stations.length" class="text-2xs text-muted-foreground">
-            The simulator runs without station links (heartbeats only). Start it with a seeded dataset to simulate station telemetry.
+          <h3 class="text-base font-semibold tracking-tight text-foreground flex items-center gap-2">
+            Interactive Fleet Simulator & Dev Generator
+          </h3>
+          <p class="text-2xs font-bold text-muted-foreground mt-0.5">
+            Live Edge Anomaly Injection, MQTT Station Telemetry & Dev Ticketing
           </p>
+        </div>
+      </div>
 
-          <!-- Station target + actions -->
-          <div class="space-y-2">
-            <SearchableSelect
-              v-model="selectedStation"
-              aria-label="Station"
-              :disabled="simOffline || !stations.length"
-              :options="stations.map(st => ({ id: st.id, label: `${st.id} – ${st.machineType || 'Station'} (${st.state})` }))"
-              placeholder="Select station…"
-              clearable
-              empty-value=""
-              size="sm"
-            />
+      <Button variant="ghost" size="icon" @click="close" class="text-muted-foreground hover:text-foreground rounded-lg">
+        <X class="h-5 w-5" />
+      </Button>
+    </div>
 
-            <div class="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                data-testid="sim-station-fault"
-                @click="stationFault"
-                :disabled="loading || simOffline || !selectedStation"
-                class="bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold px-3"
-              >
-                Fault
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                data-testid="sim-station-maintenance"
-                @click="stationMaintenance"
-                :disabled="loading || simOffline || !selectedStation"
-                class="rounded-lg text-xs font-semibold px-3"
-              >
-                Maintenance
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                data-testid="sim-station-recover"
-                @click="stationRecover()"
-                :disabled="loading || simOffline || !selectedStation"
-                class="rounded-lg text-xs font-semibold px-3"
-              >
-                Recover
-              </Button>
-            </div>
+    <!-- Action Message Alert -->
+    <div
+      v-if="actionMessage"
+      role="status"
+      class="mx-6 mt-4 p-3 border rounded-lg flex items-center gap-2.5 text-xs"
+      :class="actionFailed
+        ? 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+        : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-700 dark:text-indigo-300'"
+    >
+      <AlertTriangle v-if="actionFailed" class="h-4 w-4 shrink-0" />
+      <CheckCircle2 v-else class="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+      <span>{{ actionMessage }}</span>
+    </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-              <NativeSelect
-                v-model="driftProfile"
-                aria-label="Drift profile"
-                :disabled="simOffline"
-                size="sm"
-                wrapper-class="min-w-40 flex-1"
-              >
-                <option v-for="p in driftProfiles" :key="p" :value="p">{{ DRIFT_LABELS[p] || p }}</option>
-              </NativeSelect>
-              <label class="flex items-center gap-1.5 text-2xs text-muted-foreground">
-                over
-                <input
-                  v-model.number="driftMinutes"
-                  type="number"
-                  min="1"
-                  max="240"
-                  aria-label="Drift duration in minutes"
-                  :disabled="simOffline"
-                  class="w-14 bg-background border border-border text-xs rounded-lg px-2 py-1.5 text-foreground font-mono focus:outline-none focus:border-indigo-500 disabled:opacity-50"
-                />
-                min
-              </label>
-              <Button
-                size="sm"
-                data-testid="sim-station-drift"
-                @click="startDrift"
-                :disabled="loading || simOffline || !selectedStation"
-                class="bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold px-3"
-              >
-                Start Drift
-              </Button>
-            </div>
+    <!-- Body -->
+    <div class="p-6 space-y-6 flex-1 overflow-y-auto">
+
+      <!-- Simulator offline / broker down -->
+      <div
+        v-if="simOffline"
+        data-testid="sim-offline"
+        class="p-4 bg-amber-500/10 border border-amber-500/30 rounded-lg flex items-start gap-3 text-xs text-amber-800 dark:text-amber-300"
+      >
+        <WifiOff class="h-4 w-4 shrink-0 mt-0.5" />
+        <div class="space-y-1">
+          <div class="font-semibold">Fleet simulator offline</div>
+          <p>
+            No simulator is answering, so no simulated telemetry is being sent and the scenario controls are disabled.
+            Start it with <code class="font-mono">just start simulator</code> (enterprise dataset) or
+            <code class="font-mono">just sim-demo</code> (demo plant).
+          </p>
+          <p v-if="status?.error" class="font-mono text-2xs opacity-80 break-all">{{ status.error }}</p>
+        </div>
+      </div>
+      <div
+        v-else-if="brokerDown"
+        data-testid="sim-broker-down"
+        class="p-4 bg-amber-500/10 border border-amber-500/30 rounded-lg flex items-start gap-3 text-xs text-amber-800 dark:text-amber-300"
+      >
+        <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5" />
+        <div class="space-y-1">
+          <div class="font-semibold">Simulator cannot reach the MQTT broker</div>
+          <p>
+            The simulator runs, but its telemetry is not delivered ({{ status?.transport?.broker }}).
+            Start the backend; the simulator reconnects by itself.
+          </p>
+          <p v-if="status?.transport?.error" class="font-mono text-2xs opacity-80 break-all">{{ status.transport.error }}</p>
+        </div>
+      </div>
+
+      <!-- Live Fleet Telemetry Stats -->
+      <div>
+        <div class="text-xs font-medium text-muted-foreground mb-2.5 flex items-center justify-between">
+          <span>
+            Fleet Simulator Status
+            <span v-if="status?.dataset" class="font-mono normal-case tracking-normal">· {{ status.dataset }} dataset</span>
+          </span>
+          <span v-if="simOffline" class="text-muted-foreground flex items-center gap-1.5">
+            <span class="h-2 w-2 rounded-full bg-muted-foreground/50"></span>
+            Offline
+          </span>
+          <span v-else-if="brokerDown" class="text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+            <span class="h-2 w-2 rounded-full bg-amber-500"></span>
+            Broker unreachable
+          </span>
+          <span v-else class="text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+            <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+            Streaming Active
+          </span>
+        </div>
+
+        <div class="grid grid-cols-4 gap-3 text-center">
+          <div class="p-3 bg-muted/30 rounded-lg border border-border">
+            <span class="text-xs font-medium text-muted-foreground block">IPC Nodes</span>
+            <span class="text-lg font-semibold text-foreground font-mono mt-0.5 block">
+              {{ simOffline ? '–' : status?.active_fleet }}
+            </span>
           </div>
-
-          <!-- Line stop -->
-          <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-border">
-            <SearchableSelect
-              v-model="selectedLine"
-              aria-label="Line"
-              :disabled="simOffline || !lines.length"
-              :options="lines.map(line => ({ id: line, label: line }))"
-              placeholder="Select line…"
-              clearable
-              empty-value=""
-              size="sm"
-              class="flex-1 min-w-32"
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              data-testid="sim-line-stop"
-              @click="stopLine"
-              :disabled="loading || simOffline || !selectedLine"
-              class="rounded-lg text-xs font-semibold px-3"
-            >
-              Stop Line
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              data-testid="sim-line-recover"
-              @click="recoverLine"
-              :disabled="loading || simOffline || !selectedLine"
-              class="rounded-lg text-xs font-semibold px-3"
-            >
-              Restart Line
-            </Button>
+          <div class="p-3 bg-muted/30 rounded-lg border border-border">
+            <span class="text-xs font-medium text-muted-foreground block">Stations</span>
+            <span class="text-lg font-semibold text-foreground font-mono mt-0.5 block">
+              {{ simOffline ? '–' : stations.length }}
+            </span>
           </div>
-
-          <!-- Presets + speed -->
-          <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border">
-            <div class="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                data-testid="sim-scenario-demo"
-                @click="runScenario('demo_story')"
-                :disabled="loading || simOffline || !stations.length"
-                class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold px-3"
-                title="Laser power drift, spindle bearing wear and a slow dispenser"
-              >
-                Run Demo Story
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                data-testid="sim-recover-all"
-                @click="runScenario('clear')"
-                :disabled="loading || simOffline"
-                class="text-2xs text-muted-foreground hover:text-foreground"
-              >
-                Recover All Stations
-              </Button>
-            </div>
-
-            <div class="flex items-center gap-1" role="group" aria-label="Simulation speed">
-              <Gauge class="h-3.5 w-3.5 text-muted-foreground mr-1" />
-              <button
-                v-for="s in SPEEDS"
-                :key="s"
-                type="button"
-                @click="setSpeed(s)"
-                :disabled="loading || simOffline"
-                :aria-pressed="status?.speed === s"
-                class="px-2 py-1 rounded-lg border text-2xs font-mono font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                :class="status?.speed === s
-                  ? 'bg-indigo-600 border-indigo-600 text-white'
-                  : 'border-border text-muted-foreground hover:text-foreground hover:bg-muted'"
-              >
-                {{ s }}x
-              </button>
-            </div>
+          <div class="p-3 bg-muted/30 rounded-lg border border-border">
+            <span class="text-xs font-medium text-muted-foreground block">Dispatched</span>
+            <span class="text-lg font-semibold text-indigo-600 dark:text-indigo-400 font-mono mt-0.5 block">
+              {{ simOffline ? '–' : status?.total_dispatched }}
+            </span>
           </div>
-
-          <!-- Stations that are not simply running -->
-          <div v-if="activeScenarioStations.length" class="pt-3 border-t border-border space-y-1.5">
-            <div class="text-xs font-medium text-muted-foreground">Active scenarios & alarms</div>
-            <div
-              v-for="st in activeScenarioStations"
-              :key="st.id"
-              class="flex items-center justify-between gap-2 p-2 bg-background rounded-lg border border-border text-2xs"
-            >
-              <button
-                type="button"
-                @click="selectedStation = st.id"
-                class="min-w-0 text-left cursor-pointer"
-                :title="`Select ${st.id}`"
-              >
-                <div class="flex items-center gap-1.5">
-                  <span class="font-mono font-bold text-foreground">{{ st.id }}</span>
-                  <Badge variant="outline" class="text-2xs font-mono px-1.5 py-0" :class="stateClass(st.state)">{{ st.state }}</Badge>
-                </div>
-                <div class="text-2xs text-muted-foreground font-mono truncate">
-                  {{ st.scenario || st.reason }}
-                  <template v-if="st.driftProgress != null"> · {{ Math.round(st.driftProgress * 100) }}%</template>
-                  · {{ fmt(st.values.power_kw, 2) }} kW · {{ fmt(st.values.temperature_c) }} °C · {{ fmt(st.values.vibration_mms, 2) }} mm/s
-                </div>
-              </button>
-              <Button
-                size="sm"
-                variant="ghost"
-                @click="stationRecover(st.id)"
-                :disabled="loading"
-                class="h-7 px-2 text-2xs text-muted-foreground hover:text-foreground shrink-0"
-              >
-                Recover
-              </Button>
-            </div>
+          <div class="p-3 bg-muted/30 rounded-lg border border-border">
+            <span class="text-xs font-medium text-muted-foreground block">Send Errors</span>
+            <span class="text-lg font-semibold text-amber-600 dark:text-amber-400 font-mono mt-0.5 block">
+              {{ simOffline ? '–' : status?.total_errors }}
+            </span>
           </div>
         </div>
 
-        <!-- Anomaly Injection Sandbox -->
-        <div class="p-4 bg-muted/30 rounded-lg border border-border space-y-3">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-foreground flex items-center gap-1.5">
-              <Flame class="h-4 w-4 text-rose-600 dark:text-rose-400" />
-              IPC Anomaly Injection
-            </span>
-            <Badge variant="outline" class="text-2xs font-mono border-rose-500/30 text-rose-700 dark:text-rose-400">
-              Spike CPU & CRC Errors
-            </Badge>
-          </div>
+        <div v-if="!simOffline && stations.length" class="mt-3 flex flex-wrap gap-1.5">
+          <Badge
+            v-for="(count, state) in stationCounts"
+            :key="state"
+            variant="outline"
+            class="text-2xs font-mono"
+            :class="count ? stateClass(String(state)) : 'border-border text-muted-foreground/60'"
+          >
+            {{ state }} {{ count }}
+          </Badge>
+        </div>
+      </div>
 
-          <div class="flex gap-2">
-            <SearchableSelect
-              v-model="selectedNode"
-              aria-label="IPC node"
-              :disabled="simOffline"
-              :options="((status?.nodes || [])).map(node => ({ id: node.hostname, label: `${node.hostname} (${node.profile})` }))"
-              placeholder="Random Machine / Node"
-              clearable
-              empty-value=""
-              size="sm"
-              class="flex-1"
-            />
+      <!-- Station Process Scenarios -->
+      <div class="p-4 bg-muted/30 rounded-lg border border-border space-y-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-foreground flex items-center gap-1.5">
+            <Factory class="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+            Station Process Scenarios
+          </span>
+          <Badge variant="outline" class="text-2xs font-mono border-indigo-500/30 text-indigo-700 dark:text-indigo-400">
+            PLC telemetry
+          </Badge>
+        </div>
 
+        <p v-if="!simOffline && !stations.length" class="text-2xs text-muted-foreground">
+          The simulator runs without station links (heartbeats only). Start it with a seeded dataset to simulate station telemetry.
+        </p>
+
+        <!-- Station target + actions -->
+        <div class="space-y-2">
+          <SearchableSelect
+            v-model="selectedStation"
+            aria-label="Station"
+            :disabled="simOffline || !stations.length"
+            :options="stations.map(st => ({ id: st.id, label: `${st.id} – ${st.machineType || 'Station'} (${st.state})` }))"
+            placeholder="Select station…"
+            clearable
+            empty-value=""
+            size="sm"
+          />
+
+          <div class="flex flex-wrap gap-2">
             <Button
               size="sm"
-              data-testid="sim-inject-fault"
-              @click="injectFault"
-              :disabled="loading || simOffline"
-              class="bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold px-4"
+              data-testid="sim-station-fault"
+              @click="stationFault"
+              :disabled="loading || simOffline || !selectedStation"
+              class="bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold px-3"
             >
-              Inject Fault
+              Fault
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              data-testid="sim-station-maintenance"
+              @click="stationMaintenance"
+              :disabled="loading || simOffline || !selectedStation"
+              class="rounded-lg text-xs font-semibold px-3"
+            >
+              Maintenance
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              data-testid="sim-station-recover"
+              @click="stationRecover()"
+              :disabled="loading || simOffline || !selectedStation"
+              class="rounded-lg text-xs font-semibold px-3"
+            >
+              Recover
             </Button>
           </div>
 
-          <div class="flex justify-end">
-            <Button
-              variant="ghost"
+          <div class="flex flex-wrap items-center gap-2">
+            <NativeSelect
+              v-model="driftProfile"
+              aria-label="Drift profile"
+              :disabled="simOffline"
               size="sm"
-              data-testid="sim-clear-faults"
-              @click="clearFaults"
+              wrapper-class="min-w-40 flex-1"
+            >
+              <option v-for="p in driftProfiles" :key="p" :value="p">{{ DRIFT_LABELS[p] || p }}</option>
+            </NativeSelect>
+            <label class="flex items-center gap-1.5 text-2xs text-muted-foreground">
+              over
+              <input
+                v-model.number="driftMinutes"
+                type="number"
+                min="1"
+                max="240"
+                aria-label="Drift duration in minutes"
+                :disabled="simOffline"
+                class="w-14 bg-background border border-border text-xs rounded-lg px-2 py-1.5 text-foreground font-mono focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+              />
+              min
+            </label>
+            <Button
+              size="sm"
+              data-testid="sim-station-drift"
+              @click="startDrift"
+              :disabled="loading || simOffline || !selectedStation"
+              class="bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold px-3"
+            >
+              Start Drift
+            </Button>
+          </div>
+        </div>
+
+        <!-- Line stop -->
+        <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-border">
+          <SearchableSelect
+            v-model="selectedLine"
+            aria-label="Line"
+            :disabled="simOffline || !lines.length"
+            :options="lines.map(line => ({ id: line, label: line }))"
+            placeholder="Select line…"
+            clearable
+            empty-value=""
+            size="sm"
+            class="flex-1 min-w-32"
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            data-testid="sim-line-stop"
+            @click="stopLine"
+            :disabled="loading || simOffline || !selectedLine"
+            class="rounded-lg text-xs font-semibold px-3"
+          >
+            Stop Line
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            data-testid="sim-line-recover"
+            @click="recoverLine"
+            :disabled="loading || simOffline || !selectedLine"
+            class="rounded-lg text-xs font-semibold px-3"
+          >
+            Restart Line
+          </Button>
+        </div>
+
+        <!-- Presets + speed -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border">
+          <div class="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              data-testid="sim-scenario-demo"
+              @click="runScenario('demo_story')"
+              :disabled="loading || simOffline || !stations.length"
+              class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold px-3"
+              title="Laser power drift, spindle bearing wear and a slow dispenser"
+            >
+              Run Demo Story
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              data-testid="sim-recover-all"
+              @click="runScenario('clear')"
               :disabled="loading || simOffline"
               class="text-2xs text-muted-foreground hover:text-foreground"
             >
-              Clear Injected Faults
+              Recover All Stations
             </Button>
+          </div>
+
+          <div class="flex items-center gap-1" role="group" aria-label="Simulation speed">
+            <Gauge class="h-3.5 w-3.5 text-muted-foreground mr-1" />
+            <button
+              v-for="s in SPEEDS"
+              :key="s"
+              type="button"
+              @click="setSpeed(s)"
+              :disabled="loading || simOffline"
+              :aria-pressed="status?.speed === s"
+              class="px-2 py-1 rounded-lg border text-2xs font-mono font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              :class="status?.speed === s
+                ? 'bg-indigo-600 border-indigo-600 text-white'
+                : 'border-border text-muted-foreground hover:text-foreground hover:bg-muted'"
+            >
+              {{ s }}x
+            </button>
           </div>
         </div>
 
-        <!-- Dev Ticketing Configuration -->
-        <div class="p-4 bg-muted/30 rounded-lg border border-border space-y-4">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-foreground flex items-center gap-1.5">
-              Dev-Only Ticket Generator Settings
-            </span>
-            <span class="text-xs font-mono font-bold text-muted-foreground">
-              Cap: {{ ticketCount }} / 50
-            </span>
-          </div>
-
-          <!-- Instant Trigger Button -->
-          <div class="pt-1 flex justify-end">
+        <!-- Stations that are not simply running -->
+        <div v-if="activeScenarioStations.length" class="pt-3 border-t border-border space-y-1.5">
+          <div class="text-xs font-medium text-muted-foreground">Active scenarios & alarms</div>
+          <div
+            v-for="st in activeScenarioStations"
+            :key="st.id"
+            class="flex items-center justify-between gap-2 p-2 bg-background rounded-lg border border-border text-2xs"
+          >
+            <button
+              type="button"
+              @click="selectedStation = st.id"
+              class="min-w-0 text-left cursor-pointer"
+              :title="`Select ${st.id}`"
+            >
+              <div class="flex items-center gap-1.5">
+                <span class="font-mono font-bold text-foreground">{{ st.id }}</span>
+                <Badge variant="outline" class="text-2xs font-mono px-1.5 py-0" :class="stateClass(st.state)">{{ st.state }}</Badge>
+              </div>
+              <div class="text-2xs text-muted-foreground font-mono truncate">
+                {{ st.scenario || st.reason }}
+                <template v-if="st.driftProgress != null"> · {{ Math.round(st.driftProgress * 100) }}%</template>
+                · {{ fmt(st.values.power_kw, 2) }} kW · {{ fmt(st.values.temperature_c) }} °C · {{ fmt(st.values.vibration_mms, 2) }} mm/s
+              </div>
+            </button>
             <Button
               size="sm"
-              @click="generateInstantDevTicket"
-              :disabled="loading || ticketCount >= 50"
-              class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold"
+              variant="ghost"
+              @click="stationRecover(st.id)"
+              :disabled="loading"
+              class="h-7 px-2 text-2xs text-muted-foreground hover:text-foreground shrink-0"
             >
-              <Plus class="h-3.5 w-3.5 mr-1.5" />
-              Generate Dev Ticket Now
+              Recover
             </Button>
           </div>
         </div>
-
       </div>
 
-      <!-- Footer -->
-      <div class="p-4 border-t border-border bg-muted/40 flex justify-end">
-        <Button size="sm" variant="ghost" @click="close" class="text-xs font-semibold text-muted-foreground hover:text-foreground rounded-lg">
-          Close
-        </Button>
+      <!-- Anomaly Injection Sandbox -->
+      <div class="p-4 bg-muted/30 rounded-lg border border-border space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-foreground flex items-center gap-1.5">
+            <Flame class="h-4 w-4 text-rose-600 dark:text-rose-400" />
+            IPC Anomaly Injection
+          </span>
+          <Badge variant="outline" class="text-2xs font-mono border-rose-500/30 text-rose-700 dark:text-rose-400">
+            Spike CPU & CRC Errors
+          </Badge>
+        </div>
+
+        <div class="flex gap-2">
+          <SearchableSelect
+            v-model="selectedNode"
+            aria-label="IPC node"
+            :disabled="simOffline"
+            :options="((status?.nodes || [])).map(node => ({ id: node.hostname, label: `${node.hostname} (${node.profile})` }))"
+            placeholder="Random Machine / Node"
+            clearable
+            empty-value=""
+            size="sm"
+            class="flex-1"
+          />
+
+          <Button
+            size="sm"
+            data-testid="sim-inject-fault"
+            @click="injectFault"
+            :disabled="loading || simOffline"
+            class="bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold px-4"
+          >
+            Inject Fault
+          </Button>
+        </div>
+
+        <div class="flex justify-end">
+          <Button
+            variant="ghost"
+            size="sm"
+            data-testid="sim-clear-faults"
+            @click="clearFaults"
+            :disabled="loading || simOffline"
+            class="text-2xs text-muted-foreground hover:text-foreground"
+          >
+            Clear Injected Faults
+          </Button>
+        </div>
       </div>
+
+      <!-- Dev Ticketing Configuration -->
+      <div class="p-4 bg-muted/30 rounded-lg border border-border space-y-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-foreground flex items-center gap-1.5">
+            Dev-Only Ticket Generator Settings
+          </span>
+          <span class="text-xs font-mono font-bold text-muted-foreground">
+            Cap: {{ ticketCount }} / 50
+          </span>
+        </div>
+
+        <!-- Instant Trigger Button -->
+        <div class="pt-1 flex justify-end">
+          <Button
+            size="sm"
+            @click="generateInstantDevTicket"
+            :disabled="loading || ticketCount >= 50"
+            class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold"
+          >
+            <Plus class="h-3.5 w-3.5 mr-1.5" />
+            Generate Dev Ticket Now
+          </Button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Footer -->
+    <div class="p-4 border-t border-border bg-muted/40 flex justify-end">
+      <Button size="sm" variant="ghost" @click="close" class="text-xs font-semibold text-muted-foreground hover:text-foreground rounded-lg">
+        Close
+      </Button>
+    </div>
 
   </div>
 </template>

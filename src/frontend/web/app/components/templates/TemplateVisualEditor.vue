@@ -31,7 +31,7 @@ import {
   X,
   Factory,
   Flame,
-  Wrench,
+  Wrench
 } from 'lucide-vue-next'
 import TemplateSchemaBuilder from './TemplateSchemaBuilder.vue'
 import TemplateFormRenderer from './TemplateFormRenderer.vue'
@@ -40,7 +40,7 @@ import type {
   GenericTemplate,
   TemplateFieldDefinition,
   CreateGenericTemplateInput,
-  DeriveTemplateInput,
+  DeriveTemplateInput
 } from '~/types/templates'
 import { asFetchError } from '~/utils/fetchError'
 import { useInitialLoad } from '~/composables/useInitialLoad'
@@ -984,7 +984,7 @@ onMounted(() => trackInitialLoad((async () => {
           <textarea
             v-model="importJsonText"
             rows="10"
-            placeholder='{&#10;  "code": "CMP-CUSTOM-01",&#10;  "name": "Custom Actuator",&#10;  "schema": []&#10;}'
+            placeholder="{&#10;  &quot;code&quot;: &quot;CMP-CUSTOM-01&quot;,&#10;  &quot;name&quot;: &quot;Custom Actuator&quot;,&#10;  &quot;schema&quot;: []&#10;}"
             class="w-full rounded border border-input bg-zinc-950 text-zinc-100 dark:bg-black font-mono p-2 text-xs"
           />
           <p v-if="importError" class="text-xs text-rose-500 font-mono">{{ importError }}</p>

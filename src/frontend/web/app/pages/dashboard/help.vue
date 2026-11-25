@@ -6,7 +6,7 @@ import {
   AlertOctagon,
   ShieldCheck,
   Radio,
-  ArrowRight,
+  ArrowRight
 } from 'lucide-vue-next'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '~/components/ui/card'
 import { Badge } from '~/components/ui/badge'

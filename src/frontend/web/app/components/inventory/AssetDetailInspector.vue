@@ -14,7 +14,7 @@ import {
   CheckCircle2,
   MapPin,
   ShieldCheck,
-  Maximize2,
+  Maximize2
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -196,10 +196,10 @@ watch(() => props.part, (newP) => {
               variant="outline"
               class="text-xs capitalize px-1.5 py-0"
               :class="[
-                part.condition === 'new' ? 'border-emerald-500/40 text-emerald-400 bg-emerald-500/10' :
-                part.condition === 'used' ? 'border-blue-500/40 text-blue-400 bg-blue-500/10' :
-                part.condition === 'donor' ? 'border-amber-500/40 text-amber-400 bg-amber-500/10' :
-                'border-rose-500/40 text-rose-400 bg-rose-500/10'
+                part.condition === 'new' ? 'border-emerald-500/40 text-emerald-400 bg-emerald-500/10'
+                : part.condition === 'used' ? 'border-blue-500/40 text-blue-400 bg-blue-500/10'
+                  : part.condition === 'donor' ? 'border-amber-500/40 text-amber-400 bg-amber-500/10'
+                    : 'border-rose-500/40 text-rose-400 bg-rose-500/10'
               ]"
             >
               {{ part.condition || 'new' }}

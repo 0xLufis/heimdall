@@ -3,7 +3,7 @@ import type { DropdownMenuRadioGroupEmits, DropdownMenuRadioGroupProps } from 'r
 import {
   DropdownMenuRadioGroup,
 
-  useForwardPropsEmits,
+  useForwardPropsEmits
 } from 'reka-ui'
 
 const props = defineProps<DropdownMenuRadioGroupProps>()

@@ -150,7 +150,7 @@ const runAction = (action: ContextMenuAction) => {
 const runCommand = (command: ContextMenuCommand) => {
   closeContextMenu()
   // A failing command reports through its own UI (toast); it must not become an unhandled rejection.
-  Promise.resolve().then(() => command.run()).catch((err) => console.error('[ContextMenu] command failed', err))
+  Promise.resolve().then(() => command.run()).catch(err => console.error('[ContextMenu] command failed', err))
 }
 
 // ── Utilities ───────────────────────────────────────────────────────────────

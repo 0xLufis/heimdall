@@ -6,7 +6,7 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertCircle,
-  Upload,
+  Upload
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -120,7 +120,7 @@ async function startScanner() {
     const err = asFetchError(caught)
     console.warn('Real camera stream failed:', caught)
     isCameraStreamActive.value = false
-    
+
     if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
       errorMessage.value = 'Camera access was denied. Please grant permission in browser settings.'
     } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
@@ -413,7 +413,7 @@ onUnmounted(() => {
           <div class="absolute -top-1 -right-1 w-6 h-6 border-t-4 border-r-4 border-indigo-500 rounded-tr"></div>
           <div class="absolute -bottom-1 -left-1 w-6 h-6 border-b-4 border-l-4 border-indigo-500 rounded-bl"></div>
           <div class="absolute -bottom-1 -right-1 w-6 h-6 border-b-4 border-r-4 border-indigo-500 rounded-br"></div>
-          
+
           <!-- Animated laser scanline -->
           <div class="w-full h-0.5 animate-pulse bg-emerald-500"></div>
         </div>
@@ -443,7 +443,7 @@ onUnmounted(() => {
             {{ errorMessage }}
           </p>
         </div>
-        
+
         <div class="flex items-center gap-2 pt-1 flex-wrap justify-center">
           <Button size="sm" @click="startScanner" class="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold cursor-pointer">
             <RefreshCw class="size-3 mr-1" />

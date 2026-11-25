@@ -12,7 +12,7 @@ import {
   RotateCcwIcon,
   ShieldCheckIcon,
   ArrowRightIcon,
-  PuzzleIcon,
+  PuzzleIcon
 } from 'lucide-vue-next'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import { PLATFORM_MODULE_MANIFESTS, type PlatformModuleId } from '~/types/modules'

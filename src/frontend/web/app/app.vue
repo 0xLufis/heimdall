@@ -49,4 +49,3 @@ onMounted(() => {
   <GlobalContextMenu />
   <Toaster position="top-right" richColors />
 </template>
-

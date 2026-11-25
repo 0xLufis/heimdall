@@ -17,7 +17,7 @@ import {
   Cpu,
   ArrowRight,
   Printer,
-  Check,
+  Check
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -334,8 +334,8 @@ const resetWorkstation = () => {
             v-ctx:inventory="part"
             @click="selectPart(part)"
             class="p-3 rounded-lg border transition-colors cursor-pointer select-none space-y-2"
-            :class="selectedPart?.id === part.id 
-              ? 'border-primary bg-primary/5 ring-1 ring-primary' 
+            :class="selectedPart?.id === part.id
+              ? 'border-primary bg-primary/5 ring-1 ring-primary'
               : 'border-border bg-card hover:bg-muted/30'"
             data-testid="provisioning-part-item"
           >
@@ -682,8 +682,8 @@ const resetWorkstation = () => {
                 <!-- Live OR validation indicator badge -->
                 <span
                   class="px-2.5 py-0.5 rounded text-xs font-bold flex items-center gap-1"
-                  :class="isCostCenterValid 
-                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30' 
+                  :class="isCostCenterValid
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
                     : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'"
                 >
                   <Check v-if="isCostCenterValid" class="size-3" />

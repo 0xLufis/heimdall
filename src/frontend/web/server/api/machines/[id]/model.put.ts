@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
   const id = event.context.params?.id
   if (!isGuid(id)) throw createError({ statusCode: 404, statusMessage: 'Station not found.' })
   if (!(getHeader(event, 'content-type') || '').toLowerCase().startsWith('multipart/form-data')) {
-    throw createError({ statusCode: 415, statusMessage: "Send the model as multipart/form-data, field 'file'." })
+    throw createError({ statusCode: 415, statusMessage: 'Send the model as multipart/form-data, field \'file\'.' })
   }
   if (Number(getHeader(event, 'content-length') || 0) > MAX_STATION_MODEL_BYTES + 64 * 1024) {
     throw createError({ statusCode: 413, statusMessage: 'Station models are limited to 50 MB.' })

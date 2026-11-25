@@ -27,7 +27,7 @@ import {
   ChevronDownIcon,
   MoreHorizontalIcon,
   FolderIcon,
-  FolderOpenIcon,
+  FolderOpenIcon
 } from 'lucide-vue-next'
 import {
   DropdownMenu,
@@ -52,8 +52,6 @@ definePageMeta({
   layout: 'shadcn-dashboard'
 })
 
-
-
 const { enableSimulation } = useFeatureFlags()
 // Dev builds only (`__HEIMDALL_DEV__`, shown with the simulation flag): a production build drops the sandbox.
 const ClaimsEvaluationSandbox = __HEIMDALL_DEV__
@@ -64,8 +62,6 @@ const mappings = ref<SecurityGroupMapping[]>([])
 const loading = ref(false)
 const error = ref('')
 const successMsg = ref('')
-
-
 
 interface SsoStatus {
   enabled: boolean
@@ -100,7 +96,6 @@ const newGroupId = ref('')
 const newDisplayName = ref('')
 const newMappedRole = ref('engineer')
 const newOrgId = ref('')
-
 
 const { isItAdmin, isSystemAdmin, userRole } = useAuthSession()
 const canApproveOus = computed(() => isItAdmin.value || isSystemAdmin.value)
@@ -289,7 +284,6 @@ function mappingContext(m: SecurityGroupMapping) {
   ])
 }
 
-
 async function deleteMapping(id: string) {
   try {
     await $fetch(`/api/security-groups/mappings/${id}`, {
@@ -303,13 +297,10 @@ async function deleteMapping(id: string) {
   }
 }
 
-
-
 // Suggestions for the target organisation: the organisations that exist (a new name is still
 // auto-provisioned). It used to suggest four invented plant organisations.
 const { names: organizationNames } = useOrganizationNames()
 const standardOrganizations = computed(() => [...new Set(Object.values(organizationNames.value))].sort())
-
 
 // Both tables show skeleton rows in the server render and until their first load settles (also on
 // failure, so the error and the empty rows still show); Refresh keeps the rows with a spinning icon.
@@ -371,17 +362,17 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
         <div class="flex items-center gap-3.5">
           <div class="p-2 rounded-lg bg-background border border-border shrink-0">
             <svg class="size-6" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <rect x="1" y="1" width="9" height="9" fill="#F25022"/>
-              <rect x="11" y="1" width="9" height="9" fill="#7FBA00"/>
-              <rect x="1" y="11" width="9" height="9" fill="#00A4EF"/>
-              <rect x="11" y="11" width="9" height="9" fill="#FFB900"/>
+              <rect x="1" y="1" width="9" height="9" fill="#F25022" />
+              <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
+              <rect x="1" y="11" width="9" height="9" fill="#00A4EF" />
+              <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
             </svg>
           </div>
           <div>
             <div class="flex items-center gap-2">
               <span class="text-sm font-bold text-foreground">Microsoft Entra ID (Azure SSO) Identity Provider</span>
-              <Badge 
-                :variant="ssoStatus?.isConfigured ? 'default' : 'outline'" 
+              <Badge
+                :variant="ssoStatus?.isConfigured ? 'default' : 'outline'"
                 class="text-2xs font-mono"
                 :class="ssoStatus?.isConfigured ? 'bg-emerald-600 text-white' : 'border-sky-500/40 text-sky-400 bg-sky-500/10'"
               >
@@ -399,9 +390,9 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
         </div>
 
         <div class="flex items-center gap-2 self-end md:self-center shrink-0">
-          <Button 
-            variant="outline" 
-            size="sm" 
+          <Button
+            variant="outline"
+            size="sm"
             class="text-xs h-8"
             @click="claimsSandbox?.applyPreset('Sally Vance (Lead Controls)')"
           >
@@ -470,11 +461,11 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
 
           <div>
             <label class="text-xs font-semibold text-muted-foreground">Target Organization (Auto-Provisioned)</label>
-            <input 
-              v-model="newOrgId" 
-              list="standard-orgs" 
-              placeholder="Organisation name" 
-              class="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" 
+            <input
+              v-model="newOrgId"
+              list="standard-orgs"
+              placeholder="Organisation name"
+              class="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             />
             <datalist id="standard-orgs">
               <option v-for="org in standardOrganizations" :key="org" :value="org" />
@@ -516,9 +507,9 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
                 <td class="px-4 py-3">
                   <div class="font-medium text-foreground flex items-center gap-1.5 flex-wrap">
                     <span>{{ m.displayName }}</span>
-                    <Badge 
-                      v-if="m.sourceTicketId" 
-                      variant="outline" 
+                    <Badge
+                      v-if="m.sourceTicketId"
+                      variant="outline"
                       class="text-2xs font-mono border-sky-500/40 text-sky-500 bg-sky-500/10 flex items-center gap-1 px-1.5 py-0 h-4"
                       :title="`Automated via ${m.sourceSystem || 'Ticketing'}: ${m.sourceTicketId}`"
                     >
@@ -540,7 +531,7 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
                   {{ m.groupIdentifier }}
                 </td>
                 <td class="px-4 py-3">
-                  <Badge 
+                  <Badge
                     :variant="m.mappedRole.includes('admin') ? 'destructive' : m.mappedRole.includes('engineer') ? 'default' : 'secondary'"
                     class="capitalize"
                   >
@@ -551,7 +542,7 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
                   {{ m.organizationId || 'Global (All Floors)' }}
                 </td>
                 <td class="px-4 py-3">
-                  <button 
+                  <button
                     @click="toggleMapping(m)"
                     class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium cursor-pointer transition-colors"
                     :class="m.isEnabled ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-muted text-muted-foreground'"
@@ -605,9 +596,9 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
               <RefreshCwIcon class="h-3.5 w-3.5 mr-1.5" :class="{ 'animate-spin': loadingOus }" />
               Sync OUs
             </Button>
-            <Button 
-              variant="ghost" 
-              size="sm" 
+            <Button
+              variant="ghost"
+              size="sm"
               class="h-8 w-8 p-0 text-muted-foreground hover:text-foreground cursor-pointer"
               :title="isOuCardFolded ? 'Expand OU Governance section' : 'Fold OU Governance section'"
               @click="isOuCardFolded = !isOuCardFolded"
@@ -628,9 +619,9 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
             <thead class="bg-muted/50 text-muted-foreground text-xs border-b border-border">
               <tr>
                 <th class="w-10 px-3 py-3 text-center">
-                  <Button 
-                    variant="ghost" 
-                    size="icon" 
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     class="h-6 w-6 text-muted-foreground hover:text-foreground cursor-pointer"
                     :title="allOusExpanded ? 'Fold all OUs' : 'Unfold all OUs'"
                     @click="toggleAllOusFold"
@@ -651,9 +642,9 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
                 <tr class="hover:bg-muted/30 transition-colors cursor-pointer" @click="toggleOuFold(ou.ouPath)">
                   <!-- Row Fold Toggle -->
                   <td class="px-3 py-3 text-center" @click.stop="toggleOuFold(ou.ouPath)">
-                    <Button 
-                      variant="ghost" 
-                      size="icon" 
+                    <Button
+                      variant="ghost"
+                      size="icon"
                       class="h-6 w-6 text-muted-foreground hover:text-foreground cursor-pointer"
                       :title="expandedOus[ou.ouPath] ? 'Fold OU details' : 'Unfold OU details and candidate hosts'"
                     >
@@ -680,8 +671,8 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
 
                   <!-- Discovered Hosts badge (click toggles fold) -->
                   <td class="px-4 py-3 text-center">
-                    <Badge 
-                      variant="secondary" 
+                    <Badge
+                      variant="secondary"
                       class="font-mono text-xs cursor-pointer hover:bg-secondary/80 select-none gap-1"
                       @click.stop="toggleOuFold(ou.ouPath)"
                       :title="expandedOus[ou.ouPath] ? 'Fold hosts list' : 'Unfold hosts list'"
@@ -694,23 +685,23 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
 
                   <!-- Governance Status -->
                   <td class="px-4 py-3">
-                    <Badge 
+                    <Badge
                       v-if="ou.accessLevel === 'read_write' && ou.isApproved"
-                      variant="outline" 
+                      variant="outline"
                       class="bg-emerald-500/15 text-emerald-400 border-emerald-500/40 text-2xs font-bold"
                     >
                       Read / Write Approved
                     </Badge>
-                    <Badge 
+                    <Badge
                       v-else-if="ou.accessLevel === 'read_only' && ou.isApproved"
-                      variant="outline" 
+                      variant="outline"
                       class="bg-amber-500/15 text-amber-400 border-amber-500/40 text-2xs font-bold"
                     >
                       Read-Only (Discovery)
                     </Badge>
-                    <Badge 
-                      v-else 
-                      variant="outline" 
+                    <Badge
+                      v-else
+                      variant="outline"
                       class="bg-rose-500/15 text-rose-400 border-rose-500/40 text-2xs font-bold"
                     >
                       Unapproved / Blocked
@@ -747,10 +738,10 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
                         Global (read-only)
                       </span>
                       <!-- Contextual primary action: only rendered when valid/not already in that state -->
-                      <RbacButton 
+                      <RbacButton
                         v-else-if="!(ou.accessLevel === 'read_write' && ou.isApproved)"
-                        size="sm" 
-                        variant="outline" 
+                        size="sm"
+                        variant="outline"
                         class="h-7 text-2xs hover:bg-emerald-500/20 hover:text-emerald-400 hover:border-emerald-500/50"
                         :has-permission="canApproveOus"
                         :tooltip="RBAC_TOOLTIPS.IT_ADMIN"
@@ -761,10 +752,10 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
                         {{ ou.accessLevel === 'read_only' && ou.isApproved ? 'Upgrade R/W' : 'Approve R/W' }}
                       </RbacButton>
 
-                      <RbacButton 
+                      <RbacButton
                         v-else-if="ou.accessLevel === 'read_write' && ou.isApproved"
-                        size="sm" 
-                        variant="outline" 
+                        size="sm"
+                        variant="outline"
                         class="h-7 text-2xs hover:bg-amber-500/20 hover:text-amber-400 hover:border-amber-500/50"
                         :has-permission="canApproveOus"
                         :tooltip="RBAC_TOOLTIPS.IT_ADMIN"
@@ -777,9 +768,9 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
                       <!-- Folded Dropdown Menu for secondary/all actions -->
                       <DropdownMenu>
                         <DropdownMenuTrigger as-child>
-                          <Button 
-                            variant="ghost" 
-                            size="icon" 
+                          <Button
+                            variant="ghost"
+                            size="icon"
                             class="h-7 w-7 text-muted-foreground hover:text-foreground cursor-pointer"
                             title="More OU Governance Actions"
                           >
@@ -788,8 +779,8 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" class="w-54">
                           <DropdownMenuLabel class="text-xs text-muted-foreground">OU Governance</DropdownMenuLabel>
-                          
-                          <DropdownMenuItem 
+
+                          <DropdownMenuItem
                             v-if="!ouReadOnly(ou) && !(ou.accessLevel === 'read_write' && ou.isApproved)"
                             :disabled="!canApproveOus || approvingOuPath === ou.ouPath"
                             @click="handleSetOuGovernance(ou.ouPath, 'read_write')"
@@ -799,7 +790,7 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
                             <span>{{ ou.accessLevel === 'read_only' && ou.isApproved ? 'Upgrade to Read/Write' : 'Approve Read/Write' }}</span>
                           </DropdownMenuItem>
 
-                          <DropdownMenuItem 
+                          <DropdownMenuItem
                             v-if="!ouReadOnly(ou) && !(ou.accessLevel === 'read_only' && ou.isApproved)"
                             :disabled="!canApproveOus || approvingOuPath === ou.ouPath"
                             @click="handleSetOuGovernance(ou.ouPath, 'read_only')"
@@ -809,7 +800,7 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
                             <span>{{ ou.accessLevel === 'read_write' && ou.isApproved ? 'Downgrade to Read-Only' : 'Approve Read-Only' }}</span>
                           </DropdownMenuItem>
 
-                          <DropdownMenuItem 
+                          <DropdownMenuItem
                             v-if="ou.isApproved && !ouReadOnly(ou)"
                             :disabled="!canApproveOus || approvingOuPath === ou.ouPath"
                             @click="handleSetOuGovernance(ou.ouPath, 'unapproved')"
@@ -821,7 +812,7 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
 
                           <DropdownMenuSeparator />
 
-                          <DropdownMenuItem 
+                          <DropdownMenuItem
                             @click="toggleOuFold(ou.ouPath)"
                             class="cursor-pointer"
                           >
@@ -830,7 +821,7 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
                             <span>{{ expandedOus[ou.ouPath] ? 'Fold Host Details' : 'Unfold Host Details' }}</span>
                           </DropdownMenuItem>
 
-                          <DropdownMenuItem 
+                          <DropdownMenuItem
                             @click="handleCopyOuPath(ou.ouPath)"
                             class="cursor-pointer"
                           >

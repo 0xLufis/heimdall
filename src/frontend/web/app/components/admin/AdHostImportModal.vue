@@ -6,7 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogFooter,
+  DialogFooter
 } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -20,7 +20,7 @@ import {
   AlertCircleIcon,
   DownloadIcon,
   PlusIcon,
-  Trash2Icon,
+  Trash2Icon
 } from 'lucide-vue-next'
 import { fetchErrorMessage } from '~/utils/fetchError'
 
@@ -47,7 +47,7 @@ const tagRules = ref<TagRuleEntry[]>([
   { id: '2', keyTemplate: 'purpose', valueTemplate: '{PURPOSE}' },
   { id: '3', keyTemplate: 'machine_type', valueTemplate: '{MACHINE_TYPE}' },
   { id: '4', keyTemplate: 'network.vlan', valueTemplate: 'VLAN-{VLAN_ID}' },
-  { id: '5', keyTemplate: 'network.subnet', valueTemplate: '{SUBNET}' },
+  { id: '5', keyTemplate: 'network.subnet', valueTemplate: '{SUBNET}' }
 ])
 
 const availableTokens = [
@@ -59,7 +59,7 @@ const availableTokens = [
   '{OU[0]}',
   '{OU[1]}',
   '{HOSTNAME}',
-  '{NAME}',
+  '{NAME}'
 ]
 
 const previewLoading = ref(false)
@@ -109,7 +109,7 @@ function addTagRule() {
   tagRules.value.push({
     id: `rule-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
     keyTemplate: '',
-    valueTemplate: '',
+    valueTemplate: ''
   })
 }
 
@@ -123,7 +123,7 @@ function loadStandardPreset() {
     { id: '2', keyTemplate: 'purpose', valueTemplate: '{PURPOSE}' },
     { id: '3', keyTemplate: 'machine_type', valueTemplate: '{MACHINE_TYPE}' },
     { id: '4', keyTemplate: 'network.vlan', valueTemplate: 'VLAN-{VLAN_ID}' },
-    { id: '5', keyTemplate: 'network.subnet', valueTemplate: '{SUBNET}' },
+    { id: '5', keyTemplate: 'network.subnet', valueTemplate: '{SUBNET}' }
   ]
   generatePreview()
 }
@@ -135,7 +135,7 @@ function loadHierarchicalPreset() {
     { id: '3', keyTemplate: 'equipment.class', valueTemplate: '{MACHINE_TYPE}' },
     { id: '4', keyTemplate: 'network.vlan_id', valueTemplate: '{VLAN_ID}' },
     { id: '5', keyTemplate: 'network.subnet', valueTemplate: '{SUBNET}' },
-    { id: '6', keyTemplate: 'device.host_fqdn', valueTemplate: '{HOSTNAME}.factory.corp' },
+    { id: '6', keyTemplate: 'device.host_fqdn', valueTemplate: '{HOSTNAME}.factory.corp' }
   ]
   generatePreview()
 }
@@ -164,26 +164,26 @@ async function generatePreview() {
       .filter(r => r.keyTemplate.trim().length > 0)
       .map(r => ({
         keyTemplate: r.keyTemplate.trim(),
-        valueTemplate: r.valueTemplate.trim(),
+        valueTemplate: r.valueTemplate.trim()
       }))
 
     const payload = {
       selectedOuPaths: selectedOuPaths.value,
       namingPattern: namingPattern.value,
       tagRules: validRules,
-      tagTemplates: Object.fromEntries(validRules.map(r => [r.keyTemplate, r.valueTemplate])),
+      tagTemplates: Object.fromEntries(validRules.map(r => [r.keyTemplate, r.valueTemplate]))
     }
 
     let res: any = null
     try {
       res = await $fetch('/api/proxy/v1/activedirectory/preview-import', {
         method: 'POST',
-        body: payload,
+        body: payload
       })
     } catch {
       res = await $fetch('/api/activedirectory/preview-import', {
         method: 'POST',
-        body: payload,
+        body: payload
       })
     }
 
@@ -213,12 +213,12 @@ async function executeImport() {
     try {
       res = await $fetch('/api/proxy/v1/activedirectory/import-hosts', {
         method: 'POST',
-        body: { hosts: previewResults.value },
+        body: { hosts: previewResults.value }
       })
     } catch {
       res = await $fetch('/api/activedirectory/import-hosts', {
         method: 'POST',
-        body: { hosts: previewResults.value },
+        body: { hosts: previewResults.value }
       })
     }
 

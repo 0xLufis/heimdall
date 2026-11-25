@@ -23,7 +23,7 @@ import {
   MessageSquare,
   Activity,
   QrCode,
-  Factory,
+  Factory
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import TicketServiceLog from '~/components/tickets/TicketServiceLog.vue'
@@ -665,7 +665,7 @@ async function handleAddComment() {
 
       <!-- Detail Grid -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        
+
         <!-- Left: Incident Narrative, Timeline & Activity -->
         <div class="lg:col-span-8 space-y-6">
 

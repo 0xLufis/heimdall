@@ -31,7 +31,7 @@ async function handleReset(e: Event) {
 <template>
   <div class="min-h-screen bg-background flex flex-col justify-center items-center p-6 selection:bg-primary selection:text-primary-foreground">
     <div class="w-full max-w-md bg-card border border-border rounded-lg overflow-hidden p-8">
-      
+
       <NuxtLink to="/auth/login" class="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors mb-6">
         <ArrowLeft class="w-4 h-4" />
         Return to Login
@@ -64,10 +64,10 @@ async function handleReset(e: Event) {
 
       <form v-else @submit="handleReset" class="space-y-6">
         <div class="p-1 bg-muted rounded-lg border border-border flex gap-1">
-          <Button 
-            type="button" 
-            variant="ghost" 
-            size="sm" 
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
             @click="activeTab = 'email'"
             :class="activeTab === 'email' ? 'bg-card text-foreground border border-border' : 'text-muted-foreground hover:text-foreground'"
             class="flex-1 rounded-lg text-2xs font-semibold"
@@ -75,10 +75,10 @@ async function handleReset(e: Event) {
             <Mail class="w-3.5 h-3.5 mr-1.5" />
             Email Dispatch
           </Button>
-          <Button 
-            type="button" 
-            variant="ghost" 
-            size="sm" 
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
             @click="activeTab = 'key'"
             :class="activeTab === 'key' ? 'bg-card text-foreground border border-border' : 'text-muted-foreground hover:text-foreground'"
             class="flex-1 rounded-lg text-2xs font-semibold"
@@ -92,9 +92,9 @@ async function handleReset(e: Event) {
           <Label class="text-xs font-medium text-muted-foreground">
             Registered Email or Username
           </Label>
-          <Input 
-            v-model="emailOrUsername" 
-            type="text" 
+          <Input
+            v-model="emailOrUsername"
+            type="text"
             placeholder="operator@factory.domain"
             required
             class="bg-background border-border rounded-lg h-11 text-foreground placeholder:text-muted-foreground"
@@ -105,17 +105,17 @@ async function handleReset(e: Event) {
           <Label class="text-xs font-medium text-muted-foreground">
             256-Bit Emergency Master Key
           </Label>
-          <Input 
-            v-model="recoveryKey" 
-            type="password" 
+          <Input
+            v-model="recoveryKey"
+            type="password"
             placeholder="XXXX-XXXX-XXXX-XXXX"
             required
             class="bg-background border-border rounded-lg h-11 text-foreground font-mono placeholder:text-muted-foreground"
           />
         </div>
 
-        <Button 
-          type="submit" 
+        <Button
+          type="submit"
           :disabled="isLoading"
           class="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-6 h-auto rounded-lg border border-primary/20"
         >

@@ -55,7 +55,7 @@ async function processFiles(files: FileList | File[]) {
   const toProcess = allowed.slice(0, remaining)
 
   const newAttachments: TicketAttachment[] = await Promise.all(
-    toProcess.map(async file => {
+    toProcess.map(async (file) => {
       const url = await fileToBase64(file)
       return {
         id: generateId(),

@@ -12,7 +12,7 @@ const props = defineProps<{
     :class="
       cn(
         'p-4 align-middle [&:has([role=checkbox])]:pr-0',
-        props.class,
+        props.class
       )
     "
   >

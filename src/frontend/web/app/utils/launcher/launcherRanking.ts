@@ -77,7 +77,7 @@ export function dedupeResults(groups: LauncherGroup[]): LauncherGroup[] {
   const seen = new Set<string>()
   return groups.map(group => ({
     ...group,
-    results: group.results.filter(result => {
+    results: group.results.filter((result) => {
       const key = result.frecencyKey ?? result.id
       if (seen.has(key)) return false
       seen.add(key)

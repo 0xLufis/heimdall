@@ -45,4 +45,3 @@ export function assertOrganizationAction(actor: OrganizationActor, action: Organ
   const refusal = evaluateOrganizationAction(actor, action, context)
   if (refusal) throw createError({ statusCode: 403, statusMessage: `Forbidden: ${refusal}` })
 }
-

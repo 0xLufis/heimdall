@@ -46,8 +46,8 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         ...(existsSync(chromePath) ? { launchOptions: { executablePath: chromePath } } : {})
-      },
-    },
+      }
+    }
   ],
   ...(process.env.E2E_START_SERVER === '1'
     ? {
@@ -55,8 +55,8 @@ export default defineConfig({
           command: 'bun run dev',
           url: baseURL,
           reuseExistingServer: true,
-          timeout: 180 * 1000,
+          timeout: 180 * 1000
         }
       }
-    : {}),
+    : {})
 })

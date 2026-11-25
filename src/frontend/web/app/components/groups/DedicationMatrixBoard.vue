@@ -78,7 +78,7 @@ function coverageFor(machineGroupId: string, column: Column): TechnicianCoverage
 const rows = computed(() => {
   const q = (props.rowFilter || '').trim().toLowerCase()
   const filtering = !!q || !!props.uncoveredOnly
-  return allRows.value.filter(r => {
+  return allRows.value.filter((r) => {
     if (!filtering && hiddenByCollapse(r.group.id)) return false
     if (q && !r.group.name.toLowerCase().includes(q) && !r.group.groupType.toLowerCase().includes(q)) return false
     if (props.uncoveredOnly && columns.value.some(c => coverageFor(r.group.id, c).length > 0)) return false

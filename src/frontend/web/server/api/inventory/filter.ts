@@ -552,7 +552,6 @@ export default defineEventHandler(async (event) => {
   }
   let items = Array.from(uniqueItemsMap.values())
 
-
   // Compute global inventory totals before filtering
   const totalGlobalCount = items.length
   const totalGlobalHardware = items.filter(i => i.itemType === 'hardware').length
@@ -579,7 +578,7 @@ export default defineEventHandler(async (event) => {
 
   // Filter by Classification (Nature)
   if (effectiveClass !== 'all') {
-    items = items.filter(item => {
+    items = items.filter((item) => {
       const itemType = (item.itemType || '').toLowerCase()
       return itemType === effectiveClass
     })
@@ -587,7 +586,7 @@ export default defineEventHandler(async (event) => {
 
   // Filter by Tracking (Management Mode)
   if (effectiveTracking !== 'all') {
-    items = items.filter(item => {
+    items = items.filter((item) => {
       if (effectiveTracking === 'serialized' || effectiveTracking === 'parts') {
         return item.isStockItem !== true
       }
@@ -613,7 +612,7 @@ export default defineEventHandler(async (event) => {
     }
     const cleanText = q.replace(tagRegex, '').trim()
 
-    items = items.filter(item => {
+    items = items.filter((item) => {
       // Check explicit tag matches
       for (const [tagKey, tagVal] of Object.entries(tagMatches)) {
         if (tagKey === 'type' || tagKey === 'class') {

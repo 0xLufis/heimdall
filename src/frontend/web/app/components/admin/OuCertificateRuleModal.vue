@@ -7,7 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogFooter,
+  DialogFooter
 } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -59,7 +59,6 @@ watch(
   { immediate: true }
 )
 
-
 // Suggestions: the directory's OUs (`/api/activedirectory/ous`). None when the directory has none or
 // cannot be read; the path can always be typed. It used to suggest five invented factory OUs.
 const sampleOus = ref<string[]>([])
@@ -105,19 +104,19 @@ async function saveRule() {
       profileName: profileName.value.trim(),
       validityYears: validityYears.value,
       autoEnroll: autoEnroll.value,
-      keyAlgorithm: keyAlgorithm.value,
+      keyAlgorithm: keyAlgorithm.value
     }
 
     let result: any = null
     try {
       result = await $fetch('/api/proxy/v1/certificatemanagement/ou-rules', {
         method: 'POST',
-        body: payload,
+        body: payload
       })
     } catch {
       result = await $fetch('/api/pki/ou-rules', {
         method: 'POST',
-        body: payload,
+        body: payload
       })
     }
 
@@ -153,10 +152,10 @@ async function saveRule() {
         <div>
           <label class="text-xs font-medium text-muted-foreground">Active Directory OU Path (Distinguished Name)</label>
           <Input v-model="ouPath" placeholder="e.g. OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp"
-            class="mt-1 bg-background border-border text-foreground text-xs font-mono" />
+                 class="mt-1 bg-background border-border text-foreground text-xs font-mono" />
           <div v-if="sampleOus.length" class="mt-2 flex flex-wrap gap-1.5" data-testid="ou-suggestions">
             <button v-for="p in sampleOus" :key="p" type="button" @click="selectSampleOu(p)"
-              class="text-2xs px-2 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border/50 text-foreground transition-colors">
+                    class="text-2xs px-2 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border/50 text-foreground transition-colors">
               {{ ouSegment(p, 0) }} ({{ ouSegment(p, 1) }})
             </button>
           </div>
@@ -165,14 +164,14 @@ async function saveRule() {
         <div>
           <label class="text-xs font-medium text-muted-foreground">Certificate Profile Name</label>
           <Input v-model="profileName" placeholder="e.g. High-Assurance-Robotics-mTLS"
-            class="mt-1 bg-background border-border text-foreground text-sm" />
+                 class="mt-1 bg-background border-border text-foreground text-sm" />
         </div>
 
         <div class="grid grid-cols-2 gap-4">
           <div>
             <label class="text-xs font-medium text-muted-foreground">Validity (Years)</label>
             <Input type="number" min="1" max="10" v-model.number="validityYears"
-              class="mt-1 bg-background border-border text-foreground text-sm" />
+                   class="mt-1 bg-background border-border text-foreground text-sm" />
           </div>
 
           <div>
@@ -194,7 +193,7 @@ async function saveRule() {
             </div>
           </div>
           <input type="checkbox" v-model="autoEnroll"
-            class="h-4 w-4 rounded border-input bg-background text-indigo-600 focus:ring-indigo-500" />
+                 class="h-4 w-4 rounded border-input bg-background text-indigo-600 focus:ring-indigo-500" />
         </div>
       </div>
 
@@ -203,7 +202,7 @@ async function saveRule() {
           Dismiss
         </Button>
         <Button size="sm" class="bg-indigo-600 hover:bg-indigo-500 text-white"
-          :disabled="saving || !ouPath || !profileName" @click="saveRule">
+                :disabled="saving || !ouPath || !profileName" @click="saveRule">
           <CheckIcon class="h-4 w-4 mr-1.5" />
           {{ saving ? 'Saving Rule...' : 'Commit Policy Rule' }}
         </Button>

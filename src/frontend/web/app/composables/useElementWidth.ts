@@ -12,7 +12,7 @@ export function useElementWidth(target: Ref<HTMLElement | null>, initial = 640):
     if (!el) return
     if (el.clientWidth) width.value = el.clientWidth
     if (typeof ResizeObserver === 'undefined') return
-    observer = new ResizeObserver(entries => {
+    observer = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect.width
       if (w) width.value = w
     })

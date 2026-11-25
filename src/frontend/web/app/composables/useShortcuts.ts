@@ -30,7 +30,7 @@ export function _useShortcuts() {
     macOS,
     metaSymbol,
     activeElement,
-    usingInput,
+    usingInput
   }
 }
 

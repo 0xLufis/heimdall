@@ -35,9 +35,9 @@ watch(
 )
 
 const isSortable = computed(() => Boolean(
-  props.sortable || 
-  props.sortDirection !== undefined || 
-  attrs.onSort || 
+  props.sortable ||
+  props.sortDirection !== undefined ||
+  attrs.onSort ||
   attrs['onUpdate:sortDirection']
 ))
 
@@ -71,7 +71,7 @@ function handleClick(event: MouseEvent) {
       cn(
         'h-12 px-4 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0',
         isSortable && 'cursor-pointer select-none hover:text-foreground transition-colors group',
-        props.class,
+        props.class
       )
     "
     :aria-sort="

@@ -288,7 +288,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
   }
 
   private notifyListeners(event: MaintenanceEvent) {
-    this.eventListeners.forEach(listener => {
+    this.eventListeners.forEach((listener) => {
       try {
         listener(event)
       } catch (e) {
@@ -638,7 +638,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
     const resolved = tickets.filter(t => t.status === 'Resolved').length
     const closed = tickets.filter(t => t.status === 'Closed').length
     const critical = tickets.filter(t => t.priority === 'Critical' && t.status !== 'Resolved' && t.status !== 'Closed').length
-    
+
     const now = Date.now()
     const overdue = tickets.filter(t => t.slaDueAt && new Date(t.slaDueAt).getTime() < now && t.status !== 'Resolved' && t.status !== 'Closed').length
 

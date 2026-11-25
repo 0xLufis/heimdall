@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
   }
   const parts = await readMultipartFormData(event)
   const file = parts?.find(p => p.name === 'file' && p.filename)
-  if (!file) throw createError({ statusCode: 400, statusMessage: "A multipart field 'file' is required." })
+  if (!file) throw createError({ statusCode: 400, statusMessage: 'A multipart field \'file\' is required.' })
   if (file.data.length > MAX_TICKET_ATTACHMENT_BYTES) {
     throw createError({ statusCode: 413, statusMessage: 'Attachments are limited to 10 MB.' })
   }

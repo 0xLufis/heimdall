@@ -80,7 +80,7 @@ const filterCount = computed(() => activeFilterCount(filters.value))
 const assignees = computed(() => assigneesOf(tasks.value))
 const sorted = computed(() => sortTasks(visible.value, prefs.value.sort, prefs.value.dir))
 
-const columns = computed(() => TASK_BOARD_COLUMNS.map(c => {
+const columns = computed(() => TASK_BOARD_COLUMNS.map((c) => {
   const shown = sorted.value.filter(t => t.status === c.id)
   const total = tasks.value.filter(t => t.status === c.id).length
   return { ...c, tasks: shown, total, overdue: shown.filter(t => isOverdue(t, now.value)).length }

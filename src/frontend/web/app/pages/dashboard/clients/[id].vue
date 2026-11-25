@@ -200,7 +200,7 @@ const loadTone = (v: number | null | undefined, warn: number, bad: number) =>
 // ── Stations it controls ────────────────────────────────────────────────────
 const controlled = computed(() => {
   const list = controller.value?.controlledMachines ?? []
-  return list.map(m => {
+  return list.map((m) => {
     const station = stations.value.find((s: any) => s.id === m.id) as any
     return {
       id: m.id,

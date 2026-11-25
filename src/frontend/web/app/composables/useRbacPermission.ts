@@ -20,7 +20,7 @@ export const RBAC_TOOLTIPS = {
   DEDICATION_TIER_SELF: 'Technicians can only manage self-dedication rules.',
   DEDICATION_TIER_SHIFT: 'Shift Leaders can only assign shift-level technician dedications.',
   DEDICATION_TIER_GROUP: 'Group Leaders can assign group and shift technician dedications.',
-  DEDICATION_TIER_MANAGER: 'Requires Plant Manager or System Administrator privilege.',
+  DEDICATION_TIER_MANAGER: 'Requires Plant Manager or System Administrator privilege.'
 } as const
 
 export function useRbacPermission() {
@@ -67,6 +67,6 @@ export function useRbacPermission() {
     ...auth,
     RBAC_TOOLTIPS,
     checkCapability,
-    getCapabilityTooltip,
+    getCapabilityTooltip
   }
 }

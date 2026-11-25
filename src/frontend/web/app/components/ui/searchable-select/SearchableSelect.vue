@@ -50,7 +50,7 @@ const props = withDefaults(defineProps<{
   emptyValue: null,
   disabled: false,
   size: 'md',
-  maxVisible: 100,
+  maxVisible: 100
 })
 
 const emit = defineEmits<{
@@ -173,7 +173,7 @@ function onInputKeydown(event: KeyboardEvent) {
             'disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30',
             size === 'sm' ? 'h-8 px-2.5 text-xs' : 'h-9 px-3 text-sm',
             clearable && hasValue ? 'pr-14' : 'pr-8',
-            triggerClass,
+            triggerClass
           )"
         >
           <span :class="cn('truncate', !hasValue && 'text-muted-foreground')">{{ selectedLabel || placeholder }}</span>
@@ -229,7 +229,7 @@ function onInputKeydown(event: KeyboardEvent) {
           :class="cn(
             'flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-sm',
             index === highlighted ? 'bg-accent text-accent-foreground' : 'text-foreground',
-            option.disabled && 'cursor-not-allowed opacity-50',
+            option.disabled && 'cursor-not-allowed opacity-50'
           )"
           @mousemove="highlighted = index"
           @click="selectOption(option)"
@@ -249,7 +249,7 @@ function onInputKeydown(event: KeyboardEvent) {
           aria-selected="false"
           :class="cn(
             'flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm',
-            highlighted === visible.length ? 'bg-accent text-accent-foreground' : 'text-foreground',
+            highlighted === visible.length ? 'bg-accent text-accent-foreground' : 'text-foreground'
           )"
           @mousemove="highlighted = visible.length"
           @click="selectCustom"

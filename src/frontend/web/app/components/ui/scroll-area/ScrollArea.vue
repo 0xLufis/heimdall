@@ -6,7 +6,7 @@ import {
   ScrollAreaCorner,
   ScrollAreaRoot,
 
-  ScrollAreaViewport,
+  ScrollAreaViewport
 } from 'reka-ui'
 import { cn } from '~/lib/utils'
 import ScrollBar from './ScrollBar.vue'

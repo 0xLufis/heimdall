@@ -98,14 +98,14 @@ export function parseQrUri(raw: string): QrActionParams | null {
     if (urlStr.startsWith('heimdall://')) {
       urlStr = urlStr.replace('heimdall://', 'http://localhost/')
     }
-    
+
     // Quick validation: must be a URL or schema URI containing action params
     if (!urlStr.includes('http://') && !urlStr.includes('https://') && !urlStr.startsWith('/')) {
       return null
     }
 
     const url = new URL(urlStr, 'http://localhost')
-    
+
     // 1. Explicit action query param
     const rawAction = url.searchParams.get('action')
     if (rawAction && !isQrAction(rawAction)) return null

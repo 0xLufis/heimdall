@@ -24,7 +24,7 @@ const tiles = computed(() => {
   // Read the stores so the tiles follow new snapshots and samples.
   void stationKpis.value
   void stationOscillations.value
-  return props.pins.map(pin => {
+  return props.pins.map((pin) => {
     const reading = pinnedReading(pin.metricKey, getStationKpi(pin.machineId), getStationOscillation(pin.machineId))
     const at = reading.at !== null ? new Date(reading.at).toISOString() : null
     return {

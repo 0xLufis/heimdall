@@ -52,8 +52,8 @@ export function useOfflineTickets(tenantScope?: string) {
 
   const queueOfflineTicket = async (ticketData: OfflineTicketPayload) => {
     const timestamp = new Date().toISOString()
-    const uuidSuffix = typeof crypto !== 'undefined' && crypto.randomUUID 
-      ? crypto.randomUUID().substring(0, 8) 
+    const uuidSuffix = typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID().substring(0, 8)
       : Math.floor(Math.random() * 1000).toString()
     const payload: OfflineTicketPayload = {
       ...ticketData,

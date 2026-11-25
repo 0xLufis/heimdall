@@ -40,7 +40,7 @@ export function useGenericTemplates() {
   })
 
   const filteredTemplates = computed<GenericTemplate[]>(() => {
-    return templates.value.filter(t => {
+    return templates.value.filter((t) => {
       if (selectedTypeFilter.value !== 'all') {
         if (t.templateType.toLowerCase() !== selectedTypeFilter.value.toLowerCase()) {
           return false

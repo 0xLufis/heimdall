@@ -134,7 +134,7 @@ export function validateKpiParams(template: KpiTemplate, params: KpiParams): Rec
 
 /** Lua string literal (single-quoted, escaped). */
 export const luaString = (value: unknown) =>
-  `'${String(value ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`
+  `'${String(value ?? '').replace(/\\/g, '\\\\').replace(/'/g, '\\\'').replace(/\n/g, '\\n')}'`
 
 const num = (value: unknown) => String(Number(value))
 

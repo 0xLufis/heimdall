@@ -6,7 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogFooter,
+  DialogFooter
 } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -56,7 +56,7 @@ const parsedPreview = computed(() => {
     return {
       valid: true,
       length: cleaned.length,
-      previewFingerprint: `SHA256:${hex}...[X.509 Base64 Verified]`,
+      previewFingerprint: `SHA256:${hex}...[X.509 Base64 Verified]`
     }
   } catch {
     return null
@@ -99,8 +99,8 @@ async function submitImport() {
         body: {
           rawPem: rawPem.value.trim(),
           profileName: profileName.value.trim(),
-          description: description.value.trim(),
-        },
+          description: description.value.trim()
+        }
       })
     } catch {
       // Fallback to Nuxt BFF
@@ -108,8 +108,8 @@ async function submitImport() {
         method: 'POST',
         body: {
           rawPem: rawPem.value.trim(),
-          profileName: profileName.value.trim(),
-        },
+          profileName: profileName.value.trim()
+        }
       })
     }
 
@@ -176,7 +176,7 @@ function loadSampleCert() {
       <div class="space-y-4 py-3">
         <!-- Error Banner -->
         <div v-if="errorMessage"
-          class="p-3 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+             class="p-3 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
           <AlertCircleIcon class="h-4 w-4 shrink-0" />
           <span>{{ errorMessage }}</span>
         </div>
@@ -186,12 +186,12 @@ function loadSampleCert() {
           <div>
             <label class="text-xs font-medium text-muted-foreground">Root CA Profile Name</label>
             <Input v-model="profileName" placeholder="e.g. Corporate-Master-Root-CA"
-              class="mt-1 bg-background border-border text-foreground text-sm" />
+                   class="mt-1 bg-background border-border text-foreground text-sm" />
           </div>
           <div>
             <label class="text-xs font-medium text-muted-foreground">Purpose / Description</label>
             <Input v-model="description" placeholder="e.g. Factory Floor Mutual TLS"
-              class="mt-1 bg-background border-border text-foreground text-sm" />
+                   class="mt-1 bg-background border-border text-foreground text-sm" />
           </div>
         </div>
 
@@ -205,7 +205,7 @@ function loadSampleCert() {
           class="border-2 border-dashed border-border hover:border-emerald-500/50 bg-muted/30 rounded-lg p-5 text-center cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-ring"
         >
           <input ref="fileInputRef" type="file" accept=".crt,.pem,.cer,.cert" class="hidden"
-            @change="handleFileUpload" />
+                 @change="handleFileUpload" />
           <UploadCloudIcon class="h-8 w-8 mx-auto text-muted-foreground mb-2" />
           <p class="text-sm font-medium text-foreground">Click or drag & drop to upload Certificate (.crt, .pem)</p>
           <p class="text-xs text-muted-foreground mt-1">Accepts standard X.509 ASCII PEM blocks with BEGIN CERTIFICATE headers
@@ -224,13 +224,13 @@ function loadSampleCert() {
             </button>
           </div>
           <textarea v-model="rawPem" rows="6"
-            placeholder="-----BEGIN CERTIFICATE-----&#10;MIID...&#10;-----END CERTIFICATE-----"
-            class="w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-emerald-500"></textarea>
+                    placeholder="-----BEGIN CERTIFICATE-----&#10;MIID...&#10;-----END CERTIFICATE-----"
+                    class="w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-emerald-500"></textarea>
         </div>
 
         <!-- Real-time Verification Preview -->
         <div v-if="parsedPreview"
-          class="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 flex items-center justify-between">
+             class="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 flex items-center justify-between">
           <div class="flex items-center gap-2">
             <KeyIcon class="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <div>
@@ -247,7 +247,7 @@ function loadSampleCert() {
           Dismiss
         </Button>
         <Button size="sm" class="bg-emerald-600 hover:bg-emerald-500 text-white" :disabled="importing || !rawPem.trim()"
-          @click="submitImport">
+                @click="submitImport">
           <ShieldCheckIcon class="h-4 w-4 mr-1.5" />
           {{ importing ? 'Importing & Validating...' : 'Commit & Activate Root CA' }}
         </Button>

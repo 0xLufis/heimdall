@@ -22,7 +22,7 @@ import {
   Bot,
   User,
   CalendarClock,
-  Link2,
+  Link2
 } from 'lucide-vue-next'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '~/components/ui/table'
 import { Badge } from '~/components/ui/badge'
@@ -287,7 +287,7 @@ const processedTickets = computed(() => {
 
   if (searchQuery.value.trim()) {
     const q = searchQuery.value.toLowerCase().trim()
-    list = list.filter(t => 
+    list = list.filter(t =>
       t.ticketNumber.toLowerCase().includes(q) ||
       t.title.toLowerCase().includes(q) ||
       (t.stationName && t.stationName.toLowerCase().includes(q)) ||
@@ -446,7 +446,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
             :class="ANDON_STYLES[tab.andonType].dotClass"
           />
           <span>{{ tab.label }}</span>
-          <span 
+          <span
             class="text-2xs px-1.5 py-0.2 rounded-full font-mono"
             :class="activeStatusTab === tab.id ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-muted text-muted-foreground'"
           >
@@ -458,9 +458,9 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
       <div class="flex flex-wrap items-center gap-2.5">
         <div class="relative w-full md:w-56">
           <Search class="absolute left-3 top-2.5 size-4 text-muted-foreground" />
-          <Input 
-            v-model="searchQuery" 
-            placeholder="Search tickets, hosts, tags..." 
+          <Input
+            v-model="searchQuery"
+            placeholder="Search tickets, hosts, tags..."
             class="pl-9 h-9 text-xs bg-muted/30 border-border rounded-lg"
           />
         </div>
@@ -537,8 +537,8 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
     </div>
 
     <!-- Pending Reason Sub-Filter (when Pending is selected) -->
-    <div 
-      v-if="activeStatusTab === 'Pending'" 
+    <div
+      v-if="activeStatusTab === 'Pending'"
       class="flex flex-wrap items-center gap-1.5 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs"
     >
       <span class="text-2xs font-semibold text-amber-800 dark:text-amber-300 mr-2 flex items-center gap-1">
@@ -663,8 +663,8 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
           </template>
 
           <template v-else>
-            <TableRow 
-              v-for="tkt in shownTickets" 
+            <TableRow
+              v-for="tkt in shownTickets"
               :key="tkt.id"
               v-ctx:ticket="tkt"
               class="border-b border-border hover:bg-muted/50 transition-colors group cursor-pointer"
@@ -807,7 +807,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                   </div>
 
                   <!-- Pending reason chip if Pending -->
-                  <div 
+                  <div
                     v-if="tkt.status === 'Pending'"
                     class="inline-flex items-center gap-1 text-2xs font-medium px-1.5 py-0.2 rounded border"
                     :class="PENDING_REASON_CONFIGS[tkt.pendingReason || 'None']?.badgeClass"
@@ -913,9 +913,9 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     Re-Open
                   </Button>
 
-                  <Button 
-                    variant="ghost" 
-                    size="sm" 
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     class="size-7 p-0 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg cursor-pointer"
                     @click="emit('selectTicket', tkt)"
                     title="View ticket details"

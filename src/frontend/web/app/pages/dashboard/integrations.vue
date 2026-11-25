@@ -315,7 +315,7 @@ function when(value: string | null) {
             rows="8"
             spellcheck="false"
             class="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 font-mono text-2xs"
-            placeholder='{"statusUrlTemplate": "{baseUrl}/issues/{key}", "statusPath": "state", "doneValues": ["closed"]}'
+            placeholder="{&quot;statusUrlTemplate&quot;: &quot;{baseUrl}/issues/{key}&quot;, &quot;statusPath&quot;: &quot;state&quot;, &quot;doneValues&quot;: [&quot;closed&quot;]}"
           />
         </div>
         <div class="flex flex-wrap gap-4 text-xs">

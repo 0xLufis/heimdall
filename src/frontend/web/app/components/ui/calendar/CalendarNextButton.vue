@@ -1,15 +1,15 @@
 <script lang="ts" setup>
-import type { CalendarNextProps } from "reka-ui"
-import type { HTMLAttributes } from "vue"
-import { ChevronRight } from "lucide-vue-next"
-import { reactiveOmit } from "@vueuse/core"
-import { CalendarNext, useForwardProps } from "reka-ui"
-import { cn } from "@/lib/utils"
+import type { CalendarNextProps } from 'reka-ui'
+import type { HTMLAttributes } from 'vue'
+import { ChevronRight } from 'lucide-vue-next'
+import { reactiveOmit } from '@vueuse/core'
+import { CalendarNext, useForwardProps } from 'reka-ui'
+import { cn } from '@/lib/utils'
 import { buttonVariants } from '@/components/ui/button'
 
-const props = defineProps<CalendarNextProps & { class?: HTMLAttributes["class"] }>()
+const props = defineProps<CalendarNextProps & { class?: HTMLAttributes['class'] }>()
 
-const delegatedProps = reactiveOmit(props, "class")
+const delegatedProps = reactiveOmit(props, 'class')
 
 const forwardedProps = useForwardProps(delegatedProps)
 </script>
@@ -20,7 +20,7 @@ const forwardedProps = useForwardProps(delegatedProps)
     :class="cn(
       buttonVariants({ variant: 'outline' }),
       'pointer-events-auto size-7 p-0 opacity-80 hover:opacity-100 transition-opacity cursor-pointer',
-      props.class,
+      props.class
     )"
     v-bind="forwardedProps"
   >

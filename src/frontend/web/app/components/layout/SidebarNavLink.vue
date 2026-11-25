@@ -15,7 +15,7 @@ const props = withDefaults(defineProps<{
   item: NavLink
   size?: SidebarMenuButtonVariants['size']
 }>(), {
-  size: 'default',
+  size: 'default'
 })
 
 const { setOpenMobile } = useSidebar()
@@ -65,7 +65,7 @@ const isHidden = computed(() => {
       <SidebarMenuButton v-else as-child :tooltip="item.title" :size="size" :data-active="isActive">
         <NuxtLink
           :to="item.link"
-          :aria-current="isActive ? 'page' : undefined" 
+          :aria-current="isActive ? 'page' : undefined"
           :external="item.external || Boolean(item.link?.startsWith('/admin/studio'))"
           :target="item.target || (item.link && item.link.startsWith('/admin/studio') ? '_blank' : undefined)"
           @click="setOpenMobile(false)"

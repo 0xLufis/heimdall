@@ -39,12 +39,12 @@ const { user, dedicationTier, setSimulatedPersona } = useAuthSession()
     <div class="flex items-center gap-1.5">
       <span class="text-2xs font-mono text-muted-foreground">Tier:</span>
       <Badge variant="outline" class="text-2xs font-semibold"
-        :class="[
-          dedicationTier === 'self' ? 'border-amber-500/40 text-amber-800 dark:text-amber-300 bg-amber-500/10' :
-          dedicationTier === 'shift' ? 'border-cyan-500/40 text-cyan-800 dark:text-cyan-300 bg-cyan-500/10' :
-          dedicationTier === 'group' ? 'border-border text-muted-foreground bg-muted' :
-          'border-emerald-500/40 text-emerald-800 dark:text-emerald-300 bg-emerald-500/10'
-        ]"
+             :class="[
+               dedicationTier === 'self' ? 'border-amber-500/40 text-amber-800 dark:text-amber-300 bg-amber-500/10'
+               : dedicationTier === 'shift' ? 'border-cyan-500/40 text-cyan-800 dark:text-cyan-300 bg-cyan-500/10'
+                 : dedicationTier === 'group' ? 'border-border text-muted-foreground bg-muted'
+                   : 'border-emerald-500/40 text-emerald-800 dark:text-emerald-300 bg-emerald-500/10'
+             ]"
       >
         {{ dedicationTier === 'self' ? 'Self-Dedication Only' : dedicationTier === 'shift' ? 'Shift Leader Authority' : dedicationTier === 'group' ? 'Group Leader Authority' : 'Manager / Full Governance' }}
       </Badge>

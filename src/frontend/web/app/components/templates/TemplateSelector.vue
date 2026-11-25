@@ -13,7 +13,7 @@ import {
   ShieldAlert,
   Boxes,
   Check,
-  Eye,
+  Eye
 } from 'lucide-vue-next'
 import type { GenericTemplate } from '~/types/templates'
 
@@ -62,7 +62,7 @@ const availableCategories = computed<string[]>(() => {
 })
 
 const filteredTemplates = computed<GenericTemplate[]>(() => {
-  return props.templates.filter(t => {
+  return props.templates.filter((t) => {
     if (props.allowedType && t.templateType.toLowerCase() !== props.allowedType.toLowerCase()) {
       return false
     }

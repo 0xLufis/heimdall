@@ -106,7 +106,7 @@ const filteredMachines = computed(() => {
     return machines.value.slice(0, 8)
   }
   return machines.value
-    .filter(m => {
+    .filter((m) => {
       const matchName = m.name?.toLowerCase().includes(query)
       const matchDisplay = m.displayName?.toLowerCase().includes(query)
       const matchCustom = m.customIdentifier?.toLowerCase().includes(query)
@@ -190,7 +190,7 @@ function clear() {
   <div ref="rootRef" class="relative w-full">
     <div class="relative flex items-center">
       <Search class="absolute left-3 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
-      
+
       <input
         :value="isEditing ? searchQuery : (modelValue || '')"
         type="text"

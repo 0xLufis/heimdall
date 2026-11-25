@@ -12,7 +12,7 @@ import {
   ChevronDown,
   MapPin,
   CheckCircle2,
-  Monitor,
+  Monitor
 } from 'lucide-vue-next'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { useControllers } from '~/composables/useControllers'
@@ -72,7 +72,6 @@ const quickViewTargetController = ref<IndustrialController | null>(null)
 const isQuickViewModalOpen = ref(false)
 const searchQuery = ref('')
 
-
 const handleQuickView = (pc: IndustrialController) => {
   quickViewTargetController.value = pc
   isQuickViewModalOpen.value = true
@@ -91,7 +90,6 @@ const pinningInitialId = ref('')
 const pinningInitialType = ref<'client' | 'machine'>('client')
 const pinningInitialAssociations = ref<string[]>([])
 const activeMapPin = ref<string | null>(null)
-
 
 const matchesState = (c: IndustrialController) =>
   stateFilter.value === 'all' || controllerOnline(c.lastOnline) === (stateFilter.value === 'online')
@@ -134,7 +132,7 @@ const searchedHandles = computed(() => {
   const list: string[] = []
   if (searchQuery.value) {
     const q = searchQuery.value.toLowerCase()
-    controllers.value.forEach(c => {
+    controllers.value.forEach((c) => {
       if (
         c.hostname.toLowerCase().includes(q) ||
         c.macAddress.toLowerCase().includes(q) ||
@@ -303,7 +301,6 @@ watch(() => controllers.value, (list) => {
 
 // Deep links that arrive while this page is already open.
 watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].join('\n'), () => applyControllerDeepLink(fleetLoaded.value))
-
 </script>
 
 <template>

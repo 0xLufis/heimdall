@@ -27,7 +27,7 @@ import {
   BookmarkCheck,
   ChevronDown,
   ChevronUp,
-  ExternalLink,
+  ExternalLink
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -47,7 +47,7 @@ import type {
   TicketStatus,
   PendingReason,
   EscalationHandoverState,
-  TicketPriority,
+  TicketPriority
 } from '~/types/maintenance'
 import { getAndonPriorityStyle, PENDING_REASON_CONFIGS } from '~/utils/andonColors'
 
@@ -85,11 +85,11 @@ const localTicket = ref<MaintenanceTicket | null>(null)
 const isEditingEquipment = ref(false)
 
 const STATUSES: { value: TicketStatus; label: string; color: string; dotClass: string }[] = [
-  { value: 'Open',       label: 'Open',        color: 'bg-cyan-500/15 text-cyan-800 dark:text-cyan-300 border-cyan-500/30',     dotClass: 'bg-cyan-400' },
-  { value: 'InProgress', label: 'In Progress', color: 'bg-blue-500/15 text-blue-800 dark:text-blue-300 border-blue-500/30',     dotClass: 'bg-blue-600' },
-  { value: 'Pending',    label: 'Pending',     color: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30', dotClass: 'bg-amber-500' },
-  { value: 'Resolved',   label: 'Resolved',    color: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30', dotClass: 'bg-emerald-500' },
-  { value: 'Closed',     label: 'Closed',      color: 'bg-muted text-muted-foreground border-border',                           dotClass: 'bg-slate-400' },
+  { value: 'Open', label: 'Open', color: 'bg-cyan-500/15 text-cyan-800 dark:text-cyan-300 border-cyan-500/30', dotClass: 'bg-cyan-400' },
+  { value: 'InProgress', label: 'In Progress', color: 'bg-blue-500/15 text-blue-800 dark:text-blue-300 border-blue-500/30', dotClass: 'bg-blue-600' },
+  { value: 'Pending', label: 'Pending', color: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30', dotClass: 'bg-amber-500' },
+  { value: 'Resolved', label: 'Resolved', color: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30', dotClass: 'bg-emerald-500' },
+  { value: 'Closed', label: 'Closed', color: 'bg-muted text-muted-foreground border-border', dotClass: 'bg-slate-400' }
 ]
 
 const selectedStatus = ref<TicketStatus>('Open')

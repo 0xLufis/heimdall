@@ -35,7 +35,7 @@ import {
   Keyboard,
   Minimize2,
   Smartphone,
-  X,
+  X
 } from 'lucide-vue-next'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import { damewareLaunchUri, rdpProfile, remoteClientHost } from '~/utils/remoteClientHost'

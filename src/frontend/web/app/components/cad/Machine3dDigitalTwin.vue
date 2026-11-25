@@ -9,7 +9,7 @@ import {
   Loader2,
   AlertCircle,
   Cpu,
-  Radio,
+  Radio
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -178,7 +178,7 @@ onUnmounted(() => {
   dispose()
 })
 
-watch(nodeStatusMap, (statuses) => setNodeStatuses(statuses))
+watch(nodeStatusMap, statuses => setNodeStatuses(statuses))
 
 const reloadModel = async (url: string | null | undefined) => {
   if (!url || !containerRef.value || !canvasRef.value) return
@@ -199,7 +199,7 @@ const reloadModel = async (url: string | null | undefined) => {
 }
 
 // Watch modelUrl changes
-watch(viewUrl, (newUrl) => reloadModel(newUrl))
+watch(viewUrl, newUrl => reloadModel(newUrl))
 
 // Watch incoming selectedSlot prop
 watch(
@@ -371,8 +371,8 @@ const handleMouseLeave = () => {
               selectedNodeName === nodeName
                 ? 'border-cyan-400 ring-2 ring-cyan-400/50 bg-slate-900'
                 : hoveredNodeName === nodeName
-                ? 'border-amber-400 ring-1 ring-amber-400/40'
-                : 'border-slate-700/80 hover:border-cyan-500/60'
+                  ? 'border-amber-400 ring-1 ring-amber-400/40'
+                  : 'border-slate-700/80 hover:border-cyan-500/60'
             ]"
             :title="`Slot ${nodeName}: Click to focus in 3D & view details`"
           >

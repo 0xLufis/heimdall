@@ -3,7 +3,7 @@ export default defineNuxtPlugin(() => {
 
   const isThirdPartyNoise = (msg: string, stack?: string, file?: string) => {
     const text = `${msg} ${stack || ''} ${file || ''}`
-    return text.includes("reading 'startTime'") || text.includes('reportAllChanges')
+    return text.includes('reading \'startTime\'') || text.includes('reportAllChanges')
   }
 
   // Intercept and suppress unhandled third-party extension observer errors

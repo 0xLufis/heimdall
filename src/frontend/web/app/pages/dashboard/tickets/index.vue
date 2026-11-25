@@ -21,7 +21,7 @@ import {
   Tv,
   SlidersHorizontal,
   Palette,
-  Columns2,
+  Columns2
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -48,6 +48,7 @@ import TagFilterBar from '~/components/tickets/TagFilterBar.vue'
 import { statusChangeErrorMessage } from '~/utils/taskTracking'
 import TicketDetailWorkbench from '~/components/tickets/TicketDetailWorkbench.vue'
 import MachineQrModal from '~/components/tickets/MachineQrModal.vue'
+
 const QrScanner = defineAsyncComponent(() => import('~/components/ui/qr-scanner/QrScanner.vue'))
 import { useMaintenance } from '~/composables/useMaintenance'
 import { useStations } from '~/composables/useStations'
@@ -228,7 +229,7 @@ const displayedTickets = computed(() => {
   let list = filterTicketsByDeepLink(tickets.value, urlFilter.value, stations.value)
 
   if (selectedTags.value.length > 0) {
-    list = list.filter(t => {
+    list = list.filter((t) => {
       if (!t.tags || !Array.isArray(t.tags)) return false
       return selectedTags.value.some(sel => t.tags!.includes(sel))
     })

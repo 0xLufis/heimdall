@@ -3,41 +3,41 @@
  * Aligned with Heimdall Agent Recipe Models and Fleet Master Policies
  */
 
-export type DataCategory = 
-  | 'Scalar' 
-  | 'List' 
-  | 'Map' 
-  | 'NestedObject' 
-  | 'Metric' 
+export type DataCategory =
+  | 'Scalar'
+  | 'List'
+  | 'Map'
+  | 'NestedObject'
+  | 'Metric'
   | 'DeviceState'
 
-export type RecipeSourceType = 
-  | 'SystemCim' 
-  | 'SystemProcess' 
-  | 'SystemDisk' 
-  | 'SystemFileSystem' 
-  | 'BeckhoffAds' 
-  | 'BeckhoffEtherCat' 
-  | 'OpcUaSubscription' 
-  | 'ModbusTcp' 
+export type RecipeSourceType =
+  | 'SystemCim'
+  | 'SystemProcess'
+  | 'SystemDisk'
+  | 'SystemFileSystem'
+  | 'BeckhoffAds'
+  | 'BeckhoffEtherCat'
+  | 'OpcUaSubscription'
+  | 'ModbusTcp'
   | 'TcpSocket'
 
-export type PollingStrategyType = 
-  | 'Periodic' 
-  | 'Cron' 
-  | 'ChangeOfValue' 
+export type PollingStrategyType =
+  | 'Periodic'
+  | 'Cron'
+  | 'ChangeOfValue'
   | 'OnDemand'
 
-export type DeadbandType = 
-  | 'None' 
-  | 'Absolute' 
-  | 'Percentage' 
+export type DeadbandType =
+  | 'None'
+  | 'Absolute'
+  | 'Percentage'
   | 'StateChangeOnly'
 
-export type EgressPriority = 
-  | 'P0_CriticalAlarm' 
-  | 'P1_HighOperational' 
-  | 'P2_MediumMetrics' 
+export type EgressPriority =
+  | 'P0_CriticalAlarm'
+  | 'P1_HighOperational'
+  | 'P2_MediumMetrics'
   | 'P3_LowInventory'
 
 export interface DeadbandRule {

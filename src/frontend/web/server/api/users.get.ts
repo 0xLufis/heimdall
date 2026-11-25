@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
 
     return {
       success: true,
-      users: dbUsers.map(u => {
+      users: dbUsers.map((u) => {
         const organizations = (organizationsByUser.get(u.id) ?? []).sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? '')))
         return {
           ...u,

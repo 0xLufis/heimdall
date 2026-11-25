@@ -26,7 +26,7 @@ const emit = defineEmits<{
 const isOpen = ref(false)
 
 const df = new DateFormatter('en-US', {
-  dateStyle: 'medium',
+  dateStyle: 'medium'
 })
 
 // shallowRef: DateValue classes have private fields that a deep ref would strip from the type.

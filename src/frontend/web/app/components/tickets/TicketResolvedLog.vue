@@ -11,7 +11,7 @@ import {
   ArrowRight,
   Activity,
   Image,
-  X,
+  X
 } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'

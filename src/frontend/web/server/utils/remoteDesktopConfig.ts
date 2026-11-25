@@ -105,4 +105,3 @@ export function noteGatewayConfiguration(): void {
     ? `[remote-desktop] gateway on: relays to the ${list.size} allowed target entr${list.size === 1 ? 'y' : 'ies'} (HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS)`
     : '[remote-desktop] gateway on: relays only to each controller\'s own reported address (HEIMDALL_REMOTE_DESKTOP_ALLOWED_TARGETS is empty)')
 }
-

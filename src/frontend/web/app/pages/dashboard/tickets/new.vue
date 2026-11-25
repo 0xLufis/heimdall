@@ -21,7 +21,7 @@ import {
   ArrowLeft,
   X,
   CheckCircle2,
-  Factory,
+  Factory
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { fetchErrorMessage, isRequestRefused } from '~/utils/fetchError'
@@ -32,6 +32,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '~/com
 import MachineSearchCombobox from '~/components/tickets/MachineSearchCombobox.vue'
 import ImageAttachmentUploader from '~/components/tickets/ImageAttachmentUploader.vue'
 import SearchableTargetCombobox, { type TargetItem } from '~/components/common/SearchableTargetCombobox.vue'
+
 const QrScanner = defineAsyncComponent(() => import('~/components/ui/qr-scanner/QrScanner.vue'))
 import { useOfflineTickets } from '~/composables/useOfflineTickets'
 import { useMaintenance } from '~/composables/useMaintenance'
@@ -566,7 +567,7 @@ function addTagFromInput(e: KeyboardEvent) {
 
     <!-- Main Creation Form Grid -->
     <form @submit.prevent="handleSubmit" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      
+
       <!-- Left Column: Core Incident Definition -->
       <div class="lg:col-span-8 space-y-6">
 

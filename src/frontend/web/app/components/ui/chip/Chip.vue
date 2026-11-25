@@ -15,7 +15,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   modelValue: false,
   size: 'md',
-  disabled: false,
+  disabled: false
 })
 
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
@@ -38,7 +38,7 @@ const sizeClass = { sm: 'h-6 px-2 text-xs gap-1', md: 'h-7 px-2.5 text-xs gap-1.
       modelValue
         ? 'bg-primary text-primary-foreground border-primary'
         : 'bg-transparent text-muted-foreground border-border hover:bg-muted hover:text-foreground',
-      props.class,
+      props.class
     )"
     @click="emit('update:modelValue', !modelValue)"
   >

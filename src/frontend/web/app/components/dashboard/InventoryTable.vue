@@ -7,7 +7,7 @@ import {
   Send,
   History,
   Building,
-  MapPin,
+  MapPin
 } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { Card, CardContent } from '~/components/ui/card'
@@ -62,7 +62,6 @@ const formatCurrency = (val: any) => {
   return `€${EUR_FORMAT.format(converted)}`
 }
 
-
 // Only the rows near the viewport are rendered (an 800-part registry was ~87,000 DOM nodes and
 // took seconds to mount); spacer rows keep the table's full scroll height.
 const tbodyRef = ref<HTMLElement | null>(null)
@@ -72,7 +71,7 @@ const { range } = useVirtualRows({
   count: () => rowCount.value,
   estimateRowHeight: 57,
   overscan: 10,
-  initialRows: 30,
+  initialRows: 30
 })
 const visibleItems = computed(() => props.items.slice(range.value.start, range.value.end))
 // Window rows past the loaded pages: placeholders of the row height until their page arrives.
@@ -89,7 +88,7 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle font-semibold text-muted-for
 </script>
 
 <template>
-  <Card class="border-border overflow-hidden bg-card" :class="{'!bg-transparent ! !border-none': isChild}">
+  <Card class="border-border overflow-hidden bg-card" :class="{ '!bg-transparent ! !border-none': isChild }">
     <CardContent class="p-0">
       <!-- Loading Skeleton -->
       <div v-if="loading" class="p-4 space-y-3">

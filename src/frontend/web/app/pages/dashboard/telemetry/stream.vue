@@ -11,7 +11,7 @@ import {
   SlidersHorizontal,
   Terminal,
   Search,
-  Wifi,
+  Wifi
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -144,7 +144,6 @@ onMounted(async () => {
     if (firstController) selectedControllerId.value = firstController.id
   }
 })
-
 </script>
 
 <template>

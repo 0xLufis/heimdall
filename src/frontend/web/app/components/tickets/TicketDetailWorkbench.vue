@@ -11,7 +11,7 @@ import {
   CheckCircle2,
   ShieldAlert,
   Send,
-  Archive,
+  Archive
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'

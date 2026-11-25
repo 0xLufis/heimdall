@@ -49,7 +49,7 @@ let lastRefreshAt = 0
 
 const notifySubscribers = (change: InventoryChange = { itemIds: null, sources: [] }) => {
   lastSyncedAt.value = new Date()
-  subscribers.forEach(cb => {
+  subscribers.forEach((cb) => {
     try {
       cb(change)
     } catch (err) {

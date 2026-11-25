@@ -186,7 +186,7 @@ export function isMissingRegistryEndpoint(caught: unknown): boolean {
   const err = asFetchError(caught)
   const status = err.statusCode ?? err.response?.status
   if (status === 404 || status === 405) return true
-  const errors = (err.data as { data?: { errors?: Record<string, unknown> }; errors?: Record<string, unknown> } | undefined)
+  const errors = err.data as { data?: { errors?: Record<string, unknown> }; errors?: Record<string, unknown> } | undefined
   const fields = errors?.errors ?? errors?.data?.errors
   return status === 400 && !!fields && Object.keys(fields).some(k => k.toLowerCase() === 'id')
 }

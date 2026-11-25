@@ -11,7 +11,6 @@ import { asFetchError } from '../../app/utils/fetchError'
 import { organizationTimeZones } from '../utils/organizationTimeZone'
 import { DEFAULT_TIME_ZONE } from '../../shared/timeZones'
 
-
 export interface EnrichedOrganization {
   id: string
   /** IANA time zone of the plant; `UTC` by default. */
@@ -57,7 +56,7 @@ export default defineEventHandler(async (event): Promise<OrganizationsResponse> 
     if (!ous || ous.length === 0) return undefined
     const cleanSlug = slug.toLowerCase().replace('org-', '').replace(/[^a-z0-9]/g, '')
     const cleanName = name.toLowerCase().replace(/[^a-z0-9]/g, '')
-    return ous.find(ou => {
+    return ous.find((ou) => {
       const ouNameClean = ou.name.toLowerCase().replace(/[^a-z0-9]/g, '')
       const ouPathClean = ou.ouPath.toLowerCase().replace(/[^a-z0-9]/g, '')
       return ouNameClean.includes(cleanSlug) || cleanName.includes(ouNameClean) || ouPathClean.includes(cleanSlug)
@@ -100,7 +99,7 @@ export default defineEventHandler(async (event): Promise<OrganizationsResponse> 
 
     const countByOrg = new Map(memberCounts.map(m => [m.organizationId, Number(m.members)]))
     const organizations = orgs
-      .map(o => {
+      .map((o) => {
         const slug = o.slug || o.id
         const matched = findMatchingOu(o.name, slug)
         return {

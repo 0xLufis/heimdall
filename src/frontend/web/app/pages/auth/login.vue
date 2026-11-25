@@ -4,12 +4,12 @@
  * Sets the layout to `false` to use a custom layout provided by `LayoutAuth`.
  */
 definePageMeta({
-  layout: false,
+  layout: false
 })
 </script>
 
 <template>
-  <!-- 
+  <!--
     Login page layout using the Auth layout component.
     The `reverse` prop is used to control the visual layout direction.
   -->
@@ -23,7 +23,7 @@ definePageMeta({
           Use your Heimdall account or your company sign-in.
         </p>
       </div>
-      <!-- 
+      <!--
         The authentication sign-in form component.
         Handles email/username and password input, as well as social logins.
       -->

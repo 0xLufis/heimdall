@@ -7,4 +7,4 @@ import { proxyToBackend } from '../utils/backendProxy'
  * rows of the organization of their session (the bearer token and tenant header are derived
  * from the Better-Auth session in `backendProxy.ts`; nothing client-supplied is forwarded).
  */
-export default defineEventHandler((event) => proxyToBackend(event, 'v1', 'search', 'Search'))
+export default defineEventHandler(event => proxyToBackend(event, 'v1', 'search', 'Search'))

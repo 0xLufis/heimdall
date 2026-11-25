@@ -795,7 +795,7 @@ export function filterStations(rows: readonly FleetStation[], filters: FleetFilt
   const machineTypes = new Set(filters.machineTypes)
   const states = new Set<string>(filters.states)
 
-  return rows.filter(s => {
+  return rows.filter((s) => {
     if (lines.size > 0 && !lines.has(dimensionKey(s, 'line'))) return false
     if (organizations.size > 0 && !organizations.has(dimensionKey(s, 'organization'))) return false
     if (machineTypes.size > 0 && !machineTypes.has(dimensionKey(s, 'machineType'))) return false

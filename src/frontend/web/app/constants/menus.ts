@@ -24,14 +24,14 @@ export const navMenu: NavMenu[] = [
       {
         title: 'Dashboard',
         icon: 'i-lucide-layout-dashboard',
-        link: '/dashboard',
+        link: '/dashboard'
       },
       {
         title: 'Plant Map',
         icon: 'i-lucide-map',
-        link: '/dashboard/map',
-      },
-    ],
+        link: '/dashboard/map'
+      }
+    ]
   },
   {
     id: 'maintenance',
@@ -42,45 +42,45 @@ export const navMenu: NavMenu[] = [
         title: 'Tickets',
         icon: 'i-lucide-wrench',
         link: '/dashboard/tickets',
-        requiredModule: 'ticketing',
+        requiredModule: 'ticketing'
       },
       {
         title: 'Escalations',
         icon: 'i-lucide-siren',
         link: '/dashboard/escalations',
-        requiredModule: 'ticketing',
+        requiredModule: 'ticketing'
       },
       {
         title: 'Task Board',
         icon: 'i-lucide-square-kanban',
         link: '/dashboard/tasks',
-        requiredModule: 'ticketing',
+        requiredModule: 'ticketing'
       },
       {
         title: 'Ticket Templates',
         icon: 'i-lucide-file-stack',
         link: '/dashboard/tickets/templates',
-        requiredModule: 'ticketing',
+        requiredModule: 'ticketing'
       },
       {
         title: 'Delegations & Roster',
         icon: 'i-lucide-calendar-clock',
         link: '/dashboard/delegations',
-        requiredModule: 'ticketing',
+        requiredModule: 'ticketing'
       },
       {
         title: 'Personnel Groups',
         icon: 'i-lucide-users',
         link: '/dashboard/personnel-groups',
-        requiredModule: 'ticketing',
+        requiredModule: 'ticketing'
       },
       {
         title: 'Dedications',
         icon: 'i-lucide-grid-3x3',
         link: '/dashboard/dedications',
-        requiredModule: 'ticketing',
-      },
-    ],
+        requiredModule: 'ticketing'
+      }
+    ]
   },
   {
     id: 'assets',
@@ -89,31 +89,31 @@ export const navMenu: NavMenu[] = [
       {
         title: 'Machines',
         icon: 'i-lucide-cpu',
-        link: '/dashboard/machines',
+        link: '/dashboard/machines'
       },
       {
         title: 'Machine Groups',
         icon: 'i-lucide-folder-tree',
-        link: '/dashboard/machine-groups',
+        link: '/dashboard/machine-groups'
       },
       {
         title: 'Client PCs',
         icon: 'i-lucide-monitor',
-        link: '/dashboard/clients',
+        link: '/dashboard/clients'
       },
       {
         title: 'Inventory',
         icon: 'i-lucide-package',
         link: '/dashboard/inventory',
-        requiredModule: 'inventory',
+        requiredModule: 'inventory'
       },
       {
         title: 'Suppliers',
         icon: 'i-lucide-truck',
         link: '/dashboard/inventory/suppliers',
-        requiredModule: 'inventory',
-      },
-    ],
+        requiredModule: 'inventory'
+      }
+    ]
   },
   {
     id: 'monitoring',
@@ -124,15 +124,15 @@ export const navMenu: NavMenu[] = [
         title: 'Live Telemetry',
         icon: 'i-lucide-activity',
         link: '/dashboard/telemetry',
-        requiredModule: 'telemetry',
+        requiredModule: 'telemetry'
       },
       {
         title: 'Fleet Analytics',
         icon: 'i-lucide-bar-chart-3',
         link: '/dashboard/analytics',
-        requiredModule: 'telemetry',
-      },
-    ],
+        requiredModule: 'telemetry'
+      }
+    ]
   },
   {
     id: 'automation',
@@ -142,25 +142,25 @@ export const navMenu: NavMenu[] = [
         title: 'Lua Automation',
         icon: 'i-lucide-code-2',
         link: '/dashboard/scripts',
-        countKey: 'luaApprovals',
+        countKey: 'luaApprovals'
       },
       {
         title: 'Template & Recipe Studio',
         icon: 'i-lucide-layout-template',
-        link: '/dashboard/templates',
+        link: '/dashboard/templates'
       },
       {
         title: 'Agent Plugins',
         icon: 'i-lucide-plug-2',
         link: '/dashboard/plugins',
         requiredCapability: 'canManagePlugins',
-        requiredTooltip: RBAC_TOOLTIPS.PLUGIN_MANAGEMENT,
+        requiredTooltip: RBAC_TOOLTIPS.PLUGIN_MANAGEMENT
       },
       {
         title: 'Integrations',
         icon: 'i-lucide-plug',
         link: '/dashboard/integrations',
-        requiredModule: 'ticketing',
+        requiredModule: 'ticketing'
       },
       {
         title: 'Telemetry Templates',
@@ -168,7 +168,7 @@ export const navMenu: NavMenu[] = [
         link: '/dashboard/telemetry/templates',
         requiredCapability: 'canManageEndpoints',
         requiredTooltip: RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT,
-        requiredModule: 'telemetry',
+        requiredModule: 'telemetry'
       },
       {
         title: 'Telemetry Config',
@@ -176,9 +176,9 @@ export const navMenu: NavMenu[] = [
         link: '/dashboard/telemetry/configure',
         requiredCapability: 'canManageEndpoints',
         requiredTooltip: RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT,
-        requiredModule: 'telemetry',
-      },
-    ],
+        requiredModule: 'telemetry'
+      }
+    ]
   },
   {
     id: 'people',
@@ -189,23 +189,23 @@ export const navMenu: NavMenu[] = [
         icon: 'i-lucide-users-round',
         link: '/dashboard/users',
         requiredCapability: 'canManageUsers',
-        requiredTooltip: RBAC_TOOLTIPS.USER_MANAGEMENT,
+        requiredTooltip: RBAC_TOOLTIPS.USER_MANAGEMENT
       },
       {
         title: 'Organizations',
         icon: 'i-lucide-building-2',
         link: '/dashboard/organizations',
         requiredCapability: 'canManageOrganizations',
-        requiredTooltip: RBAC_TOOLTIPS.ORGANIZATION_MANAGEMENT,
+        requiredTooltip: RBAC_TOOLTIPS.ORGANIZATION_MANAGEMENT
       },
       {
         title: 'Security Groups',
         icon: 'i-lucide-shield-check',
         link: '/dashboard/security-groups',
         requiredCapability: 'canManageActiveDirectory',
-        requiredTooltip: RBAC_TOOLTIPS.IT_ADMIN,
-      },
-    ],
+        requiredTooltip: RBAC_TOOLTIPS.IT_ADMIN
+      }
+    ]
   },
   {
     id: 'administration',
@@ -216,14 +216,14 @@ export const navMenu: NavMenu[] = [
         icon: 'i-lucide-key-round',
         link: '/dashboard/admin/pki',
         requiredCapability: 'canManageActiveDirectory',
-        requiredTooltip: RBAC_TOOLTIPS.IT_ADMIN,
+        requiredTooltip: RBAC_TOOLTIPS.IT_ADMIN
       },
       {
         title: 'System Governance',
         icon: 'i-lucide-sliders-horizontal',
         link: '/dashboard/admin/system-settings',
         requiredCapability: 'canAdministerSystem',
-        requiredTooltip: RBAC_TOOLTIPS.SYSTEM_GOVERNANCE,
+        requiredTooltip: RBAC_TOOLTIPS.SYSTEM_GOVERNANCE
       },
       {
         title: 'Identity Studio',
@@ -233,21 +233,21 @@ export const navMenu: NavMenu[] = [
         target: '_blank',
         requiredCapability: 'isSystemAdmin',
         requiredTooltip: RBAC_TOOLTIPS.SYSTEM_ADMIN,
-        hideWhenUnauthorized: true,
-      },
-    ],
-  },
+        hideWhenUnauthorized: true
+      }
+    ]
+  }
 ]
 
 export const navMenuBottom: NavMenuItems = [
   {
     title: 'User Settings',
     icon: 'i-lucide-settings',
-    link: '/dashboard/settings',
+    link: '/dashboard/settings'
   },
   {
     title: 'Help & Support',
     icon: 'i-lucide-circle-help',
-    link: '/dashboard/help',
-  },
+    link: '/dashboard/help'
+  }
 ]

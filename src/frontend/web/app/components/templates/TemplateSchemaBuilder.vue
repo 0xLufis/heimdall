@@ -40,7 +40,7 @@ const emit = defineEmits<{
 
 const localFields = computed<TemplateFieldDefinition[]>({
   get: () => props.schema || [],
-  set: (val) => emit('update:schema', val)
+  set: val => emit('update:schema', val)
 })
 
 // Expanded field index for detailed editing

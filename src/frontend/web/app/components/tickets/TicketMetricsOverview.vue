@@ -11,7 +11,7 @@ import {
   QrCode,
   Laptop,
   Building2,
-  Cpu,
+  Cpu
 } from 'lucide-vue-next'
 import { Card, CardContent } from '~/components/ui/card'
 import { Badge } from '~/components/ui/badge'

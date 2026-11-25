@@ -101,12 +101,12 @@ export const ANDON_STYLES: Record<AndonColorType, AndonStyleConfig> = {
  */
 export function getAndonColorForStatus(status: TicketStatus | string): AndonColorType {
   switch (status) {
-    case 'Pending':  return 'yellow'
+    case 'Pending': return 'yellow'
     case 'InProgress': return 'blue'
-    case 'Open':     return 'cyan'
+    case 'Open': return 'cyan'
     case 'Resolved': return 'green'
-    case 'Closed':   return 'slate'
-    default:         return 'slate'
+    case 'Closed': return 'slate'
+    default: return 'slate'
   }
 }
 

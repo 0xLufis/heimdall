@@ -31,7 +31,7 @@ import {
   Zap,
   Layers,
   ChevronRight,
-  Check,
+  Check
 } from 'lucide-vue-next'
 import { asFetchError } from '~/utils/fetchError'
 
@@ -282,7 +282,7 @@ function ruleContext(rule: AlertRule) {
         <div class="flex items-baseline gap-3 my-3">
           <span class="text-3xl font-bold font-mono text-foreground">{{ activeAlertsCount }}</span>
           <Badge v-if="criticalAlertsCount > 0" variant="outline"
-            class="text-xs bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30">
+                 class="text-xs bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30">
             {{ criticalAlertsCount }} Critical
           </Badge>
           <Badge v-else variant="outline" class="text-xs bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30">
@@ -322,7 +322,7 @@ function ruleContext(rule: AlertRule) {
           <span class="text-xs text-muted-foreground">latest loaded</span>
         </div>
         <div class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer flex items-center gap-1"
-          @click="navigateToTickets()">
+             @click="navigateToTickets()">
           <span>Open tickets board</span>
           <ChevronRight class="w-3 h-3" />
         </div>
@@ -353,8 +353,8 @@ function ruleContext(rule: AlertRule) {
     <div class="flex items-center justify-between flex-wrap gap-3 pb-1 border-b border-border">
       <div class="flex items-center max-w-full overflow-x-auto bg-muted/40 p-1 rounded-lg border border-border text-xs font-medium">
         <button type="button" @click="activeSubTab = 'alerts'"
-          :class="activeSubTab === 'alerts' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
-          class="px-4 py-2 rounded-lg transition-colors flex items-center gap-2 cursor-pointer">
+                :class="activeSubTab === 'alerts' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
+                class="px-4 py-2 rounded-lg transition-colors flex items-center gap-2 cursor-pointer">
           <Bell class="w-4 h-4" />
           <span>Active Alerts</span>
           <Badge v-if="activeAlertsCount > 0" class="text-xs px-1.5 py-0 bg-rose-500 text-white">
@@ -363,15 +363,15 @@ function ruleContext(rule: AlertRule) {
         </button>
 
         <button type="button" @click="activeSubTab = 'rules'"
-          :class="activeSubTab === 'rules' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
-          class="px-4 py-2 rounded-lg transition-colors flex items-center gap-2 cursor-pointer">
+                :class="activeSubTab === 'rules' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
+                class="px-4 py-2 rounded-lg transition-colors flex items-center gap-2 cursor-pointer">
           <Sliders class="w-4 h-4" />
           <span>Rule Catalog ({{ rules.length }})</span>
         </button>
 
         <button type="button" @click="activeSubTab = 'metrics'"
-          :class="activeSubTab === 'metrics' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
-          class="px-4 py-2 rounded-lg transition-colors flex items-center gap-2 cursor-pointer">
+                :class="activeSubTab === 'metrics' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
+                class="px-4 py-2 rounded-lg transition-colors flex items-center gap-2 cursor-pointer">
           <Activity class="w-4 h-4" />
           <span>Telemetry Metrics ({{ telemetryMetrics.length }})</span>
           <Badge v-if="userDefinedMetrics.length > 0" class="text-xs px-1.5 py-0 bg-indigo-500 text-white">
@@ -380,8 +380,8 @@ function ruleContext(rule: AlertRule) {
         </button>
 
         <button v-if="AlertRuleSandbox && sandboxAllowed" type="button" @click="activeSubTab = 'sandbox'"
-          :class="activeSubTab === 'sandbox' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
-          class="px-4 py-2 rounded-lg transition-colors flex items-center gap-2 cursor-pointer">
+                :class="activeSubTab === 'sandbox' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
+                class="px-4 py-2 rounded-lg transition-colors flex items-center gap-2 cursor-pointer">
           <Play class="w-4 h-4" />
           <span>Trigger Sandbox</span>
         </button>
@@ -391,12 +391,12 @@ function ruleContext(rule: AlertRule) {
       <!-- Right Action Button -->
       <div class="flex items-center gap-2">
         <Button v-if="activeSubTab === 'rules'" size="sm" @click="isAddRuleOpen = true"
-          class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs h-9 cursor-pointer">
+                class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs h-9 cursor-pointer">
           <Plus class="w-3.5 h-3.5 mr-1.5" />
           <span>Define New Rule</span>
         </Button>
         <Button v-if="activeSubTab === 'metrics'" size="sm" @click="isAddMetricOpen = true"
-          class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs h-9 cursor-pointer">
+                class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs h-9 cursor-pointer">
           <Plus class="w-3.5 h-3.5 mr-1.5" />
           <span>Register Custom Metric</span>
         </Button>
@@ -413,25 +413,25 @@ function ruleContext(rule: AlertRule) {
         <div class="flex items-center gap-2">
           <span class="font-medium">Filter Status:</span>
           <button type="button" @click="alertStatusFilter = 'active'"
-            :class="alertStatusFilter === 'active' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
-            class="px-2.5 py-1 rounded text-2xs border border-border cursor-pointer transition-colors">
-            Active ({{alerts.filter(a => a.status === 'active').length}})
+                  :class="alertStatusFilter === 'active' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
+                  class="px-2.5 py-1 rounded text-2xs border border-border cursor-pointer transition-colors">
+            Active ({{ alerts.filter(a => a.status === 'active').length }})
           </button>
           <button type="button" @click="alertStatusFilter = 'acknowledged'"
-            :class="alertStatusFilter === 'acknowledged' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
-            class="px-2.5 py-1 rounded text-2xs border border-border cursor-pointer transition-colors">
-            Acknowledged ({{alerts.filter(a => a.status === 'acknowledged').length}})
+                  :class="alertStatusFilter === 'acknowledged' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
+                  class="px-2.5 py-1 rounded text-2xs border border-border cursor-pointer transition-colors">
+            Acknowledged ({{ alerts.filter(a => a.status === 'acknowledged').length }})
           </button>
           <button type="button" @click="alertStatusFilter = 'all'"
-            :class="alertStatusFilter === 'all' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
-            class="px-2.5 py-1 rounded text-2xs border border-border cursor-pointer transition-colors">
+                  :class="alertStatusFilter === 'all' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
+                  class="px-2.5 py-1 rounded text-2xs border border-border cursor-pointer transition-colors">
             All Events ({{ alerts.length }})
           </button>
         </div>
       </div>
 
       <div v-if="filteredAlerts.length === 0"
-        class="p-12 text-center rounded-lg bg-muted/20 border border-border text-muted-foreground space-y-2">
+           class="p-12 text-center rounded-lg bg-muted/20 border border-border text-muted-foreground space-y-2">
         <CheckCircle2 class="w-10 h-10 text-emerald-600 dark:text-emerald-400 mx-auto" />
         <h4 class="text-sm font-semibold text-foreground">No Alerts In Current View</h4>
         <p class="text-xs">No alert in this view. The backend raises alerts when a rule fires; they appear here live.</p>
@@ -439,8 +439,8 @@ function ruleContext(rule: AlertRule) {
 
       <div v-else class="grid grid-cols-1 gap-3">
         <div v-for="alert in filteredAlerts" :key="alert.id"
-          :class="alert.status === 'active' ? 'border-l-4 border-l-rose-500 bg-card' : 'border-l-4 border-l-muted-foreground bg-muted/20 opacity-80'"
-          class="p-4 rounded-lg border border-border flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors">
+             :class="alert.status === 'active' ? 'border-l-4 border-l-rose-500 bg-card' : 'border-l-4 border-l-muted-foreground bg-muted/20 opacity-80'"
+             class="p-4 rounded-lg border border-border flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors">
           <div class="space-y-1.5">
             <div class="flex items-center gap-2 flex-wrap">
               <Badge :class="getSeverityClass(alert.severity)" class="text-2xs font-semibold border">
@@ -485,7 +485,7 @@ function ruleContext(rule: AlertRule) {
           <div class="flex items-center gap-2 shrink-0">
 
             <button v-if="alert.status === 'active'" type="button" @click="runAction(() => acknowledgeAlert(alert.id))"
-              class="px-3 py-1.5 rounded-lg bg-muted hover:bg-muted/80 text-foreground border border-border text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer">
+                    class="px-3 py-1.5 rounded-lg bg-muted hover:bg-muted/80 text-foreground border border-border text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer">
               <Check class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Acknowledge</span>
             </button>
@@ -502,9 +502,9 @@ function ruleContext(rule: AlertRule) {
       <div class="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
         <span class="text-muted-foreground text-xs mr-1">Category:</span>
         <button v-for="cat in ['all', 'thermal', 'vibration', 'jitter', 'resources', 'pneumatics', 'fieldbus', 'quality', 'staleness', 'tickets']"
-          :key="cat" type="button" @click="ruleCategoryFilter = cat"
-          :class="ruleCategoryFilter === cat ? 'bg-indigo-600 text-white' : 'bg-card text-muted-foreground hover:text-foreground border border-border'"
-          class="px-3 py-1 rounded-lg text-xs font-medium capitalize transition-colors cursor-pointer shrink-0">
+                :key="cat" type="button" @click="ruleCategoryFilter = cat"
+                :class="ruleCategoryFilter === cat ? 'bg-indigo-600 text-white' : 'bg-card text-muted-foreground hover:text-foreground border border-border'"
+                class="px-3 py-1 rounded-lg text-xs font-medium capitalize transition-colors cursor-pointer shrink-0">
           {{ cat }}
         </button>
       </div>
@@ -512,8 +512,8 @@ function ruleContext(rule: AlertRule) {
       <!-- Rules Grid -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div v-for="rule in filteredRules" :key="rule.id" v-ctx="ruleContext(rule)"
-          :class="rule.enabled ? 'border-border bg-card' : 'border-border/60 bg-muted/20 opacity-60'"
-          class="p-5 rounded-lg border flex flex-col justify-between space-y-4 transition-colors">
+             :class="rule.enabled ? 'border-border bg-card' : 'border-border/60 bg-muted/20 opacity-60'"
+             class="p-5 rounded-lg border flex flex-col justify-between space-y-4 transition-colors">
           <div class="space-y-2">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
@@ -540,8 +540,8 @@ function ruleContext(rule: AlertRule) {
               </div>
               <div class="flex items-center justify-between">
                 <span class="text-muted-foreground">Target Scope:</span>
-                <span class="text-foreground">{{ rule.targetType === 'all' ? 'Entire Plant Fleet' : (rule.targetName ||
-                  rule.targetId) }}</span>
+                <span class="text-foreground">{{ rule.targetType === 'all' ? 'Entire Plant Fleet' : (rule.targetName
+                  || rule.targetId) }}</span>
               </div>
               <div class="flex items-center justify-between">
                 <span class="text-muted-foreground">Condition:</span>
@@ -558,15 +558,15 @@ function ruleContext(rule: AlertRule) {
           <div class="flex items-center justify-between pt-2 border-t border-border text-xs">
             <div class="flex items-center gap-2">
               <button type="button" @click="runAction(() => toggleRule(rule.id))"
-                :class="rule.enabled ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' : 'bg-muted text-muted-foreground border-border'"
-                class="px-2.5 py-1 rounded border text-xs font-medium cursor-pointer transition-colors">
+                      :class="rule.enabled ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' : 'bg-muted text-muted-foreground border-border'"
+                      class="px-2.5 py-1 rounded border text-xs font-medium cursor-pointer transition-colors">
                 {{ rule.enabled ? 'Active' : 'Disabled' }}
               </button>
             </div>
             <div class="flex items-center gap-1">
               <button type="button" @click="runAction(() => deleteRule(rule.id))"
-                class="p-1.5 rounded hover:bg-rose-500/10 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
-                title="Delete rule">
+                      class="p-1.5 rounded hover:bg-rose-500/10 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                      title="Delete rule">
                 <Trash2 class="w-3.5 h-3.5" />
               </button>
             </div>
@@ -594,18 +594,18 @@ function ruleContext(rule: AlertRule) {
         <div class="flex items-center gap-2 shrink-0">
           <span class="font-medium">Filter Origin:</span>
           <button type="button" @click="metricOriginFilter = 'all'"
-            :class="metricOriginFilter === 'all' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
-            class="px-2.5 py-1 rounded text-2xs border border-border cursor-pointer transition-colors">
+                  :class="metricOriginFilter === 'all' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
+                  class="px-2.5 py-1 rounded text-2xs border border-border cursor-pointer transition-colors">
             All ({{ telemetryMetrics.length }})
           </button>
           <button type="button" @click="metricOriginFilter = 'builtin'"
-            :class="metricOriginFilter === 'builtin' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
-            class="px-2.5 py-1 rounded text-2xs border border-border cursor-pointer transition-colors">
-            Built-in ({{telemetryMetrics.filter(m => !m.isUserDefined).length}})
+                  :class="metricOriginFilter === 'builtin' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
+                  class="px-2.5 py-1 rounded text-2xs border border-border cursor-pointer transition-colors">
+            Built-in ({{ telemetryMetrics.filter(m => !m.isUserDefined).length }})
           </button>
           <button type="button" @click="metricOriginFilter = 'custom'"
-            :class="metricOriginFilter === 'custom' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
-            class="px-2.5 py-1 rounded text-2xs border border-border cursor-pointer transition-colors">
+                  :class="metricOriginFilter === 'custom' ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground'"
+                  class="px-2.5 py-1 rounded text-2xs border border-border cursor-pointer transition-colors">
             User Defined ({{ userDefinedMetrics.length }})
           </button>
         </div>
@@ -613,7 +613,7 @@ function ruleContext(rule: AlertRule) {
 
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div v-for="m in filteredMetricsList" :key="m.key"
-          class="p-4 rounded-lg bg-card border border-border flex flex-col justify-between gap-4 hover:border-border/80 transition-colors group">
+             class="p-4 rounded-lg bg-card border border-border flex flex-col justify-between gap-4 hover:border-border/80 transition-colors group">
           <div class="space-y-2">
             <div class="flex items-start justify-between gap-2">
               <div class="space-y-0.5">
@@ -657,14 +657,14 @@ function ruleContext(rule: AlertRule) {
 
           <div class="flex items-center justify-between pt-2 border-t border-border text-xs">
             <button type="button" @click="openCreateRuleForMetric(m)"
-              class="px-2.5 py-1 rounded bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer">
+                    class="px-2.5 py-1 rounded bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer">
               <Sliders class="w-3 h-3" />
               <span>Create Rule</span>
             </button>
 
             <button v-if="m.isUserDefined" type="button" @click="handleDeleteCustomMetric(m.key)"
-              class="p-1.5 rounded hover:bg-rose-500/10 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
-              title="Delete custom metric">
+                    class="p-1.5 rounded hover:bg-rose-500/10 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                    title="Delete custom metric">
               <Trash2 class="w-3.5 h-3.5" />
             </button>
             <span v-else class="text-xs text-muted-foreground/70 font-mono">Standard Catalog</span>
@@ -695,14 +695,14 @@ function ruleContext(rule: AlertRule) {
           <div>
             <label class="block text-foreground font-medium mb-1">Rule Name</label>
             <input v-model="newRuleForm.name" type="text" placeholder="e.g., High-Voltage Test Cell Temperature Warning"
-              class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
+                   class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
           </div>
 
           <div>
             <label class="block text-foreground font-medium mb-1">Description / Operational Context</label>
             <textarea v-model="newRuleForm.description" rows="2"
-              placeholder="Explains what failure mode this rule protects against..."
-              class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"></textarea>
+                      placeholder="Explains what failure mode this rule protects against..."
+                      class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"></textarea>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
@@ -719,20 +719,20 @@ function ruleContext(rule: AlertRule) {
             <div>
               <label class="block text-foreground font-medium mb-1">Station (optional)</label>
               <input v-model="newRuleForm.targetId" type="text" placeholder="Station GUID; empty = all stations"
-                class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
+                     class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
             </div>
           </div>
 
           <div v-if="newRuleForm.conditionType === 'TelemetryStale'">
             <label class="block text-foreground font-medium mb-1">Silence (seconds)</label>
             <input v-model.number="newRuleForm.staleAfterSeconds" type="number" min="10"
-              class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
+                   class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
           </div>
           <div v-else-if="newRuleForm.conditionType === 'OpenTickets'" class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-foreground font-medium mb-1">Open tickets at or above</label>
               <input v-model.number="newRuleForm.openTicketThreshold" type="number" min="1"
-                class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
+                     class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
             </div>
             <div>
               <label class="block text-foreground font-medium mb-1">Priority (optional)</label>
@@ -783,30 +783,30 @@ function ruleContext(rule: AlertRule) {
             <div>
               <label class="block text-foreground font-medium mb-1">Threshold</label>
               <input v-model.number="newRuleForm.threshold" type="number" step="any"
-                class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
+                     class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
             </div>
 
             <div>
               <label class="block text-foreground font-medium mb-1">Unit</label>
               <input v-model="newRuleForm.unit" type="text" readonly
-                class="w-full bg-muted/40 border border-input rounded-lg px-3 py-1.5 text-xs text-muted-foreground font-mono select-none" />
+                     class="w-full bg-muted/40 border border-input rounded-lg px-3 py-1.5 text-xs text-muted-foreground font-mono select-none" />
             </div>
           </div>
 
           <div>
             <label class="block text-foreground font-medium mb-1">Cooldown per station (minutes)</label>
             <input v-model.number="newRuleForm.cooldownMinutes" type="number" min="1"
-              class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
+                   class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
           </div>
         </div>
 
         <div class="flex items-center justify-end gap-2 pt-2 border-t border-border">
           <Button variant="outline" size="sm" @click="isAddRuleOpen = false"
-            class="border-border bg-card text-muted-foreground hover:text-foreground text-xs cursor-pointer">
+                  class="border-border bg-card text-muted-foreground hover:text-foreground text-xs cursor-pointer">
             Cancel
           </Button>
           <Button size="sm" @click="handleCreateRule" :disabled="!newRuleForm.name"
-            class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs disabled:opacity-40 cursor-pointer">
+                  class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs disabled:opacity-40 cursor-pointer">
             Save Alert Rule
           </Button>
         </div>
@@ -832,20 +832,20 @@ function ruleContext(rule: AlertRule) {
             <div>
               <label class="block text-foreground font-medium mb-1">Metric Key (Identifier)</label>
               <input v-model="newMetricForm.key" type="text" placeholder="e.g., coolant_flow_lpm"
-                class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
+                     class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
             </div>
             <div>
               <label class="block text-foreground font-medium mb-1">Display Name</label>
               <input v-model="newMetricForm.name" type="text" placeholder="e.g., Chiller Coolant Flow Rate"
-                class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
+                     class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
             </div>
           </div>
 
           <div>
             <label class="block text-foreground font-medium mb-1">Description / Functional Intent</label>
             <textarea v-model="newMetricForm.description" rows="2"
-              placeholder="Explains physical instrumentation, sensor type, and process limits..."
-              class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"></textarea>
+                      placeholder="Explains physical instrumentation, sensor type, and process limits..."
+                      class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"></textarea>
           </div>
 
           <div class="grid grid-cols-3 gap-3">
@@ -871,7 +871,7 @@ function ruleContext(rule: AlertRule) {
             <div>
               <label class="block text-foreground font-medium mb-1">Unit of Measure</label>
               <input v-model="newMetricForm.unit" type="text" placeholder="e.g. °C, bar, L/min"
-                class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
+                     class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
             </div>
 
             <div>
@@ -895,36 +895,36 @@ function ruleContext(rule: AlertRule) {
           <div>
             <label class="block text-foreground font-medium mb-1">PLC Variable / Symbol Path</label>
             <input v-model="newMetricForm.pathOrSymbol" type="text"
-              placeholder="e.g., MAIN.fbCoolant.fActualFlowLpm or ns=2;s=Chiller.Flow"
-              class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
+                   placeholder="e.g., MAIN.fbCoolant.fActualFlowLpm or ns=2;s=Chiller.Flow"
+                   class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
           </div>
 
           <div class="grid grid-cols-3 gap-3 p-3 rounded-lg bg-muted/30 border border-border">
             <div>
               <label class="block text-2xs text-muted-foreground mb-1">Nominal Target</label>
               <input v-model.number="newMetricForm.nominalValue" type="number" step="any"
-                class="w-full bg-background border border-input rounded px-2.5 py-1 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
+                     class="w-full bg-background border border-input rounded px-2.5 py-1 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
             </div>
             <div>
               <label class="block text-2xs text-muted-foreground mb-1">Lower Tolerance</label>
               <input v-model.number="newMetricForm.lowerTolerance" type="number" step="any"
-                class="w-full bg-background border border-input rounded px-2.5 py-1 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
+                     class="w-full bg-background border border-input rounded px-2.5 py-1 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
             </div>
             <div>
               <label class="block text-2xs text-muted-foreground mb-1">Upper Tolerance</label>
               <input v-model.number="newMetricForm.upperTolerance" type="number" step="any"
-                class="w-full bg-background border border-input rounded px-2.5 py-1 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
+                     class="w-full bg-background border border-input rounded px-2.5 py-1 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
             </div>
           </div>
         </div>
 
         <div class="flex items-center justify-end gap-2 pt-2 border-t border-border">
           <Button variant="outline" size="sm" @click="isAddMetricOpen = false"
-            class="border-border bg-card text-muted-foreground hover:text-foreground text-xs cursor-pointer">
+                  class="border-border bg-card text-muted-foreground hover:text-foreground text-xs cursor-pointer">
             Cancel
           </Button>
           <Button size="sm" @click="handleCreateCustomMetric" :disabled="!newMetricForm.key || !newMetricForm.name"
-            class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs disabled:opacity-40 cursor-pointer">
+                  class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs disabled:opacity-40 cursor-pointer">
             Save Telemetry Metric
           </Button>
         </div>

@@ -125,9 +125,9 @@ async function handleRevoke(c: IssuedCertificateRecord) {
         <Button as="a" :href="crlDownloadPath('pem')" download="heimdall-ca.crl.pem" size="sm" variant="ghost" class="text-xs" title="The same CRL, PEM encoded">
           PEM
         </Button>
-      <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs shrink-0" data-testid="pki-issue-toggle" @click="showIssue = !showIssue">
-        <Plus class="w-3.5 h-3.5 mr-1.5" /> Issue certificate
-      </RbacButton>
+        <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs shrink-0" data-testid="pki-issue-toggle" @click="showIssue = !showIssue">
+          <Plus class="w-3.5 h-3.5 mr-1.5" /> Issue certificate
+        </RbacButton>
       </div>
     </CardHeader>
     <CardContent class="space-y-4">

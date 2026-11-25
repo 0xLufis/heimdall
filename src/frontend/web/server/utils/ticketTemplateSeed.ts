@@ -273,5 +273,5 @@ export const TICKET_TEMPLATE_SEED: TicketTemplateSeed[] = [
     defaultTags: ['#Firmware', '#TwinCAT', '#PLC', '#IT'],
     affectedMachineTypes: ['Milling', 'Pressing', 'Screwing Station', 'Manipulator', 'Gap Filler'],
     assignedTechnologies: ['Assembly', 'Robotics', 'Test']
-  },
+  }
 ]

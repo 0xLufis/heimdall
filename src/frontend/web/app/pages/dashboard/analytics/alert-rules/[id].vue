@@ -110,7 +110,7 @@ async function loadRuleAlerts() {
 }
 const raised = computed(() => {
   const shared = new Map(alerts.value.filter(a => a.ruleId === ruleRef.value).map(a => [a.id, a]))
-  const own = ruleAlerts.value.map(a => {
+  const own = ruleAlerts.value.map((a) => {
     const live = shared.get(a.id)
     shared.delete(a.id)
     // Acknowledging updates the shared copy; an acknowledgement is never undone.

@@ -5,7 +5,6 @@ import { resolveSessionUser } from './authHelper'
 import { isExplicitDevMode, isTerminalAuthBypassEnabled } from './devMode'
 import { resolveBoundStationsByClientPc, resolveWorkstationCertificate } from './terminalCertAuth'
 
-
 /**
  * Authentication for shop-floor kiosk terminals (`/api/terminal/*`).
  *

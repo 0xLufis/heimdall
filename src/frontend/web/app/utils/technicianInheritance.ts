@@ -102,6 +102,6 @@ export function resolvePreferredTechnician(
     sourceLabel,
     isAbsent: !!absence,
     absenceReason: absence?.reason,
-    backupTechnicianName: absence?.backupTechnicianName ?? resolved.backupTechnicianName,
+    backupTechnicianName: absence?.backupTechnicianName ?? resolved.backupTechnicianName
   }
 }

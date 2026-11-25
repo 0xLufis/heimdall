@@ -8,7 +8,7 @@ import {
   DialogContent,
 
   DialogPortal,
-  useForwardPropsEmits,
+  useForwardPropsEmits
 } from 'reka-ui'
 import { cn } from '~/lib/utils'
 import SheetOverlay from './SheetOverlay.vue'
@@ -21,13 +21,13 @@ interface SheetContentProps extends DialogContentProps {
 }
 
 defineOptions({
-  inheritAttrs: false,
+  inheritAttrs: false
 })
 
 const props = withDefaults(defineProps<SheetContentProps>(), {
   side: 'right',
   showClose: true,
-  hideClose: false,
+  hideClose: false
 })
 const emits = defineEmits<DialogContentEmits>()
 

@@ -17,7 +17,7 @@ import {
   ArrowUpCircle,
   Edit3,
   Send,
-  AlertTriangle,
+  AlertTriangle
 } from 'lucide-vue-next'
 import RemoteQuickViewModal from '~/components/controllers/RemoteQuickViewModal.vue'
 import EditPartModal from '~/components/inventory/EditPartModal.vue'

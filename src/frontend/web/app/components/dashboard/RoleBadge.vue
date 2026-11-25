@@ -46,7 +46,7 @@ const roleConfig = computed(() => {
 </script>
 
 <template>
-  <Badge 
+  <Badge
     variant="outline"
     class="gap-2 px-3 py-1.5 text-2xs font-semibold rounded-full transition-colors"
     :class="roleConfig.class"

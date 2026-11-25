@@ -44,7 +44,7 @@ import {
   AlertTriangleIcon,
   KeyRoundIcon,
   GaugeIcon,
-  MonitorPlayIcon,
+  MonitorPlayIcon
 } from 'lucide-vue-next'
 
 definePageMeta({
@@ -221,8 +221,8 @@ async function handleSave(options: { asCopy?: boolean; confirmed?: boolean } = {
   validationMessage.value = !editorName.value.trim()
     ? 'Give the script a name before saving.'
     : !editorCode.value.trim()
-      ? 'The script has no code yet.'
-      : ''
+        ? 'The script has no code yet.'
+        : ''
   if (validationMessage.value) return
   if (!options.asCopy && !options.confirmed && (leavesSystem.value || (sourceChanged.value && atRisk.value.length))) {
     confirmSave.value = true

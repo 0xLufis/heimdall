@@ -59,7 +59,7 @@ interface SectionGroup {
 
 const sectionGroups = computed<SectionGroup[]>(() => {
   const map = new Map<string, TemplateFieldDefinition[]>()
-  
+
   // Sort fields by section and order
   const sorted = [...props.schema].sort((a, b) => {
     const sDiff = (a.section || 'General').localeCompare(b.section || 'General')
@@ -85,7 +85,7 @@ const sectionGroups = computed<SectionGroup[]>(() => {
 const totalFields = computed(() => props.schema.length)
 const requiredFields = computed(() => props.schema.filter(f => f.required))
 const missingRequiredFields = computed(() => {
-  return requiredFields.value.filter(f => {
+  return requiredFields.value.filter((f) => {
     const val = formData.value[f.key]
     return val === undefined || val === null || val === '' || (Array.isArray(val) && val.length === 0)
   })

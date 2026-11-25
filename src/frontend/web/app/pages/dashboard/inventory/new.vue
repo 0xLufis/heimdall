@@ -21,7 +21,7 @@ import {
   FileText,
   RotateCcw,
   ShieldCheck,
-  SlidersHorizontal,
+  SlidersHorizontal
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -135,8 +135,8 @@ const generateSku = () => {
   const prefix = singleForm.value.classification === 'Hardware'
     ? 'HW'
     : singleForm.value.classification === 'Software'
-    ? 'SW'
-    : 'SP'
+      ? 'SW'
+      : 'SP'
   const randomNum = Math.floor(1000 + Math.random() * 9000)
   singleForm.value.sku = `${prefix}-${randomNum}`
 }

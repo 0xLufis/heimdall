@@ -16,7 +16,7 @@ import {
   SlidersHorizontal,
   Plus,
   Network,
-  Truck,
+  Truck
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -588,22 +588,22 @@ onInventoryUpdate((change) => {
 
           <!-- 3. Card Grid View Mode -->
           <template v-else>
-          <InventoryCardGrid
-            :items="registryRows"
-            :loading="loading"
-            :active-currency="displayCurrency"
-            :exchange-rate="exchangeRate"
-            :selected-id="selectedPart?.id"
-            @select-item="handleSelectPart"
-            @use-item="handleRowDispatch"
-            @edit-item="handleRowEdit"
-            @audit-item="handleRowAudit"
-          />
-          <div v-if="registry.hasMore.value" class="flex justify-center pt-3">
-            <Button size="sm" variant="outline" class="h-8 text-xs" data-testid="registry-load-more" @click="loadMoreCards">
-              Show more ({{ registry.total.value - registryRows.length }} not shown)
-            </Button>
-          </div>
+            <InventoryCardGrid
+              :items="registryRows"
+              :loading="loading"
+              :active-currency="displayCurrency"
+              :exchange-rate="exchangeRate"
+              :selected-id="selectedPart?.id"
+              @select-item="handleSelectPart"
+              @use-item="handleRowDispatch"
+              @edit-item="handleRowEdit"
+              @audit-item="handleRowAudit"
+            />
+            <div v-if="registry.hasMore.value" class="flex justify-center pt-3">
+              <Button size="sm" variant="outline" class="h-8 text-xs" data-testid="registry-load-more" @click="loadMoreCards">
+                Show more ({{ registry.total.value - registryRows.length }} not shown)
+              </Button>
+            </div>
           </template>
         </div>
 

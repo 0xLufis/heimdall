@@ -16,7 +16,7 @@ import {
   Check,
   AlertCircle,
   Info,
-  X,
+  X
 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import type {
@@ -212,7 +212,7 @@ const handleSave = async () => {
   // Construct instance schema
   const constructedSchema: AssetTemplateSchemaField[] = schemaFields.value
     .filter(f => f.key.trim() && f.label.trim())
-    .map(f => {
+    .map((f) => {
       const field: AssetTemplateSchemaField = {
         key: f.key.trim(),
         label: f.label.trim(),
@@ -281,7 +281,6 @@ const handleSave = async () => {
 }
 </script>
 
-
 <template>
   <!-- Slide-out Drawer for Production UI (Zero Blocking Backdrop) -->
   <div
@@ -340,356 +339,355 @@ const handleSave = async () => {
       </div>
     </div>
 
-      <div class="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-5">
-        <!-- Error Banner -->
-        <div
-          v-if="errorMessage"
-          class="p-3 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive text-xs flex items-center gap-2"
-        >
-          <AlertCircle class="size-4 shrink-0" />
-          <span>{{ errorMessage }}</span>
-        </div>
+    <div class="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-5">
+      <!-- Error Banner -->
+      <div
+        v-if="errorMessage"
+        class="p-3 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive text-xs flex items-center gap-2"
+      >
+        <AlertCircle class="size-4 shrink-0" />
+        <span>{{ errorMessage }}</span>
+      </div>
 
-        <!-- TAB 1: Identity & Scheme -->
-        <div v-show="activeTab === 'basic'" class="space-y-4">
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="space-y-1.5">
-              <Label class="text-xs font-semibold text-foreground">Template Name *</Label>
-              <Input
-                v-model="formName"
-                placeholder="e.g. Beckhoff CX5140 Modular Controller IPC"
-                class="text-xs"
-              />
-            </div>
-
-            <div class="space-y-1.5">
-              <Label class="text-xs font-semibold text-foreground">Top-Level Category</Label>
-              <div class="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  @click="formTopLevelCategory = 'Hardware'"
-                  class="flex-1 text-xs gap-1.5 cursor-pointer"
-                  :class="formTopLevelCategory === 'Hardware' ? 'border-primary bg-primary/10 text-primary font-bold' : ''"
-                >
-                  <Cpu class="size-3.5" />
-                  <span>Hardware</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  @click="formTopLevelCategory = 'Software'"
-                  class="flex-1 text-xs gap-1.5 cursor-pointer"
-                  :class="formTopLevelCategory === 'Software' ? 'border-primary bg-primary/10 text-primary font-bold' : ''"
-                >
-                  <Code class="size-3.5" />
-                  <span>Software</span>
-                </Button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Inheritance Selector -->
-          <div class="space-y-1.5 p-3 rounded-lg bg-muted/20 border border-border">
-            <div class="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-              <GitBranch class="size-3.5 text-muted-foreground" />
-              <span>OOP Inheritance (Extends Parent Template)</span>
-            </div>
-            <SearchableSelect
-              v-model="formExtendsTemplateId"
-              @change="onInheritChange"
-              aria-label="Inherits from"
-              :options="availableParents.map(parent => ({ id: parent.id, label: `${parent.name} (${parent.identifierPattern})` }))"
-              placeholder="None (Root Template - Standalone)"
-              clearable
-              empty-value=""
-              size="sm"
-            />
-            <p class="text-2xs text-muted-foreground">
-              Child templates inherit root attributes, default configurations, and can extend instance fields.
-            </p>
-          </div>
-
-          <!-- Identifier Pattern & Counter -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div class="space-y-1.5">
-              <Label class="text-xs font-semibold text-foreground">Identifier Pattern</Label>
-              <Input
-                v-model="formIdentifierPattern"
-                placeholder="e.g. IPC-{number}, CAM-{number}"
-                class="text-xs font-mono"
-              />
-              <p class="text-2xs text-muted-foreground">
-                Replaces <code class="font-mono">{number}</code> with sequential counter
-              </p>
-            </div>
-
-            <div class="space-y-1.5">
-              <Label class="text-xs font-semibold text-foreground">Next Sequential Counter</Label>
-              <Input
-                v-model.number="formSequentialCounter"
-                type="number"
-                min="1"
-                class="text-xs font-mono"
-              />
-            </div>
-          </div>
-
-          <!-- Description & Tags -->
+      <!-- TAB 1: Identity & Scheme -->
+      <div v-show="activeTab === 'basic'" class="space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">Description & Technical Role</Label>
-            <textarea
-              v-model="formDescription"
-              rows="3"
-              placeholder="Describe operating envelope, intended plant location, or system integration details..."
-              class="w-full p-2.5 bg-background border border-border rounded-md text-xs text-foreground focus:outline-hidden focus:border-primary"
-            />
-          </div>
-
-          <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">Search Tags (Comma-separated)</Label>
+            <Label class="text-xs font-semibold text-foreground">Template Name *</Label>
             <Input
-              v-model="formTags"
-              placeholder="Beckhoff, IPC, PLC, Realtime, EtherCAT"
+              v-model="formName"
+              placeholder="e.g. Beckhoff CX5140 Modular Controller IPC"
               class="text-xs"
             />
           </div>
-        </div>
 
-        <!-- TAB 2: OEM & Fixed Specs -->
-        <div v-show="activeTab === 'fixed'" class="space-y-4">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div class="space-y-1.5">
-              <Label class="text-xs font-semibold text-foreground">OEM Manufacturer</Label>
-              <Input
-                v-model="formManufacturer"
-                placeholder="e.g. Beckhoff Automation, Festo, Siemens"
-                class="text-xs"
-              />
-            </div>
-
-            <div class="space-y-1.5">
-              <Label class="text-xs font-semibold text-foreground">Authorized Supplier</Label>
-              <Input
-                v-model="formSupplier"
-                placeholder="e.g. Beckhoff Direct Germany, RS Components"
-                class="text-xs"
-              />
-            </div>
-
-            <div class="space-y-1.5">
-              <Label class="text-xs font-semibold text-foreground">Sub-Category</Label>
-              <Input
-                v-model="formCategory"
-                placeholder="e.g. Controller, Vision System, Valve Terminal"
-                class="text-xs"
-              />
-            </div>
-
-            <div class="space-y-1.5">
-              <Label class="text-xs font-semibold text-foreground">Base List Price (EUR €)</Label>
-              <Input
-                v-model.number="formBasePriceEur"
-                type="number"
-                min="0"
-                step="0.01"
-                class="text-xs font-mono"
-              />
-            </div>
-          </div>
-
-          <!-- Default Owner -->
-          <div class="p-3 rounded-lg bg-muted/20 border border-border space-y-2">
-            <div class="text-xs font-semibold text-foreground">Default Asset Ownership</div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <Label class="text-2xs text-muted-foreground">Owner Entity Type</Label>
-                <SegmentedControl
-                  v-model="formDefaultOwnerType"
-                  aria-label="Owner Entity Type"
-                  :options="[{ value: 'organization', label: 'Plant Organization' }, { value: 'user', label: 'Individual Custodian' }]"
-                  block
-                />
-              </div>
-              <div>
-                <Label class="text-2xs text-muted-foreground">Owner Entity Name</Label>
-                <Input
-                  v-model="formDefaultOwnerName"
-                  placeholder="Heimdall Manufacturing Org"
-                  class="text-xs"
-                />
-              </div>
-            </div>
-          </div>
-
-          <!-- Dynamic Key-Value Specs Editor -->
-          <div class="space-y-2">
-            <div class="flex items-center justify-between">
-              <div class="text-xs font-semibold text-foreground">
-                Fixed Specifications (Shared across all instances)
-              </div>
+          <div class="space-y-1.5">
+            <Label class="text-xs font-semibold text-foreground">Top-Level Category</Label>
+            <div class="flex items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                @click="addSpecRow"
-                class="h-7 text-xs gap-1 cursor-pointer"
+                @click="formTopLevelCategory = 'Hardware'"
+                class="flex-1 text-xs gap-1.5 cursor-pointer"
+                :class="formTopLevelCategory === 'Hardware' ? 'border-primary bg-primary/10 text-primary font-bold' : ''"
               >
-                <Plus class="size-3" />
-                <span>Add Spec</span>
+                <Cpu class="size-3.5" />
+                <span>Hardware</span>
               </Button>
-            </div>
-
-            <div class="space-y-2">
-              <div
-                v-for="(spec, idx) in dynamicSpecs"
-                :key="idx"
-                class="flex items-center gap-2"
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                @click="formTopLevelCategory = 'Software'"
+                class="flex-1 text-xs gap-1.5 cursor-pointer"
+                :class="formTopLevelCategory === 'Software' ? 'border-primary bg-primary/10 text-primary font-bold' : ''"
               >
-                <Input
-                  v-model="spec.key"
-                  placeholder="Key (e.g. ipRating, powerSupply)"
-                  class="flex-1 text-xs font-mono"
-                />
-                <Input
-                  v-model="spec.value"
-                  placeholder="Value (e.g. IP65, 24V DC)"
-                  class="flex-1 text-xs"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  @click="removeSpecRow(idx)"
-                  class="h-8 w-8 p-0 text-muted-foreground hover:text-destructive cursor-pointer"
-                >
-                  <Trash2 class="size-3.5" />
-                </Button>
-              </div>
-              <div v-if="dynamicSpecs.length === 0" class="text-xs text-muted-foreground italic py-2 text-center">
-                No custom specs configured yet. Click "Add Spec" above.
-              </div>
+                <Code class="size-3.5" />
+                <span>Software</span>
+              </Button>
             </div>
           </div>
         </div>
 
-        <!-- TAB 3: Instance Specific Schema Builder -->
-        <div v-show="activeTab === 'schema'" class="space-y-4">
-          <div class="flex items-center justify-between">
+        <!-- Inheritance Selector -->
+        <div class="space-y-1.5 p-3 rounded-lg bg-muted/20 border border-border">
+          <div class="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+            <GitBranch class="size-3.5 text-muted-foreground" />
+            <span>OOP Inheritance (Extends Parent Template)</span>
+          </div>
+          <SearchableSelect
+            v-model="formExtendsTemplateId"
+            @change="onInheritChange"
+            aria-label="Inherits from"
+            :options="availableParents.map(parent => ({ id: parent.id, label: `${parent.name} (${parent.identifierPattern})` }))"
+            placeholder="None (Root Template - Standalone)"
+            clearable
+            empty-value=""
+            size="sm"
+          />
+          <p class="text-2xs text-muted-foreground">
+            Child templates inherit root attributes, default configurations, and can extend instance fields.
+          </p>
+        </div>
+
+        <!-- Identifier Pattern & Counter -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <Label class="text-xs font-semibold text-foreground">Identifier Pattern</Label>
+            <Input
+              v-model="formIdentifierPattern"
+              placeholder="e.g. IPC-{number}, CAM-{number}"
+              class="text-xs font-mono"
+            />
+            <p class="text-2xs text-muted-foreground">
+              Replaces <code class="font-mono">{number}</code> with sequential counter
+            </p>
+          </div>
+
+          <div class="space-y-1.5">
+            <Label class="text-xs font-semibold text-foreground">Next Sequential Counter</Label>
+            <Input
+              v-model.number="formSequentialCounter"
+              type="number"
+              min="1"
+              class="text-xs font-mono"
+            />
+          </div>
+        </div>
+
+        <!-- Description & Tags -->
+        <div class="space-y-1.5">
+          <Label class="text-xs font-semibold text-foreground">Description & Technical Role</Label>
+          <textarea
+            v-model="formDescription"
+            rows="3"
+            placeholder="Describe operating envelope, intended plant location, or system integration details..."
+            class="w-full p-2.5 bg-background border border-border rounded-md text-xs text-foreground focus:outline-hidden focus:border-primary"
+          />
+        </div>
+
+        <div class="space-y-1.5">
+          <Label class="text-xs font-semibold text-foreground">Search Tags (Comma-separated)</Label>
+          <Input
+            v-model="formTags"
+            placeholder="Beckhoff, IPC, PLC, Realtime, EtherCAT"
+            class="text-xs"
+          />
+        </div>
+      </div>
+
+      <!-- TAB 2: OEM & Fixed Specs -->
+      <div v-show="activeTab === 'fixed'" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <Label class="text-xs font-semibold text-foreground">OEM Manufacturer</Label>
+            <Input
+              v-model="formManufacturer"
+              placeholder="e.g. Beckhoff Automation, Festo, Siemens"
+              class="text-xs"
+            />
+          </div>
+
+          <div class="space-y-1.5">
+            <Label class="text-xs font-semibold text-foreground">Authorized Supplier</Label>
+            <Input
+              v-model="formSupplier"
+              placeholder="e.g. Beckhoff Direct Germany, RS Components"
+              class="text-xs"
+            />
+          </div>
+
+          <div class="space-y-1.5">
+            <Label class="text-xs font-semibold text-foreground">Sub-Category</Label>
+            <Input
+              v-model="formCategory"
+              placeholder="e.g. Controller, Vision System, Valve Terminal"
+              class="text-xs"
+            />
+          </div>
+
+          <div class="space-y-1.5">
+            <Label class="text-xs font-semibold text-foreground">Base List Price (EUR €)</Label>
+            <Input
+              v-model.number="formBasePriceEur"
+              type="number"
+              min="0"
+              step="0.01"
+              class="text-xs font-mono"
+            />
+          </div>
+        </div>
+
+        <!-- Default Owner -->
+        <div class="p-3 rounded-lg bg-muted/20 border border-border space-y-2">
+          <div class="text-xs font-semibold text-foreground">Default Asset Ownership</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <div class="text-xs font-semibold text-foreground">
-                Instance-Specific Field Schema
-              </div>
-              <p class="text-2xs text-muted-foreground">
-                Fields collected whenever an individual serialized unit is logged into stock
-              </p>
+              <Label class="text-2xs text-muted-foreground">Owner Entity Type</Label>
+              <SegmentedControl
+                v-model="formDefaultOwnerType"
+                aria-label="Owner Entity Type"
+                :options="[{ value: 'organization', label: 'Plant Organization' }, { value: 'user', label: 'Individual Custodian' }]"
+                block
+              />
+            </div>
+            <div>
+              <Label class="text-2xs text-muted-foreground">Owner Entity Name</Label>
+              <Input
+                v-model="formDefaultOwnerName"
+                placeholder="Heimdall Manufacturing Org"
+                class="text-xs"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic Key-Value Specs Editor -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <div class="text-xs font-semibold text-foreground">
+              Fixed Specifications (Shared across all instances)
             </div>
             <Button
               type="button"
               variant="outline"
               size="sm"
-              @click="addSchemaField"
+              @click="addSpecRow"
               class="h-7 text-xs gap-1 cursor-pointer"
             >
               <Plus class="size-3" />
-              <span>Add Field</span>
+              <span>Add Spec</span>
             </Button>
           </div>
 
-          <div class="space-y-3">
+          <div class="space-y-2">
             <div
-              v-for="(field, idx) in schemaFields"
+              v-for="(spec, idx) in dynamicSpecs"
               :key="idx"
-              class="p-3.5 rounded-lg border border-border bg-card space-y-2.5"
+              class="flex items-center gap-2"
             >
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-bold text-primary font-mono">Field #{{ idx + 1 }}</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  @click="removeSchemaField(idx)"
-                  class="h-6 px-2 text-xs text-muted-foreground hover:text-destructive cursor-pointer"
-                >
-                  <Trash2 class="size-3 mr-1" />
-                  <span>Remove</span>
-                </Button>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div>
-                  <Label class="text-2xs text-muted-foreground">Field Key (JSON property)</Label>
-                  <Input
-                    v-model="field.key"
-                    placeholder="e.g. firmwareVersion"
-                    class="text-xs font-mono"
-                  />
-                </div>
-                <div>
-                  <Label class="text-2xs text-muted-foreground">Display Label</Label>
-                  <Input
-                    v-model="field.label"
-                    placeholder="e.g. Firmware Build"
-                    class="text-xs"
-                  />
-                </div>
-                <div>
-                  <Label class="text-2xs text-muted-foreground">Data Type</Label>
-                  <NativeSelect
-                    v-model="field.type"
-                    aria-label="Field type"
-                    size="sm"
-                    block
-                  >
-                    <option value="string">String / Text</option>
-                    <option value="number">Number</option>
-                    <option value="boolean">Boolean (Yes/No)</option>
-                    <option value="date">Date</option>
-                    <option value="select">Dropdown Select</option>
-                  </NativeSelect>
-                </div>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                <div>
-                  <Label class="text-2xs text-muted-foreground">Default Value (Optional)</Label>
-                  <Input
-                    v-model="field.defaultValue"
-                    placeholder="e.g. Cabinet-1 / v1.0.0"
-                    class="text-xs"
-                  />
-                </div>
-                <div v-if="field.type === 'select'">
-                  <Label class="text-2xs text-muted-foreground">Options (Comma-separated)</Label>
-                  <Input
-                    v-model="field.options"
-                    placeholder="Option A, Option B, Option C"
-                    class="text-xs"
-                  />
-                </div>
-                <div class="flex items-center gap-2 pt-4">
-                  <input
-                    :id="`req_${idx}`"
-                    v-model="field.required"
-                    type="checkbox"
-                    class="rounded border-border text-primary focus:ring-primary size-4"
-                  />
-                  <Label :for="`req_${idx}`" class="text-xs text-foreground cursor-pointer select-none">
-                    Mandatory field during intake
-                  </Label>
-                </div>
-              </div>
+              <Input
+                v-model="spec.key"
+                placeholder="Key (e.g. ipRating, powerSupply)"
+                class="flex-1 text-xs font-mono"
+              />
+              <Input
+                v-model="spec.value"
+                placeholder="Value (e.g. IP65, 24V DC)"
+                class="flex-1 text-xs"
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                @click="removeSpecRow(idx)"
+                class="h-8 w-8 p-0 text-muted-foreground hover:text-destructive cursor-pointer"
+              >
+                <Trash2 class="size-3.5" />
+              </Button>
             </div>
-
-            <div v-if="schemaFields.length === 0" class="text-xs text-muted-foreground italic py-6 text-center border border-dashed border-border rounded-lg">
-              No instance-specific fields defined yet. Click "Add Field" to define properties.
+            <div v-if="dynamicSpecs.length === 0" class="text-xs text-muted-foreground italic py-2 text-center">
+              No custom specs configured yet. Click "Add Spec" above.
             </div>
           </div>
         </div>
       </div>
 
+      <!-- TAB 3: Instance Specific Schema Builder -->
+      <div v-show="activeTab === 'schema'" class="space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-xs font-semibold text-foreground">
+              Instance-Specific Field Schema
+            </div>
+            <p class="text-2xs text-muted-foreground">
+              Fields collected whenever an individual serialized unit is logged into stock
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            @click="addSchemaField"
+            class="h-7 text-xs gap-1 cursor-pointer"
+          >
+            <Plus class="size-3" />
+            <span>Add Field</span>
+          </Button>
+        </div>
+
+        <div class="space-y-3">
+          <div
+            v-for="(field, idx) in schemaFields"
+            :key="idx"
+            class="p-3.5 rounded-lg border border-border bg-card space-y-2.5"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-primary font-mono">Field #{{ idx + 1 }}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                @click="removeSchemaField(idx)"
+                class="h-6 px-2 text-xs text-muted-foreground hover:text-destructive cursor-pointer"
+              >
+                <Trash2 class="size-3 mr-1" />
+                <span>Remove</span>
+              </Button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <Label class="text-2xs text-muted-foreground">Field Key (JSON property)</Label>
+                <Input
+                  v-model="field.key"
+                  placeholder="e.g. firmwareVersion"
+                  class="text-xs font-mono"
+                />
+              </div>
+              <div>
+                <Label class="text-2xs text-muted-foreground">Display Label</Label>
+                <Input
+                  v-model="field.label"
+                  placeholder="e.g. Firmware Build"
+                  class="text-xs"
+                />
+              </div>
+              <div>
+                <Label class="text-2xs text-muted-foreground">Data Type</Label>
+                <NativeSelect
+                  v-model="field.type"
+                  aria-label="Field type"
+                  size="sm"
+                  block
+                >
+                  <option value="string">String / Text</option>
+                  <option value="number">Number</option>
+                  <option value="boolean">Boolean (Yes/No)</option>
+                  <option value="date">Date</option>
+                  <option value="select">Dropdown Select</option>
+                </NativeSelect>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+              <div>
+                <Label class="text-2xs text-muted-foreground">Default Value (Optional)</Label>
+                <Input
+                  v-model="field.defaultValue"
+                  placeholder="e.g. Cabinet-1 / v1.0.0"
+                  class="text-xs"
+                />
+              </div>
+              <div v-if="field.type === 'select'">
+                <Label class="text-2xs text-muted-foreground">Options (Comma-separated)</Label>
+                <Input
+                  v-model="field.options"
+                  placeholder="Option A, Option B, Option C"
+                  class="text-xs"
+                />
+              </div>
+              <div class="flex items-center gap-2 pt-4">
+                <input
+                  :id="`req_${idx}`"
+                  v-model="field.required"
+                  type="checkbox"
+                  class="rounded border-border text-primary focus:ring-primary size-4"
+                />
+                <Label :for="`req_${idx}`" class="text-xs text-foreground cursor-pointer select-none">
+                  Mandatory field during intake
+                </Label>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="schemaFields.length === 0" class="text-xs text-muted-foreground italic py-6 text-center border border-dashed border-border rounded-lg">
+            No instance-specific fields defined yet. Click "Add Field" to define properties.
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- Drawer Footer Actions -->
     <div class="p-4 border-t border-border bg-muted/20 flex items-center justify-between">
@@ -723,4 +721,3 @@ const handleSave = async () => {
     </div>
   </div>
 </template>
-

@@ -476,12 +476,12 @@ export const useStationTelemetry = () => {
     // titles must contain the handle as a whole token.
     const titleToken = key ? new RegExp(`(^|[^A-Z0-9-])${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Z0-9-])`) : null
     const matching = key
-      ? (allTickets || []).filter(t => {
-        const matchStation = t.stationId && t.stationId.toUpperCase() === key
-        const matchTag = t.tags && t.tags.some(tag => tag.toUpperCase() === key)
-        const matchTitle = !!t.title && !!titleToken && titleToken.test(t.title.toUpperCase())
-        return matchStation || matchTag || matchTitle
-      })
+      ? (allTickets || []).filter((t) => {
+          const matchStation = t.stationId && t.stationId.toUpperCase() === key
+          const matchTag = t.tags && t.tags.some(tag => tag.toUpperCase() === key)
+          const matchTitle = !!t.title && !!titleToken && titleToken.test(t.title.toUpperCase())
+          return matchStation || matchTag || matchTitle
+        })
       : []
 
     const open = matching.filter(t => t.status !== 'Resolved' && t.status !== 'Closed')

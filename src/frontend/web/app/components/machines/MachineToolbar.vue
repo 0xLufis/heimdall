@@ -37,13 +37,12 @@ onMounted(() => {
   fetchOrganizationTypes()
 })
 
-
 const viewOptions: ChoiceOption<MachineView>[] = [
   { value: 'table', label: 'Table', icon: Rows3 },
   { value: 'machines', label: 'Cards', icon: Factory },
   { value: 'lines', label: 'Lines', icon: Layers },
   { value: 'technologies', label: 'Technologies', icon: Cpu },
-  { value: 'schematic', label: 'Schematic', icon: Activity },
+  { value: 'schematic', label: 'Schematic', icon: Activity }
 ]
 
 const filterOptions: ChoiceOption<string>[] = [

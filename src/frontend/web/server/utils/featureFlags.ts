@@ -147,19 +147,19 @@ export function assertModuleEnabled(module: 'core' | 'ticketing' | 'inventory' |
   if (module === 'ticketing' && !flags.enableTicketing) {
     throw createError({
       statusCode: 503,
-      statusMessage: "Service Unavailable: Module 'ticketing' is currently disabled on this instance."
+      statusMessage: 'Service Unavailable: Module \'ticketing\' is currently disabled on this instance.'
     })
   }
   if (module === 'inventory' && !flags.enableInventory) {
     throw createError({
       statusCode: 503,
-      statusMessage: "Service Unavailable: Module 'inventory' is currently disabled on this instance."
+      statusMessage: 'Service Unavailable: Module \'inventory\' is currently disabled on this instance.'
     })
   }
   if (module === 'telemetry' && !flags.enableTelemetry) {
     throw createError({
       statusCode: 503,
-      statusMessage: "Service Unavailable: Module 'telemetry' is currently disabled on this instance."
+      statusMessage: 'Service Unavailable: Module \'telemetry\' is currently disabled on this instance.'
     })
   }
 }

@@ -10,7 +10,7 @@ export default defineNuxtRouteMiddleware((to) => {
   for (const [id, manifest] of Object.entries(PLATFORM_MODULE_MANIFESTS) as [PlatformModuleId, typeof PLATFORM_MODULE_MANIFESTS[PlatformModuleId]][]) {
     if (manifest.isRequired) continue
 
-    const matchesRoute = manifest.routes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
+    const matchesRoute = manifest.routes.some(prefix => path === prefix || path.startsWith(`${prefix}/`))
     if (matchesRoute && !isModuleEnabled(id)) {
       return navigateTo({
         path: '/dashboard',

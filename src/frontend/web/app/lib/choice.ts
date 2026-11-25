@@ -32,7 +32,7 @@ export const choiceToneClass: Record<ChoiceTone, string> = {
   success: 'bg-emerald-500/15 text-emerald-800 border-emerald-600/40 dark:text-emerald-300',
   info: 'bg-sky-500/15 text-sky-800 border-sky-600/40 dark:text-sky-200',
   warning: 'bg-amber-500/15 text-amber-900 border-amber-600/50 dark:text-amber-300',
-  danger: 'bg-rose-500/15 text-rose-800 border-rose-600/50 dark:text-rose-300',
+  danger: 'bg-rose-500/15 text-rose-800 border-rose-600/50 dark:text-rose-300'
 }
 
 /** Index of the next enabled option when moving `step` (+1 / -1) from `from`, wrapping around. */

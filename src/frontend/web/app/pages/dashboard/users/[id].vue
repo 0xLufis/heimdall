@@ -20,7 +20,7 @@ import {
   Cpu,
   Layers,
   Trash2,
-  Plus,
+  Plus
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -462,10 +462,10 @@ onMounted(() => {
                     <Badge
                       variant="outline"
                       class="text-xs font-mono px-1.5 py-0"
-                      :class="mach.technology === 'Vision' ? 'border-border text-muted-foreground bg-muted' :
-                              mach.technology === 'Controls' ? 'border-sky-500/40 text-sky-500 bg-sky-500/10' :
-                              mach.technology === 'Mechanical' ? 'border-amber-500/40 text-amber-500 bg-amber-500/10' :
-                              'border-emerald-500/30 text-emerald-500 bg-emerald-500/10'"
+                      :class="mach.technology === 'Vision' ? 'border-border text-muted-foreground bg-muted'
+                        : mach.technology === 'Controls' ? 'border-sky-500/40 text-sky-500 bg-sky-500/10'
+                          : mach.technology === 'Mechanical' ? 'border-amber-500/40 text-amber-500 bg-amber-500/10'
+                            : 'border-emerald-500/30 text-emerald-500 bg-emerald-500/10'"
                     >
                       {{ mach.technology || 'General' }}
                     </Badge>

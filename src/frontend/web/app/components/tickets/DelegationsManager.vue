@@ -19,7 +19,7 @@ import {
   User,
   Search,
   CheckCircle2,
-  Calendar as CalendarIcon,
+  Calendar as CalendarIcon
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -74,9 +74,9 @@ type TabId = 'attendance' | 'dedication' | 'clusters'
 const activeTab = ref<TabId>('attendance')
 
 const tabs: { id: TabId; label: string; icon: any; count?: () => number }[] = [
-  { id: 'attendance',  label: 'Shift Attendance',       icon: Clock, count: () => allTechnicians.value.length },
-  { id: 'dedication',  label: 'Technician Dedication',  icon: UserCheck, count: () => rules.value.length },
-  { id: 'clusters',    label: 'Machine Group Clusters', icon: GitBranch, count: () => groups.value.length },
+  { id: 'attendance', label: 'Shift Attendance', icon: Clock, count: () => allTechnicians.value.length },
+  { id: 'dedication', label: 'Technician Dedication', icon: UserCheck, count: () => rules.value.length },
+  { id: 'clusters', label: 'Machine Group Clusters', icon: GitBranch, count: () => groups.value.length }
 ]
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -97,7 +97,7 @@ interface TeamsOooRecord {
 }
 
 const absences = ref<AbsenceRecord[]>([])
-const teamsOoo  = ref<TeamsOooRecord[]>([])
+const teamsOoo = ref<TeamsOooRecord[]>([])
 const attendanceLoading = ref(false)
 const techSearch = ref('')
 
@@ -107,7 +107,7 @@ const knownTechnicians = ref<string[]>([])
 
 function technicianStatus(name: string): 'Available' | 'Absent' | 'Teams OOO' {
   if (absences.value.some(a => a.technicianName === name)) return 'Absent'
-  if (teamsOoo.value.some(t => t.displayName === name))   return 'Teams OOO'
+  if (teamsOoo.value.some(t => t.displayName === name)) return 'Teams OOO'
   return 'Available'
 }
 
@@ -142,7 +142,7 @@ async function submitAbsence() {
         endDate: absenceForm.endDate,
         backupTechnician: absenceForm.backupTechnician || undefined,
         markedBy: user.value?.name || 'Shift Leader'
-      },
+      }
     })
     closeAbsenceForm()
     await loadAttendanceData()
@@ -169,7 +169,7 @@ async function toggleTeamsOoo(name: string) {
   try {
     await $fetch('/api/integrations/teams/ooo', {
       method: 'POST',
-      body: { userId: name, displayName: name, isOutOfOffice: !oooToggles[name] },
+      body: { userId: name, displayName: name, isOutOfOffice: !oooToggles[name] }
     })
     oooToggles[name] = !oooToggles[name]
     await loadAttendanceData()
@@ -251,7 +251,7 @@ const selectedDateString = computed(() => {
 
 const techniciansOnSelectedDate = computed(() => {
   const dateStr = selectedDateString.value
-  return allTechnicians.value.map(tech => {
+  return allTechnicians.value.map((tech) => {
     const abs = absences.value.find(a => a.technicianName === tech)
     const isAbsent = abs && (!abs.endDate || abs.endDate >= dateStr)
     const isOoo = !!oooToggles[tech]
@@ -298,7 +298,7 @@ const ruleForm = reactive({
   technicianName: '',
   technicianEmail: '',
   backupTechnician: '',
-  role: 'Group Leader' as 'Shift Leader' | 'Group Leader' | 'Manager' | 'Engineer' | 'Technician',
+  role: 'Group Leader' as 'Shift Leader' | 'Group Leader' | 'Manager' | 'Engineer' | 'Technician'
 })
 
 watch([() => user.value, dedicationTier], () => {
@@ -466,7 +466,7 @@ async function saveRule() {
         backupTechnician: ruleForm.backupTechnician || undefined,
         role: ruleForm.role
         // The caller (role, id, name) comes from the session server-side.
-      },
+      }
     })
     showAddRule.value = false
     await loadRules()
@@ -603,7 +603,7 @@ async function saveGroupCluster(groupId: string) {
         machineTypes: editForm.machineTypes,
         leadEngineer: editForm.leadEngineer || undefined,
         leadEngineerName: editForm.leadEngineer || undefined
-      },
+      }
     })
     closeEditGroup()
     await loadGroups()
@@ -627,7 +627,7 @@ async function deleteGroupCluster(groupId: string) {
   groupError.value = null
   try {
     await $fetch(`/api/machine-groups/${groupId}`, {
-      method: 'DELETE',
+      method: 'DELETE'
     })
     closeEditGroup()
     await loadGroups()
@@ -659,8 +659,8 @@ async function createGroup() {
         name: createForm.name.trim(),
         description: createForm.description || undefined,
         parentGroupId: createForm.parentGroupId || undefined,
-        machineTypes: createForm.machineTypes,
-      },
+        machineTypes: createForm.machineTypes
+      }
     })
     showCreateGroup.value = false
     await loadGroups()
@@ -697,17 +697,17 @@ onMounted(async () => {
 // ─── Style helpers ───────────────────────────────────────────────────────────
 const statusColor: Record<string, string> = {
   'Available': 'border-emerald-500/30 text-emerald-700 dark:text-emerald-400 bg-emerald-500/10',
-  'Absent':    'border-rose-500/30 text-rose-700 dark:text-rose-400 bg-rose-500/10',
-  'Teams OOO': 'border-amber-500/30 text-amber-800 dark:text-amber-400 bg-amber-500/10',
+  'Absent': 'border-rose-500/30 text-rose-700 dark:text-rose-400 bg-rose-500/10',
+  'Teams OOO': 'border-amber-500/30 text-amber-800 dark:text-amber-400 bg-amber-500/10'
 }
 
 const scopeColor: Record<string, string> = {
   'Technology': 'text-indigo-700 dark:text-indigo-400 bg-indigo-500/10 border-indigo-500/30',
   'technology': 'text-indigo-700 dark:text-indigo-400 bg-indigo-500/10 border-indigo-500/30',
   'Line/Group': 'text-cyan-700 dark:text-cyan-400 bg-cyan-500/10 border-cyan-500/30',
-  'group':      'text-cyan-700 dark:text-cyan-400 bg-cyan-500/10 border-cyan-500/30',
-  'Machine':    'text-muted-foreground bg-muted border-border',
-  'machine':    'text-muted-foreground bg-muted border-border',
+  'group': 'text-cyan-700 dark:text-cyan-400 bg-cyan-500/10 border-cyan-500/30',
+  'Machine': 'text-muted-foreground bg-muted border-border',
+  'machine': 'text-muted-foreground bg-muted border-border'
 }
 </script>
 
@@ -782,7 +782,7 @@ const scopeColor: Record<string, string> = {
             v-for="tab in tabs"
             :key="tab.id"
             @click="activeTab = tab.id"
-            :class="[ 'flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors', activeTab === tab.id ? 'bg-card text-foreground border border-border' : 'text-muted-foreground hover:text-foreground hover:bg-muted/60' ]"
+            :class="['flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors', activeTab === tab.id ? 'bg-card text-foreground border border-border' : 'text-muted-foreground hover:text-foreground hover:bg-muted/60']"
           >
             <component :is="tab.icon" class="h-3.5 w-3.5" />
             <span>{{ tab.label }}</span>
@@ -832,7 +832,7 @@ const scopeColor: Record<string, string> = {
               </div>
 
               <Button variant="ghost" size="sm" @click="loadAttendanceData" :disabled="attendanceLoading"
-                class="h-8 text-muted-foreground hover:text-foreground text-xs font-bold rounded-lg border border-border bg-background">
+                      class="h-8 text-muted-foreground hover:text-foreground text-xs font-bold rounded-lg border border-border bg-background">
                 <RefreshCw class="h-3.5 w-3.5 mr-1.5" :class="attendanceLoading && 'animate-spin'" />
                 Refresh Attendance
               </Button>
