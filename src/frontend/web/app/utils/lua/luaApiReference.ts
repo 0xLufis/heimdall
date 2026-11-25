@@ -41,9 +41,9 @@ export const LUA_API_REFERENCE: LuaApiGroup[] = [
     description: 'Recent station signals by metric name (e.g. parts_produced, scrap_parts, cycle_time_s, availability_pct): the newest 200 points per series, kept in memory. machine_id is the station id, custom identifier or name.',
     functions: [
       { name: 'get_latest', signature: 'telemetry.get_latest(machine_id, metric)', description: 'Latest value (number) or nil.' },
-      { name: 'get_history', signature: 'telemetry.get_history(machine_id, metric, count)', description: 'The newest `count` points (default 20) as { value, timestamp }, oldest first.' },
-      { name: 'moving_average', signature: 'telemetry.moving_average(history, window)', description: 'Average of the last `window` points.' },
-      { name: 'detect_spike', signature: 'telemetry.detect_spike(value, history, sigma)', description: '{ is_spike, … } against the history.' },
+      { name: 'get_history', signature: 'telemetry.get_history(machine_id, metric[, count])', description: 'The newest `count` points (default 20) as { value, timestamp }, oldest first.' },
+      { name: 'moving_average', signature: 'telemetry.moving_average(history[, window])', description: 'Average of the last `window` points (default all).' },
+      { name: 'detect_spike', signature: 'telemetry.detect_spike(value, history[, sigma])', description: '{ is_spike, … } against the history.' },
       { name: 'process_change', signature: 'telemetry.process_change(machine_id, metric, old, new)', description: 'Runs the registered on_change handlers.' },
       { name: 'on_change', signature: 'telemetry.on_change(metric, function(evt) … end)', description: 'Handler for telemetry change triggers.' },
       { name: 'emit', signature: 'telemetry.emit(machine_id, metric, value)', description: 'Adds a derived point to the Lua telemetry buffer (seen by Lua reads only, not by dashboards or history).', mutates: true }
@@ -55,7 +55,7 @@ export const LUA_API_REFERENCE: LuaApiGroup[] = [
     functions: [
       { name: 'get', signature: 'tickets.get(id)', description: 'One ticket or nil.' },
       { name: 'list', signature: "tickets.list({ machine_id = id, status = 'Open' })", description: 'Tickets filtered by status, machine_id, priority, is_escalated.' },
-      { name: 'check_sla', signature: 'tickets.check_sla(id, max_hours)', description: '{ is_breached, elapsed_minutes, remaining_minutes, allowed_hours, priority, status }; hours by priority unless max_hours > 0.' },
+      { name: 'check_sla', signature: 'tickets.check_sla(id[, max_hours])', description: '{ is_breached, elapsed_minutes, remaining_minutes, allowed_hours, priority, status }; hours by priority unless max_hours > 0 (optional).' },
       { name: 'create', signature: "tickets.create({ title = '…', machine_id = id, priority = 'High', alarm_code = '…' })", description: 'Opens a ticket; a refused create ends the run with an error.', mutates: true },
       { name: 'update_status', signature: 'tickets.update_status(id, status, notes)', description: 'Changes the ticket status.', mutates: true },
       { name: 'escalate', signature: 'tickets.escalate(id, reason, by, target)', description: 'Escalates a ticket one escalation-matrix level up (target DedicatedEngineer / Management picks that level; other text is an external target).', mutates: true },

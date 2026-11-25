@@ -23,6 +23,8 @@ public class TelemetryLuaApi
 {
     private const int MaxChangeHandlers = 100;
     private const int MaxHistoryPoints = 1000;
+    private const int DefaultHistoryPoints = 20;
+    private const double DefaultSpikeSensitivity = 2.5;
     private readonly ILuaPlantDataProvider _provider;
 
     public TelemetryLuaApi(ILuaPlantDataProvider provider)
@@ -44,12 +46,14 @@ public class TelemetryLuaApi
             return val.HasValue ? DynValue.NewNumber(val.Value) : DynValue.Nil;
         });
 
-        table["get_history"] = (Func<string, string, int, DynValue>)((machineId, metric, count) =>
+        // count is optional: left out, nil, 0 or less = DefaultHistoryPoints.
+        table["get_history"] = (Func<string, string, DynValue, DynValue>)((machineId, metric, countArg) =>
         {
             if (string.IsNullOrWhiteSpace(machineId) || string.IsNullOrWhiteSpace(metric))
                 return DynValue.NewTable(new Table(script));
 
-            int limit = count <= 0 ? 20 : Math.Min(count, MaxHistoryPoints);
+            double count = LuaArguments.OptionalNumber(countArg, 0, "get_history", "count");
+            int limit = count <= 0 ? DefaultHistoryPoints : (int)Math.Min(count, MaxHistoryPoints);
             var history = _provider.GetTelemetryHistoryAsync(machineId, metric, limit).GetAwaiter().GetResult();
 
             var result = new Table(script);
@@ -84,11 +88,13 @@ public class TelemetryLuaApi
         });
 
         // Math helper: Moving average of numbers
-        table["moving_average"] = (Func<Table, int, DynValue>)((valuesTable, windowSize) =>
+        // window is optional: left out, nil, 0 or less = all values.
+        table["moving_average"] = (Func<Table, DynValue, DynValue>)((valuesTable, windowArg) =>
         {
             if (valuesTable == null || valuesTable.Length == 0) return DynValue.Nil;
 
-            int window = windowSize <= 0 ? valuesTable.Length : Math.Min(windowSize, valuesTable.Length);
+            double windowSize = LuaArguments.OptionalNumber(windowArg, 0, "moving_average", "window");
+            int window = windowSize < 1 ? valuesTable.Length : (int)Math.Min(windowSize, valuesTable.Length);
             double sum = 0;
             int count = 0;
 
@@ -111,8 +117,10 @@ public class TelemetryLuaApi
         });
 
         // Statistical anomaly / spike detector
-        table["detect_spike"] = (Func<double, Table, double, DynValue>)((currentVal, historyTable, sensitivityStdDev) =>
+        // sensitivity is optional: left out, nil, 0 or less = DefaultSpikeSensitivity standard deviations.
+        table["detect_spike"] = (Func<double, Table, DynValue, DynValue>)((currentVal, historyTable, sensitivityArg) =>
         {
+            double sensitivityStdDev = LuaArguments.OptionalNumber(sensitivityArg, 0, "detect_spike", "sensitivity");
             var res = new Table(script);
             res["is_spike"] = false;
             res["deviation"] = 0.0;
@@ -137,7 +145,7 @@ public class TelemetryLuaApi
             double variance = nums.Sum(x => Math.Pow(x - mean, 2)) / nums.Count;
             double stdDev = Math.Sqrt(variance);
 
-            double threshold = sensitivityStdDev <= 0 ? 2.5 : sensitivityStdDev;
+            double threshold = sensitivityStdDev <= 0 ? DefaultSpikeSensitivity : sensitivityStdDev;
             double diff = Math.Abs(currentVal - mean);
             double deviation = stdDev > 0.0001 ? diff / stdDev : 0.0;
 

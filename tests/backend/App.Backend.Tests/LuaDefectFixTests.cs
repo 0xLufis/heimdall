@@ -118,4 +118,35 @@ return table.concat(calls, ',')");
         Assert.True(result.Success, result.Error);
         Assert.Equal("specific:temperature,any:temperature,any:pressure", result.ReturnValue);
     }
+
+    // ------------------------------------------------------------------ #17 optional numeric arguments
+
+    [Fact]
+    public async Task NumericArguments_AreOptional_WithTheDocumentedDefaults()
+    {
+        var provider = new InMemoryPlantDataProvider();
+        var ticket = await provider.CreateTicketAsync(new MaintenanceTicket { Title = "t", Status = "Open", Priority = "High", IssueType = "Maintenance", CreatedAt = DateTimeOffset.UtcNow });
+        for (var i = 1; i <= 25; i++) await provider.EmitTelemetryAsync("m-opt", "load", i);
+
+        var result = await new LuaScriptEngine(provider).ExecuteAsync($@"
+local h = telemetry.get_history('m-opt', 'load')
+local avg = telemetry.moving_average({{ 1, 2, 3, 4 }})
+local spike = telemetry.detect_spike(100, {{ 1, 2, 3, 2, 1 }})
+local sla = tickets.check_sla('{ticket.Id}')
+return {{ count = #h, avg = avg, spike = spike.is_spike, allowed = sla.allowed_hours }}");
+
+        Assert.True(result.Success, result.Error);
+        var returned = Assert.IsType<Dictionary<string, object?>>(result.ReturnValue);
+        Assert.Equal(20.0, returned["count"]);       // count default 20
+        Assert.Equal(2.5, returned["avg"]);          // window default: all values
+        Assert.Equal(true, returned["spike"]);       // sensitivity default 2.5
+        Assert.Equal(4.0, returned["allowed"]);      // max_hours default: by priority (High = 4)
+    }
+
+    [Fact]
+    public async Task NumericArguments_OfTheWrongType_StillFailTheRun()
+    {
+        var result = await new LuaScriptEngine(new InMemoryPlantDataProvider()).ExecuteAsync("return telemetry.moving_average({ 1, 2 }, 'two')");
+        Assert.False(result.Success);
+    }
 }

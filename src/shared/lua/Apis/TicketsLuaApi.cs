@@ -82,9 +82,10 @@ public class TicketsLuaApi
             return state == null ? DynValue.Nil : DynValue.NewTable(EscalationLuaApi.StateToTable(script, state));
         });
 
-        // SLA Evaluation helper: Evaluates ticket response SLA
-        table["check_sla"] = (Func<string, double, DynValue>)((idStr, maxHours) =>
+        // SLA Evaluation helper: Evaluates ticket response SLA. max_hours is optional: left out, nil, 0 or less = by priority.
+        table["check_sla"] = (Func<string, DynValue, DynValue>)((idStr, maxHoursArg) =>
         {
+            double maxHours = LuaArguments.OptionalNumber(maxHoursArg, 0, "check_sla", "max_hours");
             var res = new Table(script);
             res["is_breached"] = false;
             res["elapsed_minutes"] = 0.0;

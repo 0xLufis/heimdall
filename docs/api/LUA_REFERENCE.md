@@ -160,10 +160,10 @@ error:
 * `string.rep` beyond 1,000,000 characters; budget overruns (time, memory, callback depth) on every runtime.
 * A machine, group or ticket write outside the owner's write scope in a trigger or scheduled run ([4.3](#43-identity-scope-rights-and-access-requests)).
 * On the agent: `require` of a name that is not a file of the package.
-* Calling a function with an argument of the wrong Lua type (a table where an id string is expected), or leaving out a
-  numeric argument of a server function (`get_history`'s count, `moving_average`'s window, `detect_spike`'s
-  sensitivity, `check_sla`'s hours: they are typed numbers, so pass `0` for "the default") is outside the conventions;
-  pass the documented types.
+* Calling a function with an argument of the wrong Lua type (a table where an id string is expected, a string that is
+  not a number where a number is expected) is outside the conventions; pass the documented types. The optional numeric
+  arguments of the server functions (`get_history`'s count, `moving_average`'s window, `detect_spike`'s sensitivity,
+  `check_sla`'s hours) may be left out or nil: that is the default, as on the agent.
 
 ### 3.3 Ids, keys and numbers
 
@@ -389,10 +389,10 @@ it can see; an unscoped run may also use a key that names no known station (a se
 | Function | Arguments | Returns | nil / false when | Right | Dry run |
 |---|---|---|---|---|---|
 | `telemetry.get_latest(machine_id, metric)` | | the newest value (number) | `nil`: no point, machine not visible | read | - |
-| `telemetry.get_history(machine_id, metric, count)` | `count`: 0 or less = 20, at most 1,000; the buffer holds 200 | array of `{ value, timestamp }`, **oldest first** (the newest is `h[#h]`) | empty array | read | - |
+| `telemetry.get_history(machine_id, metric[, count])` | `count`: left out, nil, 0 or less = 20, at most 1,000; the buffer holds 200 | array of `{ value, timestamp }`, **oldest first** (the newest is `h[#h]`) | empty array | read | - |
 | `telemetry.emit(machine_id, metric, value[, metadata])` | `machine_id`, `metric` at most 128 characters; `metadata` is accepted and not stored | `true` | `false`: empty `machine_id` or `metric`. Answers `true` also when the point is dropped (machine not visible, too long, buffer full) | none | `telemetry.emit` |
-| `telemetry.moving_average(values, window)` | `values`: array of numbers or of `{ value = n }` (as `get_history` returns); `window` 0 or less = all | the mean of the numbers among the last `window` entries | `nil`: empty array or no number in the window | - | - |
-| `telemetry.detect_spike(current, history, sensitivity)` | `history` as `values` above; `sensitivity` in standard deviations, 0 or less = 2.5 | `{ is_spike, deviation, mean, std_dev }`: `deviation` = distance of `current` from the mean of `history` in (population) standard deviations, 0 when the standard deviation is 0.0001 or less (a flat history never spikes); `is_spike` when it reaches `sensitivity`. Fewer than 3 numbers: `{ is_spike = false, deviation = 0, mean = current }` (no `std_dev`) | - | - | - |
+| `telemetry.moving_average(values[, window])` | `values`: array of numbers or of `{ value = n }` (as `get_history` returns); `window` left out, nil, 0 or less = all | the mean of the numbers among the last `window` entries | `nil`: empty array or no number in the window | - | - |
+| `telemetry.detect_spike(current, history[, sensitivity])` | `history` as `values` above; `sensitivity` in standard deviations, left out, nil, 0 or less = 2.5 | `{ is_spike, deviation, mean, std_dev }`: `deviation` = distance of `current` from the mean of `history` in (population) standard deviations, 0 when the standard deviation is 0.0001 or less (a flat history never spikes); `is_spike` when it reaches `sensitivity`. Fewer than 3 numbers: `{ is_spike = false, deviation = 0, mean = current }` (no `std_dev`) | - | - | - |
 | `telemetry.on_change(metric, handler)` | `handler(event)`; `metric` `'*'` = runs for every metric, after the metric's own handlers | `true` | `false`: empty metric, no function, 100 handlers already | - | - (this run only) |
 | `telemetry.process_change(machine_id, metric, old_value, new_value)` | | the event `{ machine_id, metric, old_value, new_value, delta, timestamp }` after calling the handlers of `metric`, then those of `'*'` (as `events.trigger`); a handler's Lua error is skipped | `nil`: no handler for `metric` or `'*'` | - | - |
 
@@ -420,7 +420,7 @@ return { current = current, avg10 = telemetry.moving_average(history, 10), spike
 | `tickets.update_status(id, status[, notes])` | `status`: text (not validated); `notes` appended to the description as `[Status Updated to <status>]: <notes>`; `Closed` / `Resolved` set the resolution time, `InProgress` the start time | `true` | `false`: not a GUID, `status` nil or blank, unknown, outside targets, refused, and `Closed` while blocking linked tasks are open (closure gate) | `tickets.write` | `tickets.update_status` |
 | `tickets.escalate(id, reason[, escalated_by[, target]])` | `escalated_by` default `LuaAutomation`; `target` nil = one matrix level up, `DedicatedEngineer` / `Management` = that level, other text = an external target; history source `Lua` | `true` | `false`: not a GUID, `reason` nil or blank, unknown, refused, the escalation service refused; outside the targets of a confined run (checked only for scripts with a run-as user) | `tickets.write` | `tickets.escalate` |
 | `tickets.escalation(id)` | | escalation state (below) | `nil`: not a GUID, unknown, not visible | read | - |
-| `tickets.check_sla(id, max_hours)` | `max_hours` greater than 0 overrides; 0 = by priority: Critical 2, High 4, Medium 8, Low 24, other 8 hours | `{ is_breached, elapsed_minutes, remaining_minutes, allowed_hours, priority, status }`: minutes since creation, rounded to 0.1; `is_breached` is false for `Resolved` / `Closed` | for an unknown ticket `{ is_breached = false, elapsed_minutes = 0, remaining_minutes = 0 }` without `allowed_hours` (test `allowed_hours` to tell) | read | - |
+| `tickets.check_sla(id[, max_hours])` | `max_hours` greater than 0 overrides; left out, nil or 0 = by priority: Critical 2, High 4, Medium 8, Low 24, other 8 hours | `{ is_breached, elapsed_minutes, remaining_minutes, allowed_hours, priority, status }`: minutes since creation, rounded to 0.1; `is_breached` is false for `Resolved` / `Closed` | for an unknown ticket `{ is_breached = false, elapsed_minutes = 0, remaining_minutes = 0 }` without `allowed_hours` (test `allowed_hours` to tell) | read | - |
 | `tickets.trigger_preventive_maintenance(machine_id, reason[, opts])` | `opts.title` (default `[SLA-PM] Preventive Maintenance: <reason>`), `opts.priority` (default `Medium`), `opts.sla_hours` (default 24, echoed), `opts.assigned_group` (alias `assigned_to`, default `Maintenance Team`) | a ticket as `create` with the description `Preventive maintenance triggered via SLA rule. Reason: <reason>` | as `create` | `tickets.write` | `tickets.create` |
 | `tickets.create_from_analytics(data)` | `machine_id`, `anomaly_type` (default `Anomaly Detected`), `confidence` (default 0.85), `recommended_action` (default `Inspect component`), `severity` (default `High`, becomes the priority) | a ticket `[ANALYTICS] <anomaly_type> on <machine_id>` whose description states the confidence in percent and the recommended action; `sla_hours` 2 for Critical, else 6 (echoed) | `nil` when `data` is nil; raises as `create` | `tickets.write` | `tickets.create` |
 
@@ -1200,16 +1200,16 @@ section of [LUA_AGENT_API.md](LUA_AGENT_API.md).
 | `tasks.overview([opts])` | S | [4.11](#411-tasks) |
 | `tasks.unblock(id, blocker)` | S | [4.11](#411-tasks) |
 | `tasks.update(id, fields)` | S | [4.11](#411-tasks) |
-| `telemetry.detect_spike(current, history, sensitivity)` | S, A | [4.8](#48-telemetry), [agent 4.7](LUA_AGENT_API.md#47-telemetry) |
+| `telemetry.detect_spike(current, history[, sensitivity])` | S, A | [4.8](#48-telemetry), [agent 4.7](LUA_AGENT_API.md#47-telemetry) |
 | `telemetry.emit(machine_id, metric, value[, metadata])` | S | [4.8](#48-telemetry) |
 | `telemetry.emit(key, value[, meta])` | A | [agent 4.7](LUA_AGENT_API.md#47-telemetry) |
-| `telemetry.get_history(machine_id, metric, count)` | S | [4.8](#48-telemetry) |
+| `telemetry.get_history(machine_id, metric[, count])` | S | [4.8](#48-telemetry) |
 | `telemetry.get_latest(machine_id, metric)` | S | [4.8](#48-telemetry) |
 | `telemetry.latest(key)` | A | [agent 4.7](LUA_AGENT_API.md#47-telemetry) |
-| `telemetry.moving_average(values, window)` | S, A | [4.8](#48-telemetry), [agent 4.7](LUA_AGENT_API.md#47-telemetry) |
+| `telemetry.moving_average(values[, window])` | S, A | [4.8](#48-telemetry), [agent 4.7](LUA_AGENT_API.md#47-telemetry) |
 | `telemetry.on_change(metric, handler)` | S | [4.8](#48-telemetry) |
 | `telemetry.process_change(machine_id, metric, old_value, new_value)` | S | [4.8](#48-telemetry) |
-| `tickets.check_sla(id, max_hours)` | S | [4.9](#49-tickets) |
+| `tickets.check_sla(id[, max_hours])` | S | [4.9](#49-tickets) |
 | `tickets.create(opts)` | S | [4.9](#49-tickets) |
 | `tickets.create_from_analytics(data)` | S | [4.9](#49-tickets) |
 | `tickets.escalate(id, reason[, escalated_by[, target]])` | S | [4.9](#49-tickets) |
