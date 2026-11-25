@@ -581,44 +581,6 @@ export function removeAttachmentFromTicket(scope: TicketScope, ticketId: string,
   }
 }
 
-export function reserveTicketInStore(
-  scope: TicketScope,
-  ticketId: string,
-  technicianName: string
-): MaintenanceTicket | undefined {
-  const ticket = findCachedTicket(scope, ticketId)
-  if (!ticket) return undefined
-
-  ticket.reservedBy = technicianName
-  ticket.assignedTechnicianName = technicianName
-  ticket.updatedAt = new Date().toISOString()
-  return ticket
-}
-
-export function qrPickupTicketInStore(
-  scope: TicketScope,
-  ticketId: string,
-  technicianName?: string
-): MaintenanceTicket | undefined {
-  const ticket = findCachedTicket(scope, ticketId)
-  if (!ticket) return undefined
-
-  const now = new Date()
-  ticket.qrScannedAt = now.toISOString()
-  ticket.startedAt = now.toISOString()
-  ticket.status = 'InProgress'
-  if (technicianName) {
-    ticket.assignedTechnicianName = technicianName
-    ticket.reservedBy = technicianName
-  }
-  const createdMs = new Date(ticket.createdAt).getTime()
-  if (!isNaN(createdMs) && createdMs > 0) {
-    ticket.reactionTimeMinutes = Math.max(0, Math.round(((now.getTime() - createdMs) / 60000) * 10) / 10)
-  }
-  ticket.updatedAt = now.toISOString()
-  return ticket
-}
-
 export function editTicketWithHistoryInStore(
   scope: TicketScope,
   ticketId: string,

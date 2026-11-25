@@ -8,6 +8,7 @@ import { backendAuthHeaders } from '~~/server/utils/backendProxy'
 import patchTicketHandler from '~~/server/api/tickets/[id].patch'
 import createTicketHandler from '~~/server/api/tickets/index.post'
 import reserveTicketHandler from '~~/server/api/tickets/[id]/reserve.post'
+import qrPickupHandler from '~~/server/api/tickets/[id]/qr-pickup.post'
 import commentHandler from '~~/server/api/tickets/[id]/comments.post'
 import {
   mapBackendTicketToStore,
@@ -104,6 +105,45 @@ describe('BFF -> backend calls run as the caller', () => {
     }))
     await expect(edit()).rejects.toMatchObject({ statusCode: 502 })
     expect(findCachedTicket(SYSTEM_TICKET_SCOPE, id)?.title).toBe('Spindle overheating')
+  })
+
+  // Review ssr-bff 4.2: reserve and QR pickup wrote the BFF copy, answered success and fired the backend write
+  // unawaited, so a refusal only logged and the BFF and backend diverged.
+  it('reserves and picks up only once the backend accepted, and passes its refusal on', async () => {
+    const id = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4f'
+    const lookup = { id, title: 'Gripper', status: 'Open', priority: 'High', pendingReason: 0, escalationHandoverState: 0 }
+    const post = (action: string) => ({
+      method: 'POST',
+      context: { params: { id }, auth: { user: { id: 'u1', name: 'Tess Tech' } } },
+      _requestBody: JSON.stringify({})
+    })
+    vi.stubGlobal('$fetch', vi.fn(async (url: string, opts: any = {}) => {
+      if (!opts.method) return lookup
+      throw Object.assign(new Error('conflict'), { statusCode: 409, data: { message: 'Already reserved by Max.' } })
+    }))
+    await expect(reserveTicketHandler(requestEvent({ cookie: 'better-auth.session_token=tok-123.signature' }, post('reserve'))))
+      .rejects.toMatchObject({ statusCode: 409, statusMessage: 'Already reserved by Max.' })
+    expect(findCachedTicket(SYSTEM_TICKET_SCOPE, id)?.reservedBy).toBeFalsy()
+
+    const calls: Array<{ url: string; body?: any; headers: Record<string, string> }> = []
+    vi.stubGlobal('$fetch', vi.fn(async (url: string, opts: any = {}) => {
+      if (!opts.method) return lookup
+      calls.push({ url, body: opts.body, headers: opts.headers })
+      return { ...lookup, status: url.endsWith('/qr-pickup') ? 'InProgress' : 'Open', assignedTo: 'Tess Tech' }
+    }))
+    const reserved: any = await reserveTicketHandler(requestEvent({ cookie: 'better-auth.session_token=tok-123.signature' }, post('reserve')))
+    expect(reserved.success).toBe(true)
+    expect(calls[0]).toMatchObject({ url: expect.stringMatching(new RegExp(`/api/v1/tickets/${id}/reserve$`)), body: { technician: 'Tess Tech' } })
+    expect(calls[0]!.headers.Authorization).toBe('Bearer tok-123')
+    const picked: any = await qrPickupHandler(requestEvent({ cookie: 'better-auth.session_token=tok-123.signature' }, post('qr-pickup')))
+    expect(picked.ticket.status).toBe('InProgress')
+
+    vi.stubGlobal('$fetch', vi.fn(async (_url: string, opts: any = {}) => {
+      if (!opts.method) return lookup
+      throw new Error('ECONNREFUSED')
+    }))
+    await expect(qrPickupHandler(requestEvent({ cookie: 'better-auth.session_token=tok-123.signature' }, post('qr-pickup'))))
+      .rejects.toMatchObject({ statusCode: 502, statusMessage: 'The Heimdall backend is unavailable; the ticket was not picked up.' })
   })
 })
 

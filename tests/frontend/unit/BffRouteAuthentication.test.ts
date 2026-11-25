@@ -93,10 +93,15 @@ describe('backend calls run as the caller', () => {
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer real-token')
   })
 
-  it('telemetry/templates answers an empty list when the backend refuses, and stores a PUT body as valueJson', async () => {
+  it('telemetry/templates passes a backend refusal on (never "nothing configured"), and stores a PUT body as valueJson', async () => {
     const refused = vi.fn(async () => new Response(JSON.stringify({ message: 'Forbidden' }), { status: 403, headers: { 'content-type': 'application/json' } }))
     stubBackend(refused)
-    expect(await telemetryTemplatesHandler(signedInAs('engineer', { method: 'GET' }))).toEqual([])
+    await expect(telemetryTemplatesHandler(signedInAs('engineer', { method: 'GET' }))).rejects.toMatchObject({ statusCode: 403 })
+    await expect(telemetryTemplatesHandler(signedInAs('engineer', { method: 'PUT', body: [] }))).rejects.toMatchObject({ statusCode: 403 })
+
+    const unset = vi.fn(async () => new Response(JSON.stringify({ key: 'TelemetryTemplates', valueJson: '{}' }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    stubBackend(unset)
+    expect(await telemetryTemplatesHandler(signedInAs('system_admin', { method: 'GET' }))).toEqual([])
 
     const stored = vi.fn(async () => new Response(JSON.stringify({ valueJson: '[]' }), { status: 200, headers: { 'content-type': 'application/json' } }))
     stubBackend(stored)

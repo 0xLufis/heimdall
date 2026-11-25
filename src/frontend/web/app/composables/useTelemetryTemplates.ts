@@ -1,7 +1,7 @@
 import { ref, computed } from 'vue'
 import type { TelemetryTemplate } from '~/types/telemetry'
 import { BUILTIN_TELEMETRY_TEMPLATES } from '~/utils/defaultTelemetryTemplates'
-import { asFetchError } from '~/utils/fetchError'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 const customTemplates = ref<TelemetryTemplate[]>([])
 
@@ -23,8 +23,7 @@ export const useTelemetryTemplates = () => {
         customTemplates.value = data
       }
     } catch (caught) {
-      const e = asFetchError(caught)
-      error.value = e?.message || 'Failed to fetch telemetry templates'
+      error.value = fetchErrorMessage(caught, 'Failed to fetch telemetry templates')
     } finally {
       isLoading.value = false
     }
@@ -39,8 +38,7 @@ export const useTelemetryTemplates = () => {
       })
       return true
     } catch (caught) {
-      const e = asFetchError(caught)
-      error.value = e?.message || 'Failed to persist templates'
+      error.value = fetchErrorMessage(caught, 'Failed to persist templates')
       return false
     } finally {
       isSaving.value = false

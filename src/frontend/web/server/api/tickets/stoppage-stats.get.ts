@@ -1,21 +1,12 @@
 import { defineEventHandler } from 'h3'
-import { computeStoppageStats, listCachedTickets } from '../../utils/ticketsStore'
-import { backendBaseUrl } from '../../utils/backendBaseUrl'
+import { backendRequest } from '../../utils/backendFetch'
 import { ticketCallerFor } from '../../utils/ticketAccess'
 
+/**
+ * Line-stop statistics of the last week (`GET /api/v1/tickets/stoppage-stats` as the caller). A refusal or failure is
+ * passed on (`backendError`); there is no answer from the BFF's ticket cache, which only decorates backend tickets.
+ */
 export default defineEventHandler(async (event) => {
-  // Backend calls run as the caller: session bearer and the session's organisation, never raw client headers.
   const caller = await ticketCallerFor(event)
-  try {
-    const res: Record<string, unknown> | null = await $fetch<Record<string, unknown>>(`${backendBaseUrl()}/api/v1/tickets/stoppage-stats`, {
-      headers: caller.headers
-    })
-    if (res && res.totalStoppageMinutesThisWeek !== undefined) {
-      return res
-    }
-  } catch {
-    // Backend unreachable: the caller's own cached tickets only.
-  }
-
-  return computeStoppageStats(listCachedTickets(caller.scope))
+  return await backendRequest<Record<string, unknown>>(event, 'tickets/stoppage-stats', caller.headers)
 })

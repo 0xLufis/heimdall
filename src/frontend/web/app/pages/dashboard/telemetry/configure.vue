@@ -46,7 +46,7 @@ import {
   type HostAssignmentEvaluation,
   type PaginationResult
 } from '~/utils/ouTagRuleEngine'
-import { asFetchError } from '~/utils/fetchError'
+import { fetchErrorMessage } from '~/utils/fetchError'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 
@@ -275,6 +275,9 @@ const { showSkeleton, track: trackInitialLoad } = useInitialLoad()
 
 onMounted(() => trackInitialLoad(loadConfiguration()))
 
+/** Set when the stored policy could not be loaded; saving is then refused. */
+const policyLoadError = ref('')
+
 async function loadConfiguration() {
   await Promise.all([fetchControllers(), fetchTemplates()])
 
@@ -290,12 +293,19 @@ async function loadConfiguration() {
           : [...defaultIndustrialRules]
       }
     }
-  } catch {
-    // Keep defaults
+    policyLoadError.value = ''
+  } catch (caught) {
+    // Not loaded (refused, unavailable): the defaults on screen are not the stored policy, so they are not saved over it.
+    policyLoadError.value = fetchErrorMessage(caught, 'The fleet telemetry policy could not be loaded.')
+    toast.error(policyLoadError.value)
   }
 }
 
 async function saveFleetPolicy() {
+  if (policyLoadError.value) {
+    toast.error(`${policyLoadError.value} Reload the page before saving.`)
+    return
+  }
   isSavingPolicy.value = true
   saveSuccess.value = false
   try {
@@ -307,8 +317,7 @@ async function saveFleetPolicy() {
     setTimeout(() => { saveSuccess.value = false }, 3000)
     toast.success('Telemetry policy saved successfully')
   } catch (caught) {
-    const err = asFetchError(caught)
-    toast.error(err?.message || 'Failed to save policy')
+    toast.error(fetchErrorMessage(caught, 'Failed to save policy'))
   } finally {
     isSavingPolicy.value = false
   }

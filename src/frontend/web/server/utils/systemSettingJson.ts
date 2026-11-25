@@ -1,7 +1,5 @@
 import { defineEventHandler, readBody, getMethod, createError } from 'h3'
-import { backendAuthHeaders } from './backendProxy'
-import { backendBaseUrl } from './backendBaseUrl'
-import { asFetchError } from '../../app/utils/fetchError'
+import { backendFetch } from './backendFetch'
 
 /** Shape of the backend's `GET/PUT /api/v1/SystemSettings/{key}` response. */
 interface SystemSettingResponse {
@@ -10,46 +8,44 @@ interface SystemSettingResponse {
 
 /**
  * A BFF route holding one JSON document in a backend system setting (`/api/v1/SystemSettings/{key}`,
- * SystemAdministration), called as the caller (session bearer and organisation only).
- * - GET answers the parsed document, or `emptyValue` when the setting is unset, unparsable or the
- *   backend refuses / is unreachable (the pages treat it as "nothing configured yet").
+ * SystemAdministration), called as the caller (`backendFetch`: session bearer and organisation only, 401 without a
+ * session).
+ * - GET answers the parsed document, or `emptyValue` when the setting is unset (the backend answers `{}` then)
+ *   or its stored value is not JSON.
  * - PUT / POST stores the request body (a JSON string as is, anything else serialised) and answers
- *   `{ success: true, res }`, or `{ success: false, error }` with `saveError` when the backend gave no message.
+ *   `{ success: true, res }` once the backend has stored it.
+ * - Backend refusals (401, 403, ...) and failures are thrown like every backend call (`backendError`): a refusal is
+ *   never answered as "nothing configured", a failed save never as `200 { success: false }`.
  * - Other methods are a 405.
  */
 export function systemSettingJsonHandler(key: string, emptyValue: unknown, saveError: string) {
-  const url = () => `${backendBaseUrl()}/api/v1/SystemSettings/${key}`
+  const path = `SystemSettings/${key}`
   return defineEventHandler(async (event) => {
     const method = getMethod(event)
-    const headers = await backendAuthHeaders(event)
-
     if (method === 'GET') {
+      const res = await backendFetch<SystemSettingResponse | null>(event, path)
+      if (!res?.valueJson) return emptyValue
       try {
-        const res: SystemSettingResponse | null = await $fetch<SystemSettingResponse>(url(), { headers })
-        if (!res?.valueJson) return emptyValue
-        try {
-          return JSON.parse(res.valueJson)
-        } catch {
-          return emptyValue
-        }
+        const parsed: unknown = JSON.parse(res.valueJson)
+        // The backend's answer for a setting that was never saved.
+        const unset = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) && Object.keys(parsed).length === 0
+        return unset ? emptyValue : parsed
       } catch {
+        console.warn(`[systemSetting] ${key} does not hold JSON; answering it as unset`)
         return emptyValue
       }
     }
 
     if (method === 'PUT' || method === 'POST') {
-      try {
-        const body = await readBody(event)
-        const valueJson = typeof body === 'string' ? body : JSON.stringify(body)
-        const res: SystemSettingResponse | null = await $fetch<SystemSettingResponse>(url(), {
-          method: 'PUT',
-          headers,
-          body: { valueJson }
-        })
-        return { success: true, res }
-      } catch (caught) {
-        return { success: false, error: asFetchError(caught).message || saveError }
-      }
+      const body = await readBody(event)
+      const valueJson = typeof body === 'string' ? body : JSON.stringify(body)
+      const res = await backendFetch<SystemSettingResponse>(event, path, {
+        method: 'PUT',
+        body: { valueJson },
+        rejectedMessage: saveError,
+        unavailableMessage: `${saveError}: the Heimdall backend is unavailable.`
+      })
+      return { success: true, res }
     }
 
     throw createError({ statusCode: 405, statusMessage: 'Method Not Allowed' })
