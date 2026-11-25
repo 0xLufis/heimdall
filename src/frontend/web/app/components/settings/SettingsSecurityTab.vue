@@ -136,14 +136,11 @@ async function fetchMfaStatus() {
 async function evaluateUserMfaPolicy() {
   evaluatingPolicy.value = true
   try {
-    const res: any = await $fetch('/api/system/mfa-policy/evaluate', {
-      method: 'POST',
-      body: {
-        role: userRole.value,
-        lastMfaAt: mfaState.value.lastVerifiedAt || undefined
-      }
+    // The backend evaluates its stored policy for the session's role (any signed-in user; the policy itself
+    // stays with system administrators).
+    mfaEvaluation.value = await $fetch('/api/proxy/v1/systemsettings/mfa-policy/me', {
+      query: mfaState.value.lastVerifiedAt ? { lastMfaAt: mfaState.value.lastVerifiedAt } : {}
     })
-    mfaEvaluation.value = res
   } catch (err) {
     console.error('Failed to evaluate MFA policy', err)
   } finally {

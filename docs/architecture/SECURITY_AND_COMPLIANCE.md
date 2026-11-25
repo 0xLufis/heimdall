@@ -341,11 +341,11 @@ To balance stringent security compliance (TISAX ISA 1.1) with operator usability
 | **`Technician`** | **Once a month (30 days)** | Minimizes distraction during physical line interventions while ensuring periodic identity verification. |
 | **Custom Groups** | **Configurable** | Custom intervals defined per security group via `/dashboard/admin/system-settings`. |
 
-### 8.1 Live Session Evaluation Engine (`server/utils/mfaPolicyStore.ts`)
+### 8.1 Live Session Evaluation Engine (backend `MfaPolicyController`)
 
 The policy evaluates session freshness as:
 $$\Delta t = t_{\text{current}} - t_{\text{last\_mfa}}$$
-and reports a required challenge when $\Delta t > \text{Threshold}_{\text{role}}$. Today this runs only on request (`POST /api/system/mfa-policy/evaluate`): no middleware applies it to protected mutations, and nothing answers HTTP 403 / `MFA_CHALLENGE_REQUIRED` yet (not implemented). TOTP enrollment (`server/utils/userMfaStore.ts`) is stored in the auth schema (Drizzle migration `0008_mfa_enrollment`):
+and reports a required challenge when $\Delta t > \text{Threshold}_{\text{role}}$. The policy is the backend's system setting `Auth.MfaPolicy` (`/api/v1/systemsettings/mfa-policy`: read, write and the sandbox's `POST .../evaluate` need `SystemAdministration`; `GET .../me` tells any signed-in user what it means for their own session role). The web app keeps no copy (the BFF's in-memory store and its unguarded `/api/system/mfa-policy` reads were removed, review ssr-bff 4.1 / 4.9). Today it runs only on request: no middleware applies it to protected mutations, and nothing answers HTTP 403 / `MFA_CHALLENGE_REQUIRED` yet (not implemented). TOTP enrollment (`server/utils/userMfaStore.ts`) is stored in the auth schema (Drizzle migration `0008_mfa_enrollment`):
 
 * `auth.mfa_enrollment`: one row per user. The secret is AES-256-GCM ciphertext (`server/utils/fieldEncryption.ts`; key derived with HKDF from `HEIMDALL_ENCRYPTION_KEY`, authenticated against the user id). Without the variable only development and test runs fall back to the development key; any other `NODE_ENV` fails closed. A setup in progress is kept in the `pending_*` columns for 15 minutes and does not disturb an active enrollment until verified.
 * `auth.mfa_backup_code`: ten one-time codes per issue, stored as HMAC-SHA-256 digests (keyed, bound to the user), so they are shown only at setup and on regeneration. A code is consumed by one conditional `UPDATE` and cannot be used twice.

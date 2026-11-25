@@ -71,7 +71,6 @@ describe('plant director: no system administration', () => {
   it('BFF system administration routes ask for a policy the plant director does not hold', () => {
     const server = path.resolve(__dirname, '../../../src/frontend/web/server/api')
     const routes: Array<[string, RegExp]> = [
-      ['system/mfa-policy.put.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['pki/trust-store/[id].delete.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       // Every write to global trust, like the backend's actions (review ui-02).
       ['pki/trust-store.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],

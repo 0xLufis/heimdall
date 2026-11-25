@@ -98,6 +98,9 @@ interface MfaRule {
   description?: string
 }
 
+/** True once the backend's policy was loaded; the form's starting values below are never saved over it. */
+const mfaPolicyLoaded = ref(false)
+const mfaPolicyError = ref('')
 const mfaPolicy = ref({
   enabled: true,
   defaultThreshold: '7d',
@@ -191,27 +194,22 @@ async function loadAllData() {
       console.warn('[system-settings] system settings unavailable; showing defaults:', err)
     }
 
-    // 2. MFA Policy
+    // 2. MFA Policy (the backend's, SystemAdministration). Not loaded: the form is not saved over it.
+    mfaPolicyLoaded.value = false
+    mfaPolicyError.value = ''
     try {
-      let mfaRes: any = null
-      try {
-        mfaRes = await $fetch('/api/proxy/v1/systemsettings/mfa-policy')
-      } catch {
-        mfaRes = await $fetch('/api/system/mfa-policy')
+      const mfaRes = await $fetch<typeof mfaPolicy.value>('/api/proxy/v1/systemsettings/mfa-policy')
+      if (mfaRes) {
+        mfaPolicy.value = mfaRes
+        mfaPolicyLoaded.value = true
       }
-      if (mfaRes) mfaPolicy.value = mfaRes
     } catch (err) {
-      console.warn('[system-settings] MFA policy unavailable; showing defaults:', err)
+      mfaPolicyError.value = fetchErrorMessage(err, 'The MFA policy could not be loaded.')
     }
 
     // 3. Active Directory OUs
     try {
-      let ousRes: any = null
-      try {
-        ousRes = await $fetch('/api/proxy/v1/activedirectory/ous')
-      } catch {
-        ousRes = await $fetch('/api/activedirectory/ous')
-      }
+      const ousRes = await $fetch<any>('/api/proxy/v1/activedirectory/ous')
       if (ousRes) adOus.value = ousRes
     } catch (err) {
       console.warn('[system-settings] Active Directory OUs unavailable:', err)
@@ -219,12 +217,7 @@ async function loadAllData() {
 
     // 5. OU Certificate Rules (counted on the AD tab; the Certificates tab lists them)
     try {
-      let rulesRes: any = null
-      try {
-        rulesRes = await $fetch('/api/proxy/v1/certificatemanagement/ou-rules')
-      } catch {
-        rulesRes = await $fetch('/api/pki/ou-rules')
-      }
+      const rulesRes = await $fetch<any>('/api/proxy/v1/certificatemanagement/ou-rules')
       if (rulesRes) ouRules.value = rulesRes
     } catch (err) {
       console.warn('[system-settings] OU certificate rules unavailable:', err)
@@ -276,18 +269,15 @@ async function saveCurrentCategory() {
         method: 'PUT',
         body: { valueJson: JSON.stringify(authPolicy.value) }
       })
-      // Save MFA Policy
-      try {
-        await $fetch('/api/proxy/v1/systemsettings/mfa-policy', {
-          method: 'PUT',
-          body: mfaPolicy.value
-        })
-      } catch {
-        await $fetch('/api/system/mfa-policy', {
-          method: 'PUT',
-          body: mfaPolicy.value
-        })
+      // Save MFA Policy: only one that was loaded, so a failed load never overwrites the stored policy with the
+      // form's starting values.
+      if (!mfaPolicyLoaded.value) {
+        throw new Error(mfaPolicyError.value || 'The MFA policy was not saved: it could not be loaded.')
       }
+      await $fetch('/api/proxy/v1/systemsettings/mfa-policy', {
+        method: 'PUT',
+        body: mfaPolicy.value
+      })
       // Save Admin Role Delegation (always both switches, as explicit booleans)
       try {
         await $fetch('/api/proxy/v1/systemsettings/admin-role-delegation', {
@@ -501,6 +491,9 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
             </div>
           </CardHeader>
           <CardContent class="space-y-4">
+            <p v-if="mfaPolicyError" class="text-xs text-destructive" role="alert">
+              {{ mfaPolicyError }} The values below are not the stored policy and will not be saved.
+            </p>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <label class="text-xs font-semibold text-muted-foreground">Default Timeout Threshold</label>

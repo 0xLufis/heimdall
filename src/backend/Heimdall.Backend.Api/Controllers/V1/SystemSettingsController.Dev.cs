@@ -77,7 +77,7 @@ public partial class SystemSettingsController
 
         await using var db = await _dbContextFactory.CreateDbContextAsync();
         var mfaSetting = await db.SystemSettings.FirstOrDefaultAsync(s => s.Key == "Auth.MfaPolicy");
-        var defaultMfa = JsonSerializer.Serialize(GetDefaultMfaPolicy());
+        var defaultMfa = JsonSerializer.Serialize(MfaPolicyController.GetDefaultMfaPolicy());
         if (mfaSetting == null)
         {
             db.SystemSettings.Add(new SystemSetting

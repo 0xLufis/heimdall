@@ -8,7 +8,6 @@ vi.mock('~~/server/utils/auth', () => ({
   auth: { api: { getSession: vi.fn(async () => (state.betterAuthUser ? { user: state.betterAuthUser } : null)) } }
 }))
 
-import mfaPolicyPutHandler from '~~/server/api/system/mfa-policy.put'
 import teamsOooPostHandler from '~~/server/api/integrations/teams/ooo.post'
 import dispatchHandler from '~~/server/api/telemetry/dispatch'
 import telemetryConfigHandler from '~~/server/api/telemetry/config'
@@ -46,12 +45,6 @@ beforeEach(() => {
 afterEach(() => {
   process.env = { ...ORIGINAL_ENV }
   vi.unstubAllGlobals()
-})
-
-describe('policy checks on BFF-only write routes', () => {
-  it('needs SystemAdministration to change the MFA policy', async () => {
-    await expect(mfaPolicyPutHandler(signedInAs('engineer', { method: 'PUT', body: { enabled: false } }))).rejects.toMatchObject({ statusCode: 403 })
-  })
 })
 
 describe('routes bound to the caller\'s own account', () => {

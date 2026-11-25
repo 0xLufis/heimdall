@@ -1,10 +1,15 @@
+using System.Reflection;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Heimdall.Backend.Api.Controllers.V1;
 using Heimdall.Backend.Api.Dtos;
+using Heimdall.Contracts.Security;
 using Heimdall.Shared.Data;
 using Heimdall.Shared.Entities;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -29,7 +34,7 @@ public class MfaAndActiveDirectoryTests
         var dbName = Guid.NewGuid().ToString();
         var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(dbName).Options;
         var factory = new TestDbContextFactory(options);
-        var controller = new SystemSettingsController(factory, NullLogger<SystemSettingsController>.Instance);
+        var controller = new MfaPolicyController(factory, NullLogger<MfaPolicyController>.Instance);
 
         var request = new MfaEvaluationRequestDto
         {
@@ -52,7 +57,7 @@ public class MfaAndActiveDirectoryTests
         var dbName = Guid.NewGuid().ToString();
         var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(dbName).Options;
         var factory = new TestDbContextFactory(options);
-        var controller = new SystemSettingsController(factory, NullLogger<SystemSettingsController>.Instance);
+        var controller = new MfaPolicyController(factory, NullLogger<MfaPolicyController>.Instance);
 
         // Within 7 days (e.g. 3 days ago) -> valid, not required
         var validReq = new MfaEvaluationRequestDto
@@ -84,7 +89,7 @@ public class MfaAndActiveDirectoryTests
         var dbName = Guid.NewGuid().ToString();
         var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(dbName).Options;
         var factory = new TestDbContextFactory(options);
-        var controller = new SystemSettingsController(factory, NullLogger<SystemSettingsController>.Instance);
+        var controller = new MfaPolicyController(factory, NullLogger<MfaPolicyController>.Instance);
 
         // Within 30 days (e.g. 15 days ago) -> valid
         var validReq = new MfaEvaluationRequestDto
@@ -109,13 +114,65 @@ public class MfaAndActiveDirectoryTests
         Assert.True(expiredRes.IsExpired);
     }
 
+    /// <summary>
+    /// <c>GET /api/v1/systemsettings/mfa-policy/me</c>: any signed-in user learns what the stored policy means for
+    /// them; the role is the session's, not a request value (the web app's former BFF copy of the policy is gone).
+    /// </summary>
+    [Fact]
+    public async Task MfaEvaluation_ForCaller_UsesTheSessionRoleAndTheStoredPolicy()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var factory = new TestDbContextFactory(options);
+        var controller = new MfaPolicyController(factory, NullLogger<MfaPolicyController>.Instance)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, "Technician")], "test"))
+                }
+            }
+        };
+
+        var recent = (await controller.EvaluateForCaller(DateTimeOffset.UtcNow.AddDays(-3), CancellationToken.None)).Result as OkObjectResult;
+        var recentEval = Assert.IsType<MfaEvaluationResultDto>(recent?.Value);
+        Assert.False(recentEval.MfaRequired);
+        Assert.Equal("30d", recentEval.AppliedThreshold);
+
+        // A stored policy wins over the default: technicians now re-verify every sign-in.
+        var policy = new MfaPolicyDto
+        {
+            Enabled = true,
+            DefaultThreshold = "7d",
+            Rules = [new MfaGroupRuleDto { TargetType = "role", TargetName = "Technician", ForceMfa = true, TimeoutThreshold = "always" }]
+        };
+        await controller.UpdateMfaPolicy(policy);
+        var stored = (await controller.EvaluateForCaller(DateTimeOffset.UtcNow.AddDays(-3), CancellationToken.None)).Result as OkObjectResult;
+        var storedEval = Assert.IsType<MfaEvaluationResultDto>(stored?.Value);
+        Assert.True(storedEval.MfaRequired);
+        Assert.Equal("always", storedEval.AppliedThreshold);
+    }
+
+    /// <summary>Reading, writing and testing the policy stay SystemAdministration (review ssr-bff 4.9); only the caller's own outcome is open to every signed-in user.</summary>
+    [Theory]
+    [InlineData(nameof(MfaPolicyController.GetMfaPolicy), AuthorizationPolicies.SystemAdministration)]
+    [InlineData(nameof(MfaPolicyController.UpdateMfaPolicy), AuthorizationPolicies.SystemAdministration)]
+    [InlineData(nameof(MfaPolicyController.EvaluateMfa), AuthorizationPolicies.SystemAdministration)]
+    [InlineData(nameof(MfaPolicyController.EvaluateForCaller), null)]
+    public void MfaPolicyEndpoints_RequireTheirPolicy(string action, string? policy)
+    {
+        var authorize = typeof(MfaPolicyController).GetMethod(action)!.GetCustomAttributes<AuthorizeAttribute>().Single();
+        Assert.Equal(policy, authorize.Policy);
+        Assert.Empty(typeof(MfaPolicyController).GetMethod(action)!.GetCustomAttributes<AllowAnonymousAttribute>());
+    }
+
     [Fact]
     public async Task MfaEvaluation_AnyCustomSecurityGroupRule_CanBeConfiguredAndEvaluated()
     {
         var dbName = Guid.NewGuid().ToString();
         var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(dbName).Options;
         var factory = new TestDbContextFactory(options);
-        var controller = new SystemSettingsController(factory, NullLogger<SystemSettingsController>.Instance);
+        var controller = new MfaPolicyController(factory, NullLogger<MfaPolicyController>.Instance);
 
         // Custom policy with QA group rule set to 24h
         var customPolicy = new MfaPolicyDto

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { CheckIcon, PlayIcon } from 'lucide-vue-next'
+import { fetchErrorMessage } from '~/utils/fetchError'
 
 /** Live MFA policy evaluation sandbox (System Settings, MFA tab): evaluates a role / groups / last-MFA preset against the saved policy. */
 // MFA Sandbox Simulator
@@ -13,6 +14,7 @@ const sandboxRole = ref('Engineer')
 const sandboxGroups = ref('Maintenance Leads, Automation Engineers')
 const sandboxPreset = ref<'now' | '2d' | '8d' | '35d' | 'none'>('2d')
 const sandboxResult = ref<any>(null)
+const sandboxError = ref('')
 const sandboxEvaluating = ref(false)
 
 async function runSandboxEvaluation() {
@@ -39,26 +41,16 @@ async function runSandboxEvaluation() {
       lastMfaAt
     }
 
-    let result: any = null
-    try {
-      result = await $fetch('/api/proxy/v1/systemsettings/mfa-policy/evaluate', {
-        method: 'POST',
-        body: payload
-      })
-    } catch {
-      result = await $fetch('/api/system/mfa-policy/evaluate', {
-        method: 'POST',
-        body: payload
-      })
-    }
-
-    sandboxResult.value = result
-  } catch {
-    sandboxResult.value = {
-      mfaRequired: true,
-      reason: 'Sandbox offline evaluation error',
-      appliedThreshold: 'error'
-    }
+    sandboxError.value = ''
+    // The backend evaluates against the stored policy (SystemAdministration); there is no other copy.
+    sandboxResult.value = await $fetch('/api/proxy/v1/systemsettings/mfa-policy/evaluate', {
+      method: 'POST',
+      body: payload
+    })
+  } catch (caught) {
+    // No invented outcome: the evaluation did not run.
+    sandboxResult.value = null
+    sandboxError.value = fetchErrorMessage(caught, 'The policy could not be evaluated.')
   } finally {
     sandboxEvaluating.value = false
   }
@@ -139,6 +131,10 @@ onMounted(() => {
           </div>
         </div>
       </div>
+
+      <p v-if="sandboxError" class="text-xs text-destructive" role="alert">
+        {{ sandboxError }}
+      </p>
 
       <!-- Sandbox Live Output -->
       <div v-if="sandboxResult" class="p-4 rounded-lg border" :class="sandboxResult.mfaRequired ? 'border-rose-500/40 bg-rose-500/10' : 'border-emerald-500/40 bg-emerald-500/10'">
