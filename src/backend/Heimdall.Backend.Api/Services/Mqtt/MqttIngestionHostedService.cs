@@ -404,52 +404,52 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
             switch (channel)
             {
                 case MqttTopics.SystemInfoChannel:
-                {
-                    var request = SystemInfoRequest.Parser.ParseFrom(payload);
-                    request.MachineIdentifier = BindPayloadIdentity(machineId, request.MachineIdentifier, channel);
-                    // Commands queued for this device go back on its commands topic; they count as delivered only
-                    // when that publish succeeded (otherwise they stay queued for the next report).
-                    var commandsTopic = MqttTopics.Commands(machineId);
-                    var response = await ingestionService.ProcessSystemInfoAsync(request, callerAuthKey, item.ReceivedAt,
-                        pending => PublishRawAsync(commandsTopic, pending.ToByteArray(), qos: 1, cancellationToken), cancellationToken);
-                    if (response.Commands.Count > 0)
                     {
-                        _logger.LogInformation("Dispatched {Count} commands to {MachineId} via topic {Topic}",
-                            response.Commands.Count, machineId, commandsTopic);
+                        var request = SystemInfoRequest.Parser.ParseFrom(payload);
+                        request.MachineIdentifier = BindPayloadIdentity(machineId, request.MachineIdentifier, channel);
+                        // Commands queued for this device go back on its commands topic; they count as delivered only
+                        // when that publish succeeded (otherwise they stay queued for the next report).
+                        var commandsTopic = MqttTopics.Commands(machineId);
+                        var response = await ingestionService.ProcessSystemInfoAsync(request, callerAuthKey, item.ReceivedAt,
+                            pending => PublishRawAsync(commandsTopic, pending.ToByteArray(), qos: 1, cancellationToken), cancellationToken);
+                        if (response.Commands.Count > 0)
+                        {
+                            _logger.LogInformation("Dispatched {Count} commands to {MachineId} via topic {Topic}",
+                                response.Commands.Count, machineId, commandsTopic);
+                        }
+                        break;
                     }
-                    break;
-                }
 
                 case MqttTopics.PlcMemoryChannel:
-                {
-                    if (TryReadPlcMemoryBatch(payload, out var memoryBatch))
                     {
-                        memoryBatch.MachineIdentifier = BindPayloadIdentity(machineId, memoryBatch.MachineIdentifier, channel);
-                        await ingestionService.ProcessPlcMemoryBatchAsync(memoryBatch, callerAuthKey, item.ReceivedAt, cancellationToken);
+                        if (TryReadPlcMemoryBatch(payload, out var memoryBatch))
+                        {
+                            memoryBatch.MachineIdentifier = BindPayloadIdentity(machineId, memoryBatch.MachineIdentifier, channel);
+                            await ingestionService.ProcessPlcMemoryBatchAsync(memoryBatch, callerAuthKey, item.ReceivedAt, cancellationToken);
+                        }
+                        else
+                        {
+                            var memoryBlock = AdsPlcMemoryBlock.Parser.ParseFrom(payload);
+                            await ingestionService.ProcessPlcMemoryAsync(machineId, memoryBlock, callerAuthKey, item.ReceivedAt, cancellationToken);
+                        }
+                        break;
                     }
-                    else
-                    {
-                        var memoryBlock = AdsPlcMemoryBlock.Parser.ParseFrom(payload);
-                        await ingestionService.ProcessPlcMemoryAsync(machineId, memoryBlock, callerAuthKey, item.ReceivedAt, cancellationToken);
-                    }
-                    break;
-                }
 
                 case MqttTopics.TelemetryChannel:
-                {
-                    var batch = TelemetryBatchRequest.Parser.ParseFrom(payload);
-                    batch.MachineIdentifier = BindPayloadIdentity(machineId, batch.MachineIdentifier, channel);
-                    await ingestionService.ProcessTelemetryBatchAsync(batch, callerAuthKey, cancellationToken);
-                    break;
-                }
+                    {
+                        var batch = TelemetryBatchRequest.Parser.ParseFrom(payload);
+                        batch.MachineIdentifier = BindPayloadIdentity(machineId, batch.MachineIdentifier, channel);
+                        await ingestionService.ProcessTelemetryBatchAsync(batch, callerAuthKey, cancellationToken);
+                        break;
+                    }
 
                 case MqttTopics.EventsChannel:
-                {
-                    var ev = AgentEventMessage.Parser.ParseFrom(payload);
-                    ev.MachineIdentifier = BindPayloadIdentity(machineId, ev.MachineIdentifier, channel);
-                    await ingestionService.ProcessAgentEventAsync(ev, callerAuthKey, cancellationToken);
-                    break;
-                }
+                    {
+                        var ev = AgentEventMessage.Parser.ParseFrom(payload);
+                        ev.MachineIdentifier = BindPayloadIdentity(machineId, ev.MachineIdentifier, channel);
+                        await ingestionService.ProcessAgentEventAsync(ev, callerAuthKey, cancellationToken);
+                        break;
+                    }
 
                 default:
                     _logger.LogWarning("Unrecognized MQTT subchannel: {Channel} on topic {Topic}", channel, topic);

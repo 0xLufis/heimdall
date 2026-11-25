@@ -107,20 +107,41 @@ public class GlobalSearchTests
 
         var stationA = new Machine
         {
-            Id = StationA, Name = "L01-OP020", DisplayName = "L01-OP020 – Robo-RFID Pallet Scanner", CustomIdentifier = "LINE-01-OP020",
-            PinnedObjectHandle = "L01-OP020", MachineType = "ConveyorTransfer", GroupId = "Line 01", Technology = "Test", OrganizationId = "org-a"
+            Id = StationA,
+            Name = "L01-OP020",
+            DisplayName = "L01-OP020 – Robo-RFID Pallet Scanner",
+            CustomIdentifier = "LINE-01-OP020",
+            PinnedObjectHandle = "L01-OP020",
+            MachineType = "ConveyorTransfer",
+            GroupId = "Line 01",
+            Technology = "Test",
+            OrganizationId = "org-a"
         };
         db.Machines.AddRange(
             stationA,
             new Machine
             {
-                Id = Guid.NewGuid(), Name = "L01-OP030", DisplayName = "L01-OP030 – Giga-Gluer Dispenser", CustomIdentifier = "LINE-01-OP030",
-                PinnedObjectHandle = "L01-OP030", MachineType = "Dispenser", GroupId = "Line 01", Technology = "Dispensing", OrganizationId = "org-a"
+                Id = Guid.NewGuid(),
+                Name = "L01-OP030",
+                DisplayName = "L01-OP030 – Giga-Gluer Dispenser",
+                CustomIdentifier = "LINE-01-OP030",
+                PinnedObjectHandle = "L01-OP030",
+                MachineType = "Dispenser",
+                GroupId = "Line 01",
+                Technology = "Dispensing",
+                OrganizationId = "org-a"
             },
             new Machine
             {
-                Id = Guid.NewGuid(), Name = "L02-OP020", DisplayName = "L02-OP020 – Cooling-Plate Applicator", CustomIdentifier = "LINE-02-OP020",
-                PinnedObjectHandle = "L02-OP020", MachineType = "Dispenser", GroupId = "Line 02", Technology = "Dispensing", OrganizationId = "org-b"
+                Id = Guid.NewGuid(),
+                Name = "L02-OP020",
+                DisplayName = "L02-OP020 – Cooling-Plate Applicator",
+                CustomIdentifier = "LINE-02-OP020",
+                PinnedObjectHandle = "L02-OP020",
+                MachineType = "Dispenser",
+                GroupId = "Line 02",
+                Technology = "Dispensing",
+                OrganizationId = "org-b"
             });
 
         db.ClientPcs.AddRange(

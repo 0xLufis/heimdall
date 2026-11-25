@@ -317,9 +317,21 @@ public static class TaskBoardRules
     /// <summary>A copy of a task (dry runs hand out changed copies without touching the stored row).</summary>
     public static TaskBoardTask Copy(TaskBoardTask t) => new()
     {
-        Id = t.Id, OrganizationId = t.OrganizationId, TaskKey = t.TaskKey, Title = t.Title, Description = t.Description,
-        Status = t.Status, Priority = t.Priority, Severity = t.Severity, Assignee = t.Assignee, AssigneeUserId = t.AssigneeUserId,
-        DueAt = t.DueAt, SortOrder = t.SortOrder, CreatedBy = t.CreatedBy, CreatedAt = t.CreatedAt, UpdatedAt = t.UpdatedAt,
+        Id = t.Id,
+        OrganizationId = t.OrganizationId,
+        TaskKey = t.TaskKey,
+        Title = t.Title,
+        Description = t.Description,
+        Status = t.Status,
+        Priority = t.Priority,
+        Severity = t.Severity,
+        Assignee = t.Assignee,
+        AssigneeUserId = t.AssigneeUserId,
+        DueAt = t.DueAt,
+        SortOrder = t.SortOrder,
+        CreatedBy = t.CreatedBy,
+        CreatedAt = t.CreatedAt,
+        UpdatedAt = t.UpdatedAt,
         CompletedAt = t.CompletedAt
     };
 

@@ -198,7 +198,11 @@ public class PluginSupervisionTests : IDisposable
     {
         var manifest = new PluginManifest
         {
-            PluginId = "svc", Version = "1.0.0", Entrypoint = "run.sh", ManifestSchemaVersion = 2, Kind = PluginKinds.Service,
+            PluginId = "svc",
+            Version = "1.0.0",
+            Entrypoint = "run.sh",
+            ManifestSchemaVersion = 2,
+            Kind = PluginKinds.Service,
             Service = new PluginServiceOptions { HealthCheckIntervalSeconds = 31_536_000 }
         };
         Assert.Contains(PluginManifestRules.Validate(manifest), p => p.Contains("HealthCheckIntervalSeconds"));
@@ -683,7 +687,11 @@ public class PluginSupervisionTests : IDisposable
 
         var manifest = new PluginManifest
         {
-            PluginId = "collector", Version = "1.0.0", Entrypoint = "run.sh", ManifestSchemaVersion = 2, Kind = PluginKinds.Service,
+            PluginId = "collector",
+            Version = "1.0.0",
+            Entrypoint = "run.sh",
+            ManifestSchemaVersion = 2,
+            Kind = PluginKinds.Service,
             Capabilities = new() { "network" },
             ConfigurationSchema = new PluginConfigurationSchema { Properties = new(StringComparer.OrdinalIgnoreCase) { ["target"] = new PluginConfigurationProperty { Type = "string" } } }
         };
@@ -736,7 +744,11 @@ public class PluginSupervisionTests : IDisposable
             launcher, dataRoot: Path.Combine(_root, "data"), tuneOptions: o => FastOptions(o.RestartPolicy));
         var manifest = new PluginManifest
         {
-            PluginId = "collector", Version = "1.0.0", Entrypoint = "run.sh", ManifestSchemaVersion = 2, Kind = PluginKinds.Service,
+            PluginId = "collector",
+            Version = "1.0.0",
+            Entrypoint = "run.sh",
+            ManifestSchemaVersion = 2,
+            Kind = PluginKinds.Service,
             ConfigurationSchema = new PluginConfigurationSchema { Properties = new(StringComparer.OrdinalIgnoreCase) { ["apiToken"] = new PluginConfigurationProperty { Type = "string", Secret = true } } }
         };
         var bundle = TestPluginSigning.Sign(new PluginPackageBundle { Manifest = manifest, Files = new Dictionary<string, string> { ["run.sh"] = "sleep 1000" } });
@@ -836,8 +848,12 @@ public class PluginSupervisionTests : IDisposable
         var (host, manager, _) = Host(builtIn);
         var manifest = new PluginManifest
         {
-            PluginId = "probe-cmd", Version = "1.0.0", Entrypoint = "run.sh", ManifestSchemaVersion = 2,
-            Capabilities = new List<string> { "plc.read" }, Confinement = new PluginConfinementOptions { Level = "strict" }
+            PluginId = "probe-cmd",
+            Version = "1.0.0",
+            Entrypoint = "run.sh",
+            ManifestSchemaVersion = 2,
+            Capabilities = new List<string> { "plc.read" },
+            Confinement = new PluginConfinementOptions { Level = "strict" }
         };
         var installed = await manager.InstallPluginAsync(TestPluginSigning.Sign(new PluginPackageBundle { Manifest = manifest, Files = new() { ["run.sh"] = "echo ok" } }));
         Assert.True(installed.Success, installed.Message);

@@ -428,7 +428,11 @@ public class RateLimitingTests : IClassFixture<CustomWebApplicationFactory>
         var factory = TestSupport.NewFactory("kiosk-identity");
         var kiosks = Enumerable.Range(1, 4).Select(i => new Heimdall.Shared.Entities.ClientPc
         {
-            Id = Guid.NewGuid(), Name = $"kiosk-{i}", Hostname = $"kiosk-{i}", MacAddress = $"02:00:00:00:00:5{i}", MachineIdentifier = $"HMD-KI-{i}"
+            Id = Guid.NewGuid(),
+            Name = $"kiosk-{i}",
+            Hostname = $"kiosk-{i}",
+            MacAddress = $"02:00:00:00:00:5{i}",
+            MachineIdentifier = $"HMD-KI-{i}"
         }).ToList();
         await using (var seed = factory.CreateDbContext())
         {

@@ -96,8 +96,12 @@ public class SkillsAndTicketTemplateTests : IClassFixture<CustomWebApplicationFa
 
     private static TicketErrorTemplateDto Template(string code, string category = "Error") => new()
     {
-        ErrorCode = code, Category = category, ShortDescription = $"{code} short", ErrorGroup = "Motion & Drive",
-        DefaultTags = new() { "#Motion", "#Motion", " " }, AffectedMachineTypes = new() { "Milling" },
+        ErrorCode = code,
+        Category = category,
+        ShortDescription = $"{code} short",
+        ErrorGroup = "Motion & Drive",
+        DefaultTags = new() { "#Motion", "#Motion", " " },
+        AffectedMachineTypes = new() { "Milling" },
         SampleFbState = new SampleFbStateDto { BlockName = "FB_Axis", State = "ERROR_STOP" }
     };
 

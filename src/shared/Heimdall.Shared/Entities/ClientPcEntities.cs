@@ -13,7 +13,7 @@ public partial class ClientPc
 {
     /// <summary>Unique identifier for the Client PC.</summary>
     public Guid Id { get; set; }
-    
+
     /// <summary>The name given to the Client PC.</summary>
     [Required, MaxLength(255)]
     public string Name { get; set; } = string.Empty;
@@ -32,7 +32,7 @@ public partial class ClientPc
     public string? MachineIdentifier { get; set; }
 
     /// <summary>The network hostname of the device.</summary>
-    public string? Hostname { get; set; } 
+    public string? Hostname { get; set; }
 
     /// <summary>Timestamp of the last successful heartbeat communication.</summary>
     public DateTimeOffset? LastOnline { get; set; }

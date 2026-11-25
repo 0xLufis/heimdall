@@ -159,12 +159,22 @@ public class FleetAnalyticsTests
         var cache = new FakeMemoryCacheService();
         await cache.SetAsync(StationTelemetryStore.Key(fresh.Id), new StationTelemetrySnapshot
         {
-            MachineId = fresh.Id, Availability = 90, Performance = 80, Quality = 100, PartsPerHour = 120, TargetPartsPerHour = 150,
-            TemperatureC = 41.5, OperationalStatus = "RUNNING", LastTelemetryAt = now.AddSeconds(-4)
+            MachineId = fresh.Id,
+            Availability = 90,
+            Performance = 80,
+            Quality = 100,
+            PartsPerHour = 120,
+            TargetPartsPerHour = 150,
+            TemperatureC = 41.5,
+            OperationalStatus = "RUNNING",
+            LastTelemetryAt = now.AddSeconds(-4)
         });
         await cache.SetAsync(StationTelemetryStore.Key(stale.Id), new StationTelemetrySnapshot
         {
-            MachineId = stale.Id, Oee = 71, OperationalStatus = "RUNNING", LastTelemetryAt = now.AddMinutes(-10)
+            MachineId = stale.Id,
+            Oee = 71,
+            OperationalStatus = "RUNNING",
+            LastTelemetryAt = now.AddMinutes(-10)
         });
 
         var tickets = new FakeMaintenanceTicketRepository
@@ -294,7 +304,9 @@ public class FleetAnalyticsTests
         var cache = new FakeMemoryCacheService();
         await cache.SetAsync(StationTelemetryStore.Key(machine.Id), new StationTelemetrySnapshot
         {
-            MachineId = machine.Id, VibrationMmS = 1.2, LastTelemetryAt = now.AddSeconds(-90)
+            MachineId = machine.Id,
+            VibrationMmS = 1.2,
+            LastTelemetryAt = now.AddSeconds(-90)
         });
         var service = Service(new FakeAssetRepository { Machines = { machine } }, cache: cache);
 
@@ -529,7 +541,9 @@ public class FleetAnalyticsTests
         var cache = new FakeMemoryCacheService();
         await cache.SetAsync(StationTelemetryStore.Key(machine.Id), new StationTelemetrySnapshot
         {
-            MachineId = machine.Id, TargetCycleTimeSeconds = 16, LastTelemetryAt = DateTimeOffset.UtcNow
+            MachineId = machine.Id,
+            TargetCycleTimeSeconds = 16,
+            LastTelemetryAt = DateTimeOffset.UtcNow
         });
         var service = new PredictiveMaintenanceService(new FakeAssetRepository { Machines = { machine } }, new FakeControllerRepository(),
             new FakeMaintenanceTicketRepository(), cache, NullLogger<PredictiveMaintenanceService>.Instance, telemetryHistory: history);

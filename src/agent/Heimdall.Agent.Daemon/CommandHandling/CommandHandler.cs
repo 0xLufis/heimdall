@@ -59,12 +59,12 @@ public class CommandHandler : ICommandHandler
 
         // Merge provided flags with environment defaults to ensure compatibility
         var envFlags = Heimdall.Contracts.Configuration.AgentFeatureFlags.FromEnvironment();
-        _featureFlags = featureFlags != null 
+        _featureFlags = featureFlags != null
             ? new Heimdall.Contracts.Configuration.AgentFeatureFlags
-              {
-                  EnableDebugFeatures = featureFlags.EnableDebugFeatures || envFlags.EnableDebugFeatures,
-                  EnableDevFeatures = featureFlags.EnableDevFeatures || envFlags.EnableDevFeatures
-              }
+            {
+                EnableDebugFeatures = featureFlags.EnableDebugFeatures || envFlags.EnableDebugFeatures,
+                EnableDevFeatures = featureFlags.EnableDevFeatures || envFlags.EnableDevFeatures
+            }
             : envFlags;
     }
 

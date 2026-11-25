@@ -54,9 +54,16 @@ public class ClientPcMetricHistoryTests
 
     private static ClientPcMetricMinute Minute(Guid pc, DateTimeOffset at, double cpu, double memory, double diskBytes, int samples = 1, string? organizationId = null) => new()
     {
-        ClientPcId = pc, BucketStart = at, OrganizationId = organizationId, SampleCount = samples,
-        CpuSum = cpu * samples, CpuCount = samples, MemorySum = memory * samples, MemoryCount = samples,
-        DiskFreeBytesSum = diskBytes * samples, DiskFreeCount = samples
+        ClientPcId = pc,
+        BucketStart = at,
+        OrganizationId = organizationId,
+        SampleCount = samples,
+        CpuSum = cpu * samples,
+        CpuCount = samples,
+        MemorySum = memory * samples,
+        MemoryCount = samples,
+        DiskFreeBytesSum = diskBytes * samples,
+        DiskFreeCount = samples
     };
 
     private static ClientPcMetricsDto Body(ActionResult<ClientPcMetricsDto> result) => Assert.IsType<ClientPcMetricsDto>(result.Value);
@@ -227,7 +234,7 @@ public class ClientPcMetricHistoryTests
                 Minute(pc, start.AddMinutes(-1), 99, 99, 1),                // before the window
                 Minute(pc, start, 20, 30, 128849018880, samples: 12),
                 new ClientPcMetricMinute { ClientPcId = pc, BucketStart = start.AddMinutes(1), SampleCount = 4, CpuSum = 87.2, CpuCount = 4 }, // CPU only
-                // start + 2 min: no report
+                                                                                                                                               // start + 2 min: no report
                 Minute(pc, start.AddMinutes(3), 40, 50, 100),
                 Minute(pc, start.AddMinutes(4), 99, 99, 1),                 // 'to' is exclusive
                 Minute(Guid.NewGuid(), start, 77, 77, 77));                 // another client PC
@@ -429,7 +436,9 @@ public sealed class ClientPcMetricEndpointTests : IClassFixture<CustomWebApplica
     {
         var request = new SystemInfoRequest
         {
-            Hostname = "IPC-METRICS-01", MachineIdentifier = "HW-METRICS-01", MacAddress = "00:1B:44:11:3A:C1",
+            Hostname = "IPC-METRICS-01",
+            MachineIdentifier = "HW-METRICS-01",
+            MacAddress = "00:1B:44:11:3A:C1",
             DiskInfo = new DiskInfo { TotalFreeGb = 120, OsDriveFreeGb = 60 }
         };
         request.Components.Add(new InventoryComponent { Name = "Live Telemetry", Type = "Telemetry", DataJson = "{\"CpuLoad\":\"21.8%\",\"CpuUsagePercent\":21.8}" });

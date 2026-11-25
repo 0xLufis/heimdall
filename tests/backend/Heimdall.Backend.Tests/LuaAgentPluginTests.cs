@@ -38,19 +38,19 @@ public class LuaAgentPluginTests : IDisposable
 
     private static PluginManifest LuaManifest(string id = "lua-test", string kind = PluginKinds.Command, IEnumerable<string>? capabilities = null,
         PluginLuaOptions? lua = null, PluginConfigurationSchema? schema = null) => new()
-    {
-        PluginId = id,
-        Name = id,
-        Version = "1.0.0",
-        Entrypoint = "main.lua",
-        RuntimeType = "Lua",
-        ManifestSchemaVersion = 2,
-        Kind = kind,
-        Capabilities = (capabilities ?? Array.Empty<string>()).ToList(),
-        Lua = lua,
-        ConfigurationSchema = schema,
-        IsSigned = true
-    };
+        {
+            PluginId = id,
+            Name = id,
+            Version = "1.0.0",
+            Entrypoint = "main.lua",
+            RuntimeType = "Lua",
+            ManifestSchemaVersion = 2,
+            Kind = kind,
+            Capabilities = (capabilities ?? Array.Empty<string>()).ToList(),
+            Lua = lua,
+            ConfigurationSchema = schema,
+            IsSigned = true
+        };
 
     private static PluginPackageBundle Bundle(PluginManifest manifest, string main, Dictionary<string, string>? more = null)
     {
@@ -93,7 +93,12 @@ public class LuaAgentPluginTests : IDisposable
         string dataRoot = Path.Combine(_root, "plugins");
         return new Rig
         {
-            Config = config, Registry = registry, Plc = plc, Audit = auditLog, Services = services, DataRoot = dataRoot,
+            Config = config,
+            Registry = registry,
+            Plc = plc,
+            Audit = auditLog,
+            Services = services,
+            DataRoot = dataRoot,
             Engine = new LuaPluginEngine(services, dataRoot, NullLoggerFactory.Instance)
         };
     }
@@ -684,7 +689,8 @@ public class LuaAgentPluginTests : IDisposable
         var processManifest = new PluginManifest { PluginId = "proc", Name = "proc", Version = "1.0.0", Entrypoint = "run.sh", RuntimeType = "Shell", ManifestSchemaVersion = 2 };
         var installedProcess = await manager.InstallPluginAsync(TestPluginSigning.Sign(new PluginPackageBundle
         {
-            Manifest = processManifest, Files = new Dictionary<string, string> { ["run.sh"] = "echo hi" }
+            Manifest = processManifest,
+            Files = new Dictionary<string, string> { ["run.sh"] = "echo hi" }
         }));
         // The process plugin's own confinement rules decide its install (this host may refuse it); a Lua plugin needs none.
         var result = await manager.ExecutePluginAsync("calc");
@@ -934,8 +940,13 @@ internal sealed class FakePlcDriver : IPlcDriver
 
     public PlcDriverHealth GetHealth() => new()
     {
-        Name = Config.Name, Kind = Config.Kind, Endpoint = Config.Endpoint, State = "Connected", Connected = true,
-        PointsConfigured = _values.Count, PointsGood = _values.Values.Count(v => v.IsGood)
+        Name = Config.Name,
+        Kind = Config.Kind,
+        Endpoint = Config.Endpoint,
+        State = "Connected",
+        Connected = true,
+        PointsConfigured = _values.Count,
+        PointsGood = _values.Values.Count(v => v.IsGood)
     };
 
     public void RecordPublished(DateTimeOffset at) { }
@@ -954,7 +965,10 @@ internal sealed class FakeWritingPlcDriver : IPlcDriver, IPlcWriter
 
     public FakeWritingPlcDriver(string name) => Config = new PlcDriverConfig
     {
-        Name = name, Kind = PlcDriverKinds.Ads, Endpoint = "5.80.201.44.1.1:851", Ads = new AdsDriverOptions { BridgeInstance = "MAIN.fbBridge" }
+        Name = name,
+        Kind = PlcDriverKinds.Ads,
+        Endpoint = "5.80.201.44.1.1:851",
+        Ads = new AdsDriverOptions { BridgeInstance = "MAIN.fbBridge" }
     };
 
     public ConcurrentQueue<(string Member, object? Value)> Writes { get; } = new();

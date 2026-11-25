@@ -295,7 +295,7 @@ public class InventoryController : ControllerBase
             item.TemplateId = template.Id;
         }
         var created = await _assetRepository.CreateAsync(item);
-        
+
         await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);
         await NotifyItemsChangedAsync(InventoryChangeSources.Created, created.OrganizationId, created.Id);
 

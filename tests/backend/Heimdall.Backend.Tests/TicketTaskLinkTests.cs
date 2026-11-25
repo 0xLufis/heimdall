@@ -893,7 +893,10 @@ public class TicketTaskLinkTests
         var jira = JiraConnection();
         var generic = new TaskTrackerConnection
         {
-            Name = "Tracker", Provider = TaskTrackerProviders.Generic, ApiToken = "tok-456", WebhookSecret = "s",
+            Name = "Tracker",
+            Provider = TaskTrackerProviders.Generic,
+            ApiToken = "tok-456",
+            WebhookSecret = "s",
             SettingsJson = "{\"statusUrlTemplate\":\"https://tracker.acme.test/api/issues/{key}\"}"
         };
         w.Db.TaskTrackerConnections.AddRange(jira, generic);
@@ -928,7 +931,8 @@ public class TicketTaskLinkTests
         Assert.Equal(("https://acme2.atlassian.net", "tok-new"), (moved.BaseUrl, moved.ApiToken));
         Assert.IsType<OkObjectResult>((await Controller().Update(generic.Id, new UpsertTaskTrackerConnectionRequest
         {
-            ApiToken = string.Empty, SettingsJson = "{\"statusUrlTemplate\":\"https://other.example/issues/{key}\"}"
+            ApiToken = string.Empty,
+            SettingsJson = "{\"statusUrlTemplate\":\"https://other.example/issues/{key}\"}"
         }, default)).Result);
         Assert.Null((await StoredAsync(generic.Id)).ApiToken);
     }
@@ -947,7 +951,12 @@ public class TicketTaskLinkTests
         }
         UpsertTaskTrackerConnectionRequest Jira(string? org = null) => new()
         {
-            Name = "J", Provider = "jira", BaseUrl = "https://a.atlassian.net", Username = "a@b.c", ApiToken = "t", OrganizationId = org
+            Name = "J",
+            Provider = "jira",
+            BaseUrl = "https://a.atlassian.net",
+            Username = "a@b.c",
+            ApiToken = "t",
+            OrganizationId = org
         };
 
         Assert.IsType<BadRequestObjectResult>((await Admin().Create(Jira(), default)).Result);

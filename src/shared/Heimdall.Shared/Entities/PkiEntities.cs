@@ -18,16 +18,16 @@ public class ClientCertificateRecord
     /// </summary>
     [MaxLength(255)]
     public string? OrganizationId { get; set; }
-    
+
     [Required, MaxLength(255)]
     public string CommonName { get; set; } = string.Empty;
-    
+
     [Required, MaxLength(128)]
     public string Thumbprint { get; set; } = string.Empty;
-    
+
     public DateTimeOffset ValidFrom { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset ValidTo { get; set; } = DateTimeOffset.UtcNow.AddYears(1);
-    
+
     [MaxLength(50)]
     public string Status { get; set; } = "Active"; // Active, Revoked, Expired
 
@@ -41,7 +41,7 @@ public class ClientCertificateRecord
     /// <summary>RFC 5280 CRLReason name (<see cref="System.Security.Cryptography.X509Certificates.X509RevocationReason"/>), e.g. KeyCompromise.</summary>
     [MaxLength(32)]
     public string? RevocationReason { get; set; }
-    
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     [MaxLength(500)]

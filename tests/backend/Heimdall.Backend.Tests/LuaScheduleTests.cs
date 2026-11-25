@@ -185,8 +185,15 @@ public class LuaScheduleTests
         {
             var schedule = new LuaScriptSchedule
             {
-                ScriptId = scriptId, OrganizationId = org, Kind = LuaScheduleKind.Cron, CronExpression = cron, TimeZoneId = "UTC",
-                NextRunAt = nextRunAt, MissedRunPolicy = policy, TimeoutSeconds = timeout, Enabled = enabled,
+                ScriptId = scriptId,
+                OrganizationId = org,
+                Kind = LuaScheduleKind.Cron,
+                CronExpression = cron,
+                TimeZoneId = "UTC",
+                NextRunAt = nextRunAt,
+                MissedRunPolicy = policy,
+                TimeoutSeconds = timeout,
+                Enabled = enabled,
                 TargetStationIds = new List<string> { "st-1" }
             };
             await using var db = Db();

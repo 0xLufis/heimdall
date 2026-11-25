@@ -60,7 +60,13 @@ public static class LifecycleReportBuilder
     private static JsonArray Recoveries(IReadOnlyList<RecoveryNotice> recoveries) =>
         new(recoveries.Select(r => (JsonNode?)JsonSerializer.SerializeToNode(new
         {
-            r.Component, r.File, r.Defect, r.RecoveredFrom, r.Severity, r.Detail, r.AtUtc
+            r.Component,
+            r.File,
+            r.Defect,
+            r.RecoveredFrom,
+            r.Severity,
+            r.Detail,
+            r.AtUtc
         }, PayloadOptions)).ToArray());
 
     public static AgentEventMessage Stopping(string machineIdentifier, string hostname, AgentSession session, BootInfo boot, StopInfo stop)
@@ -110,16 +116,16 @@ public static class LifecycleReportBuilder
 
     private static AgentEventMessage Message(string machineIdentifier, string hostname, string eventId, string level, string text,
         DateTimeOffset at, JsonObject payload) => new()
-    {
-        MachineIdentifier = machineIdentifier,
-        Hostname = hostname,
-        EventId = eventId,
-        Source = LifecycleContract.Source,
-        Level = level,
-        Message = Heimdall.Contracts.Sanitization.StringSanitizer.Truncate(text, MaxMessageLength),
-        Timestamp = Timestamp.FromDateTimeOffset(at),
-        PayloadJson = payload.ToJsonString()
-    };
+        {
+            MachineIdentifier = machineIdentifier,
+            Hostname = hostname,
+            EventId = eventId,
+            Source = LifecycleContract.Source,
+            Level = level,
+            Message = Heimdall.Contracts.Sanitization.StringSanitizer.Truncate(text, MaxMessageLength),
+            Timestamp = Timestamp.FromDateTimeOffset(at),
+            PayloadJson = payload.ToJsonString()
+        };
 
     private static string WorstOf(string level, IEnumerable<string> others)
     {

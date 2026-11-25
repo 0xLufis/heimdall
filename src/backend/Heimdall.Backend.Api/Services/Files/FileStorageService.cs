@@ -128,15 +128,31 @@ public sealed class FileStorageService : IFileStorageService
             .OrderByDescending(f => f.CreatedAt)
             .Select(f => new StoredFile
             {
-                Id = f.Id, Kind = f.Kind, OwnerId = f.OwnerId, OrganizationId = f.OrganizationId, FileName = f.FileName,
-                ContentType = f.ContentType, SizeBytes = f.SizeBytes, Sha256 = f.Sha256, CreatedBy = f.CreatedBy, CreatedAt = f.CreatedAt
+                Id = f.Id,
+                Kind = f.Kind,
+                OwnerId = f.OwnerId,
+                OrganizationId = f.OrganizationId,
+                FileName = f.FileName,
+                ContentType = f.ContentType,
+                SizeBytes = f.SizeBytes,
+                Sha256 = f.Sha256,
+                CreatedBy = f.CreatedBy,
+                CreatedAt = f.CreatedAt
             })
             .ToListAsync(cancellationToken);
 
     private static StoredFile WithoutContent(StoredFile f) => new()
     {
-        Id = f.Id, Kind = f.Kind, OwnerId = f.OwnerId, OrganizationId = f.OrganizationId, FileName = f.FileName,
-        ContentType = f.ContentType, SizeBytes = f.SizeBytes, Sha256 = f.Sha256, CreatedBy = f.CreatedBy, CreatedAt = f.CreatedAt
+        Id = f.Id,
+        Kind = f.Kind,
+        OwnerId = f.OwnerId,
+        OrganizationId = f.OrganizationId,
+        FileName = f.FileName,
+        ContentType = f.ContentType,
+        SizeBytes = f.SizeBytes,
+        Sha256 = f.Sha256,
+        CreatedBy = f.CreatedBy,
+        CreatedAt = f.CreatedAt
     };
 
     public async Task<StoredFile?> GetAsync(string kind, Guid ownerId, Guid fileId, CancellationToken cancellationToken = default)

@@ -39,13 +39,22 @@ public class SecurityReviewTenantIsolationTests
         var (factory, _, foreign) = TwoTenants("snapshots");
         var snapshot = new DiagnosticSnapshot
         {
-            Id = Guid.NewGuid(), ClientPcId = foreign.Id, Hostname = "PC-B", SnapshotPayloadJson = "{\"secret\":true}",
-            PayloadHashSha256 = "x", OrganizationId = "org-b"
+            Id = Guid.NewGuid(),
+            ClientPcId = foreign.Id,
+            Hostname = "PC-B",
+            SnapshotPayloadJson = "{\"secret\":true}",
+            PayloadHashSha256 = "x",
+            OrganizationId = "org-b"
         };
         // A snapshot stamped with the wrong organization (an older platform-admin capture) must not leak either.
         var misStamped = new DiagnosticSnapshot
         {
-            Id = Guid.NewGuid(), ClientPcId = foreign.Id, Hostname = "PC-B", SnapshotPayloadJson = "{}", PayloadHashSha256 = "y", OrganizationId = "org-a"
+            Id = Guid.NewGuid(),
+            ClientPcId = foreign.Id,
+            Hostname = "PC-B",
+            SnapshotPayloadJson = "{}",
+            PayloadHashSha256 = "y",
+            OrganizationId = "org-a"
         };
         await using (var db = factory.CreateDbContext())
         {
@@ -98,7 +107,10 @@ public class SecurityReviewTenantIsolationTests
         // A slot of another organization's machine cannot be filled by naming one's own machine.
         var swap = await bridge.AssignPartAsync(new Heimdall.Contracts.Machine.AssignPartToComponentRequestDto
         {
-            MachineId = ownMachine.Id, ExistingComponentId = foreignComponent.Id, PartId = ownPart.Id, SwappedByUserId = "u-a"
+            MachineId = ownMachine.Id,
+            ExistingComponentId = foreignComponent.Id,
+            PartId = ownPart.Id,
+            SwappedByUserId = "u-a"
         });
         Assert.False(swap.Success);
         await using var check = factory.CreateDbContext();
@@ -356,7 +368,10 @@ public class SecurityReviewTenantIsolationTests
         // Over-posted organization and a nested machine graph of another organization are not taken.
         var smuggled = new MaintenanceTicket
         {
-            Title = "Leak", Priority = "Low", OrganizationId = "org-b", TicketNumber = "B-0001",
+            Title = "Leak",
+            Priority = "Low",
+            OrganizationId = "org-b",
+            TicketNumber = "B-0001",
             Machine = new Machine { Id = Guid.NewGuid(), Name = "Injected", OrganizationId = "org-b" }
         };
         var created = Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>((await controller.CreateTicket(smuggled)).Result).Value);
@@ -386,7 +401,10 @@ public class SecurityReviewTenantIsolationTests
         };
         var result = await controller.CreateClientPc(new ClientPc
         {
-            Name = "PC-NEW", Hostname = "PC-NEW", MacAddress = "02:00:00:00:00:0C", OrganizationId = "org-b",
+            Name = "PC-NEW",
+            Hostname = "PC-NEW",
+            MacAddress = "02:00:00:00:00:0C",
+            OrganizationId = "org-b",
             CertificateThumbprint = "STOLEN",
             PendingCommands = { new QueuedAgentCommand { Id = Guid.NewGuid(), Type = "UPDATE_CONFIG", Payload = "{}", OrganizationId = "org-b" } }
         });

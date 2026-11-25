@@ -425,13 +425,15 @@ public partial class DelegationRecipeService
         {
             string techKey = g.Discipline.ToString();
             var coveredMachines = allMachines
-                .Where(m => {
+                .Where(m =>
+                {
                     var mTechs = GetEffectiveTechnologies(m);
                     return mTechs.Any(t => string.Equals(t, techKey, StringComparison.OrdinalIgnoreCase) ||
                                            t.Contains(techKey, StringComparison.OrdinalIgnoreCase) ||
                                            techKey.Contains(t, StringComparison.OrdinalIgnoreCase));
                 })
-                .Select(m => {
+                .Select(m =>
+                {
                     bool isSuperseded = directlyDedicatedMachines.Any(d => d.MachineId == m.Id &&
                         (string.Equals(d.Technology, techKey, StringComparison.OrdinalIgnoreCase) || string.Equals(d.Technology, "General", StringComparison.OrdinalIgnoreCase)));
                     return new DedicatedMachineItemDto

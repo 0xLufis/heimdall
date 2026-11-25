@@ -219,12 +219,22 @@ public class InventoryFilterAndDomainEndpointsTests
 
         var unknown = await controller.CreateRule(new TechnicianRule
         {
-            Name = "Escalation", TechnicianId = "tech-new", TechnicianName = "Mallory", TechnicianEmail = "m@evil", ScopeType = "technology", TargetId = "Robotics", AssignedByRole = "system_admin"
+            Name = "Escalation",
+            TechnicianId = "tech-new",
+            TechnicianName = "Mallory",
+            TechnicianEmail = "m@evil",
+            ScopeType = "technology",
+            TargetId = "Robotics",
+            AssignedByRole = "system_admin"
         }, CancellationToken.None);
         Assert.IsType<BadRequestObjectResult>(unknown.Result);
         var unknownBackup = await controller.CreateRule(new TechnicianRule
         {
-            Name = "Escalation", TechnicianId = "tech-known", BackupTechnicianId = "tech-ghost", ScopeType = "technology", TargetId = "Robotics"
+            Name = "Escalation",
+            TechnicianId = "tech-known",
+            BackupTechnicianId = "tech-ghost",
+            ScopeType = "technology",
+            TargetId = "Robotics"
         }, CancellationToken.None);
         Assert.IsType<BadRequestObjectResult>(unknownBackup.Result);
 

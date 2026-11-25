@@ -70,7 +70,10 @@ public class SurrogateSafeCutTests
 
         var stored = await new ControllerRepository(db).AddCrashReportAsync(new AgentCrashReport
         {
-            MachineIdentifier = "m-cut", Hostname = Straddling(255), Reason = Straddling(1000), ExceptionType = Straddling(512)
+            MachineIdentifier = "m-cut",
+            Hostname = Straddling(255),
+            Reason = Straddling(1000),
+            ExceptionType = Straddling(512)
         });
 
         Assert.NotNull(stored);

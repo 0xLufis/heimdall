@@ -25,15 +25,25 @@ public class DeviceIdentityTakeoverTests
         var factory = TestSupport.NewFactory(prefix);
         var victim = new ClientPc
         {
-            Id = Guid.NewGuid(), Name = "PC-VICTIM", Hostname = "ipc-victim", MacAddress = "02:00:00:00:00:01",
-            MachineIdentifier = "HMD-VICTIM", OrganizationId = "org-b", LastOnline = Now
+            Id = Guid.NewGuid(),
+            Name = "PC-VICTIM",
+            Hostname = "ipc-victim",
+            MacAddress = "02:00:00:00:00:01",
+            MachineIdentifier = "HMD-VICTIM",
+            OrganizationId = "org-b",
+            LastOnline = Now
         };
         await using var db = factory.CreateDbContext();
         db.ClientPcs.Add(victim);
         db.QueuedAgentCommands.Add(new QueuedAgentCommand
         {
-            Id = Guid.NewGuid(), ClientPcId = victim.Id, Type = "UPDATE_CONFIG", Payload = "{\"secret\":\"s3cr3t\"}",
-            TargetMachineIdentifier = "HMD-VICTIM", CreatedAt = Now, OrganizationId = "org-b"
+            Id = Guid.NewGuid(),
+            ClientPcId = victim.Id,
+            Type = "UPDATE_CONFIG",
+            Payload = "{\"secret\":\"s3cr3t\"}",
+            TargetMachineIdentifier = "HMD-VICTIM",
+            CreatedAt = Now,
+            OrganizationId = "org-b"
         });
         await db.SaveChangesAsync();
         return (factory, victim);
@@ -50,7 +60,9 @@ public class DeviceIdentityTakeoverTests
         await using var db = factory.CreateDbContext();
         var response = await Ingestion(factory, db).ProcessSystemInfoAsync(new SystemInfoRequest
         {
-            Hostname = "attacker", MachineIdentifier = "HMD-ATTACKER", MacAddress = victim.MacAddress,
+            Hostname = "attacker",
+            MachineIdentifier = "HMD-ATTACKER",
+            MacAddress = victim.MacAddress,
             LastOnline = Timestamp.FromDateTimeOffset(Now)
         });
 
@@ -69,7 +81,9 @@ public class DeviceIdentityTakeoverTests
         await using var db = factory.CreateDbContext();
         var response = await Ingestion(factory, db).ProcessSystemInfoAsync(new SystemInfoRequest
         {
-            Hostname = victim.Hostname, MachineIdentifier = "HMD-ATTACKER", MacAddress = "02:00:00:00:00:99",
+            Hostname = victim.Hostname,
+            MachineIdentifier = "HMD-ATTACKER",
+            MacAddress = "02:00:00:00:00:99",
             LastOnline = Timestamp.FromDateTimeOffset(Now)
         });
 
@@ -91,7 +105,9 @@ public class DeviceIdentityTakeoverTests
         await using var db = factory.CreateDbContext();
         var response = await Ingestion(factory, db).ProcessSystemInfoAsync(new SystemInfoRequest
         {
-            Hostname = "ipc-victim-renamed", MachineIdentifier = "HMD-VICTIM", MacAddress = "02:00:00:00:00:02",
+            Hostname = "ipc-victim-renamed",
+            MachineIdentifier = "HMD-VICTIM",
+            MacAddress = "02:00:00:00:00:02",
             LastOnline = Timestamp.FromDateTimeOffset(Now)
         });
 
@@ -111,11 +127,21 @@ public class DeviceIdentityTakeoverTests
             // Queued while the PC record belonged to another device (or without a target): stays queued.
             seed.QueuedAgentCommands.Add(new QueuedAgentCommand
             {
-                Id = Guid.NewGuid(), ClientPcId = victim.Id, Type = "FILE_CHECK", Payload = "x", TargetMachineIdentifier = "HMD-OLD", CreatedAt = Now
+                Id = Guid.NewGuid(),
+                ClientPcId = victim.Id,
+                Type = "FILE_CHECK",
+                Payload = "x",
+                TargetMachineIdentifier = "HMD-OLD",
+                CreatedAt = Now
             });
             seed.QueuedAgentCommands.Add(new QueuedAgentCommand
             {
-                Id = Guid.NewGuid(), ClientPcId = victim.Id, Type = "FILE_CHECK", Payload = "y", TargetMachineIdentifier = null, CreatedAt = Now
+                Id = Guid.NewGuid(),
+                ClientPcId = victim.Id,
+                Type = "FILE_CHECK",
+                Payload = "y",
+                TargetMachineIdentifier = null,
+                CreatedAt = Now
             });
             await seed.SaveChangesAsync();
         }
@@ -123,7 +149,10 @@ public class DeviceIdentityTakeoverTests
         await using var db = factory.CreateDbContext();
         var response = await Ingestion(factory, db).ProcessSystemInfoAsync(new SystemInfoRequest
         {
-            Hostname = "ipc-victim", MachineIdentifier = "HMD-VICTIM", MacAddress = victim.MacAddress, LastOnline = Timestamp.FromDateTimeOffset(Now)
+            Hostname = "ipc-victim",
+            MachineIdentifier = "HMD-VICTIM",
+            MacAddress = victim.MacAddress,
+            LastOnline = Timestamp.FromDateTimeOffset(Now)
         });
         Assert.Equal("UPDATE_CONFIG", Assert.Single(response.Commands).Type);
         await using var check = factory.CreateDbContext();
@@ -144,7 +173,10 @@ public class DeviceIdentityTakeoverTests
         await using var db = factory.CreateDbContext();
         var result = await new ControllerRepository(db).UpsertReportedDeviceAsync(new ClientPc
         {
-            MacAddress = "02:00:00:00:00:10", Hostname = "ipc-new", MachineIdentifier = "HMD-NEW", LastOnline = Now
+            MacAddress = "02:00:00:00:00:10",
+            Hostname = "ipc-new",
+            MachineIdentifier = "HMD-NEW",
+            LastOnline = Now
         });
         Assert.False(result.Rejected);
         Assert.Equal(registered.Id, result.ClientPc.Id);
@@ -153,7 +185,10 @@ public class DeviceIdentityTakeoverTests
         // From then on another identifier with that MAC address is a conflict.
         Assert.True((await new ControllerRepository(db).UpsertReportedDeviceAsync(new ClientPc
         {
-            MacAddress = "02:00:00:00:00:10", Hostname = "ipc-new", MachineIdentifier = "HMD-OTHER", LastOnline = Now
+            MacAddress = "02:00:00:00:00:10",
+            Hostname = "ipc-new",
+            MachineIdentifier = "HMD-OTHER",
+            LastOnline = Now
         })).Rejected);
     }
 
@@ -170,7 +205,10 @@ public class DeviceIdentityTakeoverTests
         await using var db = factory.CreateDbContext();
         var result = await new ControllerRepository(db).UpsertReportedDeviceAsync(new ClientPc
         {
-            MacAddress = victim.MacAddress, Hostname = "ipc-a", MachineIdentifier = "HMD-A", LastOnline = Now
+            MacAddress = victim.MacAddress,
+            Hostname = "ipc-a",
+            MachineIdentifier = "HMD-A",
+            LastOnline = Now
         });
         Assert.False(result.Rejected);
         Assert.Equal("02:00:00:00:00:0A", result.ClientPc.MacAddress);
@@ -228,7 +266,10 @@ public class DeviceIdentityTakeoverTests
             await using var db = factory.CreateDbContext();
             var result = await new ControllerRepository(db).UpsertReportedDeviceAsync(new ClientPc
             {
-                MacAddress = victim.MacAddress, Hostname = "ipc-victim", MachineIdentifier = "HMD-VICTIM", LastOnline = Now.AddSeconds(i + 1)
+                MacAddress = victim.MacAddress,
+                Hostname = "ipc-victim",
+                MachineIdentifier = "HMD-VICTIM",
+                LastOnline = Now.AddSeconds(i + 1)
             });
             Assert.Equal(lower, result.ClientPc.Id);
         }

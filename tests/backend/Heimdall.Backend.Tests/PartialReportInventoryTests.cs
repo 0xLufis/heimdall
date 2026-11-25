@@ -38,7 +38,9 @@ public class PartialReportInventoryTests
         LastOnline = DateTimeOffset.UtcNow,
         Hardware = new HardwareInfo
         {
-            Cpu = "Intel Core i7", Ram = "16 GB", Motherboard = "ASUS",
+            Cpu = "Intel Core i7",
+            Ram = "16 GB",
+            Motherboard = "ASUS",
             Drivers = new List<DeviceDriver> { new() { DeviceName = "Fieldbus Interface Card", DriverVersion = "2.1.0" } }
         },
         Software = new SoftwareInfo { OsVersion = "Windows 11 IoT", InstalledPackages = new() { "TwinCAT 3.1" }, IPAddress = "10.0.0.5" },
@@ -146,7 +148,9 @@ public class PartialReportInventoryTests
     {
         var request = new SystemInfoRequest
         {
-            Hostname = "ipc-partial", MachineIdentifier = MachineId, MacAddress = Mac,
+            Hostname = "ipc-partial",
+            MachineIdentifier = MachineId,
+            MacAddress = Mac,
             LastOnline = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
             DiskInfo = new DiskInfo { TotalFreeGb = 100, OsDriveFreeGb = 50 }
         };

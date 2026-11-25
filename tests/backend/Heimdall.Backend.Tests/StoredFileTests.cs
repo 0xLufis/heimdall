@@ -205,7 +205,12 @@ public class StoredFileTests : IClassFixture<CustomWebApplicationFactory>
         var liveStation = Guid.NewGuid();
         StoredFile File(string kind, Guid owner, TimeSpan age) => new()
         {
-            Kind = kind, OwnerId = owner, OrganizationId = "org-sweep", FileName = "f.bin", Content = new byte[] { 1 }, CreatedAt = clock.GetUtcNow() - age
+            Kind = kind,
+            OwnerId = owner,
+            OrganizationId = "org-sweep",
+            FileName = "f.bin",
+            Content = new byte[] { 1 },
+            CreatedAt = clock.GetUtcNow() - age
         };
         var old = TimeSpan.FromDays(1);
         var keepTicketFile = File(StoredFileKinds.TicketAttachment, liveTicket, old);

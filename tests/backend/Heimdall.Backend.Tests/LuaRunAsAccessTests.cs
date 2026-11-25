@@ -329,8 +329,13 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
         // A request filed for the old source cannot be approved after the edit either.
         var stale = new LuaAccessRequest
         {
-            ScriptId = script.Id, ScriptName = "job", OrganizationId = "org-a", Right = LuaAccessRights.PersonnelGroupsWrite, Reason = "old source",
-            SourceHash = LuaAccessRights.SourceHash(AddToTeam), RequestedByUserId = "u-eng"
+            ScriptId = script.Id,
+            ScriptName = "job",
+            OrganizationId = "org-a",
+            Right = LuaAccessRights.PersonnelGroupsWrite,
+            Reason = "old source",
+            SourceHash = LuaAccessRights.SourceHash(AddToTeam),
+            RequestedByUserId = "u-eng"
         };
         check.LuaAccessRequests.Add(stale);
         await check.SaveChangesAsync();
@@ -543,8 +548,14 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
         var seededAt = DateTimeOffset.UtcNow.AddDays(-3);
         var script = new LuaScriptRecord
         {
-            Name = "premade", Code = code, OrganizationId = org, CreatedBy = createdBy, CreatedAt = seededAt, UpdatedAt = seededAt,
-            RunAsUserId = runAs, RunAsUserName = runAs == null ? null : "Someone"
+            Name = "premade",
+            Code = code,
+            OrganizationId = org,
+            CreatedBy = createdBy,
+            CreatedAt = seededAt,
+            UpdatedAt = seededAt,
+            RunAsUserId = runAs,
+            RunAsUserName = runAs == null ? null : "Someone"
         };
         await using var db = w.Db();
         db.LuaScripts.Add(script);
@@ -671,8 +682,13 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
         }
         LuaScriptRecord Payload(LuaScriptRecord from, string code) => new()
         {
-            Name = from.Name, Code = code, TriggerType = from.TriggerType, IsActive = true,
-            RunAsUserId = LuaSystemUser.Id, RunAsUserName = LuaSystemUser.DisplayName, CreatedBy = "demo-seed"
+            Name = from.Name,
+            Code = code,
+            TriggerType = from.TriggerType,
+            IsActive = true,
+            RunAsUserId = LuaSystemUser.Id,
+            RunAsUserName = LuaSystemUser.DisplayName,
+            CreatedBy = "demo-seed"
         };
 
         // A person saves a premade script: it runs as that person from then on (the "last editor" rule), even unchanged.
@@ -712,8 +728,12 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
         var seededAt = new DateTimeOffset(2026, 11, 10, 8, 0, 0, 123, TimeSpan.Zero);
         LuaScriptRecord Row(string name, string? createdBy, string? runAs = null, bool saved = false) => new()
         {
-            Name = name, Code = "return 1", CreatedBy = createdBy, RunAsUserId = runAs,
-            CreatedAt = seededAt, UpdatedAt = saved ? seededAt.AddHours(2) : seededAt
+            Name = name,
+            Code = "return 1",
+            CreatedBy = createdBy,
+            RunAsUserId = runAs,
+            CreatedAt = seededAt,
+            UpdatedAt = saved ? seededAt.AddHours(2) : seededAt
         };
         db.LuaScripts.AddRange(Row("seeded", "demo-seed"), Row("former bundled marker", "system-seed"), Row("seeded, saved by a person", "demo-seed", runAs: "u-eng", saved: true),
             Row("seeded, rewritten without an account", "demo-seed", saved: true), Row("user-authored", "Erin Engineer"), Row("no author", null));
@@ -794,7 +814,7 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
 
         // Without targets the run is not confined.
         var free = await w.RunAsync(script.Id);
-        Assert.Equal("2|" , ((string)free.Result.ReturnValue!)[..2]);
+        Assert.Equal("2|", ((string)free.Result.ReturnValue!)[..2]);
         Assert.EndsWith("|true|true|true", (string)free.Result.ReturnValue!);
     }
 
@@ -805,7 +825,11 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
     {
         LuaRunIdentity Identity(IEnumerable<string> policies, params string[] organizations) => new()
         {
-            UserId = "u", UserName = "U", Role = "x", Policies = new HashSet<string>(policies), OrganizationIds = new HashSet<string>(organizations)
+            UserId = "u",
+            UserName = "U",
+            Role = "x",
+            Policies = new HashSet<string>(policies),
+            OrganizationIds = new HashSet<string>(organizations)
         };
         var engineer = Identity(new[] { AuthorizationPolicies.RemoteExecution, AuthorizationPolicies.EndpointConfigManagement, AuthorizationPolicies.MaintenanceOperations }, "org-a");
         Assert.True(LuaAccessRules.Holds(engineer, LuaAccessRights.MachineGroupsWrite, "org-a"));

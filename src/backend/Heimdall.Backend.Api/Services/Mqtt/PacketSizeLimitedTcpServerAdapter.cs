@@ -70,42 +70,42 @@ public sealed class MqttPacketSizeLimitingStream : Stream
                     _lengthBytes = 0;
                     break;
                 case State.Length:
-                {
-                    var b = data[i++];
-                    _lengthBytes++;
-                    _lengthValue += (b & 0x7F) * _lengthMultiplier;
-                    _lengthMultiplier *= 128;
-                    if ((b & 0x80) != 0)
                     {
-                        if (_lengthBytes >= 4) throw new IOException("Malformed MQTT remaining length");
+                        var b = data[i++];
+                        _lengthBytes++;
+                        _lengthValue += (b & 0x7F) * _lengthMultiplier;
+                        _lengthMultiplier *= 128;
+                        if ((b & 0x80) != 0)
+                        {
+                            if (_lengthBytes >= 4) throw new IOException("Malformed MQTT remaining length");
+                            break;
+                        }
+                        var packetSize = 1 + _lengthBytes + _lengthValue;
+                        if (packetSize > _maxPacketSize)
+                        {
+                            var tooLarge = new MqttPacketTooLargeException(packetSize, _maxPacketSize);
+                            _onTooLarge?.Invoke(tooLarge);
+                            throw tooLarge;
+                        }
+                        if (_lengthValue == 0)
+                        {
+                            _state = State.Header;
+                        }
+                        else
+                        {
+                            _bodyRemaining = _lengthValue;
+                            _state = State.Body;
+                        }
                         break;
                     }
-                    var packetSize = 1 + _lengthBytes + _lengthValue;
-                    if (packetSize > _maxPacketSize)
-                    {
-                        var tooLarge = new MqttPacketTooLargeException(packetSize, _maxPacketSize);
-                        _onTooLarge?.Invoke(tooLarge);
-                        throw tooLarge;
-                    }
-                    if (_lengthValue == 0)
-                    {
-                        _state = State.Header;
-                    }
-                    else
-                    {
-                        _bodyRemaining = _lengthValue;
-                        _state = State.Body;
-                    }
-                    break;
-                }
                 default:
-                {
-                    var take = (int)Math.Min(_bodyRemaining, data.Length - i);
-                    i += take;
-                    _bodyRemaining -= take;
-                    if (_bodyRemaining == 0) _state = State.Header;
-                    break;
-                }
+                    {
+                        var take = (int)Math.Min(_bodyRemaining, data.Length - i);
+                        i += take;
+                        _bodyRemaining -= take;
+                        if (_bodyRemaining == 0) _state = State.Header;
+                        break;
+                    }
             }
         }
     }

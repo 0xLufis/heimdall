@@ -53,6 +53,7 @@ public sealed class RequireBffServiceKeyAttribute : Attribute, IAuthorizationFil
         context.Result = new ObjectResult(new ApiError(status == StatusCodes.Status503ServiceUnavailable ? ErrorCode.AccessDenied : ErrorCode.InvalidCredentials,
             status == StatusCodes.Status503ServiceUnavailable
                 ? $"{BffServiceKey.EnvironmentVariable} is not configured."
-                : $"{BffServiceKey.HeaderName} is missing or wrong.")) { StatusCode = status };
+                : $"{BffServiceKey.HeaderName} is missing or wrong."))
+        { StatusCode = status };
     }
 }

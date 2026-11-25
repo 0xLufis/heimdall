@@ -192,8 +192,12 @@ public class OrganizationTimeZoneTests
         {
             db.TicketEscalationEvents.Add(new TicketEscalationEvent
             {
-                TicketId = ticket.Id, OrganizationId = "org-a", Action = TicketEscalationActions.Escalated,
-                Source = TicketEscalationSources.Manual, Level = level, OccurredAt = at
+                TicketId = ticket.Id,
+                OrganizationId = "org-a",
+                Action = TicketEscalationActions.Escalated,
+                Source = TicketEscalationSources.Manual,
+                Level = level,
+                OccurredAt = at
             });
         }
         await db.SaveChangesAsync();

@@ -29,15 +29,36 @@ public static class TaskMentionKinds
 
     private static readonly Dictionary<string, string> Aliases = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["user"] = User, ["person"] = User, ["people"] = User, ["users"] = User,
-        ["ticket"] = Ticket, ["tickets"] = Ticket,
-        ["machine"] = Machine, ["machines"] = Machine, ["station"] = Machine, ["stations"] = Machine,
-        ["part"] = Part, ["parts"] = Part, ["inventory"] = Part, ["item"] = Part,
-        ["task"] = Task, ["tasks"] = Task,
-        ["client"] = Client, ["clients"] = Client, ["controller"] = Client, ["controllers"] = Client, ["client-pc"] = Client,
-        ["machine-group"] = MachineGroup, ["machinegroup"] = MachineGroup, ["machine_group"] = MachineGroup, ["machine-groups"] = MachineGroup,
-        ["personnel-group"] = PersonnelGroup, ["personnelgroup"] = PersonnelGroup, ["personnel_group"] = PersonnelGroup,
-        ["personnel-groups"] = PersonnelGroup, ["team"] = PersonnelGroup
+        ["user"] = User,
+        ["person"] = User,
+        ["people"] = User,
+        ["users"] = User,
+        ["ticket"] = Ticket,
+        ["tickets"] = Ticket,
+        ["machine"] = Machine,
+        ["machines"] = Machine,
+        ["station"] = Machine,
+        ["stations"] = Machine,
+        ["part"] = Part,
+        ["parts"] = Part,
+        ["inventory"] = Part,
+        ["item"] = Part,
+        ["task"] = Task,
+        ["tasks"] = Task,
+        ["client"] = Client,
+        ["clients"] = Client,
+        ["controller"] = Client,
+        ["controllers"] = Client,
+        ["client-pc"] = Client,
+        ["machine-group"] = MachineGroup,
+        ["machinegroup"] = MachineGroup,
+        ["machine_group"] = MachineGroup,
+        ["machine-groups"] = MachineGroup,
+        ["personnel-group"] = PersonnelGroup,
+        ["personnelgroup"] = PersonnelGroup,
+        ["personnel_group"] = PersonnelGroup,
+        ["personnel-groups"] = PersonnelGroup,
+        ["team"] = PersonnelGroup
     };
 
     /// <summary>The canonical kind for a name or alias (case-insensitive; "station" is machine, "controller" client), or null.</summary>

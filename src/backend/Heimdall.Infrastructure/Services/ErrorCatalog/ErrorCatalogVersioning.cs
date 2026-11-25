@@ -158,23 +158,23 @@ public static class ErrorCatalogVersioning
 
     private static TicketErrorTemplateVersion Snapshot(TicketErrorTemplate template, ErrorDefinitionContent content, string hash,
         int version, string kind, bool retired, string? actor, DateTimeOffset now) => new()
-    {
-        Id = Guid.NewGuid(),
-        TemplateId = template.Id,
-        OrganizationId = template.OrganizationId,
-        Version = version,
-        ErrorCode = content.ErrorCode,
-        NumericCode = content.NumericCode,
-        Category = content.Category,
-        ErrorGroup = content.ErrorGroup,
-        ShortDescription = content.ShortDescription,
-        ContentJson = content.ToCanonicalJson(),
-        ContentHash = hash,
-        ChangeKind = kind,
-        IsRetired = retired,
-        ValidFrom = now,
-        CreatedBy = actor
-    };
+        {
+            Id = Guid.NewGuid(),
+            TemplateId = template.Id,
+            OrganizationId = template.OrganizationId,
+            Version = version,
+            ErrorCode = content.ErrorCode,
+            NumericCode = content.NumericCode,
+            Category = content.Category,
+            ErrorGroup = content.ErrorGroup,
+            ShortDescription = content.ShortDescription,
+            ContentJson = content.ToCanonicalJson(),
+            ContentHash = hash,
+            ChangeKind = kind,
+            IsRetired = retired,
+            ValidFrom = now,
+            CreatedBy = actor
+        };
 
     /// <summary>Renumbered / Renamed / Content (comma-separated, in that order) between two contents.</summary>
     public static string ChangeKindOf(ErrorDefinitionContent before, ErrorDefinitionContent after, bool revived = false)

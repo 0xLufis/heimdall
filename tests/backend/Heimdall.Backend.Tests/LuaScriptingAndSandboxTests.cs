@@ -424,7 +424,10 @@ public class LuaScriptingAndSandboxTests
         // Deactivating removes the extensions.
         await restarted.UpdateScriptAsync(created.Id, new LuaScriptRecord
         {
-            Name = created.Name, Code = created.Code, TriggerType = created.TriggerType, IsActive = false
+            Name = created.Name,
+            Code = created.Code,
+            TriggerType = created.TriggerType,
+            IsActive = false
         });
         Assert.Empty(await restarted.GetUiExtensionsAsync());
         Assert.Null(await restarted.InvokeUiActionAsync("act_1"));
@@ -444,13 +447,18 @@ public class LuaScriptingAndSandboxTests
 
         var created = await service.CreateScriptAsync(new LuaScriptRecord
         {
-            Name = "SLA", Code = "return 'ran'", TriggerType = LuaScriptTriggerType.SlaPreventiveCheck
+            Name = "SLA",
+            Code = "return 'ran'",
+            TriggerType = LuaScriptTriggerType.SlaPreventiveCheck
         });
         Assert.Equal("ran", Assert.Single(await service.EvaluateSlaPreventiveRulesAsync()).ReturnValue);
 
         LuaScriptRecord Edit(bool active) => new()
         {
-            Name = created.Name, Code = created.Code, TriggerType = created.TriggerType, IsActive = active
+            Name = created.Name,
+            Code = created.Code,
+            TriggerType = created.TriggerType,
+            IsActive = active
         };
         await service.UpdateScriptAsync(created.Id, Edit(active: false));
         Assert.Empty(await service.EvaluateSlaPreventiveRulesAsync());

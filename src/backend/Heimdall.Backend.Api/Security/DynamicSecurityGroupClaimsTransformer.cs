@@ -13,7 +13,7 @@ public class DynamicSecurityGroupClaimsTransformer : IClaimsTransformation
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
     private readonly IMemoryCache _memoryCache;
     private readonly ILogger<DynamicSecurityGroupClaimsTransformer> _logger;
-    
+
     private const string CacheKey = "heimdall:security_group_mappings:active";
     private const string DelegationCacheKey = "heimdall:admin_delegation:active";
 
@@ -74,7 +74,7 @@ public class DynamicSecurityGroupClaimsTransformer : IClaimsTransformation
 
         // 2. Collect all incoming group claims from Entra ID / Active Directory / OIDC tokens
         var groupClaims = principal.Claims
-            .Where(c => c.Type == "groups" || 
+            .Where(c => c.Type == "groups" ||
                         c.Type == "http://schemas.microsoft.com/ws/2008/06/identity/claims/groupsid" ||
                         c.Type == "wids" ||
                         c.Type == "roles")

@@ -66,10 +66,10 @@ public class DatabaseTests
     {
         // Arrange
         using var context = CreateContext();
-        
+
         var machine = new Machine { Id = Guid.NewGuid(), Name = "Station-1", CustomIdentifier = "ST-01" };
         var clientPc = new ClientPc { Id = Guid.NewGuid(), Name = "IPC-01", MacAddress = "AA:BB:CC:DD:EE:FF" };
-        
+
         context.Machines.Add(machine);
         context.ClientPcs.Add(clientPc);
         await context.SaveChangesAsync();

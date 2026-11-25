@@ -131,7 +131,9 @@ public class PartsCatalogueTests
         JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
         var parent = Value(await Controller(factory, "org-a").CreateAssetTemplate(new InventoryAssetTemplateDto
         {
-            Id = "tmpl-root", Name = "Root", FixedFields = Json("""{"manufacturer":"OEM","basePriceEur":10}""")
+            Id = "tmpl-root",
+            Name = "Root",
+            FixedFields = Json("""{"manufacturer":"OEM","basePriceEur":10}""")
         }, default));
         Assert.Equal("Hardware", parent.TopLevelCategory);
         Assert.Equal(2, parent.InstanceSpecificFieldsSchema!.Value.GetArrayLength());
@@ -174,8 +176,13 @@ public class PartsCatalogueTests
 
         SparePartPolicyDto Policy(string key, Guid part, params Guid[] alternates) => new()
         {
-            Id = key, MachineId = "L01-OP010", PartId = part.ToString(), FractionalRatio = 0.5, ActiveMachinesInProduction = 4,
-            UnitPriceEur = 100m, AlternatePartIds = alternates.Select(a => a.ToString()).ToList()
+            Id = key,
+            MachineId = "L01-OP010",
+            PartId = part.ToString(),
+            FractionalRatio = 0.5,
+            ActiveMachinesInProduction = 4,
+            UnitPriceEur = 100m,
+            AlternatePartIds = alternates.Select(a => a.ToString()).ToList()
         };
         var import = new PartsCatalogueImportDto
         {

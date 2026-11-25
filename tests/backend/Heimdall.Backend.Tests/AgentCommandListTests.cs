@@ -124,12 +124,16 @@ public class AgentCommandListTests
         // Queued through the real endpoints, as the UI does.
         Assert.IsType<OkObjectResult>(await controller.PluginControl(pc, new PluginControlRequest
         {
-            PluginId = "heimdall.kiosk-browser", Operation = "configure", Enabled = true,
+            PluginId = "heimdall.kiosk-browser",
+            Operation = "configure",
+            Enabled = true,
             Configuration = new System.Text.Json.Nodes.JsonObject { ["token"] = Secret, ["url"] = $"https://heimdall.example/terminal?token={Secret}" }
         }));
         Assert.IsType<OkObjectResult>(await controller.PluginControl(pc, new PluginControlRequest
         {
-            PluginId = "heimdall.kiosk-browser", Operation = "action", ActionName = "navigate",
+            PluginId = "heimdall.kiosk-browser",
+            Operation = "action",
+            ActionName = "navigate",
             Arguments = new System.Text.Json.Nodes.JsonObject { ["url"] = $"https://heimdall.example/?key={Secret}" }
         }));
         Assert.IsType<OkObjectResult>(await controller.UpdateConfig(pc, new AgentConfigUpdateDto { Config = new { ServerApiKey = Secret, ReportIntervalSeconds = 5 } }));
@@ -205,7 +209,9 @@ public class AgentCommandListTests
                 new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = "Test" }, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
             var response = await ingestion.ProcessSystemInfoAsync(new SystemInfoRequest
             {
-                Hostname = "ipc", MachineIdentifier = MachineId, MacAddress = "00:00:00:00:00:09",
+                Hostname = "ipc",
+                MachineIdentifier = MachineId,
+                MacAddress = "00:00:00:00:00:09",
                 LastOnline = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow)
             });
             var delivered = response.Commands.Single(c => c.Type == "INSTALL_PLUGIN");
@@ -282,7 +288,9 @@ public class AgentCommandListTests
 
     private static SystemInfoRequest Heartbeat() => new()
     {
-        Hostname = "ipc", MachineIdentifier = MachineId, MacAddress = "00:00:00:00:00:09",
+        Hostname = "ipc",
+        MachineIdentifier = MachineId,
+        MacAddress = "00:00:00:00:00:09",
         LastOnline = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow)
     };
 

@@ -94,7 +94,11 @@ public sealed class TicketEscalationService
             .Take(200)
             .Select(v => new EscalationMatrixVersionSummary
             {
-                Version = v.Version, CreatedAt = v.CreatedAt, CreatedBy = v.CreatedBy, ChangeNote = v.ChangeNote, RestoredFromVersion = v.RestoredFromVersion
+                Version = v.Version,
+                CreatedAt = v.CreatedAt,
+                CreatedBy = v.CreatedBy,
+                ChangeNote = v.ChangeNote,
+                RestoredFromVersion = v.RestoredFromVersion
             })
             .ToListAsync(cancellationToken);
         if (versions.Count > 0) versions[0].Current = true;
@@ -111,8 +115,12 @@ public sealed class TicketEscalationService
             .FirstOrDefaultAsync(v => v.OrganizationKey == organizationKey && v.Version == version, cancellationToken);
         return row == null ? null : new EscalationMatrixVersionDetail
         {
-            Version = row.Version, CreatedAt = row.CreatedAt, CreatedBy = row.CreatedBy, ChangeNote = row.ChangeNote,
-            RestoredFromVersion = row.RestoredFromVersion, Definition = Parse(row.DefinitionJson)
+            Version = row.Version,
+            CreatedAt = row.CreatedAt,
+            CreatedBy = row.CreatedBy,
+            ChangeNote = row.ChangeNote,
+            RestoredFromVersion = row.RestoredFromVersion,
+            Definition = Parse(row.DefinitionJson)
         };
     }
 
@@ -233,38 +241,38 @@ public sealed class TicketEscalationService
             switch (target.Kind)
             {
                 case EscalationTargetKinds.DedicatedEngineer:
-                {
-                    if (ticket.MachineId is not { } machineId) return ("Responsible engineer (no station on the ticket)", new());
-                    var resolved = await new DelegationRecipeService(_db).ResolvePersonnelForMachineAsync(machineId, cancellationToken: cancellationToken);
-                    if (!string.IsNullOrWhiteSpace(resolved.EffectiveAssigneeName) || !string.IsNullOrWhiteSpace(resolved.EffectiveAssigneeId))
                     {
-                        var name = resolved.EffectiveAssigneeName ?? resolved.EffectiveAssigneeId!;
-                        return ($"Responsible engineer: {name}", new() { new EscalationRecipient(resolved.EffectiveAssigneeId ?? name, name) });
+                        if (ticket.MachineId is not { } machineId) return ("Responsible engineer (no station on the ticket)", new());
+                        var resolved = await new DelegationRecipeService(_db).ResolvePersonnelForMachineAsync(machineId, cancellationToken: cancellationToken);
+                        if (!string.IsNullOrWhiteSpace(resolved.EffectiveAssigneeName) || !string.IsNullOrWhiteSpace(resolved.EffectiveAssigneeId))
+                        {
+                            var name = resolved.EffectiveAssigneeName ?? resolved.EffectiveAssigneeId!;
+                            return ($"Responsible engineer: {name}", new() { new EscalationRecipient(resolved.EffectiveAssigneeId ?? name, name) });
+                        }
+                        if (resolved.EffectiveGroupId is { } groupId)
+                        {
+                            var (_, members) = await GroupAsync(groupId, cancellationToken);
+                            return ($"Responsible team: {resolved.EffectiveGroupName ?? "group"}", members);
+                        }
+                        return ("Responsible engineer (no dedication for the station)", new());
                     }
-                    if (resolved.EffectiveGroupId is { } groupId)
-                    {
-                        var (_, members) = await GroupAsync(groupId, cancellationToken);
-                        return ($"Responsible team: {resolved.EffectiveGroupName ?? "group"}", members);
-                    }
-                    return ("Responsible engineer (no dedication for the station)", new());
-                }
                 case EscalationTargetKinds.PersonnelGroup when Guid.TryParse(value, out var gid):
-                {
-                    var (name, members) = await GroupAsync(gid, cancellationToken);
-                    return (name ?? TicketEscalationState.TargetLabelOf(target), members);
-                }
+                    {
+                        var (name, members) = await GroupAsync(gid, cancellationToken);
+                        return (name ?? TicketEscalationState.TargetLabelOf(target), members);
+                    }
                 case EscalationTargetKinds.User when !string.IsNullOrEmpty(value):
-                {
-                    var user = await _db.AuthUsers.AsNoTracking().Where(u => u.Id == value).Select(u => new { u.Id, u.Name }).FirstOrDefaultAsync(cancellationToken);
-                    return user == null
-                        ? (TicketEscalationState.TargetLabelOf(target), new())
-                        : (user.Name, new() { new EscalationRecipient(user.Id, user.Name) });
-                }
+                    {
+                        var user = await _db.AuthUsers.AsNoTracking().Where(u => u.Id == value).Select(u => new { u.Id, u.Name }).FirstOrDefaultAsync(cancellationToken);
+                        return user == null
+                            ? (TicketEscalationState.TargetLabelOf(target), new())
+                            : (user.Name, new() { new EscalationRecipient(user.Id, user.Name) });
+                    }
                 case EscalationTargetKinds.Role when !string.IsNullOrEmpty(value):
-                {
-                    var people = await RoleHoldersAsync(value, ticket.OrganizationId, cancellationToken);
-                    return (TicketEscalationState.TargetLabelOf(target), people);
-                }
+                    {
+                        var people = await RoleHoldersAsync(value, ticket.OrganizationId, cancellationToken);
+                        return (TicketEscalationState.TargetLabelOf(target), people);
+                    }
                 case EscalationTargetKinds.External:
                     return (TicketEscalationState.TargetLabelOf(target), new());
             }

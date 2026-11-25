@@ -304,7 +304,10 @@ return { ok = ok, refused = refused, unknown = #ui.get_extensions('workbench') }
             NullLogger<Heimdall.Backend.Api.Services.LuaAutomationService>.Instance);
         await lua.CreateScriptAsync(new LuaScriptRecord
         {
-            Name = "ui", TriggerType = LuaScriptTriggerType.UiExtension, IsActive = true, Code = $@"
+            Name = "ui",
+            TriggerType = LuaScriptTriggerType.UiExtension,
+            IsActive = true,
+            Code = $@"
 machines.update_status('{machineId}', 'top-level-write')
 ui.register_action({{ id = 'fix.inspect', title = 'Inspect', target = 'machine', handler = function(ctx)
   machines.set_property('{machineId}', 'inspected', true)

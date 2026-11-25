@@ -21,7 +21,7 @@ Env.Load();
 var builder = WebApplication.CreateBuilder(args);
 
 // --- Connection String and DataSource declaration ---
-var connectionString = builder.Configuration["DATABASE_URL"] 
+var connectionString = builder.Configuration["DATABASE_URL"]
     ?? builder.Configuration.GetConnectionString("DefaultConnection");
 
 if (string.IsNullOrEmpty(connectionString))
@@ -470,7 +470,7 @@ if (featureFlags.EnableDevFeatures)
     // Enable middleware to serve generated Swagger as a JSON endpoint.
     app.UseSwagger();
 
-    app.UseSwaggerUI(c => 
+    app.UseSwaggerUI(c =>
     {
         c.SwaggerEndpoint("/swagger/v1/swagger.json", "Heimdall API V1");
         c.RoutePrefix = "swagger";

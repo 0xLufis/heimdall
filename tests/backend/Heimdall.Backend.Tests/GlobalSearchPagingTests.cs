@@ -35,8 +35,12 @@ public class GlobalSearchPagingTests
     {
         var station = new Machine
         {
-            Id = Station, Name = "L07-OP040", CustomIdentifier = "LINE-07-OP040", PinnedObjectHandle = "7F40",
-            Status = "maintenance", OrganizationId = "org-a"
+            Id = Station,
+            Name = "L07-OP040",
+            CustomIdentifier = "LINE-07-OP040",
+            PinnedObjectHandle = "7F40",
+            Status = "maintenance",
+            OrganizationId = "org-a"
         };
         db.Machines.Add(station);
         db.ClientPcs.AddRange(
@@ -49,15 +53,30 @@ public class GlobalSearchPagingTests
         {
             db.MaintenanceTickets.Add(new MaintenanceTicket
             {
-                Id = Guid.NewGuid(), TicketNumber = $"TKT-{i:000000}", Title = $"Paging fault {i:00}", Status = i <= 3 ? "Closed" : "Open",
-                Priority = "High", IsLineStop = i == 12, ReservedBy = i == 12 ? "Anna Tech" : null, SlaDueAt = DateTimeOffset.UtcNow.AddHours(4),
-                Machine = station, ClientPcId = Controller, OrganizationId = "org-a", CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-i)
+                Id = Guid.NewGuid(),
+                TicketNumber = $"TKT-{i:000000}",
+                Title = $"Paging fault {i:00}",
+                Status = i <= 3 ? "Closed" : "Open",
+                Priority = "High",
+                IsLineStop = i == 12,
+                ReservedBy = i == 12 ? "Anna Tech" : null,
+                SlaDueAt = DateTimeOffset.UtcNow.AddHours(4),
+                Machine = station,
+                ClientPcId = Controller,
+                OrganizationId = "org-a",
+                CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-i)
             });
         }
         db.InventoryItems.Add(new HardwareComponent
         {
-            Id = Guid.NewGuid(), Name = "PAGING-BEARING-01", IsStockItem = true, StockQuantity = 2, MinStockThreshold = 5,
-            Condition = "Used", Machine = station, OrganizationId = "org-a"
+            Id = Guid.NewGuid(),
+            Name = "PAGING-BEARING-01",
+            IsStockItem = true,
+            StockQuantity = 2,
+            MinStockThreshold = 5,
+            Condition = "Used",
+            Machine = station,
+            OrganizationId = "org-a"
         });
         db.SaveChanges();
         db.ChangeTracker.Clear();

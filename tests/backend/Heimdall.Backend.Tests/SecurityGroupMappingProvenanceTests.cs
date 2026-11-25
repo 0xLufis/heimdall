@@ -158,7 +158,7 @@ public class SecurityGroupMappingProvenanceTests : IClassFixture<CustomWebApplic
         // A mapping outside the tenant IT administrator's organization is not even visible.
         Assert.IsType<NotFoundResult>(await Controller(itAdmin).Update(stored.Id, downgrade));
         var platformMapping = await Controller(TestSupport.PlatformAdmin()).Create(new SecurityGroupMappingWriteDto
-            { GroupIdentifier = "grp-2", DisplayName = "Org admins", MappedRole = HeimdallRoles.HeimdallAdmin, OrganizationId = "org-a" });
+        { GroupIdentifier = "grp-2", DisplayName = "Org admins", MappedRole = HeimdallRoles.HeimdallAdmin, OrganizationId = "org-a" });
         var orgMappingId = ((SecurityGroupMapping)((CreatedAtActionResult)platformMapping).Value!).Id;
         Assert.Equal(403, Assert.IsType<ObjectResult>(await Controller(itAdmin).Update(orgMappingId, downgrade)).StatusCode);
     }

@@ -230,7 +230,14 @@ public class AgentCommandController : ControllerBase
             .Take(Math.Clamp(limit, 1, MaxListedCommands))
             .Select(c => new
             {
-                c.Id, c.Type, c.CreatedAt, c.CreatedBy, c.IsProcessed, c.ExpiresAt, c.DeliveredAt, c.Result,
+                c.Id,
+                c.Type,
+                c.CreatedAt,
+                c.CreatedBy,
+                c.IsProcessed,
+                c.ExpiresAt,
+                c.DeliveredAt,
+                c.Result,
                 PayloadHead = c.Payload.Length > AgentCommandSummaries.SummaryPayloadLength
                     ? c.Payload.Substring(0, AgentCommandSummaries.SummaryPayloadLength) : c.Payload,
                 PayloadTruncated = c.Payload.Length > AgentCommandSummaries.SummaryPayloadLength

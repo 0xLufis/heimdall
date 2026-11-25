@@ -23,7 +23,12 @@ public sealed class InventoryTemplateLinkTests
 {
     private static InventoryAssetTemplate Template(string key, string? organization, int counter = 41) => new()
     {
-        Id = Guid.NewGuid(), Key = key, Name = key, OrganizationId = organization, IdentifierPattern = "IPC-{number}", SequentialCounter = counter
+        Id = Guid.NewGuid(),
+        Key = key,
+        Name = key,
+        OrganizationId = organization,
+        IdentifierPattern = "IPC-{number}",
+        SequentialCounter = counter
     };
 
     private static HttpContext Http(string? scope) => new DefaultHttpContext
@@ -43,7 +48,11 @@ public sealed class InventoryTemplateLinkTests
 
     private static JsonElement Part(string templateId, bool bulk = false) => JsonDocument.Parse(JsonSerializer.Serialize(new
     {
-        itemType = "HardwareComponent", name = bulk ? "IPC-BULK" : "IPC-0042", templateId, isStockItem = bulk, stockQuantity = bulk ? 2 : (int?)null
+        itemType = "HardwareComponent",
+        name = bulk ? "IPC-BULK" : "IPC-0042",
+        templateId,
+        isStockItem = bulk,
+        stockQuantity = bulk ? 2 : (int?)null
     })).RootElement;
 
     private static BaseInventoryItem Created(ActionResult<BaseInventoryItem> result) =>

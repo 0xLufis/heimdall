@@ -182,7 +182,7 @@ public sealed class InventoryStockService : IInventoryStockService
         // reserved inside the split's transaction once the stock is taken (no gap when the stock is short).
         Func<CancellationToken, Task>? numberUnit = name == null && unit.TemplateId is { } templateId
             ? async ct => { if (await _numbering.ReserveAsync(templateId, ct) is { } reserved) unit.Name = reserved.Identifier; }
-            : null;
+        : null;
         return await MoveBulkAsync(bulk, -1, InventoryMovementKinds.Serialize, context, unit, cancellationToken, numberUnit);
     }
 

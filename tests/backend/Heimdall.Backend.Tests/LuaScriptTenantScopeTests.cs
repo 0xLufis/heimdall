@@ -58,7 +58,9 @@ public class LuaScriptTenantScopeTests
         var http = new HttpContextAccessor();
         return new Host
         {
-            Provider = provider, Http = http, DbName = dbName,
+            Provider = provider,
+            Http = http,
+            DbName = dbName,
             Service = new LuaAutomationService(provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<LuaAutomationService>.Instance, httpContextAccessor: http)
         };
     }

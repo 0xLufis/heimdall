@@ -222,7 +222,7 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
                 existing.ReactionTimeMinutes = (existing.StartedAt.Value - existing.CreatedAt).TotalMinutes;
             }
         }
-        else if (ticket.Status.Equals("Resolved", StringComparison.OrdinalIgnoreCase) || 
+        else if (ticket.Status.Equals("Resolved", StringComparison.OrdinalIgnoreCase) ||
                  ticket.Status.Equals("Closed", StringComparison.OrdinalIgnoreCase))
         {
             existing.ResolvedAt ??= DateTimeOffset.UtcNow;
@@ -254,7 +254,7 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
                 existing.ReactionTimeMinutes = (existing.StartedAt.Value - existing.CreatedAt).TotalMinutes;
             }
         }
-        else if (status.Equals("Resolved", StringComparison.OrdinalIgnoreCase) || 
+        else if (status.Equals("Resolved", StringComparison.OrdinalIgnoreCase) ||
                  status.Equals("Closed", StringComparison.OrdinalIgnoreCase))
         {
             existing.ResolvedAt = DateTimeOffset.UtcNow;
@@ -464,8 +464,8 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         var threshold = DateTime.UtcNow.Subtract(timeSpan);
         try
         {
-            return await _context.AgentEvents.CountAsync(e => 
-                (e.Level == "Warning" || e.Level == "Error" || e.Level == "Critical") && 
+            return await _context.AgentEvents.CountAsync(e =>
+                (e.Level == "Warning" || e.Level == "Error" || e.Level == "Critical") &&
                 e.Timestamp >= threshold);
         }
         catch (DbException ex)

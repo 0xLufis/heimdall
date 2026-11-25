@@ -37,7 +37,10 @@ public class TicketSlaAndJournalTests
         var created = DateTimeOffset.Parse("2026-11-13T08:00:00Z");
         var ticket = await new MaintenanceTicketRepository(db).CreateAsync(new MaintenanceTicket
         {
-            Title = "Jam", Priority = priority, CreatedAt = created, SlaDueAt = created.AddYears(1)
+            Title = "Jam",
+            Priority = priority,
+            CreatedAt = created,
+            SlaDueAt = created.AddYears(1)
         });
         Assert.Equal(created.AddHours(hours), ticket.SlaDueAt);
     }

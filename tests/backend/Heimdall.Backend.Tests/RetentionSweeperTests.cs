@@ -37,8 +37,13 @@ public class RetentionSweeperTests
 
     private static QueuedAgentCommand Command(string name, int ageDays, bool processed, int? deliveredDaysAgo = null, int? expiresDaysAgo = null) => new()
     {
-        Id = Guid.NewGuid(), ClientPcId = Guid.NewGuid(), Type = "FILE_CHECK", Payload = name, OrganizationId = "org-a",
-        CreatedAt = Now.AddDays(-ageDays), IsProcessed = processed,
+        Id = Guid.NewGuid(),
+        ClientPcId = Guid.NewGuid(),
+        Type = "FILE_CHECK",
+        Payload = name,
+        OrganizationId = "org-a",
+        CreatedAt = Now.AddDays(-ageDays),
+        IsProcessed = processed,
         DeliveredAt = deliveredDaysAgo is { } d ? Now.AddDays(-d) : null,
         ExpiresAt = expiresDaysAgo is { } e ? Now.AddDays(-e) : null
     };

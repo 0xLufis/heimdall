@@ -47,8 +47,11 @@ public class IngestionHardeningTests
                 new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
             var response = await ingestion.ProcessSystemInfoAsync(new Heimdall.Shared.Protos.SystemInfoRequest
             {
-                Hostname = "ipc-clock", MachineIdentifier = "HMD-CLOCK-" + factory.GetHashCode(), MacAddress = "02:00:00:00:06:01",
-                LastOnline = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(agentClock), Replayed = false
+                Hostname = "ipc-clock",
+                MachineIdentifier = "HMD-CLOCK-" + factory.GetHashCode(),
+                MacAddress = "02:00:00:00:06:01",
+                LastOnline = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(agentClock),
+                Replayed = false
             }, receivedAt: receivedAt);
             Assert.True(response.Success, response.Message);
         }
@@ -84,7 +87,9 @@ public class IngestionHardeningTests
             new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         Assert.True((await ingestion.ProcessSystemInfoAsync(new Heimdall.Shared.Protos.SystemInfoRequest
         {
-            Hostname = "ipc-clock", MachineIdentifier = "HMD-CLOCK-" + factory.GetHashCode(), MacAddress = "02:00:00:00:06:01",
+            Hostname = "ipc-clock",
+            MachineIdentifier = "HMD-CLOCK-" + factory.GetHashCode(),
+            MacAddress = "02:00:00:00:06:01",
             LastOnline = new Google.Protobuf.WellKnownTypes.Timestamp { Seconds = long.MaxValue }
         }, receivedAt: arrival.AddSeconds(20))).Success);
     }
@@ -113,7 +118,9 @@ public class IngestionHardeningTests
         {
             var request = new Heimdall.Shared.Protos.SystemInfoRequest
             {
-                Hostname = "ipc-ip", MachineIdentifier = "HMD-IP", MacAddress = "02:00:00:00:19:01",
+                Hostname = "ipc-ip",
+                MachineIdentifier = "HMD-IP",
+                MacAddress = "02:00:00:00:19:01",
                 LastOnline = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow)
             };
             var os = ipJson == null ? "{\"OsVersion\":\"Windows 11\"}" : "{\"OsVersion\":\"Windows 11\",\"IPAddress\":" + ipJson + "}";
@@ -195,30 +202,63 @@ public class IngestionHardeningTests
         var report = Report(at);
         var pubSub = new System.Text.Json.Nodes.JsonObject
         {
-            ["MessagesReceived"] = pubSubMessages, ["DataSetMessages"] = pubSubMessages, ["MetaDataMessages"] = 1, ["Filtered"] = 0, ["DecodeErrors"] = 0,
-            ["SecuredRefused"] = 0, ["AwaitingMetaData"] = 0, ["SequenceGaps"] = 0, ["LastMessageAt"] = at, ["LastDataSetAt"] = at,
-            ["MetaDataSource"] = "Publisher", ["MetaData"] = pubSubMetaData
+            ["MessagesReceived"] = pubSubMessages,
+            ["DataSetMessages"] = pubSubMessages,
+            ["MetaDataMessages"] = 1,
+            ["Filtered"] = 0,
+            ["DecodeErrors"] = 0,
+            ["SecuredRefused"] = 0,
+            ["AwaitingMetaData"] = 0,
+            ["SequenceGaps"] = 0,
+            ["LastMessageAt"] = at,
+            ["LastDataSetAt"] = at,
+            ["MetaDataSource"] = "Publisher",
+            ["MetaData"] = pubSubMetaData
         };
         System.Text.Json.Nodes.JsonObject Driver() => new()
         {
-            ["Name"] = "line1", ["Kind"] = "OpcUaPubSub", ["Endpoint"] = "opc.udp://239.0.0.1:4840", ["State"] = state, ["Connected"] = state == "Connected",
-            ["LastConnectedAt"] = at.AddMinutes(-5), ["LastReadAt"] = at, ["LastPublishedAt"] = at, ["ReadCount"] = reads, ["ErrorCount"] = reads / 100,
-            ["ReconnectCount"] = 1, ["PublishCount"] = reads, ["LastError"] = null, ["LastErrorAt"] = null, ["Detail"] = null, ["PointsConfigured"] = 3,
-            ["PointsGood"] = 3, ["PubSub"] = pubSub.DeepClone()
+            ["Name"] = "line1",
+            ["Kind"] = "OpcUaPubSub",
+            ["Endpoint"] = "opc.udp://239.0.0.1:4840",
+            ["State"] = state,
+            ["Connected"] = state == "Connected",
+            ["LastConnectedAt"] = at.AddMinutes(-5),
+            ["LastReadAt"] = at,
+            ["LastPublishedAt"] = at,
+            ["ReadCount"] = reads,
+            ["ErrorCount"] = reads / 100,
+            ["ReconnectCount"] = 1,
+            ["PublishCount"] = reads,
+            ["LastError"] = null,
+            ["LastErrorAt"] = null,
+            ["Detail"] = null,
+            ["PointsConfigured"] = 3,
+            ["PointsGood"] = 3,
+            ["PubSub"] = pubSub.DeepClone()
         };
         report.SystemMetadata = System.Text.Json.JsonDocument.Parse(new System.Text.Json.Nodes.JsonObject
         {
-            ["OsVersion"] = "Windows 11", ["TwinCAT_ADS_State"] = "DISABLED", ["PlcDrivers"] = new System.Text.Json.Nodes.JsonArray(Driver())
+            ["OsVersion"] = "Windows 11",
+            ["TwinCAT_ADS_State"] = "DISABLED",
+            ["PlcDrivers"] = new System.Text.Json.Nodes.JsonArray(Driver())
         }.ToJsonString());
         report.InventoryItems.Add(new PcHardware
         {
-            Id = Guid.NewGuid(), Name = "IndustrialOT", Type = "ot_runtime",
+            Id = Guid.NewGuid(),
+            Name = "IndustrialOT",
+            Type = "ot_runtime",
             Metadata = System.Text.Json.JsonDocument.Parse(new System.Text.Json.Nodes.JsonObject
             {
-                ["AdsAmsNetId"] = "", ["AdsPort"] = 0, ["AdsState"] = "DISABLED", ["AdsSymbols"] = new System.Text.Json.Nodes.JsonObject(),
-                ["OpcEndpoint"] = "", ["OpcConnected"] = false,
+                ["AdsAmsNetId"] = "",
+                ["AdsPort"] = 0,
+                ["AdsState"] = "DISABLED",
+                ["AdsSymbols"] = new System.Text.Json.Nodes.JsonObject(),
+                ["OpcEndpoint"] = "",
+                ["OpcConnected"] = false,
                 ["OpcNodes"] = new System.Text.Json.Nodes.JsonObject { ["line1/TemperatureC"] = temperature },
-                ["PlcDrivers"] = new System.Text.Json.Nodes.JsonArray(Driver()), ["LastTriggerReason"] = trigger, ["TriggerPriority"] = "Normal"
+                ["PlcDrivers"] = new System.Text.Json.Nodes.JsonArray(Driver()),
+                ["LastTriggerReason"] = trigger,
+                ["TriggerPriority"] = "Normal"
             }.ToJsonString())
         });
         return report;
@@ -279,7 +319,11 @@ public class IngestionHardeningTests
         // string notation (the in-memory provider stores the text as given).
         db.ClientPcs.Add(new ClientPc
         {
-            Id = Guid.NewGuid(), Name = "ipc-2", Hostname = "ipc-2", MacAddress = "00:11:22:33:44:66", MachineIdentifier = "HMD-2",
+            Id = Guid.NewGuid(),
+            Name = "ipc-2",
+            Hostname = "ipc-2",
+            MacAddress = "00:11:22:33:44:66",
+            MachineIdentifier = "HMD-2",
             IpAddress = "10.0.0.5",
             SystemMetadata = System.Text.Json.JsonDocument.Parse("""{"Domain": "PLANT", "OsVersion": "Windows 11 é"}"""),
             InventoryItems = new List<BaseInventoryItem>

@@ -31,7 +31,12 @@ public class PluginConfinementTests : IDisposable
 
     private static PluginManifest Manifest(string? level, params string[] capabilities) => new()
     {
-        PluginId = "probe", Name = "Probe", Version = "1.0.0", Entrypoint = "main.py", ManifestSchemaVersion = 2, Kind = PluginKinds.Service,
+        PluginId = "probe",
+        Name = "Probe",
+        Version = "1.0.0",
+        Entrypoint = "main.py",
+        ManifestSchemaVersion = 2,
+        Kind = PluginKinds.Service,
         Capabilities = capabilities.ToList(),
         Confinement = level == null ? null : new PluginConfinementOptions { Level = level }
     };
@@ -580,7 +585,11 @@ public class PluginConfinementReviewTests
         {
             Manifest = new PluginManifest
             {
-                PluginId = "recipe-sync", Name = "Recipe sync", Version = "1.0.0", Entrypoint = "main.py", ManifestSchemaVersion = 2,
+                PluginId = "recipe-sync",
+                Name = "Recipe sync",
+                Version = "1.0.0",
+                Entrypoint = "main.py",
+                ManifestSchemaVersion = 2,
                 Capabilities = new List<string> { "localapi", "fs.write:/data/recipes" },
                 Confinement = new PluginConfinementOptions { Level = "strict" }
             },

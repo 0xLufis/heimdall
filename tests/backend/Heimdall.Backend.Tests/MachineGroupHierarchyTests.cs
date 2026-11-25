@@ -79,7 +79,10 @@ public class MachineGroupHierarchyTests
 
         var created = Assert.IsType<CreatedAtActionResult>((await controller.Create(new MachineGroupWriteDto
         {
-            Name = "Line 1", GroupType = MachineGroupType.Line, MachineIds = new() { pressA.Id }, OrganizationId = ""
+            Name = "Line 1",
+            GroupType = MachineGroupType.Line,
+            MachineIds = new() { pressA.Id },
+            OrganizationId = ""
         }, default)).Result);
         var group = Assert.IsType<MachineGroupDto>(created.Value);
         Assert.Equal(MachineGroupType.Line, group.GroupType);
@@ -89,7 +92,10 @@ public class MachineGroupHierarchyTests
         // PUT changes the type (it used to be ignored) and replaces the members in both stores.
         var updated = Assert.IsType<MachineGroupDto>(Assert.IsType<OkObjectResult>((await controller.Update(group.Id, new MachineGroupWriteDto
         {
-            Name = "Sub-line 1", GroupType = MachineGroupType.SubLine, TechnologyKey = "Welding", MachineIdsJson = $"[\"{pressB.Id}\"]"
+            Name = "Sub-line 1",
+            GroupType = MachineGroupType.SubLine,
+            TechnologyKey = "Welding",
+            MachineIdsJson = $"[\"{pressB.Id}\"]"
         }, default)).Result).Value);
         Assert.Equal(MachineGroupType.SubLine, updated.GroupType);
         Assert.Equal("Welding", updated.TechnologyKey);

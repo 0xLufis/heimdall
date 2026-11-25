@@ -361,11 +361,11 @@ public class ControllerRepository : IControllerRepository
     }
 
     public async Task<ClientPc?> UpdateAsync(
-        Guid id, 
-        string? name, 
-        string? hostname, 
-        string? macAddress, 
-        string? pinnedObjectHandle, 
+        Guid id,
+        string? name,
+        string? hostname,
+        string? macAddress,
+        string? pinnedObjectHandle,
         List<Guid>? controlledMachineIds)
     {
         var pc = await _context.ClientPcs

@@ -29,8 +29,8 @@ public class HeartbeatTrigger : ITelemetryTrigger
                 Type = TriggerType.Heartbeat,
                 Reason = $"Periodic heartbeat expired ({Interval.TotalSeconds}s interval)",
                 Priority = EgressPriority.P2_MediumMetrics,
-                SlicesToReport = context.LastReportedTime == DateTimeOffset.MinValue 
-                    ? DataSliceSelection.FullSnapshot 
+                SlicesToReport = context.LastReportedTime == DateTimeOffset.MinValue
+                    ? DataSliceSelection.FullSnapshot
                     : DataSliceSelection.HeartbeatOnly
             };
         }
@@ -154,7 +154,7 @@ public class StateChangeTrigger : ITelemetryTrigger
             string oldStateName = GetAdsStateName(context.PreviousAdsState);
             string newStateName = GetAdsStateName(context.CurrentAdsState);
 
-            var priority = (context.CurrentAdsState == AdsStates.Error || 
+            var priority = (context.CurrentAdsState == AdsStates.Error ||
                             context.CurrentAdsState == AdsStates.Stop)
                 ? EgressPriority.P0_CriticalAlarm
                 : EgressPriority.P1_HighOperational;

@@ -170,8 +170,13 @@ public class EscalationMatrixTests
         {
             var ticket = new MaintenanceTicket
             {
-                Title = $"{priority} ticket", Priority = priority, IsLineStop = lineStop, Status = status, OrganizationId = org,
-                CreatedAt = Clock.GetUtcNow() - (age ?? TimeSpan.Zero), MachineId = machineId
+                Title = $"{priority} ticket",
+                Priority = priority,
+                IsLineStop = lineStop,
+                Status = status,
+                OrganizationId = org,
+                CreatedAt = Clock.GetUtcNow() - (age ?? TimeSpan.Zero),
+                MachineId = machineId
             };
             await using var db = Db();
             db.MaintenanceTickets.Add(ticket);

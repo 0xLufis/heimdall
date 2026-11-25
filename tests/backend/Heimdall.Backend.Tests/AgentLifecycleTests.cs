@@ -578,7 +578,11 @@ public class AgentLifecycleTests : IClassFixture<CustomWebApplicationFactory>, I
             // A spool drain sets aside damaged records weeks after the start.
             var notice = new RecoveryNotice
             {
-                Component = "spool", File = "spool_1.json", Defect = "truncated", RecoveredFrom = "skipped", Severity = "Warning",
+                Component = "spool",
+                File = "spool_1.json",
+                Defect = "truncated",
+                RecoveredFrom = "skipped",
+                Severity = "Warning",
                 Detail = "30 damaged records skipped and moved to corrupt/"
             };
             journal.Record(notice);
@@ -831,8 +835,12 @@ public class AgentLifecycleTests : IClassFixture<CustomWebApplicationFactory>, I
 
     private static PreviousRunAssessment PowerLoss() => new()
     {
-        Classification = C.UnexpectedShutdown, Cause = "power_loss_or_reset", Initiator = "none",
-        Reason = "the OS logged an unexpected shutdown", SessionId = "old-session", DowntimeSeconds = 412
+        Classification = C.UnexpectedShutdown,
+        Cause = "power_loss_or_reset",
+        Initiator = "none",
+        Reason = "the OS logged an unexpected shutdown",
+        SessionId = "old-session",
+        DowntimeSeconds = 412
     };
 
     [Fact]
@@ -919,8 +927,12 @@ public class AgentLifecycleTests : IClassFixture<CustomWebApplicationFactory>, I
 
         AgentEventMessage Bad(string payload, string eventId) => new()
         {
-            MachineIdentifier = machineId, EventId = eventId, Source = "AgentLifecycle", Level = "Info",
-            Timestamp = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow), PayloadJson = payload
+            MachineIdentifier = machineId,
+            EventId = eventId,
+            Source = "AgentLifecycle",
+            Level = "Info",
+            Timestamp = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+            PayloadJson = payload
         };
 
         Assert.False(await ingestion.ProcessAgentEventAsync(Bad("{not json", "bad-1")));

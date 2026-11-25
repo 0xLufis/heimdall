@@ -25,7 +25,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Heimdall.Backen
         builder.ConfigureServices(services =>
         {
             // Remove all existing DbContext and Npgsql registrations
-            var descriptors = services.Where(d => 
+            var descriptors = services.Where(d =>
                 d.ServiceType == typeof(DbContextOptions<AppDbContext>) ||
                 d.ServiceType == typeof(DbContextOptions) ||
                 d.ServiceType == typeof(IDbContextFactory<AppDbContext>) ||

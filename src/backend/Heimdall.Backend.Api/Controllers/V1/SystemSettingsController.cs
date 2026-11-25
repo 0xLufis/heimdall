@@ -22,7 +22,7 @@ public partial class SystemSettingsController : ControllerBase
     private readonly ICommandSigner? _commandSigner;
 
     public SystemSettingsController(
-        IDbContextFactory<AppDbContext> dbContextFactory, 
+        IDbContextFactory<AppDbContext> dbContextFactory,
         ILogger<SystemSettingsController> logger,
         Microsoft.Extensions.Caching.Memory.IMemoryCache? memoryCache = null,
         Heimdall.Contracts.Configuration.BackendFeatureFlags? featureFlags = null,
@@ -49,7 +49,7 @@ public partial class SystemSettingsController : ControllerBase
         await using var db = await _dbContextFactory.CreateDbContextAsync();
         var setting = await db.SystemSettings
             .FirstOrDefaultAsync(s => s.Category.ToLower() == category.ToLower() || s.Key.ToLower() == category.ToLower());
-        
+
         if (setting == null)
         {
             return Ok(new { Key = category, Category = category, ValueJson = "{}" });
@@ -304,7 +304,7 @@ public partial class SystemSettingsController : ControllerBase
 
         if (!string.IsNullOrEmpty(userRole))
         {
-            matchedRule = policy.Rules.FirstOrDefault(r => 
+            matchedRule = policy.Rules.FirstOrDefault(r =>
                 r.TargetType.Equals("role", StringComparison.OrdinalIgnoreCase) &&
                 r.TargetName.Equals(userRole, StringComparison.OrdinalIgnoreCase) &&
                 r.ForceMfa);

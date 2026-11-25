@@ -66,10 +66,25 @@ public sealed class LuaAccessRequestDto
 
     public static LuaAccessRequestDto From(LuaAccessRequest r, bool inForce) => new()
     {
-        Id = r.Id, ScriptId = r.ScriptId, ScriptName = r.ScriptName, OrganizationId = r.OrganizationId, Right = r.Right, Reason = r.Reason,
-        Status = r.Status, RequestedByUserId = r.RequestedByUserId, RequestedByName = r.RequestedByName, RequestedAt = r.RequestedAt,
-        DecidedByUserId = r.DecidedByUserId, DecidedByName = r.DecidedByName, DecidedAt = r.DecidedAt, DecisionNote = r.DecisionNote,
-        ExpiresAt = r.ExpiresAt, ClosedByUserId = r.ClosedByUserId, ClosedByName = r.ClosedByName, ClosedAt = r.ClosedAt, ClosedNote = r.ClosedNote,
+        Id = r.Id,
+        ScriptId = r.ScriptId,
+        ScriptName = r.ScriptName,
+        OrganizationId = r.OrganizationId,
+        Right = r.Right,
+        Reason = r.Reason,
+        Status = r.Status,
+        RequestedByUserId = r.RequestedByUserId,
+        RequestedByName = r.RequestedByName,
+        RequestedAt = r.RequestedAt,
+        DecidedByUserId = r.DecidedByUserId,
+        DecidedByName = r.DecidedByName,
+        DecidedAt = r.DecidedAt,
+        DecisionNote = r.DecisionNote,
+        ExpiresAt = r.ExpiresAt,
+        ClosedByUserId = r.ClosedByUserId,
+        ClosedByName = r.ClosedByName,
+        ClosedAt = r.ClosedAt,
+        ClosedNote = r.ClosedNote,
         InForce = inForce
     };
 }

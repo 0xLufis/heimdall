@@ -137,7 +137,7 @@ public partial class PartsCatalogueController : ControllerBase
     {
         if (parentKey == null) return null;
         var visited = new HashSet<string>(StringComparer.Ordinal) { key };
-        for (var current = parentKey; current != null; )
+        for (var current = parentKey; current != null;)
         {
             if (!visited.Add(current)) return "Circular template inheritance.";
             if (visited.Count > 32) return "Template inheritance is limited to 32 levels.";

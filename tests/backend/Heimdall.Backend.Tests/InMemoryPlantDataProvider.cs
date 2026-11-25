@@ -154,8 +154,15 @@ public class InMemoryPlantDataProvider : ILuaPlantDataProvider
         var now = DateTimeOffset.UtcNow;
         var task = new TaskBoardTask
         {
-            Title = title, Status = status, Priority = priority, Severity = severity, Assignee = assignee, DueAt = dueAt,
-            CreatedBy = "seed", CreatedAt = now.AddHours(-5 + _tasks.Count), UpdatedAt = now
+            Title = title,
+            Status = status,
+            Priority = priority,
+            Severity = severity,
+            Assignee = assignee,
+            DueAt = dueAt,
+            CreatedBy = "seed",
+            CreatedAt = now.AddHours(-5 + _tasks.Count),
+            UpdatedAt = now
         };
         Store(task);
         return task;
@@ -430,9 +437,15 @@ public class InMemoryPlantDataProvider : ILuaPlantDataProvider
             ticket.EscalationLevelReachedAt = now;
             _escalationEvents.Add(new TicketEscalationEvent
             {
-                TicketId = ticket.Id, Action = TicketEscalationActions.Escalated, Source = TicketEscalationSources.Lua,
-                Level = ticket.EscalationLevel, LevelName = matrix.Level(ticket.EscalationLevel)?.Name, Reason = reason,
-                Actor = escalatedBy, TargetLabel = target, OccurredAt = now
+                TicketId = ticket.Id,
+                Action = TicketEscalationActions.Escalated,
+                Source = TicketEscalationSources.Lua,
+                Level = ticket.EscalationLevel,
+                LevelName = matrix.Level(ticket.EscalationLevel)?.Name,
+                Reason = reason,
+                Actor = escalatedBy,
+                TargetLabel = target,
+                OccurredAt = now
             });
             return Task.FromResult(true);
         }

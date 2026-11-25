@@ -18,8 +18,13 @@ public class ReportExportODataTests
         {
             db.ClientPcs.Add(new ClientPc
             {
-                Id = Guid.NewGuid(), Name = "PC-REPORTING", Hostname = "ipc-l1-01", IpAddress = "10.20.5.17", MacAddress = "02:00:00:00:27:01",
-                LastOnline = reportedAt, ResourceAverages = new ResourceAverages { CpuUsageAverage = 12.34, RamUsageAverage = 56.78 }
+                Id = Guid.NewGuid(),
+                Name = "PC-REPORTING",
+                Hostname = "ipc-l1-01",
+                IpAddress = "10.20.5.17",
+                MacAddress = "02:00:00:00:27:01",
+                LastOnline = reportedAt,
+                ResourceAverages = new ResourceAverages { CpuUsageAverage = 12.34, RamUsageAverage = 56.78 }
             });
             db.ClientPcs.Add(new ClientPc { Id = Guid.NewGuid(), Name = "PC-NEVER", MacAddress = "02:00:00:00:27:02" });
             await db.SaveChangesAsync();

@@ -75,8 +75,8 @@ public static class ModbusEndiannessConverter
     /// Groups adjacent register requests into contiguous chunks to reduce roundtrips.
     /// </summary>
     public static List<RegisterBlock> OptimizeRegisterBlocks(
-        IEnumerable<ModbusTagRequest> tags, 
-        ushort maxBlockSize = 120, 
+        IEnumerable<ModbusTagRequest> tags,
+        ushort maxBlockSize = 120,
         ushort maxGapAllowance = 5)
     {
         var sortedTags = tags.OrderBy(t => t.Address).ToList();

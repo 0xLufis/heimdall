@@ -51,7 +51,16 @@ public static class SecurityGroupMappingRules
     /// <summary>The audited fields of a mapping.</summary>
     public static object Snapshot(SecurityGroupMapping m) => new
     {
-        m.IdentityProvider, m.GroupIdentifier, m.DisplayName, m.MappedRole, m.OrganizationId, m.IsEnabled,
-        m.SourceTicketId, m.SourceSystem, m.RequestedBy, m.ApprovedBy, m.Reason
+        m.IdentityProvider,
+        m.GroupIdentifier,
+        m.DisplayName,
+        m.MappedRole,
+        m.OrganizationId,
+        m.IsEnabled,
+        m.SourceTicketId,
+        m.SourceSystem,
+        m.RequestedBy,
+        m.ApprovedBy,
+        m.Reason
     };
 }

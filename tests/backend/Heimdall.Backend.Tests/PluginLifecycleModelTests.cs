@@ -386,8 +386,13 @@ public class PluginLifecycleModelTests : IDisposable
         var config = new InMemoryConfigService(new AgentConfig { Environment = "Production", AllowUnconfinedPlugins = true, SandboxesDirectory = Path.Combine(_root, "sb") }.Trusting());
         var signed = Bundle(manifest: new PluginManifest
         {
-            PluginId = "probe", Name = "probe", Version = "1.0.0", Entrypoint = "main.py", ManifestSchemaVersion = 2,
-            Capabilities = new List<string> { "plc.read" }, Confinement = new PluginConfinementOptions { Level = "strict" }
+            PluginId = "probe",
+            Name = "probe",
+            Version = "1.0.0",
+            Entrypoint = "main.py",
+            ManifestSchemaVersion = 2,
+            Capabilities = new List<string> { "plc.read" },
+            Confinement = new PluginConfinementOptions { Level = "strict" }
         });
         var installed = await Manager(config, new FilePluginStore(storeDir)).InstallPluginAsync(signed);
         Assert.True(installed.Success, installed.Message);

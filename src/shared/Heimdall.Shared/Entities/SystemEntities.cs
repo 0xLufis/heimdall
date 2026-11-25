@@ -12,16 +12,16 @@ public class SystemSetting
     [Key]
     [MaxLength(100)]
     public string Key { get; set; } = string.Empty; // e.g. "AgentMasterTemplate", "AuthPolicy", "OpcUaConfig"
-    
+
     [Required]
     public string ValueJson { get; set; } = "{}";
-    
+
     [MaxLength(50)]
     public string Category { get; set; } = "General"; // Auth, Integrations, Certificates, AgentMaster
-    
+
     [MaxLength(100)]
     public string UpdatedBy { get; set; } = "system";
-    
+
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
@@ -32,13 +32,13 @@ public class SystemSetting
 public class SchemaVersionManifest
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    
+
     [Required, MaxLength(50)]
     public string SchemaVersion { get; set; } = "1.0.0";
-    
+
     [Required, MaxLength(255)]
     public string MigrationName { get; set; } = string.Empty;
-    
+
     public DateTimeOffset AppliedAt { get; set; } = DateTimeOffset.UtcNow;
     public string Description { get; set; } = string.Empty;
 }
@@ -51,7 +51,7 @@ public class SchemaVersionManifest
 public class AuditLog
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    
+
     /// <summary>User ID or system identity that performed the action.</summary>
     [Required, MaxLength(128)]
     public string UserId { get; set; } = "system";

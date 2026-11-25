@@ -95,8 +95,15 @@ public class CommandOutcomeAndClockSkewTests
             seed.ClientPcs.Add(new ClientPc { Id = pcId, Hostname = "ipc-grin", MacAddress = "02:00:00:00:07:03", MachineIdentifier = "HMD-OUTCOME-3" });
             seed.QueuedAgentCommands.Add(new QueuedAgentCommand
             {
-                Id = Guid.NewGuid(), ClientPcId = pcId, Type = "UPDATE_CONFIG", Payload = "{}", Nonce = "nonce-grin",
-                IsProcessed = true, DeliveredAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddDays(1), CreatedAt = DateTimeOffset.UtcNow
+                Id = Guid.NewGuid(),
+                ClientPcId = pcId,
+                Type = "UPDATE_CONFIG",
+                Payload = "{}",
+                Nonce = "nonce-grin",
+                IsProcessed = true,
+                DeliveredAt = DateTimeOffset.UtcNow,
+                ExpiresAt = DateTimeOffset.UtcNow.AddDays(1),
+                CreatedAt = DateTimeOffset.UtcNow
             });
             await seed.SaveChangesAsync();
         }
@@ -125,8 +132,15 @@ public class CommandOutcomeAndClockSkewTests
             {
                 seed.QueuedAgentCommands.Add(new QueuedAgentCommand
                 {
-                    Id = Guid.NewGuid(), ClientPcId = pcId, Type = "UPDATE_CONFIG", Payload = "{}", Nonce = nonce,
-                    IsProcessed = true, DeliveredAt = now, ExpiresAt = now.AddDays(1), CreatedAt = now
+                    Id = Guid.NewGuid(),
+                    ClientPcId = pcId,
+                    Type = "UPDATE_CONFIG",
+                    Payload = "{}",
+                    Nonce = nonce,
+                    IsProcessed = true,
+                    DeliveredAt = now,
+                    ExpiresAt = now.AddDays(1),
+                    CreatedAt = now
                 });
             }
             await seed.SaveChangesAsync();
@@ -179,8 +193,11 @@ public class CommandOutcomeAndClockSkewTests
             await using var db = factory.CreateDbContext();
             var response = await Ingestion(factory, db).ProcessSystemInfoAsync(new SystemInfoRequest
             {
-                Hostname = "ipc-skew", MachineIdentifier = machine, MacAddress = "02:00:00:00:07:01",
-                LastOnline = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(receivedAt + agentClockOffset), Replayed = false
+                Hostname = "ipc-skew",
+                MachineIdentifier = machine,
+                MacAddress = "02:00:00:00:07:01",
+                LastOnline = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(receivedAt + agentClockOffset),
+                Replayed = false
             }, receivedAt: receivedAt);
             Assert.True(response.Success, response.Message);
         }

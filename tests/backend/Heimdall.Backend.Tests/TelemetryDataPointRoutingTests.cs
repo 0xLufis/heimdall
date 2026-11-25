@@ -90,7 +90,11 @@ public class TelemetryDataPointRoutingTests
         batch.Points.Add(Point("MAIN.Spindle.sMode", new TelemetryValue { StringValue = "auto" }));
         var response = await ingestion.ProcessTelemetryBatchAsync(new TelemetryBatchRequest
         {
-            MachineIdentifier = "IPC-20", Hostname = "IPC-20", IsCompressed = false, CompressionAlgorithm = "none", PayloadBytes = batch.ToByteString()
+            MachineIdentifier = "IPC-20",
+            Hostname = "IPC-20",
+            IsCompressed = false,
+            CompressionAlgorithm = "none",
+            PayloadBytes = batch.ToByteString()
         });
 
         Assert.True(response.Success);

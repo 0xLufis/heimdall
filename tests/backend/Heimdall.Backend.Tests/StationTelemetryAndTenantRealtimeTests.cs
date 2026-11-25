@@ -440,8 +440,14 @@ public class StationTelemetryAndTenantRealtimeTests
         await cache.SetAsync(StationTelemetryStore.Key(reporting.Id), new StationTelemetrySnapshot
         {
             MachineId = reporting.Id,
-            Availability = 95, Performance = 90, TotalPartsProduced = 500, ScrapParts = 5,
-            PartsPerHour = 142, CycleTimeMs = 25400, OperationalStatus = "RUNNING", LastTelemetryAt = now
+            Availability = 95,
+            Performance = 90,
+            TotalPartsProduced = 500,
+            ScrapParts = 5,
+            PartsPerHour = 142,
+            CycleTimeMs = 25400,
+            OperationalStatus = "RUNNING",
+            LastTelemetryAt = now
         });
 
         var service = new PredictiveMaintenanceService(assets, new FakeControllerRepository(), tickets, cache,

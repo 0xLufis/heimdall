@@ -64,7 +64,10 @@ public class ReplayedReportTests
 
     private static SystemInfoData AgentReport(DateTimeOffset at) => new()
     {
-        Hostname = "IPC-07", MachineIdentifier = "7c9e6679-7425-40de-944b-e07fc1f90ae7", MacAddress = "02:91:48:86:5B:7B", LastOnline = at,
+        Hostname = "IPC-07",
+        MachineIdentifier = "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        MacAddress = "02:91:48:86:5B:7B",
+        LastOnline = at,
         Disk = new DiskData { TotalFreeGB = 120, OsDriveFreeGB = 80 },
         LiveTelemetry = new LiveTelemetryData { CpuLoad = "12.5%", CpuUsagePercent = 12.5, RamUsage = "40.0%", RamUsagePercent = 40, Timestamp = at }
     };
@@ -103,7 +106,9 @@ public class ReplayedReportTests
     {
         var request = new SystemInfoRequest
         {
-            Hostname = "ipc-replay", MachineIdentifier = machineId, MacAddress = "02:00:00:00:11:" + machineId[^2..],
+            Hostname = "ipc-replay",
+            MachineIdentifier = machineId,
+            MacAddress = "02:00:00:00:11:" + machineId[^2..],
             LastOnline = Timestamp.FromDateTimeOffset(agentTime),
             DiskInfo = new DiskInfo { TotalFreeGb = freeGb, OsDriveFreeGb = freeGb }
         };

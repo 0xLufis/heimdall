@@ -17,10 +17,10 @@ internal sealed class BaseInventoryItemConfiguration : IEntityTypeConfiguration<
                .WithMany()
                .HasForeignKey(e => e.TemplateId)
                .OnDelete(DeleteBehavior.Restrict);
-        
+
         builder.Property(e => e.Metadata).HasColumnType("jsonb");
         builder.HasIndex(e => e.Metadata).HasMethod("gin");
-        
+
         builder.HasOne(e => e.Manufacturer)
                .WithMany()
                .HasForeignKey(e => e.ManufacturerId)
@@ -61,7 +61,7 @@ internal sealed class HardwareComponentConfiguration : IEntityTypeConfiguration<
     public void Configure(EntityTypeBuilder<HardwareComponent> builder)
     {
         builder.ToTable("hardware_assets"); // TPT
-        
+
         builder.HasMany(e => e.Firmware)
                .WithOne()
                .OnDelete(DeleteBehavior.Cascade);

@@ -23,8 +23,12 @@ public class ClientPcOrganizationMoveTests
 {
     private static ClientPc Pc(string? organizationId) => new()
     {
-        Id = Guid.NewGuid(), Name = "IPC-07", Hostname = "IPC-07", MacAddress = $"02:00:00:00:{Random.Shared.Next(16, 255):X2}:07",
-        MachineIdentifier = $"m-{Guid.NewGuid():N}", OrganizationId = organizationId
+        Id = Guid.NewGuid(),
+        Name = "IPC-07",
+        Hostname = "IPC-07",
+        MacAddress = $"02:00:00:00:{Random.Shared.Next(16, 255):X2}:07",
+        MachineIdentifier = $"m-{Guid.NewGuid():N}",
+        OrganizationId = organizationId
     };
 
     private static Machine Station(string? organizationId, string name = "ST-1") =>

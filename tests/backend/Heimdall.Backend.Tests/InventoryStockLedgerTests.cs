@@ -25,8 +25,14 @@ public class InventoryStockLedgerTests
         await using var db = new AppDbContext(options);
         var item = new HardwareComponent
         {
-            Id = Guid.NewGuid(), Name = "M8 fuse", DisplayName = "Fuse 8A", IsStockItem = true, StockQuantity = quantity,
-            MinStockThreshold = 2, OrganizationId = organizationId, ModelNumber = "F-8"
+            Id = Guid.NewGuid(),
+            Name = "M8 fuse",
+            DisplayName = "Fuse 8A",
+            IsStockItem = true,
+            StockQuantity = quantity,
+            MinStockThreshold = 2,
+            OrganizationId = organizationId,
+            ModelNumber = "F-8"
         };
         db.InventoryItems.Add(item);
         await db.SaveChangesAsync();

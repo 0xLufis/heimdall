@@ -219,7 +219,9 @@ public sealed class ClientPcMetricsRecorder : BackgroundService, IClientPcMetric
         if (row.BucketStart < _clock.GetUtcNow() - _retention) return;
         var target = _pending.GetOrAdd((row.ClientPcId, row.BucketStart), _ => new ClientPcMetricMinute
         {
-            ClientPcId = row.ClientPcId, BucketStart = row.BucketStart, OrganizationId = row.OrganizationId
+            ClientPcId = row.ClientPcId,
+            BucketStart = row.BucketStart,
+            OrganizationId = row.OrganizationId
         });
         lock (target) Merge(target, row);
     }
@@ -303,8 +305,15 @@ public sealed class ClientPcMetricsRecorder : BackgroundService, IClientPcMetric
 
     internal static ClientPcMetricMinute Copy(ClientPcMetricMinute r) => new()
     {
-        ClientPcId = r.ClientPcId, BucketStart = r.BucketStart, OrganizationId = r.OrganizationId, SampleCount = r.SampleCount,
-        CpuSum = r.CpuSum, CpuCount = r.CpuCount, MemorySum = r.MemorySum, MemoryCount = r.MemoryCount,
-        DiskFreeBytesSum = r.DiskFreeBytesSum, DiskFreeCount = r.DiskFreeCount
+        ClientPcId = r.ClientPcId,
+        BucketStart = r.BucketStart,
+        OrganizationId = r.OrganizationId,
+        SampleCount = r.SampleCount,
+        CpuSum = r.CpuSum,
+        CpuCount = r.CpuCount,
+        MemorySum = r.MemorySum,
+        MemoryCount = r.MemoryCount,
+        DiskFreeBytesSum = r.DiskFreeBytesSum,
+        DiskFreeCount = r.DiskFreeCount
     };
 }

@@ -87,8 +87,14 @@ public sealed class TelemetryHistoryRecorder : BackgroundService, IStationTeleme
                 {
                     Row = new StationTelemetryMinute
                     {
-                        MachineId = sample.MachineId, Metric = metric, BucketStart = minute, OrganizationId = sample.OrganizationId,
-                        Min = value, Max = value, Last = value, LastAt = sample.SampledAt
+                        MachineId = sample.MachineId,
+                        Metric = metric,
+                        BucketStart = minute,
+                        OrganizationId = sample.OrganizationId,
+                        Min = value,
+                        Max = value,
+                        Last = value,
+                        LastAt = sample.SampledAt
                     }
                 });
             }
@@ -357,7 +363,15 @@ public sealed class TelemetryHistoryRecorder : BackgroundService, IStationTeleme
 
     internal static StationTelemetryMinute Copy(StationTelemetryMinute r) => new()
     {
-        MachineId = r.MachineId, Metric = r.Metric, BucketStart = r.BucketStart, OrganizationId = r.OrganizationId,
-        SampleCount = r.SampleCount, Sum = r.Sum, Min = r.Min, Max = r.Max, Last = r.Last, LastAt = r.LastAt
+        MachineId = r.MachineId,
+        Metric = r.Metric,
+        BucketStart = r.BucketStart,
+        OrganizationId = r.OrganizationId,
+        SampleCount = r.SampleCount,
+        Sum = r.Sum,
+        Min = r.Min,
+        Max = r.Max,
+        Last = r.Last,
+        LastAt = r.LastAt
     };
 }

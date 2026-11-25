@@ -843,7 +843,7 @@ public class KioskBrowserPluginTests : IDisposable
         await WaitUntilAsync(() => rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.State == PluginRunState.Failed);
         Assert.Contains("baseUrl is required", rig.Host.GetStatus(KioskBrowserPlugin.PluginId)!.Detail);
 
-        var noBrowser = CreateRig(KioskConfig() .Also(c => c["browserPath"] = "/usr/bin/google-chrome"));
+        var noBrowser = CreateRig(KioskConfig().Also(c => c["browserPath"] = "/usr/bin/google-chrome"));
         await noBrowser.Host.ReconcileAsync();
         await WaitUntilAsync(() => noBrowser.Host.GetStatus(KioskBrowserPlugin.PluginId)!.State == PluginRunState.BackingOff);
         Assert.Contains("is not installed", noBrowser.Host.GetStatus(KioskBrowserPlugin.PluginId)!.LastError);

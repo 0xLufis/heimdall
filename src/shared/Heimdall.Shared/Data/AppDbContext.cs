@@ -90,7 +90,7 @@ public class AppDbContext : DbContext
     public DbSet<TicketComment> TicketComments { get; set; }
     public DbSet<TicketAttachment> TicketAttachments { get; set; }
     public DbSet<ResponsibleTeam> ResponsibleTeams { get; set; }
-    
+
     public DbSet<FloorPlan> FloorPlans { get; set; }
     public DbSet<UserRole> UserRoles { get; set; }
     public DbSet<Manufacturer> Manufacturers { get; set; }
@@ -103,7 +103,7 @@ public class AppDbContext : DbContext
     public DbSet<MachineGroup> MachineGroups { get; set; }
     public DbSet<TechnicianRule> TechnicianRules { get; set; }
     public DbSet<ShiftAbsence> ShiftAbsences { get; set; }
-    
+
     // Machine Components, Recipes & Assets
     public DbSet<GenericTemplate> GenericTemplates { get; set; }
     public DbSet<ComponentRecipe> ComponentRecipes { get; set; }
@@ -126,7 +126,7 @@ public class AppDbContext : DbContext
     public DbSet<MachineGroupMembership> MachineGroupMemberships { get; set; }
     public DbSet<DelegationMaintenanceGroup> DelegationMaintenanceGroups { get; set; }
     public DbSet<DelegationMachineGroup> DelegationMachineGroups { get; set; }
-    
+
     // System Governance, Identity & PKI Sets
     public DbSet<SecurityGroupMapping> SecurityGroupMappings { get; set; }
     public DbSet<AutomationApiKey> AutomationApiKeys { get; set; }
@@ -169,7 +169,7 @@ public class AppDbContext : DbContext
     public DbSet<EscalationMatrixVersion> EscalationMatrixVersions { get; set; }
     public DbSet<TicketEscalationEvent> TicketEscalationEvents { get; set; }
     public DbSet<EscalationRunnerLease> EscalationRunnerLeases { get; set; }
-    
+
     // Backend-owned organisation settings (time zone)
     public DbSet<OrganizationSettings> OrganizationSettings { get; set; }
 

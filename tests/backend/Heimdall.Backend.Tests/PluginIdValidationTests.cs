@@ -86,7 +86,9 @@ public class PluginIdValidationTests : IDisposable
             p => p.Contains("PluginId"));
         Assert.Contains(PluginManifestRules.Validate(new PluginManifest
         {
-            PluginId = "probe", Version = "1.0.0", Entrypoint = "main.py",
+            PluginId = "probe",
+            Version = "1.0.0",
+            Entrypoint = "main.py",
             Dependencies = new List<PluginDependency> { new() { PluginId = id ?? "" } }
         }), p => p.Contains("PluginId") || p.Contains("dependency"));
     }

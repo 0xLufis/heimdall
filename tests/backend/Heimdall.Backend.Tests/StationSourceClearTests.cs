@@ -40,7 +40,9 @@ public class StationSourceClearTests
 
     private static PlcDriverConfig Driver(string name = "line1") => new()
     {
-        Name = name, Kind = PlcDriverKinds.OpcUa, Endpoint = $"opc.tcp://{name}:4840",
+        Name = name,
+        Kind = PlcDriverKinds.OpcUa,
+        Endpoint = $"opc.tcp://{name}:4840",
         Points = new[] { "SpindleRpm", "TemperatureC", "PartsProduced" }.Select(f => new PlcPointConfig { Field = f, Address = $"ns=2;s={f}" }).ToList()
     };
 
@@ -187,7 +189,9 @@ public class StationSourceClearTests
         // Block a: dynamics and the counter, every 10 s. Block b (another driver on the same station): only a temperature.
         var other = new PlcDriverConfig
         {
-            Name = "line2", Kind = PlcDriverKinds.OpcUa, Endpoint = "opc.tcp://line2:4840",
+            Name = "line2",
+            Kind = PlcDriverKinds.OpcUa,
+            Endpoint = "opc.tcp://line2:4840",
             Points = new() { new PlcPointConfig { Field = "TemperatureC", Address = "ns=2;s=T" } }
         };
         for (var i = 0; i < 3; i++)

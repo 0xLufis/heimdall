@@ -250,8 +250,13 @@ public class TaskBoardPriorityAndLuaTests
         var ticket = await provider.CreateTicketAsync(new MaintenanceTicket { Title = "Leak", Status = "Resolved", Priority = "High", TicketNumber = "TKT-000077" });
         provider.AddExternalLink(new TicketTaskLink
         {
-            MaintenanceTicketId = ticket.Id, Provider = TaskTrackerProviders.Jira, ExternalKey = "MAINT-9", Status = "Done",
-            StatusCategory = TaskStatusCategories.Done, BlocksClosure = true, CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-5)
+            MaintenanceTicketId = ticket.Id,
+            Provider = TaskTrackerProviders.Jira,
+            ExternalKey = "MAINT-9",
+            Status = "Done",
+            StatusCategory = TaskStatusCategories.Done,
+            BlocksClosure = true,
+            CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-5)
         });
 
         var value = await RunAsync(provider, $$"""

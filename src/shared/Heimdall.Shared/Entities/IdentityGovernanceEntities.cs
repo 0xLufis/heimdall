@@ -10,26 +10,26 @@ namespace Heimdall.Shared.Entities;
 public class SecurityGroupMapping
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    
+
     /// <summary>Identity provider identifier (EntraID, ActiveDirectory, LDAP, OIDC).</summary>
     [Required, MaxLength(100)]
     public string IdentityProvider { get; set; } = "EntraID";
-    
+
     /// <summary>Group Object ID, SID, or Distinguished Name.</summary>
     [Required, MaxLength(255)]
     public string GroupIdentifier { get; set; } = string.Empty;
-    
+
     /// <summary>Human-readable display name (e.g., "OT Controls Engineers").</summary>
     [Required, MaxLength(255)]
     public string DisplayName { get; set; } = string.Empty;
-    
+
     /// <summary>Mapped Heimdall role (admin, system_admin, lead_engineer, engineer, technician, operator).</summary>
     [Required, MaxLength(100)]
     public string MappedRole { get; set; } = "engineer";
-    
+
     /// <summary>Optional organization/plant floor assignment.</summary>
     public string? OrganizationId { get; set; }
-    
+
     /// <summary>Whether this mapping rule is active.</summary>
     public bool IsEnabled { get; set; } = true;
 
@@ -52,7 +52,7 @@ public class SecurityGroupMapping
     /// <summary>Business justification.</summary>
     [MaxLength(1000)]
     public string? Reason { get; set; }
-    
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

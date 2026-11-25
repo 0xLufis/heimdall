@@ -37,7 +37,9 @@ public class ReportedComponentHierarchyTests
     {
         var request = new SystemInfoRequest
         {
-            Hostname = "ipc-hierarchy", MachineIdentifier = MachineId, MacAddress = "02:00:00:00:20:01",
+            Hostname = "ipc-hierarchy",
+            MachineIdentifier = MachineId,
+            MacAddress = "02:00:00:00:20:01",
             LastOnline = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow)
         };
         request.Components.AddRange(components);
@@ -64,7 +66,9 @@ public class ReportedComponentHierarchyTests
         var factory = TestSupport.NewFactory("extension-null-parent");
         var sensor = Extension(new CustomComponentSubmission
         {
-            ComponentName = "Pressure-Sensor-01", ComponentType = "sensor", Technology = "Modbus-RTU",
+            ComponentName = "Pressure-Sensor-01",
+            ComponentType = "sensor",
+            Technology = "Modbus-RTU",
             Data = new Dictionary<string, object> { ["bar"] = 4.2 }
         });
         // What every extension component carries when no parent id is set.
@@ -103,8 +107,11 @@ public class ReportedComponentHierarchyTests
 
     private static InventoryComponent Sensor(string name, string? parentName = null, Guid? parentId = null) => Extension(new CustomComponentSubmission
     {
-        ComponentName = name, ComponentType = "sensor", Technology = "IO-Link",
-        ParentComponentName = parentName, ParentComponentId = parentId,
+        ComponentName = name,
+        ComponentType = "sensor",
+        Technology = "IO-Link",
+        ParentComponentName = parentName,
+        ParentComponentId = parentId,
         Data = new Dictionary<string, object> { ["rpm"] = 1750 }
     });
 
@@ -157,7 +164,11 @@ public class ReportedComponentHierarchyTests
         {
             db.ClientPcs.Add(new ClientPc
             {
-                Id = Guid.NewGuid(), Name = "PC-B", MacAddress = "02:00:00:00:20:0B", MachineIdentifier = "HMD-B", OrganizationId = "org-b",
+                Id = Guid.NewGuid(),
+                Name = "PC-B",
+                MacAddress = "02:00:00:00:20:0B",
+                MachineIdentifier = "HMD-B",
+                OrganizationId = "org-b",
                 InventoryItems = new List<BaseInventoryItem> { foreignItem }
             });
             await db.SaveChangesAsync();

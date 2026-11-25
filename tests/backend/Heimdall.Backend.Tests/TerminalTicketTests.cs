@@ -171,8 +171,16 @@ public class TerminalTicketTests : IClassFixture<CustomWebApplicationFactory>
         var now = DateTimeOffset.UtcNow;
         await cache.SetAsync(Heimdall.Backend.Api.Services.StationTelemetryStore.Key(station), new Heimdall.Backend.Api.Services.StationTelemetrySnapshot
         {
-            MachineId = station, OrganizationId = "org-k", SpindleRpm = 1450, CycleTimeMs = 4200, TotalPartsProduced = 1000, ScrapParts = 20,
-            Availability = 90, Performance = 80, OperationalStatus = "RUNNING", LastTelemetryAt = now
+            MachineId = station,
+            OrganizationId = "org-k",
+            SpindleRpm = 1450,
+            CycleTimeMs = 4200,
+            TotalPartsProduced = 1000,
+            ScrapParts = 20,
+            Availability = 90,
+            Performance = 80,
+            OperationalStatus = "RUNNING",
+            LastTelemetryAt = now
         });
         var telemetry = (await View()).GetProperty("telemetry");
         Assert.Equal("RUNNING", telemetry.GetProperty("state").GetString());
@@ -187,7 +195,10 @@ public class TerminalTicketTests : IClassFixture<CustomWebApplicationFactory>
         // Data an hour old: the same verdict the analytics endpoints give, not the last PLC state.
         await cache.SetAsync(Heimdall.Backend.Api.Services.StationTelemetryStore.Key(station), new Heimdall.Backend.Api.Services.StationTelemetrySnapshot
         {
-            MachineId = station, SpindleRpm = 1450, OperationalStatus = "RUNNING", LastTelemetryAt = now.AddHours(-1)
+            MachineId = station,
+            SpindleRpm = 1450,
+            OperationalStatus = "RUNNING",
+            LastTelemetryAt = now.AddHours(-1)
         });
         Assert.Equal("STALE", (await View()).GetProperty("telemetry").GetProperty("state").GetString());
 
@@ -206,8 +217,16 @@ public class TerminalTicketTests : IClassFixture<CustomWebApplicationFactory>
         var now = DateTimeOffset.UtcNow;
         var oldLineStop = new MaintenanceTicket
         {
-            Title = "Hydraulic leak", Status = "InProgress", IsLineStop = true, CreatedAt = now.AddHours(-5), Description = "Oil under the press",
-            IssueType = "Maintenance", CreatedBy = "terminal:KIOSK-1", ExternalOperatorName = "J. Doe", QrScannedAt = now.AddHours(-4), StartedAt = now.AddHours(-4),
+            Title = "Hydraulic leak",
+            Status = "InProgress",
+            IsLineStop = true,
+            CreatedAt = now.AddHours(-5),
+            Description = "Oil under the press",
+            IssueType = "Maintenance",
+            CreatedBy = "terminal:KIOSK-1",
+            ExternalOperatorName = "J. Doe",
+            QrScannedAt = now.AddHours(-4),
+            StartedAt = now.AddHours(-4),
             Comments =
             {
                 new TicketComment { Author = "tech-1", Content = "on my way", CreatedAt = now.AddHours(-4.5) },

@@ -23,11 +23,22 @@ public static class SearchKinds
 
     private static readonly Dictionary<string, string> Aliases = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["stations"] = Stations, ["station"] = Stations, ["machines"] = Stations, ["machine"] = Stations,
-        ["controllers"] = Controllers, ["controller"] = Controllers, ["clients"] = Controllers, ["nodes"] = Controllers,
-        ["tickets"] = Tickets, ["ticket"] = Tickets,
-        ["users"] = Users, ["user"] = Users, ["people"] = Users,
-        ["inventory"] = Inventory, ["parts"] = Inventory, ["part"] = Inventory
+        ["stations"] = Stations,
+        ["station"] = Stations,
+        ["machines"] = Stations,
+        ["machine"] = Stations,
+        ["controllers"] = Controllers,
+        ["controller"] = Controllers,
+        ["clients"] = Controllers,
+        ["nodes"] = Controllers,
+        ["tickets"] = Tickets,
+        ["ticket"] = Tickets,
+        ["users"] = Users,
+        ["user"] = Users,
+        ["people"] = Users,
+        ["inventory"] = Inventory,
+        ["parts"] = Inventory,
+        ["part"] = Inventory
     };
 
     /// <summary>Canonical kind for a name or alias, or null when it is unknown.</summary>
@@ -428,26 +439,26 @@ public sealed class GlobalSearchService : IGlobalSearchService
     }
 
     private static readonly Expression<Func<BaseInventoryItem, InventorySearchHit>> InventoryProjection = i => new InventorySearchHit
-            {
-                Id = i.Id,
-                Name = i.Name,
-                DisplayName = i.DisplayName,
-                ItemType = i is HardwareComponent ? nameof(HardwareComponent)
+    {
+        Id = i.Id,
+        Name = i.Name,
+        DisplayName = i.DisplayName,
+        ItemType = i is HardwareComponent ? nameof(HardwareComponent)
                     : i is SoftwareComponent ? nameof(SoftwareComponent)
                     : i is SoftwareAsset ? nameof(SoftwareAsset)
                     : i is PcHardware ? nameof(PcHardware)
                     : "Asset",
-                SerialNumber = i.SerialNumber,
-                ManufacturerName = i.Manufacturer != null ? i.Manufacturer.Name : null,
-                StorageLocation = i.StorageLocation,
-                EquipmentStatus = i.EquipmentStatus,
-                IsStockItem = i.IsStockItem,
-                StockQuantity = i.StockQuantity,
-                MinStockThreshold = i.MinStockThreshold,
-                Condition = i.Condition,
-                MachineId = i.MachineId,
-                MachineName = i.Machine != null ? i.Machine.Name : null
-            };
+        SerialNumber = i.SerialNumber,
+        ManufacturerName = i.Manufacturer != null ? i.Manufacturer.Name : null,
+        StorageLocation = i.StorageLocation,
+        EquipmentStatus = i.EquipmentStatus,
+        IsStockItem = i.IsStockItem,
+        StockQuantity = i.StockQuantity,
+        MinStockThreshold = i.MinStockThreshold,
+        Condition = i.Condition,
+        MachineId = i.MachineId,
+        MachineName = i.Machine != null ? i.Machine.Name : null
+    };
 
     private async Task<List<InventorySearchHit>> FilteredInventoryAsync(InventorySearchFilters filters, int offset, int take, CancellationToken ct)
     {

@@ -183,8 +183,15 @@ public class ClientPcControllerTests
     public async Task HostNameOfAnAgentsPc_IsTheAgents_OnlySystemAdministratorsChangeIt()
     {
         // The remote-desktop gateway relays to the controller's own host name: an engineer must not point it elsewhere.
-        var agentPc = new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-l1-03", MacAddress = "00:11:22:33:44:07",
-            MachineIdentifier = "HMD-AGENT-7", LastOnline = DateTimeOffset.UtcNow, OrganizationId = "org-a" };
+        var agentPc = new ClientPc
+        {
+            Id = Guid.NewGuid(),
+            Hostname = "ipc-l1-03",
+            MacAddress = "00:11:22:33:44:07",
+            MachineIdentifier = "HMD-AGENT-7",
+            LastOnline = DateTimeOffset.UtcNow,
+            OrganizationId = "org-a"
+        };
         _fakeRepo.Items.Add(agentPc);
         var authorization = MachineGroupWriteScopeTests.BuildAuthorization();
         var engineer = _controller.As(TestSupport.Caller("org-a", "u-eng", Heimdall.Contracts.Security.HeimdallRoles.Engineer));
@@ -209,8 +216,15 @@ public class ClientPcControllerTests
         // Follow-up mac-address-edit: reports are matched by the MAC address (a device reporting one an identified PC holds
         // is refused) and the agent sets it again with its next report, so an engineer's value could only turn a device's
         // reports away. An agentless PC's MAC address stays the operator's: registering by MAC precedes the first report.
-        var agentPc = new ClientPc { Id = Guid.NewGuid(), Hostname = "ipc-l1-05", MacAddress = "00:1a:2b:33:44:15",
-            MachineIdentifier = "HMD-AGENT-15", LastOnline = DateTimeOffset.UtcNow, OrganizationId = "org-a" };
+        var agentPc = new ClientPc
+        {
+            Id = Guid.NewGuid(),
+            Hostname = "ipc-l1-05",
+            MacAddress = "00:1a:2b:33:44:15",
+            MachineIdentifier = "HMD-AGENT-15",
+            LastOnline = DateTimeOffset.UtcNow,
+            OrganizationId = "org-a"
+        };
         var agentless = new ClientPc { Id = Guid.NewGuid(), Hostname = "hmi-15", MacAddress = "00:1a:2b:33:44:16", OrganizationId = "org-a" };
         _fakeRepo.Items.Add(agentPc);
         _fakeRepo.Items.Add(agentless);

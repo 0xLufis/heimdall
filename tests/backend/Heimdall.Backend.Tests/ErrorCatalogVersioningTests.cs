@@ -36,8 +36,13 @@ public class ErrorCatalogVersioningTests
 
     private static TicketErrorTemplateDto Def(string name, int? number, string shortDescription = "Gripper did not close in time") => new()
     {
-        ErrorCode = name, NumericCode = number, Category = "Error", ErrorGroup = "Handling", ShortDescription = shortDescription,
-        DefaultTags = new() { "#Gripper" }, SampleFbState = new SampleFbStateDto { BlockName = "FB_Gripper", State = "ERROR" }
+        ErrorCode = name,
+        NumericCode = number,
+        Category = "Error",
+        ErrorGroup = "Handling",
+        ShortDescription = shortDescription,
+        DefaultTags = new() { "#Gripper" },
+        SampleFbState = new SampleFbStateDto { BlockName = "FB_Gripper", State = "ERROR" }
     };
 
     private static async Task<TicketErrorTemplateImportResultDto> ImportAsync(TestDbContextFactory factory, params TicketErrorTemplateDto[] defs)
@@ -202,8 +207,14 @@ public class ErrorCatalogVersioningTests
             db.TicketErrorTemplates.Add(t);
             db.TicketErrorTemplateVersions.Add(new TicketErrorTemplateVersion
             {
-                TemplateId = t.Id, OrganizationId = Org, Version = 1, CatalogRevision = 1, ErrorCode = t.ErrorCode, ShortDescription = "Legacy",
-                ChangeKind = ErrorDefinitionChangeKinds.Migrated, ContentHash = string.Empty,
+                TemplateId = t.Id,
+                OrganizationId = Org,
+                Version = 1,
+                CatalogRevision = 1,
+                ErrorCode = t.ErrorCode,
+                ShortDescription = "Legacy",
+                ChangeKind = ErrorDefinitionChangeKinds.Migrated,
+                ContentHash = string.Empty,
                 ContentJson = "{\"category\": \"Error\", \"errorCode\": \"E-LEG-01\", \"errorGroup\": \"Handling\", \"numericCode\": null, \"defaultTags\": [], " +
                               "\"sampleFbState\": null, \"shortDescription\": \"Legacy\", \"targetKanbanState\": \"Open\", \"detailedDescription\": \"\", " +
                               "\"assignedMachineIds\": [], \"sampleTelemetryKeys\": [], \"affectedMachineTypes\": [], \"assignedTechnologies\": [], " +
@@ -264,9 +275,16 @@ public class ErrorCatalogVersioningTests
 
         var created = await repository.CreateAsync(new MaintenanceTicket
         {
-            Title = "Kiosk report", Status = "Open", Priority = "High", MachineId = machine.Id, OrganizationId = Org,
-            AlarmCode = "4012", ReportedCatalogRevision = 1,
-            ErrorDefinitionId = Guid.NewGuid(), ErrorDefinitionVersion = 99, ErrorResolution = "Current"   // a body cannot choose these
+            Title = "Kiosk report",
+            Status = "Open",
+            Priority = "High",
+            MachineId = machine.Id,
+            OrganizationId = Org,
+            AlarmCode = "4012",
+            ReportedCatalogRevision = 1,
+            ErrorDefinitionId = Guid.NewGuid(),
+            ErrorDefinitionVersion = 99,
+            ErrorResolution = "Current"   // a body cannot choose these
         });
         Assert.Equal((gripper, 1, ErrorResolutionKinds.CatalogRevision), (created.ErrorDefinitionId, created.ErrorDefinitionVersion, created.ErrorResolution));
         Assert.Equal("4012", created.AlarmCode);   // the raw code as sent

@@ -72,11 +72,17 @@ public class PayloadTopicIdentityTests
 
         await service.ProcessItemAsync(Item("HW-A", MqttTopics.SystemInfoChannel, new SystemInfoRequest
         {
-            Hostname = "ipc-b", MachineIdentifier = "HW-B", MacAddress = "02:00:00:00:00:0C", LastOnline = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow)
+            Hostname = "ipc-b",
+            MachineIdentifier = "HW-B",
+            MacAddress = "02:00:00:00:00:0C",
+            LastOnline = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow)
         }), CancellationToken.None);
         await service.ProcessItemAsync(Item("HW-A", MqttTopics.EventsChannel, new AgentEventMessage
         {
-            MachineIdentifier = "HW-B", Source = "Test", Level = "Error", Message = "forged"
+            MachineIdentifier = "HW-B",
+            Source = "Test",
+            Level = "Error",
+            Message = "forged"
         }), CancellationToken.None);
 
         await using var check = factory.CreateDbContext();
@@ -90,7 +96,11 @@ public class PayloadTopicIdentityTests
 
     private static Heimdall.Shared.Protos.Telemetry.AdsPlcMemoryBlock PlcBlock(string symbol, double rpm) => new()
     {
-        AmsNetId = "5.80.201.44.1.1", AmsPort = 851, IndexGroup = 0x4020, SymbolName = symbol, PlcTypeName = "ST_Station",
+        AmsNetId = "5.80.201.44.1.1",
+        AmsPort = 851,
+        IndexGroup = 0x4020,
+        SymbolName = symbol,
+        PlcTypeName = "ST_Station",
         Timestamp = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
         StructuredValue = new Heimdall.Shared.Protos.Telemetry.TelemetryValue
         {
@@ -105,7 +115,9 @@ public class PayloadTopicIdentityTests
         await using var scope = provider;
         var batch = new Heimdall.Shared.Protos.Telemetry.AdsPlcMemoryBatch
         {
-            MachineIdentifier = "HW-PLC", Hostname = "gateway-1", Timestamp = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
+            MachineIdentifier = "HW-PLC",
+            Hostname = "gateway-1",
+            Timestamp = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow),
             Blocks = { PlcBlock("MAIN.Press.Telemetry", 1450), PlcBlock("MAIN.Feeder.Telemetry", 900) }
         };
         // protobuf reads either message as the other without an error: the kind is told by content.
@@ -139,7 +151,9 @@ public class PayloadTopicIdentityTests
         await using var _ = provider;
         await service.ProcessItemAsync(Item("HW-A", MqttTopics.SystemInfoChannel, new SystemInfoRequest
         {
-            Hostname = "ipc-a", MacAddress = "02:00:00:00:00:0A", LastOnline = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow)
+            Hostname = "ipc-a",
+            MacAddress = "02:00:00:00:00:0A",
+            LastOnline = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow)
         }), CancellationToken.None);
         await using var check = factory.CreateDbContext();
         Assert.Equal("HW-A", (await check.ClientPcs.SingleAsync()).MachineIdentifier);
@@ -176,7 +190,9 @@ public class PayloadTopicIdentityTests
             await using var db = factory.CreateDbContext();
             var response = await ingestion(db).ProcessSystemInfoAsync(new SystemInfoRequest
             {
-                Hostname = $"ipc-{n}", MachineIdentifier = $"HW-{n}", MacAddress = $"02:00:00:00:01:{n:X2}",
+                Hostname = $"ipc-{n}",
+                MachineIdentifier = $"HW-{n}",
+                MacAddress = $"02:00:00:00:01:{n:X2}",
                 LastOnline = Timestamp.FromDateTimeOffset(clock.GetUtcNow())
             });
             return response.Success;
@@ -240,7 +256,10 @@ public class PayloadTopicIdentityTests
         {
             var response = await ingestion(db).ProcessSystemInfoAsync(new SystemInfoRequest
             {
-                Hostname = "ipc-plc-1", MachineIdentifier = "HW-PLC-1", MacAddress = "02:00:00:00:07:01", LastOnline = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow)
+                Hostname = "ipc-plc-1",
+                MachineIdentifier = "HW-PLC-1",
+                MacAddress = "02:00:00:00:07:01",
+                LastOnline = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow)
             });
             Assert.True(response.Success);
         }

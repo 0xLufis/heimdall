@@ -14,7 +14,7 @@ public partial class ResponsibleTeam
     [Required, MaxLength(255)]
     public string Name { get; set; } = string.Empty; // Mechanical, Controls, Vision, Dispensing
     public string? Description { get; set; }
-    
+
     public List<BaseInventoryItem> ManagedItems { get; set; } = new();
 }
 
@@ -33,10 +33,10 @@ public abstract partial class BaseInventoryItem
 
     /// <summary>Optional user-friendly display name.</summary>
     public string? DisplayName { get; set; }
-    
+
     /// <summary>Identifier for the organization unit that owns this asset.</summary>
     public string? OrganizationId { get; set; }
-    
+
     /// <summary>The financial cost of the asset in Hungarian Forint (HUF).</summary>
     public decimal? CostInHUF { get; set; }
 

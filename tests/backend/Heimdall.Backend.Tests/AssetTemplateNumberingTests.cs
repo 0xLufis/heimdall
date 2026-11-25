@@ -30,7 +30,11 @@ public sealed class AssetTemplateNumberingTests
 
     private static InventoryAssetTemplate Template(string key, string? organization, string pattern = "IPC-{number}", int counter = 41) => new()
     {
-        Key = key, Name = key, OrganizationId = organization, IdentifierPattern = pattern, SequentialCounter = counter
+        Key = key,
+        Name = key,
+        OrganizationId = organization,
+        IdentifierPattern = pattern,
+        SequentialCounter = counter
     };
 
     [Fact]

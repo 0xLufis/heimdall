@@ -199,7 +199,7 @@ public static class CertificateChainValidator
         return result;
     }
 
-    private static (( string Status, string Reason)? Failure, List<X509Certificate2> Chain) Build(
+    private static ((string Status, string Reason)? Failure, List<X509Certificate2> Chain) Build(
         X509Certificate2 leaf,
         IReadOnlyCollection<TrustedCa> trustedCas,
         List<X509Certificate2> intermediates,

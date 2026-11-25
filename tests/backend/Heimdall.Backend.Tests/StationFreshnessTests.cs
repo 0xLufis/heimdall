@@ -209,7 +209,11 @@ public class StationFreshnessTests
 
     private static ClientPc Controller(string name, Machine machine, string? lifecycleJson = null) => new()
     {
-        Id = Guid.NewGuid(), Name = name, MachineIdentifier = name, MacAddress = "00:00:00:00:00:01", LastOnline = T0,
+        Id = Guid.NewGuid(),
+        Name = name,
+        MachineIdentifier = name,
+        MacAddress = "00:00:00:00:00:01",
+        LastOnline = T0,
         ControlledMachines = { machine },
         SystemMetadata = lifecycleJson != null ? JsonDocument.Parse(lifecycleJson) : null
     };
@@ -281,7 +285,11 @@ public class StationFreshnessTests
         var machine = new Machine { Id = Guid.NewGuid(), Name = "OP30" };
         var pc = new ClientPc
         {
-            Id = Guid.NewGuid(), Name = "IPC-3", MachineIdentifier = "IPC-3", MacAddress = "00:00:00:00:00:03", LastOnline = T0,
+            Id = Guid.NewGuid(),
+            Name = "IPC-3",
+            MachineIdentifier = "IPC-3",
+            MacAddress = "00:00:00:00:00:03",
+            LastOnline = T0,
             SystemMetadata = JsonDocument.Parse("""{"AgentLifecycle":{"State":"stopped","LastEventAtUtc":"2026-11-12T08:00:05Z"}}""")
         };
         db.Machines.Add(machine);

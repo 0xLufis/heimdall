@@ -55,7 +55,8 @@ public class MqttDosHardeningTests
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["HEIMDALL_AGENT_KEY"] = "k", ["MQTT_MAX_PACKET_SIZE"] = "4096"
+            ["HEIMDALL_AGENT_KEY"] = "k",
+            ["MQTT_MAX_PACKET_SIZE"] = "4096"
         }).Build();
         await using var broker = new MqttBrokerService(NullLogger<MqttBrokerService>.Instance,
             Options.Create(new MqttOptions { EmbeddedBrokerPort = FreeTcpPort() }), configuration, new HostingEnvironment { EnvironmentName = "Production" });

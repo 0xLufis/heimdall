@@ -21,12 +21,12 @@ public class WindowsDockerAndIndustrialOtTests
     {
         // Arrange
         using var server = new AdsSimulationServer(port: 49991);
-        
+
         // Build ADS Request Packet for ADSCMD_READ_DEVICE_INFO (0x0001)
         var request = new byte[32]; // 32-byte AMS Header with 0 payload
         byte[] targetNetId = new byte[] { 5, 80, 201, 44, 1, 1 };
         byte[] sourceNetId = new byte[] { 192, 168, 1, 50, 1, 1 };
-        
+
         targetNetId.CopyTo(request.AsSpan(0, 6));
         BinaryPrimitives.WriteUInt16LittleEndian(request.AsSpan(6, 2), 851);
         sourceNetId.CopyTo(request.AsSpan(8, 6));
@@ -48,7 +48,7 @@ public class WindowsDockerAndIndustrialOtTests
         ushort responseCmd = BinaryPrimitives.ReadUInt16LittleEndian(response.AsSpan(16, 2));
         ushort responseFlags = BinaryPrimitives.ReadUInt16LittleEndian(response.AsSpan(18, 2));
         uint responseInvokeId = BinaryPrimitives.ReadUInt32LittleEndian(response.AsSpan(28, 4));
-        
+
         Assert.Equal(AdsSimulationServer.ADSCMD_READ_DEVICE_INFO, responseCmd);
         Assert.Equal(0x0001, responseFlags); // Response flag set
         Assert.Equal(12345u, responseInvokeId);

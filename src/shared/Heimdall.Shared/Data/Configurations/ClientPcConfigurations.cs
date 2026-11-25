@@ -11,7 +11,7 @@ internal sealed class ClientPcConfiguration : IEntityTypeConfiguration<ClientPc>
     {
         builder.ToTable("client_pcs");
         builder.HasKey(e => e.Id);
-        
+
         builder.Property(e => e.FreeDiskSpace).HasColumnType("jsonb");
         builder.Property(e => e.MonitoringConfig).HasColumnType("jsonb");
         builder.Property(e => e.ResourceAverages).HasColumnType("jsonb");

@@ -69,8 +69,13 @@ public class AlertRuleTests
         var harness = Build(factory);
         var rule = await AddRuleAsync(factory, new AlertRule
         {
-            Name = "Vibration high", OrganizationId = "org-a", Metric = "vibration_mms",
-            Comparison = AlertComparison.GreaterThan, Threshold = 1.5, Severity = AlertSeverity.Critical, CooldownSeconds = 600
+            Name = "Vibration high",
+            OrganizationId = "org-a",
+            Metric = "vibration_mms",
+            Comparison = AlertComparison.GreaterThan,
+            Threshold = 1.5,
+            Severity = AlertSeverity.Critical,
+            CooldownSeconds = 600
         });
         // Another organization's rule never applies to org-a's station.
         await AddRuleAsync(factory, new AlertRule { Name = "Other tenant", OrganizationId = "org-b", Metric = "vibration_mms", Comparison = AlertComparison.GreaterThan, Threshold = 0 });

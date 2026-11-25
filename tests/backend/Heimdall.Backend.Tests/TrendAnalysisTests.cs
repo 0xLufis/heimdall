@@ -130,8 +130,16 @@ public class TrendAnalysisTests
                 var at = TelemetryHistoryRecorder.MinuteOf(now.AddMinutes(-m.Ago));
                 seed.StationTelemetryMinutes.Add(new StationTelemetryMinute
                 {
-                    MachineId = machine.Id, Metric = m.Metric, BucketStart = at, SampleCount = 4, Sum = 4 * m.Average,
-                    Min = m.Min, Max = m.Max, Last = m.Average, LastAt = at, OrganizationId = "org-a"
+                    MachineId = machine.Id,
+                    Metric = m.Metric,
+                    BucketStart = at,
+                    SampleCount = 4,
+                    Sum = 4 * m.Average,
+                    Min = m.Min,
+                    Max = m.Max,
+                    Last = m.Average,
+                    LastAt = at,
+                    OrganizationId = "org-a"
                 });
             }
             await seed.SaveChangesAsync();

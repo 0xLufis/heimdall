@@ -85,7 +85,10 @@ public class ExtensionForwardingTests : IDisposable
         var registry = Registry();
         Assert.True(registry.EnqueueEvent(new CustomEventSubmission
         {
-            Source = "AgentCommand", Level = "warning", Message = "Glass contamination 85 %", Payload = new { index = 85 }
+            Source = "AgentCommand",
+            Level = "warning",
+            Message = "Glass contamination 85 %",
+            Payload = new { index = 85 }
         }, out _));
         var mqtt = new FakeMqtt();
         var forwarder = new ExtensionForwarder(registry, mqtt, () => "pc-1", NullLogger<ExtensionForwarder>.Instance);
@@ -283,8 +286,13 @@ public class ExtensionForwardingTests : IDisposable
         {
             var manifest = new PluginManifest
             {
-                PluginId = id, Version = "1.0.0", Entrypoint = "run.sh", ManifestSchemaVersion = 2, Kind = PluginKinds.Service,
-                Capabilities = new List<string> { capability }, Confinement = new PluginConfinementOptions { Level = "none" }
+                PluginId = id,
+                Version = "1.0.0",
+                Entrypoint = "run.sh",
+                ManifestSchemaVersion = 2,
+                Kind = PluginKinds.Service,
+                Capabilities = new List<string> { capability },
+                Confinement = new PluginConfinementOptions { Level = "none" }
             };
             Assert.True((await manager.InstallPluginAsync(TestPluginSigning.Sign(new PluginPackageBundle { Manifest = manifest, Files = new() { ["run.sh"] = "sleep 100" } }))).Success);
         }

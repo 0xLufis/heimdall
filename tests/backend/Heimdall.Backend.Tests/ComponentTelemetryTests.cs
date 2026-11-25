@@ -22,15 +22,31 @@ public class ComponentTelemetryTests : IClassFixture<CustomWebApplicationFactory
     {
         var stationId = Guid.NewGuid();
         var otherStationId = Guid.NewGuid();
-        var spindle = new MachineComponent { Id = Guid.NewGuid(), MachineId = stationId, Name = "Spindle", FunctionalSlotIdentifier = "SPINDLE-01",
-            EplanCadRefJson = "{\"CadHandle\":\"node-42\",\"DeviceTag\":\"=A1+M1\"}" };
+        var spindle = new MachineComponent
+        {
+            Id = Guid.NewGuid(),
+            MachineId = stationId,
+            Name = "Spindle",
+            FunctionalSlotIdentifier = "SPINDLE-01",
+            EplanCadRefJson = "{\"CadHandle\":\"node-42\",\"DeviceTag\":\"=A1+M1\"}"
+        };
         var foreign = new MachineComponent { Id = Guid.NewGuid(), MachineId = otherStationId, Name = "Other", FunctionalSlotIdentifier = "X" };
         await using (var db = await _factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
         {
             db.Machines.AddRange(new Machine { Id = stationId, Name = "Bound" }, new Machine { Id = otherStationId, Name = "Other" });
             db.MachineComponents.AddRange(spindle, foreign);
-            db.StationTelemetryMinutes.Add(new StationTelemetryMinute { MachineId = stationId, Metric = "power_kw", BucketStart = DateTimeOffset.UtcNow.AddMinutes(-3),
-                SampleCount = 1, Sum = 7.5, Min = 7.5, Max = 7.5, Last = 7.5, LastAt = DateTimeOffset.UtcNow.AddMinutes(-3) });
+            db.StationTelemetryMinutes.Add(new StationTelemetryMinute
+            {
+                MachineId = stationId,
+                Metric = "power_kw",
+                BucketStart = DateTimeOffset.UtcNow.AddMinutes(-3),
+                SampleCount = 1,
+                Sum = 7.5,
+                Min = 7.5,
+                Max = 7.5,
+                Last = 7.5,
+                LastAt = DateTimeOffset.UtcNow.AddMinutes(-3)
+            });
             await db.SaveChangesAsync();
         }
         var client = _factory.CreateClient();
@@ -83,8 +99,15 @@ public class ComponentTelemetryTests : IClassFixture<CustomWebApplicationFactory
             var start = DateTimeOffset.UtcNow.AddMinutes(-10);
             db.StationTelemetryMinutes.AddRange(Enumerable.Range(0, 3).Select(i => new StationTelemetryMinute
             {
-                MachineId = stationId, Metric = "temperature_c", BucketStart = start.AddMinutes(i), SampleCount = 1,
-                Sum = 20 + i, Min = 20 + i, Max = 20 + i, Last = 20 + i, LastAt = start.AddMinutes(i)
+                MachineId = stationId,
+                Metric = "temperature_c",
+                BucketStart = start.AddMinutes(i),
+                SampleCount = 1,
+                Sum = 20 + i,
+                Min = 20 + i,
+                Max = 20 + i,
+                Last = 20 + i,
+                LastAt = start.AddMinutes(i)
             }));
             db.ComponentTelemetryBindings.Add(new ComponentTelemetryBinding { MachineId = stationId, ComponentId = componentId, Metric = "temperature_c" });
             await db.SaveChangesAsync();

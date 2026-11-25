@@ -32,7 +32,8 @@ public class TenantCertificateAndDirectoryScopingTests
 
     private static CertificateManagementController Certificates(TestDbContextFactory factory, string? scope) =>
         new(factory, NullLogger<CertificateManagementController>.Instance,
-            new PkiService(factory, NullLogger<PkiService>.Instance)) { ControllerContext = new ControllerContext { HttpContext = WithScope(scope) } };
+            new PkiService(factory, NullLogger<PkiService>.Instance))
+        { ControllerContext = new ControllerContext { HttpContext = WithScope(scope) } };
 
     private static ActiveDirectoryController Directory(TestDbContextFactory factory, string? scope) =>
         new(factory, NullLogger<ActiveDirectoryController>.Instance)

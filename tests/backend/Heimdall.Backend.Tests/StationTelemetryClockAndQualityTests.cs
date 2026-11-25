@@ -84,7 +84,9 @@ public class StationTelemetryClockAndQualityTests
 
     private static PlcDriverConfig Driver() => new()
     {
-        Name = "line1", Kind = PlcDriverKinds.OpcUa, Endpoint = "opc.tcp://plc:4840",
+        Name = "line1",
+        Kind = PlcDriverKinds.OpcUa,
+        Endpoint = "opc.tcp://plc:4840",
         Points = new[] { "SpindleRpm", "TemperatureC", "PartsProduced" }.Select(f => new PlcPointConfig { Field = f, Address = $"ns=2;s={f}" }).ToList()
     };
 
@@ -164,16 +166,31 @@ public class StationTelemetryClockAndQualityTests
     public void ProductionFields_AreTheOnesHasProductionCounts()
     {
         foreach (var field in new StationTelemetrySnapshot
-                 {
-                     VibrationMmS = 1, SpindleRpm = 1, CycleTimeMs = 1, PowerKw = 1, TemperatureC = 1, FrequencyHz = 1
-                 }.ReportedFields())
+        {
+            VibrationMmS = 1,
+            SpindleRpm = 1,
+            CycleTimeMs = 1,
+            PowerKw = 1,
+            TemperatureC = 1,
+            FrequencyHz = 1
+        }.ReportedFields())
         {
             Assert.False(StationTelemetrySnapshot.IsProductionField(field), field);
         }
         var production = new StationTelemetrySnapshot
         {
-            Availability = 1, Performance = 1, Quality = 1, Oee = 1, PartsPerHour = 1, TargetPartsPerHour = 1, CycleTimeSeconds = 1,
-            TargetCycleTimeSeconds = 1, TotalPartsProduced = 1, ScrapParts = 1, TotalMachineHours = 1, OperationalStatus = "RUNNING"
+            Availability = 1,
+            Performance = 1,
+            Quality = 1,
+            Oee = 1,
+            PartsPerHour = 1,
+            TargetPartsPerHour = 1,
+            CycleTimeSeconds = 1,
+            TargetCycleTimeSeconds = 1,
+            TotalPartsProduced = 1,
+            ScrapParts = 1,
+            TotalMachineHours = 1,
+            OperationalStatus = "RUNNING"
         };
         Assert.All(production.ReportedFields(), field => Assert.True(StationTelemetrySnapshot.IsProductionField(field), field));
         Assert.Equal(12, production.ReportedFields().Count);

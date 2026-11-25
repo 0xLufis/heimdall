@@ -185,7 +185,12 @@ public class TaskBoardRelationsTests
     {
         var result = await api.Create(new UpsertTaskBoardTaskRequest
         {
-            Title = title, Assignee = assignee, Description = description, AssigneeUserId = assigneeUserId, Status = status, DueAt = due
+            Title = title,
+            Assignee = assignee,
+            Description = description,
+            AssigneeUserId = assigneeUserId,
+            Status = status,
+            DueAt = due
         }, default);
         return Assert.IsType<TaskBoardTaskDto>(Assert.IsType<CreatedAtActionResult>(result.Result).Value);
     }

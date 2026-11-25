@@ -170,7 +170,9 @@ public class DevFeatureBuildTests
         // Review plugins-02: every environment but Production was plugin dev mode (Staging included), in every build.
         var config = new Heimdall.Agent.Daemon.AgentConfig
         {
-            Environment = environment, AllowUnsignedPlugins = allowUnsigned, AllowUnconfinedPlugins = true,
+            Environment = environment,
+            AllowUnsignedPlugins = allowUnsigned,
+            AllowUnconfinedPlugins = true,
             SandboxesDirectory = Path.Combine(Path.GetTempPath(), "heimdall_devmode_" + Guid.NewGuid().ToString("N"))
         };
         var configService = new Heimdall.Agent.Daemon.ConfigurationService(Microsoft.Extensions.Logging.Abstractions.NullLogger<Heimdall.Agent.Daemon.ConfigurationService>.Instance, config);

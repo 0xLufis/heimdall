@@ -64,11 +64,11 @@ public class StationRepository : IStationRepository
     }
 
     public async Task<Machine?> UpdateAsync(
-        Guid id, 
-        string? name, 
-        string? customIdentifier, 
-        string? pinnedObjectHandle, 
-        string? organizationId, 
+        Guid id,
+        string? name,
+        string? customIdentifier,
+        string? pinnedObjectHandle,
+        string? organizationId,
         List<Guid>? controllerIds,
         string? spoc = null,
         string? spocUserId = null,
