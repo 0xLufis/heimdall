@@ -167,7 +167,7 @@ const removeBlocked = (blocked: TaskRef) => change(() => taskBoardApi.removeBloc
       </ul>
       <p v-else class="text-muted-foreground">Not linked to a ticket.</p>
       <div class="flex flex-wrap items-center gap-2" data-testid="task-link-ticket-add">
-        <div class="min-w-48 flex-1">
+        <div class="basis-full">
           <SearchableTargetCombobox
             :model-value="ticketQuery"
             placeholder="Link a ticket: number or title…"
