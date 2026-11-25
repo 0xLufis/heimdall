@@ -69,8 +69,10 @@ export interface LuaRecordedWrite {
   operation: string
   target?: string | null
   arguments: Record<string, unknown>
-  /** What the real write would have answered (its target exists). */
+  /** What the real write would have answered (its target exists and the run's access allows it). */
   wouldSucceed: boolean
+  /** Why the real run's access would refuse it (null when it would not). */
+  reason?: string | null
 }
 
 export interface LuaExecutionResult {

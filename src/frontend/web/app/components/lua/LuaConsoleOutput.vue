@@ -96,7 +96,7 @@ const formatValue = (value: unknown) => (typeof value === 'object' ? JSON.string
             class="whitespace-pre-wrap"
             :class="w.wouldSucceed ? 'text-amber-200' : 'text-red-300'"
           >
-            {{ w.wouldSucceed ? '•' : '✗' }} {{ describeRecordedWrite(w) }}<span v-if="!w.wouldSucceed" class="text-muted-foreground"> (would fail: target not found)</span>
+            {{ w.wouldSucceed ? '•' : '✗' }} {{ describeRecordedWrite(w) }}<span v-if="!w.wouldSucceed" class="text-muted-foreground"> (would fail: {{ w.reason || 'target not found' }})</span>
           </li>
         </ul>
         <div v-else-if="result.dryRun === false" class="font-sans text-amber-300">Ran for real: writes were applied.</div>

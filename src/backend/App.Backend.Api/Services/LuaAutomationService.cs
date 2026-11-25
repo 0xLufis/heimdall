@@ -107,14 +107,47 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
     private LuaScriptEngine CreateEngine(IServiceProvider services, ILuaPlantDataProvider? provider = null) =>
         new(provider ?? services.GetRequiredService<ILuaPlantDataProvider>(), _options, services.GetService<ILogger<LuaScriptEngine>>());
 
-    /// <summary>Executes <paramref name="code"/> against the real data for reads; writes are recorded in the result, not applied.</summary>
+    /// <summary>
+    /// Executes <paramref name="code"/> against the real data for reads; writes are recorded in the result, not applied.
+    /// The caller configures the scope's <see cref="LuaRunAccess"/> first (<see cref="DryRunScriptAsync"/>,
+    /// <see cref="EnforceCallerRightsAsync"/>), so a write the real run would refuse is recorded as failing with the reason.
+    /// </summary>
     private async Task<LuaExecutionResult> DryRunAsync(IServiceProvider services, string code, Dictionary<string, object?>? context, CancellationToken cancellationToken)
     {
         var recorder = new DryRunLuaPlantDataProvider(services.GetRequiredService<ILuaPlantDataProvider>());
         var globals = context == null ? new Dictionary<string, object?>() : new Dictionary<string, object?>(context);
         globals[DryRunGlobal] = true;
         var result = await CreateEngine(services, recorder).ExecuteAsync(code, globals, cancellationToken);
-        return result with { DryRun = true, RecordedWrites = recorder.RecordedWrites, DroppedWrites = recorder.DroppedWrites };
+        return WithAccessNotes(result with { DryRun = true, RecordedWrites = recorder.RecordedWrites, DroppedWrites = recorder.DroppedWrites }, services);
+    }
+
+    /// <summary>
+    /// A dry run of a stored script with the access of its real run: the same admission (run-as user, grants; a refused
+    /// admission refuses the dry run too, without recording it on the script) and the same checks for every write.
+    /// </summary>
+    private async Task<LuaExecutionResult> DryRunScriptAsync(IServiceProvider services, AppDbContext db, LuaScriptRecord script, Dictionary<string, object?>? context,
+        CancellationToken cancellationToken)
+    {
+        var (refusal, _) = await AdmitRunAsync(services, db, script, null, cancellationToken);
+        if (refusal != null) return new LuaExecutionResult { Success = false, Error = refusal, DryRun = true };
+        return await DryRunAsync(services, script.Code, context, cancellationToken);
+    }
+
+    /// <summary>
+    /// Ad-hoc code (no script, so no grants) runs with the calling user's own rights, dry or real. Without an
+    /// authenticated caller or the resolver (unit-test hosts) the access stays unenforced.
+    /// </summary>
+    private async Task EnforceCallerRightsAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        var caller = _httpContextAccessor?.HttpContext?.User;
+        if (caller?.Identity?.IsAuthenticated == true
+            && services.GetService<ILuaRunAccessResolver>() is { } resolver
+            && services.GetService<LuaRunAccess>() is { } access)
+        {
+            var tenant = RequestTenant;
+            access.Enforce(await resolver.ResolveCallerAsync(caller, cancellationToken),
+                tenant == null || tenant == TenantScopeMiddleware.NoOrganizationSentinel ? null : tenant, Array.Empty<string>());
+        }
     }
 
     public async Task<IReadOnlyList<LuaScriptRecord>> ListScriptsAsync(CancellationToken cancellationToken = default)
@@ -377,7 +410,7 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var script = await db.LuaScripts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
         if (script == null) return null;
-        if (dryRun) return await DryRunAsync(scope.ServiceProvider, script.Code, context, cancellationToken);
+        if (dryRun) return await DryRunScriptAsync(scope.ServiceProvider, db, script, context, cancellationToken);
 
         return await ExecuteAndRecordAsync(scope.ServiceProvider, db, script, context, cancellationToken);
     }
@@ -385,18 +418,10 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
     public async Task<LuaExecutionResult> TestExecuteAsync(string code, Dictionary<string, object?>? context = null, bool dryRun = true, CancellationToken cancellationToken = default)
     {
         await using var scope = CreateScope();
+        // Ad-hoc code runs with the caller's own rights (there is no script, so no grants), dry or real.
+        await EnforceCallerRightsAsync(scope.ServiceProvider, cancellationToken);
         if (dryRun) return await DryRunAsync(scope.ServiceProvider, code, context, cancellationToken);
 
-        // Ad-hoc code applied for real runs with the caller's own rights (there is no script, so no grants).
-        var caller = _httpContextAccessor?.HttpContext?.User;
-        if (caller?.Identity?.IsAuthenticated == true
-            && scope.ServiceProvider.GetService<ILuaRunAccessResolver>() is { } resolver
-            && scope.ServiceProvider.GetService<LuaRunAccess>() is { } access)
-        {
-            var tenant = RequestTenant;
-            access.Enforce(await resolver.ResolveCallerAsync(caller, cancellationToken),
-                tenant == null || tenant == TenantScopeMiddleware.NoOrganizationSentinel ? null : tenant, Array.Empty<string>());
-        }
         return WithAccessNotes(await CreateEngine(scope.ServiceProvider).ExecuteAsync(code, context, cancellationToken), scope.ServiceProvider);
     }
 
@@ -709,7 +734,8 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
     private async Task RegisterUiExtensionsAsync(LuaScriptRecord script, CancellationToken cancellationToken)
     {
         // Registration only needs the ui.register calls: run it dry (in its owner's scope) so the script's
-        // writes are not applied every time the registry is (re)built.
+        // writes are not applied every time the registry is (re)built. No run-as admission here: the recorded
+        // writes are discarded, and every invocation of an action is admitted on its own.
         await using var scope = CreateOwnerScope(script.OrganizationId);
         var result = await DryRunAsync(scope.ServiceProvider, script.Code, null, cancellationToken);
         if (!result.Success)

@@ -24,7 +24,7 @@ using Microsoft.Extensions.Logging;
 /// host's <see cref="ILuaTaskBoard"/> (the backend's task board service, so moving a task to Done closes tickets the same
 /// way the board does); without one the task API sees an empty board and refuses writes.
 /// </summary>
-public class DbPlantDataProvider : ILuaPlantDataProvider
+public class DbPlantDataProvider : ILuaPlantDataProvider, ILuaWriteAccessCheck
 {
     /// <summary>Key inside <see cref="BaseInventoryItem.Metadata"/> holding Lua-managed custom fields.</summary>
     public const string CustomFieldsMetadataKey = "luaCustomFields";
@@ -307,6 +307,7 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
         // A run with an identity: the rule of MachineGroupController for its run-as user, plus the script's grants.
         if (AccessEnforced) return Denied(LuaAccessRights.MachineGroupsWrite, group.OrganizationId, $"groups.{action}");
         if (ScriptMayChangeMachineGroupMembers(group)) return false;
+        _access?.Refusals.Add($"groups.{action} refused for machine group '{group.Name}': it belongs to an organisation and the script has no run-as user");
         _logger.LogWarning("Lua {Action} on machine group {Group} refused: the group belongs to organization {Organization} and scripts run without an organization",
             action, group.Id, group.OrganizationId);
         return true;
@@ -629,6 +630,79 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
         if (escalated == null) return false;
         await NotifyAsync(n => n.UpdatedAsync(escalated, cancellationToken), ticketId);
         return true;
+    }
+
+    // --- DRY-RUN ACCESS CHECK ---
+
+    /// <summary>
+    /// The access checks of the writes above, without the write (<see cref="ILuaWriteAccessCheck"/>): a dry run records a
+    /// write this run's access would refuse as failing, with the refusal. Lookups go through the same tenant-filtered
+    /// context and confinement as the writes; a target that does not exist is not a refusal (the dry run checks that itself).
+    /// </summary>
+    public async Task<string?> WriteRefusalAsync(LuaWriteCheck write, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        var before = _access?.Refusals.Count ?? 0;
+        var refused = write.Operation switch
+        {
+            "machines.update_status" or "machines.set_property" => await MachineWriteRefusedAsync(write.Target, write.Operation, cancellationToken),
+            "groupings.add_member" or "groupings.remove_member" => await GroupWriteRefusedAsync(write, cancellationToken),
+            "telemetry.emit" => !string.IsNullOrWhiteSpace(write.Target) && await TelemetryKeyAsync(write.Target, cancellationToken) == null,
+            "tickets.create" => OutsideTargets(write.MachineId, "tickets.create") || Denied(LuaAccessRights.TicketsWrite, ScopeOrganization, "tickets.create"),
+            "tickets.update_status" or "tickets.escalate" => await TicketWriteRefusedAsync(write.Target, write.Operation, cancellationToken),
+            _ when write.Operation.StartsWith("tasks.", StringComparison.Ordinal) =>
+                _taskBoard == null || Denied(LuaAccessRights.TasksWrite, ScopeOrganization, write.Operation),
+            _ => false
+        };
+        if (!refused) return null;
+        if (_access != null && _access.Refusals.Count > before) return _access.Refusals[^1];
+        return write.Operation switch
+        {
+            "telemetry.emit" => $"telemetry.emit refused: station '{write.Target}' is not visible to this run",
+            _ when write.Operation.StartsWith("tasks.", StringComparison.Ordinal) && _taskBoard == null => $"{write.Operation} refused: this host has no task board",
+            _ => $"{write.Operation} refused by the run's access"
+        };
+    }
+
+    private async Task<bool> MachineWriteRefusedAsync(string? machineId, string operation, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(machineId)) return false;
+        var machine = await FindMachineAsync(machineId, cancellationToken);
+        if (machine == null) return false;
+        return OutsideTargets(machine.Id, operation) || Denied(LuaAccessRights.MachinesWrite, machine.OrganizationId, operation);
+    }
+
+    private async Task<bool> GroupWriteRefusedAsync(LuaWriteCheck write, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(write.Target)) return false;
+        var action = write.Operation["groupings.".Length..];
+        if (IsMachineGroup(write.GroupType))
+        {
+            var group = await ResolveMachineGroupAsync(write.Target, cancellationToken);
+            if (group == null) return false;
+            if (!string.IsNullOrWhiteSpace(write.Member) && await FindMachineAsync(write.Member, cancellationToken) is { } machine
+                && OutsideTargets(machine.Id, $"groupings.{action}"))
+            {
+                return true;
+            }
+            return RefuseOrganizationGroupWrite(group, action);
+        }
+        if (IsUserGroup(write.GroupType))
+        {
+            var group = await ResolvePersonnelGroupAsync(write.Target, cancellationToken);
+            return group != null && Denied(LuaAccessRights.PersonnelGroupsWrite, group.OrganizationId, write.Operation);
+        }
+        return false;
+    }
+
+    private async Task<bool> TicketWriteRefusedAsync(string? ticketId, string operation, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(ticketId, out var id)) return false;
+        var ticket = await _context.MaintenanceTickets.AsNoTracking()
+            .Where(t => t.Id == id).Select(t => new { t.MachineId, t.OrganizationId }).FirstOrDefaultAsync(cancellationToken);
+        if (ticket == null) return false;
+        var action = operation == "tickets.update_status" ? "tickets.set_status" : operation;
+        return OutsideTargets(ticket.MachineId, action) || Denied(LuaAccessRights.TicketsWrite, ticket.OrganizationId, action);
     }
 
     // --- TASKS --- (the host's task board service, in this context's tenant scope)

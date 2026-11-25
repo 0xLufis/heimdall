@@ -13,13 +13,17 @@ using App.Shared.Escalations;
 /// <param name="Operation">Lua-facing operation, e.g. <c>tickets.create</c>, <c>machines.update_status</c>.</param>
 /// <param name="Target">Id of the entity the write addresses (machine, ticket, group), when there is one.</param>
 /// <param name="Arguments">The arguments the script passed (no entity graphs, only primitives).</param>
-/// <param name="WouldSucceed">Whether the real provider would have accepted it as far as a read can tell (the target exists).</param>
-public sealed record LuaRecordedWrite(string Operation, string? Target, IReadOnlyDictionary<string, object?> Arguments, bool WouldSucceed);
+/// <param name="WouldSucceed">Whether the real provider would have accepted it as far as a read can tell: the target exists and
+/// the run's access (rights, schedule targets, tenant scope) allows it.</param>
+/// <param name="Reason">Why a real run would refuse it, when its access refuses it (null otherwise).</param>
+public sealed record LuaRecordedWrite(string Operation, string? Target, IReadOnlyDictionary<string, object?> Arguments, bool WouldSucceed, string? Reason = null);
 
 /// <summary>
 /// Decorator for a dry run (KPI / script "test run"): reads go to the real provider, every write is
 /// recorded in <see cref="RecordedWrites"/> and NOT applied. A write answers what the real one would
-/// answer when its target exists (checked by a read), so script branches behave as in a real run.
+/// answer when its target exists (checked by a read) and, when the real provider enforces access
+/// (<see cref="ILuaWriteAccessCheck"/>), when the run's access allows it; a refused write is recorded with
+/// <c>WouldSucceed = false</c> and the reason, so script branches behave as in a real run.
 /// Reads do not see recorded writes, except that a ticket or task created in the run can be read back by its id (a task
 /// also by its placeholder key). Task writes answer the changed task as a copy; the stored task stays as it was.
 /// </summary>
@@ -52,8 +56,13 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
         get { lock (_gate) return _dropped; }
     }
 
-    private bool Record(string operation, string? target, bool wouldSucceed, params (string Key, object? Value)[] arguments)
+    private bool Record(string operation, string? target, bool wouldSucceed, params (string Key, object? Value)[] arguments) =>
+        Record(operation, target, wouldSucceed, null, arguments);
+
+    /// <summary>Records a write; <paramref name="refusal"/> (the real run's access refusal) makes it fail.</summary>
+    private bool Record(string operation, string? target, bool wouldSucceed, string? refusal, params (string Key, object? Value)[] arguments)
     {
+        var succeeds = wouldSucceed && refusal == null;
         lock (_gate)
         {
             if (_writes.Count >= MaxRecordedWrites)
@@ -63,11 +72,15 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
             else
             {
                 _writes.Add(new LuaRecordedWrite(operation, target,
-                    arguments.ToDictionary(a => a.Key, a => a.Value, StringComparer.Ordinal), wouldSucceed));
+                    arguments.ToDictionary(a => a.Key, a => a.Value, StringComparer.Ordinal), succeeds, refusal));
             }
         }
-        return wouldSucceed;
+        return succeeds;
     }
+
+    /// <summary>Why the real run would refuse <paramref name="write"/> (null: allowed, or the real provider enforces no access).</summary>
+    private Task<string?> RefusalAsync(LuaWriteCheck write, CancellationToken cancellationToken) =>
+        _inner is ILuaWriteAccessCheck check ? check.WriteRefusalAsync(write, cancellationToken) : Task.FromResult<string?>(null);
 
     private async Task<bool> MachineExistsAsync(string machineId, CancellationToken cancellationToken) =>
         !string.IsNullOrWhiteSpace(machineId) && await _inner.GetMachineAsync(machineId, cancellationToken) != null;
@@ -89,10 +102,12 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
         _inner.ListMachinesAsync(status, machineType, lineGroupId, cancellationToken);
 
     public async Task<bool> UpdateMachineStatusAsync(string machineId, string status, string? reason = null, CancellationToken cancellationToken = default) =>
-        Record("machines.update_status", machineId, await MachineExistsAsync(machineId, cancellationToken), ("status", status), ("reason", reason));
+        Record("machines.update_status", machineId, await MachineExistsAsync(machineId, cancellationToken),
+            await RefusalAsync(new LuaWriteCheck("machines.update_status", machineId), cancellationToken), ("status", status), ("reason", reason));
 
     public async Task<bool> SetMachineCustomFieldAsync(string machineId, string key, object? value, CancellationToken cancellationToken = default) =>
-        Record("machines.set_property", machineId, await MachineExistsAsync(machineId, cancellationToken), ("key", key), ("value", Primitive(value)));
+        Record("machines.set_property", machineId, await MachineExistsAsync(machineId, cancellationToken),
+            await RefusalAsync(new LuaWriteCheck("machines.set_property", machineId), cancellationToken), ("key", key), ("value", Primitive(value)));
 
     public Task<object?> GetMachineCustomFieldAsync(string machineId, string key, CancellationToken cancellationToken = default) =>
         _inner.GetMachineCustomFieldAsync(machineId, key, cancellationToken);
@@ -108,10 +123,14 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
         _inner.GetGroupMembersAsync(groupId, groupType, cancellationToken);
 
     public async Task<bool> AddGroupMemberAsync(string groupId, string memberId, string groupType = "machine", CancellationToken cancellationToken = default) =>
-        Record("groupings.add_member", groupId, await _inner.GetGroupAsync(groupId, groupType, cancellationToken) != null, ("memberId", memberId), ("groupType", groupType));
+        Record("groupings.add_member", groupId, await _inner.GetGroupAsync(groupId, groupType, cancellationToken) != null,
+            await RefusalAsync(new LuaWriteCheck("groupings.add_member", groupId, Member: memberId, GroupType: groupType), cancellationToken),
+            ("memberId", memberId), ("groupType", groupType));
 
     public async Task<bool> RemoveGroupMemberAsync(string groupId, string memberId, string groupType = "machine", CancellationToken cancellationToken = default) =>
-        Record("groupings.remove_member", groupId, await _inner.IsGroupMemberAsync(groupId, memberId, groupType, cancellationToken), ("memberId", memberId), ("groupType", groupType));
+        Record("groupings.remove_member", groupId, await _inner.IsGroupMemberAsync(groupId, memberId, groupType, cancellationToken),
+            await RefusalAsync(new LuaWriteCheck("groupings.remove_member", groupId, Member: memberId, GroupType: groupType), cancellationToken),
+            ("memberId", memberId), ("groupType", groupType));
 
     public Task<bool> IsGroupMemberAsync(string groupId, string memberId, string groupType = "machine", CancellationToken cancellationToken = default) =>
         _inner.IsGroupMemberAsync(groupId, memberId, groupType, cancellationToken);
@@ -123,11 +142,10 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
     public Task<IReadOnlyList<(double Value, DateTimeOffset Timestamp)>> GetTelemetryHistoryAsync(string machineId, string metric, int count = 20, CancellationToken cancellationToken = default) =>
         _inner.GetTelemetryHistoryAsync(machineId, metric, count, cancellationToken);
 
-    public Task EmitTelemetryAsync(string machineId, string metric, double value, Dictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
+    public async Task EmitTelemetryAsync(string machineId, string metric, double value, Dictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
     {
-        Record("telemetry.emit", machineId, true, ("metric", metric), ("value", value),
-            ("metadata", metadata?.ToDictionary(m => m.Key, m => Primitive(m.Value))));
-        return Task.CompletedTask;
+        Record("telemetry.emit", machineId, true, await RefusalAsync(new LuaWriteCheck("telemetry.emit", machineId), cancellationToken),
+            ("metric", metric), ("value", value), ("metadata", metadata?.ToDictionary(m => m.Key, m => Primitive(m.Value))));
     }
 
     // --- TICKETS ---
@@ -143,25 +161,36 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
     public Task<IReadOnlyList<MaintenanceTicket>> ListTicketsAsync(string? status = null, string? machineId = null, string? priority = null, bool? isEscalated = null, CancellationToken cancellationToken = default) =>
         _inner.ListTicketsAsync(status, machineId, priority, isEscalated, cancellationToken);
 
-    public Task<MaintenanceTicket> CreateTicketAsync(MaintenanceTicket ticket, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Records the ticket and answers it (readable by its id later in the run). A create the real run would refuse (which
+    /// there raises and ends the run) is recorded as failing with the reason; the dry run goes on.
+    /// </summary>
+    public async Task<MaintenanceTicket> CreateTicketAsync(MaintenanceTicket ticket, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(ticket);
         if (ticket.Id == Guid.Empty) ticket.Id = Guid.NewGuid();
         ticket.CreatedAt = DateTimeOffset.UtcNow;
+        var refusal = await RefusalAsync(new LuaWriteCheck("tickets.create", MachineId: ticket.MachineId), cancellationToken);
         lock (_gate)
         {
             _createdTickets[ticket.Id] = ticket;
         }
-        Record("tickets.create", ticket.MachineId?.ToString(), true,
+        Record("tickets.create", ticket.MachineId?.ToString(), true, refusal,
             ("ticketId", ticket.Id.ToString()), ("title", ticket.Title), ("priority", ticket.Priority), ("status", ticket.Status));
-        return Task.FromResult(ticket);
+        return ticket;
     }
 
     public async Task<bool> UpdateTicketStatusAsync(Guid ticketId, string status, string? notes = null, CancellationToken cancellationToken = default) =>
-        Record("tickets.update_status", ticketId.ToString(), await TicketExistsAsync(ticketId, cancellationToken), ("status", status), ("notes", notes));
+        Record("tickets.update_status", ticketId.ToString(), await TicketExistsAsync(ticketId, cancellationToken) && !string.IsNullOrWhiteSpace(status),
+            await RefusalAsync(new LuaWriteCheck("tickets.update_status", ticketId.ToString()), cancellationToken), ("status", status), ("notes", notes));
 
     public async Task<bool> EscalateTicketAsync(Guid ticketId, string reason, string escalatedBy, string? target = null, CancellationToken cancellationToken = default) =>
-        Record("tickets.escalate", ticketId.ToString(), await TicketExistsAsync(ticketId, cancellationToken), ("reason", reason), ("escalatedBy", escalatedBy), ("target", target));
+        Record("tickets.escalate", ticketId.ToString(), await TicketExistsAsync(ticketId, cancellationToken) && !string.IsNullOrWhiteSpace(reason),
+            await RefusalAsync(new LuaWriteCheck("tickets.escalate", ticketId.ToString()), cancellationToken), ("reason", reason), ("escalatedBy", escalatedBy), ("target", target));
+
+    /// <summary>The task-write refusal of the real run (tasks.* need tasks.write in the run's scope).</summary>
+    private Task<string?> TaskRefusalAsync(string operation, CancellationToken cancellationToken) =>
+        RefusalAsync(new LuaWriteCheck(operation), cancellationToken);
 
     // --- TASKS ---
     public Task<IReadOnlyList<LuaTask>> ListTasksAsync(TaskBoardFilter filter, CancellationToken cancellationToken = default) =>
@@ -179,6 +208,11 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
     public async Task<LuaTask?> CreateTaskAsync(TaskBoardDraft draft, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(draft);
+        if (await TaskRefusalAsync("tasks.create", cancellationToken) is { } refused)
+        {
+            Record("tasks.create", draft.TicketId, false, refused, ("title", draft.Title), ("ticketId", draft.TicketId));
+            return null;
+        }
         MaintenanceTicket? ticket = null;
         if (!string.IsNullOrWhiteSpace(draft.TicketId))
         {
@@ -219,7 +253,8 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
     private async Task<LuaTask?> RecordChangeAsync(string operation, string idOrKey, TaskBoardChanges changes, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(changes);
-        var changed = await ChangedCopyAsync(idOrKey, changes, cancellationToken);
+        var refusal = await TaskRefusalAsync(operation, cancellationToken);
+        var changed = refusal == null ? await ChangedCopyAsync(idOrKey, changes, cancellationToken) : null;
         var arguments = new List<(string, object?)>();
         if (changes.Title != null) arguments.Add(("title", changes.Title));
         if (changes.Priority != null) arguments.Add(("priority", changes.Priority));
@@ -227,7 +262,7 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
         if (changes.Assignee != null) arguments.Add(("assignee", changes.Assignee));
         if (changes.Status != null) arguments.Add(("status", changes.Status));
         if (changes.ClearDueAt || changes.DueAt != null) arguments.Add(("dueAt", changes.ClearDueAt ? null : changes.DueAt!.Value.ToString("o")));
-        Record(operation, changed?.Task.TaskKey ?? idOrKey, changed != null, arguments.ToArray());
+        Record(operation, changed?.Task.TaskKey ?? idOrKey, changed != null, refusal, arguments.ToArray());
         return changed;
     }
 
@@ -256,9 +291,10 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
         {
             refusal = await TaskBoardDependencyRules.CheckAsync(task.Task, blocker.Task, task.View.BlockedBy.Select(b => b.Id).ToList(), BlockersOfAsync);
         }
+        var accessRefusal = await TaskRefusalAsync("tasks.block", cancellationToken);
         bool ok = task != null && blocker != null && refusal == TaskDependencyRefusal.None
-                  && task.View.BlockedBy.Count < TaskBoardDependencyRules.MaxBlockersPerTask;
-        Record("tasks.block", task?.Task.TaskKey ?? idOrKey, ok, ("blocker", blocker?.Task.TaskKey ?? blockerIdOrKey),
+                  && task.View.BlockedBy.Count < TaskBoardDependencyRules.MaxBlockersPerTask && accessRefusal == null;
+        Record("tasks.block", task?.Task.TaskKey ?? idOrKey, ok, accessRefusal, ("blocker", blocker?.Task.TaskKey ?? blockerIdOrKey),
             ("refusal", refusal == TaskDependencyRefusal.None ? null : refusal.ToString()));
         if (!ok) return null;
         var view = task!.View;
@@ -269,8 +305,9 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
     {
         var task = string.IsNullOrWhiteSpace(idOrKey) ? null : await GetTaskAsync(idOrKey, cancellationToken);
         var blocker = string.IsNullOrWhiteSpace(blockerIdOrKey) ? null : await GetTaskAsync(blockerIdOrKey, cancellationToken);
-        bool ok = task != null && blocker != null && task.View.BlockedBy.Any(b => b.Id == blocker.Task.Id);
-        Record("tasks.unblock", task?.Task.TaskKey ?? idOrKey, ok, ("blocker", blocker?.Task.TaskKey ?? blockerIdOrKey));
+        var refusal = await TaskRefusalAsync("tasks.unblock", cancellationToken);
+        bool ok = task != null && blocker != null && task.View.BlockedBy.Any(b => b.Id == blocker.Task.Id) && refusal == null;
+        Record("tasks.unblock", task?.Task.TaskKey ?? idOrKey, ok, refusal, ("blocker", blocker?.Task.TaskKey ?? blockerIdOrKey));
         if (!ok) return null;
         var view = task!.View;
         return task with { Relations = view with { BlockedBy = view.BlockedBy.Where(b => b.Id != blocker!.Task.Id).ToList() } };
@@ -310,8 +347,9 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
     {
         var task = string.IsNullOrWhiteSpace(idOrKey) ? null : await GetTaskAsync(idOrKey, cancellationToken);
         var text = body?.Trim() ?? string.Empty;
-        bool ok = task != null && text.Length > 0 && text.Length <= TaskBoardRules.MaxCommentLength;
-        Record("tasks.comment", task?.Task.TaskKey ?? idOrKey, ok, ("body", text.Length > 200 ? text[..200] : text));
+        var refusal = await TaskRefusalAsync("tasks.comment", cancellationToken);
+        bool ok = task != null && text.Length > 0 && text.Length <= TaskBoardRules.MaxCommentLength && refusal == null;
+        Record("tasks.comment", task?.Task.TaskKey ?? idOrKey, ok, refusal, ("body", text.Length > 200 ? text[..200] : text));
         if (!ok) return null;
         var mentions = new List<TaskMentionRef>();
         foreach (var token in TaskMentions.Parse(text))
@@ -347,8 +385,9 @@ public sealed class DryRunLuaPlantDataProvider : ILuaPlantDataProvider
     {
         var links = string.IsNullOrWhiteSpace(ticketIdOrNumber) ? null : await _inner.ListTaskLinksAsync(ticketIdOrNumber, cancellationToken);
         var task = string.IsNullOrWhiteSpace(taskIdOrKey) ? null : await GetTaskAsync(taskIdOrKey, cancellationToken);
-        bool ok = links != null && task != null && !links.Any(l => l.Provider == TaskTrackerProviders.Heimdall && l.ExternalId == task.Task.Id.ToString());
-        Record("tasks.link", ticketIdOrNumber, ok, ("task", task?.Task.TaskKey ?? taskIdOrKey), ("blocksClosure", blocksClosure));
+        var refusal = await TaskRefusalAsync("tasks.link", cancellationToken);
+        bool ok = links != null && task != null && !links.Any(l => l.Provider == TaskTrackerProviders.Heimdall && l.ExternalId == task.Task.Id.ToString()) && refusal == null;
+        Record("tasks.link", ticketIdOrNumber, ok, refusal, ("task", task?.Task.TaskKey ?? taskIdOrKey), ("blocksClosure", blocksClosure));
         if (!ok) return null;
         var ticketId = links!.FirstOrDefault()?.MaintenanceTicketId
                        ?? (Guid.TryParse(ticketIdOrNumber, out var parsed) ? parsed : Guid.Empty);

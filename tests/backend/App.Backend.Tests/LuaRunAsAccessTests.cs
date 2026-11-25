@@ -95,7 +95,15 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
         services.AddScoped<IMachineGroupRepository>(sp => new MachineGroupRepository(sp.GetRequiredService<AppDbContext>()));
         services.AddScoped<IMaintenanceTicketRepository>(sp => new MaintenanceTicketRepository(sp.GetRequiredService<AppDbContext>()));
         services.AddScoped<LuaRunAccess>();
-        services.AddScoped<ILuaPlantDataProvider, DbPlantDataProvider>();
+        // The task board, so tasks.overview sees the run-as user (as Program.cs wires it).
+        services.AddScoped<App.Backend.Api.Services.TaskTracking.TicketTaskLinkService>(sp => new(sp.GetRequiredService<AppDbContext>(),
+            sp.GetRequiredService<IMaintenanceTicketRepository>(), new App.Backend.Api.Services.TaskTracking.ITaskTrackerProvider[] { new App.Backend.Api.Services.TaskTracking.HeimdallTaskBoardProvider(sp.GetRequiredService<AppDbContext>()) }));
+        services.AddScoped<App.Backend.Api.Services.TaskTracking.TaskBoardService>(sp => new(sp.GetRequiredService<AppDbContext>(), sp.GetRequiredService<App.Backend.Api.Services.TaskTracking.TicketTaskLinkService>()));
+        services.AddScoped<ILuaTaskBoard>(sp => new App.Backend.Api.Services.TaskTracking.LuaTaskBoardBridge(sp.GetRequiredService<AppDbContext>(),
+            sp.GetRequiredService<App.Backend.Api.Services.TaskTracking.TaskBoardService>(), sp.GetRequiredService<App.Backend.Api.Services.TaskTracking.TicketTaskLinkService>(),
+            access: sp.GetRequiredService<LuaRunAccess>()));
+        services.AddScoped<ILuaPlantDataProvider>(sp => new DbPlantDataProvider(sp.GetRequiredService<AppDbContext>(), sp.GetRequiredService<IMachineGroupRepository>(),
+            sp.GetRequiredService<IMaintenanceTicketRepository>(), NullLogger<DbPlantDataProvider>.Instance, sp.GetRequiredService<ILuaTaskBoard>(), sp.GetRequiredService<LuaRunAccess>()));
         var resolver = new LuaRunAccessResolver(_authorization);
         services.AddSingleton<ILuaRunAccessResolver>(resolver);
         var provider = services.BuildServiceProvider();
@@ -822,5 +830,49 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
         Assert.False(access.Allows(LuaAccessRights.PersonnelGroupsWrite, "org-b"));                        // not beyond it
         Assert.False(access.Allows(LuaAccessRights.PersonnelGroupsWrite, null));
         Assert.Equal(2, access.Refusals.Count);
+    }
+
+    // ------------------------------------------------------------------ dry runs (defect 18 of the Lua reference)
+
+    private async Task<App.Shared.Lua.Core.LuaExecutionResult> DryRunAsync(World w, Guid scriptId) =>
+        (await w.Lua.RunScriptAsync(scriptId, null, dryRun: true))!;
+
+    [Fact]
+    public async Task ADryRun_RecordsAWriteTheRealRunWouldRefuse_AsFailing()
+    {
+        await using var w = await CreateAsync();
+        var team = await DryRunAsync(w, (await w.AddScriptAsync(AddToTeam)).Id);    // an engineer lacks personnel_groups.write
+        Assert.True(team.Success, team.Error);
+        var refused = Assert.Single(team.RecordedWrites);
+        Assert.False(refused.WouldSucceed);
+        Assert.Contains("personnel_groups.write refused for organisation 'org-a'", refused.Reason);
+        Assert.Equal("false", team.ReturnValue);                                    // answers what the real run answers
+        Assert.Contains("[access] personnel_groups.write refused", team.Output);
+
+        var line = await DryRunAsync(w, (await w.AddScriptAsync(AddToLine)).Id);    // org-a's line: allowed
+        var allowed = Assert.Single(line.RecordedWrites);
+        Assert.True(allowed.WouldSucceed);
+        Assert.Null(allowed.Reason);
+        Assert.False(await w.IsMemberAsync(LineA, PressA));                         // still not applied
+    }
+
+    [Fact]
+    public async Task ADryRun_OfAScriptWhoseRunAsUserMayNotRun_IsRefusedLikeTheRealRun()
+    {
+        await using var w = await CreateAsync();
+        var script = await w.AddScriptAsync(AddToLine);
+        await w.ChangeUserAsync("u-eng", u => u.Banned = true);
+        var dry = await DryRunAsync(w, script.Id);
+        Assert.False(dry.Success);
+        Assert.StartsWith(LuaAutomationService.RunRefusedPrefix, dry.Error);
+    }
+
+    [Fact]
+    public async Task ADryRun_KnowsTheRunAsUser_ForTheTaskOverview()
+    {
+        await using var w = await CreateAsync();
+        var script = await w.AddScriptAsync("local o = tasks.overview({ scope = 'mine' }); return tostring(o ~= nil)");
+        Assert.Equal("true", (await w.RunAsync(script.Id)).Result.ReturnValue);   // the real run
+        Assert.Equal("true", (await DryRunAsync(w, script.Id)).ReturnValue);
     }
 }

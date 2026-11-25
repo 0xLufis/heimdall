@@ -197,10 +197,14 @@ A report over more rows than that belongs to REST, which pages ([1](#1-which-int
 A **dry run** executes the script against live reads and records its writes instead of applying them. Test runs from
 the editor and `POST /api/v1/lua/execute` are dry unless `dryRun: false`; `POST /api/v1/lua/scripts/{id}/run?dryRun=true`
 dry-runs a stored script; the UI extension registry runs extension scripts dry when it registers them. The script sees
-the global `context_dry_run = true`. A recorded write answers what the real one would answer when its target exists
-(checked by a read), so branches behave as in a real run, with one difference: a dry run checks no rights, schedule
-targets or write scope, so a write a real run would refuse is recorded as succeeding (`groupings.add_member` checks only
-that the group exists). A ticket created in a dry run has no `ticket_number` (`''`). Reads do not see recorded writes, except that a ticket or task
+the global `context_dry_run = true`. A dry run has the access of the real run: a stored script's dry run admits its
+run-as user like a real run (a refused admission refuses the dry run with `Run refused: ...`), and editor code runs
+with the caller's own rights, dry or real. A recorded write answers what the real one would answer: its target exists
+(checked by a read) and the run's access allows it (rights, grants, schedule targets, tenant scope, the same checks as
+the real write); a write the real run would refuse is recorded with `wouldSucceed = false` and the refusal in `reason`,
+and the run's output lists it as an `[access]` note. A refused `tickets.create`, which ends a real run, is only recorded
+in a dry run. `tasks.overview` `mine` / `team` answer for the run-as user (the caller for editor code). The UI extension
+registry's dry run (to collect the registrations) admits no user. A ticket created in a dry run has no `ticket_number` (`''`). Reads do not see recorded writes, except that a ticket or task
 created in the run can be read back by its id (a task also by its placeholder key `TASK-DRYRUN-<n>`), and a task write
 answers the changed task as a copy.
 
@@ -249,8 +253,8 @@ duration, logs, dryRun, recordedWrites, droppedWrites }`:
 * `returnValue`: the chunk's return value converted to JSON data (tables become objects or arrays, at most 10,000
   values, nesting 32, cycles cut; functions become `"<function>"`). A table with only keys 1..n is an array.
 * `output` / `logs`: the `print` lines (arguments joined with a tab), at most 500 lines and 100,000 characters, then
-  `[output truncated]`; followed by up to 20 distinct `[access] ...` lines for writes the run's access refused (none in
-  dry runs, which check no access).
+  `[output truncated]`; followed by up to 20 distinct `[access] ...` lines for writes the run's access refused (dry runs
+  included).
 * `error`: `Lua error: <message with line>` for a script error (`error('...')`, calling nil), `Script execution timed
   out after exceeding 5.0s limit.`, `Script exceeded the memory allocation budget of 128 MB.`, `Script exceeded the
   maximum nested callback depth of 8.`, `Lua error: stack overflow (recursion too deep).`, `Run refused: ...` (the
@@ -501,7 +505,7 @@ Scales: status `ToDo`, `InProgress`, `Done`; priority (urgency) `Low`, `Medium`,
 | `tasks.comment(id, body)` | `body` 1 to 10,000 characters; mentions are resolved | comment record; the author is `Lua script` (`Lua script (<run-as user>)` with a run-as user) | `nil`: unknown task, empty or too long, refused | `tasks.write` | `tasks.comment` |
 | `tasks.comments(id)` | | array of comment records, oldest first | `nil`: unknown task | read | - |
 | `tasks.mention(kind, id[, label])` | `kind`: `user`, `ticket`, `machine` (alias `station`), `part`, `task`, `client`, `machine-group`, `personnel-group` (and the REST aliases); `id`: the target's id (a GUID; the user id for users), not a key | the token `@[label](kind:id)` for a description or comment; without `label` the target's name is looked up (with a label nothing is checked: the server resolves the token when the text is saved) | `nil`: an unknown kind or an id that is not well-formed; without `label` also an unknown or invisible target, a target of another organisation (a script without organisation resolves only targets without one) | read | - |
-| `tasks.overview([opts])` | `scope`: `organization` (default), `mine`, `team` (need a run-as user; nil for the system user and in every dry run, test runs included); `group_by`: `assignee` (default), `personnel_group`, `status`; `due_soon_days` 1 to 90 (default 3); `open_tasks` per group 0 to 100 (default 10) | overview (below), as REST `GET /api/v1/tasks/overview` | `nil`: unknown value, `mine` / `team` without a person | read | - |
+| `tasks.overview([opts])` | `scope`: `organization` (default), `mine`, `team` (need a run-as user, in a dry run too; nil for the system user and scripts without a run-as user); `group_by`: `assignee` (default), `personnel_group`, `status`; `due_soon_days` 1 to 90 (default 3); `open_tasks` per group 0 to 100 (default 10) | overview (below), as REST `GET /api/v1/tasks/overview` | `nil`: unknown value, `mine` / `team` without a person | read | - |
 
 **Task record**: `{ id, key, title, description, status, priority, priority_rank (1-4), severity, severity_rank (1-4),
 assignee, assignee_user_id, due_at, is_overdue, sort_order, created_by, created_at, updated_at, completed_at, url,
