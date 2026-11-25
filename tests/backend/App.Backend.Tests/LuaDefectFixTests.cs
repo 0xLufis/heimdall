@@ -1,0 +1,74 @@
+using App.Infrastructure.Repositories;
+using App.Infrastructure.Services;
+using App.Shared.Data;
+using App.Shared.Entities;
+using App.Shared.Lua.Core;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace App.Backend.Tests;
+
+/// <summary>
+/// Fixes of the Lua defects found while writing docs/api/LUA_REFERENCE.md (2026-11-23 list, round r6): each test
+/// failed before its fix.
+/// </summary>
+public class LuaDefectFixTests
+{
+    private static AppDbContext NewDb(string name, string? tenant = null) =>
+        new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(name).Options) { CurrentOrganizationId = tenant };
+
+    private static DbPlantDataProvider Provider(AppDbContext db) =>
+        new(db, new MachineGroupRepository(db), new MaintenanceTicketRepository(db), NullLogger<DbPlantDataProvider>.Instance);
+
+    // ------------------------------------------------------------------ #4 telemetry buffer key
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("org-a")]
+    public async Task Telemetry_FindsTheSeriesByCustomIdentifierAndName(string? tenant)
+    {
+        var dbName = $"lua-telemetry-key-{Guid.NewGuid():N}";
+        var machineId = Guid.NewGuid();
+        var identifier = $"L01-CNC-{Guid.NewGuid():N}"[..20];
+        await using (var seed = NewDb(dbName))
+        {
+            seed.Machines.Add(new Machine { Id = machineId, Name = $"Mill {machineId:N}", CustomIdentifier = identifier, OrganizationId = "org-a", Status = "running" });
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = NewDb(dbName, tenant);
+        var provider = Provider(db);
+        // Ingestion writes the series under the station's id.
+        await provider.EmitTelemetryAsync(machineId.ToString(), "temperature", 71.5);
+
+        Assert.Equal(71.5, await provider.GetLatestTelemetryValueAsync(identifier, "temperature"));
+        Assert.Equal(71.5, await provider.GetLatestTelemetryValueAsync($"Mill {machineId:N}", "temperature"));
+        Assert.Single(await provider.GetTelemetryHistoryAsync(identifier, "temperature", 5));
+
+        // A point a script emits under the identifier lands in the same series.
+        var result = await new LuaScriptEngine(provider).ExecuteAsync(
+            $"telemetry.emit('{identifier}', 'temperature', 72.5); return telemetry.get_latest('{machineId}', 'temperature')");
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(72.5, result.ReturnValue);
+        Assert.Equal(2, (await provider.GetTelemetryHistoryAsync(machineId.ToString(), "temperature", 5)).Count);
+    }
+
+    [Fact]
+    public async Task Telemetry_AnotherTenantsStationStaysInvisibleByIdentifier()
+    {
+        var dbName = $"lua-telemetry-key-{Guid.NewGuid():N}";
+        var machineId = Guid.NewGuid();
+        var identifier = $"L02-{Guid.NewGuid():N}"[..16];
+        await using (var seed = NewDb(dbName))
+        {
+            seed.Machines.Add(new Machine { Id = machineId, Name = "Press", CustomIdentifier = identifier, OrganizationId = "org-a", Status = "running" });
+            await seed.SaveChangesAsync();
+            await Provider(seed).EmitTelemetryAsync(machineId.ToString(), "pressure", 3.0);
+        }
+
+        await using var other = NewDb(dbName, "org-b");
+        Assert.Null(await Provider(other).GetLatestTelemetryValueAsync(identifier, "pressure"));
+        Assert.Null(await Provider(other).GetLatestTelemetryValueAsync(machineId.ToString(), "pressure"));
+    }
+}

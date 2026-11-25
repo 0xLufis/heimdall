@@ -38,7 +38,7 @@ export const LUA_API_REFERENCE: LuaApiGroup[] = [
   },
   {
     global: 'telemetry',
-    description: 'Recent station signals by metric name (e.g. parts_produced, scrap_parts, cycle_time_s, availability_pct): the newest 200 points per series, kept in memory. Pass the station id (m.id, context_machine_id).',
+    description: 'Recent station signals by metric name (e.g. parts_produced, scrap_parts, cycle_time_s, availability_pct): the newest 200 points per series, kept in memory. machine_id is the station id, custom identifier or name.',
     functions: [
       { name: 'get_latest', signature: 'telemetry.get_latest(machine_id, metric)', description: 'Latest value (number) or nil.' },
       { name: 'get_history', signature: 'telemetry.get_history(machine_id, metric, count)', description: 'The newest `count` points (default 20) as { value, timestamp }, oldest first.' },

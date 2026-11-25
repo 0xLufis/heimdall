@@ -414,16 +414,27 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
     // --- TELEMETRY ---
 
     /// <summary>
-    /// The telemetry ring buffer is process-wide: in a tenant scope a script reads and writes only the series
-    /// of machines that scope can see (an unscoped run sees all).
+    /// The key of <paramref name="machineId"/>'s series in the ring buffer, or null when the run may not see that station.
+    /// Ingestion writes the series under the station's id, so a custom identifier or name is resolved to it (after the
+    /// visibility check). The buffer is process-wide: in a tenant scope or a confined run a script reads and writes only
+    /// the series of machines it can see. An unscoped run sees every series; an argument that names no known station
+    /// keeps its literal key there (a series only scripts write), and a GUID is used as is without a lookup (the hot
+    /// path of telemetry ingestion).
     /// </summary>
-    private async Task<bool> TelemetryVisibleAsync(string machineId, CancellationToken cancellationToken) =>
-        (_context.CurrentOrganizationId == null && _access is not { Confined: true }) || await GetMachineAsync(machineId, cancellationToken) != null;
+    private async Task<string?> TelemetryKeyAsync(string machineId, CancellationToken cancellationToken)
+    {
+        var unscoped = _context.CurrentOrganizationId == null && _access is not { Confined: true };
+        if (unscoped && Guid.TryParse(machineId, out var id)) return id.ToString();
+        var machine = await GetMachineAsync(machineId, cancellationToken);
+        if (machine != null) return machine.Id.ToString();
+        return unscoped ? machineId : null;
+    }
 
     public async Task<double?> GetLatestTelemetryValueAsync(string machineId, string metric, CancellationToken cancellationToken = default)
     {
-        if (!await TelemetryVisibleAsync(machineId, cancellationToken)) return null;
-        if (_telemetryBuffer.TryGetValue(machineId, out var metrics) &&
+        var key = await TelemetryKeyAsync(machineId, cancellationToken);
+        if (key == null) return null;
+        if (_telemetryBuffer.TryGetValue(key, out var metrics) &&
             metrics.TryGetValue(metric, out var series))
         {
             lock (series)
@@ -439,8 +450,9 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
 
     public async Task<IReadOnlyList<(double Value, DateTimeOffset Timestamp)>> GetTelemetryHistoryAsync(string machineId, string metric, int count = 20, CancellationToken cancellationToken = default)
     {
-        if (!await TelemetryVisibleAsync(machineId, cancellationToken)) return Array.Empty<(double, DateTimeOffset)>();
-        if (_telemetryBuffer.TryGetValue(machineId, out var metrics) &&
+        var key = await TelemetryKeyAsync(machineId, cancellationToken);
+        if (key == null) return Array.Empty<(double, DateTimeOffset)>();
+        if (_telemetryBuffer.TryGetValue(key, out var metrics) &&
             metrics.TryGetValue(metric, out var series))
         {
             lock (series)
@@ -459,8 +471,9 @@ public class DbPlantDataProvider : ILuaPlantDataProvider
         {
             return;
         }
-        if (!await TelemetryVisibleAsync(machineId, cancellationToken)) return;
-        EmitToBuffer(machineId, metric, value);
+        var key = await TelemetryKeyAsync(machineId, cancellationToken);
+        if (key == null) return;
+        EmitToBuffer(key, metric, value);
     }
 
     private void EmitToBuffer(string machineId, string metric, double value)

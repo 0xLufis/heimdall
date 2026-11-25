@@ -169,7 +169,7 @@ error:
 
 | Entity | Accepted as | Notes |
 |---|---|---|
-| Machine (station) | id (GUID), custom identifier (`L01-CNC-01`) or name | `machines.*`, `groupings.*` members, `tickets.list{ machine_id }`, `tickets.create{ machine_id }`. **Telemetry functions need the id** ([4.8](#48-telemetry)). |
+| Machine (station) | id (GUID), custom identifier (`L01-CNC-01`) or name | `machines.*`, `groupings.*` members, `tickets.list{ machine_id }`, `tickets.create{ machine_id }`, `telemetry.*` (resolved to the id, [4.8](#48-telemetry)). |
 | Ticket | id (GUID) | `tickets.get`, `update_status`, `escalate`, `escalation`, `check_sla`. The ticket number (`TKT-000042`) is accepted by the task functions (`tasks.links`, `tasks.link`, `tasks.list{ ticket_id }`, `tasks.create{ ticket_id }`). |
 | Task | id (GUID) or key (`TASK-000012`) | every `tasks.*` function except `tasks.mention('task', id)`, which takes the id |
 | Machine group, personnel group | id (GUID) or name | `groupings.*` |
@@ -381,9 +381,10 @@ The server's telemetry functions read a **process-local ring buffer**: the newes
 (at most 200 metrics per station, 10,000 stations), fed by the backend's station telemetry ingestion (every numeric
 metric, before the `TelemetryChange` scripts run), by `POST /api/v1/lua/telemetry/evaluate` and by `telemetry.emit`.
 It is not the stored minute history: it starts empty after a restart and each backend instance has its own. The buffer
-is keyed by the **machine id**: pass `m.id` / `context_machine_id`, not a custom identifier
-([10](#10-known-limitations-and-open-items)). A run in an organisation's scope reads and writes only series of machines
-it can see.
+is keyed by the **machine id**; `machine_id` may be the id, the custom identifier or the name of a station, which is
+resolved to its id after the visibility check, so `telemetry.get_latest('L01-CNC-01', 'temperature')` reads the series
+ingestion wrote. A run in an organisation's scope (or a confined scheduled run) reads and writes only series of machines
+it can see; an unscoped run may also use a key that names no known station (a series only scripts write).
 
 | Function | Arguments | Returns | nil / false when | Right | Dry run |
 |---|---|---|---|---|---|
@@ -1251,9 +1252,8 @@ the others come from `docs/TODO/`.
   periodically. Use `Scheduled` for periodic checks.
 * UI extensions are rendered only in the station details zone; badges, banners and actions for tickets, telemetry, the
   dashboard or the sidebar are registered but not shown. `ui.register_banner` defaults to the dashboard zone.
-* Telemetry functions find a station's points only by its id: `telemetry.get_latest('<custom identifier>', ...)` answers
-  nil although the station has data. The buffer holds 200 points per series, is per backend instance and starts empty
-  after a restart; there is no Lua access to the stored minute history.
+* The telemetry buffer holds 200 points per series, is per backend instance and starts empty after a restart; there is
+  no Lua access to the stored minute history.
 * `sla_hours` of a ticket table is not stored: reads answer 8 for every ticket.
 * `telemetry.emit` feeds only the Lua buffer (not dashboards, history or alert rules) and its metadata is dropped.
 * A ticket status change from Lua is not broadcast to open boards; they show it after their next refresh.
