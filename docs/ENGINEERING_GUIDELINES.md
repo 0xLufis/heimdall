@@ -19,7 +19,7 @@ These guidelines represent the engineering standard of truth for the Heimdall pr
 
 ## 2. Architecture, Extensibility & Code Quality
 
-- **Phase of development:** The project is in development phase like a pre-alpha until further notice.
+- **Phase of development:** The project is in alpha until further notice.
 - **Backwards compatibility:** Until further notice, don't care about backwards compatibility.
 - **Future extensibility:** When needing to refactor code, future extensibility is essential.
 - **Code safety and extensibility:** Make sure all code is extensible and safe.

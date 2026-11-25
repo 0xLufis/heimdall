@@ -3,13 +3,13 @@
 
 <!-- markdownlint-disable-file MD041 -- the notices stand above the title on purpose -->
 
-> [!WARNING]
+> [!IMPORTANT]
 >
-> ### ⚠️ Pre-Alpha Advisory: AI-Assisted Engineering, Security Notice & Breaking Changes
+> ### Project status: alpha
 >
-> - **Early Development Phase:** This project is in an active, experimental pre-alpha stage. Core components, data contracts, and workflows are subject to **constant breaking changes** without backwards compatibility guarantees.
-> - **Heavily AI-Generated Codebase:** Substantial portions of this repository—including backend services, frontend logic, infrastructure definitions, and test suites—are engineered and iterated upon with autonomous AI agents and large language models.
-> - **High Likelihood of Security Vulnerabilities:** The code may contain unvetted implementations, hardcoded development defaults, or exploitable security flaws. **Do NOT deploy or expose this platform in production, internet-facing environments, or live operational technology (OT/ICS) networks** without exhaustive manual code review, hardening, and independent penetration testing.
+> - **Breaking changes:** Data contracts, APIs and workflows still change without backwards compatibility guarantees.
+> - **How it is built:** The architecture is designed by the author. The implementation is AI-assisted and is reviewed for security issues with AI code review on a recurring basis.
+> - **Security review before deployment:** No independent security audit or penetration test has been done yet. As with any software entering a plant, review and harden it to your own IT/OT security requirements before deploying it on production, internet-facing or operational technology (OT/ICS) networks.
 
 # Heimdall - Industrial Management & Telemetry System
 

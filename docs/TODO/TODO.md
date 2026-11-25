@@ -160,6 +160,6 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 
 - Escalations, open: delivering notifications to the resolved people; matrix rows by station / machine group; shift calendars. Guide: `docs/guide/ESCALATION_MATRIX.md`.
 - Active Directory and other IT infrastructure are read-only for Heimdall (`ItInfraGovernance.test.ts`).
-- SAP Plant Maintenance connector: out of scope.
+- SAP Plant Maintenance connector: pending, not a priority (2026-11-25; was "out of scope"). Plan: `docs/TODO/SAP.TODO.md`.
 
 The earlier "Dashboard landing ... Broken features" checklists were removed on 2026-11-16: every item was done, and most named components that have since been replaced (see `CHANGELOG.md` and git history).

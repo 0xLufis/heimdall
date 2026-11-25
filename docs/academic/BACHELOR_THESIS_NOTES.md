@@ -34,6 +34,7 @@ This research document details the architectural foundation, engineering princip
    - 2.3 [High-Frequency Sampling vs. Ingestion Bottlenecks](#23-high-frequency-sampling-vs-ingestion-bottlenecks)
    - 2.4 [Disjointed Maintenance & Incident Workflows](#24-disjointed-maintenance--incident-workflows)
    - 2.5 [Industrial Cybersecurity & Compliance (TISAX, IEC 62443)](#25-industrial-cybersecurity--compliance-tisax-iec-62443)
+   - 2.6 [Field Observation: An Abandoned Plant-Wide SAP PM Rollout](#26-field-observation-an-abandoned-plant-wide-sap-pm-rollout)
 3. [Heimdall Architectural Design](#3-heimdall-architectural-design)
    - 3.1 [Distributed Multi-Tier Topology](#31-distributed-multi-tier-topology)
    - 3.2 [Edge Daemon Subsystem (.NET 10 Worker)](#32-edge-daemon-subsystem-net-10-worker)
@@ -47,6 +48,7 @@ This research document details the architectural foundation, engineering princip
    - 4.2 [Store-and-Forward vs. Real-Time Streaming Trade-offs](#42-store-and-forward-vs-real-time-streaming-trade-offs)
    - 4.3 [Optimistic UI Verification & Rollback Guarantees](#43-optimistic-ui-verification--rollback-guarantees)
    - 4.4 [Known Limitations of the Current Implementation](#44-known-limitations-of-the-current-implementation)
+   - 4.5 [Future Integration Profile: SAP Plant Maintenance](#45-future-integration-profile-sap-plant-maintenance)
 5. [Academic & Industry References](#5-academic--industry-references)
 
 ---
@@ -142,6 +144,26 @@ Automotive and mission-critical manufacturing mandates strict cybersecurity comp
 - **Field-Level Encryption:** Sensitive process recipes and diagnostic logs must be encrypted at rest using AES-256-GCM.
 - **Command Authenticity:** Any remote control command dispatched to an industrial PC (e.g., triggering a diagnostic snapshot, rebooting a runtime service) must carry an asymmetric cryptographic signature (ECDSA/RSA) verifiable by the edge daemon.
 - **PII Scrubbing:** Diagnostic snapshots must actively sanitize process argument strings, user directories, and sensitive system artifacts to prevent GDPR violations.
+
+### 2.6 Field Observation: An Abandoned Plant-Wide SAP PM Rollout
+
+Much of Heimdall's scope follows the needs seen in the engineering department of a manufacturing company that runs SAP S/4HANA. This section records one observation from there. It is the author's account from working in that department, not a documented post-mortem, and the company is not named.
+
+**What happened.** There was a push for every plant to handle maintenance in SAP Plant Maintenance (SAP PM). It was abandoned because no suitable solution was found. As far as the author knows, the reasons were:
+
+1. **No SLA tracking.** SAP PM could not be used to measure how fast a machine fault is handled (reaction and resolution times against a target, with pauses for parts or approval).
+2. **Weak front ends.** The inventory and machine views were not good enough for daily use on the shop floor.
+
+**Existing constraint.** Operators already "log in" at stations through an in-house tracking system. It is based on HR records and identifies each person by a personnel identifier, and most of the company's in-house tools are integrated with it. A new tool that asks operators to identify themselves again, or that does not know who is at the station, is a step back for them.
+
+**User stories derived from it.**
+
+- *As an operator*, I want to report a machine fault at my station in two taps, already identified by my existing station login, so that reporting costs no extra sign-in and the ticket names the person who raised it.
+- *As a maintenance technician*, I want the machine, its controllers, its parts and its live PLC state on one page, so that I do not look them up in SAP screens that were not made for the shop floor.
+- *As a maintenance manager*, I want reaction and resolution times measured against an SLA, with typed reasons for pauses, so that I can manage response times, which SAP PM did not allow.
+- *As a plant controller*, I want every relevant fault to exist in SAP PM as a notification with measured downtime, so that cost, spare parts and asset history stay in the system of record without anybody typing tickets in twice.
+
+The first three stories are what Heimdall implements (sections 3.5 to 3.7), except that the kiosk identifies the workstation and not yet the operator. The fourth is the integration profile in section 4.5; it is not implemented.
 
 ---
 
@@ -365,6 +387,34 @@ The evaluation also records where the implementation stops short of the design (
 - **Scale-out:** The station arrival map behind freshness lives in one backend process; other instances fall back to the snapshot timestamp and the 60 s rule.
 - **Transport security:** The embedded broker listens on plain TCP and all agents share one agent key. The agent can present a client certificate over TLS (`AuthType` `HeimdallCert` / `UserCert`), but the embedded broker exposes no TLS endpoint. Spool files are plaintext (`SpoolEncryptionMode` is not implemented), and the CA trust bundle is not yet distributed to agents automatically.
 - **Edge acquisition:** Production PLC drivers (a vendor ADS client, a full OPC UA session and subscription stack, Siemens S7, robot controllers) are not integrated, batches on the `telemetry` topic are acknowledged without being decoded, and the telemetry history is a per-minute aggregate table in PostgreSQL rather than a dedicated time-series database (no compression or continuous aggregates; one row per station metric minute).
+
+### 4.5 Future Integration Profile: SAP Plant Maintenance
+
+**Status: design only, not implemented and not tested against an SAP system** (work list: `docs/TODO/SAP.TODO.md`). It answers the fourth user story of section 2.6.
+
+**Division of work.** SAP PM earns its place through what sits next to it in the same system: maintenance cost settled to cost centres and assets, spare parts reserved and purchased through materials management, planned maintenance, and one audit history per piece of equipment. Its weak side is the reactive one: operators usually have no SAP user, faults are typed in afterwards with estimated times, and there is no live machine data. The profile therefore keeps each system to its strength:
+
+| Concern | Owner | Other side |
+| --- | --- | --- |
+| Fault capture, live PLC state, dispatch | Heimdall | none |
+| SLA clock, pause reasons, escalation, closure gate | Heimdall | SAP receives the outcome only |
+| Equipment and functional locations (master data) | SAP PM | Heimdall imports read-only, matched on the external identifier |
+| Maintenance notification | SAP PM | Heimdall creates one per relevant ticket, with the measured breakdown start and end |
+| Cost, spare parts, planned maintenance | SAP PM | Heimdall shows status at most |
+| Operator identity | the plant's HR-based station login | Heimdall carries the personnel identifier on the ticket |
+
+**Deployment profile.** It extends the "Telemetry + Ticketing" profile of `docs/MODULE_ARCHITECTURE.md`: ticketing and telemetry on, inventory as a view over SAP master data, and the SAP connection switched on per organisation as an integration connection. Without a connection Heimdall makes no SAP calls, so plants without SAP PM are unaffected.
+
+**Technical shape.** On S/4HANA the interfaces are OData services over HTTPS with a technical user. The connector would be one more provider behind the existing task tracker interface (`ITaskTrackerProvider`, next to Jira and the generic REST tracker), with status read by polling because on-premise SAP sends no webhooks. Older ECC systems, which need RFC / BAPI calls, are outside the profile.
+
+**Staging.** (1) Operator identity from the existing station login, which needs no SAP access; (2) read-only master data import; (3) notification push. Only the third step costs the customer licences.
+
+**Limits of this section.**
+
+- **Licensing is the customer's cost.** Under SAP's Digital Access model, documents that a third-party system creates are counted; maintenance notifications and orders fall under "Service & Maintenance", counted at creation, while reads and updates are not. This comes from third-party licensing sources, not from SAP's contract terms, and prices are negotiated.
+- **No test system.** Without access to an S/4HANA system the connector can only be exercised against a mock, so no claim of working SAP interoperability can be made.
+- **Interface names and their availability per SAP release were not verified.**
+- **The contribution to SAP is data quality:** breakdown times measured from PLC state and kiosk events instead of remembered ones. Whether that improves the downtime figures in practice is a hypothesis.
 
 ---
 
