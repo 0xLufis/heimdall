@@ -1,7 +1,5 @@
 import { defineEventHandler, readBody, createError } from 'h3'
 import { requirePolicy } from '../../../utils/authz'
-import { partsInventoryStoreFor } from '../../../utils/partsInventoryStore'
-import { organizationKeyFor } from '../../../utils/organizationPartitions'
 import { catalogueKey, createSparePartPolicy, getSparePartPolicy, putSparePartPolicy, withCoverage } from '../../../utils/partsCatalogueBackend'
 
 const NUMERIC = ['fractionalRatio', 'minQuantity', 'minQuantityScalar', 'upperBoundQuantity', 'upperBoundCostEur', 'activeMachinesInProduction', 'unitPriceEur', 'unitsPerMachine'] as const
@@ -30,6 +28,5 @@ export default defineEventHandler(async (event) => {
       })()
     : await createSparePartPolicy(event, updates as any)
 
-  const store = partsInventoryStoreFor(await organizationKeyFor(event))
-  return { success: true, sparePart: withCoverage(saved, id => store.sparesOnHand(id)) }
+  return { success: true, sparePart: withCoverage(saved) }
 })

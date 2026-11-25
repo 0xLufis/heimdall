@@ -8,7 +8,7 @@ The Heimdall Parts Inventory & Asset Provisioning system decouples factory equip
 2. **Dedicated Provisioning Workstation**: High-speed shop-floor terminal enforcing strict cost center accountability (OR relation: Production Line OR Project OR Department) when parts are dispatched.
 3. **Asset Templates & OOP Blueprint Inheritance**: Reusable definitions with fixed OEM specifications, sequential identifier generation schemes (`AST-{number}`), and dynamic instance schemas.
 4. **Machine Spare Parts Policies**: Intelligent policy calculation using fractional machine ratios, active production scaling, scalar safety buffers, and budgetary upper bounds.
-5. **Canonical Fixtures Architecture**: Deterministic seed system backed by canonical JSON fixtures and `datasetLoader.ts`, removing hardcoded in-memory state. The backend holds suppliers, asset templates and spare-part policies as organization-scoped tables (`inventory_suppliers`, `inventory_asset_templates`, `inventory_spare_part_policies`; `/api/v1/parts-catalogue`, `PartsCatalogueController`, API reference section 1.15) with a bulk import that takes this dataset (`POST /api/inventory/catalogue/import` in the BFF); spare-part coverage is computed there for parts that are backend inventory items. The BFF proxies these routes and adds only template instance counts, a 409 before deleting a template parts still use, and coverage for BFF-only parts; its `partsInventoryStore.ts` holds BFF-only parts, nothing else.
+5. **Canonical Fixtures Architecture**: Deterministic seed system backed by canonical JSON fixtures and `datasetLoader.ts`, removing hardcoded in-memory state. The backend holds suppliers, asset templates and spare-part policies as organization-scoped tables (`inventory_suppliers`, `inventory_asset_templates`, `inventory_spare_part_policies`; `/api/v1/parts-catalogue`, `PartsCatalogueController`, API reference section 1.15) with a bulk import that takes this dataset (`POST /api/v1/parts-catalogue/import`); spare-part coverage is computed there for parts that are backend inventory items, and is `unknown` for any other part. The BFF proxies these routes and adds only each template's instances (its linked backend items) and the report totals; it holds no parts (the BFF-local `partsInventoryStore.ts` was removed, review ssr-bff 4.1).
 
 ```mermaid
 flowchart TD
@@ -28,19 +28,16 @@ flowchart TD
         InvApi["/api/v1/inventory<br/>(InventoryController)"] --> Items[("PostgreSQL<br/>inventory_items")]
     end
 
-    subgraph Canonical ["Canonical Samples System (Nitro, in memory)"]
-        CF["fixtures/canonical_inventory_dataset.json"] --> DL["datasetLoader.ts"]
-        DL --> Store["partsInventoryStore.ts"]
-        Store --> Templates["Asset Templates Map"]
-        Store --> Spares["Spare Parts Policies Map"]
-        Store --> Audit["Audit Ledger<br/>(analytics audit logs)"]
+    subgraph Catalogue ["Backend parts catalogue"]
+        CatApi["/api/v1/parts-catalogue<br/>(PartsCatalogueController)"] --> Templates[("inventory_asset_templates")]
+        CatApi --> Spares[("inventory_spare_part_policies")]
     end
 
     PIL --> PartsApi
     PWS --> PartsApi
     Bridge --> InvApi
-    ATM -->|"/api/inventory/templates"| Templates
-    SPM -->|"/api/inventory/spare-parts"| Spares
+    ATM -->|"/api/inventory/templates"| CatApi
+    SPM -->|"/api/inventory/spare-parts"| CatApi
 ```
 
 ---

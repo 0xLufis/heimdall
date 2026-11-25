@@ -1,7 +1,6 @@
 import type { H3Event } from 'h3'
 import { createError } from 'h3'
 import { backendFetch } from './backendFetch'
-import { convertCurrency } from './partsInventoryStore'
 import type { AssetTemplateDefinition, InventoryPart, MachineSparePartItem, SparePartsReportingSummary, Supplier } from '../../app/types/inventory'
 import { asFetchError } from '../../app/utils/fetchError'
 
@@ -78,13 +77,9 @@ export function withInstances(templates: AssetTemplateDefinition[], partsOf: (te
   return templates.map(t => ({ ...t, instances: partsOf(t) }))
 }
 
-/**
- * Parts of `template`: backend parts linked to its `uuid` (given the catalogue key as `templateId`)
- * followed by the BFF's legacy parts with its key.
- */
-export function templateInstances(template: AssetTemplateDefinition, backendParts: InventoryPart[], bffParts: InventoryPart[]): InventoryPart[] {
-  const linked = template.uuid ? backendParts.filter(p => p.templateUuid === template.uuid).map(p => ({ ...p, templateId: template.id })) : []
-  return [...linked, ...bffParts]
+/** Parts of `template`: backend parts linked to its `uuid` (given the catalogue key as `templateId`). */
+export function templateInstances(template: AssetTemplateDefinition, backendParts: InventoryPart[]): InventoryPart[] {
+  return template.uuid ? backendParts.filter(p => p.templateUuid === template.uuid).map(p => ({ ...p, templateId: template.id })) : []
 }
 
 // --- spare-part policies -----------------------------------------------------------------------
@@ -120,14 +115,12 @@ export function sparePolicyBody(p: Partial<MachineSparePartItem>): Record<string
 }
 
 /** Spares on the shelf for a BFF part id (working parts' quantity), or null when the BFF has no such part. */
-export type SparesOnHand = (partId: string) => number | null
-
 /**
- * The policy with stock and coverage: the backend's when it knew the part, otherwise from the BFF
- * parts (`onHandOf`), with the backend's `requiredSparesCalculated` and the same rule
- * (`SparePartPolicyDto.WithCoverage`); zero stock when neither knows the part.
+ * The policy with stock and coverage as the backend computed them (`SparePartPolicyDto.WithCoverage`) when its part
+ * is a backend inventory item. Otherwise the stock is unknown: `onHandSpares` null and `coverageStatus` `unknown`,
+ * never a "critical" shortage derived from a stock nobody counted.
  */
-export function withCoverage(p: BackendSparePartPolicy, onHandOf: SparesOnHand): MachineSparePartItem {
+export function withCoverage(p: BackendSparePartPolicy): MachineSparePartItem {
   const required = p.requiredSparesCalculated ?? 1
   if (p.coverageStatus && typeof p.onHandSpares === 'number') {
     return {
@@ -139,20 +132,13 @@ export function withCoverage(p: BackendSparePartPolicy, onHandOf: SparesOnHand):
       totalHoldingValuationEur: p.totalHoldingValuationEur ?? p.onHandSpares * (p.unitPriceEur ?? 0)
     }
   }
-  const onHand = onHandOf(p.partId) ?? 0
-  const alternatives = (p.alternatePartIds ?? []).reduce((sum, id) => sum + (onHandOf(id) ?? 0), 0)
-  const coverageStatus: MachineSparePartItem['coverageStatus'] = onHand >= required
-    ? (onHand > required * 1.5 ? 'surplus' : 'covered')
-    : onHand + alternatives >= required ? 'covered'
-      : onHand + alternatives === 0 ? 'critical'
-        : 'shortage'
   return {
     ...p,
     requiredSparesCalculated: required,
-    onHandSpares: onHand,
-    alternativeSparesAvailable: alternatives,
-    coverageStatus,
-    totalHoldingValuationEur: onHand * (p.unitPriceEur ?? 0)
+    onHandSpares: null,
+    alternativeSparesAvailable: null,
+    coverageStatus: 'unknown',
+    totalHoldingValuationEur: 0
   }
 }
 
@@ -183,6 +169,23 @@ export interface PartsCatalogueImport {
 
 /** Most entries per section of one import (backend `PartsCatalogueRules.MaxImportCount`). */
 export const MAX_CATALOGUE_IMPORT = 1000
+
+/**
+ * EUR conversion factors of the spare-part valuation report (base EUR).
+ * NOTE: fixed factors, not live rates; the report labels the converted totals with them.
+ */
+export const EXCHANGE_RATES_FROM_EUR: Readonly<Record<string, number>> = {
+  EUR: 1.0,
+  HUF: 400.0,
+  USD: 1.08,
+  GBP: 0.85
+}
+
+/** `amountEur` in `targetCurrency` by {@link EXCHANGE_RATES_FROM_EUR} (EUR for an unknown code), to the cent. */
+export function convertCurrency(amountEur: number, targetCurrency: string = 'EUR'): number {
+  const rate = EXCHANGE_RATES_FROM_EUR[targetCurrency.toUpperCase()] || 1.0
+  return Math.round(amountEur * rate * 100) / 100
+}
 
 export function importPartsCatalogue(event: H3Event, body: PartsCatalogueImport, organizationId?: string) {
   for (const [name, list] of Object.entries(body)) {

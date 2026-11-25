@@ -79,14 +79,13 @@ describe('the template link of backend parts', () => {
     expect(toInventoryPart({ id: 'p-3', name: 'X' })).not.toHaveProperty('templateUuid')
   })
 
-  it('makes backend parts template instances (with the catalogue key), before the BFF\'s own', () => {
+  it('makes backend parts template instances (with the catalogue key)', () => {
     const template = { id: 'tmpl-ipc-controller', uuid: UUID } as AssetTemplateDefinition
     const linked = toInventoryPart({ id: 'p-2', name: 'IPC-0001', templateId: UUID })
     const other = toInventoryPart({ id: 'p-3', name: 'X', templateId: '50505050-5050-4050-8050-505050505050' })
-    const legacy = { id: 'bff-1', customIdentifier: 'IPC-1001', templateId: 'tmpl-ipc-controller' } as any
-    const instances = templateInstances(template, [linked, other], [legacy])
-    expect(instances.map(p => [p.id, p.templateId])).toEqual([['p-2', 'tmpl-ipc-controller'], ['bff-1', 'tmpl-ipc-controller']])
-    expect(templateInstances({ id: 'no-uuid' } as AssetTemplateDefinition, [linked], [])).toEqual([])
+    const instances = templateInstances(template, [linked, other])
+    expect(instances.map(p => [p.id, p.templateId])).toEqual([['p-2', 'tmpl-ipc-controller']])
+    expect(templateInstances({ id: 'no-uuid' } as AssetTemplateDefinition, [linked])).toEqual([])
   })
 })
 

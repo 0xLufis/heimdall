@@ -18,7 +18,7 @@ import templateDelete from '~~/server/api/inventory/templates/[id].delete'
 import sparesGet from '~~/server/api/inventory/spare-parts/index.get'
 import policyPost from '~~/server/api/inventory/spare-parts/policies.post'
 import policyDelete from '~~/server/api/inventory/spare-parts/policies/[id].delete'
-import { partsInventoryStore } from '~~/server/utils/partsInventoryStore'
+import { convertCurrency, sparePartsReporting, withCoverage } from '~~/server/utils/partsCatalogueBackend'
 
 const B = 'http://backend.test/api/v1/parts-catalogue'
 let calls: Array<{ url: string; method: string; body?: any; query?: any; headers?: any }> = []
@@ -31,7 +31,6 @@ function ev(method: string, opts: { params?: Record<string, string>; body?: unkn
 }
 
 beforeEach(() => {
-  partsInventoryStore.resetToSeed()
   calls = []
   state.role = 'engineering_admin'
   process.env.BACKEND_API_URL = 'http://backend.test'
@@ -81,11 +80,9 @@ describe('suppliers', () => {
 })
 
 describe('asset templates', () => {
-  it('lists backend templates with the BFF parts instantiated from each', async () => {
+  it('lists backend templates with the backend parts instantiated from each (the BFF holds no parts)', async () => {
     const res: any = await treeGet(ev('GET'))
-    const ipc = res.templates.find((t: any) => t.id === 'tmpl-ipc-controller')
-    expect(ipc.instances.map((p: any) => p.customIdentifier)).toEqual(expect.arrayContaining(['IPC-1001', 'IPC-1002']))
-    expect(res.templates.find((t: any) => t.id === 'tmpl-free').instances).toEqual([])
+    expect(res.templates.map((t: any) => t.instances)).toEqual([[], []])
   })
 
   it('creates and patches with the template itself (no instances, no actor)', async () => {
@@ -96,20 +93,19 @@ describe('asset templates', () => {
     expect(calls[1]).toMatchObject({ method: 'PATCH', url: `${B}/asset-templates/tmpl-free`, body: { description: 'x' } })
   })
 
-  it('refuses to delete a template BFF parts are instantiated with, and deletes the others', async () => {
-    await expect(templateDelete(ev('DELETE', { params: { id: 'tmpl-ipc-controller' } }))).rejects.toMatchObject({ statusCode: 409 })
-    expect(calls).toHaveLength(0)
+  it('deletes through the backend, which refuses a template still in use', async () => {
     await expect(templateDelete(ev('DELETE', { params: { id: 'tmpl-free' } }))).resolves.toMatchObject({ success: true })
     expect(calls[0]).toMatchObject({ method: 'DELETE', url: `${B}/asset-templates/tmpl-free` })
   })
 })
 
 describe('spare-part policies', () => {
-  it('lists policies with backend coverage, BFF coverage for BFF parts, and the totals', async () => {
+  it('lists policies with the backend\'s coverage, unknown coverage for parts the backend does not stock, and the totals', async () => {
     const res: any = await sparesGet(ev('GET', { path: '/api/inventory/spare-parts?machineId=L01-OP010' }))
     expect(calls[0]!.query).toEqual({ machineId: 'L01-OP010', partId: undefined })
     const sp101 = res.spareParts.find((s: any) => s.id === 'sp-101')
-    expect(sp101).toMatchObject({ onHandSpares: 1, alternativeSparesAvailable: 1, coverageStatus: 'covered' })
+    // Review ssr-bff 4.1: no stock from BFF parts; an uncounted stock is unknown, not a critical shortage.
+    expect(sp101).toMatchObject({ onHandSpares: null, alternativeSparesAvailable: null, coverageStatus: 'unknown', totalHoldingValuationEur: 0 })
     expect(res.spareParts.find((s: any) => s.id === 'sp-9')).toMatchObject({ onHandSpares: 3, coverageStatus: 'surplus' })
     expect(res.reporting.totalDefinedSpareParts).toBe(2)
   })
@@ -125,5 +121,18 @@ describe('spare-part policies', () => {
     await expect(policyPost(ev('POST', { body: { id: 'sp-101', fractionalRatio: 'abc' } }))).rejects.toMatchObject({ statusCode: 400 })
     await policyDelete(ev('DELETE', { params: { id: 'sp-101' } }))
     expect(calls.at(-1)).toMatchObject({ method: 'DELETE', url: `${B}/spare-part-policies/sp-101` })
+  })
+})
+
+describe('spare-part reporting helpers', () => {
+  it('keeps the backend\'s coverage and totals the known valuations', () => {
+    const known = withCoverage({ id: 'a', machineId: 'M', partId: 'p', requiredSparesCalculated: 2, unitPriceEur: 10, onHandSpares: 1, alternativeSparesAvailable: 1, coverageStatus: 'covered', totalHoldingValuationEur: 10 } as any)
+    const unknown = withCoverage({ id: 'b', machineId: 'M', partId: 'q', requiredSparesCalculated: 1, unitPriceEur: 5 } as any)
+    expect(known).toMatchObject({ onHandSpares: 1, coverageStatus: 'covered' })
+    expect(unknown).toMatchObject({ onHandSpares: null, coverageStatus: 'unknown' })
+    const report = sparePartsReporting([known, unknown])
+    expect(report).toMatchObject({ totalDefinedSpareParts: 2, totalCovered: 1, totalShortages: 0, criticalShortages: 0, totalHoldingValuationEur: 10 })
+    expect(report.currencyConversions).toEqual({ HUF: 4000, USD: 10.8, GBP: 8.5 })
+    expect(convertCurrency(1000, 'xyz')).toBe(1000)
   })
 })

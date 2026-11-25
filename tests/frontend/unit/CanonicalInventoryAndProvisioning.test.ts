@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { partsInventoryStore } from '../../../src/frontend/web/server/utils/partsInventoryStore'
 import {
   getCanonicalInventoryTemplates,
   getCanonicalInventoryParts,
@@ -29,10 +28,6 @@ vi.stubGlobal('$fetch', vi.fn().mockImplementation((url: string) => {
 }))
 
 describe('Canonical Inventory Dataset & Store Architecture', () => {
-  beforeEach(() => {
-    partsInventoryStore.resetToSeed()
-  })
-
   it('loads canonical dataset correctly from datasetLoader fixtures', () => {
     const templates = getCanonicalInventoryTemplates()
     const parts = getCanonicalInventoryParts()
@@ -49,20 +44,6 @@ describe('Canonical Inventory Dataset & Store Architecture', () => {
     expect(templates.some(t => t.id === 'tmpl-vision-sensor')).toBe(true)
     expect(parts.some(p => p.customIdentifier === 'IPC-1001')).toBe(true)
     expect(parts.some(p => p.customIdentifier === 'FST-VLV-M5')).toBe(true)
-  })
-
-  it('initializes partsInventoryStore with the canonical parts (catalogues are the backend\'s)', () => {
-    const { parts: allParts } = partsInventoryStore.getAllParts({})
-    expect(allParts.length).toBeGreaterThanOrEqual(12)
-    expect((partsInventoryStore as any).getTemplates).toBeUndefined()
-    expect((partsInventoryStore as any).getMachineSpareParts).toBeUndefined()
-    expect((partsInventoryStore as any).getSuppliers).toBeUndefined()
-
-    // Check scalar floating min quantity propagation on canonical parts
-    const ipcPart = allParts.find(p => p.customIdentifier === 'IPC-1001')
-    expect(ipcPart).toBeDefined()
-    expect(ipcPart?.minQuantityScalar).toBeDefined()
-    expect(ipcPart?.effectiveMinQuantity).toBeDefined()
   })
 })
 
@@ -313,22 +294,6 @@ describe('AssetTemplatesManager Component', () => {
 })
 
 // Supplier and template CRUD moved to the backend catalogue: PartsCatalogueBackend.test.ts.
-describe('Relational Tags Store Integration', () => {
-  it('manages relational known tags and item tag associations', () => {
-    const tags = partsInventoryStore.getKnownTags()
-    expect(tags.length).toBeGreaterThanOrEqual(1)
-    expect(tags.some(t => t.key === 'category' && t.value === 'IPC')).toBe(true)
-
-    const assigned = partsInventoryStore.assignTagToItem('prt-ipc-test', 'env', 'harsh')
-    expect(assigned.tagKey).toBe('env')
-    expect(assigned.tagValue).toBe('harsh')
-
-    const itemTags = partsInventoryStore.getItemTags('prt-ipc-test')
-    expect(itemTags.length).toBe(1)
-    expect(itemTags[0].tagValue).toBe('harsh')
-  })
-})
-
 describe('CreateEditTemplateModal Component', () => {
   it('mounts properly and provides template creation form with schema builder', () => {
     const wrapper = mount(CreateEditTemplateModal, {

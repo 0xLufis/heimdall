@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { demoFleetEnabled, machinesStore } from '../../../src/frontend/web/server/utils/machinesStore'
-import { partsInventoryStore } from '../../../src/frontend/web/server/utils/partsInventoryStore'
 
 describe('Machine Operational Status & Decommissioning (docs/TODO/machines.TODO.md)', () => {
   const actor = {
@@ -10,7 +9,6 @@ describe('Machine Operational Status & Decommissioning (docs/TODO/machines.TODO.
 
   beforeEach(() => {
     machinesStore.reset()
-    partsInventoryStore.resetToSeed()
   })
 
   describe('the demo fleet is dev-only (review terminal-08)', () => {
@@ -99,108 +97,4 @@ describe('Machine Operational Status & Decommissioning (docs/TODO/machines.TODO.
   // -------------------------------------------------------------------------
   // 2. Machine Decommissioning & Dismantling
   // -------------------------------------------------------------------------
-  describe('Machine Decommissioning Workflow & Validation', () => {
-    it('requires mandatory justification reason to decommission a machine', () => {
-      const machineId = '11111111-1111-1111-1111-111111111111'
-      expect(() => {
-        machinesStore.decommissionMachine(
-          machineId,
-          {
-            reason: '',
-            targetDisposition: 'decommissioned',
-            partsHandling: 'salvage_donor'
-          },
-          actor
-        )
-      }).toThrow('Mandatory justification reason required to decommission a production machine.')
-    })
-
-    it('sets machine operational status to decommissioned with reason and disposition date', () => {
-      const machineId = '22222222-2222-2222-2222-222222222222'
-      const decommDate = '2026-10-02T12:00:00.000Z'
-      const justification = 'Replaced by next-gen laser weld cell PRJ-448'
-
-      const result = machinesStore.decommissionMachine(
-        machineId,
-        {
-          reason: justification,
-          targetDisposition: 'decommissioned',
-          partsHandling: 'retain',
-          decommissionDate: decommDate
-        },
-        actor
-      )
-
-      expect(result.machine.status).toBe('decommissioned')
-      expect(result.machine.decommissionReason).toBe(justification)
-      expect(result.machine.decommissionDate).toBe(decommDate)
-      expect(result.machine.decommissionDisposition).toBe('retain')
-
-      // It should now be excluded from the default active floor query
-      const activeFloor = machinesStore.getAllMachines()
-      expect(activeFloor.some(m => m.id === machineId)).toBe(false)
-
-      // But present in full query
-      const all = machinesStore.getAllMachines({ includeDecommissioned: true })
-      expect(all.some(m => m.id === machineId)).toBe(true)
-    })
-
-    it('supports dismantling machine disposition with parts salvage to warehouse donor spares', () => {
-      const machineId = '11111111-1111-1111-1111-111111111111'
-      // First ensure a part in partsInventoryStore is linked to this machine
-      const { parts } = partsInventoryStore.getAllParts()
-      const partToLink = parts.find(p => p.trackingType === 'serialized' && p.condition === 'used') || parts[0]
-      partsInventoryStore.editPart(partToLink.id, {
-        linkedMachineId: machineId,
-        stationId: 'LINE1-OP10'
-      })
-
-      const decommResult = machinesStore.decommissionMachine(
-        machineId,
-        {
-          reason: 'Cell dismantled for production retooling to Model-Z platform',
-          targetDisposition: 'dismantled',
-          partsHandling: 'salvage_donor'
-        },
-        actor
-      )
-
-      expect(decommResult.machine.status).toBe('dismantled')
-      expect(decommResult.salvagedPartsCount).toBeGreaterThan(0)
-
-      // The linked part should now be transitioned to donor condition
-      const updatedPart = partsInventoryStore.getPartById(partToLink.id)
-      expect(updatedPart?.condition).toBe('donor')
-      const audit = partsInventoryStore.getAuditLog(partToLink.id)
-      expect(audit.some(h => h.notes?.includes('Salvaged as donor part'))).toBe(true)
-    })
-
-    it('scraps installed parts when machine is decommissioned with scrap parts handling', () => {
-      const machineId = '44444444-4444-4444-4444-444444444444'
-      const { parts } = partsInventoryStore.getAllParts()
-      const partToLink = parts[1]
-      partsInventoryStore.editPart(partToLink.id, {
-        linkedMachineId: machineId,
-        stationId: 'LINE1-OP40'
-      })
-
-      const decommResult = machinesStore.decommissionMachine(
-        machineId,
-        {
-          reason: 'Irreparable structural stress cracking after continuous duty',
-          targetDisposition: 'decommissioned',
-          partsHandling: 'scrap'
-        },
-        actor
-      )
-
-      expect(decommResult.machine.status).toBe('decommissioned')
-      expect(decommResult.scrappedPartsCount).toBeGreaterThan(0)
-
-      const updatedPart = partsInventoryStore.getPartById(partToLink.id)
-      expect(updatedPart?.condition).toBe('scrap')
-      const audit = partsInventoryStore.getAuditLog(partToLink.id)
-      expect(audit.some(h => h.notes?.includes('Scrapped during decommissioning'))).toBe(true)
-    })
-  })
 })

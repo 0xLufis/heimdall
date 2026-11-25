@@ -1,4 +1,3 @@
-import { partsInventoryStore } from './partsInventoryStore'
 import { isExplicitDevMode } from './devMode'
 
 export type MachineOperationalStatus = 'active' | 'inactive' | 'maintenance' | 'decommissioned' | 'dismantled'
@@ -311,74 +310,6 @@ class MachinesStore {
     machine.status = status
     this.machines.set(machine.id, machine)
     return machine
-  }
-
-  public decommissionMachine(
-    id: string,
-    payload: {
-      reason: string
-      targetDisposition: 'decommissioned' | 'dismantled'
-      partsHandling: 'salvage_donor' | 'scrap' | 'retain'
-      decommissionDate?: string
-    },
-    actor: { id: string; name: string }
-  ): {
-    machine: MachineEntity
-    salvagedPartsCount: number
-    scrappedPartsCount: number
-  } {
-    const machine = this.getMachineById(id)
-    if (!machine) {
-      throw new Error(`Machine with ID "${id}" was not found.`)
-    }
-
-    if (!payload.reason || !payload.reason.trim()) {
-      throw new Error('Mandatory justification reason required to decommission a production machine.')
-    }
-
-    machine.status = payload.targetDisposition === 'dismantled' ? 'dismantled' : 'decommissioned'
-    machine.decommissionReason = payload.reason.trim()
-    machine.decommissionDate = payload.decommissionDate || new Date().toISOString()
-    machine.decommissionDisposition = payload.partsHandling
-
-    this.machines.set(machine.id, machine)
-
-    // Handle installed parts in warehouse inventory
-    let salvagedPartsCount = 0
-    let scrappedPartsCount = 0
-
-    const { parts } = partsInventoryStore.getAllParts()
-    const linkedParts = parts.filter(p => p.linkedMachineId === machine.id || p.linkedMachineId === machine.customIdentifier)
-
-    for (const part of linkedParts) {
-      if (payload.partsHandling === 'salvage_donor') {
-        partsInventoryStore.transitionLifecycle(
-          part.id,
-          'donor',
-          {
-            notes: `Salvaged as donor part from decommissioned machine ${machine.name} (${machine.customIdentifier}): ${payload.reason}`
-          },
-          actor
-        )
-        salvagedPartsCount++
-      } else if (payload.partsHandling === 'scrap') {
-        partsInventoryStore.transitionLifecycle(
-          part.id,
-          'scrap',
-          {
-            notes: `Scrapped during decommissioning of machine ${machine.name} (${machine.customIdentifier}): ${payload.reason}`
-          },
-          actor
-        )
-        scrappedPartsCount++
-      }
-    }
-
-    return {
-      machine,
-      salvagedPartsCount,
-      scrappedPartsCount
-    }
   }
 }
 

@@ -421,9 +421,11 @@ export interface MachineSparePartItem {
   upperBoundCostEur?: number // Hard cost cap overriding calculated fractional policy
   activeMachinesInProduction: number
   requiredSparesCalculated: number // ceil(activeMachinesInProduction * fractionalRatio) capped by upper bounds
-  onHandSpares: number
-  alternativeSparesAvailable: number
-  coverageStatus: 'covered' | 'shortage' | 'critical' | 'surplus'
+  /** Working spares on the shelf; null when the part is no backend inventory item (stock unknown). */
+  onHandSpares: number | null
+  alternativeSparesAvailable: number | null
+  /** `unknown`: the backend does not know the part's stock, so no coverage can be stated. */
+  coverageStatus: 'covered' | 'shortage' | 'critical' | 'surplus' | 'unknown'
   unitPriceEur: number
   totalHoldingValuationEur: number
   alternatePartIds?: string[]

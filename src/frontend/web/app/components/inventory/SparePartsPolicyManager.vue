@@ -170,12 +170,12 @@ const savePolicy = async () => {
                 </span>
               </td>
 
-              <td class="p-3 text-center font-mono font-bold" :class="sp.onHandSpares >= sp.requiredSparesCalculated ? 'text-emerald-600' : 'text-amber-600'">
-                {{ sp.onHandSpares }}
+              <td class="p-3 text-center font-mono font-bold" :class="sp.onHandSpares === null ? 'text-muted-foreground' : sp.onHandSpares >= sp.requiredSparesCalculated ? 'text-emerald-600' : 'text-amber-600'">
+                {{ sp.onHandSpares ?? '—' }}
               </td>
 
               <td class="p-3 text-center">
-                <span v-if="sp.alternativeSparesAvailable > 0" class="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-teal-500/10 text-teal-600 dark:text-teal-400">
+                <span v-if="(sp.alternativeSparesAvailable ?? 0) > 0" class="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-teal-500/10 text-teal-600 dark:text-teal-400">
                   +{{ sp.alternativeSparesAvailable }} avail
                 </span>
                 <span v-else class="text-2xs text-muted-foreground">None</span>
