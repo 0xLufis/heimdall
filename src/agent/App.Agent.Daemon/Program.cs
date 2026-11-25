@@ -81,6 +81,12 @@ builder.Services.AddSingleton<App.Agent.Daemon.Lifecycle.IOsShutdownEvidenceProv
 // last will) and stops last (its goodbye is the agent's final action).
 builder.Services.AddSingleton<App.Agent.Daemon.Lifecycle.AgentLifecycleService>();
 builder.Services.AddSingleton<App.Agent.Daemon.Lifecycle.IAgentLifecycle>(sp => sp.GetRequiredService<App.Agent.Daemon.Lifecycle.AgentLifecycleService>());
+builder.Services.AddSingleton<App.Agent.Daemon.Lifecycle.IAgentAuditOutbox>(sp => sp.GetRequiredService<App.Agent.Daemon.Lifecycle.AgentLifecycleService>());
+// Every attempted PLC write of a Lua plugin: agent log + durable audit outbox -> MQTT events -> backend agent_events.
+builder.Services.AddSingleton<App.Agent.Daemon.Infrastructure.Plc.IPlcWriteAudit>(sp => new App.Agent.Daemon.Infrastructure.Plc.PlcWriteAuditor(
+    sp.GetRequiredService<App.Agent.Daemon.Lifecycle.IAgentAuditOutbox>(),
+    () => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity>().MachineIdentifier,
+    sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("PlcWriteAudit")));
 builder.Services.AddHostedService(sp => sp.GetRequiredService<App.Agent.Daemon.Lifecycle.AgentLifecycleService>());
 
 builder.Services.AddSingleton<App.Agent.Daemon.Interfaces.IConfigurationService>(sp => new ConfigurationService(
@@ -131,6 +137,7 @@ builder.Services.AddSingleton(sp => new App.Agent.Daemon.Infrastructure.Plugins.
 {
     Plc = sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plc.IPlcDriverHost>(),
     Extensions = sp.GetRequiredService<App.Agent.Daemon.Extensions.IExtensionRegistry>(),
+    PlcWriteAudit = sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Plc.IPlcWriteAudit>(),
     MachineIdentifier = () => sp.GetRequiredService<App.Agent.Daemon.Infrastructure.Identity.IMachineIdentity>().MachineIdentifier,
     ProtectedDirectories = new[] { agentPaths.ConfigDirectory, agentPaths.StateDirectory, agentPaths.SpoolDirectory, AppContext.BaseDirectory }
 });

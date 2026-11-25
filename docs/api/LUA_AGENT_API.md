@@ -177,8 +177,9 @@ kv.set('starts', starts)
 
 PLC values. The agent's PLC drivers (`AgentConfig.PlcDrivers`: OPC UA, Modbus TCP, ADS, OPC UA PubSub; Edge Agent
 Guide) read their configured points continuously; the `plc` table reads the **latest value each driver holds**. It does
-not start reads of its own and cannot address points that are not configured. A **symbol** is `<driver name>/<field>`
-(`Line1/SpindleRpm`), or the field alone when exactly one driver has it.
+not start reads of its own (except `plc.command`, which reads the bridge block's two request ids before it writes) and
+cannot address points that are not configured. A **symbol** of a read is `<driver name>/<field>`
+(`Line1/SpindleRpm`), or the field alone when exactly one driver has it (writes: see below).
 
 | Function | Arguments | Returns | `nil, reason` when | Capability |
 |---|---|---|---|---|
@@ -187,10 +188,75 @@ not start reads of its own and cannot address points that are not configured. A 
 | `plc.read_many(symbols)` | array of symbols (at most 1,000 are read) | two tables: `values[symbol] = value` for each readable symbol, `missing[symbol] = reason` for the others | not a table | `plc.read` |
 | `plc.symbols()` | | array of samples (as `plc.sample`) of every point the running drivers have read at least once (at most 1,000) | not granted | `plc.read` |
 | `plc.drivers()` | | array of `{ name, kind, endpoint, state, connected, last_read_at, last_error, points_configured, points_good }` | not granted | `plc.read` |
-| `plc.write(symbol, value)` | | never succeeds | **always**: `PLC writes are not supported by the agent's <kind> driver yet` (after the capability and symbol checks) | `plc.write` |
+| `plc.write(symbol, value)` | `symbol` = `<driver>/<member path inside stCommand>` (`cx-1/nCommand`, `cx-1/fParam[0]`); `value` a number or a boolean | `true` | see below | `plc.write` |
+| `plc.command(driver, command[, params])` | `driver` the ADS driver's name; `command` a whole number 0..4294967295 (UDINT); `params` an array of at most 4 numbers (missing ones are sent as 0) | the request id (number) | see below | `plc.write` |
 
-`plc.write` is never in the default `AllowedPluginCapabilities`. No driver writes values yet (agent TODO); the function
-exists so that the capability gate and the call shape are fixed.
+#### Writes: only into the bridge block
+
+A Lua plugin never writes an arbitrary PLC symbol. The only writable place is the **command inbox** of the Heimdall
+bridge function block on a TwinCAT PLC (`FB_HeimdallTelemetryBridge`, `docs/plc/FB_HeimdallTelemetryBridge.TcPOU`):
+the scalar members of its `stCommand` (`nRequestId`, `nCommand`, `fParam[0..3]`). The block only hands a received
+command to the PLC application; **what a command does, and which parameters are acceptable, is decided and checked by
+the PLC program**, not by the agent.
+
+A write is made only when all of these hold; otherwise the call answers `nil, reason` and nothing is written:
+
+* the plugin holds `plc.write` (never in the default `AllowedPluginCapabilities`);
+* the agent has its audit path (always the case in the agent service; see "Audit" below);
+* the plugin is within its **rate limit**: 5 PLC writes per second, bursts of 20 (`plc.write` and `plc.command` share
+  it; each call counts once, whatever its outcome);
+* the driver exists and is an **ADS** driver with `Ads.BridgeInstance` set in `agent.json` (e.g. `MAIN.fbBridge`).
+  OPC UA, Modbus TCP and OPC UA PubSub drivers answer `PLC writes are not supported by the agent's <kind> driver`;
+* the driver is connected and the PLC runtime is in `Run`;
+* on the PLC, the instance exists, its type is `FB_HeimdallTelemetryBridge` (a library-qualified name is accepted) and
+  its `stCommand` is a `ST_HeimdallBridgeCommand`; anything else is refused (fail closed);
+* the member path is identifiers joined by `.`, each with at most one decimal index (`fParam[0]`): no `..`, `^`,
+  whitespace, negative or hexadecimal index;
+* the PLC's symbol table resolves `<instance>.stCommand.<member>` to exactly that instance path, below `stCommand`, as a
+  writable primitive (not a pointer, reference, property, array or structure); an index outside the array's bounds is
+  not found;
+* the value fits the member's type **without loss**: whole numbers within the range for integer types (`nCommand = 1.5`
+  or `-1` is refused, never truncated or wrapped), any finite number for LREAL, only values a 32-bit float holds
+  exactly for REAL, `true` / `false` only for BOOL; NaN and infinities are always refused;
+* the call's time budget is not spent (a write waits at most 10 s, less when the call's budget ends sooner).
+
+`plc.command(driver, command, params)` is the safe way to send a command. Every one of its targets is checked first, so
+a refusal writes nothing. It refuses while the block has not taken the previous command (`<instance>.nAckRequestId`
+differs from `stCommand.nRequestId`: the block is not called, is disabled, or has not run a cycle since), because new
+parameters could otherwise reach the block under the previous request id. It then writes `fParam[0..3]`, then
+`nCommand`, then `nRequestId` (the previous id + 1; after 4294967295 it continues at 1, never 0) **as six separate ADS
+writes, not one ADS sum command**. That is safe because the block hands a command over only when `nRequestId` changes,
+and `nRequestId` is written last; a write that fails before it leaves `nRequestId` unchanged, so the block hands nothing
+new over (the reason says so). Writes of one driver are serialised, so two plugins cannot interleave their commands.
+`plc.write` writes one member and does none of this; a plugin that writes members one by one must keep the same order.
+
+The block acknowledges **receipt**, not execution: `nAckRequestId` becomes the request id when it handed the command
+over. To see it from Lua, configure it as a normal point of the driver (e.g. field `BridgeAckId`, address
+`MAIN.fbBridge.nAckRequestId`) and read it with `plc.read('cx-1/BridgeAckId')`; expose a result variable of the PLC
+program the same way if the plugin needs to know what the command did.
+
+```lua
+local id, why = plc.command('cx-1', 3, { 1250.0 })   -- e.g. "set spindle speed": the meaning is the PLC program's
+if not id then log.warn('command refused: ' .. why) return end
+-- later (next tick): has the block taken it?
+if plc.read('cx-1/BridgeAckId') == id then log.info('PLC took request ' .. id) end
+```
+
+**Audit.** Every call that passed the capability check produces an audit record, accepted or refused: plugin id,
+function, driver, symbol, value, outcome (`accepted`, `refused`, or `failed` when the PLC or the connection answered an
+error after something was sent), reason, the PLC instance path and, for `plc.command`, the request id. The record goes
+to the agent log and to a durable outbox on disk (`<state>/audit-outbox`, 4 MiB, the oldest dropped first) that the
+agent publishes on its MQTT `events` topic as source `AgentPlcWrite` (level `Info` for accepted, `Warning` otherwise)
+once the broker is reachable, after the lifecycle events. The backend stores it as an agent event (`agent_events`:
+source, level, time, message); the message text holds every field, the structured JSON payload
+(`heimdall.plc-write/1`) is sent but not stored by the backend. Calls refused by the rate limit are audited at most once
+per second; the others are counted and the count is in the next record. A call refused because the capability is
+missing is only logged (once per function), as for every capability. When the agent has no audit path, writes are
+refused.
+
+Not verified against a TwinCAT runtime (none is available to the test suite): the symbol lookup of members and array
+elements, the write itself (`IValueSymbol.WriteValueAsync` of Beckhoff.TwinCAT.Ads) and the block's behaviour are
+covered by tests against a fake ADS connection only.
 
 ```lua
 local values, missing = plc.read_many({ 'Line1/SpindleRpm', 'Line1/SpindleTorqueNm' })
@@ -423,5 +489,5 @@ checklist: [reference section 7](LUA_REFERENCE.md#72-an-agent-lua-plugin).
 ## 8. Function index
 
 The index of every Lua function of the three runtimes, with a link to its table, is
-[reference section 9](LUA_REFERENCE.md#9-function-index). This chapter has 39 functions in 11 tables, plus `require`
+[reference section 9](LUA_REFERENCE.md#9-function-index). This chapter has 40 functions in 11 tables, plus `require`
 and `print`.

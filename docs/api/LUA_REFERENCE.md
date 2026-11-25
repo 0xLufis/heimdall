@@ -1180,7 +1180,7 @@ section of [LUA_AGENT_API.md](LUA_AGENT_API.md).
 | `plc.read_many(symbols)` | A | [agent 4.6](LUA_AGENT_API.md#46-plc) |
 | `plc.sample(symbol)` | A | [agent 4.6](LUA_AGENT_API.md#46-plc) |
 | `plc.symbols()` | A | [agent 4.6](LUA_AGENT_API.md#46-plc) |
-| `plc.write(symbol, value)` (answers "not supported") | A | [agent 4.6](LUA_AGENT_API.md#46-plc) |
+| `plc.write(symbol, value)`, `plc.command(driver, command[, params])` (ADS bridge block only, audited) | A | [agent 4.6](LUA_AGENT_API.md#46-plc) |
 | `print(...)` | S, B, A | [4.14](#414-print-the-standard-library-and-context), [5](#5-browser-client-scripts), [agent 3](LUA_AGENT_API.md#3-sandbox-and-budgets) |
 | `require(name)` | A | [agent 3](LUA_AGENT_API.md#3-sandbox-and-budgets) |
 | `system.metrics()` | A | [agent 4.9](LUA_AGENT_API.md#49-system) |

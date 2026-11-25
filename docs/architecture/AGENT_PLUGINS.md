@@ -100,7 +100,7 @@ after signing, also not by editing the stored bundle.
 | `network` | Outbound network access. |
 | `network.loopback` | Local services only (e.g. the browser DevTools port). |
 | `fs.read[:<path>]`, `fs.write[:<path>]` | Files below the path (unscoped = anywhere). The plugin's own data directory is always writable. |
-| `plc.read`, `plc.write` | PLC values through the agent's drivers. `plc.write` is never in the default policy. |
+| `plc.read`, `plc.write` | `plc.read`: PLC values through the agent's drivers. `plc.write` (Lua plugins only): write into the command inbox (`stCommand`) of the Heimdall bridge block on an ADS PLC, and nowhere else (`Ads.BridgeInstance`; `docs/api/LUA_AGENT_API.md` 4.6); every attempt is audited (event source `AgentPlcWrite`). `plc.write` is never in the default policy. |
 | `localapi` | The local extension API: the process receives `HEIMDALL_AGENT_URL` and `HEIMDALL_EXTENSION_KEY`. Telemetry and events posted there are forwarded to the backend on the device's MQTT topics, from bounded queues that drop the oldest entries first (10,000 points / 1,000 events, 4 MiB each; `docs/api/API_REFERENCE.md` §6.1). |
 | `display` | Windows / UI on the interactive desktop. |
 | `process` | Start further processes. |
@@ -513,7 +513,8 @@ for process plugins and custom reporting.
   metatables, raw access, `collectgarbage`, `string.dump`; no CLR object reaches the script (plain values and fresh
   tables only); precompiled bytecode refused; time, allocation and callback-depth budget per call (`LuaSandboxGuard`),
   bounded `string.rep`. `require` loads only the plugin's own package files.
-* **Capabilities, per function.** `plc.*` needs `plc.read` (`plc.write` for writes, which no driver supports yet);
+* **Capabilities, per function.** `plc.*` needs `plc.read` (`plc.write` for `plc.write` / `plc.command`, which write only into the
+  command inbox of the Heimdall bridge block of an ADS driver, are audited, rate-limited and refused without an audit path);
   `telemetry.emit`, `telemetry.latest`, `events.emit` need `localapi` (they take the extension API's path: its bounded
   queues and MQTT forwarding) and are rate-limited per plugin; `http.request` needs `network` (any host) or
   `network.loopback` / `localapi` (the local host, checked on the resolved address at connect, no redirects);
@@ -524,9 +525,9 @@ for process plugins and custom reporting.
   nothing), the agent's configuration, state, spool and install directories stay closed whatever a scope covers, and no
   link below a granted directory is followed.
 * **What a script cannot do**: start a process, open a socket other than through `http.request`, load native code, use
-  reflection, read another plugin's data or the agent's keys, write PLC values.
+  reflection, read another plugin's data or the agent's keys, write a PLC value outside the bridge block's command inbox.
 * **Bounds on shared resources**: log lines (20/s, burst 200), telemetry points (50/s, burst 500), events (5/s, burst
-  50), `kv` (1,024 keys, 1 MiB), files (1 MiB per read / write, 16 MiB per appended file), HTTP bodies (1 MiB), JSON
+  50), PLC writes (5/s, burst 20), `kv` (1,024 keys, 1 MiB), files (1 MiB per read / write, 16 MiB per appended file), HTTP bodies (1 MiB), JSON
   (1 MiB).
 
 ### Status
@@ -538,6 +539,7 @@ lastErrorUtc, lastTickUtc, lastRunUtc, lastCallMs } }`. The counters survive res
 
 ### Not done yet
 
-PLC writes through the drivers; a debugger or step-through for Lua plugins; the web UI shows `runtime` only through the
+PLC writes other than into the ADS bridge block's command inbox (by design: the owner restricted writes to the bridge
+block), and that path is not verified against a TwinCAT runtime; a debugger or step-through for Lua plugins; the web UI shows `runtime` only through the
 manifest's `runtimeType` and treats `extra.confinement` like a process plugin's (the push dialog may mark a Lua plugin
 "Will refuse" on Windows for its declared level, although no OS confinement applies); `docs/TODO/agent.TODO.md`.

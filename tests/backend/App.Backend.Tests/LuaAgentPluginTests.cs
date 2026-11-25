@@ -64,12 +64,14 @@ public class LuaAgentPluginTests : IDisposable
         public required InMemoryConfigService Config { get; init; }
         public required ExtensionRegistry Registry { get; init; }
         public required FakePlcHost Plc { get; init; }
+        public required FakePlcWriteAudit Audit { get; init; }
         public required LuaPluginServices Services { get; init; }
         public required LuaPluginEngine Engine { get; init; }
         public required string DataRoot { get; init; }
     }
 
-    private Rig NewRig(Action<AgentConfig>? configure = null, Func<bool, System.Net.Http.HttpMessageHandler>? http = null, IReadOnlyList<string>? protectedDirs = null)
+    private Rig NewRig(Action<AgentConfig>? configure = null, Func<bool, System.Net.Http.HttpMessageHandler>? http = null, IReadOnlyList<string>? protectedDirs = null,
+        TimeProvider? time = null, bool audit = true)
     {
         var agentConfig = new AgentConfig { Environment = "Production", SandboxesDirectory = Path.Combine(_root, "sb"), PluginExecutionTimeoutSeconds = 5 }.Trusting();
         agentConfig.AllowedPluginCapabilities = new List<string> { "*" };
@@ -77,9 +79,12 @@ public class LuaAgentPluginTests : IDisposable
         var config = new InMemoryConfigService(agentConfig);
         var registry = new ExtensionRegistry(config, NullLogger<ExtensionRegistry>.Instance);
         var plc = new FakePlcHost();
+        var auditLog = new FakePlcWriteAudit();
         var services = new LuaPluginServices(config)
         {
             Plc = plc,
+            PlcWriteAudit = audit ? auditLog : null,
+            Time = time ?? TimeProvider.System,
             Extensions = registry,
             MachineIdentifier = () => "machine-42",
             HttpHandlerFactory = http,
@@ -88,7 +93,7 @@ public class LuaAgentPluginTests : IDisposable
         string dataRoot = Path.Combine(_root, "plugins");
         return new Rig
         {
-            Config = config, Registry = registry, Plc = plc, Services = services, DataRoot = dataRoot,
+            Config = config, Registry = registry, Plc = plc, Audit = auditLog, Services = services, DataRoot = dataRoot,
             Engine = new LuaPluginEngine(services, dataRoot, NullLoggerFactory.Instance)
         };
     }
@@ -257,6 +262,7 @@ public class LuaAgentPluginTests : IDisposable
             check('plc.symbols', plc.symbols)
             check('plc.drivers', plc.drivers)
             check('plc.write', plc.write, 'Line1/Speed', 1)
+            check('plc.command', plc.command, 'Line1', 1, { 2 })
             check('telemetry.emit', telemetry.emit, 'x', 1)
             check('telemetry.latest', telemetry.latest, 'x')
             check('events.emit', events.emit, 'Info', 'hello')
@@ -267,7 +273,7 @@ public class LuaAgentPluginTests : IDisposable
             return r
             """);
         var json = ReturnedJson(result)!.AsObject();
-        Assert.Equal(13, json.Count);
+        Assert.Equal(14, json.Count);
         foreach (var (name, entry) in json)
         {
             Assert.True(entry!["is_nil"]!.GetValue<bool>(), name);
@@ -276,7 +282,8 @@ public class LuaAgentPluginTests : IDisposable
         Assert.Equal(0, rig.Registry.Counters.QueuedPoints);
         Assert.Equal(0, rig.Registry.Counters.QueuedEvents);
         Assert.False(File.Exists("/tmp/heimdall-lua-should-not-exist"));
-        Assert.True(rig.Engine.StatsFor("lua-test").DeniedCalls >= 13);
+        Assert.True(rig.Engine.StatsFor("lua-test").DeniedCalls >= 14);
+        Assert.Empty(rig.Audit.Records); // refused at the capability gate: nothing reached the write path
     }
 
     [Fact]
@@ -745,6 +752,119 @@ public class LuaAgentPluginTests : IDisposable
         Assert.Equal(0, rig.Registry.Counters.QueuedPoints);
         await host.StopAllAsync();
     }
+
+    // ---------------------------------------------------------------- plc.write / plc.command
+
+    [Fact]
+    public async Task PlcWrite_ReachesOnlyAWritingDriver_AndEveryAttemptAfterTheCapabilityGateIsAudited()
+    {
+        var rig = NewRig();
+        rig.Plc.Set("Line1", "Speed", 1500.0);
+        var ads = rig.Plc.AddWriter("cx-1");
+        var result = await Run(rig, """
+            local r = {}
+            r.ok = plc.write('cx-1/nCommand', 7)
+            r.flag = plc.write('cx-1/bFlag', true)
+            local v, why = plc.write('cx-1/fParam[0]', 'x'); r.text = why
+            v, why = plc.write('nCommand', 1); r.no_driver_part = why
+            v, why = plc.write('cx-9/nCommand', 1); r.unknown = why
+            v, why = plc.write('Line1/Speed', 1); r.opc = why
+            r.request = plc.command('cx-1', 7, { 1.5, 2 })
+            r.request_without_params = plc.command('cx-1', 8)
+            v, why = plc.command('cx-1', 7, { 1, 2, 3, 4, 5 }); r.too_many = why
+            v, why = plc.command('cx-1', 7, { 'a' }); r.not_number = why
+            v, why = plc.command('cx-1'); r.no_command = why
+            return r
+            """, capabilities: new[] { "plc.write" });
+        var json = ReturnedJson(result)!;
+        Assert.True(json["ok"]!.GetValue<bool>());
+        Assert.True(json["flag"]!.GetValue<bool>());
+        Assert.Contains("takes a number", json["text"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("expected '<driver>/<member of stCommand>'", json["no_driver_part"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("unknown driver 'cx-9'", json["unknown"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("not supported by the agent's opcua driver", json["opc"]!.GetValue<string>(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(1, json["request"]!.GetValue<double>());
+        Assert.Equal(2, json["request_without_params"]!.GetValue<double>());
+        Assert.Contains("at most 4 parameters", json["too_many"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("params[1] is not a number", json["not_number"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("expected a command number", json["no_command"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        // What reached the driver: the member path inside stCommand and the Lua value (number as double, boolean as bool).
+        Assert.Equal(new (string, object?)[] { ("nCommand", 7.0), ("bFlag", true), ("fParam[0]", "string") }, ads.Writes.ToArray());
+        Assert.Equal(new[] { "7: 1.5,2", "8: " }, ads.Commands.Select(c => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{c.Command}: {string.Join(",", c.Parameters.Select(p => p.ToString(System.Globalization.CultureInfo.InvariantCulture)))}")).ToArray());
+
+        // One audit record per call that passed the capability gate, accepted or refused, with every field.
+        var records = rig.Audit.Records.ToArray();
+        Assert.Equal(11, records.Length);
+        Assert.All(records, r => Assert.Equal("lua-test", r.PluginId));
+        var first = records[0];
+        Assert.Equal(("plc.write", "cx-1", "nCommand", "7", "accepted"), (first.Function, first.Driver, first.Symbol, first.Value, first.Outcome));
+        Assert.Equal("MAIN.fbBridge.stCommand.nCommand", first.Target);
+        Assert.Null(first.Reason);
+        Assert.Equal(("refused", "\"x\""), (records[2].Outcome, records[2].Value));
+        Assert.Equal(("cx-9", "refused"), (records[4].Driver, records[4].Outcome));
+        Assert.Contains("opcua", records[5].Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(("plc.command", "stCommand", "command 7, params [1.5, 2]", "accepted", (uint?)1u),
+            (records[6].Function, records[6].Symbol, records[6].Value, records[6].Outcome, records[6].RequestId));
+        Assert.Equal("refused", records[8].Outcome);
+    }
+
+    [Fact]
+    public async Task PlcWrite_WithoutAnAuditPath_IsRefused_AndNothingIsWritten()
+    {
+        var rig = NewRig(audit: false);
+        var ads = rig.Plc.AddWriter("cx-1");
+        var result = await Run(rig, """
+            local r = {}
+            local v, why = plc.write('cx-1/nCommand', 7); r.write = why
+            v, why = plc.command('cx-1', 7); r.command = why
+            return r
+            """, capabilities: new[] { "plc.write" });
+        var json = ReturnedJson(result)!;
+        Assert.Contains("no audit path", json["write"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("no audit path", json["command"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(ads.Writes);
+        Assert.Empty(ads.Commands);
+    }
+
+    [Fact]
+    public async Task PlcWrite_IsRateLimited_AndTheRateLimitedRefusalsAreAuditedOncePerSecondAndCounted()
+    {
+        var time = new ManualTime();
+        var rig = NewRig(time: time);
+        var ads = rig.Plc.AddWriter("cx-1");
+        // The clock stands still, so only the burst is available. The first rate-limited refusal arms the clock to move
+        // one second at the script's next time.now() (between its two loops), which refills 5 tokens.
+        rig.Audit.OnRecord = record =>
+        {
+            if (record.Reason?.Contains("rate limit", StringComparison.Ordinal) == true) time.AdvanceAtNextUtcNow(TimeSpan.FromSeconds(1));
+        };
+        var result = await Run(rig, """
+            local function burst(n)
+              local accepted, limited = 0, 0
+              for i = 1, n do
+                local ok, why = plc.write('cx-1/nCommand', i)
+                if ok then accepted = accepted + 1 elseif why:find('rate limit') then limited = limited + 1 end
+              end
+              return { accepted = accepted, limited = limited }
+            end
+            local first = burst(30)
+            time.now()
+            return { first = first, second = burst(1) }
+            """, capabilities: new[] { "plc.write" });
+        var json = ReturnedJson(result)!;
+        Assert.Equal(20, json["first"]!["accepted"]!.GetValue<double>()); // the burst
+        Assert.Equal(10, json["first"]!["limited"]!.GetValue<double>());
+        Assert.Equal(1, json["second"]!["accepted"]!.GetValue<double>());
+        Assert.Equal(21, ads.Writes.Count);
+
+        var records = rig.Audit.Records.ToArray();
+        Assert.Equal(22, records.Length); // 20 accepted, the first rate-limited refusal, the accepted write after the refill
+        Assert.Equal("refused", records[20].Outcome);
+        Assert.Contains("rate limit", records[20].Reason, StringComparison.Ordinal);
+        Assert.Equal("accepted", records[21].Outcome);
+        Assert.Equal(9, records[21].SuppressedRefusals); // the other 9 refusals, counted into the next record
+    }
 }
 
 /// <summary>A PLC driver host whose values the test sets.</summary>
@@ -755,7 +875,13 @@ internal sealed class FakePlcHost : IPlcDriverHost
     public void Set(string driver, string field, object? value, bool good = true) =>
         _drivers.GetOrAdd(driver, name => new FakePlcDriver(name)).Set(field, value, good);
 
-    public IReadOnlyList<IPlcDriver> Drivers => _drivers.Values.OrderBy(d => d.Config.Name, StringComparer.Ordinal).ToList<IPlcDriver>();
+    private readonly ConcurrentDictionary<string, FakeWritingPlcDriver> _writers = new(StringComparer.Ordinal);
+
+    /// <summary>Adds an ADS-like driver that can write (<see cref="IPlcWriter"/>).</summary>
+    public FakeWritingPlcDriver AddWriter(string name) => _writers.GetOrAdd(name, n => new FakeWritingPlcDriver(n));
+
+    public IReadOnlyList<IPlcDriver> Drivers => _drivers.Values.Cast<IPlcDriver>().Concat(_writers.Values)
+        .OrderBy(d => d.Config.Name, StringComparer.Ordinal).ToList();
 
     public IReadOnlyList<PlcDriverHealth> GetHealth() => Drivers.Select(d => d.GetHealth()).ToList();
 }
@@ -782,4 +908,87 @@ internal sealed class FakePlcDriver : IPlcDriver
     public void RecordPublished(DateTimeOffset at) { }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
+/// <summary>
+/// An ADS-like driver for the Lua layer: accepts a number or a boolean for any member and every command (request ids
+/// 1, 2, ...), refuses anything else the way AdsWriteValueConverter does. The driver's own checks are covered in
+/// AdsPlcDriverTests.
+/// </summary>
+internal sealed class FakeWritingPlcDriver : IPlcDriver, IPlcWriter
+{
+    private uint _requestId;
+
+    public FakeWritingPlcDriver(string name) => Config = new PlcDriverConfig
+    {
+        Name = name, Kind = PlcDriverKinds.Ads, Endpoint = "5.80.201.44.1.1:851", Ads = new AdsDriverOptions { BridgeInstance = "MAIN.fbBridge" }
+    };
+
+    public ConcurrentQueue<(string Member, object? Value)> Writes { get; } = new();
+    public ConcurrentQueue<(double Command, IReadOnlyList<double> Parameters)> Commands { get; } = new();
+
+    public PlcDriverConfig Config { get; }
+    public IReadOnlyDictionary<string, PlcPointSample> Values { get; } = new Dictionary<string, PlcPointSample>();
+
+    public Task<PlcWriteResult> WriteCommandMemberAsync(string memberPath, object? value, CancellationToken cancellationToken)
+    {
+        Writes.Enqueue((memberPath, value));
+        string target = "MAIN.fbBridge.stCommand." + memberPath;
+        return Task.FromResult(value is double or bool ? new PlcWriteResult(true, true, null, target) : PlcWriteResult.Refused($"{target}: a UDINT takes a number", target));
+    }
+
+    public Task<PlcWriteResult> SendCommandAsync(double command, IReadOnlyList<double> parameters, CancellationToken cancellationToken)
+    {
+        Commands.Enqueue((command, parameters.ToList()));
+        return Task.FromResult(new PlcWriteResult(true, true, null, "MAIN.fbBridge.stCommand", ++_requestId));
+    }
+
+    public Task RunAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public PlcDriverHealth GetHealth() => new() { Name = Config.Name, Kind = Config.Kind, Endpoint = Config.Endpoint, State = "Connected", Connected = true };
+
+    public void RecordPublished(DateTimeOffset at) { }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
+/// <summary>Collects the audit records of PLC writes.</summary>
+internal sealed class FakePlcWriteAudit : IPlcWriteAudit
+{
+    public ConcurrentQueue<PlcWriteAuditRecord> Records { get; } = new();
+    public Action<PlcWriteAuditRecord>? OnRecord { get; set; }
+
+    public bool Record(PlcWriteAuditRecord record)
+    {
+        Records.Enqueue(record);
+        OnRecord?.Invoke(record);
+        return true;
+    }
+}
+
+/// <summary>A clock that moves only when the test says so.</summary>
+internal sealed class ManualTime : TimeProvider
+{
+    private long _ticks;
+    private long _pendingTicks;
+    private DateTimeOffset _utc = DateTimeOffset.Parse("2026-11-25T10:00:00Z", global::System.Globalization.CultureInfo.InvariantCulture);
+
+    public void Advance(TimeSpan by)
+    {
+        Interlocked.Add(ref _ticks, by.Ticks);
+        _utc += by;
+    }
+
+    /// <summary>Moves the clock by <paramref name="by"/> the next time someone reads the wall clock.</summary>
+    public void AdvanceAtNextUtcNow(TimeSpan by) => Interlocked.Exchange(ref _pendingTicks, by.Ticks);
+
+    public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    public override DateTimeOffset GetUtcNow()
+    {
+        long pending = Interlocked.Exchange(ref _pendingTicks, 0);
+        if (pending != 0) Advance(TimeSpan.FromTicks(pending));
+        return _utc;
+    }
 }

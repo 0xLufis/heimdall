@@ -2,10 +2,15 @@ namespace App.Agent.Daemon.Infrastructure.Plugins.Lua.Apis;
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using App.Agent.Daemon.Infrastructure.Beckhoff;
 using App.Agent.Daemon.Infrastructure.Plc;
 using App.Contracts.Plugins;
 using App.Lua.Sandbox;
+using Microsoft.Extensions.Logging;
 using MoonSharp.Interpreter;
 
 /// <summary>One PLC point as the Lua API names it: <c>&lt;driver&gt;/&lt;field&gt;</c>.</summary>
@@ -13,9 +18,16 @@ public sealed record LuaPlcPoint(string Symbol, string Driver, string Kind, PlcP
 
 /// <summary>
 /// <c>plc</c>: the latest values of the points the agent's PLC drivers read (<c>AgentConfig.PlcDrivers</c>), capability
-/// <c>plc.read</c>; <c>plc.write</c> needs <c>plc.write</c> and answers that no driver supports writes yet. A symbol is
-/// <c>&lt;driver name&gt;/&lt;field&gt;</c>, or the field alone when exactly one driver has it. Values are what the driver
-/// read (scaled), never invented: a point that was never read or whose last reading was bad answers nil with the reason.
+/// <c>plc.read</c>. A symbol is <c>&lt;driver name&gt;/&lt;field&gt;</c>, or the field alone when exactly one driver has it.
+/// Values are what the driver read (scaled), never invented: a point that was never read or whose last reading was bad
+/// answers nil with the reason.
+/// <para>
+/// <c>plc.write(symbol, value)</c> and <c>plc.command(driver, command, params)</c> need <c>plc.write</c> and write only into
+/// the command inbox of the Heimdall bridge block of an ADS driver (<see cref="IPlcWriter"/>, <c>Ads.BridgeInstance</c>);
+/// the symbol of plc.write is <c>&lt;driver&gt;/&lt;member path inside stCommand&gt;</c>. Every attempt that passed the
+/// capability check is audited (<see cref="IPlcWriteAudit"/>; rate-limited refusals at most once per second, the rest
+/// counted), and refused when the agent has no audit path. Rate limit <see cref="LuaLimits.PlcWritesPerSecond"/>.
+/// </para>
 /// </summary>
 public static class PlcLuaApi
 {
@@ -101,14 +113,132 @@ public static class PlcLuaApi
         {
             const string write = PluginCapabilityNames.PlcWrite;
             if (!ctx.Allows("plc.write", write)) return LuaApiContext.Denied(write);
-            var (point, problem) = Resolve(ctx, LuaApiContext.String(args, 0));
-            if (point == null) return LuaApiContext.Refuse(problem!);
-            // None of the drivers (OPC UA, Modbus TCP, ADS, OPC UA PubSub) writes yet; say so instead of pretending.
-            return LuaApiContext.Refuse($"PLC writes are not supported by the agent's {point.Kind} driver yet");
+            string? symbol = LuaApiContext.String(args, 0);
+            object? value = args.Count > 1 ? WriteValue(args[1]) : null;
+            string valueText = args.Count > 1 ? ValueText(args[1]) : "nil";
+            int slash = symbol?.IndexOf(Separator, StringComparison.Ordinal) ?? -1;
+            string driverName = slash > 0 ? symbol![..slash] : symbol ?? string.Empty;
+            string member = slash > 0 ? symbol![(slash + 1)..] : string.Empty;
+            var attempt = new PlcWriteAttempt("plc.write", driverName, member, valueText);
+            string? problem = slash <= 0 || member.Length == 0 ? "expected '<driver>/<member of stCommand>' (e.g. 'cx-1/nCommand', 'cx-1/fParam[0]')" : null;
+            return Finish(ctx, attempt, problem, (writer, token) => writer.WriteCommandMemberAsync(member, value, token));
         }, "plc.write");
+
+        plc["command"] = DynValue.NewCallback((_, args) =>
+        {
+            const string write = PluginCapabilityNames.PlcWrite;
+            if (!ctx.Allows("plc.command", write)) return LuaApiContext.Denied(write);
+            string driverName = LuaApiContext.String(args, 0) ?? string.Empty;
+            double? command = LuaApiContext.Number(args, 1);
+            var parameters = new List<double>();
+            string? problem = command == null ? "expected a command number" : null;
+            if (args.Count > 2 && !args[2].IsNil())
+            {
+                if (LuaApiContext.TableArg(args, 2) is not { } list) problem ??= "params must be an array of numbers";
+                else
+                {
+                    int length = list.Length;
+                    if (length != list.Pairs.Count()) problem ??= "params must be an array of numbers (1..n, no other keys)";
+                    if (length > AdsPlcDriver.CommandParameterCount) problem ??= $"a command takes at most {AdsPlcDriver.CommandParameterCount} parameters, got {length}";
+                    for (int i = 1; i <= Math.Min(length, AdsPlcDriver.CommandParameterCount); i++)
+                    {
+                        if (list.Get(i) is { Type: DataType.Number } number) parameters.Add(number.Number);
+                        else problem ??= $"params[{i}] is not a number";
+                    }
+                }
+            }
+            string valueText = string.Create(CultureInfo.InvariantCulture,
+                $"command {(command is { } c ? Format(c) : ValueText(args.Count > 1 ? args[1] : DynValue.Nil))}, params [{string.Join(", ", parameters.Select(Format))}]");
+            var attempt = new PlcWriteAttempt("plc.command", driverName, AdsPlcDriver.CommandMember, valueText);
+            if (driverName.Length == 0) problem ??= "expected the driver name";
+            return Finish(ctx, attempt, problem, (writer, token) => writer.SendCommandAsync(command!.Value, parameters, token), requestIdResult: true);
+        }, "plc.command");
 
         script.Globals["plc"] = plc;
     }
+
+    private sealed record PlcWriteAttempt(string Function, string Driver, string Symbol, string Value);
+
+    /// <summary>
+    /// Runs a write after the checks every write shares (audit path, rate limit, argument problem, driver exists and can
+    /// write), audits the outcome and answers Lua: <c>true</c> (plc.write) or the request id (plc.command), or
+    /// <c>nil, reason</c>. <paramref name="problem"/> is a refusal decided from the arguments alone.
+    /// </summary>
+    private static DynValue Finish(LuaApiContext ctx, PlcWriteAttempt attempt, string? problem,
+        Func<IPlcWriter, CancellationToken, Task<PlcWriteResult>> run, bool requestIdResult = false)
+    {
+        if (ctx.Services.PlcWriteAudit == null)
+        {
+            // Fail closed: a write nobody can audit is not made.
+            ctx.Logger.LogWarning("Lua plugin '{PluginId}': {Function} refused: this agent has no PLC write audit path", ctx.PluginId, attempt.Function);
+            return LuaApiContext.Refuse("PLC writes are refused: this agent has no audit path for them");
+        }
+        if (!ctx.PlcWriteLimiter.TryTake())
+        {
+            string limited = string.Create(CultureInfo.InvariantCulture, $"rate limit: more than {LuaLimits.PlcWritesPerSecond} PLC writes per second");
+            if (ctx.AuditRateLimitedPlcWrite()) Audit(ctx, attempt, PlcWriteResult.Refused(limited));
+            return LuaApiContext.Refuse(limited);
+        }
+
+        var result = Execute(ctx, attempt, problem, run);
+        Audit(ctx, attempt, result);
+        if (!result.Accepted) return LuaApiContext.Refuse(result.Reason ?? result.Outcome);
+        return requestIdResult && result.RequestId is { } id ? DynValue.NewNumber(id) : DynValue.True;
+    }
+
+    private static PlcWriteResult Execute(LuaApiContext ctx, PlcWriteAttempt attempt, string? problem, Func<IPlcWriter, CancellationToken, Task<PlcWriteResult>> run)
+    {
+        if (problem != null) return PlcWriteResult.Refused(problem);
+        var driver = (ctx.Services.Plc?.Drivers ?? Array.Empty<IPlcDriver>())
+            .FirstOrDefault(d => string.Equals(d.Config.Name, attempt.Driver, StringComparison.Ordinal));
+        if (driver == null) return PlcWriteResult.Refused($"unknown driver '{PlcWriteAuditReport.Clean(attempt.Driver, 64)}'");
+        if (driver is not IPlcWriter writer)
+            return PlcWriteResult.Refused($"PLC writes are not supported by the agent's {driver.Config.Kind} driver; only the ADS driver writes, into the Heimdall bridge block");
+
+        var budget = ctx.RemainingBudget(LuaLimits.MaxPlcWriteTime);
+        if (budget <= TimeSpan.Zero) return PlcWriteResult.Refused("the call's time budget is spent");
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ctx.Guard?.CancellationToken ?? CancellationToken.None);
+        cancel.CancelAfter(budget);
+        try
+        {
+            // A Lua call is synchronous: the host call blocks the script's own thread, bounded by the call budget.
+            return run(writer, cancel.Token).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelled while waiting for another write of this driver to finish: nothing of this call was sent.
+            return PlcWriteResult.Refused(string.Create(CultureInfo.InvariantCulture, $"timed out after {budget.TotalMilliseconds:0} ms waiting for the driver"));
+        }
+    }
+
+    private static void Audit(LuaApiContext ctx, PlcWriteAttempt attempt, PlcWriteResult result)
+    {
+        var record = new PlcWriteAuditRecord(ctx.PluginId, attempt.Function, attempt.Driver, attempt.Symbol, attempt.Value, result.Outcome,
+            result.Reason, ctx.Services.Time.GetUtcNow(), result.Target, result.RequestId, ctx.TakeSuppressedPlcWriteRefusals());
+        if (!ctx.Services.PlcWriteAudit!.Record(record) && result.Accepted)
+            ctx.Logger.LogError("Lua plugin '{PluginId}': {Function} was written but its audit record could not be stored durably (it is in the agent log)",
+                ctx.PluginId, attempt.Function);
+    }
+
+    /// <summary>The value of a write as the driver takes it: a number as double, a boolean, otherwise the Lua type name (refused).</summary>
+    private static object? WriteValue(DynValue value) => value.Type switch
+    {
+        DataType.Number => value.Number,
+        DataType.Boolean => value.Boolean,
+        DataType.Nil or DataType.Void => null,
+        _ => value.Type.ToString().ToLowerInvariant()
+    };
+
+    private static string ValueText(DynValue value) => value.Type switch
+    {
+        DataType.Number => Format(value.Number),
+        DataType.Boolean => value.Boolean ? "true" : "false",
+        DataType.Nil or DataType.Void => "nil",
+        DataType.String => "\"" + PlcWriteAuditReport.Clean(value.String, 64) + "\"",
+        _ => "<" + value.Type.ToString().ToLowerInvariant() + ">"
+    };
+
+    private static string Format(double number) => number.ToString("R", CultureInfo.InvariantCulture);
 
     /// <summary>Every point the running drivers have read at least once, as <c>driver/field</c>.</summary>
     public static List<LuaPlcPoint> Points(LuaApiContext ctx)

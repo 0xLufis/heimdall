@@ -23,6 +23,12 @@ public sealed class LuaPluginServices
     /// <summary>The running PLC drivers (<c>plc.*</c>, <c>on_telemetry</c>).</summary>
     public IPlcDriverHost? Plc { get; init; }
 
+    /// <summary>
+    /// Where every attempted <c>plc.write</c> / <c>plc.command</c> is recorded (agent log and durable audit outbox). Without
+    /// it the agent cannot audit a write, so every write is refused.
+    /// </summary>
+    public IPlcWriteAudit? PlcWriteAudit { get; init; }
+
     /// <summary>The extension queues telemetry and events go through to the backend (<c>telemetry.emit</c>, <c>events.emit</c>).</summary>
     public IExtensionRegistry? Extensions { get; init; }
 
