@@ -10,6 +10,8 @@ import {
   Layers,
   Rows3,
   ChevronDown,
+  // Aliased: a bare `Map` in the template is the built-in constructor, and rendering it throws.
+  Map as MapIcon,
   MapPin,
   CheckCircle2,
   Monitor
@@ -341,7 +343,7 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
         <SegmentedControl
           v-model="activeViewMode"
           aria-label="View"
-          :options="[{ value: 'table', label: 'Table', icon: Rows3, testId: 'clients-view-table' }, { value: 'grid', label: 'Cards', icon: Grid, testId: 'clients-view-grid' }, { value: 'map', label: 'Map', icon: Map, testId: 'clients-view-map' }]"
+          :options="[{ value: 'table', label: 'Table', icon: Rows3, testId: 'clients-view-table' }, { value: 'grid', label: 'Cards', icon: Grid, testId: 'clients-view-grid' }, { value: 'map', label: 'Map', icon: MapIcon, testId: 'clients-view-map' }]"
         />
       </div>
     </div>
