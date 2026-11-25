@@ -238,6 +238,25 @@ Every environment requires specific variables defined in `.env` (or `/etc/heimda
 
 **Kiosk terminal authentication**: the proxy verifies the computer certificate (`ssl_verify_client`) and forwards it in `X-Client-Cert`. The Nuxt BFF only trusts that header when `HEIMDALL_TRUST_CLIENT_CERT_HEADER=true` and the peer address is listed in `HEIMDALL_TRUSTED_PROXIES`. Telemetry agents do not use client certificates.
 
+**Direct browser calls to `/api/v1` and `/hubs` (what the backend enforces itself).** The web app reaches these
+backend routes without the BFF, so the backend applies module gating and the cross-site request (CSRF) guard on its own
+(API reference 1.1). For a deployment that routes them to the backend, set:
+
+- `HEIMDALL_REVERSE_PROXY_ADDRESS`: the reverse proxy's address as the backend sees it (a proxy on the docker host: the
+  compose network's gateway, `172.30.241.1` in production, `172.30.242.1` in staging). It becomes
+  `RateLimiting__TrustedProxies__1`; only then does the backend believe the proxy's `X-Forwarded-Proto` /
+  `X-Forwarded-Host` (the public origin, `https://heimdall.plant.corp`) and `X-Forwarded-For` (per-client rate limits).
+  Without it, behind TLS termination, the backend sees `http://...` and refuses the web app's cookie requests with 403
+  `CrossSiteRequestRejected`. Alternative: put the public origin into `ALLOWED_ORIGINS`.
+- The proxy headers of the snippet below on `/api/v1/` and `/hubs/` (overwritten, not appended).
+- `ALLOWED_ORIGINS` only for web apps served from another origin than `/api/v1`.
+- The module variables (`HEIMDALL_MODULE_PRESET`, `HEIMDALL_MODULES`, `HEIMDALL_DISABLED_MODULES`,
+  `HEIMDALL_MODULE_TICKETING|INVENTORY|TELEMETRY`) once, in `.env`: the compose files pass them to the backend and the
+  frontend. Before this release the backend did not read them, so a disabled module's `/api/v1` endpoints were open to
+  anyone who could reach `/api/v1` or the published backend port; they now answer 503.
+- Do not publish the backend port (`BACKEND_HTTP_PORT`, 5001) beyond the proxy host if nothing else needs it: the
+  guards hold there too, but the proxy is where TLS and client certificates are checked.
+
 #### Recommended Nginx Reverse Proxy Snippet
 
 Only the backend's own prefixes (`/api/v1/` and `/hubs/`) go to the backend; everything else, including the BFF's `/api/*` routes (`/api/auth`, `/api/proxy`, `/api/tickets`, ...), goes to Nuxt. The upstream port is `5001` for `docker-compose.prod.yml` (`5099` in staging).
@@ -288,6 +307,10 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
+        # Overwrite (never append to) what the client sent: the backend believes these from a trusted proxy only.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
         proxy_cache_bypass $http_upgrade;
     }
 
@@ -296,6 +319,9 @@ server {
         proxy_pass http://127.0.0.1:5001/api/v1/;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
     }
 }
 ```

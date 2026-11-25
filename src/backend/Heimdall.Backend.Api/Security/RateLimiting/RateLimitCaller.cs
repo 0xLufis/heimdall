@@ -154,6 +154,18 @@ public readonly record struct RateLimitCaller(RateLimitCallerKind Kind, string? 
         return new IPAddress(bytes) + "/64";
     }
 
+    /// <summary>
+    /// True when <paramref name="http"/>'s peer (the socket address) is a configured trusted reverse proxy
+    /// (<see cref="HeimdallRateLimitOptions.TrustedProxies"/>), whose forwarded headers may then be believed.
+    /// Also used by <see cref="Heimdall.Backend.Api.Security.CrossSiteRequestGuard"/> for <c>X-Forwarded-Proto</c> /
+    /// <c>X-Forwarded-Host</c>: one trust list for every forwarded header.
+    /// </summary>
+    public static bool FromTrustedProxy(HttpContext http, HeimdallRateLimitOptions options)
+    {
+        var remote = http.Connection.RemoteIpAddress;
+        return remote != null && options.TrustedProxies.Count > 0 && IsTrusted(remote, options.TrustedProxies);
+    }
+
     private static bool IsTrusted(IPAddress address, IEnumerable<string> proxies)
     {
         if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();

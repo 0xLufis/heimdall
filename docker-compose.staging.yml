@@ -95,9 +95,14 @@ services:
       # backend counts what it relays by the client address in X-Forwarded-For. A reverse proxy in front of the
       # BFF must be listed too, by the address the BFF sees it under (HEIMDALL_REVERSE_PROXY_ADDRESS, address or
       # CIDR; a proxy on the docker host is this network's gateway, 172.30.242.1), or every client behind
-      # it shares one bucket. docs/guide/CONFIGURATION_REFERENCE.md, RateLimiting:TrustedProxies.
+      # it shares one bucket. docs/guide/CONFIGURATION_REFERENCE.md, RateLimiting:TrustedProxies. The same list
+      # decides whose X-Forwarded-Proto / X-Forwarded-Host give the origin browsers call /api/v1 and /hubs under
+      # (cross-site request guard): set HEIMDALL_REVERSE_PROXY_ADDRESS when a TLS proxy routes /api/v1 or /hubs here.
       - RateLimiting__TrustedProxies__0=${HEIMDALL_BFF_ADDRESS:-172.30.242.10}
       - RateLimiting__TrustedProxies__1=${HEIMDALL_REVERSE_PROXY_ADDRESS:-}
+      # Browser origins other than this deployment's own that may call /api/v1 and /hubs with the session cookie
+      # (CORS and the cross-site request guard). Empty is right when the web app and /api/v1 share one origin.
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
       # Platform modules (docs/MODULE_ARCHITECTURE.md section 5): give backend and frontend the same values. The
       # backend refuses a disabled module's /api/v1 endpoints itself (503 ModuleDisabled); the BFF gates its routes.
       - HEIMDALL_MODULE_PRESET=${HEIMDALL_MODULE_PRESET:-}

@@ -103,6 +103,14 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] `sla_hours` of a Lua ticket table is not stored: `tickets.create` echoes it, every read answers 8 (an invented value). Store it or drop the field. Done 2026-11-25: ticket tables carry the stored `sla_due_at` and its window as `sla_hours` (nil without a due time); the `sla_hours` option raises, since the due time follows the priority.
 - [x] Lua ticket writes: ~~`tickets.update_status(id, nil)` fails the run instead of answering false~~ (fixed 2026-11-25, also `escalate` with a nil reason); ~~a status change from Lua sends no `StatusChanged` to open boards~~ (fixed 2026-11-25); ~~`telemetry.process_change` runs `'*'` handlers only when the metric has none (unlike `events.trigger`)~~ (fixed 2026-11-25).
 
+### Direct browser calls to the backend (module gating and CSRF in .NET, 2026-11-25)
+
+- [x] Module gating and the cross-site request guard exist in the backend (`docs/MODULE_ARCHITECTURE.md` 4D, `SECURITY_AND_COMPLIANCE.md` 12); no endpoint reads `X-Organization-Id`.
+- [ ] BFF proxy map (`server/utils/featureFlags.ts`, `PROXY_MODULE_SEGMENTS`) does not gate `escalations`, `integrations/task-trackers` or `terminal/tickets` by backend path (the backend does; `PlatformModuleGateTests.GatedOnlyByTheBackend` lists them). The map is per first segment; the last two share theirs with core endpoints, so the BFF needs prefix matching. Better: one shared module definition both read (a JSON file in `src/shared`), replacing the TypeScript copy the parity test compares with.
+- [ ] The web client handles the backend's error shapes for direct calls: 503 `ModuleDisabled` and 403 `CrossSiteRequestRejected` are `ApiError` (`code`, `codeName`, `message`, `details`), not the BFF's `statusMessage` (`app/utils/fetchError.ts`).
+- [ ] The BFF still sends `X-Organization-Id` (`backendAuthHeaders`); the backend ignores it. Drop it from the BFF.
+- [ ] Not verified in a real browser: the dev SignalR connection (Nuxt :3000 → backend :5099, negotiate POST with the cookie) and a production deployment behind nginx with `HEIMDALL_REVERSE_PROXY_ADDRESS` (tests cover both through the test host).
+
 ### Search
 
 - [x] **Search revamp: launcher like the Linux / macOS runner apps** (done 2026-11-13) (KRunner, Ulauncher, Alfred, Spotlight, Raycast): keyboard-first global launcher with runners, keyword scopes, per-result actions, frecency ranking and a preview pane. Plan in `docs/TODO/search.TODO.md` ("Revamp").

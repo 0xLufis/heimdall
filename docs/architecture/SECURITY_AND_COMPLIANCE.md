@@ -644,3 +644,32 @@ sequenceDiagram
     certificates with the same `Heimdall-Trust-Source` marks), any other value of `TrustedCaCertificatesPem` needs
     `SystemAdministration`: a bundle that passes another CA off as Heimdall's, or drops the marks, changes what the
     agent accepts as its plugin countersigner and its broker.
+
+## 12. Direct Browser Access to the Backend: Module Gating and Cross-Site Requests
+
+The reverse proxy routes `/api/v1/` and `/hubs/` from the browser straight to the backend, which authenticates the
+Better-Auth session cookie itself (`BetterAuthHandler`). Two checks therefore live in the backend, not only in the BFF:
+
+* **Module gating** (`Security/ModuleGate.cs`, `docs/MODULE_ARCHITECTURE.md` 4D). Every controller and hub names its
+  module; an endpoint of a disabled module answers every caller 503 `ModuleDisabled` before authentication. Before
+  this, only the BFF refused them, and a disabled module's `/api/v1` endpoints were reachable through the documented
+  proxy route and the published backend port.
+* **Cross-site requests** (`Security/CrossSiteRequestGuard.cs`, API reference 1.1). SameSite=Lax (Better-Auth's
+  default) does not stop a page on another host of the same site (a sibling subdomain) and does not apply to WebSocket
+  handshakes of the same site; CORS stops reading responses, not sending simple POSTs. The guard accepts an unsafe
+  request, or any `/hubs/*` request, that carries the session cookie only with `Sec-Fetch-Site: same-origin` or an
+  `Origin` (else `Referer`) equal to the backend's own origin (scheme and host, from `X-Forwarded-Proto` /
+  `X-Forwarded-Host` only when the peer is in `RateLimiting:TrustedProxies`) or listed in `ALLOWED_ORIGINS` (the CORS
+  list). Otherwise 403 `CrossSiteRequestRejected`, including when none of these headers is present (fail closed).
+  `Sec-Fetch-Site: none` is not enough on its own: no legitimate unsafe API call is made outside a page.
+  * Exempt, because they are not ambient: `Authorization` (the BFF's bearer token), `X-Api-Key` (automation keys) and
+    `X-Extension-Key`; a page cannot add them to a cross-origin request without a CORS preflight that only allowed
+    origins pass. Requests without the cookie (agent key, BFF service key, webhook signatures) are not guarded.
+  * The SignalR WebSocket upgrade is checked the same way (cross-site WebSocket hijacking); negotiate is a POST and
+    passes from the web app's origin (dev: `http://localhost:3000` → `:5099`, an allowed dev origin; production: same
+    origin). A hub GET without any browser header (the .NET SignalR client) passes.
+  * Development: cookie requests get the same rule. An unauthenticated request runs as the dev administrator (dev
+    builds), which a page of any site could otherwise use: such a request is guarded like a cookie request when it
+    carries any browser header (`Sec-Fetch-Site`, `Origin`, `Referer`), and passes without them (curl, tests, scripts).
+* **Tenant from the session only.** No endpoint reads a client `X-Organization-Id`; a platform administrator's task
+  board task or task tracker connection belongs to the session's active organisation (or the one named in the body).

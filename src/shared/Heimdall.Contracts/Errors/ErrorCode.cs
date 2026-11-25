@@ -52,6 +52,11 @@ public enum ErrorCode
     ExtensionUnauthorized = 3015,
     /// <summary>The caller or reporter exceeded a rate limit (HTTP 429 with <c>Retry-After</c>).</summary>
     RateLimited = 3016,
+    /// <summary>
+    /// An unsafe request authenticated by the session cookie came from another origin, or named none (HTTP 403;
+    /// <c>CrossSiteRequestGuard</c>).
+    /// </summary>
+    CrossSiteRequestRejected = 3017,
 
     // Hardware & Device Drivers (4000 - 4999)
     DriverNotFound = 4000,

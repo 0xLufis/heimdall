@@ -283,6 +283,13 @@ The backend adopts clean separation between controllers, business services, and 
  Cross-cutting: Logging/ (bounded rotating file log, runtime levels via /api/v1/admin/logging)
 ```
 
+HTTP pipeline order (`Program.cs`): CORS → module gate (`ModuleGateMiddleware`: 503 `ModuleDisabled` for an endpoint
+of a disabled module, any caller) → authentication (`BetterAuthHandler`) → cross-site request guard
+(`CrossSiteRequestGuard`: cookie and dev-administrator requests must come from the own or an allowed origin) → rate
+limiter → authorization → tenant scope → endpoints. The backend enforces module gating and CSRF itself because browsers
+call `/api/v1` and `/hubs` directly through the reverse proxy (`docs/MODULE_ARCHITECTURE.md` 4D,
+`SECURITY_AND_COMPLIANCE.md` section 12).
+
 ### 4.1 Hybrid Multi-Tier Caching (`CacheService`)
 
 To handle frequent telemetry queries without saturating the database, a two-level caching strategy is employed:

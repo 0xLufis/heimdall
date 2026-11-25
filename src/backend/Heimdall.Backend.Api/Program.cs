@@ -78,6 +78,10 @@ builder.Services.AddSingleton(featureFlags);
 // (src/frontend/web/app/utils/moduleFlags.ts). Endpoints of a disabled module answer 503 (ModuleGateMiddleware).
 builder.Services.AddSingleton(PlatformModuleFlags.FromProvider(key => builder.Configuration[key]));
 
+// Browser origins allowed besides the backend's own: one list for CORS and the cross-site request guard.
+var browserOrigins = BrowserOrigins.Resolve(builder.Configuration, featureFlags, builder.Environment);
+builder.Services.AddSingleton(browserOrigins);
+
 // --- 1. Database ---
 if (!builder.Environment.IsEnvironment("Test"))
 {
@@ -337,36 +341,14 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("HeimdallCorsPolicy", policy =>
     {
-#if HEIMDALL_DEV
-        // Dev builds only: the local dev servers' origins (Nuxt, Vite, Swagger UI) with credentials.
-        if (featureFlags.EnableDevFeatures || builder.Environment.IsEnvironment("Test"))
+        // Dev builds with dev features (and Test): the local dev servers' origins (Nuxt, Vite, Swagger UI);
+        // otherwise ALLOWED_ORIGINS (BrowserOrigins). With credentials: the web app calls with the session cookie.
+        if (browserOrigins.Origins.Count > 0)
         {
-            policy.WithOrigins(
-                    "http://localhost:3000",
-                    "http://127.0.0.1:3000",
-                    "http://localhost:5099",
-                    "http://127.0.0.1:5099",
-                    "http://localhost:5173",
-                    "http://127.0.0.1:5173"
-                  )
+            policy.WithOrigins(browserOrigins.Origins.ToArray())
                   .AllowAnyHeader()
                   .AllowAnyMethod()
                   .AllowCredentials();
-        }
-        else
-#endif
-        {
-            var configuredOrigins = builder.Configuration["ALLOWED_ORIGINS"]
-                ?.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                ?? Array.Empty<string>();
-
-            if (configuredOrigins.Length > 0)
-            {
-                policy.WithOrigins(configuredOrigins)
-                      .AllowAnyHeader()
-                      .AllowAnyMethod()
-                      .AllowCredentials();
-            }
         }
     });
 });
@@ -496,6 +478,9 @@ else
 app.UseMiddleware<ModuleGateMiddleware>();
 
 app.UseAuthentication();
+// CSRF / cross-site WebSocket hijacking: cookie (and dev administrator) requests must come from an allowed origin.
+// After authentication (it must know whether the dev administrator applies), before authorization.
+app.UseMiddleware<CrossSiteRequestGuard>();
 // After authentication (limits are per signed-in user where there is one), before authorization.
 app.UseRateLimiter();
 app.UseAuthorization();
