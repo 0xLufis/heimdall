@@ -151,9 +151,11 @@ async function removeMember() {
 }
 
 // ── Add a member / invite ───────────────────────────────────────────────────
-// An address that has an account is added directly. One without gets an invitation: a one-time
-// sign-up link the inviter hands over (the app sends no e-mail).
-const { userRole, canManageUsers } = useAuthSession()
+// Organisation administrators (platform administrators, plant director) add an address that has an
+// account directly. Everyone else invites every address: a one-time link the inviter hands over (the
+// app sends no e-mail); an existing account signs in and accepts it, a new one signs up with it.
+// Nobody is made a member of an organisation without consenting (security review r10 E3).
+const { userRole, canManageUsers, isHeimdallAdmin } = useAuthSession()
 const inviteEmail = ref('')
 const inviteRole = ref<Role>('member')
 const inviteAccountRole = ref<string>(DEFAULT_ROLE)
@@ -165,23 +167,35 @@ const accountRoleOptions = computed(() => {
   return [...new Set([DEFAULT_ROLE, ...roles])].map(role => ({ id: role, label: roleLabel(role) }))
 })
 
+async function issueInvitation(email: string) {
+  if (!org.value) return
+  const res = await $fetch<IssuedInvitation & { accountExists?: boolean }>(`/api/organizations/${org.value.id}/invitations`, { method: 'POST', body: { email, role: inviteRole.value, userRole: inviteAccountRole.value } })
+  issued.value = res
+  toast.success(res.accountExists
+    ? `${email} already has an account: hand over the link below; they join once they accept it. No e-mail is sent.`
+    : `Invitation link created for ${email}. Copy it below: no e-mail is sent.`)
+}
+
 async function invite() {
   if (!org.value || !inviteEmail.value) return
   const email = inviteEmail.value.trim()
   inviting.value = true
   try {
-    try {
-      await $fetch(`/api/organizations/${org.value.id}/members`, { method: 'POST', body: { email, role: inviteRole.value } })
-      toast.success(`${email} added to ${org.value.name}`)
-    } catch (caught) {
-      const e = asFetchError(caught)
-      if (e?.statusCode !== 404 && e?.response?.status !== 404) throw caught
-      if (!org.value.canInvite) {
-        toast.error(`${email} has no account. Invitations are issued by organisation managers and platform administrators.`)
-        return
+    if (isHeimdallAdmin.value) {
+      try {
+        await $fetch(`/api/organizations/${org.value.id}/members`, { method: 'POST', body: { email, role: inviteRole.value } })
+        toast.success(`${email} added to ${org.value.name}`)
+      } catch (caught) {
+        const e = asFetchError(caught)
+        if (e?.statusCode !== 404 && e?.response?.status !== 404) throw caught
+        if (!org.value.canInvite) {
+          toast.error(`${email} has no account. Invitations are issued by organisation managers and platform administrators.`)
+          return
+        }
+        await issueInvitation(email)
       }
-      issued.value = await $fetch<IssuedInvitation>(`/api/organizations/${org.value.id}/invitations`, { method: 'POST', body: { email, role: inviteRole.value, userRole: inviteAccountRole.value } })
-      toast.success(`Invitation link created for ${email}. Copy it below: no e-mail is sent.`)
+    } else {
+      await issueInvitation(email)
     }
     inviteEmail.value = ''
     await Promise.all([loadMembers(), loadOrgs(), loadInvitations()])
@@ -422,7 +436,7 @@ onMounted(() => { void track(loadOrgs()) })
           <template v-if="org.canManage" #footer>
             <form class="flex flex-wrap items-end gap-2" data-testid="organization-invite" @submit.prevent="invite">
               <div class="space-y-1.5 flex-1 min-w-56">
-                <label for="invite-email" class="text-xs text-muted-foreground">{{ org.canInvite ? 'Add or invite by e-mail' : 'Add an existing user by e-mail' }}</label>
+                <label for="invite-email" class="text-xs text-muted-foreground">{{ !isHeimdallAdmin ? 'Invite by e-mail' : org.canInvite ? 'Add or invite by e-mail' : 'Add an existing user by e-mail' }}</label>
                 <Input id="invite-email" v-model="inviteEmail" type="email" placeholder="colleague@plant.org" class="h-9 text-sm bg-background" />
               </div>
               <SegmentedControl v-model="inviteRole" :options="ROLE_OPTIONS" aria-label="Role of the new member" />
@@ -430,10 +444,14 @@ onMounted(() => { void track(loadOrgs()) })
                 <label for="invite-account-role" class="text-xs text-muted-foreground">Account role, if invited</label>
                 <SearchableSelect id="invite-account-role" v-model="inviteAccountRole" :options="accountRoleOptions" data-testid="organization-invite-account-role" />
               </div>
-              <Button type="submit" size="sm" class="h-9 gap-1.5" :disabled="inviting || !inviteEmail"><UserPlus class="size-3.5" />{{ inviting ? 'Adding…' : 'Add' }}</Button>
+              <Button type="submit" size="sm" class="h-9 gap-1.5" :disabled="inviting || !inviteEmail"><UserPlus class="size-3.5" />{{ inviting ? 'Adding…' : isHeimdallAdmin ? 'Add' : 'Invite' }}</Button>
             </form>
             <p class="mt-2 text-xs text-muted-foreground" data-testid="organization-invite-hint">
-              <template v-if="org.canInvite">
+              <template v-if="org.canInvite && !isHeimdallAdmin">
+                Every address gets an invitation: you receive a one-time link to hand over, because Heimdall does not send e-mail. Someone who already has an account signs in and accepts it; anyone else creates their account with it.
+                <template v-if="accountRoleOptions.length <= 1"> A new account starts as {{ roleLabel(DEFAULT_ROLE) }}; a user administrator assigns another role afterwards.</template>
+              </template>
+              <template v-else-if="org.canInvite">
                 An address with an account is added at once. Any other address gets an invitation: you receive a one-time sign-up link to hand over, because Heimdall does not send e-mail.
                 <template v-if="accountRoleOptions.length <= 1"> The new account starts as {{ roleLabel(DEFAULT_ROLE) }}; a user administrator assigns another role afterwards.</template>
               </template>
@@ -442,7 +460,7 @@ onMounted(() => { void track(loadOrgs()) })
           </template>
         </PageSection>
 
-        <PageSection v-if="org.canInvite" title="Invitations" :count="invitationsLoaded && !invitationsError ? invitations.length : null" description="Sign-up links issued for this organisation. An invitation creates one account, for its address only." flush data-testid="organization-invitations-section">
+        <PageSection v-if="org.canInvite" title="Invitations" :count="invitationsLoaded && !invitationsError ? invitations.length : null" description="Links issued for this organisation. An invitation creates one account for its address, or adds the existing account of that address once it accepts." flush data-testid="organization-invitations-section">
           <div v-if="issued" class="px-4 pt-4">
             <InvitationLinkNotice :email="issued.invitation.email" :token="issued.token" :expires-at="issued.invitation.expiresAt" dismissible @dismiss="issued = null" />
           </div>
@@ -454,7 +472,7 @@ onMounted(() => { void track(loadOrgs()) })
             :columns="invitationColumns"
             :rows="invitations"
             caption="Invitations into this organisation"
-            empty="Nobody has been invited yet. Enter an address without an account above."
+            empty="Nobody has been invited yet. Enter an address above."
             data-testid="organization-invitations"
           >
             <template #head-actions><span class="sr-only">Actions</span></template>

@@ -10,12 +10,17 @@ import { normalizeInvitationEmail } from '../../../../utils/invitationRules'
 import { DEFAULT_ROLE, normalizeRole } from '../../../../../shared/roles'
 
 /**
- * Invites an e-mail address to create an account in this organization: body
+ * Invites an e-mail address into this organization: body
  * `{ email, role?, userRole? }` (member role in the organization, default member; Heimdall role of
  * the account, default `user`). Answers 201 with the invitation and its one-time `token`. The app
  * sends no mail: the inviter hands over the link `/auth/signup?invitation=<token>`. The token is not
  * stored and cannot be read again (POST .../invitations/:id/reissue makes a new one).
- * 409 when the address already has an account (add it as a member instead).
+ *
+ * An address that already has an account is invited too (`accountExists: true`): that person signs
+ * in and accepts (POST /api/invitations/:token/accept), so nobody becomes a member of an organisation
+ * without consenting (security review r10 E3). Such an invitation never changes the account's role:
+ * it is stored with the default role `user` whatever was asked (the role only matters if the account
+ * is gone by the time the link is used, and then `user` is the least it can create).
  */
 export default defineEventHandler(async (event) => {
   await requireUser(event) // 401 before anything about the organization is told
@@ -23,14 +28,17 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event).catch(() => ({}))
   const memberRole = typeof body?.role === 'string' && body.role ? body.role : 'member'
   const userRole = normalizeRole(body?.userRole) || DEFAULT_ROLE
-  const caller = await requireInvitationActor(event, organization.id, { memberRole, userRole })
+  // The least invitation first: whether the address has an account is told only to those who may invite.
+  const caller = await requireInvitationActor(event, organization.id, { memberRole, userRole: DEFAULT_ROLE })
 
   const email = normalizeInvitationEmail(body?.email)
   if (!/^[^\s@]+@[^\s@]+$/.test(email)) throw createError({ statusCode: 400, statusMessage: 'A valid e-mail address is required.' })
   const existing = await useDb().select({ id: hbSchema.user.id }).from(hbSchema.user).where(sql`lower(${hbSchema.user.email}) = ${email}`).limit(1)
-  if (existing[0]) throw createError({ statusCode: 409, statusMessage: `${email} already has an account. Add it as a member instead.` })
+  const accountExists = !!existing[0]
+  const invitedRole = accountExists ? DEFAULT_ROLE : userRole
+  if (invitedRole !== DEFAULT_ROLE) await requireInvitationActor(event, organization.id, { memberRole, userRole: invitedRole })
 
-  const { invitation, token } = await createInvitation({ organizationId: organization.id, email, memberRole, userRole, inviterId: caller.id })
+  const { invitation, token } = await createInvitation({ organizationId: organization.id, email, memberRole, userRole: invitedRole, inviterId: caller.id })
   setResponseStatus(event, 201)
-  return { success: true, invitation: publicInvitation(invitation), token }
+  return { success: true, accountExists, invitation: publicInvitation(invitation), token }
 })

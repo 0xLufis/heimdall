@@ -3,6 +3,12 @@ import { Loader2 } from 'lucide-vue-next'
 import { authClient } from '~/utils/auth-client'
 import { asFetchError } from '~/utils/fetchError'
 import type { AuthSessionState } from '~/composables/useAuthSession'
+import { SIGN_IN_RETURN_PARAM, safeReturnPath } from '~/utils/invitations'
+
+// Where to go after signing in: `?redirect=<path inside the app>` (an invitation an existing account
+// accepts), never another origin (safeReturnPath); the dashboard otherwise.
+const route = useRoute()
+const afterSignIn = computed(() => safeReturnPath(route.query[SIGN_IN_RETURN_PARAM]) ?? '/dashboard')
 
 const email = ref('')
 const password = ref('')
@@ -58,7 +64,7 @@ async function onSubmit(event: Event) {
     } else {
       const authSession = useState<AuthSessionState | null>('auth_user_session', () => null)
       authSession.value = { authenticated: true, user: res?.data?.user }
-      await navigateTo('/dashboard')
+      await navigateTo(afterSignIn.value)
     }
   } catch (caught) {
     const e = asFetchError(caught)
@@ -79,7 +85,7 @@ async function handleAzureSso() {
       // Live Azure AD credentials configured - trigger Better-Auth OAuth flow
       await authClient.signIn.social({
         provider: 'microsoft',
-        callbackURL: '/dashboard'
+        callbackURL: afterSignIn.value
       })
     } else if (__HEIMDALL_DEV__ && ssoStatus.value?.allowMockSimulation) {
       // Sandbox / dev environment - use simulated Entra ID claims (dev builds only)
@@ -93,14 +99,14 @@ async function handleAzureSso() {
       if (res?.success) {
         const authSession = useState<AuthSessionState | null>('auth_user_session', () => null)
         authSession.value = { authenticated: true, user: res.user }
-        await navigateTo('/dashboard')
+        await navigateTo(afterSignIn.value)
       } else {
         error.value = 'Microsoft Entra ID authentication failed'
       }
     } else {
       await authClient.signIn.social({
         provider: 'microsoft',
-        callbackURL: '/dashboard'
+        callbackURL: afterSignIn.value
       })
     }
   } catch (caught) {
@@ -116,7 +122,7 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
   try {
     await authClient.signIn.social({
       provider,
-      callbackURL: '/dashboard'
+      callbackURL: afterSignIn.value
     })
   } catch (e) {
     error.value = `Failed to sign in with ${provider}`

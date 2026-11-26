@@ -20,10 +20,19 @@ vi.mock('~/components/common/ConfirmActionDialog.vue', () => ({
 vi.mock('~/components/lua/LuaRunHistory.vue', () => ({
   default: defineComponent({ name: 'LuaRunHistory', props: ['scriptId'], setup: (p, { expose }) => { expose({ reload: () => {} }); return () => h('div', { 'data-run-history': p.scriptId }) } })
 }))
+const sessionRole = vi.hoisted(() => ({ value: 'system_admin' }))
 vi.mock('~/composables/useAuthSession', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   const { ref: vueRef } = await import('vue')
-  return { ...actual, useAuthSession: () => ({ userRole: vueRef('system_admin'), user: vueRef({ id: 'u', name: 'Admin' }) }) }
+  const { isOrganizationAdminRole } = await import('~~/shared/roles')
+  return {
+    ...actual,
+    useAuthSession: () => ({
+      userRole: vueRef(sessionRole.value),
+      user: vueRef({ id: 'u', name: 'Admin' }),
+      isHeimdallAdmin: vueRef(isOrganizationAdminRole(sessionRole.value))
+    })
+  }
 })
 vi.mock('~/services/maintenance', () => ({ getMaintenanceService: () => ({ subscribeToEvents: () => () => {} }) }))
 vi.mock('~/components/common/RbacButton.vue', () => ({
@@ -91,6 +100,7 @@ const scriptPage = (start: string) => mountPage(() => import('~/pages/dashboard/
 const taskPage = (start: string) => mountPage(() => import('~/pages/dashboard/tasks/[id].vue'), start)
 
 beforeEach(() => {
+  sessionRole.value = 'system_admin'
   vi.stubGlobal('definePageMeta', vi.fn())
   vi.stubGlobal('useHead', vi.fn())
   membersAnswer = () => Promise.resolve({ success: true, members: members.map(m => ({ ...m })) })
@@ -147,6 +157,18 @@ describe('organisation page /dashboard/organizations/<id>', () => {
     await invite.trigger('submit')
     await flushPromises()
     expect(fetchMock).toHaveBeenCalledWith('/api/organizations/org-line-01/members', { method: 'POST', body: { email: 'new@plant.org', role: 'member' } })
+  })
+
+  it('an organisation manager invites every address and never adds an account directly (security review r10 E3)', async () => {
+    sessionRole.value = 'group_leader'
+    const { wrapper } = await orgPage('/dashboard/organizations/org-line-01')
+    const invite = wrapper.find('[data-testid="organization-invite"]')
+    expect(invite.text()).toContain('Invite')
+    await invite.find('input[type="email"]').setValue('engineer@other-tenant.org')
+    await invite.trigger('submit')
+    await flushPromises()
+    expect(fetchMock.mock.calls.some(([url, options]) => url === '/api/organizations/org-line-01/members' && options?.method === 'POST')).toBe(false)
+    expect(fetchMock).toHaveBeenCalledWith('/api/organizations/org-line-01/invitations', { method: 'POST', body: { email: 'engineer@other-tenant.org', role: 'member', userRole: 'user' } })
   })
 
   it('without the right to manage: roles are read-only, no invite form, rename and delete disabled', async () => {

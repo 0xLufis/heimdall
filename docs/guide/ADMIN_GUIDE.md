@@ -74,8 +74,13 @@ organisation, use a tenant-scoped role (for example `manager`).
   The new account gets the role and organisation of its invitation and nothing else, and starts signed in
   to that organisation. Who may invite: managers of an organisation (`OrganizationManagement`) for the
   organisations they belong to, and platform administrators for all. The plant director cannot invite
-  (it manages no accounts) but can still add people who already have an account. An address that already
-  has an account is added as a member directly, not invited.
+  (it manages no accounts) but can still add people who already have an account.
+  **Existing accounts join by accepting.** Only the organisation administrators (platform administrators
+  and the plant director) add an address that already has an account directly. Everyone else invites it
+  like any other address: the person opens the link, signs in with that address and presses *Join*. The
+  account keeps its role (an invitation never changes an existing account's role), and nobody becomes a
+  member of an organisation without accepting. This matters because membership is what decides "own
+  user" for user certificates, skills and the automation membership sync.
   **Single sign-on:** with Microsoft Entra ID bound to your tenant (`AZURE_AD_TENANT_ID` set to the tenant,
   not `common` / `organizations` / `consumers`) a directory account is created on its first sign-in without
   an invitation: your directory is the gate. GitHub, Google and a multi-tenant Microsoft app create an

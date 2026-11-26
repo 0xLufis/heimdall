@@ -1,5 +1,6 @@
 import { authClient } from '~/utils/auth-client'
 import type { AuthSessionState, AuthSessionUser } from '~/composables/useAuthSession'
+import { INVITATION_QUERY_PARAM } from '~/utils/invitations'
 import { classifySessionCheck, SESSION_CHECK_FAILED_STATUS, type GetSessionResult, type SessionCheck } from '~/utils/sessionCheck'
 
 /**
@@ -7,7 +8,8 @@ import { classifySessionCheck, SESSION_CHECK_FAILED_STATUS, type GetSessionResul
  * navigation validates the session with the BFF (`GET /api/auth/get-session`, which reads the session row),
  * not just the presence of a cookie, and keeps the result in `auth_user_session` for later navigations.
  *
- * - signed in: dashboard routes pass, `/auth/login` and `/auth/signup` go to the dashboard;
+ * - signed in: dashboard routes pass, `/auth/login` and `/auth/signup` go to the dashboard, except an invitation
+ *   link (`/auth/signup?invitation=...`), where an existing account accepts the invitation;
  * - signed out (no session, an expired or revoked one): dashboard routes go to the login page;
  * - the check failed (the BFF or its database answered 5xx, or nothing answered): a dashboard route stops with
  *   a 503 error page that offers a retry (app/error.vue) instead of a redirect that would read as a sign-out.
@@ -52,5 +54,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   const isAuthenticated = authSession.value?.authenticated === true
   if (isDashboard && !isAuthenticated) return navigateTo('/auth/login')
-  if (isAuthPage && isAuthenticated) return navigateTo('/dashboard')
+  const isInvitationLink = to.path === '/auth/signup' && !!to.query[INVITATION_QUERY_PARAM]
+  if (isAuthPage && isAuthenticated && !isInvitationLink) return navigateTo('/dashboard')
 })
