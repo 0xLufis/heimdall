@@ -1,13 +1,15 @@
 import { ref, computed } from 'vue'
 import type { TelemetryTemplate } from '~/types/telemetry'
 import { BUILTIN_TELEMETRY_TEMPLATES } from '~/utils/defaultTelemetryTemplates'
-import { fetchErrorMessage } from '~/utils/fetchError'
+import { fetchErrorMessage, fetchErrorStatus } from '~/utils/fetchError'
 
 const customTemplates = ref<TelemetryTemplate[]>([])
 
 export const useTelemetryTemplates = () => {
   const isLoading = ref(false)
   const error = ref<string | null>(null)
+  /** The server refused the saved templates (401/403): they are a system setting (SystemAdministration). */
+  const accessDenied = ref(false)
   const isSaving = ref(false)
 
   const allTemplates = computed<TelemetryTemplate[]>(() => {
@@ -23,6 +25,8 @@ export const useTelemetryTemplates = () => {
         customTemplates.value = data
       }
     } catch (caught) {
+      const status = fetchErrorStatus(caught)
+      accessDenied.value = status === 401 || status === 403
       error.value = fetchErrorMessage(caught, 'Failed to fetch telemetry templates')
     } finally {
       isLoading.value = false
@@ -179,6 +183,7 @@ export const useTelemetryTemplates = () => {
     isLoading,
     isSaving,
     error,
+    accessDenied,
     fetchTemplates,
     addTemplate,
     updateTemplate,

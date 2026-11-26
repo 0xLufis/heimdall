@@ -43,6 +43,7 @@ definePageMeta({
 const {
   allTemplates,
   isSaving,
+  accessDenied,
   fetchTemplates,
   addTemplate,
   updateTemplate,
@@ -52,10 +53,16 @@ const {
 // The probe preview fills the recipe with random sample values (nothing is read from a device), so it
 // is a dev aid: dev builds with dev features on only.
 const { enableDevFeatures } = useFeatureFlags()
-// Everyone may read the templates; changing them needs EndpointConfigManagement. Without it the edit buttons
-// stay locked (RbacButton) and a notice above says why.
-const { canManageEndpoints } = useRbacPermission()
-const { denied: editDenied } = usePageAccess(canManageEndpoints)
+// The saved templates are the backend system setting `TelemetryTemplates`: reading and changing them needs
+// SystemAdministration (SystemSettingsController), as for the fleet policy on the configure page. The page used to
+// check EndpointConfigManagement, so a controls engineer got an editable designer over a 403 (review r10). The edit
+// buttons follow the backend's role table and also lock when the server refused the read (the real answer wins).
+const { canAdministerSystem } = useRbacPermission()
+const canEditTemplates = computed(() => canAdministerSystem.value && !accessDenied.value)
+const { denied: editDenied } = usePageAccess(canEditTemplates)
+const editDeniedMessage = computed(() => accessDenied.value
+  ? `The server refused the saved telemetry templates: they are a system setting. ${RBAC_TOOLTIPS.SYSTEM_GOVERNANCE} Only the built-in recipes are shown, read only.`
+  : `Telemetry templates are a system setting. ${RBAC_TOOLTIPS.SYSTEM_GOVERNANCE}`)
 const simulatorAvailable = computed(() => __HEIMDALL_DEV__ && enableDevFeatures.value)
 
 const selectedTemplateId = ref<string>('tpl-motion-beckhoff-01')
@@ -288,7 +295,7 @@ function handleImportJson(event: Event) {
 
       <!-- Action Buttons -->
       <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-        <label class="cursor-pointer">
+        <label v-if="!editDenied" class="cursor-pointer">
           <input type="file" accept=".json" class="hidden" @change="handleImportJson" />
           <Button variant="outline" size="sm" class="border-border bg-card text-foreground hover:bg-muted rounded-lg text-xs font-medium h-8 px-3">
             <Upload class="size-3.5 mr-1.5 text-muted-foreground" />
@@ -301,14 +308,14 @@ function handleImportJson(event: Event) {
           Export
         </Button>
 
-        <RbacButton capability="canManageEndpoints" size="sm" @click="handleCreateNew" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium h-8 px-3.5 transition-colors border-0">
+        <RbacButton :has-permission="canEditTemplates" :tooltip="editDeniedMessage" size="sm" @click="handleCreateNew" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium h-8 px-3.5 transition-colors border-0">
           <Plus class="size-3.5 mr-1.5" />
           New Template
         </RbacButton>
       </div>
     </div>
 
-    <ReadOnlyNotice v-if="editDenied" :message="RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT" />
+    <ReadOnlyNotice v-if="editDenied" :message="editDeniedMessage" data-testid="telemetry-templates-read-only" />
 
     <template v-if="showSkeleton">
       <SkeletonCardGrid :count="3" grid-class="grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" card-class="h-44" data-testid="telemetry-templates-skeleton" />
@@ -421,7 +428,8 @@ function handleImportJson(event: Event) {
               <CheckCircle2 class="size-4" /> Saved
             </span>
             <RbacButton
-              capability="canManageEndpoints"
+              :has-permission="canEditTemplates"
+              :tooltip="editDeniedMessage"
               size="sm"
               @click="handleSave"
               :disabled="isSaving"
@@ -472,7 +480,7 @@ function handleImportJson(event: Event) {
                     Signal drivers, sampling strategies, and bandwidth deadbands
                   </p>
                 </div>
-                <RbacButton capability="canManageEndpoints" size="sm" @click="addProbe" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium h-8 px-3 border-0">
+                <RbacButton :has-permission="canEditTemplates" :tooltip="editDeniedMessage" size="sm" @click="addProbe" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium h-8 px-3 border-0">
                   <Plus class="size-3.5 mr-1" />
                   Add Probe
                 </RbacButton>
