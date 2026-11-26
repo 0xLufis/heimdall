@@ -145,7 +145,7 @@ async function loadHistory() {
   const to = Date.now()
   const from = to - windowMs(historyWindow.value)
   try {
-    const response = await $fetch<ClientPcMetricsResponse>(`/api/clients/${encodeURIComponent(id)}/metrics`, {
+    const response = await apiV1<ClientPcMetricsResponse>(`ClientPc/${encodeURIComponent(id)}/metrics`, {
       query: { from: new Date(from).toISOString(), to: new Date(to).toISOString(), resolution: 'auto' }
     })
     if (seq !== historySeq) return
@@ -373,7 +373,7 @@ async function loadCommands() {
   if (!id) return
   const seq = ++commandsSeq
   try {
-    const response = await $fetch<{ items: AgentCommandItem[] }>(`/api/clients/${encodeURIComponent(id)}/commands`, { query: { status: commandFilter.value, limit: 50 } })
+    const response = await apiV1<{ items: AgentCommandItem[] }>(`AgentCommand/${encodeURIComponent(id)}`, { query: { status: commandFilter.value, limit: 50 } })
     if (seq !== commandsSeq) return
     commands.value = Array.isArray(response?.items) ? response.items : []
     commandsState.value = 'available'

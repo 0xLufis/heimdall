@@ -184,7 +184,7 @@ describe('PluginPushDialog', () => {
     fetchMock.mockImplementation(async (url: string, opts?: any) => {
       if (opts?.method === 'POST' && url.includes('/push/agent/pc-win')) throw Object.assign(new Error('503'), { statusCode: 503, data: { message: 'The server has no signing key.' } })
       if (opts?.method === 'POST') return pushAnswer
-      if (url.includes('/commands')) return { items: commandList() }
+      if (url.includes('/AgentCommand/')) return { items: commandList() }
       throw new Error(`unexpected ${url}`)
     })
     vi.stubGlobal('$fetch', fetchMock)
@@ -256,7 +256,7 @@ describe('PluginPushDialog', () => {
     expect(refused.text()).toContain('The server has no signing key.')
     expect(wrapper.get('[data-testid="plugin-push-summary"]').text()).toMatch(/1 delivered, 1 not queued/)
     // Only the queued target's command list is read.
-    expect(fetchMock.mock.calls.filter(c => String(c[0]).includes('/commands')).map(c => c[0])).toEqual(['/api/clients/pc-1/commands'])
+    expect(fetchMock.mock.calls.filter(c => String(c[0]).includes('/AgentCommand/')).map(c => c[0])).toEqual(['/api/v1/AgentCommand/pc-1'])
 
     // The agent's next report shows the pushed version: only now does the row say installed.
     fleet.controllers.value = [{ ...linuxPc, inventoryItems: [component('acme.gauge', { version: '1.2.0', state: 'Running' })] }, windowsPc, unregistered]
@@ -276,7 +276,7 @@ describe('PluginPushDialog when the agent reports the outcome (follow-up plugin-
     fetchMock.mockReset()
     fetchMock.mockImplementation(async (url: string, opts?: any) => {
       if (opts?.method === 'POST') return { message: 'queued', commandId: 'c-install' }
-      if (url.includes('/commands')) return { items: listed() }
+      if (url.includes('/AgentCommand/')) return { items: listed() }
       throw new Error(`unexpected ${url}`)
     })
     vi.stubGlobal('$fetch', fetchMock)
@@ -329,7 +329,7 @@ describe('PluginPushDialog against a backend that answers no command id', () => 
     let listed: AgentCommandRow[] = [{ id: 'c-old-backend', type: 'INSTALL_PLUGIN', status: 'queued', createdAt: new Date().toISOString(), createdBy: null }]
     fetchMock.mockImplementation(async (url: string, opts?: any) => {
       if (opts?.method === 'POST') return { message: 'queued' }
-      if (url.includes('/commands')) return { items: listed }
+      if (url.includes('/AgentCommand/')) return { items: listed }
       throw new Error(`unexpected ${url}`)
     })
     vi.stubGlobal('$fetch', fetchMock)

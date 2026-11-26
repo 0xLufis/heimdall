@@ -128,7 +128,7 @@ describe('PluginControlDialog', () => {
         commands.push({ id: 'cmd-1', type: 'PLUGIN_CONTROL', status: 'queued', createdAt: new Date().toISOString(), summary: `Plugin acme.gauge: ${_options.body.operation}` })
         return { message: 'Command queued successfully' }
       }
-      if (url.endsWith('/commands')) return { items: commands }
+      if (url.includes('/api/v1/AgentCommand/')) return { items: commands }
       throw new Error(`unexpected ${url}`)
     })
     vi.stubGlobal('$fetch', fetchMock)

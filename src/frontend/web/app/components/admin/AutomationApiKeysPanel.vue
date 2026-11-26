@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
@@ -90,7 +91,7 @@ function apiKeyContext(k: SafeAutomationApiKey) {
 async function fetchApiKeys() {
   loadingKeys.value = true
   try {
-    const res = await $fetch<SafeAutomationApiKey[]>('/api/security-groups/api-keys')
+    const res = await apiV1<SafeAutomationApiKey[]>('automation-api-keys')
     apiKeys.value = res || []
   } catch (e) {
     console.error('Failed to load API keys:', e)
@@ -107,7 +108,7 @@ async function handleGenerateKey() {
   loadingKeys.value = true
   error.value = ''
   try {
-    const res = await $fetch<{ success: boolean; apiKey: SafeAutomationApiKey; rawKey: string }>('/api/security-groups/api-keys', {
+    const res = await apiV1<{ apiKey: SafeAutomationApiKey; rawKey: string }>('automation-api-keys', {
       method: 'POST',
       body: {
         name: newKeyName.value.trim(),
@@ -132,7 +133,7 @@ async function handleGenerateKey() {
 
 async function handleRevokeKey(id: string) {
   try {
-    await $fetch(`/api/security-groups/api-keys/${id}`, {
+    await apiV1(`automation-api-keys/${encodeURIComponent(id)}`, {
       method: 'DELETE'
     })
     await fetchApiKeys()

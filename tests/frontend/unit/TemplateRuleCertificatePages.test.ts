@@ -111,8 +111,8 @@ beforeEach(() => {
   })
   fetchMock = vi.fn((url: string, options?: any) => {
     const method = options?.method ?? 'GET'
-    if (url === '/api/tickets/templates') return Promise.resolve({ templates })
-    if (url === `/api/tickets/templates/${TEMPLATE}/versions`) return Promise.resolve(versions)
+    if (url === '/api/v1/ticket-templates') return Promise.resolve({ templates })
+    if (url === `/api/v1/ticket-templates/${TEMPLATE}/versions`) return Promise.resolve(versions)
     if (/\/api\/tickets\/templates\/.+\/versions$/.test(url)) return Promise.reject({ statusCode: 404 })
     if (url === '/api/v1/alert-rules') return Promise.resolve(backendRules)
     // `ruleId` filters in the backend, before the limit; without it the latest alerts of all rules.

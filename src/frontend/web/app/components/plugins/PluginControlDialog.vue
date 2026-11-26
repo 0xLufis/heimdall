@@ -10,6 +10,7 @@
  *
  * Data: `POST /api/clients/{id}/plugin-control` (EndpointConfigManagement), `GET /api/clients/{id}/commands`.
  */
+import { apiV1 } from '~/utils/apiV1'
 import { computed, ref, watch } from 'vue'
 import { RefreshCw } from 'lucide-vue-next'
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogScrollContent, DialogTitle } from '~/components/ui/dialog'
@@ -121,7 +122,7 @@ async function refresh() {
   if (!props.plugin || !props.operation || delivery.value === 'not-queued' || delivery.value === 'sending') return
   refreshing.value = true
   try {
-    const res = await $fetch<{ items: AgentCommandRow[] }>(`/api/clients/${encodeURIComponent(props.clientPcId)}/commands`, { query: { status: 'all', limit: 50 } })
+    const res = await apiV1<{ items: AgentCommandRow[] }>(`AgentCommand/${encodeURIComponent(props.clientPcId)}`, { query: { status: 'all', limit: 50 } })
     const found = commandOfControl(res?.items, sentAt.value, props.plugin.pluginId, props.operation)
     if (found || !command.value) {
       command.value = found

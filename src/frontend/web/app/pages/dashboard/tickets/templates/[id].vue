@@ -8,6 +8,7 @@
  * Data: `/api/tickets/templates` (the catalogue the caller may see) and
  * `/api/tickets/templates/<id>/versions`. Editing stays in the catalogue (`?edit=<id>`).
  */
+import { apiV1 } from '~/utils/apiV1'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { FileText, Pencil, Plus, RefreshCw } from 'lucide-vue-next'
@@ -51,7 +52,7 @@ usePageBreadcrumb(() => template.value?.errorCode ?? '', { title: () => (templat
 
 async function loadTemplates() {
   try {
-    const res = await $fetch<{ templates: ErrorTemplate[] }>('/api/tickets/templates')
+    const res = await apiV1<{ templates: ErrorTemplate[] }>('ticket-templates')
     templates.value = Array.isArray(res?.templates) ? res.templates : []
     loadError.value = null
   } catch (caught) {
@@ -70,7 +71,7 @@ async function loadVersions() {
   const id = template.value?.id
   if (!id) return
   try {
-    const rows = await $fetch<ErrorTemplateVersion[]>(`/api/tickets/templates/${encodeURIComponent(id)}/versions`)
+    const rows = await apiV1<ErrorTemplateVersion[]>(`ticket-templates/${encodeURIComponent(id)}/versions`)
     if (template.value?.id !== id) return
     versions.value = Array.isArray(rows) ? rows : []
     versionsError.value = ''

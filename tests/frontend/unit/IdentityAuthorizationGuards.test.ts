@@ -39,14 +39,8 @@ import { pickDefaultOrganization, evictBackendSessionCache } from '~~/server/uti
 import usersHandler from '~~/server/api/users.get'
 import organizationsHandler from '~~/server/api/organizations.get'
 import membersHandler from '~~/server/api/organizations/[id]/members.get'
-import mappingsListHandler from '~~/server/api/security-groups/mappings/index.get'
 import mappingsCreateHandler from '~~/server/api/security-groups/mappings/index.post'
-import mappingsUpdateHandler from '~~/server/api/security-groups/mappings/[id].put'
-import mappingsDeleteHandler from '~~/server/api/security-groups/mappings/[id].delete'
 import evaluateHandler from '~~/server/api/security-groups/evaluate.post'
-import apiKeysListHandler from '~~/server/api/security-groups/api-keys/index.get'
-import apiKeysCreateHandler from '~~/server/api/security-groups/api-keys/index.post'
-import apiKeysDeleteHandler from '~~/server/api/security-groups/api-keys/[id].delete'
 
 const ORIGINAL_ENV = { ...process.env }
 
@@ -158,9 +152,6 @@ describe('requireUser / requirePolicy', () => {
       const caller = await requirePolicy(signedInAs('system_admin', 'usr-admin-primary'), policy)
       expect(caller).toMatchObject({ id: 'usr-admin-primary', role: 'system_admin' })
     }
-    vi.stubGlobal('$fetch', vi.fn(async () => []))
-    expect(Array.isArray(await mappingsListHandler(signedInAs('system_admin', 'usr-admin-primary')))).toBe(true)
-    expect(Array.isArray(await apiKeysListHandler(signedInAs('system_admin', 'usr-admin-primary')))).toBe(true)
   })
 
   it('honours the pseudo-IT-admin delegation for heimdall_admin / admin, like the backend claims transformer', async () => {
@@ -242,14 +233,8 @@ describe('identity BFF routes are no longer anonymous', () => {
     ['GET /api/users', usersHandler],
     ['GET /api/organizations', organizationsHandler],
     ['GET /api/organizations/:id/members', membersHandler],
-    ['GET /api/security-groups/mappings', mappingsListHandler],
     ['POST /api/security-groups/mappings', mappingsCreateHandler],
-    ['PUT /api/security-groups/mappings/:id', mappingsUpdateHandler],
-    ['DELETE /api/security-groups/mappings/:id', mappingsDeleteHandler],
-    ['POST /api/security-groups/evaluate', evaluateHandler],
-    ['GET /api/security-groups/api-keys', apiKeysListHandler],
-    ['POST /api/security-groups/api-keys', apiKeysCreateHandler],
-    ['DELETE /api/security-groups/api-keys/:id', apiKeysDeleteHandler]
+    ['POST /api/security-groups/evaluate', evaluateHandler]
   ]
 
   it.each(guarded)('%s answers 401 without a session', async (_name, handler) => {
@@ -260,18 +245,6 @@ describe('identity BFF routes are no longer anonymous', () => {
     for (const role of ['technician', 'engineering_admin', 'heimdall_admin']) {
       await expect(Promise.resolve().then(() => handler(signedInAs(role))), role).rejects.toMatchObject({ statusCode: 403 })
     }
-  })
-
-  it('lets IT administrators read mappings and API keys from the backend, as themselves', async () => {
-    const fetchMock = vi.fn(async () => [])
-    vi.stubGlobal('$fetch', fetchMock)
-    expect(Array.isArray(await mappingsListHandler(signedInAs('it_admin')))).toBe(true)
-    expect(Array.isArray(await apiKeysListHandler(signedInAs('system_admin')))).toBe(true)
-    expect(fetchMock.mock.calls.map(c => String((c as unknown[])[0]))).toEqual([
-      expect.stringMatching(/\/api\/v1\/SecurityGroupMapping$/),
-      expect.stringMatching(/\/api\/v1\/automation-api-keys$/)
-    ])
-    for (const call of fetchMock.mock.calls) expect(((call as unknown[])[1] as any).headers.Authorization).toBe('Bearer real-token')
   })
 
   it('serves the whole user directory, with organizations and permissions, to every signed-in user', async () => {

@@ -226,8 +226,8 @@ async function loadAllData() {
 
     // 7. Admin Role Delegation
     try {
-      // The effective value the BFF enforces and the UI flags use (normalized, off on failure).
-      adminRoleDelegation.value = normalizeAdminRoleDelegation(await $fetch('/api/system/admin-role-delegation'))
+      // The effective value the backend enforces and the UI flags use (normalized, off on failure).
+      adminRoleDelegation.value = normalizeAdminRoleDelegation(await apiV1('systemsettings/admin-role-delegation/effective'))
     } catch (err) {
       console.warn('[system-settings] admin role delegation unavailable; delegation stays off:', err)
     }

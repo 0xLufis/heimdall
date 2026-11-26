@@ -9,13 +9,9 @@ vi.mock('~~/server/utils/auth', () => ({
 }))
 vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no database in this test') } }))
 
-import listHandler from '~~/server/api/tickets/templates.get'
 import postHandler from '~~/server/api/tickets/templates.post'
 import putHandler from '~~/server/api/tickets/templates.put'
-import deleteHandler from '~~/server/api/tickets/templates/[id].delete'
 import importHandler from '~~/server/api/tickets/templates/import.post'
-import versionsHandler from '~~/server/api/tickets/templates/[id]/versions.get'
-import catalogHandler from '~~/server/api/tickets/templates/catalog.get'
 import { TICKET_TEMPLATE_SEED } from '~~/server/utils/ticketTemplateSeed'
 import { ticketTemplateBody } from '~~/server/utils/ticketTemplatesBackend'
 
@@ -43,15 +39,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('ticket templates in the backend', () => {
-  it('lists with the filters forwarded and the caller\'s headers', async () => {
-    const res: any = await listHandler(event('GET', { path: '/api/tickets/templates?category=Error&machineType=pressing&q=axis' }))
-    expect(res.total).toBe(1)
-    expect(calls[0].url).toBe('http://backend.test/api/v1/ticket-templates')
-    expect(calls[0].opts.query).toEqual({ category: 'Error', machineType: 'pressing', search: 'axis' })
-    expect(calls[0].opts.headers).toEqual({ Authorization: 'Bearer t', 'X-Organization-Id': 'org-a' })
-  })
-
-  it('creates, updates by GUID and deletes; templates always start Open', async () => {
+  it('creates and updates by GUID; templates always start Open (deleting is a direct /api/v1 call)', async () => {
     const created: any = await postHandler(event('POST', { body: { id: 'E-CUST-99', errorCode: 'E-CUST-99', category: 'Error', shortDescription: 'Gripper', targetKanbanState: 'InProgress' } }))
     expect(created.success).toBe(true)
     expect(calls[0].opts.body).toMatchObject({ errorCode: 'E-CUST-99', targetKanbanState: 'Open' })
@@ -62,8 +50,6 @@ describe('ticket templates in the backend', () => {
     // The former error-code ids are not backend ids.
     await expect(putHandler(event('PUT', { body: { id: 'E-MOT-01', errorCode: 'E-MOT-01' } }))).rejects.toMatchObject({ statusCode: 400 })
 
-    await expect(deleteHandler(event('DELETE', { params: { id: ID } }))).resolves.toEqual({ success: true })
-    expect(calls.at(-1)).toMatchObject({ url: `http://backend.test/api/v1/ticket-templates/${ID}`, opts: { method: 'DELETE' } })
   })
 
   it('imports the standard catalogue on request (upsert by error code in the backend)', async () => {
@@ -77,7 +63,6 @@ describe('ticket templates in the backend', () => {
   it('needs FunctionalSettingsManagement for every write', async () => {
     state.role = 'technician'
     await expect(postHandler(event('POST', { body: { errorCode: 'X', category: 'Error', shortDescription: 'x' } }))).rejects.toMatchObject({ statusCode: 403 })
-    await expect(deleteHandler(event('DELETE', { params: { id: ID } }))).rejects.toMatchObject({ statusCode: 403 })
     await expect(importHandler(event('POST', { body: { seed: true } }))).rejects.toMatchObject({ statusCode: 403 })
     expect(calls).toHaveLength(0)
   })
@@ -91,15 +76,6 @@ describe('ticket templates in the backend', () => {
     expect(ticketTemplateBody({ errorCode: 'E_GRIPPER_TIMEOUT', numericCode: 4012 })).toMatchObject({ numericCode: 4012 })
     expect(ticketTemplateBody({ errorCode: 'E', numericCode: '4012' }).numericCode).toBeNull()
     expect(ticketTemplateBody({ errorCode: 'E', numericCode: -1 }).numericCode).toBeNull()
-  })
-
-  it('reads version history and catalog revision from the backend', async () => {
-    await versionsHandler(event('GET', { path: `/api/tickets/templates/${ID}/versions`, params: { id: ID } }))
-    expect(calls.at(-1)!.url).toBe(`http://backend.test/api/v1/ticket-templates/${ID}/versions`)
-    await expect(versionsHandler(event('GET', { params: { id: 'nope' } }))).rejects.toMatchObject({ statusCode: 404 })
-    await catalogHandler(event('GET', { path: '/api/tickets/templates/catalog' }))
-    expect(calls.at(-1)!.url).toBe('http://backend.test/api/v1/ticket-templates/catalog')
-    expect(calls.at(-1)!.opts.query).toMatchObject({ limit: 20 })
   })
 
   it('an import keeps template ids so renames stay renames', async () => {

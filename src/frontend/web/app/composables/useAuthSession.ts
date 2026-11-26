@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { computed, ref, onMounted, getCurrentInstance } from 'vue'
 import { authClient } from '~/utils/auth-client'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
@@ -359,12 +360,12 @@ export const useAuthSession = () => {
     adminRoleDelegation.value = normalizeAdminRoleDelegation({ ...adminRoleDelegation.value, ...delegation })
   }
 
-  /** Loads the effective delegation once per app (BFF `/api/system/admin-role-delegation`); stays off on failure. */
+  /** Loads the effective delegation once per app (`GET /api/v1/systemsettings/admin-role-delegation/effective`); stays off on failure. */
   const loadAdminRoleDelegation = async (force = false) => {
     if ((adminRoleDelegationLoaded.value && !force) || typeof $fetch === 'undefined') return
     adminRoleDelegationLoaded.value = true
     try {
-      adminRoleDelegation.value = normalizeAdminRoleDelegation(await $fetch('/api/system/admin-role-delegation'))
+      adminRoleDelegation.value = normalizeAdminRoleDelegation(await apiV1('systemsettings/admin-role-delegation/effective'))
     } catch {
       adminRoleDelegation.value = { ...DEFAULT_ADMIN_ROLE_DELEGATION }
     }

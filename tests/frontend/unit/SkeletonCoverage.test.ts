@@ -194,11 +194,11 @@ function respond(url: string): unknown {
   if (url.startsWith('/api/v1/Technician/rules')) return [{ id: 'r-1', scopeType: 'Technology', target: 'Milling', technicianName: 'István Kovács', role: 'Manager' }]
   if (url.startsWith('/api/machine-groups/overview')) return { groups: [{ id: 'g-1', name: 'Battery Plant 01', parentId: null, groupType: 'Plant' }], rollups: {}, machineCount: 0, openTicketCount: 0, overdueTicketCount: 0, ticketsAvailable: true, dedications: null }
   if (url.startsWith('/api/machine-groups')) return [{ id: 'g-1', name: 'Battery Plant 01', parentId: null, machineTypes: ['Milling'] }]
-  if (url.startsWith('/api/tickets/templates/catalog')) return { revision: 3, revisions: [] }
-  if (url.startsWith('/api/tickets/templates')) return { templates: [{ ...ERROR_TEMPLATES[0]!, id: 't-live', errorCode: 'E-LIVE-01' }] }
-  if (url.startsWith('/api/security-groups/mappings')) return [{ id: 'm-1', idp: 'EntraID', groupId: 'grp-guid', displayName: 'Controls Engineers', mappedRole: 'engineer', isActive: true }]
+  if (url.startsWith('/api/v1/ticket-templates/catalog')) return { revision: 3, revisions: [] }
+  if (url.startsWith('/api/v1/ticket-templates')) return { templates: [{ ...ERROR_TEMPLATES[0]!, id: 't-live', errorCode: 'E-LIVE-01' }] }
+  if (url.startsWith('/api/v1/SecurityGroupMapping')) return [{ id: 'm-1', idp: 'EntraID', groupId: 'grp-guid', displayName: 'Controls Engineers', mappedRole: 'engineer', isActive: true }]
   if (url.startsWith('/api/v1/activedirectory/ous')) return []
-  if (url.startsWith('/api/security-groups/api-keys')) return []
+  if (url.startsWith('/api/v1/automation-api-keys')) return []
   if (url.startsWith('/api/pki/')) return url.includes('ca') && !url.includes('trusted') ? null : []
   return []
 }

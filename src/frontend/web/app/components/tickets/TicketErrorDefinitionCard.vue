@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { computed, ref, watch } from 'vue'
 import { Badge } from '~/components/ui/badge'
 import type { ErrorTemplateVersion, MaintenanceTicket, TicketErrorDefinition } from '~/types/maintenance'
@@ -45,7 +46,7 @@ watch(
     fetched.value = null
     if (snapshot || !id || v == null) return
     try {
-      const versions = await $fetch<ErrorTemplateVersion[]>(`/api/tickets/templates/${encodeURIComponent(id)}/versions`)
+      const versions = await apiV1<ErrorTemplateVersion[]>(`ticket-templates/${encodeURIComponent(id)}/versions`)
       const match = versions.find(x => x.version === v)
       if (match && props.ticket.errorDefinitionId === id) fetched.value = { ...match, definitionId: id }
     } catch {

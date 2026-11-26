@@ -9,8 +9,8 @@ import {
 import { pickChoice } from './helpers/choiceControls'
 
 /**
- * Client PC page: stored resource history with a window selector (GET /api/clients/{id}/metrics),
- * live reports appended, and the agent command list in the Commands tab (GET /api/clients/{id}/commands),
+ * Client PC page: stored resource history with a window selector (GET /api/v1/ClientPc/{id}/metrics),
+ * live reports appended, and the agent command list in the Commands tab (GET /api/v1/AgentCommand/{id}),
  * with the live-only behaviour kept when a route answers 404.
  */
 const probe = (name: string, props: string[] = []) => ({
@@ -135,7 +135,7 @@ describe('client PC page: history and commands', () => {
     return wrapper
   }
   const metricsCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/metrics'))
-  const commandCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/commands'))
+  const commandCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/api/v1/AgentCommand/'))
   const notFound = () => Promise.reject({ statusCode: 404, data: { message: 'Not found' } })
 
   beforeEach(() => {
@@ -165,7 +165,7 @@ describe('client PC page: history and commands', () => {
     fetchMock = vi.fn((url: string, options?: any) => {
       if (url === '/api/v1/ClientPc') return Promise.resolve([controller])
       if (String(url).endsWith('/metrics')) return metricsAnswer(options?.query ?? {})
-      if (String(url).endsWith('/commands')) return commandsAnswer(options?.query ?? {})
+      if (String(url).includes('/api/v1/AgentCommand/')) return commandsAnswer(options?.query ?? {})
       if (String(url).includes('/agent-events')) return eventsAnswer()
       return Promise.resolve([])
     })
@@ -175,7 +175,7 @@ describe('client PC page: history and commands', () => {
   it('charts the stored history of the chosen window, followed by the live report', { timeout: 30000 }, async () => {
     const wrapper = await page()
     const [url, options] = metricsCalls()[0]!
-    expect(url).toBe(`/api/clients/${CTRL}/metrics`)
+    expect(url).toBe(`/api/v1/ClientPc/${CTRL}/metrics`)
     expect(options.query.resolution).toBe('auto')
     expect(Date.parse(options.query.to) - Date.parse(options.query.from)).toBe(3_600_000)
 
@@ -254,7 +254,7 @@ describe('client PC page: history and commands', () => {
 
   it('the Commands tab lists the commands above the events, queued first', async () => {
     const wrapper = await page(`/dashboard/clients/${CTRL}?tab=commands`)
-    expect(commandCalls()[0]![0]).toBe(`/api/clients/${CTRL}/commands`)
+    expect(commandCalls()[0]![0]).toBe(`/api/v1/AgentCommand/${CTRL}`)
     expect(commandCalls()[0]![1].query).toEqual({ status: 'all', limit: 50 })
     const section = wrapper.get('[data-testid="controller-commands"]')
     const rows = section.findAll('tr[data-row-key]')

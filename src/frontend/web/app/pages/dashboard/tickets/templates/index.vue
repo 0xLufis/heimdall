@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, watch, onMounted } from 'vue'
@@ -82,7 +83,7 @@ async function fetchTemplates() {
     if (selectedMachineType.value !== 'All') params.set('machineType', selectedMachineType.value)
     if (searchQuery.value.trim()) params.set('search', searchQuery.value.trim())
 
-    const res = await $fetch<{ templates: ErrorTemplate[] }>(`/api/tickets/templates?${params.toString()}`)
+    const res = await apiV1<{ templates: ErrorTemplate[] }>(`ticket-templates?${params.toString()}`)
     if (res && res.templates) {
       let list = res.templates
       if (selectedTechnology.value !== 'All') {
@@ -262,7 +263,7 @@ async function handleDeleteTemplate() {
   isSubmitting.value = true
   formError.value = null
   try {
-    await $fetch(`/api/tickets/templates/${encodeURIComponent(editingTemplateId.value)}`, { method: 'DELETE' })
+    await apiV1(`ticket-templates/${encodeURIComponent(editingTemplateId.value)}`, { method: 'DELETE' })
     showForm.value = false
     await Promise.all([fetchTemplates(), fetchCatalog()])
   } catch (caught) {
@@ -335,7 +336,7 @@ watch(searchQuery, () => {
 const catalog = ref<ErrorCatalogInfo | null>(null)
 async function fetchCatalog() {
   try {
-    catalog.value = await $fetch<ErrorCatalogInfo>('/api/tickets/templates/catalog')
+    catalog.value = await apiV1<ErrorCatalogInfo>('ticket-templates/catalog', { query: { limit: 20 } })
   } catch {
     catalog.value = null
   }
@@ -353,7 +354,7 @@ async function openHistory(tmpl: ErrorTemplate) {
   historyError.value = null
   historyLoading.value = true
   try {
-    historyVersions.value = await $fetch<ErrorTemplateVersion[]>(`/api/tickets/templates/${encodeURIComponent(tmpl.id)}/versions`)
+    historyVersions.value = await apiV1<ErrorTemplateVersion[]>(`ticket-templates/${encodeURIComponent(tmpl.id)}/versions`)
   } catch (caught) {
     const err = asFetchError(caught)
     historyError.value = err?.statusCode === 404 ? 'No recorded versions for this template.' : fetchErrorMessage(err, 'Failed to load the version history.')

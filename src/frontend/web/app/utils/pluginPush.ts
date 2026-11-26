@@ -129,7 +129,7 @@ function assessConfinement(plugin: Pick<PluginManifest, 'pluginId' | 'confinemen
 
 // ───────────────────────────────────────────────────────────────── results
 
-/** A row of `GET /api/clients/{id}/commands` (payloads never leave the backend). */
+/** A row of `GET /api/v1/AgentCommand/{clientPcId}` (payloads never leave the backend). */
 export interface AgentCommandRow {
   id: string
   type: string

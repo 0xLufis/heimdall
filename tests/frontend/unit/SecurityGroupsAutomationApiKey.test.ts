@@ -8,9 +8,6 @@ vi.mock('~~/server/utils/auth', () => ({
 vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no database in this test') } }))
 
 import mappingsCreate from '~~/server/api/security-groups/mappings/index.post'
-import mappingsUpdate from '~~/server/api/security-groups/mappings/[id].put'
-import keysCreate from '~~/server/api/security-groups/api-keys/index.post'
-import keysRevoke from '~~/server/api/security-groups/api-keys/[id].delete'
 import automationList from '~~/server/api/v1/automation/security-groups/mappings.get'
 import automationUpsert from '~~/server/api/v1/automation/security-groups/mappings.post'
 import automationPatch from '~~/server/api/v1/automation/security-groups/mappings/[id].patch'
@@ -72,31 +69,8 @@ describe('security-group mappings (session, IT administration)', () => {
     expect(calls[0]!.opts.body).not.toHaveProperty('createdAt')
   })
 
-  it('replaces a mapping by id and passes the backend refusal through', async () => {
-    answer = Object.assign(new Error('forbidden'), { response: { status: 403 }, data: { message: 'Only platform administrators can change a mapping that grants platform administration.' } })
-    await expect(mappingsUpdate(admin({ method: 'PUT', params: { id: 'm-1' }, body: { groupIdentifier: 'g', displayName: 'd', mappedRole: 'system_admin', isEnabled: false } })))
-      .rejects.toMatchObject({ statusCode: 403 })
-    expect(calls[0]!.url).toBe('http://backend.test/api/v1/SecurityGroupMapping/m-1')
-    expect(calls[0]!.opts.body).toMatchObject({ isEnabled: false })
-  })
-
   it('maps the ticketing alias ticketId to sourceTicketId and empties to null', () => {
     expect(toMappingWriteDto({ ticketId: 'CHG-1', organizationId: '  ', groupIdentifier: 'g' })).toMatchObject({ sourceTicketId: 'CHG-1', organizationId: null, identityProvider: 'EntraID', isEnabled: true })
-  })
-})
-
-describe('automation API keys (session, IT administration)', () => {
-  it('creates a key in the backend and returns the raw key once', async () => {
-    answer = { apiKey: { id: 'k-1', name: 'SN', keyPrefix: 'hmd_auto_ab' }, rawKey: 'hmd_auto_secret' }
-    const res: any = await keysCreate(admin({ method: 'POST', body: { name: ' SN ', systemType: 'ServiceNow', scopes: ['security_groups:read', 3], expiresInDays: 30 } }))
-    expect(calls[0]!.url).toBe('http://backend.test/api/v1/automation-api-keys')
-    expect(calls[0]!.opts.body).toEqual({ name: 'SN', description: null, systemType: 'ServiceNow', scopes: ['security_groups:read'], organizationId: null, expiresInDays: 30 })
-    expect(res).toMatchObject({ success: true, rawKey: 'hmd_auto_secret', apiKey: { id: 'k-1' } })
-  })
-
-  it('revokes keys through the backend', async () => {
-    await keysRevoke(admin({ method: 'DELETE', params: { id: 'k-1' } }))
-    expect(calls[0]).toMatchObject({ url: 'http://backend.test/api/v1/automation-api-keys/k-1', opts: { method: 'DELETE' } })
   })
 })
 

@@ -171,7 +171,7 @@ async function refreshResults() {
       fetchControllers(true),
       ...results.value.filter(r => r.delivery !== 'not-queued' && r.delivery !== 'sending').map(async (result) => {
         try {
-          const res = await $fetch<{ items: AgentCommandRow[] }>(`/api/clients/${encodeURIComponent(result.id)}/commands`, { query: { status: 'all', limit: 50 } })
+          const res = await apiV1<{ items: AgentCommandRow[] }>(`AgentCommand/${encodeURIComponent(result.id)}`, { query: { status: 'all', limit: 50 } })
           const command = commandOfPush(res?.items, result.pushedAt, result.commandId)
           // A command followed by id that the list (latest 50) no longer holds keeps its last known state.
           if (!command && result.commandId && result.command) return

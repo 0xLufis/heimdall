@@ -214,7 +214,7 @@ async function fetchMappings() {
   error.value = ''
   try {
     // Stored in the backend (SecurityGroupMappingController); no local or invented fallback.
-    const res = await $fetch<SecurityGroupMapping[]>('/api/security-groups/mappings')
+    const res = await apiV1<SecurityGroupMapping[]>('SecurityGroupMapping')
     mappings.value = res || []
   } catch (caught) {
     const err = asFetchError(caught)
@@ -259,7 +259,7 @@ async function createMapping() {
 
 async function toggleMapping(mapping: SecurityGroupMapping) {
   try {
-    await $fetch(`/api/security-groups/mappings/${mapping.id}`, {
+    await apiV1(`SecurityGroupMapping/${encodeURIComponent(mapping.id)}`, {
       method: 'PUT',
       body: {
         ...mapping,
@@ -287,7 +287,7 @@ function mappingContext(m: SecurityGroupMapping) {
 
 async function deleteMapping(id: string) {
   try {
-    await $fetch(`/api/security-groups/mappings/${id}`, {
+    await apiV1(`SecurityGroupMapping/${encodeURIComponent(id)}`, {
       method: 'DELETE'
     })
     mappings.value = mappings.value.filter(m => m.id !== id)
