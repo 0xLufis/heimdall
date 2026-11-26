@@ -583,6 +583,7 @@ public sealed class AdsPlcDriverTests
         Add(Inbox + ".nFixed", "UDINT", AdsSymbolKind.Primitive, readOnly: true);
         Add(Inbox + ".sText", "STRING(80)", AdsSymbolKind.Other);
         Add(Inbox + ".fSingle", "T_Speed", AdsSymbolKind.Primitive, baseType: "REAL");
+        Add(Inbox + ".nMode", "UDINT", AdsSymbolKind.Primitive);   // a member a site added to its ST_HeimdallBridgeCommand
         target.Symbols[Inbox + ".nRequestId"] = 0u;
         target.Symbols["MAIN.fbBridge.nAckRequestId"] = 0u;
         return target;
@@ -620,16 +621,14 @@ public sealed class AdsPlcDriverTests
         var target = BridgeTarget();
         await WithConnectedDriver(BridgeConfig(), target, async driver =>
         {
-            var command = await driver.WriteCommandMemberAsync("nCommand", 7.0, CancellationToken.None);
-            Assert.True(command.Accepted, command.Reason);
-            Assert.Equal(PlcWriteResult.OutcomeAccepted, command.Outcome);
-            Assert.Equal(Inbox + ".nCommand", command.Target);
-            var parameter = await driver.WriteCommandMemberAsync("fParam[3]", -12.25, CancellationToken.None);
-            Assert.True(parameter.Accepted, parameter.Reason);
+            var mode = await driver.WriteCommandMemberAsync("nMode", 7.0, CancellationToken.None);
+            Assert.True(mode.Accepted, mode.Reason);
+            Assert.Equal(PlcWriteResult.OutcomeAccepted, mode.Outcome);
+            Assert.Equal(Inbox + ".nMode", mode.Target);
             var single = await driver.WriteCommandMemberAsync("fSingle", 0.5, CancellationToken.None); // alias of REAL, exact
             Assert.True(single.Accepted, single.Reason);
         });
-        Assert.Equal(new (string, object)[] { (Inbox + ".nCommand", 7u), (Inbox + ".fParam[3]", -12.25), (Inbox + ".fSingle", 0.5f) }, target.Written.ToArray());
+        Assert.Equal(new (string, object)[] { (Inbox + ".nMode", 7u), (Inbox + ".fSingle", 0.5f) }, target.Written.ToArray());
     }
 
     [Theory]
@@ -742,7 +741,7 @@ public sealed class AdsPlcDriverTests
         // A library-qualified name of the right type is the right type.
         var qualified = BridgeTarget(blockType: "Heimdall.FB_HeimdallTelemetryBridge");
         await WithConnectedDriver(BridgeConfig(), qualified, async driver =>
-            Assert.True((await driver.WriteCommandMemberAsync("nCommand", 1.0, CancellationToken.None)).Accepted));
+            Assert.True((await driver.WriteCommandMemberAsync("nMode", 1.0, CancellationToken.None)).Accepted));
         // A block that does not exist on the PLC.
         var missing = BridgeTarget();
         missing.Described.TryRemove("MAIN.fbBridge", out _);
@@ -812,28 +811,42 @@ public sealed class AdsPlcDriverTests
         });
     }
 
-    [Fact]
-    public async Task MemberWrites_NeverChangeAPendingCommand_AndTheRequestIdOnlyMovesToTheNextOne()
+    [Theory]
+    [InlineData("nRequestId", 1.0)]   // the next id: would replay the last command (security review r8 F4)
+    [InlineData("NREQUESTID", 1.0)]   // PLC names are case-insensitive
+    [InlineData("nCommand", 9.0)]     // would combine with the parameters another writer sent
+    [InlineData("fParam[0]", 2.5)]
+    [InlineData("FPARAM[3]", 2.5)]
+    public async Task MemberWrites_OfTheCommandHandOver_AreRefused_OnlySendCommandWritesThem(string member, double value)
     {
         var target = BridgeTarget();
         await WithConnectedDriver(BridgeConfig(), target, async driver =>
         {
-            Assert.Contains("must be the next request id, 1", (await driver.WriteCommandMemberAsync("nRequestId", 0.0, CancellationToken.None)).Reason, StringComparison.Ordinal);
-            Assert.Contains("must be the next request id, 1", (await driver.WriteCommandMemberAsync("nRequestId", 5.0, CancellationToken.None)).Reason, StringComparison.Ordinal);
-            Assert.Empty(target.Written);
+            var result = await driver.WriteCommandMemberAsync(member, value, CancellationToken.None);
+            Assert.False(result.Accepted);
+            Assert.False(result.Attempted);
+            Assert.Contains("written only by plc.command", result.Reason, StringComparison.Ordinal);
+        });
+        Assert.Empty(target.Written);
+    }
 
-            // A plugin may build a command member by member, request id last.
-            Assert.True((await driver.WriteCommandMemberAsync("fParam[0]", 2.5, CancellationToken.None)).Accepted);
-            Assert.True((await driver.WriteCommandMemberAsync("nRequestId", 1.0, CancellationToken.None)).Accepted);
+    [Fact]
+    public async Task MemberWrites_NeverChangeAPendingCommand()
+    {
+        var target = BridgeTarget();
+        await WithConnectedDriver(BridgeConfig(), target, async driver =>
+        {
+            Assert.True((await driver.SendCommandAsync(3, new[] { 1.0 }, CancellationToken.None)).Accepted);
+            int sent = target.Written.Count;
 
             // Until the block takes request 1, nothing of the inbox may change (another plugin's write would alter it).
-            var meddling = await driver.WriteCommandMemberAsync("fParam[0]", 99.0, CancellationToken.None);
+            var meddling = await driver.WriteCommandMemberAsync("nMode", 99.0, CancellationToken.None);
             Assert.False(meddling.Accepted);
             Assert.Contains("has not taken request 1", meddling.Reason, StringComparison.Ordinal);
-            Assert.Equal(2, target.Written.Count);
+            Assert.Equal(sent, target.Written.Count);
 
             target.Symbols["MAIN.fbBridge.nAckRequestId"] = 1u;
-            Assert.True((await driver.WriteCommandMemberAsync("fParam[0]", 99.0, CancellationToken.None)).Accepted);
+            Assert.True((await driver.WriteCommandMemberAsync("nMode", 99.0, CancellationToken.None)).Accepted);
         });
     }
 

@@ -193,7 +193,7 @@ cannot address points that are not configured. A **symbol** of a read is `<drive
 | `plc.read_many(symbols)` | array of symbols (at most 1,000 are read) | two tables: `values[symbol] = value` for each readable symbol, `missing[symbol] = reason` for the others | not a table | `plc.read` |
 | `plc.symbols()` | | array of samples (as `plc.sample`) of every point the running drivers have read at least once (at most 1,000) | not granted | `plc.read` |
 | `plc.drivers()` | | array of `{ name, kind, endpoint, state, connected, last_read_at, last_error, points_configured, points_good }` | not granted | `plc.read` |
-| `plc.write(symbol, value)` | `symbol` = `<driver>/<member path inside stCommand>` (`cx-1/nCommand`, `cx-1/fParam[0]`); `value` a number or a boolean | `true` | see below | `plc.write` |
+| `plc.write(symbol, value)` | `symbol` = `<driver>/<member path inside stCommand>` other than the command's own members (`cx-1/nMode` for a member a site added to its `ST_HeimdallBridgeCommand`); `value` a number or a boolean | `true` | see below | `plc.write` |
 | `plc.command(driver, command[, params])` | `driver` the ADS driver's name; `command` a whole number 0..4294967295 (UDINT); `params` an array of at most 4 numbers (missing ones are sent as 0) | the request id (number) | see below | `plc.write` |
 
 #### Writes: only into the bridge block
@@ -223,9 +223,9 @@ A write is made only when all of these hold; otherwise the call answers `nil, re
 * the value fits the member's type **without loss**: whole numbers within the range for integer types (`nCommand = 1.5`
   or `-1` is refused, never truncated or wrapped), any finite number for LREAL, only values a 32-bit float holds
   exactly for REAL, `true` / `false` only for BOOL; NaN and infinities are always refused;
-* for `plc.write`: `fParam[i]` has i from 0 to 3; the block has taken the last command (`nAckRequestId` equals
-  `stCommand.nRequestId`), so no write changes a command that is still pending; and `nRequestId` is written only with the
-  next request id (the current one + 1, after 4294967295 it is 1);
+* for `plc.write`: the member is **not** one of the command hand-over (`nRequestId`, `nCommand`, `fParam` and its
+  elements, in any letter case): those are written only by `plc.command`, as one command; and the block has taken the
+  last command (`nAckRequestId` equals `stCommand.nRequestId`), so no write changes a command that is still pending;
 * the call's time budget is not spent (a write waits at most 10 s, less when the call's budget ends sooner).
 
 `plc.command(driver, command, params)` is the safe way to send a command. Every one of its targets is checked first, so
@@ -237,8 +237,12 @@ writes, not one ADS sum command**. That is safe because the block hands a comman
 and `nRequestId` is written last; a write that fails before it leaves `nRequestId` unchanged, so the block hands nothing
 new over (the reason says so). Writes of one driver are serialised, and no write of either function reaches the inbox
 while a command is pending, so two plugins cannot interleave their commands on one driver. (Two driver entries for the
-same PLC and bridge instance have separate locks: configure one.) `plc.write` writes one member; a plugin that builds a
-command member by member must write `nRequestId` last, as `plc.command` does.
+same PLC and bridge instance have separate locks: configure one.) **A command is only ever sent whole**: `plc.write`
+refuses `nRequestId`, `nCommand` and `fParam[i]` (security review r8 F4: written piecewise, one plugin could hand
+over its command code with the parameters another plugin had just sent, or replay the last command by moving
+`nRequestId` on). `plc.write` remains for members a site adds to `ST_HeimdallBridgeCommand` beyond the standard
+ones; they are not part of a command hand-over, hold whatever was written last by any writer, and the PLC program
+must not take them as belonging to a particular command.
 
 The block acknowledges **receipt**, not execution: `nAckRequestId` becomes the request id when it handed the command
 over. To see it from Lua, configure it as a normal point of the driver (e.g. field `BridgeAckId`, address

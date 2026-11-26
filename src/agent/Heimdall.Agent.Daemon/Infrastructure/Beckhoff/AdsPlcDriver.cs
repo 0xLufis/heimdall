@@ -227,10 +227,10 @@ public sealed partial class AdsPlcDriver : PlcDriverBase, IPlcWriter
     /// <see cref="BridgeTypeName"/> and its <c>stCommand</c> with type <see cref="CommandTypeName"/>; the member path is
     /// well formed (<see cref="IsMemberPath"/>); the symbol table resolves the target to exactly that instance path, inside
     /// <c>&lt;instance&gt;.stCommand</c>, as a writable primitive (no pointer, reference, property, array or structure);
-    /// the value converts to the member's type without loss (<see cref="AdsWriteValueConverter"/>); <c>fParam[i]</c> has
-    /// i &lt; 4; the block has taken the last command (<c>nAckRequestId</c> = <c>stCommand.nRequestId</c>, so nothing
-    /// pending is changed under its request id); and a write of <c>nRequestId</c> is the next id in sequence. Writes of
-    /// this driver are serialised.
+    /// the value converts to the member's type without loss (<see cref="AdsWriteValueConverter"/>); the member is not one
+    /// of the command hand-over (<see cref="IsCommandProtocolMember"/>: <c>nRequestId</c>, <c>nCommand</c>, <c>fParam</c>
+    /// are written by <see cref="SendCommandAsync"/> only); and the block has taken the last command (<c>nAckRequestId</c> =
+    /// <c>stCommand.nRequestId</c>, so nothing pending is changed under its request id). Writes of this driver are serialised.
     /// </summary>
     public async Task<PlcWriteResult> WriteCommandMemberAsync(string memberPath, object? value, CancellationToken cancellationToken)
     {
@@ -245,15 +245,15 @@ public sealed partial class AdsPlcDriver : PlcDriverBase, IPlcWriter
                 return PlcWriteResult.Refused($"{ParameterMember} has {CommandParameterCount} elements ({ParameterMember}[0] to [{CommandParameterCount - 1}])");
             string target = inbox + "." + memberPath;
             if (CheckTarget(connection, inbox, target, value, out var converted) is { } invalid) return invalid;
+            if (IsCommandProtocolMember(memberPath))
+                return PlcWriteResult.Refused(
+                    $"{CommandMember}.{Printable(memberPath)} is written only by plc.command, which hands a whole command over at once ({ParameterMember}[0..3], {CommandCodeMember}, {RequestIdMember}); plc.write writes the other members of {CommandMember}",
+                    target);
 
-            // Never into a command the block has not taken yet (it would change it under its request id), and the request id
-            // only to the next one in sequence (0 or a jump would stall plc.command).
+            // Never into a command the block has not taken yet (it would change it under its request id).
             var (ids, idProblem) = await ReadRequestIdsAsync(connection, inbox, cancellationToken).ConfigureAwait(false);
             if (idProblem != null) return idProblem with { Target = target };
             if (ids.Acknowledged != ids.Current) return Pending(ids, target);
-            if (string.Equals(memberPath, RequestIdMember, StringComparison.OrdinalIgnoreCase) && !Equals(converted, NextRequestId(ids.Current)))
-                return PlcWriteResult.Refused(string.Create(CultureInfo.InvariantCulture,
-                    $"{RequestIdMember} must be the next request id, {NextRequestId(ids.Current)} (it is {ids.Current}); plc.command sets it for you"), target);
             return await WriteAsync(connection, target, converted!, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -347,6 +347,22 @@ public sealed partial class AdsPlcDriver : PlcDriverBase, IPlcWriter
     public static uint NextRequestId(uint current) => current == uint.MaxValue ? 1u : current + 1u;
 
     /// <summary>The index of <c>fParam[i]</c> (case-insensitive), or null for any other member.</summary>
+    /// <summary>
+    /// Whether <paramref name="memberPath"/> is one of the members the command hand-over consists of (<c>nRequestId</c>,
+    /// <c>nCommand</c>, <c>fParam</c> and its elements; PLC names are case-insensitive). Written piecewise by
+    /// <c>plc.write</c>, one writer could hand over a command with another writer's parameters, or replay the last command
+    /// by moving the request id on (security review r8 F4), so only <see cref="SendCommandAsync"/> writes them.
+    /// </summary>
+    public static bool IsCommandProtocolMember(string memberPath)
+    {
+        ArgumentNullException.ThrowIfNull(memberPath);
+        int end = memberPath.IndexOfAny(new[] { '.', '[' });
+        string first = end < 0 ? memberPath : memberPath[..end];
+        return first.Equals(RequestIdMember, StringComparison.OrdinalIgnoreCase)
+            || first.Equals(CommandCodeMember, StringComparison.OrdinalIgnoreCase)
+            || first.Equals(ParameterMember, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static int? ParameterIndex(string memberPath)
     {
         string prefix = ParameterMember + "[";

@@ -120,7 +120,7 @@ public static class PlcLuaApi
             string driverName = slash > 0 ? symbol![..slash] : symbol ?? string.Empty;
             string member = slash > 0 ? symbol![(slash + 1)..] : string.Empty;
             var attempt = new PlcWriteAttempt("plc.write", driverName, member, valueText);
-            string? problem = slash <= 0 || member.Length == 0 ? "expected '<driver>/<member of stCommand>' (e.g. 'cx-1/nCommand', 'cx-1/fParam[0]')" : null;
+            string? problem = slash <= 0 || member.Length == 0 ? "expected '<driver>/<member of stCommand>' (e.g. 'cx-1/nMode'; the command itself is sent with plc.command)" : null;
             return Finish(ctx, attempt, problem, (writer, token) => writer.WriteCommandMemberAsync(member, value, token));
         }, "plc.write");
 
