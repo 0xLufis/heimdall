@@ -468,8 +468,14 @@ export const useStationTelemetry = () => {
   }
 
   // Correlate tickets to compute real-time SLA metrics for any station
-  const getStationSla = (handleOrId: string, allTickets: readonly MaintenanceTicket[] = []): StationSlaSummary => {
+  /**
+   * `aliases`: the other keys of the same station (its machine id, custom identifier, name), so a ticket that names
+   * the machine id counts for the station's map pin (`utils/mapPinStations.ts`). `tickets` lists the open ones only,
+   * so a pin's list matches its "N Active" count.
+   */
+  const getStationSla = (handleOrId: string, allTickets: readonly MaintenanceTicket[] = [], aliases: readonly string[] = []): StationSlaSummary => {
     const key = stationKey(handleOrId)
+    const aliasKeys = new Set(aliases.map(a => a.toUpperCase()).filter(Boolean))
     const now = Date.now()
 
     // Exact identity matches only (a substring match made 'L01-OP01' claim 'L01-OP010' tickets);
@@ -477,7 +483,7 @@ export const useStationTelemetry = () => {
     const titleToken = key ? new RegExp(`(^|[^A-Z0-9-])${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Z0-9-])`) : null
     const matching = key
       ? (allTickets || []).filter((t) => {
-          const matchStation = t.stationId && t.stationId.toUpperCase() === key
+          const matchStation = t.stationId && (t.stationId.toUpperCase() === key || aliasKeys.has(t.stationId.toUpperCase()))
           const matchTag = t.tags && t.tags.some(tag => tag.toUpperCase() === key)
           const matchTitle = !!t.title && !!titleToken && titleToken.test(t.title.toUpperCase())
           return matchStation || matchTag || matchTitle
@@ -540,7 +546,7 @@ export const useStationTelemetry = () => {
       warningTickets: warning,
       slaHealth,
       earliestDueText,
-      tickets: matching
+      tickets: open
     }
   }
 

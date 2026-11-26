@@ -14,6 +14,8 @@ import {
 } from '~/utils/telemetryOverlayPlacement'
 import type { MaintenanceEvent, MaintenanceTicket } from '~/types/maintenance'
 import StationMapPin from '~/components/map/StationMapPin.vue'
+import { machinePath } from '~/utils/entityLinks'
+import type { PinStation } from '~/utils/mapPinStations'
 import StationTelemetryBubble from '~/components/map/StationTelemetryBubble.vue'
 
 /** Half the station glyph in drawing units (`InteractiveMapCanvas`: 20 x 20 box around the insert point). */
@@ -32,6 +34,8 @@ const props = withDefaults(
     expandedHandles?: string[]
     stationKpis?: Record<string, StationTelemetryKpi>
     stationTickets?: MaintenanceTicket[]
+    /** Pin handle (upper case) → the machine it stands for and its ticket keys (`pinStationsByHandle`). */
+    pinStations?: Record<string, PinStation>
     showOee?: boolean
     showYield?: boolean
     showPartsHour?: boolean
@@ -66,7 +70,18 @@ const resolveKpi = (handle: string): StationTelemetryKpi | null =>
 // Built once per ticket-list change; each pin then looks at its own tickets only.
 const ticketsByStation = computed(() => indexTicketsByStation(props.stationTickets || []))
 
-const resolveSla = (handle: string): StationSlaSummary => getStationSla(handle, ticketsByStation.value(handle))
+const pinStationOf = (handle: string): PinStation | undefined => props.pinStations?.[handle.toUpperCase()]
+const resolveSla = (handle: string): StationSlaSummary => {
+  const keys = pinStationOf(handle)?.keys ?? []
+  if (keys.length === 0) return getStationSla(handle, ticketsByStation.value(handle))
+  const candidates = new Set([handle, ...keys].flatMap(k => [...ticketsByStation.value(k)]))
+  return getStationSla(handle, [...candidates], keys)
+}
+/** The station page of a pin's machine, or null (a pin without a registered machine). */
+const stationPathOf = (handle: string): string | null => {
+  const id = pinStationOf(handle)?.machineId
+  return id ? machinePath(id) : null
+}
 
 const handleOf = (entity: { handle?: string; name?: string }) => entity.handle || entity.name || ''
 
@@ -239,6 +254,7 @@ const cards = computed(() => {
         :name="card.name"
         :kpi="resolveKpi(card.handle)"
         :sla="resolveSla(card.handle)"
+        :station-path="stationPathOf(card.handle)"
         :is-flipped-bottom="card.placement.isFlippedBottom"
         :max-width-px="card.placement.width"
         :max-height-px="card.placement.height"

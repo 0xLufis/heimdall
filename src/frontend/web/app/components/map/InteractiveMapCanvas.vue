@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useDxfMap } from '~/composables/useDxfMap'
 import type { StationTelemetryKpi } from '~/composables/useStationTelemetry'
 import type { MaintenanceTicket } from '~/types/maintenance'
+import type { PinStation } from '~/utils/mapPinStations'
 import MapStationOverlays from '~/components/map/MapStationOverlays.vue'
 import { ZoomIn, ZoomOut, Maximize2, AlertCircle } from 'lucide-vue-next'
 import { Skeleton } from '~/components/ui/skeleton'
@@ -22,6 +23,8 @@ const props = withDefaults(
     expandedHandles?: string[]
     stationKpis?: Record<string, StationTelemetryKpi>
     stationTickets?: MaintenanceTicket[]
+    /** Pin handle (upper case) → the machine it stands for (`pinStationsByHandle`), for ticket matching and links. */
+    pinStations?: Record<string, PinStation>
   }>(),
   {
     dxfUrl: '/sample/production_hall.dxf',
@@ -462,6 +465,7 @@ watch(() => props.dxfUrl, (newUrl) => {
       :expanded-handles="expandedHandleList"
       :station-kpis="stationKpis"
       :station-tickets="stationTickets"
+      :pin-stations="pinStations"
       :show-oee="showOee"
       :show-yield="showYield"
       :show-parts-hour="showPartsHour"

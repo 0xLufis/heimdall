@@ -11,6 +11,8 @@ const props = withDefaults(
     /** null / undefined: no telemetry has been reported for this station yet. */
     kpi?: StationTelemetryKpi | null
     sla?: StationSlaSummary
+    /** The station page of the pin's machine ("Open station"); null when the pin has no registered machine. */
+    stationPath?: string | null
     oscillation?: StationOscillationData | null
     showYield?: boolean
     showPartsHour?: boolean
@@ -374,12 +376,22 @@ const statusBadgeClass = computed(() => {
 
       <!-- Action Footer -->
       <div class="flex items-center justify-between gap-2 pt-1">
+        <NuxtLink
+          v-if="stationPath"
+          :to="stationPath"
+          class="flex-1 py-1 px-2 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-2xs font-semibold text-slate-200 transition-colors text-center"
+          data-testid="bubble-open-station"
+        >
+          Open station
+        </NuxtLink>
         <button
           type="button"
           @click="emit('select-station', handle)"
-          class="flex-1 py-1 px-2 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-2xs font-semibold text-slate-200 transition-colors text-center"
+          class="py-1 px-2 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-2xs font-semibold text-slate-200 transition-colors text-center"
+          :class="stationPath ? '' : 'flex-1'"
+          title="Highlight this pin in the side list"
         >
-          Select Node
+          Show in list
         </button>
 
         <button

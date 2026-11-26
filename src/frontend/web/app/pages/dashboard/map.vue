@@ -20,6 +20,8 @@ import { queryText, resolveMapFocus } from '~/utils/deepLinkQueries'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { Skeleton } from '~/components/ui/skeleton'
 import { skeletonWidth } from '~/utils/pageSkeleton'
+import { pinStationsByHandle } from '~/utils/mapPinStations'
+import { machinePath } from '~/utils/entityLinks'
 import { STATION_PIN_TONES, STATION_PIN_TONE_ORDER, PIN_LOW_OEE_PERCENT } from '~/utils/stationPinState'
 
 definePageMeta({
@@ -62,9 +64,14 @@ const activeStationKpi = computed(() => {
   return getStationKpi(activePin.value)
 })
 
+// Pin handle → the machine it stands for: tickets name the machine id, pins only know the DXF handle.
+const pinStations = computed(() => pinStationsByHandle(stations.value as any[], controllers.value as any[]))
+const activePinStation = computed(() => (activePin.value ? pinStations.value[activePin.value.toUpperCase()] ?? null : null))
+const activeStationPath = computed(() => (activePinStation.value?.machineId ? machinePath(activePinStation.value.machineId) : null))
+
 const activeStationSla = computed(() => {
   if (!activePin.value) return null
-  return getStationSla(activePin.value, tickets.value)
+  return getStationSla(activePin.value, tickets.value, activePinStation.value?.keys ?? [])
 })
 
 const activeStationOscillation = computed(() => {
@@ -556,6 +563,7 @@ onMounted(() => {
           :expanded-handles="expandedHandles"
           :station-kpis="stationKpis"
           :station-tickets="tickets"
+          :pin-stations="pinStations"
           @object-clicked="handleObjectClick"
           @object-dblclicked="handleObjectDblClick"
           @object-contextmenu="handleObjectContextMenu"
@@ -586,6 +594,11 @@ onMounted(() => {
           </CardHeader>
 
           <!-- Active Station Live Telemetry Inspection Card -->
+          <div v-if="activePin && activeStationPath" class="px-3 pt-3 bg-muted/60 text-2xs">
+            <NuxtLink :to="activeStationPath" class="font-semibold text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground" data-testid="map-open-station">
+              Open station {{ activePin }}
+            </NuxtLink>
+          </div>
           <div v-if="activePin && !activeStationKpi" class="p-3 bg-muted/60 border-b border-border text-2xs text-muted-foreground">
             <span class="font-mono font-bold text-foreground">{{ activePin }}</span>
             — no production telemetry reported for this station.

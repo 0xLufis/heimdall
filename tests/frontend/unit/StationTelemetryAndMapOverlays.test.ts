@@ -584,7 +584,7 @@ describe('Station Telemetry & Plant Map Overlay Suite', () => {
       })
 
       const buttons = wrapper.findAll('button')
-      await buttons.find(b => b.text().includes('Select Node'))!.trigger('click')
+      await buttons.find(b => b.text().includes('Show in list'))!.trigger('click')
       expect(wrapper.emitted('select-station')?.[0]).toEqual(['L01-OP030'])
 
       await buttons.find(b => b.text().includes('Ticket'))!.trigger('click')
