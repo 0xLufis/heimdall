@@ -114,7 +114,8 @@ These describe the board's behaviour; the REST contract is in the
 4. **Comments.** Every task has a comment thread (newest at the bottom, mentions as in descriptions). The author can
    edit or delete a comment; so can comment moderators (Heimdall administrators, the plant director, engineering
    administration and management, group leaders, managers and shift leaders). An edited comment shows when it was
-   edited.
+   edited. On a shared task (one without an organization) a moderator of an organization moderates only the comments
+   of that organization's people; platform administrators moderate all.
 5. **Organisational overview.** The overview counts tasks per person, per personnel group or per column: open, to
    do, in progress, done, overdue, due soon (default three days), blocked and unassigned, and lists each group's most
    pressing open tasks (overdue first, then priority). Its scopes: *mine* (assigned to me), *team* (assigned to me or
@@ -124,6 +125,9 @@ These describe the board's behaviour; the REST contract is in the
    view to be useful. The overview only counts tasks the viewer could already see on the board.
 6. **Notifications.** Heimdall does not notify a mentioned person or a new assignee yet (there is no per-user
    notification channel); see `docs/TODO/ticketing.TODO.md`.
+7. **Shared tasks.** A platform administrator without an active organization creates tasks without an organization.
+   Every organization sees them and may comment on them, but only platform administrators (platform-wide roles)
+   edit, move, delete them or change their blockers; an organization user gets 403.
 
 **In the web app** (`/dashboard/tasks`, a task's page `/dashboard/tasks/<key>`, `/dashboard/tasks/overview`):
 

@@ -434,6 +434,55 @@ public class TaskBoardRelationsTests
         Assert.Equal(404, Status(await w.Api(OrgB, "u-eve").Comments(task.Id, default)));
     }
 
+    /// <summary>
+    /// Shared tasks (no organisation, created by a platform administrator) are read and commented on by every tenant,
+    /// but changed only in the platform scope; a tenant's moderators moderate shared-task comments of their own
+    /// organisation's people only (review r8 C3).
+    /// </summary>
+    [Fact]
+    public async Task SharedTasks_AreReadOnlyForTenants_AndModeratedOnlyWithinTheAuthorsOrganisation()
+    {
+        var w = Create();
+        await SeedPeopleAsync(w);
+        // The world's context carries the scope of the controller made last: make one per call.
+        TaskBoardController Platform() => w.Api(null, "u-admin", HeimdallRoles.SystemAdmin);
+        TaskBoardController AdaLead() => w.Api(OrgA, "u-ada", HeimdallRoles.Technician, HeimdallRoles.ShiftLeader);
+        TaskBoardController Eve() => w.Api(OrgB, "u-eve");
+        var shared = await PostAsync(Platform(), "Plant-wide safety walk");
+        var other = await PostAsync(Platform(), "Other shared task");
+        Assert.Null(shared.OrganizationId);
+
+        // Org A, even with every write role: reads it, but cannot edit, move, delete or re-link it.
+        Assert.Equal(shared.Id, Ok(await AdaLead().Get(shared.Id, default)).Id);
+        Assert.Equal(403, Status(await AdaLead().Update(shared.Id, new UpsertTaskBoardTaskRequest { Title = "renamed" }, default)));
+        Assert.Equal(403, Status(await AdaLead().Move(shared.Id, new MoveTaskBoardTaskRequest { Status = TaskBoardStatuses.Done }, default)));
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await AdaLead().Delete(shared.Id, default)).StatusCode);
+        Assert.Equal(403, Status(await AdaLead().AddBlocker(shared.Id, new AddTaskBlockerRequest { BlockerId = other.Id }, default)));
+        Assert.Equal(403, Status(await AdaLead().RemoveBlocker(shared.Id, other.Id.ToString(), default)));
+        var unchanged = Ok(await Platform().Get(shared.Id, default));
+        Assert.Equal(("Plant-wide safety walk", TaskBoardStatuses.ToDo), (unchanged.Title, unchanged.Status));
+
+        // Every tenant may comment; each author keeps their own comment.
+        async Task<TaskCommentDto> CommentAsync(TaskBoardController api, string body) => Assert.IsType<TaskCommentDto>(Assert.IsType<ObjectResult>(
+            (await api.AddComment(shared.Id, new UpsertTaskCommentRequest { Body = body }, default)).Result).Value);
+        var eveComment = await CommentAsync(Eve(), "Org B checked line 4");
+        var bobComment = await CommentAsync(w.Api(OrgA, "u-bob"), "Org A checked line 1");
+        Assert.True(Ok(await Eve().EditComment(shared.Id, eveComment.Id, new UpsertTaskCommentRequest { Body = "Org B checked lines 4 and 5" }, default)).CanEdit);
+
+        // Org A's shift leader moderates Bob (org A), not Eve (org B).
+        var listed = Assert.IsAssignableFrom<IReadOnlyList<TaskCommentDto>>(Assert.IsType<OkObjectResult>((await AdaLead().Comments(shared.Id, default)).Result).Value);
+        Assert.False(listed.Single(c => c.Id == eveComment.Id).CanEdit);
+        Assert.True(listed.Single(c => c.Id == bobComment.Id).CanEdit);
+        Assert.Equal(403, Status(await AdaLead().EditComment(shared.Id, eveComment.Id, new UpsertTaskCommentRequest { Body = "moderated" }, default)));
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await AdaLead().DeleteComment(shared.Id, eveComment.Id, default)).StatusCode);
+        Assert.Equal("moderated", Ok(await AdaLead().EditComment(shared.Id, bobComment.Id, new UpsertTaskCommentRequest { Body = "moderated" }, default)).Body);
+
+        // The platform scope changes the task and moderates every comment.
+        Assert.Equal("Safety walk", Ok(await Platform().Update(shared.Id, new UpsertTaskBoardTaskRequest { Title = "Safety walk" }, default)).Title);
+        Assert.IsType<NoContentResult>(await Platform().DeleteComment(shared.Id, eveComment.Id, default));
+        Assert.IsType<NoContentResult>(await Platform().Delete(shared.Id, default));
+    }
+
     // ------------------------------------------------------------------ overview
 
     [Fact]

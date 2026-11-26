@@ -137,6 +137,7 @@ public sealed class TaskBoardController : ControllerBase
     {
         var task = await _db.TaskBoardTasks.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (task == null) return TaskNotFound();
+        if (SharedTaskReadOnly(task) is { } readOnly) return readOnly;
         var changes = new TaskBoardChanges
         {
             Title = request.Title,
@@ -160,6 +161,7 @@ public sealed class TaskBoardController : ControllerBase
         if (TaskBoardStatuses.Normalize(request.Status) == null) return Invalid(TaskBoardRules.UnknownStatus(request.Status));
         var task = await _db.TaskBoardTasks.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (task == null) return TaskNotFound();
+        if (SharedTaskReadOnly(task) is { } readOnly) return readOnly;
         return await ChangeAsync(task, new TaskBoardChanges { Status = request.Status }, request.SortOrder, cancellationToken);
     }
 
@@ -191,6 +193,7 @@ public sealed class TaskBoardController : ControllerBase
     {
         var task = await _db.TaskBoardTasks.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (task == null) return TaskNotFound();
+        if (SharedTaskReadOnly(task) is { } readOnly) return readOnly;
         var idText = id.ToString();
         var linked = await _db.TicketTaskLinks.IgnoreQueryFilters().AsNoTracking()
             .Where(l => l.Provider == TaskTrackerProviders.Heimdall && l.ExternalId == idText)
@@ -219,6 +222,7 @@ public sealed class TaskBoardController : ControllerBase
         if (blocker == null) return Invalid("blocker (task id or key) is required.");
         var task = await _db.TaskBoardTasks.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (task == null) return TaskNotFound();
+        if (SharedTaskReadOnly(task) is { } readOnly) return readOnly;
         try
         {
             await _board.AddBlockerAsync(task, blocker, CallerName(), cancellationToken);
@@ -237,6 +241,7 @@ public sealed class TaskBoardController : ControllerBase
     {
         var task = await _db.TaskBoardTasks.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
         if (task == null) return TaskNotFound();
+        if (SharedTaskReadOnly(task) is { } readOnly) return readOnly;
         try
         {
             await _board.RemoveBlockerAsync(task, blockerId, cancellationToken);
@@ -256,7 +261,8 @@ public sealed class TaskBoardController : ControllerBase
     {
         if (!await _db.TaskBoardTasks.AsNoTracking().AnyAsync(t => t.Id == id, cancellationToken)) return TaskNotFound();
         var comments = await _board.CommentsAsync(id, cancellationToken);
-        return Ok(comments.Select(c => TaskCommentDto.From(c, TaskCommentPermissions.CanEdit(User, c.Comment))).ToList());
+        var colleagues = await ColleaguesAmongAsync(comments.Select(c => c.Comment), cancellationToken);
+        return Ok(comments.Select(c => TaskCommentDto.From(c, TaskCommentPermissions.CanEdit(User, c.Comment, _db.CurrentOrganizationId, colleagues.Contains))).ToList());
     }
 
     /// <summary>Adds a comment as the caller; mentions in the body are resolved and recorded.</summary>
@@ -269,7 +275,8 @@ public sealed class TaskBoardController : ControllerBase
         try
         {
             var comment = await _board.AddCommentAsync(task, request.Body, CallerId(), CallerName(), cancellationToken);
-            return StatusCode(StatusCodes.Status201Created, TaskCommentDto.From(comment, TaskCommentPermissions.CanEdit(User, comment.Comment)));
+            // The caller wrote it: always theirs to change.
+            return StatusCode(StatusCodes.Status201Created, TaskCommentDto.From(comment, true));
         }
         catch (TaskLinkException ex)
         {
@@ -285,7 +292,7 @@ public sealed class TaskBoardController : ControllerBase
         var task = await _db.TaskBoardTasks.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
         var comment = task == null ? null : await _board.FindCommentAsync(id, commentId, cancellationToken);
         if (task == null || comment == null) return CommentNotFound();
-        if (!TaskCommentPermissions.CanEdit(User, comment)) return NotAuthor();
+        if (!await MayChangeCommentAsync(comment, cancellationToken)) return NotAuthor();
         try
         {
             var edited = await _board.EditCommentAsync(task, comment, request.Body, cancellationToken);
@@ -304,7 +311,7 @@ public sealed class TaskBoardController : ControllerBase
     {
         var comment = await _board.FindCommentAsync(id, commentId, cancellationToken);
         if (comment == null) return CommentNotFound();
-        if (!TaskCommentPermissions.CanEdit(User, comment)) return NotAuthor();
+        if (!await MayChangeCommentAsync(comment, cancellationToken)) return NotAuthor();
         await _board.DeleteCommentAsync(comment, cancellationToken);
         return NoContent();
     }
@@ -369,6 +376,40 @@ public sealed class TaskBoardController : ControllerBase
         var tickets = await _board.LinkedTicketsAsync(ids, cancellationToken);
         var relations = await _board.RelationsAsync(ids, cancellationToken);
         return TaskBoardTaskDto.From(task, tickets.GetValueOrDefault(task.Id), relations.GetValueOrDefault(task.Id));
+    }
+
+    /// <summary>
+    /// 403 for a tenant caller changing a shared task (one without an organisation): shared tasks are created by
+    /// platform administrators and changed only in the platform scope, like every other global row
+    /// (<see cref="TenantWriteScope"/>); tenants read and comment on them. Null when the change may go ahead.
+    /// </summary>
+    private ObjectResult? SharedTaskReadOnly(TaskBoardTask task) =>
+        _db.CurrentOrganizationId == null || !string.IsNullOrEmpty(task.OrganizationId)
+            ? null
+            : StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
+                "Shared tasks (without an organisation) are read-only for organisation users; only platform administrators change them.", null));
+
+    /// <summary>Whether the caller may edit or delete <paramref name="comment"/> (<see cref="TaskCommentPermissions.CanEdit"/>).</summary>
+    private async Task<bool> MayChangeCommentAsync(TaskBoardComment comment, CancellationToken cancellationToken)
+    {
+        var colleagues = await ColleaguesAmongAsync(new[] { comment }, cancellationToken);
+        return TaskCommentPermissions.CanEdit(User, comment, _db.CurrentOrganizationId, colleagues.Contains);
+    }
+
+    /// <summary>
+    /// The authors of <paramref name="comments"/> on shared tasks who are members of the caller's organisation: the
+    /// only shared-task comments a tenant moderator moderates. Empty in the platform scope (not needed there).
+    /// </summary>
+    private async Task<HashSet<string>> ColleaguesAmongAsync(IEnumerable<TaskBoardComment> comments, CancellationToken cancellationToken)
+    {
+        var scope = _db.CurrentOrganizationId;
+        var authors = comments.Where(c => string.IsNullOrEmpty(c.OrganizationId) && c.AuthorUserId != null)
+            .Select(c => c.AuthorUserId!).Distinct().ToList();
+        if (scope == null || authors.Count == 0) return new HashSet<string>(StringComparer.Ordinal);
+        var members = await _db.AuthMembers.AsNoTracking()
+            .Where(m => m.OrganizationId == scope && authors.Contains(m.UserId))
+            .Select(m => m.UserId).ToListAsync(cancellationToken);
+        return members.ToHashSet(StringComparer.Ordinal);
     }
 
     private BadRequestObjectResult Invalid(string message) => BadRequest(new ApiError(ErrorCode.InvalidInput, message, null));

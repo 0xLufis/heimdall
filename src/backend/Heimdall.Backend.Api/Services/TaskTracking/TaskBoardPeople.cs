@@ -22,8 +22,8 @@ public sealed class TaskBoardPeople
     }
 
     /// <summary>
-    /// The organization whose members a task may name: the task's own, else the caller's tenant scope (a tenant editing
-    /// a shared task), else none (null: any user).
+    /// The organization whose members a task may name: the task's own, else the caller's tenant scope (a tenant's comment
+    /// on a shared task; tenants do not change shared tasks themselves), else none (null: any user).
     /// </summary>
     public string? PeopleScope(string? taskOrganizationId) =>
         !string.IsNullOrEmpty(taskOrganizationId) ? taskOrganizationId : _db.CurrentOrganizationId;
