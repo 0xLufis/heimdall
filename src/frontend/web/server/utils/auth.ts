@@ -6,7 +6,7 @@ import * as hbSchema from '../database/drizzle/schema'
 import { createDrizzleEventsProvider } from './studioEventsProvider'
 import { getPlantUsers } from './datasetLoader'
 import { syncUserSecurityGroupsToOrganizations } from './securityGroupOrgSync'
-import { adminEscalationGuard } from './adminGuard'
+import { adminCreatedUserMembership, adminEscalationGuard } from './adminGuard'
 import { createdByInvitation, gateAccountCreation, redeemInvitationFor } from './invitationStore'
 import { isExplicitDevMode, isSsoSimulationEnabled } from './devMode'
 import { getCurrentAuthContext } from '@better-auth/core/context'
@@ -111,7 +111,9 @@ export const auth = betterAuth({
   hooks: {
     // Stops user administrators from escalating through /api/auth/admin/*, and requires the
     // OrganizationManagement right for the organization plugin's mutations (see adminGuard.ts).
-    before: adminEscalationGuard
+    before: adminEscalationGuard,
+    // An account an engineering administrator creates joins their active organisation (adminGuard.ts rule 5).
+    after: adminCreatedUserMembership
   },
   databaseHooks: {
     session: {

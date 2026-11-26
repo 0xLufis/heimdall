@@ -4,7 +4,7 @@ import { betterAuth } from 'better-auth'
 import { memoryAdapter } from 'better-auth/adapters/memory'
 import { admin, organization } from 'better-auth/plugins'
 import { adminAc, userAc } from 'better-auth/plugins/admin/access'
-import { adminEscalationGuard } from '~~/server/utils/adminGuard'
+import { adminCreatedUserMembership, adminEscalationGuard } from '~~/server/utils/adminGuard'
 import { DEFAULT_ROLE, HEIMDALL_ROLES, USER_ADMIN_ROLES, isPlatformAdminRole } from '~~/shared/roles'
 
 /**
@@ -19,7 +19,7 @@ const auth = betterAuth({
   secret: 'heimdall-unit-test-secret-0123456789abcdef',
   database: memoryAdapter(db),
   emailAndPassword: { enabled: true },
-  hooks: { before: adminEscalationGuard },
+  hooks: { before: adminEscalationGuard, after: adminCreatedUserMembership },
   plugins: [
     admin({
       adminRoles: [...USER_ADMIN_ROLES],
@@ -66,6 +66,12 @@ describe('Better-Auth admin endpoints with the Heimdall role map and escalation 
     await createUser('platform', 'heimdall_admin')
     await createUser('engadmin', 'engineering_admin')
     await createUser('tech', 'technician')
+    await createUser('othertech', 'manager')
+    // Organisation A: the engineering administrator and the technician; B: a manager of another tenant.
+    db.organization.push({ id: 'org-a', name: 'A', slug: 'a', createdAt: new Date() }, { id: 'org-b', name: 'B', slug: 'b', createdAt: new Date() })
+    for (const [key, org] of [['engadmin', 'org-a'], ['tech', 'org-a'], ['othertech', 'org-b']] as const) {
+      db.member.push({ id: `m-${key}`, organizationId: org, userId: users[key]!.id, role: 'member', createdAt: new Date() })
+    }
   })
 
   it('accepts every backend role (group_leader, plant_director, ... were rejected before)', async () => {
@@ -130,6 +136,32 @@ describe('Better-Auth admin endpoints with the Heimdall role map and escalation 
     expect(roleOf('tech')).toBe('engineer')
     await setRole('platform', 'tech', 'technician')
     expect(roleOf('tech')).toBe('technician')
+  })
+
+  it('keeps an engineering administrator to the users of their own organisations (security review r10 E2)', async () => {
+    const other = { userId: users.othertech!.id }
+    const as = users.engadmin!.headers
+    await expect(auth.api.setUserPassword({ headers: as, body: { ...other, newPassword: 'Hijacked-123456' } })).rejects.toMatchObject({ status: 'FORBIDDEN' })
+    await expect(auth.api.banUser({ headers: as, body: other })).rejects.toMatchObject({ status: 'FORBIDDEN' })
+    await expect(auth.api.removeUser({ headers: as, body: other })).rejects.toMatchObject({ status: 'FORBIDDEN' })
+    await expect(setRole('engadmin', 'othertech', 'engineer')).rejects.toMatchObject({ status: 'FORBIDDEN' })
+    await expect(auth.api.impersonateUser({ headers: as, body: other })).rejects.toMatchObject({ status: 'FORBIDDEN' })
+    // Impersonation is for platform administrators, also inside the own organisation.
+    await expect(auth.api.impersonateUser({ headers: as, body: { userId: users.tech!.id } })).rejects.toMatchObject({ status: 'FORBIDDEN' })
+    expect(roleOf('othertech')).toBe('manager')
+    // Platform administrators act on every organisation.
+    await setRole('platform', 'othertech', 'engineer')
+    expect(roleOf('othertech')).toBe('engineer')
+    await setRole('platform', 'othertech', 'manager')
+  })
+
+  it('puts an account an engineering administrator creates into their active organisation', async () => {
+    const as = users.engadmin!.headers
+    const body = { email: 'created-by-eng@factory.test', password: 'Password-123456', name: 'Created', role: 'technician' as any }
+    await expect(auth.api.createUser({ headers: as, body })).rejects.toMatchObject({ status: 'FORBIDDEN' })
+    await auth.api.setActiveOrganization({ headers: as, body: { organizationId: 'org-a' } })
+    const created = await auth.api.createUser({ headers: as, body })
+    expect(db.member.filter(m => m.userId === created.user.id).map(m => m.organizationId)).toEqual(['org-a'])
   })
 
   it('lets only platform administrators create organizations', async () => {

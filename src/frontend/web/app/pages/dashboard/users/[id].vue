@@ -30,7 +30,7 @@ import DashboardRoleBadge from '~/components/dashboard/RoleBadge.vue'
 import { useDedications } from '~/composables/useDedications'
 import { useAuthSession } from '~/composables/useAuthSession'
 import type { UserDedications } from '~/types/maintenance'
-import { GRANTABLE_PERMISSIONS, ORGANIZATIONS_MANAGE_PERMISSION, canManageOrganizations, roleSatisfies, roleLabel } from '~/utils/roles'
+import { GRANTABLE_PERMISSIONS, ORGANIZATIONS_MANAGE_PERMISSION, canManageOrganizations, isPlatformAdminRole, roleSatisfies, roleLabel } from '~/utils/roles'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
 
@@ -330,7 +330,9 @@ onMounted(() => {
           </div>
 
           <div class="bg-muted/40 px-5 py-3 border-t border-border flex gap-2">
+            <!-- Impersonation is for platform administrators (server/utils/adminGuard.ts rule 5). -->
             <Button
+              v-if="isPlatformAdminRole(userRole)"
               variant="outline"
               size="sm"
               @click="handleImpersonate"

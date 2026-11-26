@@ -911,3 +911,13 @@ Identity Studio (better-auth-studio, mounted in Nitro by `server/utils/studioHan
 * **`STUDIO_ALLOWED_IPS`** is matched on the client address the BFF determines (`forwardedFor.ts`
   `trustedClientAddress`: the socket peer, or the right-most address a proxy in `HEIMDALL_TRUSTED_PROXIES` forwarded);
   the client's own `X-Forwarded-For`, `X-Real-IP`, `Forwarded` and similar headers are removed before Studio sees them.
+
+### 13.2 User administration stays within the organisation
+
+Better-Auth's admin endpoints (`/api/auth/admin/*`) check the rank rule in `server/utils/adminGuard.ts`. Below the
+platform administrators (that is, `engineering_admin` while *Engineering admins may manage accounts* is on), an
+action on another user (role, password, suspension, sessions, update, removal) also needs the actor and the target
+to be members of a common organisation, `create-user` needs the actor's active organisation (the new account joins
+it, `adminCreatedUserMembership`), and `impersonate-user` is refused (security review r10 E2: the rank rule alone
+let an organisation's engineering administrator take over lower-ranked accounts of every organisation). Platform
+administrators act on every organisation.

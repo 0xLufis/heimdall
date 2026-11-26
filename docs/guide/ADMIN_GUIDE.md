@@ -42,7 +42,10 @@ access at once. Studio's tools and test-data seeding exist only in development b
 
 **Admin Role Delegation** (*System Settings*): two switches, both off unless saved as on.
 *Heimdall admins act as IT admins* grants the ItAdministration policy to Heimdall administrators;
-*Engineering admins may manage accounts* lets `engineering_admin` use the user-administration endpoints.
+*Engineering admins may manage accounts* lets `engineering_admin` use the user-administration endpoints, for the
+users of their own organisations only: an engineering administrator changes, suspends, deletes or resets the password
+of a user only when both are members of a common organisation, and an account they create joins their active
+organisation (select one first). Impersonation is for platform administrators only.
 The effective value for the signed-in user is `GET /api/v1/systemsettings/admin-role-delegation/effective`.
 
 ## 2. Organisations and tenancy

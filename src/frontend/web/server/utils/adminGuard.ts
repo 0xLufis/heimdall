@@ -1,5 +1,5 @@
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api'
-import { canAdministerUser, canGrantRole, canManageOrganizations, isKnownRole, normalizeRole, roleSatisfies, splitRoles } from '../../shared/roles'
+import { canAdministerUser, canGrantRole, canManageOrganizations, isKnownRole, isPlatformAdminRole, normalizeRole, roleSatisfies, splitRoles } from '../../shared/roles'
 import { mayAdministerUsers, userAdministrationNeedsDelegation, type AdminRoleDelegation } from '../../app/utils/adminRoleDelegation'
 import { fetchAdminRoleDelegation } from './adminRoleDelegation'
 import { mayInviteUsers } from './invitationRules'
@@ -20,6 +20,11 @@ import { mayInviteUsers } from './invitationRules'
  *      rank for system / Heimdall administrators (`canAdministerUser`).
  *   4. Engineering administrators administer users only while the Admin Role Delegation switch
  *      `allowEngineeringAdminUserCreation` is on (off by default).
+ *   5. Below the platform administrators, an action on another user also needs the actor to share an
+ *      organisation with that user (membership), and an account the actor creates joins the actor's
+ *      active organisation; impersonation is for platform administrators only (security review r10 E2:
+ *      the rank rule alone let an organisation's engineering administrator reset passwords of,
+ *      impersonate, ban or delete lower-ranked users of every organisation).
  *
  * Ranks are defined in `app/utils/roles.ts` (system_admin > platform admins > IT/engineering
  * administration > everyone else). Identity Studio's writes go through the same function
@@ -123,6 +128,31 @@ function permissionsRefusal(path: string, actorRole: unknown, body: Record<strin
     : 'Only Heimdall administrators and managers may grant permissions.'
 }
 
+/** The organisations a user is a member of, through Better-Auth's own adapter (the database the endpoint uses). */
+async function organizationsOf(ctx: any, userId: string): Promise<string[]> {
+  const rows: Array<{ organizationId?: string }> = await ctx.context.adapter.findMany({ model: 'member', where: [{ field: 'userId', value: userId }] })
+  return rows.map(r => r.organizationId).filter((id): id is string => typeof id === 'string')
+}
+
+/** Whether two users are members of at least one common organisation. */
+export async function shareAnOrganization(ctx: any, actorId: string, targetId: string): Promise<boolean> {
+  const [actorOrgs, targetOrgs] = await Promise.all([organizationsOf(ctx, actorId), organizationsOf(ctx, targetId)])
+  return actorOrgs.some(id => targetOrgs.includes(id))
+}
+
+/**
+ * The organisation an account created by a user administrator below the platform administrators joins: the
+ * creator's active organisation, when the creator is a member of it; `null` otherwise.
+ */
+async function creatorOrganization(ctx: any, session: { user: { id: string }; session: unknown }): Promise<string | null> {
+  const organizationId = (session.session as { activeOrganizationId?: string | null }).activeOrganizationId
+  if (!organizationId) return null
+  return (await organizationsOf(ctx, session.user.id)).includes(organizationId) ? organizationId : null
+}
+
+/** The refusal for a user administrator below the platform administrators acting outside their organisations. */
+export const OTHER_ORGANIZATION_REFUSAL = 'You can only administer users of your own organisations.'
+
 /** `hooks.before` middleware enforcing {@link evaluateAdminAction} on the admin endpoints. */
 export const adminEscalationGuard = createAuthMiddleware(async (ctx: any) => {
   const path: string = ctx?.path || ''
@@ -178,4 +208,32 @@ export const adminEscalationGuard = createAuthMiddleware(async (ctx: any) => {
   if (refusal) {
     throw new APIError('FORBIDDEN', { message: refusal })
   }
+
+  // Tenancy (rule 5): the platform administrators act on every organisation; everyone else on members of their own.
+  if (!isPlatformAdminRole(actorRole) && !UNGATED_ADMIN_PATHS.has(path)) {
+    if (path === '/admin/impersonate-user') throw new APIError('FORBIDDEN', { message: 'Only platform administrators may impersonate users.' })
+    if (path === '/admin/create-user') {
+      if (!(await creatorOrganization(ctx, session))) {
+        throw new APIError('FORBIDDEN', { message: 'Select one of your organisations first: the new account joins it.' })
+      }
+    } else if (targetId && targetId !== session.user.id && !(await shareAnOrganization(ctx, session.user.id, targetId))) {
+      throw new APIError('FORBIDDEN', { message: OTHER_ORGANIZATION_REFUSAL })
+    }
+  }
+})
+
+/**
+ * `hooks.after`: an account a user administrator below the platform administrators created joins the creator's
+ * active organisation (rule 5), so they can administer it afterwards and it is not an organisation-less account
+ * nobody below the platform administrators can see.
+ */
+export const adminCreatedUserMembership = createAuthMiddleware(async (ctx: any) => {
+  if (ctx?.path !== '/admin/create-user') return
+  const userId = ctx?.context?.returned?.user?.id
+  if (typeof userId !== 'string') return
+  const session = await getSessionFromCtx(ctx)
+  if (!session?.user || isPlatformAdminRole(normalizeRole((session.user as any).role))) return
+  const organizationId = await creatorOrganization(ctx, session)
+  if (!organizationId || (await organizationsOf(ctx, userId)).includes(organizationId)) return
+  await ctx.context.adapter.create({ model: 'member', data: { organizationId, userId, role: 'member', createdAt: new Date() } })
 })
