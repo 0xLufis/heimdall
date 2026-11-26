@@ -128,6 +128,25 @@ describe('/api/v1 pass-through: request', () => {
     expect(headers['x-real-ip']).toBeUndefined()
   })
 
+  it('takes the scheme and host a trusted TLS proxy forwarded, the same origin the BFF guard uses (security review r9 P2)', async () => {
+    // Behind a TLS proxy the BFF's own socket is http: the backend's own origin was http://host, so a browser that sends
+    // no Sec-Fetch-Site (Safari before 16.4) was refused on every write.
+    process.env.HEIMDALL_TRUSTED_PROXIES = '127.0.0.1'
+    await send('POST', '/api/v1/tickets', {
+      ...BROWSER_HEADERS,
+      'x-forwarded-host': 'evil.example, heimdall.plant.example',
+      'x-forwarded-proto': 'http, https'
+    }, '{}')
+    const headers = seen[0]!.headers
+    expect(headers['x-forwarded-proto']).toBe('https')
+    expect(headers['x-forwarded-host']).toBe('heimdall.plant.example')
+
+    // Only http / https count; anything else keeps the connection's scheme.
+    seen.length = 0
+    await send('POST', '/api/v1/tickets', { ...BROWSER_HEADERS, 'x-forwarded-proto': 'javascript' }, '{}')
+    expect(seen[0]!.headers['x-forwarded-proto']).toBe('http')
+  })
+
   it('keeps an address chain to the left of the peer (the backend takes the right-most untrusted entry)', async () => {
     await send('GET', '/api/v1/machine', { 'x-forwarded-for': '203.0.113.7' })
     expect(seen[0]!.headers['x-forwarded-for']).toBe('203.0.113.7, 127.0.0.1')

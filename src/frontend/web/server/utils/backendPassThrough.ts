@@ -1,8 +1,9 @@
 import type { H3Event } from 'h3'
-import { createError, getMethod, getRequestHost, getRequestProtocol, getRequestURL, isError } from 'h3'
+import { createError, getMethod, getRequestURL, isError } from 'h3'
 import { sanitizeProxyPath, USER_PROXY_DROPPED_HEADERS } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
 import { forwardedForHeaders } from './forwardedFor'
+import { requestOrigin } from './crossSiteRequest'
 import { proxyWithBodyLimit } from './requestBodyLimit'
 import { BACKEND_FETCH_TIMEOUT_MS, BACKEND_UNAVAILABLE_MESSAGE, backendError } from './backendError'
 
@@ -22,10 +23,12 @@ import { BACKEND_FETCH_TIMEOUT_MS, BACKEND_UNAVAILABLE_MESSAGE, backendError } f
  * first-hand view ({@link FORWARDING_HEADERS}):
  * - `X-Forwarded-For`: the received chain plus the socket peer (./forwardedFor.ts), for the backend's rate limiter;
  * - `X-Forwarded-Host` / `X-Forwarded-Proto`: the `Host` the browser addressed and the scheme of the connection the
- *   BFF accepted. The backend believes them only because the frontend container is a trusted proxy
- *   (`RateLimiting:TrustedProxies`, its fixed address in the compose files), and uses them as its own origin for
- *   the cross-site request guard. Behind a TLS-terminating proxy the scheme reads `http` and the own-origin rule
- *   does not match; current browsers pass the guard by `Sec-Fetch-Site: same-origin` instead.
+ *   BFF accepted, or, when the peer is a trusted proxy (`HEIMDALL_TRUSTED_PROXIES`, the list the BFF's own cross-site
+ *   guard uses), that proxy's right-most `X-Forwarded-Proto` / `X-Forwarded-Host` (./crossSiteRequest.ts
+ *   `requestOrigin`; security review r9 P2). The backend believes them only because the frontend container is a
+ *   trusted proxy (`RateLimiting:TrustedProxies`, its fixed address in the compose files), and uses them as its own
+ *   origin for the cross-site request guard, so behind a TLS proxy listed in `HEIMDALL_TRUSTED_PROXIES` the own origin
+ *   is `https://host` also for browsers that send no `Sec-Fetch-Site`.
  *
  * Behaviour, like nginx's: the path is validated (400 for `..`, encoded separators; ./backendProxy.ts
  * `sanitizeProxyPath`); the query string goes along unchanged; the request body is streamed, never buffered, and
@@ -72,11 +75,15 @@ export interface PassThroughOptions {
 
 /** The headers the BFF sets on a passed-through request (exported for the tests). */
 export function passThroughForwardingHeaders(event: H3Event): Record<string, string> {
+  // The origin the browser addressed: the BFF's own connection, or a trusted proxy's X-Forwarded-Proto / -Host
+  // (HEIMDALL_TRUSTED_PROXIES, as the BFF's own cross-site guard decides; security review r9 P2: behind a TLS proxy the
+  // socket's "http" made the backend's own origin http://host, so a browser without Sec-Fetch-Site was refused).
+  // A client's own X-Forwarded-* is never believed.
+  const { scheme, host } = requestOrigin(event)
   return {
     ...forwardedForHeaders(event),
-    // The values the BFF itself received the request with, never a client-sent X-Forwarded-* header.
-    'X-Forwarded-Host': getRequestHost(event, { xForwardedHost: false }),
-    'X-Forwarded-Proto': getRequestProtocol(event, { xForwardedProto: false })
+    'X-Forwarded-Host': host,
+    'X-Forwarded-Proto': scheme
   }
 }
 

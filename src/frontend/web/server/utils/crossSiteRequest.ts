@@ -109,15 +109,27 @@ function lastValue(header: string | string[] | undefined): string | undefined {
   return raw.split(',').map(v => v.trim()).filter(Boolean).pop()
 }
 
-/** The app's own origin as the browser addressed it (forwarded values only from a trusted proxy, right-most). */
-export function ownOrigin(event: H3Event): string {
+/**
+ * The scheme and host the browser addressed: those of the connection the BFF accepted, or the right-most
+ * `X-Forwarded-Proto` / `X-Forwarded-Host` when the peer is a trusted proxy (`HEIMDALL_TRUSTED_PROXIES`). A forwarded
+ * scheme other than `http` / `https` is ignored. Used by the BFF's own guard and by the `/api/v1` / `/hubs`
+ * pass-through, so the backend's guard compares with the same origin (security review r9 P2).
+ */
+export function requestOrigin(event: H3Event): { scheme: 'http' | 'https'; host: string } {
   const req = event.node.req
-  let scheme = (req.socket as { encrypted?: boolean } | undefined)?.encrypted ? 'https' : 'http'
+  let scheme: 'http' | 'https' = (req.socket as { encrypted?: boolean } | undefined)?.encrypted ? 'https' : 'http'
   let host = lastValue(req.headers.host) ?? ''
   if (isTrustedProxyAddress(req.socket?.remoteAddress)) {
-    scheme = lastValue(req.headers['x-forwarded-proto']) ?? scheme
+    const forwarded = lastValue(req.headers['x-forwarded-proto'])?.toLowerCase()
+    if (forwarded === 'http' || forwarded === 'https') scheme = forwarded
     host = lastValue(req.headers['x-forwarded-host']) ?? host
   }
+  return { scheme, host }
+}
+
+/** The app's own origin as the browser addressed it (forwarded values only from a trusted proxy, right-most). */
+export function ownOrigin(event: H3Event): string {
+  const { scheme, host } = requestOrigin(event)
   return `${scheme}://${host}`
 }
 

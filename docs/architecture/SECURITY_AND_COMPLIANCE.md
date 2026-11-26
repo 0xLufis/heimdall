@@ -704,7 +704,9 @@ OS confinement, so the agent's checks are the only boundary. After the security 
 The web app calls the backend's `/api/v1/*` and `/hubs/*` directly on its own origin for everything the BFF does not
 own (`FRONTEND_AND_PWA.md` 1.1 and 1.2): the reverse proxy routes them straight to the backend, or, when only the
 frontend container is published, Nitro passes them through unchanged (`server/utils/backendPassThrough.ts`: the
-browser's cookie and headers, no credential of the BFF's, `X-Forwarded-*` set from what it received first-hand). The
+browser's cookie and headers, no credential of the BFF's, `X-Forwarded-*` set from what it received first-hand; the
+scheme and host from a proxy in `HEIMDALL_TRUSTED_PROXIES` when the request came through one, so behind a TLS proxy
+the backend's own origin is `https://...`, security review r9 P2). The
 backend authenticates the Better-Auth session cookie itself (`BetterAuthHandler`), so every check a browser call
 depends on must be in the backend:
 
