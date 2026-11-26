@@ -153,6 +153,68 @@ public class MfaAndActiveDirectoryTests
         Assert.Equal("always", storedEval.AppliedThreshold);
     }
 
+    /// <summary>
+    /// <c>mfa-policy/me</c> matches the session's role ids (<c>system_admin</c>) against the rules' role names
+    /// (<c>SystemAdministrator</c>): every Heimdall role against the default policy (review r8 L4: a system
+    /// administrator used to fall through to the 7-day default although the policy says "always").
+    /// </summary>
+    [Theory]
+    [InlineData(HeimdallRoles.SystemAdmin, "always", "SystemAdministrator")]
+    [InlineData(HeimdallRoles.Engineer, "7d", "Engineer")]
+    [InlineData(HeimdallRoles.Technician, "30d", "Technician")]
+    [InlineData(HeimdallRoles.HeimdallAdmin, "7d", null)]
+    [InlineData(HeimdallRoles.Admin, "7d", null)]
+    [InlineData(HeimdallRoles.PlantDirector, "7d", null)]
+    [InlineData(HeimdallRoles.ItAdmin, "7d", null)]
+    [InlineData(HeimdallRoles.ItSiteAdmin, "7d", null)]
+    [InlineData(HeimdallRoles.EngineeringAdmin, "7d", null)]
+    [InlineData(HeimdallRoles.PlantEngineeringManager, "7d", null)]
+    [InlineData(HeimdallRoles.SeniorEngineeringManager, "7d", null)]
+    [InlineData(HeimdallRoles.GroupLeader, "7d", null)]
+    [InlineData(HeimdallRoles.ShiftLeader, "7d", null)]
+    [InlineData(HeimdallRoles.LeadEngineer, "7d", null)]
+    [InlineData(HeimdallRoles.ControlsEngineer, "7d", null)]
+    [InlineData(HeimdallRoles.OperativePlanner, "7d", null)]
+    [InlineData(HeimdallRoles.Operator, "7d", null)]
+    [InlineData(HeimdallRoles.Manager, "7d", null)]
+    [InlineData(HeimdallRoles.User, "7d", null)]
+    public void MfaEvaluation_ForSession_MatchesTheRoleIdAgainstTheRuleName(string role, string threshold, string? rule)
+    {
+        var result = MfaPolicyController.EvaluateForSession(MfaPolicyController.GetDefaultMfaPolicy(), new[] { role }, DateTimeOffset.UtcNow.AddMinutes(-5));
+        Assert.Equal(threshold, result.AppliedThreshold);
+        Assert.Equal(rule, result.MatchedRuleTarget);
+        Assert.Equal(threshold == "always", result.MfaRequired);
+    }
+
+    [Fact]
+    public void MfaEvaluation_ForSession_FailsClosed_AndTakesTheStrictestMatch()
+    {
+        var policy = MfaPolicyController.GetDefaultMfaPolicy();
+        var recent = DateTimeOffset.UtcNow.AddMinutes(-5);
+
+        // No role, or a role Heimdall does not know: the strictest role rule.
+        Assert.Equal("always", MfaPolicyController.EvaluateForSession(policy, Array.Empty<string>(), recent).AppliedThreshold);
+        Assert.Equal("always", MfaPolicyController.EvaluateForSession(policy, new[] { "intruder" }, recent).AppliedThreshold);
+        Assert.Equal("always", MfaPolicyController.EvaluateForSession(policy, new[] { HeimdallRoles.Technician, "intruder" }, recent).AppliedThreshold);
+        // Several roles (the dev administrator has six): the strictest rule among them.
+        Assert.Equal("always", MfaPolicyController.EvaluateForSession(policy, new[] { HeimdallRoles.Technician, HeimdallRoles.SystemAdmin }, recent).AppliedThreshold);
+        Assert.Equal("7d", MfaPolicyController.EvaluateForSession(policy, new[] { HeimdallRoles.Technician, HeimdallRoles.Engineer }, recent).AppliedThreshold);
+
+        // A rule may name the role by id or by display name.
+        var byId = new MfaPolicyDto
+        {
+            DefaultThreshold = "30d",
+            Rules = [new MfaGroupRuleDto { TargetType = "role", TargetName = "lead_engineer", TimeoutThreshold = "12h" }]
+        };
+        Assert.Equal("12h", MfaPolicyController.EvaluateForSession(byId, new[] { HeimdallRoles.LeadEngineer }, recent).AppliedThreshold);
+        Assert.Equal("12h", MfaPolicyController.EvaluateMfaInternal(byId, new MfaEvaluationRequestDto { Role = "LeadEngineer", LastMfaAt = recent }).AppliedThreshold);
+        Assert.Equal("30d", MfaPolicyController.EvaluateForSession(byId, new[] { HeimdallRoles.Engineer }, recent).AppliedThreshold);
+
+        // Sandbox: a stricter group rule is no longer hidden by a matching role rule.
+        var sandbox = MfaPolicyController.EvaluateMfaInternal(policy, new MfaEvaluationRequestDto { Role = "Technician", Groups = ["Maintenance Leads"], LastMfaAt = recent });
+        Assert.Equal("14d", sandbox.AppliedThreshold);
+    }
+
     /// <summary>Reading, writing and testing the policy stay SystemAdministration (review ssr-bff 4.9); only the caller's own outcome is open to every signed-in user.</summary>
     [Theory]
     [InlineData(nameof(MfaPolicyController.GetMfaPolicy), AuthorizationPolicies.SystemAdministration)]

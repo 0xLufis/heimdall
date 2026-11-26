@@ -86,18 +86,19 @@ public class MfaPolicyController : ControllerBase
     }
 
     /// <summary>
-    /// The stored policy evaluated for the caller: the role comes from the session (never the request), and
+    /// The stored policy evaluated for the caller: the roles come from the session (never the request), and
     /// <paramref name="lastMfaAt"/> is the caller's last MFA verification as the web app knows it. Any signed-in
     /// user may call it; it reveals only the outcome for themselves, not the policy (which stays
-    /// SystemAdministration).
+    /// SystemAdministration). The session carries no directory groups, so group rules do not apply here; a role
+    /// that is not a Heimdall role (or no role) gets the strictest role rule (<see cref="EvaluateForSession"/>).
     /// </summary>
     [HttpGet("me")]
     [Authorize]
     public async Task<ActionResult<MfaEvaluationResultDto>> EvaluateForCaller([FromQuery] DateTimeOffset? lastMfaAt, CancellationToken cancellationToken)
     {
         var policy = await LoadPolicyAsync(cancellationToken);
-        var role = User.FindFirst(ClaimTypes.Role)?.Value;
-        return Ok(EvaluateMfaInternal(policy, new MfaEvaluationRequestDto { Role = role, LastMfaAt = lastMfaAt }));
+        var roles = User.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
+        return Ok(EvaluateForSession(policy, roles, lastMfaAt));
     }
 
     /// <summary>The stored policy (<c>Auth.MfaPolicy</c>), or the default when it is unset or unreadable.</summary>
@@ -117,7 +118,7 @@ public class MfaPolicyController : ControllerBase
         }
     }
 
-    internal static MfaPolicyDto GetDefaultMfaPolicy()
+    public static MfaPolicyDto GetDefaultMfaPolicy()
     {
         return new MfaPolicyDto
         {
@@ -165,7 +166,42 @@ public class MfaPolicyController : ControllerBase
         };
     }
 
-    internal static MfaEvaluationResultDto EvaluateMfaInternal(MfaPolicyDto policy, MfaEvaluationRequestDto request)
+    /// <summary>The sandbox: one role (as typed by the administrator) and groups against the policy.</summary>
+    public static MfaEvaluationResultDto EvaluateMfaInternal(MfaPolicyDto policy, MfaEvaluationRequestDto request) =>
+        Evaluate(policy, string.IsNullOrWhiteSpace(request.Role) ? Array.Empty<string>() : new[] { request.Role }, request.Groups, request.LastMfaAt, unknownRoleFailsClosed: false);
+
+    /// <summary>
+    /// A session's roles against the policy. Fail closed: when the session has no role or a role that is not a
+    /// Heimdall role (<see cref="HeimdallRoles.All"/>), the strictest of the default and every role rule applies.
+    /// </summary>
+    public static MfaEvaluationResultDto EvaluateForSession(MfaPolicyDto policy, IReadOnlyCollection<string> roles, DateTimeOffset? lastMfaAt) =>
+        Evaluate(policy, roles, null, lastMfaAt, unknownRoleFailsClosed: true);
+
+    /// <summary>
+    /// The key a role rule and a role are compared by: letters and digits, lower case, "administrator" shortened to
+    /// "admin". Rules name roles by display name (<c>SystemAdministrator</c>, <c>LeadEngineer</c>, the web editor's
+    /// suggestions) or by id (<c>system_admin</c>, <c>lead_engineer</c>, the session's role claim); both give
+    /// <c>systemadmin</c> / <c>leadengineer</c>.
+    /// </summary>
+    public static string RoleKey(string role) =>
+        new string(role.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray()).Replace("administrator", "admin", StringComparison.Ordinal);
+
+    /// <summary>How long a threshold lets a verification last; shorter is stricter ("always" 0, "never" unlimited).</summary>
+    private static double ThresholdMinutes(string? threshold, int? customDays) => threshold?.Trim().ToLowerInvariant() switch
+    {
+        "always" => 0,
+        "never" => double.PositiveInfinity,
+        "12h" => 12 * 60,
+        "24h" => 24 * 60,
+        "7d" => 7 * 24 * 60,
+        "14d" => 14 * 24 * 60,
+        "30d" => 30 * 24 * 60,
+        "90d" => 90 * 24 * 60,
+        "custom" => (customDays ?? 7) * 24 * 60,
+        _ => 7 * 24 * 60
+    };
+
+    private static MfaEvaluationResultDto Evaluate(MfaPolicyDto policy, IReadOnlyCollection<string> roles, IReadOnlyCollection<string>? groups, DateTimeOffset? lastMfaAt, bool unknownRoleFailsClosed)
     {
         if (!policy.Enabled)
         {
@@ -177,40 +213,34 @@ public class MfaPolicyController : ControllerBase
             };
         }
 
-        var userRole = request.Role?.Trim() ?? string.Empty;
-        var userGroups = request.Groups?.Select(g => g.Trim()).Where(g => !string.IsNullOrEmpty(g)).ToList() ?? new List<string>();
+        var roleKeys = roles.Where(r => !string.IsNullOrWhiteSpace(r)).Select(RoleKey).ToHashSet();
+        var userGroups = groups?.Select(g => g.Trim()).Where(g => !string.IsNullOrEmpty(g)).ToList() ?? new List<string>();
+        var forced = policy.Rules.Where(r => r.ForceMfa && !string.IsNullOrWhiteSpace(r.TargetName)).ToList();
+        static bool IsRoleRule(MfaGroupRuleDto r) => string.Equals(r.TargetType, "role", StringComparison.OrdinalIgnoreCase);
 
-        MfaGroupRuleDto? matchedRule = null;
+        // Every rule that names one of the caller's roles or groups; the strictest of them applies (a role rule no
+        // longer hides a stricter group rule).
+        var candidates = forced.Where(r =>
+                (IsRoleRule(r) && roleKeys.Contains(RoleKey(r.TargetName)))
+                || (string.Equals(r.TargetType, "group", StringComparison.OrdinalIgnoreCase) && userGroups.Any(g => g.Equals(r.TargetName.Trim(), StringComparison.OrdinalIgnoreCase))))
+            .Select(r => (Rule: (MfaGroupRuleDto?)r, Threshold: (string?)r.TimeoutThreshold))
+            .ToList();
 
-        if (!string.IsNullOrEmpty(userRole))
+        var known = HeimdallRoles.All.Select(RoleKey).ToHashSet();
+        var unknownRole = unknownRoleFailsClosed && (roleKeys.Count == 0 || roleKeys.Any(k => !known.Contains(k)));
+        if (unknownRole)
         {
-            matchedRule = policy.Rules.FirstOrDefault(r =>
-                r.TargetType.Equals("role", StringComparison.OrdinalIgnoreCase) &&
-                r.TargetName.Equals(userRole, StringComparison.OrdinalIgnoreCase) &&
-                r.ForceMfa);
+            // Fail closed: a role the platform does not know could be any of them, so it gets the strictest.
+            candidates.AddRange(forced.Where(IsRoleRule).Select(r => (Rule: (MfaGroupRuleDto?)r, Threshold: (string?)r.TimeoutThreshold)));
+        }
+        if (candidates.Count == 0 || unknownRole)
+        {
+            candidates.Add((Rule: null, Threshold: (string?)policy.DefaultThreshold));
         }
 
-        if (matchedRule == null && userGroups.Count > 0)
-        {
-            matchedRule = policy.Rules.FirstOrDefault(r =>
-                r.TargetType.Equals("group", StringComparison.OrdinalIgnoreCase) &&
-                userGroups.Any(ug => ug.Equals(r.TargetName, StringComparison.OrdinalIgnoreCase)) &&
-                r.ForceMfa);
-        }
-
-        var threshold = matchedRule?.TimeoutThreshold ?? policy.DefaultThreshold;
-
-        if (matchedRule != null && !matchedRule.ForceMfa)
-        {
-            return new MfaEvaluationResultDto
-            {
-                MfaRequired = false,
-                Reason = $"MFA explicitly exempt for {matchedRule.TargetType} '{matchedRule.TargetName}'.",
-                MatchedRuleTarget = matchedRule.TargetName,
-                AppliedThreshold = "exempt",
-                IsExpired = false
-            };
-        }
+        var chosen = candidates.OrderBy(c => ThresholdMinutes(c.Threshold, c.Rule?.CustomDays)).First();
+        var matchedRule = chosen.Rule;
+        var threshold = string.IsNullOrWhiteSpace(chosen.Threshold) ? "7d" : chosen.Threshold.Trim();
 
         if (threshold.Equals("always", StringComparison.OrdinalIgnoreCase))
         {
@@ -238,7 +268,7 @@ public class MfaPolicyController : ControllerBase
             };
         }
 
-        if (request.LastMfaAt == null)
+        if (lastMfaAt == null)
         {
             return new MfaEvaluationResultDto
             {
@@ -250,19 +280,9 @@ public class MfaPolicyController : ControllerBase
             };
         }
 
-        var minutes = threshold switch
-        {
-            "12h" => 12 * 60,
-            "24h" => 24 * 60,
-            "7d" => 7 * 24 * 60,
-            "14d" => 14 * 24 * 60,
-            "30d" => 30 * 24 * 60,
-            "90d" => 90 * 24 * 60,
-            "custom" => (matchedRule?.CustomDays ?? 7) * 24 * 60,
-            _ => 7 * 24 * 60
-        };
+        var minutes = ThresholdMinutes(threshold, matchedRule?.CustomDays);
 
-        var expiresAt = request.LastMfaAt.Value.AddMinutes(minutes);
+        var expiresAt = lastMfaAt.Value.AddMinutes(minutes);
         var now = DateTimeOffset.UtcNow;
         var isExpired = now >= expiresAt;
 
