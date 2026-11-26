@@ -426,8 +426,14 @@ public class IdentityAuthorizationTests
         Assert.NotNull(entry!.Mac);
         var raised = new CachedAuthSession
         {
-            UserId = entry.UserId, Email = entry.Email, Name = entry.Name, Role = HeimdallRoles.SystemAdmin,
-            Permissions = entry.Permissions, OrgId = entry.OrgId, CachedUntilUnixMs = entry.CachedUntilUnixMs, Mac = entry.Mac
+            UserId = entry.UserId,
+            Email = entry.Email,
+            Name = entry.Name,
+            Role = HeimdallRoles.SystemAdmin,
+            Permissions = entry.Permissions,
+            OrgId = entry.OrgId,
+            CachedUntilUnixMs = entry.CachedUntilUnixMs,
+            Mac = entry.Mac
         };
         await cache.SetAsync(BetterAuthHandler.SessionCacheKey("tok-real"), raised, TimeSpan.FromMinutes(5));
         Assert.Equal(new[] { HeimdallRoles.Operator }, Roles(await AuthenticateAsync(WithSessionCookie("tok-real"), factory, "Production", cache)));
@@ -447,6 +453,7 @@ public class IdentityAuthorizationTests
         Assert.False(signer.Verify(entry, "other-token", now));                      // copied to another token's key
         Assert.False(signer.Verify(entry, "tok", now.AddSeconds(31)));               // replayed after its lifetime
         Assert.False(new SessionCacheSigner("another-backend-key-of-32-characters-!!").Verify(entry, "tok", now)); // another key
+        Assert.True(BetterAuthHandler.SessionCacheTtl <= TimeSpan.FromSeconds(30));  // r9 P1: the revocation window
     }
 
     // ------------------------------------------------------------------------------------------

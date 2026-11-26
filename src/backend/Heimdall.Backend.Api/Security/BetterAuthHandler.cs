@@ -98,8 +98,13 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
     /// <summary>Prefix shared by every Heimdall API key; such a value is never a session token.</summary>
     public const string ApiKeyPrefix = "hmd_";
 
-    /// <summary>How long a resolved session (role, active organization) is cached before the database is asked again.</summary>
-    public static readonly TimeSpan SessionCacheTtl = TimeSpan.FromMinutes(5);
+    /// <summary>
+    /// How long a resolved session (role, active organization) is used from the cache before the database is asked
+    /// again, on any instance and in any tier (the signed <see cref="CachedAuthSession.CachedUntilUnixMs"/>). It bounds
+    /// how long a signed-out, banned or demoted session keeps working where the BFF's eviction did not reach
+    /// (another backend instance's memory, an eviction call that failed): security review r9 P1, was 5 minutes.
+    /// </summary>
+    public static readonly TimeSpan SessionCacheTtl = TimeSpan.FromSeconds(30);
 
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
     private readonly ICacheService? _cacheService;

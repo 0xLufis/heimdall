@@ -746,9 +746,13 @@ depends on must be in the backend:
   (`backend:auth-session:v2:<hash>`), so Redis holds no usable token. Before, a `better-auth:session:<any string>`
   entry written into Redis made `Authorization: Bearer <that string>` whatever role the entry named (system
   administrator included); now an unsigned, changed, copied or expired entry is ignored and the database decides. An
-  entry is used for at most 5 minutes after the backend read the row. The BFF evicts the entry
+  entry is used for at most **30 seconds** after the backend read the row (was 5 minutes). The BFF evicts the entry
   right after a sign-out, ban, role, organisation or membership change (`POST /api/v1/auth/session/evict`, best
   effort, 1.5 s timeout), which removes it from Redis and from the memory of the instance that receives the call.
+  **Worst case:** a signed-out, banned or demoted session keeps its former rights on `/api/v1` and `/hubs` for up to
+  30 seconds on another backend instance (its memory copy), or on any instance when the eviction call failed. A
+  SignalR connection keeps the claims it was opened with until it reconnects. The handler does not check
+  `auth.user.banned` itself: Better-Auth deletes a banned user's sessions.
 * **Tenant from the session only.** No endpoint reads a client `X-Organization-Id`; a platform administrator's task
   board task or task tracker connection belongs to the session's active organisation (or the one named in the body).
   The BFF sends none either (its calls carry the session bearer only).
