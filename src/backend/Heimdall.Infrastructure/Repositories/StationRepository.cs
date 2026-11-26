@@ -100,7 +100,9 @@ public class StationRepository : IStationRepository
 
         if (!string.IsNullOrEmpty(name)) machine.Name = name;
         if (!string.IsNullOrEmpty(customIdentifier)) machine.CustomIdentifier = customIdentifier;
-        if (!string.IsNullOrEmpty(pinnedObjectHandle)) machine.PinnedObjectHandle = pinnedObjectHandle;
+        // Absent (null) leaves the pin; an empty or blank handle unpins the station (the web app's Unpin sends ""),
+        // like ControllerRepository.UpdateAsync does for client PCs.
+        if (pinnedObjectHandle != null) machine.PinnedObjectHandle = string.IsNullOrWhiteSpace(pinnedObjectHandle) ? null : pinnedObjectHandle.Trim();
         if (!string.IsNullOrEmpty(organizationId)) machine.OrganizationId = organizationId;
         if (spoc != null) machine.Spoc = spoc;
         if (spocUserId != null) machine.SpocUserId = spocUserId;

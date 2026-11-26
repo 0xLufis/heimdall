@@ -707,6 +707,10 @@ Controller bindings belong to both ends: `controllerIds` on `PUT /api/v1/Machine
 removes a shared client PC (or shared station) there gets `403` and nothing changes; bindings left as they are, and
 unknown or invisible ids, are not checked (ignored as before). Omitting `controllerIds` leaves the bindings untouched.
 
+The floor-plan pin: `pinnedObjectHandle` on `PUT /api/v1/Machine/{id}` sets the pin (trimmed); an empty or blank
+string unpins the station; omitting it (or `null`) leaves the pin as it is. `PUT /api/v1/ClientPc/{id}` treats a client
+PC's pin the same way.
+
 #### `POST /api/v1/Component/assign-part`
 
 Puts an inventory part into a slot of a station (`ComponentManagement`): a new slot, or a swap on `existingComponentId`
