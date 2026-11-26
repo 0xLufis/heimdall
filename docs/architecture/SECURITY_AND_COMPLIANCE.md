@@ -235,6 +235,35 @@ To eliminate the risk of unauthorized remote command execution, edge agents exec
 3. **Edge Verification**: `CommandAuthenticator` (agent, `CommandHandling/`) rebuilds the envelope with the agent's own machine identifier (a command for another machine fails even if its target field is rewritten), checks the validity window (5 minutes clock skew tolerated, so agents need a synchronised clock (NTP); the backend measures each agent's offset from its live reports and records an `AgentClock` event when it exceeds the tolerance; lifetime at most 7 days) and the signature against `ServerPublicKey`, then records the nonce in `state/command-nonces.json` (`CommandReplayGuard`, kept until the command expired, survives restarts). A replayed, re-typed, altered, expired or misaddressed command is rejected. An accepted `UPDATE_CONFIG` / `SET_MASTER_POLICY` payload is applied without a second payload-signature check, but it may not weaken verification: a payload that turns on `AllowUnsignedCommands`, `AllowLegacyCommandSignatures` or `AllowUnsignedPlugins`, clears `ServerPublicKey` or moves `Environment` away from `Production` is rejected as a whole (`ConfigurationService.WeakensCommandSecurity`); those switches are changed in `agent.json` on the host. On the backend, `update-config` lets an `EndpointConfigManagement` holder change operational settings only (`AgentConfigUpdatePolicy`: intervals, limits, recipe watch directories, plugin restart and per-plugin settings, PLC drivers, and the trust bundle only as the backend's exact current bundle); trust and transport anchors (`ServerPublicKey`, `TrustedCaCertificatesPem`, `BackendUrl`, authentication, MQTT / TLS, plugin policy switches, directories, extension API, encryption and PII settings) and unknown keys need `SystemAdministration` (403), so an endpoint manager cannot re-point an agent at another broker or key.
 4. **Fail-Secure Rejection**: If the signature does not match or is empty, the command is rejected (`ErrorCode.SignatureVerificationFailed`). Without a `ServerPublicKey` every command is rejected. The development switch `AllowUnsignedCommands` (accept unsigned commands without a key) exists only in dev-feature builds (`HEIMDALL_DEV`) and is refused there too while `agent.json` says `"Environment": "Production"` (the default); release builds ignore it and log that they do. The agent logs the rejection and reports the outcome of every command on its events topic (source `AgentCommand`: type, nonce, outcome and reason, never the payload); the backend stores it in `backend.agent_events` and marks the command `failed` with the reason (or `completed`).
 
+5. **Open risk: the broker does not prove a device's identity** (security review r10 C-1, owner decision pending). The
+   broker admits an agent by the one fleet-wide `HEIMDALL_AGENT_KEY` and binds the connection to the device the user
+   name `heimdall_agent:<machine identifier>` claims (`MqttBrokerService`). The topic ACL keeps honest agents apart, but
+   anyone holding the key (it is on every agent host of every organisation and crosses the network in clear text on the
+   embedded broker's TCP 1883) can connect as any device: read that device's commands, have its queued commands
+   delivered and counted (a forged `system_info`), and forge its telemetry, inventory, events and command outcomes.
+   Signatures still stop forged or redirected commands. Commands are signed, not encrypted: no per-device key exists
+   (the agent holds only the server's public key; agents have no device certificate or registered key pair), so the
+   secret fields of `UPDATE_CONFIG` (PLC driver passwords, PFX passwords) and of `PLUGIN_CONTROL` configure payloads can
+   be read by such a client, and are stored in clear in `queued_agent_commands`. Options, with what each needs:
+   * **Per-device broker credentials issued at claim confirmation**: the backend issues a random secret per client PC
+     (hashed on `client_pcs`, a new column, so an EF migration) when the PC is adopted or a system administrator confirms
+     its claim, and sends it once in a signed command; the broker then requires `password == secret(machine id)` for a
+     known device and keeps the shared key only for the first report of an unknown device (enrolment, already
+     rate-limited). Agent: store the secret in the protected state directory and use it as the MQTT password. Backend:
+     secret issue, rotation and revocation, broker check. The first delivery travels over the same channel, so it should
+     be combined with TLS on the broker.
+   * **Mutual TLS with the Heimdall PKI**: each agent gets a computer certificate (`urn:heimdall:machine:<id>` URI SAN)
+     from the existing CA at enrolment (CSR from the agent, key never leaves the host); the broker requires a client
+     certificate and binds the identity to the certificate's machine URI instead of the user name. Agent: key generation,
+     CSR, renewal. Broker: TLS endpoint with client-certificate validation against the trust store, revocation checks.
+     Backend: enrolment endpoint or command, mapping (exists: `PkiService.ResolveWorkstationAsync`). Migration: none for
+     the identity itself; agents without a certificate need a transition window. This also gives every device a public
+     key, so secret-bearing command fields could be encrypted to it.
+   Recommendation: mutual TLS, because it removes the shared secret, protects the transport and gives the per-device key
+   for encrypting command secrets; per-device passwords are the smaller step if TLS on the broker is not deployed. Until
+   then: treat `HEIMDALL_AGENT_KEY` as a fleet secret, keep the broker port on the OT network only, and rotate the key
+   after any agent host is compromised. Tracked in `docs/TODO/agent.TODO.md` ("Device identity on the broker").
+
 ---
 
 ## 5. Personal Data in Agent File Reports

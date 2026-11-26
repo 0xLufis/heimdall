@@ -32,6 +32,13 @@
 - [ ] Health endpoint convention for process service plugins (today: alive = healthy).
 - [ ] `PLUGIN_CONTROL` configure payloads with secrets (e.g. the kiosk token) are stored in plain text in `queued_agent_commands` like `UPDATE_CONFIG`; encrypt command payloads at rest.
 
+## Device identity on the broker (security review r10 C-1, owner decision)
+
+- [ ] The broker accepts the fleet-wide `HEIMDALL_AGENT_KEY` and takes the device identity from the claimed user name, so any key holder can read another device's commands (including `UPDATE_CONFIG` PLC and PFX passwords; commands are signed, not encrypted, and no per-device key exists to encrypt them to) and forge its reports. Options and what each needs are in `SECURITY_AND_COMPLIANCE.md` section 4, item 5:
+  - per-device broker credentials issued at claim confirmation (new hashed column on `client_pcs` and an EF migration; signed delivery command; agent stores the secret in its state directory; broker checks it for known devices, shared key only for first enrolment);
+  - mutual TLS with the existing Heimdall PKI (agent key pair and CSR, computer certificate with the machine URI SAN, broker TLS endpoint with client-certificate validation and revocation, identity from the certificate; no migration, a transition window for agents without a certificate). Recommended: it also gives each device a key to encrypt command secrets to.
+- [ ] Once a per-device key exists: encrypt secret-bearing command fields (`UPDATE_CONFIG` PLC passwords, PFX passwords, `PLUGIN_CONTROL` configure secrets) to the device, and at rest in `queued_agent_commands`.
+
 ## Kiosk browser (`heimdall.kiosk-browser`)
 
 - [x] Headless / Kiosk / App modes; Edge / Chrome / Chromium discovery on Windows and Linux; dedicated profile; loopback DevTools; health via `/json/version` + page target; restart with back-off; `Browser.close` then kill on stop.
