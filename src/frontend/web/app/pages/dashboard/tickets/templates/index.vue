@@ -27,14 +27,15 @@ import { Input } from '~/components/ui/input'
 import { Badge } from '~/components/ui/badge'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '~/components/ui/card'
 import {
-  ERROR_TEMPLATES, CATEGORIES, MACHINE_TYPES, TECHNOLOGIES,
+  CATEGORIES, MACHINE_TYPES, TECHNOLOGIES,
   exportTwinCatDutXml
 } from '~/utils/errorTemplateEngine'
 import type { ErrorCatalogInfo, ErrorTemplate, ErrorTemplateVersion } from '~/types/maintenance'
 import { listItemContext } from '~/utils/contextMenuActions'
 import RbacButton from '~/components/common/RbacButton.vue'
 import { useRbacPermission } from '~/composables/useRbacPermission'
-import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage, pageLoadFailure, type PageLoadFailure } from '~/utils/fetchError'
+import PageState from '~/components/common/PageState.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 
@@ -60,7 +61,9 @@ function clearFilters() {
   selectedTechnology.value = 'All'
   searchQuery.value = ''
 }
-const templates = ref<ErrorTemplate[]>([...ERROR_TEMPLATES])
+const templates = ref<ErrorTemplate[]>([])
+/** The last list load failed: shown in place of the list (`pageLoadFailure`); cleared by the next successful load. */
+const loadFailure = ref<PageLoadFailure | null>(null)
 
 // Create / Edit modal state
 const showForm = ref(false)
@@ -104,27 +107,15 @@ async function fetchTemplates() {
       }
       templates.value = list
     }
-  } catch {
-    let local = [...ERROR_TEMPLATES]
-    if (activeCategory.value !== 'All') {
-      local = local.filter(t => t.category.toLowerCase() === activeCategory.value.toLowerCase())
-    }
-    if (selectedMachineType.value !== 'All') {
-      local = local.filter(t => t.affectedMachineTypes?.includes(selectedMachineType.value))
-    }
-    if (selectedTechnology.value !== 'All') {
-      local = local.filter(t => t.assignedTechnologies?.includes(selectedTechnology.value))
-    }
-    if (searchQuery.value.trim()) {
-      const q = searchQuery.value.toLowerCase().trim()
-      local = local.filter(t =>
-        t.errorCode.toLowerCase().includes(q) ||
-        t.shortDescription.toLowerCase().includes(q) ||
-        t.detailedDescription.toLowerCase().includes(q) ||
-        t.defaultTags.some(tag => tag.toLowerCase().includes(q))
-      )
-    }
-    templates.value = local
+    loadFailure.value = null
+  } catch (caught) {
+    // No invented list: the built-in catalogue is not what is stored, so a failed load shows the failure
+    // (no access or an error with a retry) in place of the list, never the catalogue as if it were stored.
+    templates.value = []
+    loadFailure.value = pageLoadFailure(caught, {
+      forbidden: 'Ticket templates are shown to signed-in users. Sign in again if your session has ended.',
+      fallback: 'The ticket templates could not be loaded.'
+    })
   } finally {
     isLoading.value = false
   }
@@ -380,8 +371,7 @@ function changeKindLabels(kind: string) {
   return kind.split(',').map(k => k.trim()).filter(Boolean)
 }
 
-// Skeleton grid in the server render and until the first list load settles: the built-in catalogue
-// the list starts from is only the offline fallback, so it is not shown as if it were loaded data.
+// Skeleton grid until the first list load settles; a failed load shows the failure instead of the list.
 // Filter and search reloads keep the grid on screen (dimmed while they run).
 const { showSkeleton, track: trackInitialLoad } = useInitialLoad()
 
@@ -528,6 +518,14 @@ onMounted(async () => {
 
     <!-- Template Grid -->
     <SkeletonCardGrid v-if="showSkeleton" :count="6" grid-class="grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" card-class="h-72" data-testid="templates-skeleton" />
+    <PageState
+      v-else-if="loadFailure"
+      :kind="loadFailure.kind"
+      entity="template list"
+      :message="loadFailure.message"
+      data-testid="templates-load-failure"
+      @retry="fetchTemplates"
+    />
     <EmptyState
       v-else-if="templates.length === 0 && filtersActive"
       :icon="FileWarning"
