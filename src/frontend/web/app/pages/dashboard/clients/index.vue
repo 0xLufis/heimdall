@@ -250,7 +250,7 @@ const handleUnpinFromDialog = async (type: 'machine' | 'client', targetId: strin
     if (type === 'client') {
       await updateControllerPin(targetId, '')
     } else {
-      await updateStationPin(targetId, '', [])
+      await updateStationPin(targetId, '')
     }
     await Promise.all([fetchControllers(true), fetchStations()])
   } catch (e) {

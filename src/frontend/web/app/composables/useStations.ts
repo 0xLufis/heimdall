@@ -62,18 +62,23 @@ export const useStations = (options: UseStationsOptions = {}) => {
     return created
   }
 
-  const updateStationPin = async (stationId: string, handle: string, controllerIds: string[] = []) => {
+  /**
+   * Sets the station's floor-plan pin (an empty handle unpins it). Controller bindings are replaced only when
+   * `controllerIds` is passed; omitting it leaves them untouched, so unpinning a station does not also detach its
+   * controllers (the backend refuses detaching a shared controller for organisation users, 403).
+   */
+  const updateStationPin = async (stationId: string, handle: string, controllerIds?: string[]) => {
     const station = stations.value.find(s => s.id === stationId)
     if (!station) return
 
-    const payload = {
+    const payload: Record<string, unknown> = {
       id: station.id,
       name: station.name,
       customIdentifier: station.customIdentifier,
       pinnedObjectHandle: handle,
-      organizationId: station.organizationId,
-      controllerIds
+      organizationId: station.organizationId
     }
+    if (controllerIds) payload.controllerIds = controllerIds
 
     await apiV1(`Machine/${stationId}`, {
       method: 'PUT',

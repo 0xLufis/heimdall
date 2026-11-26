@@ -421,7 +421,7 @@ async function onPin(type: 'machine' | 'client' | 'lateral', targetId: string, a
 async function onUnpin(type: 'machine' | 'client', targetId: string) {
   try {
     if (type === 'client') await updateControllerPin(targetId, '')
-    else await updateStationPin(targetId, '', [])
+    else await updateStationPin(targetId, '')
     await Promise.all([fetchControllers(true), fetchStations()])
   } catch (e) {
     console.error('Failed to unpin:', e)

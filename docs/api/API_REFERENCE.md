@@ -224,7 +224,8 @@ delete it, or set / clear its VNC link (`{ host, port, path, secure }`; `GET ...
 the PC, except `403` for a PC without an organisation unless the caller has `SystemAdministration`).
 `EndpointConfigManagement`. `404` for a PC of another organisation; a PC without an organisation (shared, e.g.
 auto-registered) is read-only for tenant callers (`403`, `ApiError` `AccessDenied`) and changed only by platform
-administrators. The host name of a PC with a reporting agent (a machine identifier and at least one report) is the
+administrators, also through bindings: `controlledMachineIds` that add or remove a shared station are `403` for a
+tenant (and so are `controllerIds` of `PUT /api/v1/Machine/{id}` that add or remove a shared PC). The host name of a PC with a reporting agent (a machine identifier and at least one report) is the
 agent's: changing it needs `SystemAdministration` (`403` otherwise; sending the current name is accepted); for an
 agentless PC it must be a host name or an IP address (`400`). The same for its MAC address (reports are matched by
 it, and the agent sets it with every report): `403` for another value without `SystemAdministration`, the current one
@@ -682,6 +683,10 @@ the platform scope: for a tenant caller `PUT /api/v1/Machine/{id}`, `PUT .../sta
 A hierarchy change needs write access to both stations: `PUT /api/v1/Machine/{id}` with a `parentMachineId` of a
 shared station, or detaching a sub-station from a shared parent, is `403` for a tenant too. Another organisation's
 station is `404` as before.
+Controller bindings belong to both ends: `controllerIds` on `PUT /api/v1/Machine/{id}` (and `controlledMachineIds` on
+`PUT /api/v1/ClientPc/{id}`) change only bindings whose other end the caller may change too. A tenant that adds or
+removes a shared client PC (or shared station) there gets `403` and nothing changes; bindings left as they are, and
+unknown or invisible ids, are not checked (ignored as before). Omitting `controllerIds` leaves the bindings untouched.
 
 #### `PUT /api/v1/Machine/{id}/status`
 

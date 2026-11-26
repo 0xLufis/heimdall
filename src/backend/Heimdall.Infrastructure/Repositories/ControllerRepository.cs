@@ -385,14 +385,20 @@ public class ControllerRepository : IControllerRepository
 
         if (controlledMachineIds != null)
         {
-            pc.ControlledMachines.Clear();
-            foreach (var machineId in controlledMachineIds)
+            // A binding belongs to both ends: a station the caller may not change (a shared, organisation-less one for a
+            // tenant) is neither bound nor unbound here. Unchanged bindings stay; unknown or invisible ids are ignored.
+            var wanted = controlledMachineIds.ToHashSet();
+            foreach (var bound in pc.ControlledMachines.Where(m => !wanted.Contains(m.Id)).ToList())
+            {
+                TenantWriteScope.EnsureMayChange(_context, bound.OrganizationId);
+                pc.ControlledMachines.Remove(bound);
+            }
+            foreach (var machineId in wanted.Where(id => pc.ControlledMachines.All(m => m.Id != id)))
             {
                 var existingMachine = await _context.Machines.FindAsync(machineId);
-                if (existingMachine != null)
-                {
-                    pc.ControlledMachines.Add(existingMachine);
-                }
+                if (existingMachine == null) continue;
+                TenantWriteScope.EnsureMayChange(_context, existingMachine.OrganizationId);
+                pc.ControlledMachines.Add(existingMachine);
             }
         }
 

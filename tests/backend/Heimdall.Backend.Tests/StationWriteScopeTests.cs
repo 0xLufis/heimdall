@@ -123,4 +123,48 @@ public class StationWriteScopeTests
         Assert.Equal("ST-GLOBAL2", global.Name);
         Assert.Equal("decommissioned", global.Status);
     }
+
+    [Fact]
+    public async Task Tenant_CannotBindOrUnbind_ASharedClientPcOrStation_OnEitherEnd()
+    {
+        // Security review r9 B-3: shared client PCs are read-only for tenants, also through station bindings.
+        var plant = Seed("station-bindings");
+        var sharedPc = new ClientPc { Id = Guid.NewGuid(), Name = "KIOSK-G", Hostname = "KIOSK-G", MacAddress = "02:00:00:00:0B:01", OrganizationId = null };
+        var ownPc = new ClientPc { Id = Guid.NewGuid(), Name = "PC-A", Hostname = "PC-A", MacAddress = "02:00:00:00:0B:02", OrganizationId = "org-a" };
+        var boundOwn = new Machine { Id = Guid.NewGuid(), Name = "ST-A-BOUND", Status = "active", OrganizationId = "org-a" };
+        await using (var db = plant.Factory.CreateDbContext())
+        {
+            db.ClientPcs.AddRange(sharedPc, ownPc);
+            db.Machines.Add(boundOwn);
+            await db.SaveChangesAsync();
+        }
+        // A platform administrator bound the shared kiosk to one of org-a's stations.
+        await using (var platform = Scoped(plant.Factory, null))
+        {
+            await new StationRepository(platform).UpdateAsync(boundOwn.Id, null, null, null, null, new List<Guid> { sharedPc.Id });
+        }
+
+        await using (var db = Scoped(plant.Factory, "org-a"))
+        {
+            var stations = new StationRepository(db);
+            var pcs = new ControllerRepository(db);
+            // Station side: the shared PC is neither added to an own station nor removed from one.
+            await Assert.ThrowsAsync<TenantWriteDeniedException>(() => stations.UpdateAsync(plant.Own.Id, null, null, null, null, new List<Guid> { sharedPc.Id }));
+            await Assert.ThrowsAsync<TenantWriteDeniedException>(() => stations.UpdateAsync(boundOwn.Id, null, null, null, null, new List<Guid>()));
+            // PC side: a shared station is neither added to an own PC nor removed from it.
+            await Assert.ThrowsAsync<TenantWriteDeniedException>(() => pcs.UpdateAsync(ownPc.Id, null, null, null, null, new List<Guid> { plant.Global.Id }));
+        }
+        await using (var db = Scoped(plant.Factory, "org-a"))
+        {
+            // Keeping the shared binding while adding the tenant's own PC is fine.
+            Assert.NotNull(await new StationRepository(db).UpdateAsync(boundOwn.Id, null, null, null, null, new List<Guid> { sharedPc.Id, ownPc.Id }));
+        }
+
+        await using var check = plant.Factory.CreateDbContext();
+        var links = await check.StationControllers.Select(l => new { l.MachineId, l.ClientPcId }).ToListAsync();
+        Assert.DoesNotContain(links, l => l.MachineId == plant.Own.Id);
+        Assert.DoesNotContain(links, l => l.MachineId == plant.Global.Id);
+        Assert.Contains(links, l => l.MachineId == boundOwn.Id && l.ClientPcId == sharedPc.Id);
+        Assert.Contains(links, l => l.MachineId == boundOwn.Id && l.ClientPcId == ownPc.Id);
+    }
 }

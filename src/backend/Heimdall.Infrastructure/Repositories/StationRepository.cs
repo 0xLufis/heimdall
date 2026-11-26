@@ -121,14 +121,21 @@ public class StationRepository : IStationRepository
 
         if (controllerIds != null)
         {
-            machine.Controllers.Clear();
-            foreach (var pcId in controllerIds)
+            // A binding belongs to both ends: a client PC the caller may not change (a shared, organisation-less one for a
+            // tenant) is neither bound nor unbound here, so a shared kiosk never starts serving a tenant's station.
+            // Unchanged bindings stay as they are; unknown or invisible ids are ignored as before.
+            var wanted = controllerIds.ToHashSet();
+            foreach (var bound in machine.Controllers.Where(pc => !wanted.Contains(pc.Id)).ToList())
+            {
+                TenantWriteScope.EnsureMayChange(_context, bound.OrganizationId);
+                machine.Controllers.Remove(bound);
+            }
+            foreach (var pcId in wanted.Where(id => machine.Controllers.All(pc => pc.Id != id)))
             {
                 var existingPc = await _context.ClientPcs.FindAsync(pcId);
-                if (existingPc != null)
-                {
-                    machine.Controllers.Add(existingPc);
-                }
+                if (existingPc == null) continue;
+                TenantWriteScope.EnsureMayChange(_context, existingPc.OrganizationId);
+                machine.Controllers.Add(existingPc);
             }
         }
 
