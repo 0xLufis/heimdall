@@ -330,10 +330,66 @@ public class DelegationController : ControllerBase
     public Task<ActionResult<MachineDedicationsDto>> GetMachineDedications(Guid machineId)
         => GetMachineDedications(machineId.ToString());
 
+    /// <summary>The machine a dedication route names (id, custom identifier or name; tenant-filtered), as the service finds it.</summary>
+    private Task<Machine?> FindDedicationMachineAsync(string machineIdentifier)
+    {
+        Guid? id = Guid.TryParse(machineIdentifier, out var parsed) ? parsed : null;
+        return _context.Machines.AsNoTracking().FirstOrDefaultAsync(m =>
+            (id.HasValue && m.Id == id.Value) || m.CustomIdentifier == machineIdentifier || m.Name == machineIdentifier);
+    }
+
+    /// <summary>
+    /// The checks of <c>TechnicianController</c>'s dedications for the machine dedication routes (review r9 C-2): the
+    /// machine row is the tenant's own (global machines are read-only for tenants, 403), a person exists, is a member of
+    /// the organisation and may be dedicated by the caller (<see cref="DedicationChecks"/>, 400 / 403), a group is a
+    /// personnel group the caller can see (400). Null when the dedication may go ahead (or the machine is unknown: the
+    /// service answers 404).
+    /// </summary>
+    private async Task<ActionResult?> CheckMachineDedicationAsync(string machineIdentifier, string targetType, string? targetId)
+    {
+        var machine = await FindDedicationMachineAsync(machineIdentifier);
+        if (machine == null) return null;
+        TenantWriteScope.EnsureMayChange(_context, machine.OrganizationId);
+        if (string.Equals(targetType, "group", StringComparison.OrdinalIgnoreCase))
+        {
+            return Guid.TryParse(targetId, out var groupId) && await _context.PersonnelGroups.AsNoTracking().AnyAsync(g => g.Id == groupId)
+                ? null
+                : BadRequest(new ApiError(ErrorCode.InvalidInput, $"targetId '{targetId}' is not a personnel group."));
+        }
+        if (string.IsNullOrWhiteSpace(targetId)) return null; // the service answers 400
+        return await DedicationChecks.CheckAsync(_context, User, "machine", new[] { ("targetId", (string?)targetId) },
+            DedicationChecks.MemberOrganization(TenantScopeMiddleware.RequestScope(HttpContext), machine.OrganizationId));
+    }
+
+    /// <summary>
+    /// Removing machine dedications: the machine row is the tenant's own, and the caller could have made every person
+    /// dedication it removes (<see cref="DedicationGovernance"/>; 403 otherwise).
+    /// </summary>
+    private async Task<ActionResult?> CheckMachineDedicationRemovalAsync(string machineIdentifier, string? targetId, string? technology)
+    {
+        var machine = await FindDedicationMachineAsync(machineIdentifier);
+        if (machine == null) return null;
+        TenantWriteScope.EnsureMayChange(_context, machine.OrganizationId);
+        var target = machine.Id.ToString();
+        var people = await _context.TechnicianRules.AsNoTracking()
+            .Where(r => r.ScopeType == "machine" && r.TargetId == target && (r.AssignedByRole == null || r.AssignedByRole != "group"))
+            .Where(r => string.IsNullOrWhiteSpace(targetId) || r.TechnicianId == targetId)
+            .Where(r => string.IsNullOrWhiteSpace(technology) || r.CategoryFilter == technology || (technology == "General" && string.IsNullOrEmpty(r.CategoryFilter)))
+            .Select(r => r.TechnicianId)
+            .ToListAsync();
+        foreach (var person in people.Distinct())
+        {
+            var refusal = await DedicationChecks.CheckAsync(_context, User, "machine", new[] { ("technicianId", (string?)person) }, null, checkUsersExist: false);
+            if (refusal != null) return refusal;
+        }
+        return null;
+    }
+
     [HttpPost("machine/{machineId}/dedicate")]
     [Authorize(Policy = AuthorizationPolicies.DelegationManagement)]
     public async Task<ActionResult<MachineDedicationsDto>> DedicateToMachine(string machineId, [FromBody] DedicationAssignmentRequest request)
     {
+        if (await CheckMachineDedicationAsync(machineId, request.TargetType, request.TargetId) is { } refused) return refused;
         try
         {
             var result = await _delegationService.DedicateToMachineAsync(machineId, request);
@@ -360,6 +416,7 @@ public class DelegationController : ControllerBase
         [FromQuery] string? targetId = null,
         [FromQuery] string? technology = null)
     {
+        if (await CheckMachineDedicationRemovalAsync(machineId, targetId, technology) is { } refused) return refused;
         var success = await _delegationService.RemoveMachineDedicationAsync(machineId, targetId, technology);
         if (!success) return NotFound();
         return NoContent();
@@ -383,6 +440,7 @@ public class DelegationController : ControllerBase
         string machineId,
         [FromQuery] string? technology = null)
     {
+        if (await CheckMachineDedicationAsync(machineId, "person", userId) is { } refused) return refused;
         var success = await _delegationService.DedicateUserToMachineAsync(userId, machineId, technology);
         if (!success) return NotFound();
         return Ok(new { success = true });
@@ -399,6 +457,7 @@ public class DelegationController : ControllerBase
         string machineId,
         [FromQuery] string? technology = null)
     {
+        if (await CheckMachineDedicationRemovalAsync(machineId, userId, technology) is { } refused) return refused;
         var success = await _delegationService.RemoveUserDedicationFromMachineAsync(userId, machineId, technology);
         if (!success) return NotFound();
         return NoContent();

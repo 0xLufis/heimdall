@@ -230,6 +230,8 @@ public partial class DelegationRecipeService
         // Never auto-create machines from a dedication request: an unknown identifier is a client error.
         var machine = await FindMachineByIdentifierAsync(machineIdentifier, cancellationToken)
             ?? throw new KeyNotFoundException($"Machine '{machineIdentifier}' was not found.");
+        // The machine row (PreferredTechnicianId) is changed below: global machines are read-only for tenants.
+        TenantWriteScope.EnsureMayChange(_context, machine.OrganizationId);
 
         if (string.IsNullOrWhiteSpace(request.TargetId))
             throw new ArgumentException("A dedication target id is required.", nameof(request));
@@ -291,6 +293,7 @@ public partial class DelegationRecipeService
     {
         var machine = await FindMachineByIdentifierAsync(machineIdentifier, cancellationToken);
         if (machine == null) return false;
+        TenantWriteScope.EnsureMayChange(_context, machine.OrganizationId);
 
         var query = _context.TechnicianRules
             .Where(r => r.ScopeType == "machine" && r.TargetId == machine.Id.ToString());
