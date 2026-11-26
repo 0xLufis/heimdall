@@ -139,6 +139,46 @@ public class DeploymentSecretsTests
         }
     }
 
+    /// <summary>The committed dev database and Redis passwords are refused outside Development and Test (review r10 B-7).</summary>
+    [Theory]
+    [InlineData("Production", "ConnectionStrings:DefaultConnection", "Host=postgres;Port=5432;Database=heimdall_db;Username=ef_admin;Password=migrate", true)]
+    [InlineData("Staging", "DATABASE_URL", "postgres://dotnet_backend:your_backend_pw@postgres:5432/heimdall_db", true)]
+    [InlineData("Production", "ConnectionStrings:DefaultConnection", "Host=postgres;Username=postgres;Password=postgres_dev_password", true)]
+    [InlineData("Production", "REDIS_CONNECTION_STRING", "redis:6379,password=heimdall_redis_dev_secret,abortConnect=false", true)]
+    [InlineData("Production", "ConnectionStrings:DefaultConnection", "Host=postgres;Username=ef_admin;Password=Xk3-a-real-one", false)]
+    [InlineData("Production", "REDIS_CONNECTION_STRING", "redis:6379,password=Xk3-a-real-one", false)]
+    [InlineData("Development", "REDIS_CONNECTION_STRING", "redis:6379,password=heimdall_redis_dev_secret", false)]
+    [InlineData("Test", "ConnectionStrings:DefaultConnection", "Host=localhost;Username=ef_admin;Password=migrate", false)]
+    public void TheBackend_RefusesPublishedDatabaseAndRedisPasswords_OutsideDevelopmentAndTest(string environment, string key, string value, bool refused)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [key] = value }).Build();
+        var host = new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = environment };
+        var error = Record.Exception(() => StartupSecurityPosture.EnsureNoPublishedSecrets(configuration, host));
+        if (refused) Assert.Contains(key, Assert.IsType<InvalidOperationException>(error).Message, StringComparison.Ordinal);
+        else Assert.Null(error);
+    }
+
+    [Fact]
+    public void EveryCommittedDatabaseAndRedisPassword_IsOnThePublishedList()
+    {
+        foreach (var file in new[] { ".env.dev", ".env.example", "docker-compose.yml" })
+        {
+            var text = Read(file);
+            foreach (Match m in Regex.Matches(text, @"^\s*-?\s*(?:POSTGRES_PASSWORD|REDIS_PASSWORD)=(\S+)$", RegexOptions.Multiline))
+                Assert.Contains(m.Groups[1].Value, PublishedSecrets.DatabasePasswords.Concat(PublishedSecrets.RedisPasswords));
+            foreach (Match m in Regex.Matches(text, @"^\s*-?\s*(?:DATABASE_URL|ConnectionStrings__DefaultConnection)=(\S+)$", RegexOptions.Multiline))
+            {
+                var password = StartupSecurityPosture.DatabasePassword(m.Groups[1].Value);
+                if (password is not null && !password.StartsWith("${", StringComparison.Ordinal)) Assert.Contains(password, PublishedSecrets.DatabasePasswords);
+            }
+            foreach (Match m in Regex.Matches(text, @"^\s*-?\s*REDIS_CONNECTION_STRING=(\S+)$", RegexOptions.Multiline))
+            {
+                var password = StartupSecurityPosture.RedisPassword(m.Groups[1].Value);
+                if (password is not null && !password.StartsWith("${", StringComparison.Ordinal)) Assert.Contains(password, PublishedSecrets.RedisPasswords);
+            }
+        }
+    }
+
     /// <summary>
     /// A release build (no HEIMDALL_DEV) refuses the Development environment, which would turn the secret refusals off
     /// (review r10 B-3); a dev build keeps it, and the Test environment stays open for the Release test run in CI.

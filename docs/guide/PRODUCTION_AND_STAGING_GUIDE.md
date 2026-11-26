@@ -127,7 +127,9 @@ from another machine through an SSH tunnel).
 >    write access was administrator access to the backend until this release).
 >
 > The backend and the web app now **refuse to start** in Staging and Production with any of the committed key and
-> secret values (`PublishedSecrets` in `Heimdall.Contracts`, `server/utils/authSecret.ts`).
+> secret values (`PublishedSecrets` in `Heimdall.Contracts`, `server/utils/authSecret.ts`). Since review r10 B-7 the
+> backend also refuses the committed Postgres and Redis passwords in its connection strings, and a release backend
+> refuses `ASPNETCORE_ENVIRONMENT=Development` (B-3).
 
 ---
 

@@ -29,6 +29,25 @@ public static class PublishedSecrets
         "Heimdall_AES256_GCM_Staging_Key_2026_Secure32B!"   // .env.staging, docker-compose.staging.yml (until r9)
     };
 
+    /// <summary>
+    /// Committed PostgreSQL passwords: the dev superuser and the dev application roles (<c>.env.dev</c>,
+    /// <c>.env.example</c>, <c>docker-compose.yml</c>, the defaults of <c>infra/database/init/01-init-roles.sh</c>, the
+    /// backend's Development connection string). Checked in the backend's connection string (review r10 B-7).
+    /// </summary>
+    public static readonly IReadOnlyList<string> DatabasePasswords = new[]
+    {
+        "postgres_dev_password",   // POSTGRES_PASSWORD in .env.dev, .env.example
+        "your_backend_pw",         // dotnet_backend
+        "your_frontend_pw",        // nuxt_frontend
+        "migrate"                  // ef_admin, drizzle_admin
+    };
+
+    /// <summary>Committed Redis passwords (<c>.env.dev</c>, <c>.env.example</c>, <c>docker-compose.yml</c>; review r10 B-7).</summary>
+    public static readonly IReadOnlyList<string> RedisPasswords = new[]
+    {
+        "heimdall_redis_dev_secret"
+    };
+
     /// <summary>Whether <paramref name="value"/> is one of <paramref name="published"/> (compared after trimming).</summary>
     public static bool IsPublished(IEnumerable<string> published, string? value)
     {

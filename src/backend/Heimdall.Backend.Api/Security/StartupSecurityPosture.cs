@@ -19,7 +19,8 @@ public static class StartupSecurityPosture
     /// <summary>
     /// Refuses to start outside Development and Test when <c>HEIMDALL_AGENT_KEY</c> or <c>HEIMDALL_ENCRYPTION_KEY</c> is a
     /// value committed to the repository (<see cref="PublishedSecrets"/>; security review r9 S2: the staging values were
-    /// committed and git history keeps them).
+    /// committed and git history keeps them), or when the database or Redis connection uses a committed development
+    /// password (review r10 B-7).
     /// </summary>
     public static void EnsureNoPublishedSecrets(IConfiguration configuration, IHostEnvironment environment)
     {
@@ -30,6 +31,54 @@ public static class StartupSecurityPosture
             throw new InvalidOperationException("CRITICAL SECURITY CONFIGURATION ERROR: HEIMDALL_AGENT_KEY is a value published in the Heimdall repository. Generate a new one (openssl rand -hex 32) and give it to every agent.");
         if (PublishedSecrets.IsPublished(PublishedSecrets.EncryptionKeys, configuration["HEIMDALL_ENCRYPTION_KEY"]))
             throw new InvalidOperationException("CRITICAL SECURITY CONFIGURATION ERROR: HEIMDALL_ENCRYPTION_KEY is a value published in the Heimdall repository. Generate a new one and re-encrypt the stored secrets (docs/guide/PRODUCTION_AND_STAGING_GUIDE.md).");
+        foreach (var key in DatabaseConnectionKeys)
+        {
+            if (PublishedSecrets.IsPublished(PublishedSecrets.DatabasePasswords, DatabasePassword(configuration[key])))
+                throw new InvalidOperationException($"CRITICAL SECURITY CONFIGURATION ERROR: the database password in {key} is a development password published in the Heimdall repository. Set a new password for the database role (ALTER ROLE ... PASSWORD) and in the connection string.");
+        }
+        if (PublishedSecrets.IsPublished(PublishedSecrets.RedisPasswords, RedisPassword(configuration["REDIS_CONNECTION_STRING"])))
+            throw new InvalidOperationException("CRITICAL SECURITY CONFIGURATION ERROR: the Redis password in REDIS_CONNECTION_STRING is a development password published in the Heimdall repository. Set a new requirepass (REDIS_PASSWORD) and use it in the connection string.");
+    }
+
+    /// <summary>Configuration keys that may hold the backend's PostgreSQL connection (Program.cs reads them in this order).</summary>
+    private static readonly string[] DatabaseConnectionKeys = ["DATABASE_URL", "ConnectionStrings:DefaultConnection"];
+
+    /// <summary>
+    /// The password of a PostgreSQL connection string (<c>Password=...</c>) or URL (<c>postgres://user:pw@host/db</c>);
+    /// null when there is none or it cannot be read.
+    /// </summary>
+    public static string? DatabasePassword(string? connection)
+    {
+        if (string.IsNullOrWhiteSpace(connection)) return null;
+        var value = connection.Trim();
+        if (value.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) || value.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)) return null;
+            var separator = uri.UserInfo.IndexOf(':', StringComparison.Ordinal);
+            return separator < 0 ? null : Uri.UnescapeDataString(uri.UserInfo[(separator + 1)..]);
+        }
+        try
+        {
+            return new Npgsql.NpgsqlConnectionStringBuilder(value).Password;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The <c>password=</c> option of a StackExchange.Redis connection string; null when there is none.</summary>
+    public static string? RedisPassword(string? connection)
+    {
+        if (string.IsNullOrWhiteSpace(connection)) return null;
+        try
+        {
+            return StackExchange.Redis.ConfigurationOptions.Parse(connection, ignoreUnknown: true).Password;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
