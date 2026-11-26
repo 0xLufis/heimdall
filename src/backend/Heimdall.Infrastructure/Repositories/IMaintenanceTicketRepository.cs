@@ -18,14 +18,22 @@ public interface IMaintenanceTicketRepository
     /// <exception cref="TicketClosureBlockedException">The update closes the ticket while blocking linked tasks are open.</exception>
     Task<MaintenanceTicket?> UpdateAsync(MaintenanceTicket ticket, string? changedBy = null);
     /// <summary>Changes the status (one of <see cref="TicketStatuses.All"/>) and records the change as <paramref name="changedBy"/>'s.</summary>
+    /// <param name="byPerson">
+    /// <paramref name="changedBy"/> is a person (a REST caller), not a script: moving the ticket into InProgress
+    /// (start, resume, take over) then acknowledges its current escalation level as that person.
+    /// </param>
     /// <exception cref="TicketClosureBlockedException">Closing while blocking linked tasks are open.</exception>
     /// <exception cref="ArgumentException"><paramref name="status"/> is not a ticket status.</exception>
-    Task<MaintenanceTicket?> UpdateStatusAsync(Guid id, string status, string? changedBy = null);
+    Task<MaintenanceTicket?> UpdateStatusAsync(Guid id, string status, string? changedBy = null, bool byPerson = false);
     Task<MaintenanceTicket?> EscalateAsync(Guid id, string reason, string escalatedBy, Heimdall.Contracts.Enums.EscalationHandoverState handoverState = Heimdall.Contracts.Enums.EscalationHandoverState.Notification, string? target = null);
     Task<MaintenanceTicket?> DeescalateAsync(Guid id, string resolvedBy, string? resolutionNotes = null);
+    /// <summary>A person acknowledges the ticket's current escalation level (idempotent; refused when closed or not escalated).</summary>
+    Task<Heimdall.Infrastructure.Services.Escalations.EscalationAcknowledgementResult> AcknowledgeEscalationAsync(Guid id, string actor);
     Task<MaintenanceTicket?> SetPendingAsync(Guid id, Heimdall.Contracts.Enums.PendingReason reason, string? details);
-    Task<MaintenanceTicket?> ReserveAsync(Guid id, string technician);
-    Task<MaintenanceTicket?> QrPickupAsync(Guid id, string technician);
+    /// <summary>Reserves the ticket for <paramref name="technician"/>; with <paramref name="acknowledgedBy"/> (the person acting) its escalation is acknowledged.</summary>
+    Task<MaintenanceTicket?> ReserveAsync(Guid id, string technician, string? acknowledgedBy = null);
+    /// <summary>QR pick-up: In progress for <paramref name="technician"/>; with <paramref name="acknowledgedBy"/> (the person acting) its escalation is acknowledged.</summary>
+    Task<MaintenanceTicket?> QrPickupAsync(Guid id, string technician, string? acknowledgedBy = null);
     /// <summary>
     /// Closes a ticket whose machine condition cleared; records a change-history entry and a transition comment.
     /// With blocking linked tasks still open (closure gate) the ticket is moved to Resolved instead.

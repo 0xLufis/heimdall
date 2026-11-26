@@ -38,6 +38,8 @@ public enum ErrorCode
     /// that lost a race): reload and apply the change again.
     /// </summary>
     ConcurrencyConflict = 2011,
+    /// <summary>The ticket has no active escalation (nothing to acknowledge).</summary>
+    TicketNotEscalated = 2012,
 
     // Security, Authentication & Governance (3000 - 3999)
     AuthenticationRequired = 3000,

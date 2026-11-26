@@ -80,6 +80,19 @@ it again only when a level it has not announced yet becomes due. Changed tickets
   the assignee to the target.
 * De-escalating closes the escalation (history: *De-escalated*); the reached level stays.
 
+## Acknowledging an escalation
+
+* `POST /api/v1/tickets/{id}/escalation/acknowledge` (whoever may work the ticket) records who saw the current level
+  and when. It is idempotent (the first acknowledgement stays) and refused on a closed ticket or one without an active
+  escalation. The change history gets an entry.
+* Picking up the work acknowledges the current level as the person acting: *Start*, *Resume*, *Take over and resume*,
+  reserving the ticket and the QR pick-up. Lua status changes, the runner and other automatic paths do not.
+* Reaching a level clears the acknowledgement: a higher level (or the same level again after a de-escalation) is
+  unacknowledged until someone acknowledges it.
+* Acknowledging records attention only. It does not stop the SLA clock or the matrix: the next level is raised when its
+  threshold passes. The runner announces each level once, so there are no repeat notifications an acknowledgement
+  would have to silence.
+
 ## Editing, versions and rights
 
 * Everyone with ticket access reads the matrix, the overview and ticket escalations (tenant-scoped).
@@ -124,6 +137,8 @@ it again only when a level it has not announced yet becomes due. Changed tickets
   kind / value / label, recipients JSON, handover, reason, actor, matrix version, time; indexes (ticket, time),
   (organization, time), unique (ticket, level) where source = Matrix and action = Escalated; cascade with the ticket).
 * `escalation_runner_leases` (name, owner, expiry, last round, raised / closed counts, concurrency token).
+* `maintenance_tickets.escalation_acknowledged_level`, `escalation_acknowledged_by`, `escalation_acknowledged_at`
+  (migration `TicketEscalationAcknowledgement`; all null on existing tickets, which start unacknowledged).
 
 ## Not covered (yet)
 

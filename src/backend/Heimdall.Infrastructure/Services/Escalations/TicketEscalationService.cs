@@ -350,6 +350,8 @@ public sealed class TicketEscalationService
         ticket.EscalationHandoverState = mode;
         ticket.EscalationClosedAt = null;
         ticket.EscalationClosedBy = null;
+        // A level reached (a higher one, or the same again after a close) needs a new acknowledgement.
+        TicketEscalationAcknowledgement.Clear(ticket);
 
         var entry = new TicketEscalationEvent
         {
@@ -427,6 +429,26 @@ public sealed class TicketEscalationService
         }
         await _db.SaveChangesAsync(cancellationToken);
         return ticket;
+    }
+
+    /// <summary>
+    /// A person acknowledges the current escalation level of <paramref name="ticketId"/> (<see cref="TicketEscalationAcknowledgement"/>).
+    /// Idempotent: an acknowledged level stays with its first acknowledgement. Refused on a closed ticket and on one
+    /// without an active escalation; organisation-less tickets are read-only for tenants (<see cref="Heimdall.Shared.Data.TenantWriteDeniedException"/>).
+    /// </summary>
+    public async Task<EscalationAcknowledgementResult> AcknowledgeAsync(Guid ticketId, string actor, CancellationToken cancellationToken = default)
+    {
+        var ticket = await _db.MaintenanceTickets.FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
+        if (ticket == null) return new EscalationAcknowledgementResult(null, EscalationAcknowledgementOutcome.NotFound);
+        Heimdall.Shared.Data.TenantWriteScope.EnsureMayChange(_db, ticket.OrganizationId);
+        if (Heimdall.Infrastructure.Repositories.TicketClosureGate.IsClosed(ticket.Status))
+            return new EscalationAcknowledgementResult(ticket, EscalationAcknowledgementOutcome.TicketClosed);
+        if (!TicketEscalationAcknowledgement.CanAcknowledge(ticket))
+            return new EscalationAcknowledgementResult(ticket, EscalationAcknowledgementOutcome.NotEscalated);
+        if (!TicketEscalationAcknowledgement.Apply(ticket, actor, _clock.GetUtcNow()))
+            return new EscalationAcknowledgementResult(ticket, EscalationAcknowledgementOutcome.AlreadyAcknowledged);
+        await _db.SaveChangesAsync(cancellationToken);
+        return new EscalationAcknowledgementResult(ticket, EscalationAcknowledgementOutcome.Acknowledged);
     }
 
     /// <summary>Ends an active escalation (tracked ticket) and records why; the caller saves.</summary>

@@ -99,6 +99,13 @@ public sealed class TicketEscalationState
     /// <summary>Source of the event that set the current level (Matrix, Manual, Rule, Lua).</summary>
     public string? Source { get; set; }
 
+    /// <summary>The current level is acknowledged (<see cref="MaintenanceTicket.EscalationAcknowledged"/>).</summary>
+    public bool Acknowledged { get; set; }
+    /// <summary>The level the last acknowledgement was given at; null when none is recorded.</summary>
+    public int? AcknowledgedLevel { get; set; }
+    public string? AcknowledgedBy { get; set; }
+    public DateTimeOffset? AcknowledgedAt { get; set; }
+
     public string RowKey { get; set; } = EscalationRowKeys.Medium;
     /// <summary>The ticket is resolved or closed: nothing escalates any more.</summary>
     public bool Resolved { get; set; }
@@ -187,6 +194,10 @@ public sealed class TicketEscalationState
             Target = ticket.EscalationTarget,
             Handover = (ticket.EscalationHandoverState == EscalationHandoverState.None ? EscalationHandoverState.Notification : ticket.EscalationHandoverState).ToString(),
             Source = lastEscalation?.Source,
+            Acknowledged = ticket.EscalationAcknowledged,
+            AcknowledgedLevel = ticket.EscalationAcknowledgedLevel,
+            AcknowledgedBy = ticket.EscalationAcknowledgedBy,
+            AcknowledgedAt = ticket.EscalationAcknowledgedAt,
             RowKey = ladder.RowKey,
             Resolved = resolved,
             Suspended = !resolved && matrix.SuspendWhilePending && IsPendingStatus(ticket.Status),

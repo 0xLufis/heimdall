@@ -393,6 +393,14 @@ Closes an escalation independently of the ticket lifecycle.
 }
 ```
 
+#### `POST /api/v1/tickets/{id}/escalation/acknowledge`
+
+`MaintenanceOperations` (whoever may work a ticket), no body. The caller acknowledges the ticket's current escalation level ("I have seen this"): the ticket stores `escalationAcknowledgedLevel`, `escalationAcknowledgedBy` (the caller) and `escalationAcknowledgedAt`, and `changeHistory` gets an entry (`field: "escalationAcknowledged"`, `newValue: "L<level>"`, note `Escalation L<level> acknowledged`). Answers `200` with the ticket and announces it (`TicketUpdated`). Idempotent: when the level is acknowledged already the answer is the unchanged ticket and the first acknowledgement stays. `409` `TicketAlreadyClosed` (2004) on a `Closed` ticket, `409` `TicketNotEscalated` (2012) without an active escalation (never escalated, or de-escalated), `404` for an unknown ticket or one of another organisation, `403` for a tenant caller on a global ticket.
+
+A person picking up the work acknowledges too, as the caller: `PATCH .../status` into `InProgress` from another status (start, resume, take over), `POST .../reserve` and `POST .../qr-pickup` (as the signed-in caller, not the `technician` in the body); the history note then reads `Escalation L<level> acknowledged: work picked up`. Lua status changes (`tickets.update_status`), the matrix runner and the automatic paths never acknowledge.
+
+Reaching a level (the matrix, a manual escalation, a rule, Lua) clears the acknowledgement, so a higher level is unacknowledged again. Acknowledging stops neither the SLA clock (`slaDueAt`) nor the matrix: the next level is raised when its threshold passes, as before. The matrix announces each level once, so there are no repeat notifications to silence. Every ticket read (`GET /api/v1/tickets`, pages, `GET .../{id}`, SignalR `TicketUpdated`) carries the three fields and the derived `escalationAcknowledged` (escalated and the current level acknowledged); `GET /api/v1/escalations/tickets/{id}` (`TicketEscalationState`) carries `acknowledged`, `acknowledgedLevel`, `acknowledgedBy`, `acknowledgedAt`.
+
 #### `PATCH /api/v1/tickets/{id}/pending`
 
 Transitions ticket into `Pending` status with typed sub-reasons (`Parts`, `ExternalOk`, `Action`).

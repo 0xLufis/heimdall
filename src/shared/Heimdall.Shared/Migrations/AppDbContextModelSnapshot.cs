@@ -3303,6 +3303,19 @@ namespace Heimdall.Shared.Migrations
                         .HasColumnType("text")
                         .HasColumnName("escalated_by");
 
+                    b.Property<DateTimeOffset?>("EscalationAcknowledgedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("escalation_acknowledged_at");
+
+                    b.Property<string>("EscalationAcknowledgedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("escalation_acknowledged_by");
+
+                    b.Property<int?>("EscalationAcknowledgedLevel")
+                        .HasColumnType("integer")
+                        .HasColumnName("escalation_acknowledged_level");
+
                     b.Property<DateTimeOffset?>("EscalationClosedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("escalation_closed_at");

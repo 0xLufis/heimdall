@@ -51,12 +51,14 @@ public class FakeMaintenanceTicketRepository : IMaintenanceTicketRepository
     public Task<List<MaintenanceTicket>> GetByDepartmentAsync(string department) => Task.FromResult(Tickets.Where(t => t.ResponsibleDepartment?.Equals(department, StringComparison.OrdinalIgnoreCase) == true).ToList());
     public Task<MaintenanceTicket> CreateAsync(MaintenanceTicket ticket) { Tickets.Add(ticket); return Task.FromResult(ticket); }
     public Task<MaintenanceTicket?> UpdateAsync(MaintenanceTicket ticket, string? changedBy = null) => Task.FromResult<MaintenanceTicket?>(ticket);
-    public Task<MaintenanceTicket?> UpdateStatusAsync(Guid id, string status, string? changedBy = null) => Task.FromResult<MaintenanceTicket?>(null);
+    public Task<MaintenanceTicket?> UpdateStatusAsync(Guid id, string status, string? changedBy = null, bool byPerson = false) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<MaintenanceTicket?> EscalateAsync(Guid id, string reason, string escalatedBy, Heimdall.Contracts.Enums.EscalationHandoverState handoverState = Heimdall.Contracts.Enums.EscalationHandoverState.Notification, string? target = null) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<MaintenanceTicket?> DeescalateAsync(Guid id, string resolvedBy, string? resolutionNotes = null) => Task.FromResult<MaintenanceTicket?>(null);
+    public Task<Heimdall.Infrastructure.Services.Escalations.EscalationAcknowledgementResult> AcknowledgeEscalationAsync(Guid id, string actor) =>
+        Task.FromResult(new Heimdall.Infrastructure.Services.Escalations.EscalationAcknowledgementResult(null, Heimdall.Infrastructure.Services.Escalations.EscalationAcknowledgementOutcome.NotFound));
     public Task<MaintenanceTicket?> SetPendingAsync(Guid id, Heimdall.Contracts.Enums.PendingReason reason, string? details) => Task.FromResult<MaintenanceTicket?>(null);
-    public Task<MaintenanceTicket?> ReserveAsync(Guid id, string technician) => Task.FromResult<MaintenanceTicket?>(null);
-    public Task<MaintenanceTicket?> QrPickupAsync(Guid id, string technician) => Task.FromResult<MaintenanceTicket?>(null);
+    public Task<MaintenanceTicket?> ReserveAsync(Guid id, string technician, string? acknowledgedBy = null) => Task.FromResult<MaintenanceTicket?>(null);
+    public Task<MaintenanceTicket?> QrPickupAsync(Guid id, string technician, string? acknowledgedBy = null) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<MaintenanceTicket?> AutoCloseAsync(Guid id, string actor, string reason, string? resolutionNotes = null, string? requestedBy = null) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<MaintenanceTicket?> RetractAsync(Guid id, string retractedBy, string reason, string? requestedBy = null) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<MaintenanceTicket?> CloseAfterTasksDoneAsync(Guid id, string actor, string summary) => Task.FromResult<MaintenanceTicket?>(null);

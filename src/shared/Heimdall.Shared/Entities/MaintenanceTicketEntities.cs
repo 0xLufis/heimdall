@@ -115,6 +115,30 @@ public partial class MaintenanceTicket
     /// <summary>When the ticket reached <see cref="EscalationLevel"/> ("time at level").</summary>
     public DateTimeOffset? EscalationLevelReachedAt { get; set; }
 
+    /// <summary>
+    /// The escalation level a person acknowledged ("I have seen this"), with <see cref="EscalationAcknowledgedBy"/> and
+    /// <see cref="EscalationAcknowledgedAt"/>. Server-owned: set by the acknowledge endpoint and when a person picks up
+    /// the work (start, resume, take over, reserve, QR pick-up), cleared whenever the ticket reaches a level
+    /// (<c>TicketEscalationService.ApplyLevelAsync</c>), so a higher level is unacknowledged again. Acknowledging
+    /// stops neither the SLA clock nor the matrix.
+    /// </summary>
+    public int? EscalationAcknowledgedLevel { get; set; }
+
+    /// <summary>Who acknowledged <see cref="EscalationAcknowledgedLevel"/>.</summary>
+    [MaxLength(255)]
+    public string? EscalationAcknowledgedBy { get; set; }
+
+    /// <summary>When <see cref="EscalationAcknowledgedLevel"/> was acknowledged.</summary>
+    public DateTimeOffset? EscalationAcknowledgedAt { get; set; }
+
+    /// <summary>
+    /// The ticket is escalated and its current level is acknowledged (read-only, not stored): the board and list
+    /// badges tell acknowledged escalations from unacknowledged ones by it.
+    /// </summary>
+    [NotMapped]
+    public bool EscalationAcknowledged =>
+        IsEscalated && EscalationLevel > 0 && EscalationAcknowledgedAt != null && EscalationAcknowledgedLevel == EscalationLevel;
+
     /// <summary>Snapshot of real-time telemetry data-points recorded at ticket raise.</summary>
     public string? TelemetrySnapshot { get; set; }
 

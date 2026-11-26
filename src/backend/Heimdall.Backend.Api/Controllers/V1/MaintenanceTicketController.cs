@@ -417,7 +417,8 @@ public class MaintenanceTicketController : ControllerBase
         MaintenanceTicket? updated;
         try
         {
-            updated = await _repository.UpdateStatusAsync(id, status, User.DisplayNameOrId());
+            // A REST caller is a person: starting, resuming or taking over the work acknowledges the escalation.
+            updated = await _repository.UpdateStatusAsync(id, status, User.DisplayNameOrId(), byPerson: true);
         }
         catch (TicketClosureBlockedException ex)
         {
@@ -454,6 +455,34 @@ public class MaintenanceTicketController : ControllerBase
         return Ok(updated);
     }
 
+    /// <summary>
+    /// The caller acknowledges the ticket's current escalation level ("I have seen this"): who, when and the level are
+    /// stored and recorded in the change history. Idempotent (200 with the unchanged ticket when the level is
+    /// acknowledged already); 409 <c>TicketAlreadyClosed</c> on a closed ticket, 409 <c>TicketNotEscalated</c> without
+    /// an active escalation. Acknowledging stops neither the SLA clock nor the escalation to a higher level, which
+    /// makes the ticket unacknowledged again.
+    /// </summary>
+    [HttpPost("{id}/escalation/acknowledge")]
+    [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
+    public async Task<IActionResult> AcknowledgeEscalation(Guid id)
+    {
+        var result = await _repository.AcknowledgeEscalationAsync(id, User.DisplayNameOrId() ?? "unknown");
+        switch (result.Outcome)
+        {
+            case Heimdall.Infrastructure.Services.Escalations.EscalationAcknowledgementOutcome.NotFound:
+                return NotFound(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.TicketNotFound));
+            case Heimdall.Infrastructure.Services.Escalations.EscalationAcknowledgementOutcome.TicketClosed:
+                return StatusCode(StatusCodes.Status409Conflict, new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.TicketAlreadyClosed,
+                    "The ticket is closed; its escalation cannot be acknowledged."));
+            case Heimdall.Infrastructure.Services.Escalations.EscalationAcknowledgementOutcome.NotEscalated:
+                return StatusCode(StatusCodes.Status409Conflict, new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.TicketNotEscalated));
+            case Heimdall.Infrastructure.Services.Escalations.EscalationAcknowledgementOutcome.Acknowledged:
+                await _changes.UpdatedAsync(result.Ticket!);
+                break;
+        }
+        return Ok(result.Ticket);
+    }
+
     [HttpPost("{id}/reserve")]
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> ReserveTicket(Guid id, [FromBody] ReserveTicketRequest request)
@@ -461,7 +490,8 @@ public class MaintenanceTicketController : ControllerBase
         MaintenanceTicket? updated;
         try
         {
-            updated = await _repository.ReserveAsync(id, request.Technician);
+            // Reserving is picking up the work: the caller (not the named technician) acknowledges the escalation.
+            updated = await _repository.ReserveAsync(id, request.Technician, User.DisplayNameOrId());
         }
         catch (TicketAlreadyClosedException ex)
         {
@@ -481,7 +511,7 @@ public class MaintenanceTicketController : ControllerBase
         MaintenanceTicket? updated;
         try
         {
-            updated = await _repository.QrPickupAsync(id, request.Technician);
+            updated = await _repository.QrPickupAsync(id, request.Technician, User.DisplayNameOrId());
         }
         catch (TicketAlreadyClosedException ex)
         {

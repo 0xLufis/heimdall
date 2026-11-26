@@ -58,6 +58,7 @@ public class ApiError
         ErrorCode.TaskBlocked => "The task cannot be done while tasks blocking it are not done.",
         ErrorCode.TaskDependencyCycle => "The task dependency would form a cycle.",
         ErrorCode.ConcurrencyConflict => "The resource was changed by someone else since it was read; reload it and try again.",
+        ErrorCode.TicketNotEscalated => "The ticket has no active escalation.",
         ErrorCode.AuthenticationRequired => "Authentication credentials are required.",
         ErrorCode.InvalidCredentials => "The provided credentials are invalid.",
         ErrorCode.InvalidAgentKey => "The agent authentication key is invalid or rejected.",

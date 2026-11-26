@@ -1,3 +1,4 @@
+using Heimdall.Infrastructure.Services.Escalations;
 using Heimdall.Shared.Data;
 using Heimdall.Shared.Entities;
 using System.Data.Common;
@@ -277,7 +278,7 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         return existing;
     }
 
-    public async Task<MaintenanceTicket?> UpdateStatusAsync(Guid id, string status, string? changedBy = null)
+    public async Task<MaintenanceTicket?> UpdateStatusAsync(Guid id, string status, string? changedBy = null, bool byPerson = false)
     {
         // Only the five canonical statuses, in their canonical spelling (the filters, the closure gate and the
         // KPI rules compare against them).
@@ -303,6 +304,11 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
             if (existing.ReactionTimeMinutes == null)
             {
                 existing.ReactionTimeMinutes = (existing.StartedAt.Value - existing.CreatedAt).TotalMinutes;
+            }
+            // A person starting, resuming or taking over the work has seen the escalation (not a script).
+            if (byPerson && !string.Equals(previousStatus, status, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(changedBy))
+            {
+                TicketEscalationAcknowledgement.Apply(existing, changedBy, DateTimeOffset.UtcNow, pickedUp: true);
             }
         }
         else if (status.Equals("Resolved", StringComparison.OrdinalIgnoreCase) ||
@@ -334,6 +340,12 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
             .EscalateAsync(id, null, reason, escalatedBy, handoverState, legacyTarget: target);
     }
 
+    /// <summary>Acknowledges the current escalation level as <paramref name="actor"/> (<see cref="Heimdall.Infrastructure.Services.Escalations.TicketEscalationService.AcknowledgeAsync"/>).</summary>
+    public Task<EscalationAcknowledgementResult> AcknowledgeEscalationAsync(Guid id, string actor)
+    {
+        return new Heimdall.Infrastructure.Services.Escalations.TicketEscalationService(_context).AcknowledgeAsync(id, actor);
+    }
+
     /// <summary>Closes the escalation (the reached level stays) and records the history event.</summary>
     public Task<MaintenanceTicket?> DeescalateAsync(Guid id, string resolvedBy, string? resolutionNotes = null)
     {
@@ -357,7 +369,7 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         return existing;
     }
 
-    public async Task<MaintenanceTicket?> ReserveAsync(Guid id, string technician)
+    public async Task<MaintenanceTicket?> ReserveAsync(Guid id, string technician, string? acknowledgedBy = null)
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
@@ -368,12 +380,16 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
 
         existing.ReservedBy = technician;
         existing.AssignedTo = technician;
+        if (!string.IsNullOrWhiteSpace(acknowledgedBy))
+        {
+            TicketEscalationAcknowledgement.Apply(existing, acknowledgedBy, DateTimeOffset.UtcNow, pickedUp: true);
+        }
 
         await _context.SaveChangesAsync();
         return existing;
     }
 
-    public async Task<MaintenanceTicket?> QrPickupAsync(Guid id, string technician)
+    public async Task<MaintenanceTicket?> QrPickupAsync(Guid id, string technician, string? acknowledgedBy = null)
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
@@ -392,6 +408,10 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
             existing.ReservedBy = technician;
         }
         existing.ReactionTimeMinutes = (now - existing.CreatedAt).TotalMinutes;
+        if (!string.IsNullOrWhiteSpace(acknowledgedBy))
+        {
+            TicketEscalationAcknowledgement.Apply(existing, acknowledgedBy, now, pickedUp: true);
+        }
 
         await _context.SaveChangesAsync();
         return existing;
