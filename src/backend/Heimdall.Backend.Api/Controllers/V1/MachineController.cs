@@ -345,6 +345,11 @@ public class MachineController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> UpdateMachineStatus(Guid id, [FromBody] Heimdall.Backend.Api.Dtos.MachineStatusUpdateDto update)
     {
+        // The web app calls this directly (its BFF route refused a missing status); an empty status is no status.
+        if (string.IsNullOrWhiteSpace(update?.Status))
+        {
+            return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.MissingRequiredField, "A status is required."));
+        }
         var machine = await _stationRepository.UpdateStatusAsync(id, update.Status);
         if (machine == null) return NotFound();
         return Ok(new { machine.Id, machine.Status });
@@ -354,6 +359,12 @@ public class MachineController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.EndpointConfigManagement)]
     public async Task<IActionResult> DecommissionMachine(Guid id, [FromBody] Heimdall.Backend.Api.Dtos.MachineDecommissionDto decommission)
     {
+        // A decommissioning is recorded with its reason (the station's lifecycle history); the web app's BFF route
+        // used to refuse a blank one, and the browser now calls this endpoint directly.
+        if (string.IsNullOrWhiteSpace(decommission?.Reason))
+        {
+            return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.MissingRequiredField, "A decommission reason is required."));
+        }
         var machine = await _stationRepository.DecommissionAsync(
             id,
             decommission.Reason,

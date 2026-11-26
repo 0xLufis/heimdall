@@ -98,4 +98,18 @@ public class MachineCreateMassAssignmentTests
         var result = await controller.CreateMachine(new Machine { Name = "x", CustomIdentifier = "x", ParentMachineId = Guid.NewGuid() });
         Assert.IsType<BadRequestObjectResult>(result.Result);
     }
+
+    /// <summary>The browser calls these directly: a blank status or decommission reason is refused, nothing is changed.</summary>
+    [Fact]
+    public async Task StatusAndDecommission_RefuseBlankValues()
+    {
+        var (controller, db) = Build("org-a", HeimdallRoles.Engineer);
+        var id = Guid.NewGuid();
+        db.Machines.Add(new Machine { Id = id, Name = "OP-10", OrganizationId = "org-a", Status = "active" });
+        await db.SaveChangesAsync();
+
+        Assert.IsType<BadRequestObjectResult>(await controller.UpdateMachineStatus(id, new MachineStatusUpdateDto { Status = " " }));
+        Assert.IsType<BadRequestObjectResult>(await controller.DecommissionMachine(id, new MachineDecommissionDto { Reason = "" }));
+        Assert.Equal("active", (await db.Machines.SingleAsync()).Status);
+    }
 }
