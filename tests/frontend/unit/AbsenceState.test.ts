@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { absenceState, absenceOf, absenceEndOfDay, calendarDayOf, absenceCoversDay } from '../../../src/frontend/web/app/utils/absences'
+import { absenceState, absenceOf, absenceEndOfDay, absenceStartOfDay, calendarDayOf, absenceCoversDay } from '../../../src/frontend/web/app/utils/absences'
 
 const NOW = Date.parse('2026-11-26T09:00:00Z')
 
@@ -28,15 +28,25 @@ describe('absence state (ui-review A3)', () => {
   })
 
   it('sends the end of the chosen last day in the viewer zone, and reads the day back', () => {
-    expect(absenceEndOfDay('2026-12-03', 60)).toBe('2026-12-03T23:59:59+01:00')
-    expect(absenceEndOfDay('2026-12-03', -300)).toBe('2026-12-03T23:59:59-05:00')
+    // UTC instants (r10: the backend refuses any other offset with a 500), read back as the viewer's calendar day.
+    expect(absenceEndOfDay('2026-12-03', 60)).toBe('2026-12-03T22:59:59Z')
+    expect(absenceEndOfDay('2026-12-03', -300)).toBe('2026-12-04T04:59:59Z')
     expect(absenceEndOfDay('03.12.2026')).toBeNull()
-    expect(calendarDayOf('2026-12-03T23:59:59+01:00')).toBe('2026-12-03')
+    expect(calendarDayOf('2026-12-03T22:59:59Z', 60)).toBe('2026-12-03')
+    expect(calendarDayOf('2026-12-04T04:59:59Z', -300)).toBe('2026-12-03')
+    expect(calendarDayOf('2026-12-03')).toBe('2026-12-03')
+    expect(calendarDayOf(absenceEndOfDay('2026-12-03'))).toBe('2026-12-03')
     expect(calendarDayOf(undefined)).toBe('')
   })
 
+  it('starts a planned absence at the start of its first day, and today from now on', () => {
+    expect(absenceStartOfDay('2026-12-07', new Date(NOW), 60)).toBe('2026-12-06T23:00:00Z')
+    expect(absenceStartOfDay('2026-11-26', new Date(NOW), 60)).toBe(new Date(NOW).toISOString())
+    expect(absenceStartOfDay('7.12.2026', new Date(NOW), 60)).toBeNull()
+  })
+
   it('covers the calendar days from its start day to its last day', () => {
-    const a = { active: true, startDate: '2026-11-25T08:00:00Z', endDate: '2026-11-28T23:59:59+01:00' }
+    const a = { active: true, startDate: '2026-11-25T08:00:00Z', endDate: absenceEndOfDay('2026-11-28')! }
     expect(absenceCoversDay(a, '2026-11-25')).toBe(true)
     expect(absenceCoversDay(a, '2026-11-28')).toBe(true)
     expect(absenceCoversDay(a, '2026-11-29')).toBe(false)

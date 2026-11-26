@@ -116,8 +116,8 @@ TABLE_COLUMNS: dict[str, list[str]] = {
     "backend.delegation_maintenance_groups": "id delegation_recipe_id maintenance_group_id created_at".split(),
     "backend.delegation_machine_groups": "id delegation_recipe_id machine_group_id created_at".split(),
     "backend.machine_delegation_bindings": "id machine_id delegation_recipe_id discipline is_active bound_at".split(),
-    "backend.technician_rules": "id name technician_id technician_name technician_email scope_type target_id category_filter backup_technician_id backup_technician_name assigned_by_role created_at".split(),
-    "backend.shift_absences": "id technician_id technician_name reason start_date end_date marked_by backup_technician_id backup_technician_name active".split(),
+    "backend.technician_rules": "id name technician_id technician_name technician_email scope_type target_id category_filter backup_technician_id backup_technician_name assigned_by_role created_at organization_id".split(),
+    "backend.shift_absences": "id technician_id technician_name reason start_date end_date marked_by backup_technician_id backup_technician_name active organization_id".split(),
     "backend.generic_templates": "id template_type code name description category icon version extends_template_id tags schema_json default_values_json ui_config_json is_active is_builtin organization_id created_at updated_at".split(),
     "backend.maintenance_tickets": "id title description status priority equipment_id client_pc_id machine_id assigned_to created_by created_at resolved_at metadata organization_id pending_reason pending_details is_escalated escalation_reason escalated_at escalated_by escalation_closed_at escalation_closed_by change_history escalation_handover_state escalation_target external_operator_id external_operator_name is_line_stop issue_type line_stop_duration_minutes originator_type qr_scanned_at reaction_time_minutes reserved_by responsible_department started_at tags telemetry_snapshot affected_component_ids_json alarm_code controller_source plc_error_id target_component_bmk target_component_id telemetry_probes_json".split(),
     "backend.ticket_comments": "id maintenance_ticket_id author content created_at".split(),
@@ -210,6 +210,10 @@ ROW_DEFAULTS: dict[str, dict[str, Any]] = {
         "machine_group_ids_json": [],
     },
     "generic_templates": {"is_active": True, "is_builtin": False, "tags": []},
+    # The plant's people's absences and dedication rules belong to the plant's organisation. Without it they were
+    # shared rows, read-only for the plant's own managers (UI review r10: no Edit / Return to Work / Remove).
+    "shift_absences": {"organization_id": DEMO_ORG_ID},
+    "technician_rules": {"organization_id": DEMO_ORG_ID},
 }
 AUTO_NOW_COLUMNS = ("created_at", "updated_at", "assigned_at", "joined_at", "certified_at", "installed_at", "bound_at")
 

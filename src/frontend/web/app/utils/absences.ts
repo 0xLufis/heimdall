@@ -61,28 +61,47 @@ export function absenceOf<T extends AbsenceRow>(absences: readonly T[], person: 
   return past[0] ?? null
 }
 
-/**
- * The `endDate` to send for an absence whose last day is the calendar date `day` (`yyyy-MM-dd`): the end of that
- * day in the viewer's zone, with its offset, so the person counts as absent through that whole day (the backend
- * compares instants) and the date shown back (`formatCalendarDate`, the value's own date part) is still `day`.
- * Null for anything that is not a calendar date.
- */
-export function absenceEndOfDay(day: string, zoneOffsetMinutes?: number): string | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((day || '').trim())
-  if (!m) return null
-  const [, y, mo, d] = m
-  const offset = zoneOffsetMinutes ?? -new Date(Number(y), Number(mo) - 1, Number(d), 23, 59, 59).getTimezoneOffset()
-  const sign = offset < 0 ? '-' : '+'
-  const abs = Math.abs(offset)
-  const hh = String(Math.floor(abs / 60)).padStart(2, '0')
-  const mm = String(abs % 60).padStart(2, '0')
-  return `${y}-${mo}-${d}T23:59:59${sign}${hh}:${mm}`
+/** The offset (minutes east of UTC) of the viewer's zone at that local date and time. */
+function localOffsetMinutes(y: number, mo: number, d: number, h: number, mi: number, sec: number): number {
+  return -new Date(y, mo - 1, d, h, mi, sec).getTimezoneOffset()
 }
 
-/** The calendar date part (`yyyy-MM-dd`) of a stored start or end date (the date picker, day comparisons); '' when there is none. */
-export function calendarDayOf(endDate: string | null | undefined): string {
-  const m = /^(\d{4}-\d{2}-\d{2})/.exec((endDate || '').trim())
-  return m ? m[1]! : ''
+/** The UTC instant (`…Z`) of the local wall-clock time `day` `h:mi:sec` in a zone `offset` minutes east of UTC. */
+function utcInstant(day: string, h: number, mi: number, sec: number, zoneOffsetMinutes?: number): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((day || '').trim())
+  if (!m) return null
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const offset = zoneOffsetMinutes ?? localOffsetMinutes(y, mo, d, h, mi, sec)
+  return new Date(Date.UTC(y, mo - 1, d, h, mi, sec) - offset * 60_000).toISOString().replace('.000Z', 'Z')
+}
+
+/**
+ * The `endDate` to send for an absence whose last day is the calendar date `day` (`yyyy-MM-dd`): the end of that
+ * day in the viewer's zone, as a UTC instant, so the person counts as absent through that whole local day. UTC
+ * because the backend stores `timestamp with time zone` and refuses any other offset (r10: an offset of +01:00
+ * made every new absence fail with 500). Null for anything that is not a calendar date.
+ */
+export function absenceEndOfDay(day: string, zoneOffsetMinutes?: number): string | null {
+  return utcInstant(day, 23, 59, 59, zoneOffsetMinutes)
+}
+
+/**
+ * The calendar day (`yyyy-MM-dd`) of a stored start or end date in the viewer's zone (the date picker, the notes,
+ * day comparisons); a bare date is taken as it is. '' when there is none.
+ */
+export function calendarDayOf(value: string | null | undefined, zoneOffsetMinutes?: number): string {
+  const text = (value || '').trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text
+  const t = Date.parse(text)
+  if (!Number.isFinite(t)) {
+    const m = /^(\d{4}-\d{2}-\d{2})/.exec(text)
+    return m ? m[1]! : ''
+  }
+  const local = zoneOffsetMinutes === undefined ? new Date(t) : new Date(t + zoneOffsetMinutes * 60_000)
+  const [y, mo, d] = zoneOffsetMinutes === undefined
+    ? [local.getFullYear(), local.getMonth() + 1, local.getDate()]
+    : [local.getUTCFullYear(), local.getUTCMonth() + 1, local.getUTCDate()]
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 }
 
 /** Whether an active absence covers the calendar date `day` (`yyyy-MM-dd`): its start day through its last day. */
@@ -104,4 +123,15 @@ export interface AbsenceWriteBody {
   backupTechnicianId?: string
   backupTechnicianName?: string
   active: boolean
+}
+
+/**
+ * The `startDate` to send for an absence whose first day is the calendar date `day`: now when that day is today (the
+ * person is absent from now on, not from a midnight that has passed), else the start of that day in the viewer's
+ * zone; a UTC instant like {@link absenceEndOfDay}. Null for anything that is not a calendar date.
+ */
+export function absenceStartOfDay(day: string, now: Date = new Date(), zoneOffsetMinutes?: number): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test((day || '').trim())) return null
+  if (day.trim() === calendarDayOf(now.toISOString(), zoneOffsetMinutes)) return now.toISOString()
+  return utcInstant(day, 0, 0, 0, zoneOffsetMinutes)
 }

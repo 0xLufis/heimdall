@@ -34,7 +34,9 @@ import { toast } from 'vue-sonner'
 import { listItemContext } from '~/utils/contextMenuActions'
 import { useFleetMachineTypes } from '~/composables/useFleetMachineTypes'
 import { fetchErrorMessage } from '~/utils/fetchError'
-import { absenceOf, absenceState, absenceIsOf, absenceCoversDay, absenceEndOfDay, calendarDayOf, type AbsenceRow, type AbsenceWriteBody } from '~/utils/absences'
+import { absenceOf, absenceState, absenceIsOf, absenceCoversDay, absenceEndOfDay, absenceStartOfDay, calendarDayOf, type AbsenceRow, type AbsenceWriteBody } from '~/utils/absences'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '~/components/ui/dialog'
+import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
 import { formatCalendarDate } from '~/utils/dateFormat'
 import { hasPlantWideAccess, roleLabel } from '~/utils/roles'
 import { isGlobalRowReadOnly, type OrganizationOwnedRow } from '~/utils/tenantRows'
@@ -120,24 +122,28 @@ function technicianStatus(name: string): 'Available' | 'Absent' | 'Teams OOO' {
 function absenceNote(absence: AbsenceRecord): string {
   const reason = absence.reason || 'Absent'
   const state = absenceState(absence)
-  if (state === 'upcoming') return `${reason} (from ${formatDisplayDate(absence.startDate ?? undefined)} until ${formatDisplayDate(absence.endDate ?? undefined)})`
-  if (state === 'ended' || state === 'inactive') return `${reason} (ended ${formatDisplayDate(absence.endDate ?? undefined)})`
-  return `${reason} (until ${formatDisplayDate(absence.endDate ?? undefined)})`
+  // Calendar days in the viewer's zone: the backend answers UTC instants.
+  if (state === 'upcoming') return `${reason} (from ${calendarDayOf(absence.startDate) || '—'} until ${calendarDayOf(absence.endDate) || '—'})`
+  if (state === 'ended' || state === 'inactive') return `${reason} (ended ${calendarDayOf(absence.endDate) || '—'})`
+  return `${reason} (until ${calendarDayOf(absence.endDate) || '—'})`
 }
 
 const absenceFormTarget = ref<string | null>(null)
 /** The absence being edited; null while recording a new one. */
 const editingAbsence = ref<AbsenceRecord | null>(null)
-const absenceForm = reactive({ reason: '', endDate: '', backupTechnician: '', backupTechnicianId: '' })
+const absenceForm = reactive({ reason: '', startDate: '', endDate: '', backupTechnician: '', backupTechnicianId: '' })
 const absenceSubmitting = ref(false)
 const absenceError = ref<string | null>(null)
-/** The earliest last day the date picker offers: today (an absence cannot end in the past). */
+/** The earliest day the date pickers offer: today (an absence cannot start or end in the past). */
 const earliestAbsenceDay = today(getLocalTimeZone())
+/** A current absence started in the past: its first day is shown, not changed (the picker cannot offer it). */
+const absenceStartLocked = computed(() => !!editingAbsence.value && absenceState(editingAbsence.value) === 'current')
 
 function openAbsenceForm(name: string, absence: AbsenceRecord | null = null) {
   absenceFormTarget.value = name
   editingAbsence.value = absence
   absenceForm.reason = absence?.reason || ''
+  absenceForm.startDate = absence ? calendarDayOf(absence.startDate) : earliestAbsenceDay.toString()
   absenceForm.endDate = absence ? calendarDayOf(absence.endDate) : ''
   absenceForm.backupTechnician = absence?.backupTechnicianName || ''
   absenceForm.backupTechnicianId = absence?.backupTechnicianId || ''
@@ -156,8 +162,12 @@ function onBackupPicked(item: { id?: string, isCustom?: boolean }) {
 
 async function submitAbsence() {
   const endDate = absenceEndOfDay(absenceForm.endDate)
-  if (!absenceForm.reason || !endDate) {
-    absenceError.value = 'Reason and last day of absence are required.'
+  if (!absenceForm.reason || !endDate || !absenceForm.startDate) {
+    absenceError.value = 'Reason, first day and last day of absence are required.'
+    return
+  }
+  if (absenceForm.endDate < absenceForm.startDate) {
+    absenceError.value = 'The last day of absence cannot be before the first day.'
     return
   }
   const name = absenceFormTarget.value
@@ -180,7 +190,8 @@ async function submitAbsence() {
     technicianId,
     technicianName: name || undefined,
     reason: absenceForm.reason,
-    ...(editing?.startDate ? { startDate: editing.startDate } : {}),
+    // A current absence keeps its stored start; otherwise the picked first day (today: from now on).
+    ...(absenceStartLocked.value && editing?.startDate ? { startDate: editing.startDate } : { startDate: absenceStartOfDay(absenceForm.startDate) ?? undefined }),
     endDate,
     ...(backupId ? { backupTechnicianId: backupId, backupTechnicianName: backupName } : {}),
     active: true
@@ -190,6 +201,7 @@ async function submitAbsence() {
       method: editing ? 'PUT' : 'POST',
       body
     })
+    toast.success(editing ? `Absence of ${name} saved.` : `${name} is recorded absent.`)
     closeAbsenceForm()
     await loadAttendanceData()
   } catch (caught) {
@@ -214,19 +226,29 @@ async function endAbsenceNow(absence: AbsenceRecord) {
   }
   try {
     await apiV1(`Technician/absences/${encodeURIComponent(absence.id)}`, { method: 'PUT', body })
+    toast.success(`${absence.technicianName || 'The person'} is back at work.`)
     await loadAttendanceData()
   } catch (err) {
     toast.error(fetchErrorMessage(err, 'The absence could not be ended.'))
   }
 }
 
-/** Deletes an absence (a mistaken, ended or future one). */
+/** The absence waiting for the removal confirmation. */
+const absencePendingRemoval = ref<AbsenceRecord | null>(null)
+const absenceRemoving = ref(false)
+
+/** Deletes an absence (a mistaken, ended or future one), after the confirmation. */
 async function removeAbsence(absence: AbsenceRecord) {
+  absenceRemoving.value = true
   try {
     await apiV1(`Technician/absences/${encodeURIComponent(absence.id)}`, { method: 'DELETE' })
+    toast.success(`Absence of ${absence.technicianName || 'the person'} removed.`)
+    absencePendingRemoval.value = null
     await loadAttendanceData()
   } catch (err) {
     toast.error(fetchErrorMessage(err, 'The absence could not be removed.'))
+  } finally {
+    absenceRemoving.value = false
   }
 }
 
@@ -1053,11 +1075,17 @@ const scopeColor: Record<string, string> = {
                           class="h-7 text-xs text-muted-foreground hover:text-destructive"
                           data-testid="absence-remove"
                           :aria-label="`Remove the absence of ${tech}`"
-                          @click="removeAbsence(absenceOfTech(tech)!)"
+                          @click="absencePendingRemoval = absenceOfTech(tech)"
                         >
                           Remove
                         </Button>
                       </template>
+                      <span
+                        v-if="absenceOfTech(tech) && readOnlyRow(absenceOfTech(tech))"
+                        class="text-2xs text-muted-foreground"
+                        data-testid="absence-shared"
+                        title="This absence has no organisation (a shared record): only a platform administrator can change or remove it."
+                      >Shared record, read-only</span>
                       <Button
                         v-if="technicianStatus(tech) !== 'Absent' && absenceState(absenceOfTech(tech) ?? { active: false }) !== 'upcoming'"
                         size="sm"
@@ -1080,63 +1108,83 @@ const scopeColor: Record<string, string> = {
             </table>
           </div>
 
-          <!-- Inline Absence Form Modal / Dialog -->
-          <div v-if="absenceFormTarget" class="p-4 rounded-lg bg-muted/30 border border-border space-y-3 mt-3">
-            <div class="flex items-center justify-between pb-2 border-b border-border">
-              <div class="text-xs font-semibold text-foreground">
-                {{ editingAbsence ? 'Edit absence' : 'Mark absence' }}: <span class="text-indigo-600 dark:text-indigo-400">{{ absenceFormTarget }}</span>
-              </div>
-              <Button variant="ghost" size="sm" class="h-6 w-6 p-0 text-muted-foreground hover:text-foreground" @click="closeAbsenceForm">
-                <X class="w-4 h-4" />
-              </Button>
-            </div>
+          <!-- Absence form: a dialog, so it opens in view and takes the focus (r10: an inline panel below the table) -->
+          <Dialog :open="!!absenceFormTarget" @update:open="(open: boolean) => { if (!open) closeAbsenceForm() }">
+            <DialogContent class="sm:max-w-lg" data-testid="absence-dialog">
+              <DialogHeader>
+                <DialogTitle>{{ editingAbsence ? 'Edit absence' : 'Mark absence' }}: {{ absenceFormTarget }}</DialogTitle>
+                <DialogDescription>The person counts as absent from the first through the last day; tickets go to the backup meanwhile.</DialogDescription>
+              </DialogHeader>
 
-            <div v-if="absenceError" data-testid="absence-error" class="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-400 text-xs flex items-center gap-2">
-              <AlertTriangle class="w-4 h-4 shrink-0" />
-              <span>{{ absenceError }}</span>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label class="text-2xs font-semibold text-muted-foreground block mb-1">Reason</label>
-                <ChipGroup
-                  v-model="absenceForm.reason"
-                  aria-label="Reason"
-                  :options="ABSENCE_REASONS.map(r => ({ value: r, label: r }))"
-                  deselectable
-                  empty-value=""
-                />
+              <div v-if="absenceError" data-testid="absence-error" class="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-400 text-xs flex items-center gap-2">
+                <AlertTriangle class="w-4 h-4 shrink-0" />
+                <span>{{ absenceError }}</span>
               </div>
 
-              <div>
-                <label class="text-2xs font-semibold text-muted-foreground block mb-1">Last day absent</label>
-                <DatePicker
-                  v-model="absenceForm.endDate"
-                  :min-value="earliestAbsenceDay"
-                  placeholder="Select the last day"
-                />
+              <div class="space-y-3">
+                <div>
+                  <label class="text-2xs font-semibold text-muted-foreground block mb-1">Reason</label>
+                  <ChipGroup
+                    v-model="absenceForm.reason"
+                    aria-label="Reason"
+                    :options="ABSENCE_REASONS.map(r => ({ value: r, label: r }))"
+                    deselectable
+                    empty-value=""
+                  />
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div data-testid="absence-start">
+                    <label class="text-2xs font-semibold text-muted-foreground block mb-1">First day absent</label>
+                    <DatePicker
+                      v-model="absenceForm.startDate"
+                      :min-value="earliestAbsenceDay"
+                      :disabled="absenceStartLocked"
+                      placeholder="Select the first day"
+                    />
+                    <p v-if="absenceStartLocked" class="text-2xs text-muted-foreground mt-1">The absence has started; its first day stays.</p>
+                  </div>
+                  <div data-testid="absence-end-date">
+                    <label class="text-2xs font-semibold text-muted-foreground block mb-1">Last day absent</label>
+                    <DatePicker
+                      v-model="absenceForm.endDate"
+                      :min-value="earliestAbsenceDay"
+                      placeholder="Select the last day"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label class="text-2xs font-semibold text-muted-foreground block mb-1">Designated Backup</label>
+                  <SearchableTargetCombobox
+                    v-model="absenceForm.backupTechnician"
+                    placeholder="Search a colleague of your organisation..."
+                    category-label="Backup Support"
+                    :query-fn="queryBackupTechnicians"
+                    @select="onBackupPicked"
+                    @clear="absenceForm.backupTechnicianId = ''"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label class="text-2xs font-semibold text-muted-foreground block mb-1">Designated Backup</label>
-                <SearchableTargetCombobox
-                  v-model="absenceForm.backupTechnician"
-                  placeholder="Search a colleague of your organisation..."
-                  category-label="Backup Support"
-                  :query-fn="queryBackupTechnicians"
-                  @select="onBackupPicked"
-                  @clear="absenceForm.backupTechnicianId = ''"
-                />
-              </div>
-            </div>
+              <DialogFooter class="gap-2">
+                <Button size="sm" variant="outline" @click="closeAbsenceForm">Cancel</Button>
+                <Button size="sm" :disabled="absenceSubmitting" data-testid="absence-submit" @click="submitAbsence">
+                  {{ editingAbsence ? 'Save absence' : 'Record absence' }}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
 
-            <div class="flex items-center justify-end gap-2 pt-2">
-              <Button size="sm" variant="ghost" class="h-7 text-xs text-muted-foreground hover:text-foreground" @click="closeAbsenceForm">Cancel</Button>
-              <Button size="sm" class="h-7 text-xs bg-rose-600 hover:bg-rose-500 text-white font-bold" :disabled="absenceSubmitting" data-testid="absence-submit" @click="submitAbsence">
-                {{ editingAbsence ? 'Save Absence' : 'Confirm Absence' }}
-              </Button>
-            </div>
-          </div>
+          <ConfirmActionDialog
+            :open="!!absencePendingRemoval"
+            :title="`Remove the absence of ${absencePendingRemoval?.technicianName ?? ''}?`"
+            :description="absencePendingRemoval ? `${absenceNote(absencePendingRemoval)}. The absence is deleted; this cannot be undone.` : ''"
+            confirm-label="Remove absence"
+            :busy="absenceRemoving"
+            @update:open="(open: boolean) => { if (!open) absencePendingRemoval = null }"
+            @confirm="absencePendingRemoval && removeAbsence(absencePendingRemoval)"
+          />
         </div>
 
         <!-- ══════════════════════════════════════════════════════════════ -->

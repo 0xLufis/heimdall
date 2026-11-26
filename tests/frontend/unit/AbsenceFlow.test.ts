@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import DelegationsManager from '../../../src/frontend/web/app/components/tickets/DelegationsManager.vue'
+import { calendarDayOf } from '../../../src/frontend/web/app/utils/absences'
 
 // Shift attendance as a manager of an organisation (ui-review A3): mark, edit, end and remove absences.
 vi.stubGlobal('useAuthSession', () => ({
@@ -46,10 +47,29 @@ describe('Shift attendance absences (ui-review A3)', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  const slot = { template: '<div><slot /></div>' }
   const mountPage = async () => {
     const wrapper = mount(DelegationsManager, {
       props: { isModal: false },
-      global: { stubs: { NuxtLink: { template: '<a><slot /></a>' }, SearchableTargetCombobox: { template: '<div />' }, DatePicker: { template: '<div />' } } }
+      global: {
+        stubs: {
+          NuxtLink: { template: '<a><slot /></a>' },
+          SearchableTargetCombobox: { template: '<div />' },
+          DatePicker: { props: ['disabled'], template: '<div class="date-picker" :data-disabled="disabled" />' },
+          // The form is a dialog (r10): rendered in place while open.
+          Dialog: { props: ['open'], template: '<div v-if="open" class="dialog"><slot /></div>' },
+          DialogContent: { template: '<div data-testid="absence-dialog"><slot /></div>' },
+          DialogHeader: slot,
+          DialogTitle: slot,
+          DialogDescription: slot,
+          DialogFooter: slot,
+          ConfirmActionDialog: {
+            props: ['open', 'title', 'description', 'confirmLabel', 'busy'],
+            emits: ['confirm', 'update:open'],
+            template: '<div v-if="open" class="confirm"><p class="confirm-title">{{ title }}</p><button type="button" class="confirm-yes" @click="$emit(\'confirm\')">{{ confirmLabel }}</button></div>'
+          }
+        }
+      }
     })
     await flushPromises()
     return wrapper
@@ -65,6 +85,11 @@ describe('Shift attendance absences (ui-review A3)', () => {
     expect(otto.find('[data-testid="absence-mark"]').exists()).toBe(true)
     await otto.find('[data-testid="absence-remove"]').trigger('click')
     await flushPromises()
+    // Removal asks first (r10), naming the person; nothing is deleted before the confirmation.
+    expect(calls.some(c => c.opts.method === 'DELETE')).toBe(false)
+    expect(wrapper.find('.confirm-title').text()).toBe('Remove the absence of Otto Ohm?')
+    await wrapper.find('.confirm-yes').trigger('click')
+    await flushPromises()
     expect(calls.some(c => c.url === '/api/v1/Technician/absences/abs-otto' && c.opts.method === 'DELETE')).toBe(true)
   })
 
@@ -79,8 +104,44 @@ describe('Shift attendance absences (ui-review A3)', () => {
     await flushPromises()
     const post = calls.find(c => c.url === '/api/v1/Technician/absences' && c.opts.method === 'POST')!
     expect(post.opts.body).toMatchObject({ technicianId: 'u-vera', reason: 'Vacation', active: true })
-    expect(post.opts.body.endDate).toMatch(/^2099-12-03T23:59:59[+-]\d{2}:\d{2}$/)
+    expect(post.opts.body.endDate).toMatch(/Z$/)
+    expect(calendarDayOf(post.opts.body.endDate)).toBe('2099-12-03')
     expect(post.opts.body).not.toHaveProperty('markedBy')
+    // The first day defaults to today, sent as "from now on".
+    expect(Math.abs(Date.parse(post.opts.body.startDate) - Date.now())).toBeLessThan(60_000)
+  })
+
+  it('records a planned absence from its first day, and refuses a last day before the first (r10)', async () => {
+    const wrapper = await mountPage()
+    await row(wrapper, 'Vera Volt').find('[data-testid="absence-mark"]').trigger('click')
+    expect(wrapper.find('[data-testid="absence-dialog"]').exists()).toBe(true)
+    const vm = wrapper.vm as any
+    vm.absenceForm.reason = 'Vacation'
+    vm.absenceForm.startDate = '2099-12-10'
+    vm.absenceForm.endDate = '2099-12-03'
+    await wrapper.vm.$nextTick()
+    await wrapper.find('[data-testid="absence-submit"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="absence-error"]').text()).toContain('cannot be before the first day')
+    expect(calls.some(c => c.opts.method === 'POST')).toBe(false)
+    vm.absenceForm.endDate = '2099-12-14'
+    await wrapper.vm.$nextTick()
+    await wrapper.find('[data-testid="absence-submit"]').trigger('click')
+    await flushPromises()
+    const post = calls.find(c => c.url === '/api/v1/Technician/absences' && c.opts.method === 'POST')!
+    // UTC instants: the backend refuses other offsets (r10: 500 for +01:00).
+    expect(post.opts.body.startDate).toMatch(/Z$/)
+    expect(calendarDayOf(post.opts.body.startDate)).toBe('2099-12-10')
+    expect(calendarDayOf(post.opts.body.endDate)).toBe('2099-12-14')
+    expect(wrapper.find('[data-testid="absence-dialog"]').exists()).toBe(false)
+  })
+
+  it('says why a shared absence offers no actions', async () => {
+    absences.push({ id: 'abs-vera', technicianId: 'u-vera', technicianName: 'Vera Volt', reason: 'Vacation', active: true, organizationId: null, startDate: iso(2), endDate: iso(5) })
+    const wrapper = await mountPage()
+    const vera = row(wrapper, 'Vera Volt')
+    expect(vera.find('[data-testid="absence-shared"]').text()).toBe('Shared record, read-only')
+    expect(vera.find('[data-testid="absence-edit"]').exists()).toBe(false)
   })
 
   it('edits and ends a current absence through PUT, keeping its person and start', async () => {
@@ -97,6 +158,8 @@ describe('Shift attendance absences (ui-review A3)', () => {
     await row(wrapper, 'Nils Newton').find('[data-testid="absence-edit"]').trigger('click')
     const vm = wrapper.vm as any
     expect(vm.absenceForm.reason).toBe('Sick')
+    // A current absence keeps its first day: the picker is locked.
+    expect(wrapper.find('[data-testid="absence-start"] .date-picker').attributes('data-disabled')).toBe('true')
     expect(vm.absenceForm.backupTechnicianId).toBe('u-vera')
   })
 

@@ -81,6 +81,13 @@ class DemoDatasetTests(unittest.TestCase):
             ds._load = lambda name: mutate(name, original(name))
         return ds.build()
 
+    def test_absences_and_dedication_rules_belong_to_the_plant(self):
+        ds = self.build()
+        for table in ("shift_absences", "technician_rules"):
+            rows = ds.payload[table]
+            self.assertTrue(rows, table)
+            self.assertEqual({r.get("organization_id") for r in rows}, {seed_demo_data.DEMO_ORG_ID}, table)
+
     def test_valid_and_references_resolve(self):
         ds = self.build()
         self.assertEqual(ds.errors, [])
