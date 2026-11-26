@@ -33,6 +33,30 @@ describe('sanitizeProxyPath', () => {
   ])('rejects traversal / unsafe input %s', (input) => {
     expect(sanitizeProxyPath(input)).toBeNull()
   })
+
+  it('decodes each segment on its own, so an encoded separator never splits an id into segments', () => {
+    // A caller's `AgentCommand/${encodeURIComponent(id)}/update-config` with id `a/b` or `a\b`.
+    expect(sanitizeProxyPath(`AgentCommand/${encodeURIComponent('a/b')}/update-config`)).toBeNull()
+    expect(sanitizeProxyPath(`AgentCommand/${encodeURIComponent('a\\b')}/update-config`)).toBeNull()
+    expect(sanitizeProxyPath('tickets/a%2fb')).toBeNull()
+    // An encoded ordinary character stays in its segment.
+    expect(sanitizeProxyPath('tickets/%41BC/comments')).toBe('tickets/ABC/comments')
+    expect(sanitizeProxyPath('users/a%40b.test')).toBe('users/a%40b.test')
+  })
+})
+
+describe('backendRequest path safety', () => {
+  it('refuses an id with an encoded slash with 400 and never calls the backend', async () => {
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('$fetch', fetchSpy)
+    try {
+      const { backendRequest } = await import('~~/server/utils/backendFetch')
+      await expect(backendRequest(undefined, `AgentCommand/${encodeURIComponent('a/b')}/update-config`, {})).rejects.toMatchObject({ statusCode: 400 })
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
 
 describe('proxyToBackendAnonymous', () => {

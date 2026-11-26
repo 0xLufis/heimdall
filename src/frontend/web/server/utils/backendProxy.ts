@@ -33,24 +33,31 @@ const RETRYABLE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 const SAFE_SEGMENT = /^[A-Za-z0-9._~@:+-]+$/
 
 /**
- * Returns the normalized relative path, or `null` when the path is unsafe.
- * Exported for unit tests.
+ * Returns the normalized relative path, or `null` when the path is unsafe. Exported for unit tests.
+ *
+ * SECURITY: the path is split into segments as received and each segment is decoded on its own, so decoding never
+ * moves a segment boundary. An encoded `/` or `\` (`%2F`, `%5C`) is refused outright: callers build paths as
+ * `tickets/${encodeURIComponent(id)}/…`, and an id holding a separator must not turn into extra segments
+ * (`AgentCommand/a%2Fb/update-config` used to be forwarded as `AgentCommand/a/b/update-config`). After decoding, a
+ * segment must be a plain name (`SAFE_SEGMENT`: no `%`, so double encoding is refused too) and not `.` or `..`.
  */
 export function sanitizeProxyPath(rawPath: string | undefined | null): string | null {
   if (!rawPath) return ''
-  let decoded: string
-  try {
-    decoded = decodeURIComponent(rawPath)
-  } catch {
-    return null
-  }
-  if (decoded.includes('\\') || decoded.includes('\0') || /%2f|%5c/i.test(decoded)) return null
+  if (rawPath.includes('\\') || /%2f|%5c/i.test(rawPath)) return null
 
-  const segments = decoded.split('/').filter(s => s.length > 0)
-  for (const segment of segments) {
+  const segments: string[] = []
+  for (const raw of rawPath.split('/')) {
+    if (raw.length === 0) continue
+    let segment: string
+    try {
+      segment = decodeURIComponent(raw)
+    } catch {
+      return null
+    }
     if (segment === '.' || segment === '..' || !SAFE_SEGMENT.test(segment)) return null
+    segments.push(encodeURIComponent(segment))
   }
-  return segments.map(encodeURIComponent).join('/')
+  return segments.join('/')
 }
 
 /**

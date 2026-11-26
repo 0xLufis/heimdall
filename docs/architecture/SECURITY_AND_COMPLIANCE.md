@@ -734,3 +734,15 @@ depends on must be in the backend:
     organisation; `PUT /api/v1/machine/{id}/status` and `POST .../decommission` refuse a blank status or reason.
   Checks that still live only in the BFF are why their routes remain (`FRONTEND_AND_PWA.md` 1.2): the 3D model link
   rule, the PKI input checks, plugin-control field narrowing, ticket template state, inventory business rules.
+
+### 12.1 The BFF's own routes
+
+The Nitro routes that remain (`FRONTEND_AND_PWA.md` 1.2) call the backend with the session's bearer token or the
+BFF's service key, which the backend's cross-site guard exempts, so the checks a browser request depends on there
+have to be in Nitro (security review r8 C2, L1, L2, I1):
+
+* **Backend paths built from ids** (`server/utils/backendProxy.ts` `sanitizeProxyPath`, used by `backendFetch`,
+  `backendRequest`, the proxies and the pass-through). The path is split into segments as received and each segment
+  is decoded on its own, so decoding never moves a segment boundary; an encoded `/` or `\` (`%2F`, `%5C`) is refused
+  with 400 (an id `a/b` in `AgentCommand/${encodeURIComponent(id)}/update-config` used to become two segments), as
+  are `.`, `..`, double encoding and anything outside `[A-Za-z0-9._~@:+-]` after decoding.
