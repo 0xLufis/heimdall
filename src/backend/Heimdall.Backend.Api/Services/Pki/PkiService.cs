@@ -458,6 +458,10 @@ public class PkiService
     {
         var kind = NormalizeKind(request.Kind);
         if (kind is not ("user" or "computer" or "server")) throw new ArgumentException("Kind must be user, computer or server.");
+        // Only a computer certificate is bound to a client PC (its thumbprint becomes the PC's workstation identity); a user
+        // certificate naming one would rebind that PC's kiosk identity to whoever holds the user certificate.
+        if (kind == "user" && request.ClientPcId != null)
+            throw new ArgumentException("A user certificate is not bound to a client PC; issue a computer certificate for the client PC.");
         if (kind == "computer" && organizationId != null) await EnsureTenantMayIssueComputerAsync(request, organizationId);
 
         var san = new SubjectAlternativeNameBuilder();
@@ -547,7 +551,8 @@ public class PkiService
             await using var db = await _dbFactory.CreateDbContextAsync();
             record.OrganizationId = organizationId;
             db.ClientCertificates.Add(record);
-            if (request.ClientPcId is { } pcId && await db.ClientPcs.FindAsync(pcId) is { } pc)
+            if (kind != "user" && request.ClientPcId is { } pcId && await db.ClientPcs.FindAsync(pcId) is { } pc
+                && (organizationId == null || pc.OrganizationId == organizationId))
             {
                 pc.CertificateThumbprint = cert.Thumbprint;
                 pc.CertificateProfileName = record.ProfileName;
@@ -685,8 +690,9 @@ public class PkiService
     /// <summary>Computer certificate → ClientPc: machine URI, else DNS name = hostname, else registered thumbprint.</summary>
     /// <remarks>
     /// A certificate a tenant issued (<paramref name="issuingOrganization"/>, from the registry) maps only to that
-    /// organization's or organization-less client PCs: the SAN names are chosen by the issuer, and a tenant IT
-    /// administrator must not mint a kiosk identity for another organization's controller (and its stations).
+    /// organization's client PCs (never to an organization-less one): the SAN names are chosen by the issuer, and a tenant
+    /// IT administrator must not mint a kiosk identity for another organization's or a shared controller (and its
+    /// stations). The registered thumbprint maps only a computer certificate (<see cref="IsComputerCertificate"/>).
     /// A certificate of an external CA (<paramref name="externalIssuer"/>: AD or imported) maps by stricter rules
     /// (<see cref="MapExternalComputerAsync"/>): only to client PCs of <paramref name="trustOrganization"/> when its CA is
     /// bound to an organisation (never to an organisation-less PC), across organisations for a platform CA.
@@ -695,7 +701,7 @@ public class PkiService
         string? issuingOrganization = null, bool externalIssuer = false, string? trustOrganization = null)
     {
         var candidates = db.ClientPcs.AsNoTracking().IgnoreQueryFilters()
-            .Where(p => issuingOrganization == null || p.OrganizationId == null || p.OrganizationId == issuingOrganization);
+            .Where(p => issuingOrganization == null || p.OrganizationId == issuingOrganization);
         if (externalIssuer)
         {
             if (trustOrganization != null) candidates = candidates.Where(p => p.OrganizationId == trustOrganization);
@@ -721,10 +727,18 @@ public class PkiService
             if (byHost != null) return new ComputerMapping(byHost.Id, byHost.Name, byHost.Hostname, byHost.MachineIdentifier, "dns-hostname");
         }
 
+        // A thumbprint registered on a client PC identifies it only for a computer certificate (EKU serverAuth): a user
+        // certificate (clientAuth + codeSigning) is never a workstation identity, whatever thumbprint a PC carries.
+        if (!IsComputerCertificate(cert)) return null;
         var thumbprint = cert.Thumbprint.ToUpperInvariant();
         var byThumb = await candidates.FirstOrDefaultAsync(p => p.CertificateThumbprint != null && p.CertificateThumbprint.ToUpper() == thumbprint);
         return byThumb == null ? null : new ComputerMapping(byThumb.Id, byThumb.Name, byThumb.Hostname, byThumb.MachineIdentifier, "thumbprint");
     }
+
+    /// <summary>True when the certificate carries the serverAuth EKU that Heimdall's computer profile has and its user profile lacks.</summary>
+    public static bool IsComputerCertificate(X509Certificate2 cert) =>
+        cert.Extensions.OfType<X509EnhancedKeyUsageExtension>()
+            .Any(e => e.EnhancedKeyUsages.Cast<Oid>().Any(o => o.Value == "1.3.6.1.5.5.7.3.1"));
 
     /// <summary>
     /// Mapping of an external CA's certificate. Its CA vouches for names in every organization, so nothing narrows the

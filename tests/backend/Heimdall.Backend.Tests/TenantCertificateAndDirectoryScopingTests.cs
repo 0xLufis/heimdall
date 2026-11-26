@@ -129,6 +129,55 @@ public class TenantCertificateAndDirectoryScopingTests
     }
 
     [Fact]
+    public async Task ASharedClientPcsKioskIdentity_CannotBeTakenOver_WithAUserCertificate()
+    {
+        // Security review r9, D-1: a tenant IT administrator issued a kind=user certificate naming an organisation-less
+        // client PC, which rebound that PC's registered thumbprint (its kiosk identity) to the new certificate.
+        var factory = TestSupport.NewFactory("cert-kiosk-takeover");
+        var shared = new ClientPc { Id = Guid.NewGuid(), Name = "KIOSK-1", Hostname = "KIOSK-1", MacAddress = "02:00:00:00:0C:01", OrganizationId = null, CertificateThumbprint = "ORIGINAL" };
+        var own = new ClientPc { Id = Guid.NewGuid(), Name = "KIOSK-1", Hostname = "KIOSK-1", MacAddress = "02:00:00:00:0C:02", OrganizationId = "org-a" };
+        await using (var db = factory.CreateDbContext())
+        {
+            db.ClientPcs.AddRange(shared, own);
+            await db.SaveChangesAsync();
+        }
+        var pki = new PkiService(factory, NullLogger<PkiService>.Instance);
+
+        // The tenant cannot bind any certificate to the shared PC (404, it is not the tenant's), and a user certificate
+        // is bound to no client PC at all, not even by a platform administrator (400).
+        Assert.IsType<NotFoundObjectResult>(await Certificates(factory, "org-a").Issue(
+            new IssueCertificateRequest { Kind = "user", Email = "x@a.example", ClientPcId = shared.Id }));
+        Assert.IsType<NotFoundObjectResult>(await Certificates(factory, "org-a").GenerateCertificate(
+            new GenerateCertRequest { CommonName = "KIOSK-1", ClientPcId = shared.Id }));
+        Assert.IsType<BadRequestObjectResult>(await Certificates(factory, null).Issue(
+            new IssueCertificateRequest { Kind = "user", Email = "root@platform.example", ClientPcId = shared.Id }));
+        await Assert.ThrowsAsync<ArgumentException>(() => pki.IssueAsync(
+            new IssueCertificateRequest { Kind = "user", Email = "x@a.example", ClientPcId = shared.Id }, "u-it", "org-a"));
+        await using (var db = factory.CreateDbContext())
+        {
+            Assert.Equal("ORIGINAL", (await db.ClientPcs.SingleAsync(p => p.Id == shared.Id)).CertificateThumbprint);
+            Assert.Empty(await db.ClientCertificates.ToListAsync());
+        }
+
+        // A user certificate whose thumbprint a PC carries anyway (an older rebind) is no workstation identity.
+        var user = await pki.IssueAsync(new IssueCertificateRequest { Kind = "user", Email = "root@platform.example" }, "u-root", null);
+        await using (var db = factory.CreateDbContext())
+        {
+            (await db.ClientPcs.SingleAsync(p => p.Id == shared.Id)).CertificateThumbprint = user.Record.Thumbprint;
+            await db.SaveChangesAsync();
+        }
+        var asKiosk = await pki.ResolveWorkstationAsync(user.CertificatePem);
+        Assert.False(asKiosk.Valid);
+        Assert.Null(asKiosk.Computer);
+
+        // The tenant's computer certificate for its own KIOSK-1 maps to its own PC, never to the shared one of that name.
+        var tenantCert = await pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", Hostname = "KIOSK-1", ClientPcId = own.Id }, "u-it", "org-a");
+        var mapped = await pki.ResolveWorkstationAsync(tenantCert.CertificatePem);
+        Assert.True(mapped.Valid, mapped.Reason);
+        Assert.Equal(own.Id, mapped.Computer!.ClientPcId);
+    }
+
+    [Fact]
     public async Task OuCertificateRules_TenantsSeeGlobalAndOwn_AndChangeOnlyTheirOwn()
     {
         var factory = TestSupport.NewFactory("ou-rules");

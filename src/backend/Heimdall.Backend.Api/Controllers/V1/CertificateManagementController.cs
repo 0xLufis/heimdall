@@ -96,11 +96,15 @@ public class CertificateManagementController : ControllerBase
     /// </summary>
     private static IQueryable<ClientCertificateRecord> VisibleCertificates(AppDbContext db) => db.ClientCertificates;
 
-    /// <summary>True when the client PC exists in the caller's tenant scope.</summary>
+    /// <summary>
+    /// True when the caller may bind a certificate to the client PC: a platform administrator any existing one, a tenant
+    /// only its own organisation's (a shared, organisation-less PC is visible to tenants but not theirs to enrol).
+    /// </summary>
     private async Task<bool> IsVisibleClientPcAsync(Guid clientPcId)
     {
         await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
-        return await db.ClientPcs.AsNoTracking().AnyAsync(p => p.Id == clientPcId);
+        var scope = Scope;
+        return await db.ClientPcs.AsNoTracking().AnyAsync(p => p.Id == clientPcId && (scope == null || p.OrganizationId == scope));
     }
 
     /// <summary>
@@ -562,7 +566,9 @@ public class CertificateManagementController : ControllerBase
         await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
         // A tenant's own rules take precedence over global ones for the same OU.
         var rules = await db.OuCertificateRules.Where(r => r.AutoEnroll).OrderBy(r => r.OrganizationId == null).ToListAsync();
-        var pcs = await db.ClientPcs.Where(p => !string.IsNullOrEmpty(p.AdOuPath)).ToListAsync();
+        // Shared (organisation-less) PCs are visible to tenants but enrolled only by platform administrators.
+        var scope = Scope;
+        var pcs = await db.ClientPcs.Where(p => !string.IsNullOrEmpty(p.AdOuPath) && (scope == null || p.OrganizationId == scope)).ToListAsync();
 
         int syncedCount = 0;
 
@@ -637,21 +643,30 @@ public class CertificateManagementController : ControllerBase
         if (request.ClientPcId is { } pcId)
         {
             await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
-            var pc = await db.ClientPcs.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pcId);
+            var scope = Scope;
+            var pc = await db.ClientPcs.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pcId && (scope == null || p.OrganizationId == scope));
             if (pc == null) return NotFound(new { Message = $"Client PC {pcId} was not found." });
             hostname = pc.Hostname ?? hostname;
             machineIdentifier = pc.MachineIdentifier;
         }
 
-        var issued = await _pki.IssueAsync(new IssueCertificateRequest
+        IssuedCertificate issued;
+        try
         {
-            Kind = "computer",
-            CommonName = request.CommonName,
-            Hostname = hostname,
-            MachineIdentifier = machineIdentifier,
-            ClientPcId = request.ClientPcId,
-            ValidityDays = (request.ValidityYears > 0 ? request.ValidityYears : 1) * 365
-        }, CurrentUser, Scope);
+            issued = await _pki.IssueAsync(new IssueCertificateRequest
+            {
+                Kind = "computer",
+                CommonName = request.CommonName,
+                Hostname = hostname,
+                MachineIdentifier = machineIdentifier,
+                ClientPcId = request.ClientPcId,
+                ValidityDays = (request.ValidityYears > 0 ? request.ValidityYears : 1) * 365
+            }, CurrentUser, Scope);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { Message = ex.Message });
+        }
 
         _logger.LogInformation("Generated client certificate for {CommonName} (Thumbprint: {Thumbprint})", issued.Record.CommonName, issued.Record.Thumbprint);
         return Ok(issued.Record);
