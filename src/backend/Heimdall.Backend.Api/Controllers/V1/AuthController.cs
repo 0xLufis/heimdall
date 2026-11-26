@@ -41,18 +41,23 @@ public partial class AuthController : ControllerBase
     /// Better-Auth owns the <c>auth</c> schema, so a role, active-organization, membership or ban
     /// change is invisible to this API until the cached entry expires. The BFF calls this with the
     /// affected session's token right after such a change. A caller can only ever evict its own
-    /// entry, which merely forces the next request to re-read the database.
+    /// entry, which merely forces the next request to re-read the database. The session's SignalR connections on
+    /// this instance are closed as well (<see cref="Heimdall.Backend.Api.Hubs.HubSessionRegistry"/>).
     /// </summary>
     [HttpPost("session/evict")]
     [Authorize]
     [EnableRateLimiting(RateLimitPolicies.Auth)]
-    public async Task<IActionResult> EvictSessionCache([FromServices] Heimdall.Backend.Api.Services.ICacheService? cache = null)
+    public async Task<IActionResult> EvictSessionCache([FromServices] Heimdall.Backend.Api.Services.ICacheService? cache = null,
+        [FromServices] Heimdall.Backend.Api.Hubs.HubSessionRegistry? hubSessions = null)
     {
         var token = Heimdall.Backend.Api.Security.BetterAuthHandler.ResolveSessionToken(Request);
         if (token != null && cache != null)
         {
             await cache.RemoveAsync(Heimdall.Backend.Api.Security.BetterAuthHandler.SessionCacheKey(token));
         }
+        // The session's hub connections keep the groups of the session as it was: close them, the client reconnects
+        // (security review r10 C-4). Other instances close theirs on their next revalidation.
+        hubSessions?.AbortSession(token);
         return NoContent();
     }
 

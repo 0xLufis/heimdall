@@ -180,7 +180,7 @@ public class StationTelemetryAndTenantRealtimeTests
     {
         var invokable = typeof(MaintenanceHub)
             .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
-            .Where(m => !m.IsSpecialName && m.Name != nameof(MaintenanceHub.OnConnectedAsync))
+            .Where(m => !m.IsSpecialName && m.Name != nameof(MaintenanceHub.OnConnectedAsync) && m.Name != nameof(MaintenanceHub.OnDisconnectedAsync))
             .Select(m => m.Name)
             .OrderBy(n => n)
             .ToList();

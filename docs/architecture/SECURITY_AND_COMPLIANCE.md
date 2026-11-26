@@ -758,7 +758,12 @@ depends on must be in the backend:
   effort, 1.5 s timeout), which removes it from Redis and from the memory of the instance that receives the call.
   **Worst case:** a signed-out, banned or demoted session keeps its former rights on `/api/v1` and `/hubs` for up to
   30 seconds on another backend instance (its memory copy), or on any instance when the eviction call failed. A
-  SignalR connection keeps the claims it was opened with until it reconnects. The handler does not check
+  SignalR connection keeps the groups it was opened with, so it is closed when its session changes (security review
+  r10 C-4, r9 D-7): the eviction call closes the session's hub connections on the instance that receives it, and every
+  instance re-reads the sessions of its hub connections every 30 seconds (`HubSessionRegistry`) and closes those whose
+  session is gone, expired, or resolves to another user, role, active organisation or permission set than at connect
+  time (WebSockets and Server-Sent Events alike). The client reconnects and joins the groups of the session as it is
+  now: a demoted platform administrator leaves `platform-admins` within 30 seconds. The handler does not check
   `auth.user.banned` itself: Better-Auth deletes a banned user's sessions.
 * **Tenant from the session only.** No endpoint reads a client `X-Organization-Id`; a platform administrator's task
   board task or task tracker connection belongs to the session's active organisation (or the one named in the body).

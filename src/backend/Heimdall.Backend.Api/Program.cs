@@ -402,6 +402,9 @@ builder.Services.AddSingleton<MqttIngestionHostedService>();
 builder.Services.AddSingleton<IMqttIngestionService>(sp => sp.GetRequiredService<MqttIngestionHostedService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<MqttIngestionHostedService>());
 
+// Hub connections are closed when their session ends or changes (security review r10 C-4).
+builder.Services.AddSingleton<Heimdall.Backend.Api.Hubs.HubSessionRegistry>();
+builder.Services.AddHostedService<Heimdall.Backend.Api.Hubs.HubSessionRevalidator>();
 builder.Services.AddSignalR()
     .AddJsonProtocol(options =>
     {

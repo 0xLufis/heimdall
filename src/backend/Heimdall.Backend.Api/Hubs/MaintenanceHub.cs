@@ -20,11 +20,13 @@ public class MaintenanceHub : Hub<IMaintenanceClient>
 
     private readonly IAuthorizationService _authorization;
     private readonly IDbContextFactory<AppDbContext>? _dbContextFactory;
+    private readonly HubSessionRegistry? _sessions;
 
-    public MaintenanceHub(IAuthorizationService authorization, IDbContextFactory<AppDbContext>? dbContextFactory = null)
+    public MaintenanceHub(IAuthorizationService authorization, IDbContextFactory<AppDbContext>? dbContextFactory = null, HubSessionRegistry? sessions = null)
     {
         _authorization = authorization;
         _dbContextFactory = dbContextFactory;
+        _sessions = sessions;
     }
 
     /// <summary>
@@ -35,6 +37,12 @@ public class MaintenanceHub : Hub<IMaintenanceClient>
     /// </summary>
     public override async Task OnConnectedAsync()
     {
+        // The groups below are fixed for the connection's lifetime: the registry closes it when its session ends or changes
+        // (security review r10 C-4), and the client's reconnect joins the groups of the session as it is then.
+        if (_sessions != null && _dbContextFactory != null && Context.GetHttpContext() is { } http)
+        {
+            await _sessions.RegisterAsync(Context, BetterAuthHandler.ResolveSessionToken(http.Request), _dbContextFactory, Context.ConnectionAborted);
+        }
         var tenantGroups = await ResolveGroupsAsync(Context.User, _authorization);
         foreach (var group in tenantGroups)
         {
@@ -70,6 +78,12 @@ public class MaintenanceHub : Hub<IMaintenanceClient>
         MaintenanceHubGroups.PlatformAdminGroup => MaintenanceHubGroups.PlatformAdminStationsGroup,
         var org => MaintenanceHubGroups.OrganizationStations(org["org:".Length..])
     };
+
+    public override Task OnDisconnectedAsync(Exception? exception)
+    {
+        _sessions?.Unregister(Context.ConnectionId);
+        return base.OnDisconnectedAsync(exception);
+    }
 
     /// <summary>
     /// Narrows this connection's station telemetry to <paramref name="stationIds"/> (added to earlier
