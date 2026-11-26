@@ -739,6 +739,16 @@ depends on must be in the backend:
     as the dev administrator, so such a request is judged by this rule too (review r8 C1: those headers used to
     exempt it or turn it into a "cookie request" accepted as same-origin). Without browser headers (curl, tests,
     scripts) it passes.
+* **Session cache** (`BetterAuthHandler`, security review r9 S2 / P1). The backend caches a session it resolved from
+  `auth.session` (role, permissions, active organisation) in memory and in Redis, so a request costs no database
+  query. A cache entry is only trusted when the backend itself signed it: HMAC-SHA256 over the session token, every
+  field and an expiry, with a key derived from `HEIMDALL_ENCRYPTION_KEY`; the Redis key is a SHA-256 of the token
+  (`backend:auth-session:v2:<hash>`), so Redis holds no usable token. Before, a `better-auth:session:<any string>`
+  entry written into Redis made `Authorization: Bearer <that string>` whatever role the entry named (system
+  administrator included); now an unsigned, changed, copied or expired entry is ignored and the database decides. An
+  entry is used for at most 5 minutes after the backend read the row. The BFF evicts the entry
+  right after a sign-out, ban, role, organisation or membership change (`POST /api/v1/auth/session/evict`, best
+  effort, 1.5 s timeout), which removes it from Redis and from the memory of the instance that receives the call.
 * **Tenant from the session only.** No endpoint reads a client `X-Organization-Id`; a platform administrator's task
   board task or task tracker connection belongs to the session's active organisation (or the one named in the body).
   The BFF sends none either (its calls carry the session bearer only).

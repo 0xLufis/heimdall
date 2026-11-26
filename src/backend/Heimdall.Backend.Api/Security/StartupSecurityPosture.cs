@@ -16,6 +16,22 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public static class StartupSecurityPosture
 {
+    /// <summary>
+    /// Refuses to start outside Development and Test when <c>HEIMDALL_AGENT_KEY</c> or <c>HEIMDALL_ENCRYPTION_KEY</c> is a
+    /// value committed to the repository (<see cref="PublishedSecrets"/>; security review r9 S2: the staging values were
+    /// committed and git history keeps them).
+    /// </summary>
+    public static void EnsureNoPublishedSecrets(IConfiguration configuration, IHostEnvironment environment)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(environment);
+        if (environment.IsDevelopmentOrTest()) return;
+        if (PublishedSecrets.IsPublished(PublishedSecrets.AgentKeys, configuration["HEIMDALL_AGENT_KEY"]))
+            throw new InvalidOperationException("CRITICAL SECURITY CONFIGURATION ERROR: HEIMDALL_AGENT_KEY is a value published in the Heimdall repository. Generate a new one (openssl rand -hex 32) and give it to every agent.");
+        if (PublishedSecrets.IsPublished(PublishedSecrets.EncryptionKeys, configuration["HEIMDALL_ENCRYPTION_KEY"]))
+            throw new InvalidOperationException("CRITICAL SECURITY CONFIGURATION ERROR: HEIMDALL_ENCRYPTION_KEY is a value published in the Heimdall repository. Generate a new one and re-encrypt the stored secrets (docs/guide/PRODUCTION_AND_STAGING_GUIDE.md).");
+    }
+
     /// <summary>Logs the posture; resolves the command signer so its key status is logged too.</summary>
     public static void Log(WebApplication app)
     {

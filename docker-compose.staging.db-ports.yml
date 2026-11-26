@@ -1,0 +1,12 @@
+# Opt-in for operations: publishes the staging Postgres and Redis on the docker host's loopback interface only (never
+# on the network; security review r9 S2). Use it together with the staging file:
+#   docker compose --env-file .env.staging --env-file .env.staging.local \
+#     -f docker-compose.staging.yml -f docker-compose.staging.db-ports.yml up -d
+# From another machine, tunnel through SSH instead of publishing on 0.0.0.0.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${STAGING_PG_PORT:-5432}:5432"
+  redis:
+    ports:
+      - "127.0.0.1:${STAGING_REDIS_PORT:-6379}:6379"

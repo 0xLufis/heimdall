@@ -8,7 +8,8 @@ Validates that the staging environment is strictly isolated and correctly config
 3. Debug diagnostic features enablement (HEIMDALL_ENABLE_DEBUG=true, NUXT_PUBLIC_ENABLE_DEBUG_FEATURES=true) on
    dev-feature builds: debug features are compiled only into dev builds, so docker-compose.staging.yml builds its
    images with HEIMDALL_DEV_FEATURES=true / HEIMDALL_DEV_BUILD=true (dev features stay off at run time).
-4. Strong cryptographic secrets (HEIMDALL_ENCRYPTION_KEY >= 32 chars, BETTER_AUTH_SECRET non-default, JWT_SIGNING_KEY >= 64 chars).
+4. No secret values in the committed .env.staging; the secrets in the git-ignored .env.staging.local are strong
+   (HEIMDALL_ENCRYPTION_KEY >= 32 chars, BETTER_AUTH_SECRET >= 32 chars and not a published value).
 5. Database connectivity and table permissions on heimdall_staging_db.
 6. Execution of backend and frontend test suites verifying staging security invariants.
 """
@@ -54,16 +55,34 @@ def test_env_staging_file():
     assert env.get("HEIMDALL_ENABLE_DEBUG") == "true", "HEIMDALL_ENABLE_DEBUG must be 'true' in staging!"
     assert env.get("NUXT_PUBLIC_ENABLE_DEBUG_FEATURES") == "true", "NUXT_PUBLIC_ENABLE_DEBUG_FEATURES must be 'true' in staging!"
 
-    print("   • Checking security keys and minimum entropy...")
-    enc_key = env.get("HEIMDALL_ENCRYPTION_KEY", "")
-    assert len(enc_key) >= 32, f"HEIMDALL_ENCRYPTION_KEY must be >= 32 chars! Length: {len(enc_key)}"
+    print("   • Checking that the committed file holds no secret values...")
+    secret_names = (
+        "HEIMDALL_ENCRYPTION_KEY",
+        "BETTER_AUTH_SECRET",
+        "HEIMDALL_AGENT_KEY",
+        "POSTGRES_PASSWORD",
+        "REDIS_PASSWORD",
+        "EF_ADMIN_PASSWORD",
+        "DOTNET_BACKEND_PASSWORD",
+        "NUXT_FRONTEND_PASSWORD",
+        "DRIZZLE_ADMIN_PASSWORD",
+    )
+    for name in secret_names:
+        assert env.get(name, "") == "", f"{name} must not have a value in the committed .env.staging (use .env.staging.local)"
 
-    auth_secret = env.get("BETTER_AUTH_SECRET", "")
-    assert len(auth_secret) >= 32, f"BETTER_AUTH_SECRET must be >= 32 chars! Length: {len(auth_secret)}"
-    assert "default-dev" not in auth_secret and "dev-secret" not in auth_secret, "BETTER_AUTH_SECRET cannot be a dev secret!"
-
-    jwt_key = env.get("JWT_SIGNING_KEY", "")
-    assert len(jwt_key) >= 64, f"JWT_SIGNING_KEY must be >= 64 chars! Length: {len(jwt_key)}"
+    local_path = os.path.join(ROOT_DIR, ".env.staging.local")
+    if os.path.exists(local_path):
+        print("   • Checking security keys in .env.staging.local...")
+        local = load_env_file(local_path)
+        for name in secret_names:
+            assert local.get(name), f"{name} must be set in .env.staging.local"
+        assert len(local["HEIMDALL_ENCRYPTION_KEY"]) >= 32, "HEIMDALL_ENCRYPTION_KEY must be >= 32 chars!"
+        assert len(local["BETTER_AUTH_SECRET"]) >= 32, "BETTER_AUTH_SECRET must be >= 32 chars!"
+        assert local["BETTER_AUTH_SECRET"] != "heimdall_staging_auth_secret_minimum_32_characters_long!", (
+            "BETTER_AUTH_SECRET is the published former staging value: rotate it"
+        )
+    else:
+        print("   • .env.staging.local not found: secret strength not checked (just staging-up requires it).")
 
     print("   • Checking database target...")
     assert env.get("POSTGRES_DB") == "heimdall_staging_db", f"Expected heimdall_staging_db, got {env.get('POSTGRES_DB')}"

@@ -55,12 +55,23 @@ describe("Authentication Logic", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/\$\{BETTER_AUTH_SECRET:\?/);
     // Every other BETTER_AUTH_SECRET value committed for dev / examples is refused in production.
-    for (const file of [".env.dev", ".env.example", "docker-compose.yml", "src/frontend/web/.env.example"]) {
+    for (const file of [".env.dev", ".env.example", ".env.staging", "docker-compose.yml", "src/frontend/web/.env.example"]) {
       const text = readFileSync(resolve(root, file), "utf-8");
       for (const match of text.matchAll(/^\s*-?\s*BETTER_AUTH_SECRET=(.+)$/gm)) {
         expect(productionAuthSecretProblem(match[1]!.trim()), `${file}: ${match[1]}`).not.toBeNull();
       }
     }
+  });
+
+  it("refuses the staging secret that was committed, and staging requires its own (security review r9 S2)", () => {
+    const root = resolve(__dirname, "../../..");
+    // Committed in .env.staging and docker-compose.staging.yml until 2026-11-26; git history keeps it.
+    expect(productionAuthSecretProblem("heimdall_staging_auth_secret_minimum_32_characters_long!")).toMatch(/published/);
+    const compose = readFileSync(resolve(root, "docker-compose.staging.yml"), "utf-8");
+    const lines = compose.split("\n").filter(l => /^\s*-\s*BETTER_AUTH_SECRET=/.test(l));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/\$\{BETTER_AUTH_SECRET:\?/);
+    expect(readFileSync(resolve(root, ".env.staging"), "utf-8")).toMatch(/^BETTER_AUTH_SECRET=$/m);
   });
 
 });

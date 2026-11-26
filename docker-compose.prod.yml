@@ -9,7 +9,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-heimdall_db}
       POSTGRES_USER: ${POSTGRES_USER:-heimdall_admin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-heimdall_secure_password_change_me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       PGDATA: /var/lib/postgresql/data
     volumes:
       - heimdall_prod_pgdata:/var/lib/postgresql/data
@@ -26,11 +26,11 @@ services:
     image: redis:7-alpine
     container_name: heimdall_prod_redis
     restart: unless-stopped
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-heimdall_redis_secure_password_change_me}"]
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}"]
     volumes:
       - heimdall_prod_redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-heimdall_redis_secure_password_change_me}", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?set REDIS_PASSWORD}", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -50,12 +50,11 @@ services:
     environment:
       - ASPNETCORE_ENVIRONMENT=Production
       - ASPNETCORE_URLS=http://+:5001
-      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-heimdall_db};Username=${POSTGRES_USER:-heimdall_admin};Password=${POSTGRES_PASSWORD:-heimdall_secure_password_change_me}
-      - REDIS_CONNECTION_STRING=redis:6379,password=${REDIS_PASSWORD:-heimdall_redis_secure_password_change_me}
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-heimdall_db};Username=${POSTGRES_USER:-heimdall_admin};Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      - REDIS_CONNECTION_STRING=redis:6379,password=${REDIS_PASSWORD:?set REDIS_PASSWORD}
       - MQTT_EMBEDDED_BROKER=true
       - MQTT_EMBEDDED_PORT=1883
       - HEIMDALL_AGENT_KEY=${HEIMDALL_AGENT_KEY:?set HEIMDALL_AGENT_KEY (shared agent / MQTT key)}
-      - JWT_SIGNING_KEY=${JWT_SIGNING_KEY:-heimdall_prod_jwt_secret_must_be_long_and_secure_64_bytes}
       # Required in Production: column encryption, and signing of every queued agent command (RSA PEM).
       - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:?set HEIMDALL_ENCRYPTION_KEY (32+ bytes, same value as the frontend)}
       - HEIMDALL_MASTER_PRIVATE_KEY=${HEIMDALL_MASTER_PRIVATE_KEY:?set HEIMDALL_MASTER_PRIVATE_KEY (RSA private key PEM; agents trust its public key)}
@@ -122,7 +121,7 @@ services:
       - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:?set HEIMDALL_ENCRYPTION_KEY}
       # Same value as the backend's (kiosk endpoints).
       - HEIMDALL_BFF_SERVICE_KEY=${HEIMDALL_BFF_SERVICE_KEY:-}
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-heimdall_admin}:${POSTGRES_PASSWORD:-heimdall_secure_password_change_me}@postgres:5432/${POSTGRES_DB:-heimdall_db}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-heimdall_admin}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-heimdall_db}
       # Remote-desktop gateway (docs/guide/CONFIGURATION_REFERENCE.md): read at run time by the BFF, which also
       # tells the browser whether to use it. Off unless set in .env.
       - HEIMDALL_REMOTE_DESKTOP_GATEWAY=${HEIMDALL_REMOTE_DESKTOP_GATEWAY:-false}

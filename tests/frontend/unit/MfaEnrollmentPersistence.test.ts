@@ -143,6 +143,9 @@ describe('field encryption (HEIMDALL_ENCRYPTION_KEY)', () => {
     expect(() => encryptField('x', 'mfa-secret', 'ctx')).toThrow(/HEIMDALL_ENCRYPTION_KEY/)
     process.env.HEIMDALL_ENCRYPTION_KEY = 'too-short'
     expect(() => encryptField('x', 'mfa-secret', 'ctx')).toThrow(/at least 32/)
+    // A key that was committed to the repository (security review r9 S2): refused outside development.
+    process.env.HEIMDALL_ENCRYPTION_KEY = 'Heimdall_AES256_GCM_Staging_Key_2026_Secure32B!'
+    expect(() => encryptField('x', 'mfa-secret', 'ctx')).toThrow(/published/)
     process.env.HEIMDALL_ENCRYPTION_KEY = 'p'.repeat(32)
     expect(encryptField('x', 'mfa-secret', 'ctx')).toMatch(/^v1\./)
   })

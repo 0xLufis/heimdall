@@ -11,6 +11,13 @@ using Heimdall.Shared.Entities;
 
 namespace Heimdall.Backend.Api.Security;
 
+/// <summary>
+/// A session as the backend read it from the database, cached (L1 memory + Redis) under
+/// <see cref="BetterAuthHandler.SessionCacheKey"/>. <see cref="Mac"/> binds every field, the session token and
+/// <see cref="CachedUntilUnixMs"/> to a key only the backend holds (<see cref="SessionCacheSigner"/>), so an entry
+/// written into Redis by anyone else, changed, or replayed after its lifetime is ignored (security review r9 S2:
+/// Redis write access was system-administrator access).
+/// </summary>
 public class CachedAuthSession
 {
     public string UserId { get; set; } = string.Empty;
@@ -20,6 +27,55 @@ public class CachedAuthSession
     /// <summary>Explicit per-user permission grants, comma-separated (auth.user.permissions).</summary>
     public string? Permissions { get; set; }
     public string? OrgId { get; set; }
+    /// <summary>Unix milliseconds after which the entry is not used, whatever tier still holds it.</summary>
+    public long CachedUntilUnixMs { get; set; }
+    /// <summary>HMAC-SHA256 (Base64) of the token and every field above.</summary>
+    public string? Mac { get; set; }
+}
+
+/// <summary>
+/// Signs and checks <see cref="CachedAuthSession"/> entries. The key is derived from <c>HEIMDALL_ENCRYPTION_KEY</c>
+/// (required outside Development / Test, the same on every backend instance, so an entry one instance cached verifies
+/// on the others); without it a random key per process is used (entries then verify only on the instance that wrote
+/// them). The BFF never writes these entries.
+/// </summary>
+public sealed class SessionCacheSigner
+{
+    private readonly byte[] _key;
+
+    public SessionCacheSigner(string? secret)
+    {
+        byte[] material = string.IsNullOrEmpty(secret)
+            ? System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)
+            : System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(secret));
+        _key = System.Security.Cryptography.HMACSHA256.HashData(material, System.Text.Encoding.UTF8.GetBytes("heimdall/session-cache/v1"));
+    }
+
+    /// <summary>The signer of this process: <c>HEIMDALL_ENCRYPTION_KEY</c>, read once.</summary>
+    public static SessionCacheSigner Default { get; } = new(Environment.GetEnvironmentVariable("HEIMDALL_ENCRYPTION_KEY"));
+
+    public void Sign(CachedAuthSession session, string token) => session.Mac = Compute(session, token);
+
+    /// <summary>Whether <paramref name="session"/> was signed for <paramref name="token"/> by this key and is still within its lifetime.</summary>
+    public bool Verify(CachedAuthSession session, string token, DateTimeOffset now)
+    {
+        if (string.IsNullOrEmpty(session.Mac) || session.CachedUntilUnixMs < now.ToUnixTimeMilliseconds()) return false;
+        byte[] expected = Convert.FromBase64String(Compute(session, token));
+        byte[] given;
+        try { given = Convert.FromBase64String(session.Mac); }
+        catch (FormatException) { return false; }
+        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(expected, given);
+    }
+
+    private string Compute(CachedAuthSession session, string token)
+    {
+        // JSON array: unambiguous field boundaries whatever the values contain.
+        string payload = System.Text.Json.JsonSerializer.Serialize(new object?[]
+        {
+            token, session.UserId, session.Email, session.Name, session.Role, session.Permissions, session.OrgId, session.CachedUntilUnixMs
+        });
+        return Convert.ToBase64String(System.Security.Cryptography.HMACSHA256.HashData(_key, System.Text.Encoding.UTF8.GetBytes(payload)));
+    }
 }
 
 public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
@@ -48,6 +104,7 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
     private readonly ICacheService? _cacheService;
     private readonly IAnonymousPrincipalFallback? _anonymousFallback;
+    private readonly SessionCacheSigner _signer;
 
     public BetterAuthHandler(
         IOptionsMonitor<BetterAuthOptions> options,
@@ -57,11 +114,13 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
         Microsoft.AspNetCore.Hosting.IWebHostEnvironment environment,
         ICacheService? cacheService = null,
         BackendFeatureFlags? featureFlags = null,
-        IAnonymousPrincipalFallback? anonymousFallback = null)
+        IAnonymousPrincipalFallback? anonymousFallback = null,
+        SessionCacheSigner? signer = null)
         : base(options, logger, encoder)
     {
         _dbContextFactory = dbContextFactory;
         _cacheService = cacheService;
+        _signer = signer ?? SessionCacheSigner.Default;
 #if HEIMDALL_DEV
         // Dev builds: the anonymous "Dev Administrator" (Development with dev features on, and the Test environment).
         _anonymousFallback = anonymousFallback
@@ -72,8 +131,12 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
 #endif
     }
 
-    /// <summary>Cache key under which a resolved session is stored (L1 memory + Redis).</summary>
-    public static string SessionCacheKey(string token) => $"better-auth:session:{token}";
+    /// <summary>
+    /// Cache key under which a resolved session is stored (L1 memory + Redis): a SHA-256 of the token, so Redis holds
+    /// no usable session token, in a namespace of the backend's own (the BFF writes no such key).
+    /// </summary>
+    public static string SessionCacheKey(string token) =>
+        "backend:auth-session:v2:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
 
     /// <summary>
     /// Extracts the bare Better-Auth session token from the cookie (plain or <c>__Secure-</c> prefixed), the Authorization header or the
@@ -165,6 +228,11 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
                 {
                     Logger.LogWarning(ex, "Failed to read session from cache, falling back to DB.");
                 }
+                // Only what this backend read from the database and signed, within its lifetime (r9 S2 / P1).
+                if (session != null && !_signer.Verify(session, token, TimeProvider.GetUtcNow()))
+                {
+                    session = null;
+                }
             }
 
             if (session == null)
@@ -193,6 +261,8 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
                 {
                     try
                     {
+                        session.CachedUntilUnixMs = TimeProvider.GetUtcNow().Add(SessionCacheTtl).ToUnixTimeMilliseconds();
+                        _signer.Sign(session, token);
                         await _cacheService.SetAsync(cacheKey, session, SessionCacheTtl);
                     }
                     catch (Exception ex)

@@ -442,6 +442,7 @@ builder.Services.AddSwaggerGen(c =>
 });
 
 var app = builder.Build();
+Heimdall.Backend.Api.Security.StartupSecurityPosture.EnsureNoPublishedSecrets(app.Configuration, app.Environment);
 
 Heimdall.Backend.Api.Security.StartupSecurityPosture.Log(app);
 

@@ -405,6 +405,50 @@ public class IdentityAuthorizationTests
         Assert.False((await AuthenticateAsync(WithSessionCookie("tok-revoked"), factory, "Production", cache)).Succeeded);
     }
 
+    [Fact]
+    public async Task ACacheEntryTheBackendDidNotSign_IsIgnored()
+    {
+        // Security review r9 S2: whoever could write Redis wrote better-auth:session:<any string> =
+        // { role: system_admin } and was a system administrator with "Authorization: Bearer <that string>".
+        var factory = NewDatabase();
+        var cache = NewCache();
+        await cache.SetAsync(BetterAuthHandler.SessionCacheKey("forged-token"),
+            new CachedAuthSession { UserId = "attacker", Email = "a@x", Name = "A", Role = HeimdallRoles.SystemAdmin },
+            TimeSpan.FromMinutes(5));
+        var forged = await AuthenticateAsync(Request(r => r.Headers["Authorization"] = "Bearer forged-token"), factory, "Production", cache);
+        Assert.False(forged.Succeeded);
+
+        // A signed entry of a real session, changed afterwards (role raised): ignored, the database's role is used.
+        await SeedSessionAsync(factory, "tok-real", "u-real", HeimdallRoles.Operator);
+        Assert.Equal(new[] { HeimdallRoles.Operator }, Roles(await AuthenticateAsync(WithSessionCookie("tok-real"), factory, "Production", cache)));
+        var entry = await cache.GetAsync<CachedAuthSession>(BetterAuthHandler.SessionCacheKey("tok-real"));
+        Assert.NotNull(entry);
+        Assert.NotNull(entry!.Mac);
+        var raised = new CachedAuthSession
+        {
+            UserId = entry.UserId, Email = entry.Email, Name = entry.Name, Role = HeimdallRoles.SystemAdmin,
+            Permissions = entry.Permissions, OrgId = entry.OrgId, CachedUntilUnixMs = entry.CachedUntilUnixMs, Mac = entry.Mac
+        };
+        await cache.SetAsync(BetterAuthHandler.SessionCacheKey("tok-real"), raised, TimeSpan.FromMinutes(5));
+        Assert.Equal(new[] { HeimdallRoles.Operator }, Roles(await AuthenticateAsync(WithSessionCookie("tok-real"), factory, "Production", cache)));
+
+        // Redis keys carry no usable session token.
+        Assert.DoesNotContain("tok-real", BetterAuthHandler.SessionCacheKey("tok-real"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASignedCacheEntry_VerifiesOnlyForItsToken_AndOnlyWithinItsLifetime()
+    {
+        var now = DateTimeOffset.Parse("2026-11-26T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var signer = new SessionCacheSigner("a-backend-key-of-at-least-32-characters!");
+        var entry = new CachedAuthSession { UserId = "u", Email = "u@x", Name = "U", Role = HeimdallRoles.Engineer, CachedUntilUnixMs = now.AddSeconds(30).ToUnixTimeMilliseconds() };
+        signer.Sign(entry, "tok");
+        Assert.True(signer.Verify(entry, "tok", now));
+        Assert.False(signer.Verify(entry, "other-token", now));                      // copied to another token's key
+        Assert.False(signer.Verify(entry, "tok", now.AddSeconds(31)));               // replayed after its lifetime
+        Assert.False(new SessionCacheSigner("another-backend-key-of-32-characters-!!").Verify(entry, "tok", now)); // another key
+    }
+
     // ------------------------------------------------------------------------------------------
     // 5. Identity endpoints require a signed-in caller and respect tenant boundaries
     // ------------------------------------------------------------------------------------------

@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Configuration;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace Heimdall.Backend.Tests;
+
+/// <summary>
+/// Security review r9 S2: docker-compose.staging.yml published Postgres and Redis with default passwords, and the
+/// committed .env.staging / compose defaults carried the staging BETTER_AUTH_SECRET, agent key and encryption key.
+/// These tests read the deployment files as text: the staging and production stacks publish neither database nor
+/// cache, take every secret from the environment without a default, and every secret value ever committed is on the
+/// list the applications refuse to start with.
+/// </summary>
+public class DeploymentSecretsTests
+{
+    private static readonly string[] ReleaseComposeFiles = { "docker-compose.staging.yml", "docker-compose.prod.yml" };
+
+    /// <summary>Variables that hold a secret or a password: never a compose default in staging or production.</summary>
+    private static readonly string[] SecretVariables =
+    {
+        "POSTGRES_PASSWORD", "REDIS_PASSWORD", "BETTER_AUTH_SECRET", "HEIMDALL_ENCRYPTION_KEY", "HEIMDALL_AGENT_KEY",
+        "HEIMDALL_MASTER_PRIVATE_KEY", "EF_ADMIN_PASSWORD", "DOTNET_BACKEND_PASSWORD", "NUXT_FRONTEND_PASSWORD", "DRIZZLE_ADMIN_PASSWORD"
+    };
+
+    private static string Read(string file) => File.ReadAllText(TestRepository.PathOf(file)).Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    /// <summary>The lines of one top-level service of a compose file (two-space indentation, as the files are written).</summary>
+    private static string Service(string compose, string name)
+    {
+        var match = Regex.Match(compose, $@"^  {Regex.Escape(name)}:\n((?:(?:    .*|\s*)\n)*)", RegexOptions.Multiline);
+        Assert.True(match.Success, $"service '{name}' not found");
+        return match.Groups[1].Value;
+    }
+
+    [Theory]
+    [InlineData("docker-compose.staging.yml", "postgres")]
+    [InlineData("docker-compose.staging.yml", "redis")]
+    [InlineData("docker-compose.prod.yml", "postgres")]
+    [InlineData("docker-compose.prod.yml", "redis")]
+    public void TheDatabaseAndTheCache_AreNotPublished(string file, string service)
+    {
+        string block = Service(Read(file), service);
+        Assert.DoesNotMatch(new Regex(@"^    ports:", RegexOptions.Multiline), block);
+    }
+
+    [Fact]
+    public void TheOptInOperationsPorts_BindToLoopbackOnly()
+    {
+        string compose = Read("docker-compose.staging.db-ports.yml");
+        var published = Regex.Matches(compose, @"^\s*-\s*""([^""]+)""", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(2, published.Count);
+        Assert.All(published, p => Assert.StartsWith("127.0.0.1:", p, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("docker-compose.staging.yml")]
+    [InlineData("docker-compose.prod.yml")]
+    public void EverySecret_ComesFromTheEnvironment_WithoutADefault(string file)
+    {
+        string compose = Read(file);
+        foreach (string variable in SecretVariables)
+        {
+            Assert.DoesNotMatch(new Regex($@"\$\{{{variable}:?-"), compose);   // ${VAR:-default} / ${VAR-default}
+            foreach (Match use in Regex.Matches(compose, $@"\$\{{{variable}(?=[:}}])[^}}]*\}}"))
+                Assert.StartsWith("${" + variable + ":?", use.Value, StringComparison.Ordinal);
+        }
+        // Application role passwords that infra/database/init/01-init-roles.sh used to default to.
+        Assert.DoesNotContain("Password=migrate", compose, StringComparison.Ordinal);
+        Assert.DoesNotContain("your_backend_pw", compose, StringComparison.Ordinal);
+        // JWT_SIGNING_KEY is read by nothing; its committed defaults are gone.
+        Assert.DoesNotContain("JWT_SIGNING_KEY", compose, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheCommittedStagingEnvironmentFile_HoldsNoSecretValues()
+    {
+        var values = Read(".env.staging").Split('\n')
+            .Select(l => l.Trim())
+            .Where(l => l.Length > 0 && !l.StartsWith('#') && l.Contains('='))
+            .Select(l => (Name: l[..l.IndexOf('=')], Value: l[(l.IndexOf('=') + 1)..]))
+            .ToList();
+        foreach (string variable in SecretVariables.Append("JWT_SIGNING_KEY"))
+        {
+            foreach (var (_, value) in values.Where(v => v.Name == variable)) Assert.Equal(string.Empty, value);
+        }
+        Assert.DoesNotContain(values, v => v.Value.Contains("heimdall_redis_dev_secret", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("HEIMDALL_AGENT_KEY")]
+    [InlineData("HEIMDALL_ENCRYPTION_KEY")]
+    public void EveryCommittedValue_IsOnThePublishedList(string variable)
+    {
+        var files = new[] { ".env.dev", ".env.example", ".env.staging", "docker-compose.yml", "docker-compose.staging.yml", "docker-compose.prod.yml", "packaging/agent/agent.env.example" };
+        var list = variable == "HEIMDALL_AGENT_KEY" ? PublishedSecrets.AgentKeys : PublishedSecrets.EncryptionKeys;
+        int found = 0;
+        foreach (string file in files.Where(f => File.Exists(TestRepository.PathOf(f))))
+        {
+            foreach (Match m in Regex.Matches(Read(file), $@"^\s*-?\s*{variable}=(.*)$", RegexOptions.Multiline))
+            {
+                string value = m.Groups[1].Value.Trim();
+                var defaulted = Regex.Match(value, $@"^\$\{{{variable}:?-(.*)\}}$");
+                if (defaulted.Success) value = defaulted.Groups[1].Value;
+                if (value.Length == 0 || value.StartsWith("${", StringComparison.Ordinal)) continue;
+                found++;
+                Assert.True(PublishedSecrets.IsPublished(list, value), $"{file}: {variable}={value} is committed but not in PublishedSecrets");
+            }
+        }
+        Assert.True(found > 0);
+    }
+
+    [Theory]
+    [InlineData("Production", "HEIMDALL_AGENT_KEY", "heimdall-staging-agent-auth-key-secure", true)]
+    [InlineData("Staging", "HEIMDALL_AGENT_KEY", "heimdall-dev-agent-key", true)]
+    [InlineData("Staging", "HEIMDALL_ENCRYPTION_KEY", "Heimdall_AES256_GCM_Staging_Key_2026_Secure32B!", true)]
+    [InlineData("Production", "HEIMDALL_ENCRYPTION_KEY", " Heimdall_AES256_GCM_DevSecretKey_32B ", true)]
+    [InlineData("Production", "HEIMDALL_AGENT_KEY", "a-fresh-key-nobody-has-seen-0123456789", false)]
+    [InlineData("Development", "HEIMDALL_AGENT_KEY", "heimdall-dev-agent-key", false)]
+    [InlineData("Test", "HEIMDALL_ENCRYPTION_KEY", "Heimdall_AES256_GCM_DevSecretKey_32B", false)]
+    public void TheBackend_RefusesToStartWithAPublishedKey_OutsideDevelopmentAndTest(string environment, string variable, string value, bool refused)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [variable] = value }).Build();
+        var host = new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = environment };
+        var error = Record.Exception(() => StartupSecurityPosture.EnsureNoPublishedSecrets(configuration, host));
+        if (refused)
+        {
+            Assert.IsType<InvalidOperationException>(error);
+            Assert.Contains(variable, error!.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Null(error);
+        }
+    }
+}

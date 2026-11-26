@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto'
+import { PUBLISHED_ENCRYPTION_KEYS } from './authSecret'
 
 /**
  * At-rest protection for sensitive columns the BFF writes (MFA secrets, backup codes).
@@ -37,6 +38,9 @@ function masterKeyMaterial(): Buffer {
   if (configured) {
     if (configured.length < MIN_KEY_LENGTH) {
       throw new Error(`CRITICAL SECURITY CONFIGURATION ERROR: HEIMDALL_ENCRYPTION_KEY must be at least ${MIN_KEY_LENGTH} characters long.`)
+    }
+    if (!allowsDevelopmentFallback() && PUBLISHED_ENCRYPTION_KEYS.includes(configured.trim())) {
+      throw new Error('CRITICAL SECURITY CONFIGURATION ERROR: HEIMDALL_ENCRYPTION_KEY is a value published in the Heimdall repository; generate a new one.')
     }
     return createHash('sha256').update(configured, 'utf8').digest()
   }

@@ -70,13 +70,63 @@ The Staging environment provides an identical configuration to production with *
 
 | Command | Action | Description |
 | :--- | :--- | :--- |
-| `just staging-up` | `just db-staging-seed && docker compose -f docker-compose.staging.yml up -d` | Automatically verifies seed data and brings up the staging environment stack. |
-| `just staging-down` | `docker compose -f docker-compose.staging.yml down` | Stops the staging stack. |
+| `just staging-up` | `just db-staging-seed && docker compose --env-file .env.staging --env-file .env.staging.local -f docker-compose.staging.yml up -d` | Automatically verifies seed data and brings up the staging environment stack. Refuses to run without `.env.staging.local` (section 2.4). |
+| `just staging-down` | `docker compose --env-file .env.staging --env-file .env.staging.local -f docker-compose.staging.yml down` | Stops the staging stack. |
 | `just staging-restart` | `just staging-down && just staging-up` | Restarts the staging stack. |
 | `just staging-seed` | Seeds `heimdall_staging_db` | Applies `seed_data/incremental_seed.sql` to populate 100 machines and enterprise seed data. |
-| `just staging-status` | `docker compose -f docker-compose.staging.yml ps` | Checks container status for staging. |
+| `just staging-status` | `docker compose ... -f docker-compose.staging.yml ps` (same env files) | Checks container status for staging. |
 | `just test-staging` | `python3 tools/test_staging.py` | Executes the complete verification test suite under staging configuration (DB counts, dev gating, backend & frontend unit tests). |
-| `just staging-logs` | `docker compose -f docker-compose.staging.yml logs -f` | Streams staging logs. |
+| `just staging-logs` | `docker compose ... -f docker-compose.staging.yml logs -f` (same env files) | Streams staging logs. |
+
+### 2.4 Staging secrets and the compromised former values
+
+`.env.staging` is committed and holds **no secret values**. The secrets and passwords live in **`.env.staging.local`**
+next to it (git-ignored, `.env.*.local`); `docker-compose.staging.yml` requires each of them (`${VAR:?}`) and has no
+defaults, so the stack does not start without them:
+
+```bash
+# .env.staging.local: one value per line, each generated with: openssl rand -hex 32
+BETTER_AUTH_SECRET=...
+BETTER_AUTH_URL=https://staging.example.com   # the public origin of the web app (section 4.4)
+HEIMDALL_ENCRYPTION_KEY=...
+HEIMDALL_AGENT_KEY=...
+POSTGRES_PASSWORD=...
+REDIS_PASSWORD=...
+EF_ADMIN_PASSWORD=...
+DOTNET_BACKEND_PASSWORD=...
+NUXT_FRONTEND_PASSWORD=...
+DRIZZLE_ADMIN_PASSWORD=...
+```
+
+Postgres and Redis are **not published** on the host in staging or production: they are reachable on the compose
+network only. For operations, `docker compose exec postgres psql -U postgres` works without a published port; when a
+host port is needed, add `-f docker-compose.staging.db-ports.yml`, which publishes both on `127.0.0.1` only (reach it
+from another machine through an SSH tunnel).
+
+> [!CAUTION]
+> **Compromised values (security review r9 S2, 2026-11-26).** Until 2026-11-26 `.env.staging` and the defaults of
+> `docker-compose.staging.yml` carried `BETTER_AUTH_SECRET=heimdall_staging_auth_secret_minimum_32_characters_long!`,
+> `HEIMDALL_ENCRYPTION_KEY=Heimdall_AES256_GCM_Staging_Key_2026_Secure32B!`,
+> `HEIMDALL_AGENT_KEY=heimdall-staging-agent-auth-key-secure`, the Postgres password `postgres_dev_password`, the
+> Redis password `heimdall_redis_dev_secret`, the application role passwords `migrate` / `your_backend_pw` /
+> `your_frontend_pw` and a `JWT_SIGNING_KEY`, and published Postgres (5432) and Redis (6379) on every interface. Git
+> history keeps these values; they were not removed from it. **Every deployment that ever ran with one of them must
+> treat it as known to anyone:**
+>
+> 1. Generate new values for all of the above and put them in `.env.staging.local` (or your secret store).
+> 2. `BETTER_AUTH_SECRET`: a new value signs out every user (sessions and Identity Studio cookies signed with the old
+>    one stop working); that is intended.
+> 3. `HEIMDALL_AGENT_KEY`: give the new key to every agent of that deployment.
+> 4. `HEIMDALL_ENCRYPTION_KEY`: values encrypted with the old key (MFA secrets, backup codes, encrypted columns) are
+>    unreadable with the new one: export what you need with the old key first, or re-enrol MFA and re-enter the
+>    encrypted settings after the change.
+> 5. Postgres / Redis passwords: change them in the running services (`ALTER ROLE ... PASSWORD ...`,
+>    `CONFIG SET requirepass ...`) or recreate the volumes, then restart with the new values. Treat the data of a
+>    deployment whose database or Redis was reachable with the default passwords as possibly read or changed (Redis
+>    write access was administrator access to the backend until this release).
+>
+> The backend and the web app now **refuse to start** in Staging and Production with any of the committed key and
+> secret values (`PublishedSecrets` in `Heimdall.Contracts`, `server/utils/authSecret.ts`).
 
 ---
 
@@ -199,13 +249,12 @@ Every environment requires specific variables defined in `.env` (or `/etc/heimda
 ### 4.2 Cryptographic & Security Keys
 
 > [!CAUTION]
-> In Staging and Production the BFF (`NODE_ENV=production`) refuses to start without a `BETTER_AUTH_SECRET` or with one published in this repository (dev / example values and the former `docker-compose.prod.yml` default; `docker-compose.prod.yml` has no default for it), and the backend (`ASPNETCORE_ENVIRONMENT` other than Development / Test) refuses to encrypt or decrypt without `HEIMDALL_ENCRYPTION_KEY`. The other keys are not checked against the defaults that the compose files ship. You MUST supply cryptographically secure random keys.
+> In Staging and Production the BFF (`NODE_ENV=production`) refuses to start without a `BETTER_AUTH_SECRET` or with one ever committed to this repository (dev / example values, the former `docker-compose.prod.yml` default and the former staging value), and refuses a committed `HEIMDALL_ENCRYPTION_KEY`; the backend (`ASPNETCORE_ENVIRONMENT` other than Development / Test) refuses to start with a committed `HEIMDALL_AGENT_KEY` or `HEIMDALL_ENCRYPTION_KEY`, and to encrypt or decrypt without `HEIMDALL_ENCRYPTION_KEY`. Neither compose file has a default for any key or password. You MUST supply cryptographically secure random keys.
 
 | Variable | Minimum Length | Purpose & Generation |
 | :--- | :--- | :--- |
 | `HEIMDALL_ENCRYPTION_KEY` | 32 characters | AES-256-GCM database field encryption (e.g. SVG floor plans, license keys). Generate with: `openssl rand -hex 16` |
 | `BETTER_AUTH_SECRET` | 32 characters | Better-Auth user session signature and cookie encryption. Generate with: `openssl rand -hex 32` |
-| `JWT_SIGNING_KEY` | 64 characters | Reserved: not read by the current code (the backend validates Better-Auth session tokens). Generate with: `openssl rand -base64 48` |
 | `HEIMDALL_AGENT_KEY` | 32 characters | Pre-shared key for edge IPC agents connecting to the embedded MQTT broker (MQTT credentials `heimdall_agent` / key, user property `x-agent-key`). |
 
 ---
@@ -216,10 +265,11 @@ Every environment requires specific variables defined in `.env` (or `/etc/heimda
 | :--- | :--- | :--- | :--- |
 | `POSTGRES_DB` | `heimdall_staging_db` | `heimdall_db` | Relational database schema name. |
 | `POSTGRES_USER` | `heimdall_admin` | `heimdall_admin` | PostgreSQL admin username. |
-| `POSTGRES_PASSWORD` | Strong password | Cryptographically random password | PostgreSQL master user password. |
+| `POSTGRES_PASSWORD` | Strong password (required) | Cryptographically random password (required) | PostgreSQL master user password. No compose default. |
+| `EF_ADMIN_PASSWORD`, `DOTNET_BACKEND_PASSWORD`, `NUXT_FRONTEND_PASSWORD`, `DRIZZLE_ADMIN_PASSWORD` | Required (staging) | n/a (production uses `POSTGRES_USER`) | Passwords of the application roles `infra/database/init/01-init-roles.sh` creates in the staging database; the backend connects as `ef_admin`, the BFF as `dotnet_backend`. No defaults. |
 | `DATABASE_URL` | `postgresql://...:5432/heimdall_staging_db` | `postgresql://...:5432/heimdall_db?sslmode=require` | Connection URI used by Drizzle ORM and Nitro BFF. |
 | `ConnectionStrings__DefaultConnection` | `Host=...;Database=heimdall_staging_db;...` | `Host=...;Database=heimdall_db;SslMode=Require;...` | Connection string used by ASP.NET Core EF Core. |
-| `REDIS_PASSWORD` | Strong password | Cryptographically random password | Redis authentication secret (`requirepass`; Redis holds the backend's L2 cache). |
+| `REDIS_PASSWORD` | Strong password (required) | Cryptographically random password (required) | Redis authentication secret (`requirepass`; Redis holds the backend's L2 cache, session entries included, which the backend signs, so a Redis writer cannot add or change one). No compose default. |
 | `REDIS_CONNECTION_STRING` | `redis:6379,password=...` | `redis:6379,password=...,ssl=true` | StackExchange.Redis connection string for backend. The Nitro BFF does not use Redis. |
 
 ---

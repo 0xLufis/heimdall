@@ -14,13 +14,18 @@ services:
     image: postgres:18
     container_name: heimdall_staging_postgres
     hostname: postgres
-    ports:
-      - "${STAGING_PG_PORT:-5432}:5432"
+    # No published port (security review r9 S2): reachable on the compose network only. For operations publish it on
+    # the host's loopback with docker-compose.staging.db-ports.yml, or use `docker compose exec postgres psql`.
     environment:
       PGDATA: /var/lib/postgresql/data
       POSTGRES_DB: ${POSTGRES_DB:-heimdall_staging_db}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.staging.local}
+      # The application roles infra/database/init/01-init-roles.sh creates (no defaults: their former defaults are public).
+      EF_ADMIN_PASSWORD: ${EF_ADMIN_PASSWORD:?set EF_ADMIN_PASSWORD in .env.staging.local}
+      DOTNET_BACKEND_PASSWORD: ${DOTNET_BACKEND_PASSWORD:?set DOTNET_BACKEND_PASSWORD in .env.staging.local}
+      NUXT_FRONTEND_PASSWORD: ${NUXT_FRONTEND_PASSWORD:?set NUXT_FRONTEND_PASSWORD in .env.staging.local}
+      DRIZZLE_ADMIN_PASSWORD: ${DRIZZLE_ADMIN_PASSWORD:?set DRIZZLE_ADMIN_PASSWORD in .env.staging.local}
       TZ: Europe/Budapest
       PGTZ: Europe/Budapest
     volumes:
@@ -50,13 +55,12 @@ services:
     image: redis:7.4-alpine
     container_name: heimdall_staging_redis
     hostname: redis
-    ports:
-      - "${STAGING_REDIS_PORT:-6379}:6379"
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-heimdall_redis_dev_secret}"]
+    # No published port (r9 S2): Redis holds the backend's session cache; see the postgres service for operations.
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.staging.local}"]
     volumes:
       - heimdall_staging_redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-heimdall_redis_dev_secret}", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.staging.local}", "ping"]
       interval: 4s
       timeout: 3s
       retries: 5
@@ -84,13 +88,12 @@ services:
       - HEIMDALL_ENABLE_DEV=false
       - HEIMDALL_ENABLE_DEBUG=true
       - HEIMDALL_DEBUG=true
-      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-heimdall_staging_db};Username=ef_admin;Password=migrate
-      - REDIS_CONNECTION_STRING=redis:6379,password=${REDIS_PASSWORD:-heimdall_redis_dev_secret}
-      - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:-Heimdall_AES256_GCM_Staging_Key_2026_Secure32B!}
-      - JWT_SIGNING_KEY=${JWT_SIGNING_KEY:-heimdall_staging_jwt_secret_key_minimum_64_bytes_for_hmac_sha256_security_token!}
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-heimdall_staging_db};Username=ef_admin;Password=${EF_ADMIN_PASSWORD:?set EF_ADMIN_PASSWORD in .env.staging.local}
+      - REDIS_CONNECTION_STRING=redis:6379,password=${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.staging.local}
+      - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:?set HEIMDALL_ENCRYPTION_KEY in .env.staging.local (32+ characters)}
       - MQTT_EMBEDDED_BROKER=true
       - MQTT_EMBEDDED_PORT=1883
-      - HEIMDALL_AGENT_KEY=${HEIMDALL_AGENT_KEY:-heimdall-staging-agent-auth-key-secure}
+      - HEIMDALL_AGENT_KEY=${HEIMDALL_AGENT_KEY:?set HEIMDALL_AGENT_KEY in .env.staging.local}
       # Rate limiting: the BFF (the frontend container, fixed address below) is the one trusted proxy, so the
       # backend counts what it relays by the client address in X-Forwarded-For. It also passes the browser's /api/v1 and
       # /hubs calls through when no reverse proxy is in front; its X-Forwarded-Host / -Proto are then the origin the
@@ -153,10 +156,10 @@ services:
       - HEIMDALL_MODULE_TELEMETRY=${HEIMDALL_MODULE_TELEMETRY:-}
       # Browser-facing: same origin, routed to the backend by the reverse proxy (/hubs/) or the BFF.
       - SIGNALR_HUB_URL=/hubs/maintenance
-      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-heimdall_staging_auth_secret_minimum_32_characters_long!}
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env.staging.local (openssl rand -hex 32)}
       # Encrypts MFA secrets / backup-code digests in the auth schema (same variable as the backend).
-      - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:-Heimdall_AES256_GCM_Staging_Key_2026_Secure32B!}
-      - DATABASE_URL=postgresql://dotnet_backend:your_backend_pw@postgres:5432/${POSTGRES_DB:-heimdall_staging_db}
+      - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:?set HEIMDALL_ENCRYPTION_KEY in .env.staging.local (32+ characters)}
+      - DATABASE_URL=postgresql://dotnet_backend:${DOTNET_BACKEND_PASSWORD:?set DOTNET_BACKEND_PASSWORD in .env.staging.local}@postgres:5432/${POSTGRES_DB:-heimdall_staging_db}
       # Remote-desktop gateway (docs/guide/CONFIGURATION_REFERENCE.md): read at run time by the BFF, which also
       # tells the browser whether to use it. Off unless set in .env.
       - HEIMDALL_REMOTE_DESKTOP_GATEWAY=${HEIMDALL_REMOTE_DESKTOP_GATEWAY:-false}
@@ -192,7 +195,7 @@ services:
       - HEIMDALL_ENABLE_DEBUG=true
       - MQTT_BROKER_HOST=backend
       - MQTT_BROKER_PORT=1883
-      - HEIMDALL_AGENT_KEY=${HEIMDALL_AGENT_KEY:-heimdall-staging-agent-auth-key-secure}
+      - HEIMDALL_AGENT_KEY=${HEIMDALL_AGENT_KEY:?set HEIMDALL_AGENT_KEY in .env.staging.local}
     depends_on:
       - backend
     networks:

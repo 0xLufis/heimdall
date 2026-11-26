@@ -557,20 +557,28 @@ db-staging-seed:
 # ------------------------------------------------------------------------------
 
 # Start staging environment stack with staging configuration
+# The staging compose command: .env.staging (committed, no secrets) and .env.staging.local (git-ignored: the secrets
+# and passwords docker-compose.staging.yml requires; docs/guide/PRODUCTION_AND_STAGING_GUIDE.md).
+STAGING_COMPOSE := "docker compose --env-file .env.staging --env-file .env.staging.local -f docker-compose.staging.yml"
+
 staging-up:
     #!/usr/bin/env bash
     set -euo pipefail
+    if [ ! -f .env.staging.local ]; then
+        echo "✗ .env.staging.local is missing: put the staging secrets and passwords there (see .env.staging and docs/guide/PRODUCTION_AND_STAGING_GUIDE.md)." >&2
+        exit 1
+    fi
     echo ">> Booting Heimdall Staging Environment (no dev features, only debug)..."
     just db-staging-seed
-    docker compose -f docker-compose.staging.yml up -d
+    {{STAGING_COMPOSE}} up -d
     echo "✓ Staging environment online."
     echo "  • Web Frontend: http://localhost:3000 (NODE_ENV=production, DEV=false, DEBUG=true)"
     echo "  • Backend API:  http://localhost:5099 (ASPNETCORE_ENVIRONMENT=Staging, DEV=false, DEBUG=true)"
-    echo "  • Staging DB:   heimdall_staging_db (PostgreSQL 18)"
+    echo "  • Staging DB:   heimdall_staging_db (PostgreSQL 18; not published on the host)"
 
 # Stop staging environment stack
 staging-down:
-    @docker compose -f docker-compose.staging.yml down
+    @{{STAGING_COMPOSE}} down
     @echo "✓ Staging environment stopped."
 
 # Restart staging environment stack
@@ -581,11 +589,11 @@ staging-restart:
 
 # Check staging environment service status
 staging-status:
-    @docker compose -f docker-compose.staging.yml ps
+    @{{STAGING_COMPOSE}} ps
 
 # View staging logs
 staging-logs SERVICE="all":
-    docker compose -f docker-compose.staging.yml logs -f --tail=60 {{ if SERVICE == "all" { "" } else { quote(SERVICE) } }}
+    {{STAGING_COMPOSE}} logs -f --tail=60 {{ if SERVICE == "all" { "" } else { quote(SERVICE) } }}
 
 # Run comprehensive test suite against the staging environment
 test-staging:
