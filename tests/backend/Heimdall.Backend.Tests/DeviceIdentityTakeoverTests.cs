@@ -284,6 +284,65 @@ public class DeviceIdentityTakeoverTests
         }
     }
 
+    private static Heimdall.Backend.Api.Controllers.V1.ActiveDirectoryController DirectoryAs(TestDbContextFactory factory, string? scope)
+    {
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext { User = TestSupport.Caller(scope, "u-it", Heimdall.Contracts.Security.HeimdallRoles.ItAdmin) };
+        http.Items[Heimdall.Backend.Api.Security.TenantScopeMiddleware.ScopeItemKey] = scope ?? Heimdall.Backend.Api.Security.TenantScopeMiddleware.UnscopedCacheScope;
+        return new Heimdall.Backend.Api.Controllers.V1.ActiveDirectoryController(factory, NullLogger<Heimdall.Backend.Api.Controllers.V1.ActiveDirectoryController>.Instance)
+        {
+            ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = http }
+        };
+    }
+
+    [Fact]
+    public async Task AHostATenantImportsFromTheDirectory_IsAPreRegistration_NotACapture()
+    {
+        // Security review r10 A3-1: the AD import created the PC in the importer's organisation with LastOnline = now, so
+        // the claim rule never ran and the device's first report landed in the importer's organisation. An empty OU path
+        // skipped the OU approval.
+        var factory = TestSupport.NewFactory("ad-import-claim");
+        const string ou = "OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp";
+        var directory = DirectoryAs(factory, "org-a");
+        Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await directory.ApproveOrganizationalUnit(
+            new Heimdall.Backend.Api.Dtos.AdOuApprovalRequest { OuPath = ou, AccessLevel = "read_write" }));
+        Heimdall.Backend.Api.Dtos.AdHostImportRequest Import(string hostname, string mac, string identifier, string ouPath, string ip = "") =>
+            new() { Hosts = { new() { Hostname = hostname, Name = hostname, MacAddress = mac, MachineIdentifier = identifier, AdOuPath = ouPath, IpAddress = ip } } };
+
+        // No OU path: refused, nothing stored.
+        var noOu = await directory.ImportHosts(Import("ipc-x", "02:00:00:00:00:51", "HMD-X", ""));
+        Assert.Equal(400, Assert.IsAssignableFrom<Microsoft.AspNetCore.Mvc.ObjectResult>(noOu).StatusCode);
+        // Host names and addresses follow the registration rules.
+        Assert.Equal(400, Assert.IsAssignableFrom<Microsoft.AspNetCore.Mvc.ObjectResult>(await directory.ImportHosts(Import("*", "02:00:00:00:00:52", "HMD-W", ou))).StatusCode);
+        Assert.Equal(400, Assert.IsAssignableFrom<Microsoft.AspNetCore.Mvc.ObjectResult>(await directory.ImportHosts(Import("ipc-y", "02:00:00:00:00:53", "HMD-Y", ou, "10.0.0.1\r\nfull address:s:evil"))).StatusCode);
+        await using (var check = factory.CreateDbContext())
+        {
+            Assert.Empty(await check.ClientPcs.IgnoreQueryFilters().ToListAsync());
+        }
+
+        Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await directory.ImportHosts(Import("ipc-x", "02:00:00:00:00:51", "HMD-X", ou)));
+        await using (var check = factory.CreateDbContext())
+        {
+            var imported = await check.ClientPcs.IgnoreQueryFilters().SingleAsync(p => p.MachineIdentifier == "HMD-X");
+            Assert.Null(imported.LastOnline);
+            Assert.Equal("org-a", Heimdall.Contracts.Inventory.ComponentLinkResolver.OrganizationClaim(imported.SystemMetadata));
+        }
+
+        // The device reports: adopted without an organisation, the claim waits for a system administrator.
+        await using (var ingest = factory.CreateDbContext())
+        {
+            var report = await new ControllerRepository(ingest).UpsertReportedDeviceAsync(new ClientPc
+            {
+                MacAddress = "02:00:00:00:00:51",
+                Hostname = "ipc-x",
+                MachineIdentifier = "HMD-X",
+                LastOnline = Now
+            });
+            Assert.False(report.Rejected);
+            Assert.Null(report.ClientPc.OrganizationId);
+            Assert.Equal("org-a", report.PendingOrganizationClaim);
+        }
+    }
+
     [Fact]
     public async Task MacAddressOfAnotherPc_IsNotTaken_ByADeviceChangingItsAdapter()
     {

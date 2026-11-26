@@ -361,10 +361,11 @@ public class TenantCertificateAndDirectoryScopingTests
         Assert.True(globalForB.IsApproved);
         Assert.Null(globalForB.OrganizationId);
 
-        // Importing the same hostname creates org-a's own client PC and leaves org-b's untouched.
+        // Importing the same hostname creates org-a's own client PC and leaves org-b's untouched (another MAC address: a
+        // MAC address is unique across organisations, 409).
         var import = new AdHostImportRequest
         {
-            Hosts = { new AdHostPreviewItem { Hostname = "CPC-L06-AOI-01", Name = "A's AOI", MacAddress = "00:1A:2B:3C:4D:31", IpAddress = "10.10.20.31", AdOuPath = AoiOu } }
+            Hosts = { new AdHostPreviewItem { Hostname = "CPC-L06-AOI-01", Name = "A's AOI", MacAddress = "00:1A:2B:3C:4D:32", IpAddress = "10.10.20.31", AdOuPath = AoiOu } }
         };
         Assert.IsType<OkObjectResult>(await Directory(factory, "org-a").ImportHosts(import));
         Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(await Directory(factory, "org-b").ImportHosts(import)).StatusCode);

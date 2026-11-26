@@ -841,7 +841,14 @@ Called by the browser on `/api/v1/activedirectory/preview-import` directly. Prev
 
 Called on `/api/v1/...` directly, like the preview. Imports candidate hosts into the fleet; hosts of OUs not approved for `read_write` are refused. A new host whose
 `machineIdentifier` (trimmed) is already registered, in any organisation, or named twice in the request refuses the whole
-import with `409` (`DuplicateEntity`); nothing is imported.
+import with `409` (`DuplicateEntity`); nothing is imported. The same for a new host whose `macAddress` is already registered.
+
+Every host needs an `adOuPath` (`400`, `MissingRequiredField`, without one: the OU approval is what allows the import);
+`hostname` must be a host name or an IP address and `ipAddress` an IP address, as on `POST /api/v1/ClientPc` (`400`).
+A new host is a pre-registration (security review r10 A3-1): it has not reported (`lastOnline` stays `null`), and a
+tenant's import carries the organisation's claim (`systemMetadata.OrganizationClaim`). The device's first message adopts
+the PC without an organisation until a system administrator confirms the claim with
+`PUT /api/v1/ClientPc/{id}/organization`, as for a registration by hand.
 
 ---
 

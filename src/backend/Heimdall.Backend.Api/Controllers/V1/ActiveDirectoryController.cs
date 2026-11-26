@@ -111,6 +111,15 @@ public partial class ActiveDirectoryController : ControllerBase
         });
     }
 
+    /// <summary>
+    /// Imports directory hosts as client PCs, or updates the caller's own PCs with the same MAC address or host name. Every
+    /// host needs an <c>adOuPath</c> whose OU is approved for <c>read_write</c> (400 without one, 403 when not approved);
+    /// host names and IP addresses follow the rules of <c>POST api/v1/ClientPc</c> (400). A new host is a pre-registration:
+    /// it has not reported, and a tenant's import is a claim that waits for a system administrator once the device sends its
+    /// first message (the device is never captured into the importing organisation). 409 when a new host's machine
+    /// identifier or MAC address is already registered in any organisation; nothing is imported then.
+    /// </summary>
+    /// <param name="request">The hosts to import.</param>
     [HttpPost("import-hosts")]
     public async Task<IActionResult> ImportHosts([FromBody] AdHostImportRequest request)
     {
@@ -126,6 +135,27 @@ public partial class ActiveDirectoryController : ControllerBase
                 Heimdall.Contracts.Errors.ErrorCode.AccessDenied, "Select an active organization to import hosts into it."));
         }
 
+        // Every host names its OU: the OU approval below is what allows the import (security review r10 A3-1: a host with
+        // an empty OU path skipped it). Host names and IP addresses follow the rules of a registration by hand.
+        foreach (var hostItem in request.Hosts)
+        {
+            if (string.IsNullOrWhiteSpace(hostItem.AdOuPath))
+            {
+                return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.MissingRequiredField,
+                    $"Host '{Heimdall.Contracts.Sanitization.StringSanitizer.StripCrlf(hostItem.Hostname)}': adOuPath is required; an imported host comes from an approved Organizational Unit."));
+            }
+            if (!string.IsNullOrWhiteSpace(hostItem.Hostname) && !Heimdall.Backend.Api.Services.ClientPcAddresses.IsHostOrAddress(hostItem.Hostname))
+            {
+                return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput,
+                    "hostname must be a host name or an IP address."));
+            }
+            if (!string.IsNullOrWhiteSpace(hostItem.IpAddress) && !Heimdall.Contracts.Sanitization.IpAddressLiteral.IsValid(hostItem.IpAddress))
+            {
+                return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput,
+                    $"Host '{Heimdall.Contracts.Sanitization.StringSanitizer.StripCrlf(hostItem.Hostname)}': ipAddress must be an IPv4 or IPv6 address."));
+            }
+        }
+
         await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
         // A tenant's own rules and approvals take precedence over the global ones.
         var ouRules = await db.OuCertificateRules.Where(r => r.AutoEnroll).OrderBy(r => r.OrganizationId == null).ToListAsync();
@@ -134,7 +164,6 @@ public partial class ActiveDirectoryController : ControllerBase
         // Enforce IT Admin Read/Write OU Approval check
         var targetOuPaths = request.Hosts
             .Select(h => h.AdOuPath)
-            .Where(p => !string.IsNullOrEmpty(p))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -191,16 +220,31 @@ public partial class ActiveDirectoryController : ControllerBase
                     return Conflict(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.DuplicateEntity,
                         $"Host '{hostItem.Hostname}': a client PC with machine identifier '{machineIdentifier}' is already registered."));
                 }
+                // The MAC address is unique across organisations as well (the index refuses it on PostgreSQL; checked here
+                // so that the answer does not depend on the store).
+                if (!string.IsNullOrWhiteSpace(hostItem.MacAddress) &&
+                    await db.ClientPcs.IgnoreQueryFilters().AnyAsync(p => p.MacAddress == hostItem.MacAddress))
+                {
+                    return Conflict(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.DuplicateEntity,
+                        $"Host '{Heimdall.Contracts.Sanitization.StringSanitizer.StripCrlf(hostItem.Hostname)}': a client PC with this MAC address is already registered."));
+                }
+                // An imported host is a pre-registration like any other (security review r10 A3-1): the directory entry names
+                // a MAC address and machine identifier, which proves nothing about the device. It has not reported (no
+                // LastOnline), and a tenant's import is a claim: the device's first message adopts the PC without an
+                // organisation until a system administrator confirms it (PUT api/v1/ClientPc/{id}/organization).
                 var newPc = new ClientPc
                 {
                     Id = Guid.NewGuid(),
                     OrganizationId = scope,
                     Name = hostItem.Name,
                     MacAddress = hostItem.MacAddress,
-                    IpAddress = hostItem.IpAddress,
-                    Hostname = hostItem.Hostname,
+                    IpAddress = Heimdall.Contracts.Sanitization.IpAddressLiteral.Normalize(hostItem.IpAddress),
+                    Hostname = string.IsNullOrWhiteSpace(hostItem.Hostname) ? null : hostItem.Hostname.Trim(),
                     MachineIdentifier = machineIdentifier,
-                    LastOnline = DateTimeOffset.UtcNow,
+                    LastOnline = null,
+                    SystemMetadata = scope != null
+                        ? Heimdall.Contracts.Inventory.ComponentLinkResolver.WithOrganizationClaim(null, scope, DateTimeOffset.UtcNow)
+                        : null,
                     VlanId = hostItem.VlanId,
                     VlanName = hostItem.VlanName,
                     Subnet = hostItem.Subnet,
@@ -215,7 +259,7 @@ public partial class ActiveDirectoryController : ControllerBase
             else
             {
                 existing.Name = hostItem.Name;
-                existing.IpAddress = hostItem.IpAddress;
+                existing.IpAddress = Heimdall.Contracts.Sanitization.IpAddressLiteral.Normalize(hostItem.IpAddress);
                 existing.VlanId = hostItem.VlanId;
                 existing.VlanName = hostItem.VlanName;
                 existing.Subnet = hostItem.Subnet;
