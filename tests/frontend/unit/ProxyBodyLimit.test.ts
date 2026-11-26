@@ -109,14 +109,7 @@ describe('request body limits of the BFF proxies', () => {
     expect((await post('/hook', 300, { chunked: true })).status).toBe(200)
   })
 
-  it('/hubs/*: refuses a caller without a session before touching the body, and limits the body', async () => {
-    delete process.env.VITEST // no Vitest dev fallback: the production guard
-    delete process.env.HEIMDALL_ENABLE_DEV
-    state.session = null
-    expect((await post('/hubs/maintenance/negotiate', 100, { chunked: true, open: true })).status).toBe(401)
-    expect(backendRequests).toEqual([])
-
-    state.session = { session: { token: 'tok-1', activeOrganizationId: 'org-1' }, user: { id: 'u-1', role: 'engineer' } }
+  it('/hubs/*: limits the body to 1 MiB (the backend authenticates the caller)', async () => {
     expect((await post('/hubs/maintenance/negotiate', 1024 * 1024 + 100, { chunked: true, open: true, cookie: 'better-auth.session_token=tok-1.sig' })).status).toBe(413)
     expect(await post('/hubs/maintenance/negotiate', 10, { cookie: 'better-auth.session_token=tok-1.sig' })).toEqual({ status: 200, body: '{"bytes":10}' })
   })

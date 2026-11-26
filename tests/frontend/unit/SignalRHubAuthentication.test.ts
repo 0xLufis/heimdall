@@ -2,9 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 
-// The hub authenticates with the httpOnly session cookie: the BFF's /hubs proxy turns it into the
-// session bearer (never the raw cookie jar or a client tenant header), and the client no longer
-// tries to read the cookie from script.
+// The hub authenticates with the httpOnly session cookie: the BFF's /hubs pass-through forwards the browser's
+// cookie unchanged and adds no credential of its own (the backend validates the cookie, guards cross-site
+// requests and authorizes the hub), and the client does not read the cookie from script.
 const state = vi.hoisted(() => ({ session: null as any, proxied: [] as Array<{ target: string; headers: Headers }> }))
 
 vi.mock('~~/server/utils/auth', () => ({
@@ -41,14 +41,15 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('/hubs/* BFF proxy', () => {
-  it('forwards the session bearer and the session organisation, not the cookie jar or a client tenant', async () => {
+describe('/hubs/* pass-through', () => {
+  it('forwards the browser\'s cookie and adds no bearer or tenant of its own', async () => {
     await hubsHandler(event('better-auth.session_token=tok-1.sig; other=x'))
     const [call] = state.proxied
     expect(call!.target).toBe('http://backend:5099/hubs/maintenance/negotiate?negotiateVersion=1')
-    expect(call!.headers.get('authorization')).toBe('Bearer tok-1')
-    expect(call!.headers.get('x-organization-id')).toBe('org-1')
-    expect(call!.headers.get('cookie')).toBeNull()
+    expect(call!.headers.get('cookie')).toBe('better-auth.session_token=tok-1.sig; other=x')
+    expect(call!.headers.get('authorization')).toBeNull()
+    expect(call!.headers.get('x-heimdall-service-key')).toBeNull()
+    expect(call!.headers.get('x-forwarded-host')).toBe('heimdall.test')
   })
 
   it('refuses a path that escapes /hubs', async () => {
