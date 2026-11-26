@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, computed, watch } from 'vue'
 import { Button } from '~/components/ui/button'
@@ -40,7 +41,7 @@ const fetchFleetSummary = async () => {
   const request = ++summaryRequest
   summaryLoading.value = true
   try {
-    const res = await $fetch<FleetSummaryData>('/api/analytics/fleet-summary', { query: { windowDays: summaryWindowDays.value } })
+    const res = await apiV1<FleetSummaryData>('/api/v1/analytics/fleet-summary', { query: { windowDays: summaryWindowDays.value } })
     if (request !== summaryRequest) return
     if (!res || typeof res !== 'object' || !res.maintenanceBacklog) throw new Error('Unexpected fleet summary response')
     summaryData.value = res

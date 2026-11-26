@@ -37,13 +37,13 @@ describe('TaskLinksEditor', () => {
       const method = options?.method ?? 'GET'
       calls.push({ method, url, body: options?.body })
       if (method !== 'GET' && refusal) throw refusal
-      if (url === `/api/tickets/${TICKET}/task-links` && method === 'GET') {
+      if (url === `/api/v1/tickets/${TICKET}/task-links` && method === 'GET') {
         return { ticketId: TICKET, ticketStatus: 'InProgress', canClose: false, closureBlockedReason: null, links: [
           { id: 'link-other', provider: 'heimdall', externalKey: 'TASK-000009', externalId: ID(9), blocksClosure: true },
           { id: 'link-mine', provider: 'heimdall', externalKey: 'TASK-000001', externalId: ID(1), blocksClosure: true }
         ] }
       }
-      if (url === `/api/tasks/${ID(1)}` && method === 'GET') return task(1, { title: 'Re-read' })
+      if (url === `/api/v1/tasks/${ID(1)}` && method === 'GET') return task(1, { title: 'Re-read' })
       return {}
     }))
     toast.error.mockClear()
@@ -58,7 +58,7 @@ describe('TaskLinksEditor', () => {
     const wrapper = mountEditor(task(1, { linkedTickets: [linked] }))
     await wrapper.get('[data-testid="task-link-ticket-remove-TKT-000007"]').trigger('click')
     await flushPromises()
-    expect(writes()).toEqual([{ method: 'DELETE', url: `/api/tickets/${TICKET}/task-links/link-mine`, body: undefined }])
+    expect(writes()).toEqual([{ method: 'DELETE', url: `/api/v1/tickets/${TICKET}/task-links/link-mine`, body: undefined }])
     expect(wrapper.emitted('updated')?.[0]?.[0]).toMatchObject({ id: ID(1), title: 'Re-read' })
   })
 
@@ -68,14 +68,14 @@ describe('TaskLinksEditor', () => {
     expect(toggle.attributes('aria-pressed')).toBe('true')
     await toggle.trigger('click')
     await flushPromises()
-    expect(writes()).toEqual([{ method: 'PATCH', url: `/api/tickets/${TICKET}/task-links/link-mine`, body: { blocksClosure: false } }])
+    expect(writes()).toEqual([{ method: 'PATCH', url: `/api/v1/tickets/${TICKET}/task-links/link-mine`, body: { blocksClosure: false } }])
   })
 
   it('removes a dependency of a waiting task on that task, not on this one', async () => {
     const wrapper = mountEditor(task(1, { blocks: [ref(2)] }))
     await wrapper.get('[data-testid="task-link-blocked-remove-TASK-000002"]').trigger('click')
     await flushPromises()
-    expect(writes()).toEqual([{ method: 'DELETE', url: `/api/tasks/${ID(2)}/blockers/${ID(1)}`, body: undefined }])
+    expect(writes()).toEqual([{ method: 'DELETE', url: `/api/v1/tasks/${ID(2)}/blockers/${ID(1)}`, body: undefined }])
     expect(wrapper.emitted('updated')).toHaveLength(1)
   })
 

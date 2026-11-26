@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { computed, getCurrentInstance, onMounted, onUnmounted, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { normalizeStationKpi, type StationTelemetryKpi } from '~/composables/useStationTelemetry'
 import { useTelemetryStream, type TelemetryStreamTarget } from '~/composables/useTelemetryStream'
@@ -7,7 +8,7 @@ import type { MaintenanceEvent } from '~/types/maintenance'
  * Live telemetry of ONE station for its own page: the production KPIs (OEE, throughput, cycle
  * time, quality) and the machine dynamics with their short trends.
  *
- * - KPIs: seeded from `GET /api/telemetry/station-kpis` (the station's line when known), then kept
+ * - KPIs: seeded from `GET /api/v1/analytics/station-kpis` (the station's line when known), then kept
  *   current by `StationTelemetryReceived` hub events of this station only.
  * - Dynamics: `useTelemetryStream`, which narrows the hub subscription to this station
  *   (`subscribeStations`), so the page does not pull the whole fleet's telemetry the way the shared
@@ -34,7 +35,7 @@ export function useStationLive(target: MaybeRefOrGetter<TelemetryStreamTarget & 
     kpiLoading.value = true
     try {
       const lineId = resolved.value.lineId
-      const rows = await $fetch<unknown>('/api/telemetry/station-kpis', lineId ? { query: { lineId } } : undefined)
+      const rows = await apiV1<unknown>('/api/v1/analytics/station-kpis', lineId ? { query: { lineId } } : undefined)
       if (mine !== generation) return
       const list = Array.isArray(rows) ? rows : []
       const row = list.find((r: any) => matches(r?.stationId, r?.handle))

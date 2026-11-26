@@ -64,39 +64,15 @@ describe('station 3D model link', () => {
     await expect(modelPut(as('engineer', { model3dUrl: '/m.glb' }))).rejects.toMatchObject({ statusCode: 404 })
   })
 
-  it('accepts and maps an uploaded model\'s stored path to the BFF route', () => {
+  it('accepts an uploaded model\'s stored path and loads it from the backend (also a former BFF link)', () => {
     expect(validateStationModelUrl(`/api/v1/machine/${ID}/model`)).toEqual({ ok: true, value: `/api/v1/machine/${ID}/model` })
     expect(validateStationModelUrl(`/api/v1/machine/${ID}/model/../x`).ok).toBe(false)
-    expect(stationModelViewUrl(`/api/v1/machine/${ID.toUpperCase()}/model`)).toBe(`/api/machines/${ID}/model`)
+    expect(stationModelViewUrl(`/api/v1/machine/${ID.toUpperCase()}/model`)).toBe(`/api/v1/machine/${ID}/model`)
+    expect(stationModelViewUrl(`/api/machines/${ID}/model`)).toBe(`/api/v1/machine/${ID}/model`)
     expect(stationModelViewUrl('/models/op20.glb')).toBe('/models/op20.glb')
     expect(stationModelViewUrl(null)).toBeNull()
     expect(isStoredStationModelPath(`/api/machines/${ID}/model`)).toBe(true)
     expect(isStoredStationModelPath('/models/op20.glb')).toBe(false)
-  })
-})
-
-describe('station 3D model upload', () => {
-  it('streams a multipart upload to the backend as the caller, endpoint managers only', async () => {
-    const proxied: any[] = []
-    vi.doMock('~~/server/utils/backendProxy', async (orig) => ({ ...(await orig() as object), proxyToBackend: vi.fn(async (...args: unknown[]) => { proxied.push(args); return { id: 'f', url: `/api/v1/machine/${ID}/model` } }) }))
-    vi.resetModules()
-    const { default: uploadPut } = await import('~~/server/api/machines/[id]/model.put')
-    const { default: modelGet } = await import('~~/server/api/machines/[id]/model.get')
-    const ev = (role: string, headers: Record<string, string>, params = { id: ID }) => {
-      const e = as(role, undefined, params)
-      for (const [k, v] of Object.entries(headers)) { e.headers.set(k, v); e.node.req.headers[k] = v }
-      return e
-    }
-    await expect(uploadPut(ev('technician', { 'content-type': 'multipart/form-data; boundary=x' }))).rejects.toMatchObject({ statusCode: 403 })
-    await expect(uploadPut(ev('engineer', { 'content-type': 'application/json' }))).rejects.toMatchObject({ statusCode: 415 })
-    await expect(uploadPut(ev('engineer', { 'content-type': 'multipart/form-data; boundary=x', 'content-length': String(60 * 1024 * 1024) }))).rejects.toMatchObject({ statusCode: 413 })
-    await expect(uploadPut(ev('engineer', { 'content-type': 'multipart/form-data; boundary=x' }, { id: '../admin' }))).rejects.toMatchObject({ statusCode: 404 })
-    await expect(uploadPut(ev('engineer', { 'content-type': 'multipart/form-data; boundary=x' }))).resolves.toMatchObject({ url: `/api/v1/machine/${ID}/model` })
-    // The 50 MB limit holds for a chunked upload too: proxyToBackend streams the body and cuts it there.
-    expect(proxied[0].slice(1)).toEqual(['v1', `machine/${ID}/model`, 'StationModel', 50 * 1024 * 1024 + 64 * 1024])
-    await modelGet(ev('technician', {}))
-    expect(proxied[1].slice(1)).toEqual(['v1', `machine/${ID}/model`, 'StationModel'])
-    vi.doUnmock('~~/server/utils/backendProxy')
   })
 })
 

@@ -4,14 +4,14 @@
  * `/models/op20.glb`. An absolute URL on `origin` is reduced to its path; anything else is refused.
  *
  * An uploaded model is stored by the backend, which points the link at its own content path
- * `/api/v1/machine/{id}/model`; the web UI serves that file at `/api/machines/{id}/model`
- * (`stationModelViewUrl`). Both stored-model paths are accepted as links.
+ * `/api/v1/machine/{id}/model`, which the browser loads on the web origin. Links saved while the BFF served the
+ * file (`/api/machines/{id}/model`) are still accepted and read from the backend path (`stationModelViewUrl`).
  */
 export type StationModelUrlCheck = { ok: true; value: string | null } | { ok: false; error: string }
 
 const MODEL_EXTENSIONS = /\.(glb|gltf)$/i
 const GUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-/** Content path of an uploaded model: the backend's or the BFF's. */
+/** Content path of an uploaded model: the backend's, or the BFF's former one (`/api/machines/...`). */
 const STORED_MODEL_PATH = new RegExp(`^/api/(?:v1/machine|machines)/(${GUID})/model$`, 'i')
 
 /** File types the model upload accepts (the backend also stores STL, which the glTF viewer cannot show). */
@@ -23,14 +23,14 @@ export function isStoredStationModelPath(url: string | null | undefined): boolea
   return !!url && STORED_MODEL_PATH.test(url.trim())
 }
 
-/** The BFF path serving a station's uploaded model. */
+/** The web-origin path of a station's uploaded model (the backend's content endpoint). */
 export function stationModelContentPath(stationId: string): string {
-  return `/api/machines/${encodeURIComponent(stationId)}/model`
+  return `/api/v1/machine/${encodeURIComponent(stationId)}/model`
 }
 
 /**
- * The URL the browser loads a model link from: the backend's stored-model path becomes the BFF's
- * (`/api/v1/machine/{id}/model` → `/api/machines/{id}/model`); other links are unchanged.
+ * The URL the browser loads a model link from: a stored-model path (the backend's, or the BFF's former
+ * `/api/machines/{id}/model`) becomes the backend's content path; other links are unchanged.
  */
 export function stationModelViewUrl(url: string | null | undefined): string | null {
   if (!url) return null

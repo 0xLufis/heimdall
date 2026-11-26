@@ -88,12 +88,12 @@ describe('MentionTextarea: the @ picker', () => {
     expect(fetchMock).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(300)
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(fetchMock).toHaveBeenCalledWith('/api/tasks/mention-targets', { query: { q: 'ada', kinds: undefined, limit: 5 } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/tasks/mention-targets', { query: { q: 'ada', kinds: undefined, limit: 5 } })
     expect(wrapper.findAll('[role="option"]')).toHaveLength(2)
 
     await wrapper.find('[data-testid="mention-kinds"]').findAll('[role="radio"]').find(c => c.text() === 'People')!.trigger('click')
     await vi.advanceTimersByTimeAsync(300)
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/tasks/mention-targets', { query: { q: 'ada', kinds: 'user', limit: 10 } })
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/tasks/mention-targets', { query: { q: 'ada', kinds: 'user', limit: 10 } })
 
     await wrapper.find('textarea').trigger('keydown', { key: 'ArrowDown' })
     expect(wrapper.findAll('[role="option"]')[1]!.attributes('aria-selected')).toBe('true')
@@ -157,10 +157,10 @@ describe('mentions on the board and the task page', () => {
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) })
     fetchMock = vi.fn(async (url: string, options?: { method?: string; query?: any; body?: any }) => {
       const method = options?.method ?? 'GET'
-      if (url === '/api/tasks' && method === 'GET') return options?.query?.mentions ? [described] : [described, task(2)]
+      if (url === '/api/v1/tasks' && method === 'GET') return options?.query?.mentions ? [described] : [described, task(2)]
       if (url === '/api/users') return { success: true, users: [] }
       if (/\/comments$/.test(url)) return []
-      if (/^\/api\/tasks\/[^/]+$/.test(url) && method === 'PUT') return { ...described, description: options!.body.description }
+      if (/^\/api\/v1\/tasks\/[^/]+$/.test(url) && method === 'PUT') return { ...described, description: options!.body.description }
       throw new Error(`unexpected ${method} ${url}`)
     })
     vi.stubGlobal('$fetch', fetchMock)
@@ -194,7 +194,7 @@ describe('mentions on the board and the task page', () => {
 
   it('board: ?mentions= asks the server for the tasks mentioning the target and can be cleared', async () => {
     const { wrapper, router } = await mountAt(`/dashboard/tasks?mentions=station:${M1.toUpperCase()}`, () => import('~/pages/dashboard/tasks/index.vue'))
-    expect(fetchMock).toHaveBeenCalledWith('/api/tasks', { query: { mentions: `machine:${M1}` } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/tasks', { query: { mentions: `machine:${M1}` } })
     expect(wrapper.find('[data-testid="task-filter-mentions"]').text()).toContain('Station Line 1 press')
     expect(wrapper.findAll('[data-testid^="task-card-TASK"]')).toHaveLength(1)
     await wrapper.find('[data-testid="task-filter-mentions-clear"]').trigger('click')
@@ -205,7 +205,7 @@ describe('mentions on the board and the task page', () => {
 
   it('board: a malformed mentions filter is an error, not a request', async () => {
     const { wrapper } = await mountAt('/dashboard/tasks?mentions=planet:1', () => import('~/pages/dashboard/tasks/index.vue'))
-    expect(fetchMock.mock.calls.some(([url]) => url === '/api/tasks')).toBe(false)
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/v1/tasks')).toBe(false)
     expect(wrapper.text()).toContain('"planet:1" is not a mention filter')
   })
 })
@@ -220,7 +220,7 @@ describe('"Mentioned in tasks" on ticket and station pages', () => {
     const { default: Panel } = await import('~/components/tasks/MentionedInTasksPanel.vue')
     const wrapper = mount(Panel, { props: { kind: 'ticket', id: TICKET.toUpperCase() }, global: { stubs: { NuxtLink } } })
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith('/api/tasks', { query: { mentions: `ticket:${TICKET}`, sort: 'status' } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/tasks', { query: { mentions: `ticket:${TICKET}`, sort: 'status' } })
     const panel = wrapper.find('[data-testid="mentioned-in-tasks"]')
     expect(panel.text()).toContain('Task 1')
     expect(panel.text()).toContain('Blocked')

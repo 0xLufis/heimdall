@@ -4,6 +4,7 @@
  * backend, which points the station's `model3dUrl` at it) or link a same-origin glTF path
  * (`PUT /api/machines/{id}/model-3d`). Endpoint managers only.
  */
+import { apiV1 } from '~/utils/apiV1'
 import { ref, watch, computed } from 'vue'
 import { Link2, Upload, Trash2 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
@@ -65,7 +66,7 @@ async function upload(event: Event) {
   body.append('file', file, file.name)
   saving.value = true
   try {
-    const stored = await $fetch<{ url?: string }>(`/api/machines/${encodeURIComponent(props.stationId)}/model`, { method: 'PUT', body })
+    const stored = await apiV1<{ url?: string }>(`machine/${encodeURIComponent(props.stationId)}/model`, { method: 'PUT', body })
     // The backend now points the station at the stored file (its own content path).
     const link = stored?.url || `/api/v1/machine/${props.stationId}/model`
     draft.value = link
@@ -83,7 +84,7 @@ async function removeStored() {
   error.value = ''
   saving.value = true
   try {
-    await $fetch(`/api/machines/${encodeURIComponent(props.stationId)}/model`, { method: 'DELETE' })
+    await apiV1(`machine/${encodeURIComponent(props.stationId)}/model`, { method: 'DELETE' })
     draft.value = ''
     emit('saved', null)
   } catch (caught) {

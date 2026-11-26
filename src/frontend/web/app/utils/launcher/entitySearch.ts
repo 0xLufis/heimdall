@@ -14,7 +14,7 @@ export type EntityKind = 'stations' | 'controllers' | 'tickets' | 'users' | 'inv
 
 export const ENTITY_KINDS: readonly EntityKind[] = ['stations', 'controllers', 'tickets', 'users', 'inventory']
 
-export const ENTITY_SEARCH_URL = '/api/search'
+export const ENTITY_SEARCH_URL = '/api/v1/search'
 /** Shortest text the backend searches. */
 export const MIN_ENTITY_QUERY_LENGTH = 2
 

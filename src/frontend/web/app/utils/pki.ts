@@ -65,7 +65,7 @@ export interface IssuedCertificateRecord {
 }
 
 /**
- * True when an AD OU's approval (`GET /api/activedirectory/ous`, `organizationId` of the approval that
+ * True when an AD OU's approval (`GET /api/v1/activedirectory/ous`, `organizationId` of the approval that
  * applies) is a global one a tenant may not change: approved, by no organisation, and the caller is
  * no platform administrator. An unapproved OU has no approval to protect (a tenant records its own).
  */

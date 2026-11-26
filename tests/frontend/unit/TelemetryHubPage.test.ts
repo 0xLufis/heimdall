@@ -43,7 +43,7 @@ const clientPcs = [
 ]
 
 const fetchMock = vi.fn(async (url: string) => {
-  if (url.startsWith('/api/telemetry/station-kpis')) return stationKpis
+  if (url.startsWith('/api/v1/analytics/station-kpis')) return stationKpis
   if (url.startsWith('/api/v1/ClientPc')) return clientPcs
   return []
 })
@@ -86,7 +86,7 @@ describe('Telemetry hub page (/dashboard/telemetry)', () => {
     const wrapper = await mountPage()
     const text = wrapper.text()
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/telemetry/station-kpis')
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/analytics/station-kpis')
     expect(text).toContain('Infeed Conveyor')
     expect(text).toContain('Rotor Laser Welding Cell')
     expect(text).toContain('Housing CNC')
@@ -156,7 +156,7 @@ describe('Telemetry hub page (/dashboard/telemetry)', () => {
 
   it('surfaces a backend failure instead of an empty or invented fleet', async () => {
     fetchMock.mockImplementation(async (url: string) => {
-      if (url.startsWith('/api/telemetry/station-kpis')) throw Object.assign(new Error('Bad Gateway'), { data: { message: 'The Heimdall backend is currently unavailable.' } })
+      if (url.startsWith('/api/v1/analytics/station-kpis')) throw Object.assign(new Error('Bad Gateway'), { data: { message: 'The Heimdall backend is currently unavailable.' } })
       return []
     })
     const wrapper = await mountPage()

@@ -128,7 +128,7 @@ describe('overview page /dashboard/tasks/overview', () => {
     vi.stubGlobal('useHead', vi.fn())
     answer = async () => overviewAnswer()
     fetchMock = vi.fn(async (url: string, options?: { query?: any }) => {
-      if (url === '/api/tasks/overview') return { ...(await answer()), scope: options?.query?.scope, groupBy: options?.query?.groupBy }
+      if (url === '/api/v1/tasks/overview') return { ...(await answer()), scope: options?.query?.scope, groupBy: options?.query?.groupBy }
       throw new Error(`unexpected ${url}`)
     })
     vi.stubGlobal('$fetch', fetchMock)
@@ -140,7 +140,7 @@ describe('overview page /dashboard/tasks/overview', () => {
 
   it('shows totals, groups with their open tasks and links, and says what "team" means', { timeout: 30000 }, async () => {
     const { wrapper } = await mountAt('/dashboard/tasks/overview', overviewPage)
-    expect(fetchMock).toHaveBeenCalledWith('/api/tasks/overview', { query: { scope: 'team', groupBy: 'assignee' } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/tasks/overview', { query: { scope: 'team', groupBy: 'assignee' } })
     expect(wrapper.find('[data-testid="task-overview-total-open"]').text()).toBe('3')
     expect(wrapper.find('[data-testid="task-overview-total-blocked"]').text()).toBe('1')
     expect(wrapper.find('[data-testid="task-overview-scope-hint"]').text()).toContain('shares a personnel group with you')
@@ -159,10 +159,10 @@ describe('overview page /dashboard/tasks/overview', () => {
     await wrapper.find('[data-testid="task-overview-scope-organization"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query).toMatchObject({ scope: 'organization', groupBy: 'assignee' })
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/tasks/overview', { query: { scope: 'organization', groupBy: 'assignee' } })
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/tasks/overview', { query: { scope: 'organization', groupBy: 'assignee' } })
     await wrapper.find('[data-testid="task-overview-group-personnelGroup"]').trigger('click')
     await flushPromises()
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/tasks/overview', { query: { scope: 'organization', groupBy: 'personnelGroup' } })
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/tasks/overview', { query: { scope: 'organization', groupBy: 'personnelGroup' } })
   })
 
   it('has an empty and an error state', async () => {
@@ -201,10 +201,10 @@ describe('live updates of the board and the task page', () => {
     comments = 0
     fetchMock = vi.fn(async (url: string, options?: { method?: string }) => {
       const method = options?.method ?? 'GET'
-      if (url === '/api/tasks' && method === 'GET') return board.map(t => ({ ...t }))
+      if (url === '/api/v1/tasks' && method === 'GET') return board.map(t => ({ ...t }))
       if (url === '/api/users') return { success: true, users: [] }
       if (/\/comments$/.test(url)) { comments++; return [] }
-      const one = /^\/api\/tasks\/([^/]+)$/.exec(url)
+      const one = /^\/api\/v1\/tasks\/([^/]+)$/.exec(url)
       if (one && method === 'GET') {
         const t = board.find(x => x.id === one[1])
         if (!t) throw Object.assign(new Error('404'), { statusCode: 404 })
@@ -225,7 +225,7 @@ describe('live updates of the board and the task page', () => {
     vi.useRealTimers()
     await flushPromises()
   }
-  const getsOf = (id: string) => fetchMock.mock.calls.filter(([url, o]) => url === `/api/tasks/${id}` && !o?.method).length
+  const getsOf = (id: string) => fetchMock.mock.calls.filter(([url, o]) => url === `/api/v1/tasks/${id}` && !o?.method).length
 
   it('board: re-reads each named task once per burst, adds new ones, drops deleted ones', { timeout: 30000 }, async () => {
     const { wrapper } = await mountAt('/dashboard/tasks', () => import('~/pages/dashboard/tasks/index.vue'))
@@ -248,13 +248,13 @@ describe('live updates of the board and the task page', () => {
 
   it('board: a large burst reloads the list once instead of one request per task', async () => {
     await mountAt('/dashboard/tasks', () => import('~/pages/dashboard/tasks/index.vue'))
-    const lists = () => fetchMock.mock.calls.filter(([url, o]) => url === '/api/tasks' && !o?.method).length
+    const lists = () => fetchMock.mock.calls.filter(([url, o]) => url === '/api/v1/tasks' && !o?.method).length
     const before = lists()
     vi.useFakeTimers()
     for (let i = 10; i < 40; i++) emitChange({ taskId: ID(i), change: 'updated', relatedTaskIds: [] })
     await settle(450)
     expect(lists()).toBe(before + 1)
-    expect(fetchMock.mock.calls.filter(([url]) => /^\/api\/tasks\/[^/]+$/.test(url)).length).toBe(0)
+    expect(fetchMock.mock.calls.filter(([url]) => /^\/api\/v1\/tasks\/[^/]+$/.test(url)).length).toBe(0)
   })
 
   it('task page: a comment change re-reads the thread, a remote edit refreshes the untouched form', async () => {

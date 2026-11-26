@@ -19,7 +19,6 @@ vi.mock('~/services/maintenance', () => ({
 }))
 
 import { defineComponent, h, nextTick } from 'vue'
-import stationKpisHandler from '~~/server/api/telemetry/station-kpis.get'
 import {
   useStationTelemetry,
   normalizeStationKpi,
@@ -80,21 +79,6 @@ describe('Station Telemetry & Plant Map Overlay Suite', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
-  })
-
-  describe('BFF /api/telemetry/station-kpis', () => {
-    it('proxies to the backend analytics endpoint instead of synthesizing KPIs', async () => {
-      proxyToBackendMock.mockClear()
-      const event = { node: { req: { headers: {} } }, context: {} } as any
-      const result = await (stationKpisHandler as any)(event)
-
-      expect(proxyToBackendMock).toHaveBeenCalledTimes(1)
-      const [passedEvent, prefix, path] = proxyToBackendMock.mock.calls[0]!
-      expect(passedEvent).toBe(event)
-      expect(prefix).toBe('v1')
-      expect(path).toBe('analytics/station-kpis')
-      expect(result).toEqual([{ handle: 'L01-OP010' }])
-    })
   })
 
   describe('DTO normalization (C# StationKpiDto / SignalR broadcasts → TS)', () => {
@@ -273,7 +257,7 @@ describe('Station Telemetry & Plant Map Overlay Suite', () => {
       const { fetchStationKpis, getStationKpi, stationKpiList, stationKpisError } = useStationTelemetry()
       await fetchStationKpis()
 
-      expect(fetchMock).toHaveBeenCalledWith('/api/telemetry/station-kpis')
+      expect(fetchMock).toHaveBeenCalledWith('/api/v1/analytics/station-kpis')
       expect(getStationKpi('l01-op010')?.oee).toBe(88.4)
       expect(getStationKpi('C0FFEE00-0000-0000-0000-000000000001')?.handle).toBe('L01-OP010')
       expect(stationKpiList.value).toHaveLength(2)

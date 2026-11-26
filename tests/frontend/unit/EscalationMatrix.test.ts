@@ -15,7 +15,6 @@ import {
   normalizeMatrix, parseDuration, removeLevel, renameLevel, rowThresholds, setRowEnabled, targetLabel, updateCell, validateMatrix,
   type EscalationMatrix, type TicketEscalationState
 } from '~/utils/escalationMatrix'
-import { isEscalationRoute } from '~~/server/utils/escalationProxy'
 import EscalationLadder from '~/components/escalations/EscalationLadder.vue'
 import EscalationMatrixGrid from '~/components/escalations/EscalationMatrixGrid.vue'
 import TicketEscalationPanel from '~/components/escalations/TicketEscalationPanel.vue'
@@ -152,21 +151,6 @@ describe('escalation matrix utils', () => {
     expect(levelBadge(2, true)).toBe('L2')
     expect(levelBadge(0, true)).toBe('Esc')
     expect(levelBadge(3, false)).toBe('')
-  })
-})
-
-describe('escalation BFF routes', () => {
-  it('forwards only the known escalation routes', () => {
-    const id = '0b2f4c4e-62a1-4a63-9b1e-0b7c6c1f9a01'
-    expect(isEscalationRoute('GET', 'matrix')).toBe(true)
-    expect(isEscalationRoute('PUT', 'matrix')).toBe(true)
-    expect(isEscalationRoute('POST', 'matrix/versions/3/restore')).toBe(true)
-    expect(isEscalationRoute('POST', `tickets/${id}/escalate`)).toBe(true)
-    expect(isEscalationRoute('GET', `tickets/${id}`)).toBe(true)
-    expect(isEscalationRoute('DELETE', 'matrix')).toBe(false)
-    expect(isEscalationRoute('PUT', 'overview')).toBe(false)
-    expect(isEscalationRoute('GET', '../users')).toBe(false)
-    expect(isEscalationRoute('POST', 'tickets/not-a-guid/escalate')).toBe(false)
   })
 })
 

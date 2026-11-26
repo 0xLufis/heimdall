@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { computed, ref, watch } from 'vue'
 import { History, RotateCcw } from 'lucide-vue-next'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '~/components/ui/sheet'
@@ -29,7 +30,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    versions.value = await $fetch<MatrixVersionSummary[]>('/api/escalations/matrix/versions', { query: props.organizationQuery })
+    versions.value = await apiV1<MatrixVersionSummary[]>('/api/v1/escalations/matrix/versions', { query: props.organizationQuery })
   } catch (caught) {
     error.value = backendErrorMessage(asFetchError(caught)?.data, 'The version history could not be loaded.')
   } finally {
@@ -41,7 +42,7 @@ async function select(version: number) {
   selectedVersion.value = version
   selected.value = null
   try {
-    selected.value = await $fetch<MatrixVersionDetail>(`/api/escalations/matrix/versions/${version}`, { query: props.organizationQuery })
+    selected.value = await apiV1<MatrixVersionDetail>(`/api/v1/escalations/matrix/versions/${version}`, { query: props.organizationQuery })
   } catch (caught) {
     error.value = backendErrorMessage(asFetchError(caught)?.data, `Version ${version} could not be loaded.`)
   }

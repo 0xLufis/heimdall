@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, watch, onMounted } from 'vue'
 import {
@@ -63,7 +64,7 @@ export interface TrendMetricOption {
   zeroMeansNoMeasurement?: boolean
 }
 
-/** Mirrors the backend `MachineTrendSeriesDto` (GET /api/analytics/trends). */
+/** Mirrors the backend `MachineTrendSeriesDto` (GET /api/v1/analytics/trends). */
 export interface TrendSeriesData {
   machineId: string
   metricName: string
@@ -156,7 +157,7 @@ const fetchTrends = async () => {
   if (!activeMachineId.value) return
   isLoading.value = true
   try {
-    const data = await $fetch<TrendSeriesData>(`/api/analytics/trends`, {
+    const data = await apiV1<TrendSeriesData>(`/api/v1/analytics/trends`, {
       params: {
         machineId: activeMachineId.value,
         metric: activeMetric.value,

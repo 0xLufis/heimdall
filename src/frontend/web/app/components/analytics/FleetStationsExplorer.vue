@@ -5,7 +5,7 @@ import { SegmentedControl } from '~/components/ui/segmented-control'
  * Fleet overview: KPI tiles, one filter row and the grouped station list in its own scrolling
  * viewport (sticky column and group headers, only the rows in view are rendered).
  *
- * Every figure is a roll-up of the rows from /api/analytics/fleet-stations (see
+ * Every figure is a roll-up of the rows from /api/v1/analytics/fleet-stations (see
  * `~/utils/fleetAnalytics`); a value no station reports is shown as "No data" / "—".
  * The view (grouping, columns, sort, filters, window, collapsed groups, density, refresh interval)
  * is stored per browser.

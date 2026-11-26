@@ -1,7 +1,7 @@
 /**
  * Pinned station measurements on the overview (pinned on the telemetry page, Live tab; kept per browser by
  * `useTelemetryMetrics`). The overview shows each pin's current value from the station's telemetry: the last live
- * sample (`StationOscillationReceived`) when one arrived, else the backend's snapshot (`/api/telemetry/station-kpis`).
+ * sample (`StationOscillationReceived`) when one arrived, else the backend's snapshot (`/api/v1/analytics/station-kpis`).
  * A value the station does not report is null ("No data"), never 0 and never the value it had when it was pinned.
  */
 import type { StationOscillationData, StationTelemetryKpi } from '~/composables/useStationTelemetry'

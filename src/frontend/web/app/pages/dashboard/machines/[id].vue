@@ -244,7 +244,7 @@ async function loadEscalation() {
   const id = stationId.value
   if (!id) return
   try {
-    escalation.value = await $fetch<TicketEscalationState>('/api/escalations/matrix/preview', {
+    escalation.value = await apiV1<TicketEscalationState>('/api/v1/escalations/matrix/preview', {
       method: 'POST',
       body: { priority: escalationPriority.value, isLineStop: false, elapsedMinutes: 0, stationId: id }
     })

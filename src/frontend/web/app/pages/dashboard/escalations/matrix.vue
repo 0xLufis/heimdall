@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { priorityOptions } from '~/utils/levelOptions'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -47,8 +48,8 @@ async function load() {
   loadError.value = ''
   try {
     const [matrix, dir] = await Promise.all([
-      $fetch<MatrixResponse>('/api/escalations/matrix', { query: organizationQuery.value }),
-      $fetch<EscalationDirectory>('/api/escalations/directory', { query: organizationQuery.value }).catch(() => null)
+      apiV1<MatrixResponse>('/api/v1/escalations/matrix', { query: organizationQuery.value }),
+      apiV1<EscalationDirectory>('/api/v1/escalations/directory', { query: organizationQuery.value }).catch(() => null)
     ])
     applyResponse(matrix)
     directory.value = dir
@@ -92,7 +93,7 @@ async function save() {
   saving.value = true
   saveError.value = ''
   try {
-    const result = await $fetch<MatrixResponse>('/api/escalations/matrix', {
+    const result = await apiV1<MatrixResponse>('/api/v1/escalations/matrix', {
       method: 'PUT',
       query: organizationQuery.value,
       body: { definition: draft.value, expectedVersion: doc.value.ownVersion, changeNote: changeNote.value.trim() }
@@ -118,7 +119,7 @@ async function restore(version: number) {
   if (!doc.value) return
   if (dirty.value && !window.confirm('Restoring discards your unsaved changes. Continue?')) return
   try {
-    const result = await $fetch<MatrixResponse>(`/api/escalations/matrix/versions/${version}/restore`, {
+    const result = await apiV1<MatrixResponse>(`/api/v1/escalations/matrix/versions/${version}/restore`, {
       method: 'POST',
       query: organizationQuery.value,
       body: { expectedVersion: doc.value.ownVersion }
@@ -164,7 +165,7 @@ async function runPreview() {
   }
   try {
     previewNow.value = Date.now()
-    preview.value = await $fetch<TicketEscalationState>('/api/escalations/matrix/preview', {
+    preview.value = await apiV1<TicketEscalationState>('/api/v1/escalations/matrix/preview', {
       method: 'POST',
       query: organizationQuery.value,
       body: { priority: previewPriority.value, isLineStop: previewLineStop.value, elapsedMinutes: previewElapsed.value, definition: draft.value }

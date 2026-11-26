@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { machinePath } from '~/utils/entityLinks'
 /**
- * Maintenance summary of the fleet (backend `FleetSummaryDto`, GET /api/analytics/fleet-summary).
+ * Maintenance summary of the fleet (backend `FleetSummaryDto`, GET /api/v1/analytics/fleet-summary).
  * Every figure comes from stored tickets, stock items and client PCs for the selected look-back
  * window. A figure without data is rendered as "No data" together with the reason; nothing on
  * this panel is a constant.

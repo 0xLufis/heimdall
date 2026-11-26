@@ -247,7 +247,7 @@ describe('TelemetryTrendVisualizer on the trends API', () => {
     await flushPromises()
     await flushPromises()
 
-    const request = fetchMock.mock.calls.find(([url]) => url === '/api/analytics/trends')! as unknown as [string, { params: Record<string, string> }]
+    const request = fetchMock.mock.calls.find(([url]) => url === '/api/v1/analytics/trends')! as unknown as [string, { params: Record<string, string> }]
     expect(request[1].params.metric).toBe('cycle_time_s')
     const text = wrapper.text()
     // What a point is, from aggregation / resolutionSeconds.

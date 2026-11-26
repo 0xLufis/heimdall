@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { asFetchError, fetchErrorMessage, fetchErrorStatus } from './fetchError'
 
 /**
@@ -393,7 +394,7 @@ export function statusChangeErrorMessage(caught: unknown, fallback = 'Failed to 
 
 // ---------------------------------------------------------------- API (BFF)
 
-const linksBase = (ticketId: string) => `/api/tickets/${encodeURIComponent(ticketId)}/task-links`
+const linksBase = (ticketId: string) => `/api/v1/tickets/${encodeURIComponent(ticketId)}/task-links`
 
 /** Whether the ticket id belongs to a backend ticket (only those have links). */
 export function supportsTaskLinks(ticketId: string | null | undefined): boolean {
@@ -401,17 +402,17 @@ export function supportsTaskLinks(ticketId: string | null | undefined): boolean 
 }
 
 export const taskLinksApi = {
-  list: (ticketId: string) => $fetch<TicketTaskLinks>(linksBase(ticketId)),
+  list: (ticketId: string) => apiV1<TicketTaskLinks>(linksBase(ticketId)),
   add: (ticketId: string, body: { keyOrUrl: string; connectionId?: string | null; provider?: TaskProvider; blocksClosure?: boolean }) =>
-    $fetch<TicketTaskLink>(linksBase(ticketId), { method: 'POST', body }),
+    apiV1<TicketTaskLink>(linksBase(ticketId), { method: 'POST', body }),
   create: (ticketId: string, body: { title?: string; description?: string; assignee?: string; dueAt?: string | null; connectionId?: string | null; provider?: TaskProvider; projectKey?: string; issueType?: string; blocksClosure?: boolean; priority?: TaskPriority; severity?: TaskSeverity }) =>
-    $fetch<TicketTaskLink>(`${linksBase(ticketId)}/create`, { method: 'POST', body }),
+    apiV1<TicketTaskLink>(`${linksBase(ticketId)}/create`, { method: 'POST', body }),
   setBlocking: (ticketId: string, linkId: string, blocksClosure: boolean) =>
-    $fetch<TicketTaskLink>(`${linksBase(ticketId)}/${encodeURIComponent(linkId)}`, { method: 'PATCH', body: { blocksClosure } }),
+    apiV1<TicketTaskLink>(`${linksBase(ticketId)}/${encodeURIComponent(linkId)}`, { method: 'PATCH', body: { blocksClosure } }),
   remove: (ticketId: string, linkId: string) =>
-    $fetch(`${linksBase(ticketId)}/${encodeURIComponent(linkId)}`, { method: 'DELETE' }),
+    apiV1(`${linksBase(ticketId)}/${encodeURIComponent(linkId)}`, { method: 'DELETE' }),
   refresh: (ticketId: string, linkId?: string) =>
-    $fetch<TicketTaskLinks>(linkId ? `${linksBase(ticketId)}/${encodeURIComponent(linkId)}/refresh` : `${linksBase(ticketId)}/refresh`, { method: 'POST' })
+    apiV1<TicketTaskLinks>(linkId ? `${linksBase(ticketId)}/${encodeURIComponent(linkId)}/refresh` : `${linksBase(ticketId)}/refresh`, { method: 'POST' })
 }
 
 export interface TaskBoardListQuery {
@@ -450,35 +451,35 @@ export interface TaskBoardTaskInput {
   severity?: TaskSeverity
 }
 
-const taskPath = (id: string) => `/api/tasks/${encodeURIComponent(id)}`
+const taskPath = (id: string) => `/api/v1/tasks/${encodeURIComponent(id)}`
 
 export const taskBoardApi = {
-  list: (query?: TaskBoardListQuery) => $fetch<TaskBoardTask[]>('/api/tasks', { query }),
-  get: (id: string) => $fetch<TaskBoardTask>(taskPath(id)),
+  list: (query?: TaskBoardListQuery) => apiV1<TaskBoardTask[]>('/api/v1/tasks', { query }),
+  get: (id: string) => apiV1<TaskBoardTask>(taskPath(id)),
   create: (body: TaskBoardTaskInput & { title: string }) =>
-    $fetch<TaskBoardTask>('/api/tasks', { method: 'POST', body }),
+    apiV1<TaskBoardTask>('/api/v1/tasks', { method: 'POST', body }),
   update: (id: string, body: TaskBoardTaskInput) =>
-    $fetch<TaskBoardTask>(taskPath(id), { method: 'PUT', body }),
+    apiV1<TaskBoardTask>(taskPath(id), { method: 'PUT', body }),
   move: (id: string, status: TaskBoardStatus, sortOrder?: number) =>
-    $fetch<TaskBoardTask>(`${taskPath(id)}/move`, { method: 'POST', body: { status, sortOrder } }),
-  remove: (id: string) => $fetch(taskPath(id), { method: 'DELETE' }),
+    apiV1<TaskBoardTask>(`${taskPath(id)}/move`, { method: 'POST', body: { status, sortOrder } }),
+  remove: (id: string) => apiV1(taskPath(id), { method: 'DELETE' }),
   /** `task` now waits for `blocker` (id or key); answers the blocked task. */
   addBlocker: (id: string, blocker: string) =>
-    $fetch<TaskBoardTask>(`${taskPath(id)}/blockers`, { method: 'POST', body: { blocker } }),
+    apiV1<TaskBoardTask>(`${taskPath(id)}/blockers`, { method: 'POST', body: { blocker } }),
   removeBlocker: (id: string, blockerId: string) =>
-    $fetch<TaskBoardTask>(`${taskPath(id)}/blockers/${encodeURIComponent(blockerId)}`, { method: 'DELETE' }),
-  comments: (id: string) => $fetch<TaskComment[]>(`${taskPath(id)}/comments`),
+    apiV1<TaskBoardTask>(`${taskPath(id)}/blockers/${encodeURIComponent(blockerId)}`, { method: 'DELETE' }),
+  comments: (id: string) => apiV1<TaskComment[]>(`${taskPath(id)}/comments`),
   addComment: (id: string, body: string) =>
-    $fetch<TaskComment>(`${taskPath(id)}/comments`, { method: 'POST', body: { body } }),
+    apiV1<TaskComment>(`${taskPath(id)}/comments`, { method: 'POST', body: { body } }),
   editComment: (id: string, commentId: string, body: string) =>
-    $fetch<TaskComment>(`${taskPath(id)}/comments/${encodeURIComponent(commentId)}`, { method: 'PUT', body: { body } }),
+    apiV1<TaskComment>(`${taskPath(id)}/comments/${encodeURIComponent(commentId)}`, { method: 'PUT', body: { body } }),
   removeComment: (id: string, commentId: string) =>
-    $fetch(`${taskPath(id)}/comments/${encodeURIComponent(commentId)}`, { method: 'DELETE' }),
+    apiV1(`${taskPath(id)}/comments/${encodeURIComponent(commentId)}`, { method: 'DELETE' }),
   /** Mention picker candidates (`q` of at least two characters, else `[]`); `kinds` narrows, `limit` per kind. */
   mentionTargets: (q: string, kinds?: readonly MentionKind[], limit?: number) =>
-    $fetch<MentionCandidate[]>('/api/tasks/mention-targets', { query: { q, kinds: kinds?.length ? kinds.join(',') : undefined, limit } }),
+    apiV1<MentionCandidate[]>('/api/v1/tasks/mention-targets', { query: { q, kinds: kinds?.length ? kinds.join(',') : undefined, limit } }),
   overview: (query: { scope?: TaskOverviewScope; groupBy?: TaskOverviewGroupBy; dueSoonDays?: number; openTasks?: number }) =>
-    $fetch<TaskBoardOverview>('/api/tasks/overview', { query })
+    apiV1<TaskBoardOverview>('/api/v1/tasks/overview', { query })
 }
 
 export interface ConnectionInput {
@@ -499,16 +500,16 @@ export interface ConnectionInput {
 }
 
 export const trackerConnectionsApi = {
-  list: () => $fetch<TaskTrackerConnection[]>('/api/integrations/task-trackers'),
+  list: () => apiV1<TaskTrackerConnection[]>('/api/v1/integrations/task-trackers'),
   create: (body: ConnectionInput) =>
-    $fetch<{ connection: TaskTrackerConnection; webhookSecret: string }>('/api/integrations/task-trackers', { method: 'POST', body }),
+    apiV1<{ connection: TaskTrackerConnection; webhookSecret: string }>('/api/v1/integrations/task-trackers', { method: 'POST', body }),
   update: (id: string, body: ConnectionInput) =>
-    $fetch<TaskTrackerConnection>(`/api/integrations/task-trackers/${encodeURIComponent(id)}`, { method: 'PUT', body }),
-  remove: (id: string) => $fetch(`/api/integrations/task-trackers/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    apiV1<TaskTrackerConnection>(`/api/v1/integrations/task-trackers/${encodeURIComponent(id)}`, { method: 'PUT', body }),
+  remove: (id: string) => apiV1(`/api/v1/integrations/task-trackers/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   test: (id: string, key?: string) =>
-    $fetch<{ success: boolean; message: string }>(`/api/integrations/task-trackers/${encodeURIComponent(id)}/test`, { method: 'POST', query: key ? { key } : undefined }),
+    apiV1<{ success: boolean; message: string }>(`/api/v1/integrations/task-trackers/${encodeURIComponent(id)}/test`, { method: 'POST', query: key ? { key } : undefined }),
   rotateSecret: (id: string) =>
-    $fetch<{ connectionId: string; webhookPath: string; secret: string }>(`/api/integrations/task-trackers/${encodeURIComponent(id)}/webhook-secret`, { method: 'POST' })
+    apiV1<{ connectionId: string; webhookPath: string; secret: string }>(`/api/v1/integrations/task-trackers/${encodeURIComponent(id)}/webhook-secret`, { method: 'POST' })
 }
 
 /**

@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { ref, computed } from 'vue'
 import {
   normalizeFleetStations,
@@ -8,7 +9,7 @@ import {
 import { fetchErrorMessage } from '~/utils/fetchError'
 
 /**
- * Fleet analytics station rows (GET /api/analytics/fleet-stations → backend
+ * Fleet analytics station rows (GET /api/v1/analytics/fleet-stations → backend
  * /api/v1/analytics/fleet-stations). Shared by the analytics tabs; holds the last good response
  * while a refresh is running or failed, and never fills gaps with made-up values.
  */
@@ -25,7 +26,7 @@ export function useFleetAnalytics() {
     const sequence = ++requestSequence
     isLoading.value = true
     try {
-      const raw = await $fetch<unknown>('/api/analytics/fleet-stations', { query: { windowDays } })
+      const raw = await apiV1<unknown>('/api/v1/analytics/fleet-stations', { query: { windowDays } })
       if (sequence !== requestSequence) return
       const payload = normalizeFleetStations(raw)
       stations.value = payload.stations

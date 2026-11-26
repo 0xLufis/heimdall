@@ -85,7 +85,7 @@ test.describe('Launcher', () => {
   })
 
   test('finds a station, opens its action panel and acts', async ({ page, request }) => {
-    const res = await request.get('/api/search?q=op&kinds=stations&limit=1')
+    const res = await request.get('/api/v1/search?q=op&kinds=stations&limit=1')
     const body = res.ok() ? await res.json() : null
     const station = body?.stations?.[0]
     test.skip(!station?.name, 'No station in the database to search for.')

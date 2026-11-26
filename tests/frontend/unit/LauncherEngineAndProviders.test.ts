@@ -162,7 +162,7 @@ describe('entity search client', () => {
       client.search('op30', 'tickets', { limit: 2, signal })
     ])
     expect(fetcher).toHaveBeenCalledTimes(1)
-    expect(fetcher.mock.calls[0]![0]).toBe('/api/search?q=op30&kinds=stations%2Ctickets&limit=2')
+    expect(fetcher.mock.calls[0]![0]).toBe('/api/v1/search?q=op30&kinds=stations%2Ctickets&limit=2')
     expect(stations).toEqual({ rows: [{ id: 's1' }], offset: 0, hasMore: false })
     expect(tickets.hasMore).toBe(true)
   })
@@ -171,7 +171,7 @@ describe('entity search client', () => {
     expect(readKindPage({ kinds: ['tickets'], tickets: [{}], paging: { tickets: { offset: 20, hasMore: false } } }, 'tickets', 1, 20))
       .toEqual({ rows: [{}], offset: 20, hasMore: false })
     expect(() => readKindPage([], 'tickets', 5)).toThrow()
-    expect(entitySearchUrl('x y', ['inventory'], 25, 50)).toBe('/api/search?q=x+y&kinds=inventory&limit=25&offset=50')
+    expect(entitySearchUrl('x y', ['inventory'], 25, 50)).toBe('/api/v1/search?q=x+y&kinds=inventory&limit=25&offset=50')
   })
 
   it('rejects at once for an aborted signal', async () => {

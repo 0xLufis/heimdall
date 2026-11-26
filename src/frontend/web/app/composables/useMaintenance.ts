@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { ref, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import type {
@@ -41,11 +42,11 @@ export const useMaintenance = () => {
   const isSyncing = globalIsSyncing
   const pendingOfflineCount = globalPendingOfflineCount
 
-  /** Reads the backend's SLA figures (`/api/analytics/fleet-summary`); keeps the last value on failure. */
+  /** Reads the backend's SLA figures (`/api/v1/analytics/fleet-summary`); keeps the last value on failure. */
   const refreshServerSla = async () => {
     if (typeof $fetch === 'undefined') return
     try {
-      globalServerSla.value = serverSlaFromFleetSummary(await $fetch('/api/analytics/fleet-summary'))
+      globalServerSla.value = serverSlaFromFleetSummary(await apiV1('/api/v1/analytics/fleet-summary'))
     } catch {
       // Unreachable or refused: compliance shows as unknown, overdue falls back to the due dates.
     }

@@ -154,7 +154,7 @@ let isMouseDown = false
 let dragStartPos = { x: 0, y: 0 }
 let didMove = false
 
-// An uploaded model's backend path (`/api/v1/machine/{id}/model`) loads through the BFF route.
+// An uploaded model loads from the backend's content path on the web origin (`/api/v1/machine/{id}/model`).
 const viewUrl = computed(() => stationModelViewUrl(props.modelUrl))
 const hasModel = computed(() => typeof viewUrl.value === 'string' && viewUrl.value.trim().length > 0)
 let viewerReady = false

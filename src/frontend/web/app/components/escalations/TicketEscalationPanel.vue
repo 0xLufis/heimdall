@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AlarmClock, Bot, ChevronDown, Grid3x3, PauseCircle, ShieldAlert, ShieldCheck, User } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
@@ -34,7 +35,7 @@ const busy = ref(false)
 
 async function load() {
   try {
-    state.value = await $fetch<TicketEscalationState>(`/api/escalations/tickets/${props.ticketId}`)
+    state.value = await apiV1<TicketEscalationState>(`/api/v1/escalations/tickets/${props.ticketId}`)
     error.value = ''
   } catch (caught) {
     error.value = backendErrorMessage(asFetchError(caught)?.data, 'The escalation could not be loaded.')
@@ -63,7 +64,7 @@ const visibleLadder = computed(() => (state.value?.ladder ?? []).filter(s => s.e
 async function deescalate() {
   busy.value = true
   try {
-    state.value = await $fetch<TicketEscalationState>(`/api/escalations/tickets/${props.ticketId}/deescalate`, { method: 'POST', body: {} })
+    state.value = await apiV1<TicketEscalationState>(`/api/v1/escalations/tickets/${props.ticketId}/deescalate`, { method: 'POST', body: {} })
     toast.success('Escalation closed. The matrix raises it again only when the next level is due.')
     emit('changed')
   } catch (caught) {

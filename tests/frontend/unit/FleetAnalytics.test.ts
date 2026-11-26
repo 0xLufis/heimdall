@@ -334,7 +334,7 @@ describe('FleetStationsExplorer', () => {
   it('shows grouped stations with roll-ups from the loaded rows and explicit "No data" where nothing is reported', async () => {
     const wrapper = await mountExplorer()
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/analytics/fleet-stations', { query: { windowDays: 30 } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/analytics/fleet-stations', { query: { windowDays: 30 } })
     expect(wrapper.findAll('[data-testid="fleet-row"]')).toHaveLength(3)
     const groups = wrapper.findAll('section')
     expect(groups).toHaveLength(2)
@@ -372,7 +372,7 @@ describe('FleetStationsExplorer', () => {
     await wrapper.find('[data-testid="fleet-col-oee"]').trigger('click')
     await pickChoice(wrapper, '[data-testid="fleet-window"]', '7 d')
     await flushPromises()
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/analytics/fleet-stations', { query: { windowDays: 7 } })
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/analytics/fleet-stations', { query: { windowDays: 7 } })
 
     const saved = JSON.parse(stored.get(VIEW_STORAGE_KEY)!)
     expect(saved).toMatchObject({ groupBy: 'machineType', windowDays: 7, sort: { key: 'oee', direction: 'desc' }, collapsed: { machineType: ['name:robotcell'] } })

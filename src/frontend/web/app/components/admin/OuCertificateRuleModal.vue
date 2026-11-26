@@ -60,13 +60,13 @@ watch(
   { immediate: true }
 )
 
-// Suggestions: the directory's OUs (`/api/activedirectory/ous`). None when the directory has none or
+// Suggestions: the directory's OUs (`/api/v1/activedirectory/ous`). None when the directory has none or
 // cannot be read; the path can always be typed. It used to suggest five invented factory OUs.
 const sampleOus = ref<string[]>([])
 
 onMounted(async () => {
   try {
-    const ous = await $fetch<any[]>('/api/activedirectory/ous')
+    const ous = await apiV1<any[]>('/api/v1/activedirectory/ous')
     if (Array.isArray(ous)) {
       const paths = ous.map((o: any) => o.ouPath || o.path || o.dn).filter((p: unknown): p is string => typeof p === 'string' && p.length > 0)
       sampleOus.value = Array.from(new Set(paths)).slice(0, 12)

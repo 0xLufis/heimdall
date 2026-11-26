@@ -97,9 +97,9 @@ describe('assignee as a person on the board and the task page', () => {
     ]
     fetchMock = vi.fn(async (url: string, options?: { method?: string; body?: any }) => {
       const method = options?.method ?? 'GET'
-      if (url === '/api/tasks' && method === 'GET') return board.map(t => ({ ...t }))
+      if (url === '/api/v1/tasks' && method === 'GET') return board.map(t => ({ ...t }))
       if (url === '/api/users') return { success: true, users }
-      if (/^\/api\/tasks\/[^/]+$/.test(url) && method === 'PUT') {
+      if (/^\/api\/v1\/tasks\/[^/]+$/.test(url) && method === 'PUT') {
         const t = board.find(x => url.endsWith(x.id))!
         return options!.body.assigneeUserId ? { ...t, assigneeUserId: options!.body.assigneeUserId, assignee: users.find(u => u.id === options!.body.assigneeUserId)!.name } : { ...t, ...options!.body }
       }
@@ -134,7 +134,7 @@ describe('assignee as a person on the board and the task page', () => {
     const select = wrapper.findAllComponents({ name: 'TaskAssigneeSelect' }).find(c => (c.props('current') as TaskBoardTask | null)?.id === ID(3))!
     select.vm.$emit('update:modelValue', 'u-ben')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith(`/api/tasks/${ID(3)}`, { method: 'PUT', body: { assigneeUserId: 'u-ben' } })
+    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/tasks/${ID(3)}`, { method: 'PUT', body: { assigneeUserId: 'u-ben' } })
   })
 
   it('task page: keeps a free-text assignee unless changed, assigns a person', async () => {
@@ -171,12 +171,12 @@ describe('task comments', () => {
     ]
     fetchMock = vi.fn(async (url: string, options?: { method?: string; body?: any }) => {
       const method = options?.method ?? 'GET'
-      if (url === '/api/tasks' && method === 'GET') return [task(1, { commentCount: 2 }), task(2)]
+      if (url === '/api/v1/tasks' && method === 'GET') return [task(1, { commentCount: 2 }), task(2)]
       if (url === '/api/users') return { success: true, users }
-      if (url === `/api/tasks/${ID(1)}/comments` && method === 'GET') return comments.map(c => ({ ...c }))
-      if (url === `/api/tasks/${ID(1)}/comments` && method === 'POST') return comment('c3', { body: options!.body.body })
-      if (url === `/api/tasks/${ID(1)}/comments/c1` && method === 'PUT') return { ...comments[0], body: options!.body.body, editedAt: '2026-11-22T08:00:00Z' }
-      if (url === `/api/tasks/${ID(1)}/comments/c1` && method === 'DELETE') return null
+      if (url === `/api/v1/tasks/${ID(1)}/comments` && method === 'GET') return comments.map(c => ({ ...c }))
+      if (url === `/api/v1/tasks/${ID(1)}/comments` && method === 'POST') return comment('c3', { body: options!.body.body })
+      if (url === `/api/v1/tasks/${ID(1)}/comments/c1` && method === 'PUT') return { ...comments[0], body: options!.body.body, editedAt: '2026-11-22T08:00:00Z' }
+      if (url === `/api/v1/tasks/${ID(1)}/comments/c1` && method === 'DELETE') return null
       throw new Error(`unexpected ${method} ${url}`)
     })
     vi.stubGlobal('$fetch', fetchMock)
@@ -207,7 +207,7 @@ describe('task comments', () => {
     await wrapper.find('[data-testid="task-comment-input"]').setValue('  Ordered @[Ben Builder](user:u-ben)  ')
     await wrapper.find('[data-testid="task-comment-form"]').trigger('submit')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith(`/api/tasks/${ID(1)}/comments`, { method: 'POST', body: { body: 'Ordered @[Ben Builder](user:u-ben)' } })
+    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/tasks/${ID(1)}/comments`, { method: 'POST', body: { body: 'Ordered @[Ben Builder](user:u-ben)' } })
     expect(wrapper.find('[data-testid="task-comment-c3"]').exists()).toBe(true)
     expect((wrapper.find('[data-testid="task-comment-input"]').element as HTMLTextAreaElement).value).toBe('')
 
@@ -215,13 +215,13 @@ describe('task comments', () => {
     await wrapper.find('[data-testid="task-comment-input-c1"]').setValue('Bearing arrived')
     await wrapper.find('[data-testid="task-comment-save-c1"]').trigger('click')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith(`/api/tasks/${ID(1)}/comments/c1`, { method: 'PUT', body: { body: 'Bearing arrived' } })
+    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/tasks/${ID(1)}/comments/c1`, { method: 'PUT', body: { body: 'Bearing arrived' } })
     expect(wrapper.find('[data-testid="task-comment-c1"]').text()).toContain('Bearing arrived')
 
     await wrapper.find('[data-testid="task-comment-delete-c1"]').trigger('click')
     await wrapper.find('[data-confirm-yes]').trigger('click')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith(`/api/tasks/${ID(1)}/comments/c1`, { method: 'DELETE' })
+    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/tasks/${ID(1)}/comments/c1`, { method: 'DELETE' })
     expect(wrapper.find('[data-testid="task-comment-c1"]').exists()).toBe(false)
   })
 

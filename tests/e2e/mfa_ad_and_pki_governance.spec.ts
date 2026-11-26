@@ -70,7 +70,7 @@ test.describe('MFA Policy, AD VLAN Host Import, and PKI Root CA Governance', () 
     // page sets it). Approve the one OU this test imports, as the signed-in platform administrator (a
     // global approval). The OU exists both in fixtures/enterprise_plant_dataset.json and in the
     // backend's built-in dev fallback.
-    const approval = await page.request.post('/api/activedirectory/ous/approve', {
+    const approval = await page.request.post('/api/v1/activedirectory/ous/approve', {
       data: { ouPath: ROBOTICS_OU, accessLevel: 'read_write', notes: 'e2e: mfa_ad_and_pki_governance' }
     })
     expect(approval.ok(), `OU approval answered ${approval.status()}`).toBeTruthy()

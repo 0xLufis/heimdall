@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { computed, ref, watch } from 'vue'
@@ -14,7 +15,7 @@ import {
 /**
  * Manual escalation onto a matrix level: pick the level (its target and handover come from the ticket's matrix
  * row, with the people they resolve to), optionally another target, the handover and a reason. Posts
- * `POST /api/escalations/tickets/{id}/escalate`; emits the new escalation state.
+ * `POST /api/v1/escalations/tickets/{id}/escalate`; emits the new escalation state.
  */
 const props = defineProps<{
   open: boolean
@@ -52,7 +53,7 @@ watch(() => [props.open, props.ticketId] as const, async ([open, id]) => {
     loaded.value = null
     loadError.value = ''
     try {
-      loaded.value = await $fetch<TicketEscalationState>(`/api/escalations/tickets/${id}`)
+      loaded.value = await apiV1<TicketEscalationState>(`/api/v1/escalations/tickets/${id}`)
     } catch (caught) {
       loadError.value = backendErrorMessage(asFetchError(caught)?.data, 'The escalation state could not be loaded.')
     }
@@ -63,7 +64,7 @@ watch(() => [props.open, props.ticketId] as const, async ([open, id]) => {
 
 watch(override, async (on) => {
   if (on && !directory.value) {
-    directory.value = await $fetch<EscalationDirectory>('/api/escalations/directory').catch(() => null)
+    directory.value = await apiV1<EscalationDirectory>('/api/v1/escalations/directory').catch(() => null)
   }
 })
 
@@ -82,7 +83,7 @@ async function submit() {
   submitting.value = true
   submitError.value = ''
   try {
-    const result = await $fetch<TicketEscalationState>(`/api/escalations/tickets/${props.ticketId}/escalate`, {
+    const result = await apiV1<TicketEscalationState>(`/api/v1/escalations/tickets/${props.ticketId}/escalate`, {
       method: 'POST',
       body: {
         level: level.value,

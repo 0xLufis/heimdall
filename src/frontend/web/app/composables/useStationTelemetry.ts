@@ -8,7 +8,7 @@ import { fetchErrorMessage } from '~/utils/fetchError'
  * Shape mirrors the backend `StationKpiDto` (GET /api/v1/analytics/station-kpis, camelCase JSON)
  * and the `StationTelemetryBroadcastDto` pushed over SignalR (`StationTelemetryReceived`).
  *
- * Data path: backend ingestion → backend API / SignalR hub → BFF proxy (`/api/telemetry/station-kpis`)
+ * Data path: backend ingestion → backend API / SignalR hub → BFF proxy (`/api/v1/analytics/station-kpis`)
  * → this composable → UI. Nothing in here fabricates values: a station without data resolves to
  * `null` and the UI renders an explicit "no telemetry" state.
  */
@@ -434,7 +434,7 @@ export const useStationTelemetry = () => {
   const fetchStationKpis = async (lineId?: string) => {
     isLoading.value = true
     try {
-      const url = lineId ? `/api/telemetry/station-kpis?lineId=${encodeURIComponent(lineId)}` : '/api/telemetry/station-kpis'
+      const url = lineId ? `/api/v1/analytics/station-kpis?lineId=${encodeURIComponent(lineId)}` : '/api/v1/analytics/station-kpis'
       const data = await $fetch<unknown>(url)
       if (!Array.isArray(data)) {
         throw new Error('Unexpected station KPI response shape')

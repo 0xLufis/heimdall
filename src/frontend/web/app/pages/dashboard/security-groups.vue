@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, defineAsyncComponent } from 'vue'
@@ -130,7 +131,7 @@ interface AdOuItem {
   approvalNotes?: string
   /** Organisation of the approval that applies: the caller's own, null for a global one (or none). */
   organizationId?: string | null
-  /** Hosts the directory scan found under this OU (GET /api/activedirectory/ous). */
+  /** Hosts the directory scan found under this OU (GET /api/v1/activedirectory/ous). */
   candidateHosts?: AdCandidateHost[]
 }
 
@@ -177,7 +178,7 @@ const rolesList = [...HEIMDALL_ROLES]
 async function fetchOus() {
   loadingOus.value = true
   try {
-    const res = await $fetch<AdOuItem[]>('/api/activedirectory/ous')
+    const res = await apiV1<AdOuItem[]>('/api/v1/activedirectory/ous')
     ousList.value = res || []
   } catch (e) {
     console.error('Failed to fetch OUs:', e)
@@ -191,7 +192,7 @@ async function handleSetOuGovernance(ouPath: string, level: 'read_write' | 'read
   error.value = ''
   successMsg.value = ''
   try {
-    await $fetch('/api/activedirectory/ous/approve', {
+    await apiV1('/api/v1/activedirectory/ous/approve', {
       method: 'POST',
       body: {
         ouPath,

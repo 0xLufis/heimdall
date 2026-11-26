@@ -102,9 +102,9 @@ beforeEach(() => {
     if (/\/scripts\/scr-1\/schedule$/.test(url)) return Promise.resolve(schedule)
     if (/\/schedule$/.test(url)) return Promise.resolve({ scriptId: 'scr-2', configured: false, scriptScheduled: false, scriptActive: false, enabled: false, targetStationIds: [], targetMachineGroupIds: [] })
     if (/\/schedule\/run-now$/.test(url)) return Promise.resolve({ id: 'run-1', scriptId: 'scr-1', status: 'Succeeded' })
-    if (url === '/api/tasks' && method === 'GET') return Promise.resolve(tasks.map(t => ({ ...t })))
-    if (/^\/api\/tasks\/[^/]+$/.test(url) && method === 'PUT') return Promise.resolve({ ...tasks[0], ...options.body, dueAt: null })
-    if (/^\/api\/tasks\/[^/]+\/move$/.test(url)) return Promise.resolve({ ...tasks[0], status: options.body.status })
+    if (url === '/api/v1/tasks' && method === 'GET') return Promise.resolve(tasks.map(t => ({ ...t })))
+    if (/^\/api\/v1\/tasks\/[^/]+$/.test(url) && method === 'PUT') return Promise.resolve({ ...tasks[0], ...options.body, dueAt: null })
+    if (/^\/api\/v1\/tasks\/[^/]+\/move$/.test(url)) return Promise.resolve({ ...tasks[0], status: options.body.status })
     return Promise.resolve({ success: true })
   })
   vi.stubGlobal('$fetch', fetchMock)
@@ -209,7 +209,7 @@ describe('task page /dashboard/tasks/<id | key>', () => {
     await wrapper.find('[data-testid="task-form"]').trigger('submit')
     await flushPromises()
     const put = fetchMock.mock.calls.find(([, o]) => o?.method === 'PUT')!
-    expect(put[0]).toBe(`/api/tasks/${tasks[0]!.id}`)
+    expect(put[0]).toBe(`/api/v1/tasks/${tasks[0]!.id}`)
     expect(put[1].body).toMatchObject({ title: 'Replace both gripper pads', priority: 'High', severity: 'Major', clearDueAt: false })
     // An unchanged assignee is not sent (a person's name sent back as text would turn them into free text).
     expect(put[1].body).not.toHaveProperty('assignee')
@@ -217,7 +217,7 @@ describe('task page /dashboard/tasks/<id | key>', () => {
 
     await wrapper.find('[data-testid="task-move"]').findAll('[role="radio"]').find(b => b.text() === 'Done')!.trigger('click')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith(`/api/tasks/${tasks[0]!.id}/move`, { method: 'POST', body: { status: 'Done', sortOrder: undefined } })
+    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/tasks/${tasks[0]!.id}/move`, { method: 'POST', body: { status: 'Done', sortOrder: undefined } })
     expect(wrapper.find('[data-testid="task-status"]').text()).toBe('Done')
   })
 

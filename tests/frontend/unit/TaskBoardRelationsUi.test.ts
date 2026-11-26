@@ -88,12 +88,12 @@ describe('task page: blockers', () => {
     ]
     fetchMock = vi.fn(async (url: string, options?: { method?: string; body?: any }) => {
       const method = options?.method ?? 'GET'
-      if (url === '/api/tasks' && method === 'GET') return board.map(t => ({ ...t }))
+      if (url === '/api/v1/tasks' && method === 'GET') return board.map(t => ({ ...t }))
       if (url === '/api/users') return { success: true, users: [] }
-      if (url === `/api/tasks/${ID(2)}/blockers` && method === 'POST') return { ...board[1], blockedBy: [ref(1, 'InProgress'), ref(3)] }
-      if (url === `/api/tasks/${ID(2)}/blockers/${ID(1)}` && method === 'DELETE') return { ...board[1], isBlocked: false, blockedBy: [] }
-      if (url === `/api/tasks/${ID(2)}/comments`) return []
-      if (/^\/api\/tasks\/[^/]+$/.test(url) && method === 'GET') return board.find(t => url.endsWith(t.id))
+      if (url === `/api/v1/tasks/${ID(2)}/blockers` && method === 'POST') return { ...board[1], blockedBy: [ref(1, 'InProgress'), ref(3)] }
+      if (url === `/api/v1/tasks/${ID(2)}/blockers/${ID(1)}` && method === 'DELETE') return { ...board[1], isBlocked: false, blockedBy: [] }
+      if (url === `/api/v1/tasks/${ID(2)}/comments`) return []
+      if (/^\/api\/v1\/tasks\/[^/]+$/.test(url) && method === 'GET') return board.find(t => url.endsWith(t.id))
       if (url.endsWith('/move')) throw blocked409([ref(1, 'InProgress')])
       throw new Error(`unexpected ${method} ${url}`)
     })
@@ -130,8 +130,8 @@ describe('task page: blockers', () => {
     const wrapper = await mountTaskPage('/dashboard/tasks/TASK-000002')
     await wrapper.find('[data-testid="task-blocker-remove-TASK-000001"]').trigger('click')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith(`/api/tasks/${ID(2)}/blockers/${ID(1)}`, { method: 'DELETE' })
-    expect(fetchMock).toHaveBeenCalledWith(`/api/tasks/${ID(1)}`)
+    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/tasks/${ID(2)}/blockers/${ID(1)}`, { method: 'DELETE' })
+    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/tasks/${ID(1)}`)
     expect(wrapper.find('[data-testid="task-blocked"]').exists()).toBe(false)
   })
 
@@ -153,7 +153,7 @@ describe('task board: blocked tasks', () => {
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) })
     fetchMock = vi.fn(async (url: string, options?: { method?: string; query?: any }) => {
       const method = options?.method ?? 'GET'
-      if (url === '/api/tasks' && method === 'GET') {
+      if (url === '/api/v1/tasks' && method === 'GET') {
         return [task(1, { status: 'InProgress', blocks: [ref(2)] }), task(2, { isBlocked: true, blockedBy: [ref(1, 'InProgress')] }), task(3)]
       }
       if (url === '/api/users') return { success: true, users: [] }

@@ -2,7 +2,7 @@
  * Fleet analytics: pure data logic for the grouped station list on /dashboard/analytics.
  *
  * Input is the backend's `FleetStationsDto` (GET /api/v1/analytics/fleet-stations, proxied by
- * `/api/analytics/fleet-stations`). Everything here only normalizes, filters, sorts, groups and
+ * `/api/v1/analytics/fleet-stations`). Everything here only normalizes, filters, sorts, groups and
  * aggregates those rows; a value the backend did not report stays `null` and is rendered as an
  * explicit "no data" mark. Nothing in this module produces a figure of its own.
  */

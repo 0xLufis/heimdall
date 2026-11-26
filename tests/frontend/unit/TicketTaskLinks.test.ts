@@ -18,11 +18,6 @@ import {
   supportsTaskLinks,
   type TicketTaskLink
 } from '~/utils/taskTracking'
-import ticketLinksIndex from '~~/server/api/tickets/[id]/task-links/index'
-import ticketLinksPath from '~~/server/api/tickets/[id]/task-links/[...path]'
-import tasksIndex from '~~/server/api/tasks/index'
-import tasksPath from '~~/server/api/tasks/[...path]'
-import trackersPath from '~~/server/api/integrations/task-trackers/[...path]'
 import webhook from '~~/server/api/integrations/task-trackers/webhooks/[id].post'
 import { isPublicApiPath } from '~~/server/middleware/03.apiAuth'
 import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
@@ -91,66 +86,9 @@ describe('ticket history entries of task links', () => {
   })
 })
 
-describe('task tracking BFF routes', () => {
-  it.each([
-    ['GET', '', false], ['POST', '', true]
-  ])('ticket links %s / goes to the backend as the caller (policy: %s)', async (method, _path, write) => {
-    await expect(ticketLinksIndex(event(method, { id: TICKET }))).resolves.toBe('proxied')
-    expect(proxyToBackend).toHaveBeenCalledWith(expect.anything(), `v1/tickets/${TICKET}/task-links`, '', 'TaskLinksProxy')
-    expect(requirePolicy).toHaveBeenCalledTimes(write ? 1 : 0)
-  })
-
-  it.each([
-    ['POST', 'create'], ['POST', 'refresh'], ['PATCH', LINK], ['DELETE', LINK], ['POST', `${LINK}/refresh`]
-  ])('ticket links %s %s needs MaintenanceOperations', async (method, path) => {
-    await expect(ticketLinksPath(event(method, { id: TICKET, path }))).resolves.toBe('proxied')
-    expect(requirePolicy).toHaveBeenCalledWith(expect.anything(), 'MaintenanceOperations')
-    expect(proxyToBackend).toHaveBeenCalledWith(expect.anything(), `v1/tickets/${TICKET}/task-links`, path, 'TaskLinksProxy')
-  })
-
-  it('refuses unknown routes and BFF-only tickets without calling the backend', async () => {
-    for (const [method, params] of [
-      ['GET', { id: TICKET, path: 'create' }], ['PUT', { id: TICKET, path: LINK }], ['DELETE', { id: TICKET, path: 'MAINT-7' }],
-      ['GET', { id: TICKET, path: '../../admin' }], ['GET', { id: 'TKT-000001', path: '' }]
-    ] as const) {
-      await expect(ticketLinksPath(event(method, params))).rejects.toMatchObject({ statusCode: 404 })
-    }
-    expect(proxyToBackend).not.toHaveBeenCalled()
-  })
-
-  it('passes the task board and tracker connections through with their policies', async () => {
-    await tasksIndex(event('GET', {}))
-    expect(proxyToBackend).toHaveBeenLastCalledWith(expect.anything(), 'v1/tasks', '', 'TaskBoardProxy')
-    await tasksPath(event('POST', { path: `${LINK}/move` }))
-    expect(requirePolicy).toHaveBeenLastCalledWith(expect.anything(), 'MaintenanceOperations')
-    await trackersPath(event('POST', { path: `${LINK}/webhook-secret` }))
-    expect(requirePolicy).toHaveBeenLastCalledWith(expect.anything(), 'FunctionalSettingsManagement')
-    expect(proxyToBackend).toHaveBeenLastCalledWith(expect.anything(), 'v1/integrations/task-trackers', `${LINK}/webhook-secret`, 'TaskTrackerProxy')
-    await expect(trackersPath(event('POST', { path: `${LINK}/secrets` }))).rejects.toMatchObject({ statusCode: 404 })
-  })
-
-  it.each([
-    ['GET', 'overview', null], ['GET', 'mention-targets', null], ['GET', `${LINK}/comments`, null],
-    ['POST', `${LINK}/blockers`, 'MaintenanceOperations'], ['DELETE', `${LINK}/blockers/${TICKET}`, 'MaintenanceOperations'],
-    ['DELETE', `${LINK}/blockers/TASK-000012`, 'MaintenanceOperations'], ['POST', `${LINK}/comments`, 'MaintenanceOperations'],
-    ['PUT', `${LINK}/comments/${TICKET}`, 'MaintenanceOperations'], ['DELETE', `${LINK}/comments/${TICKET}`, 'MaintenanceOperations']
-  ])('task board relations %s %s pass through as the caller', async (method, path, policy) => {
-    await expect(tasksPath(event(method, { path }))).resolves.toBe('proxied')
-    expect(proxyToBackend).toHaveBeenLastCalledWith(expect.anything(), 'v1/tasks', path, 'TaskBoardProxy')
-    if (policy) expect(requirePolicy).toHaveBeenLastCalledWith(expect.anything(), policy)
-    else expect(requirePolicy).not.toHaveBeenCalled()
-  })
-
-  it('refuses task board paths outside the allow-list', async () => {
-    for (const [method, path] of [
-      ['POST', 'overview'], ['DELETE', `${LINK}/blockers/../../admin`], ['PATCH', `${LINK}/comments/${TICKET}`],
-      ['GET', `${LINK}/blockers`], ['DELETE', `${LINK}/comments/not-a-guid`]
-    ] as const) {
-      await expect(tasksPath(event(method, { path }))).rejects.toMatchObject({ statusCode: 404 })
-    }
-    expect(proxyToBackend).not.toHaveBeenCalled()
-  })
-
+// The task board, tracker connections and ticket task links are called on /api/v1 directly; only the
+// anonymous webhook relay is a BFF route.
+describe('task tracker webhook relay', () => {
   it('forwards tracker webhooks publicly but without session credentials', async () => {
     expect(isPublicApiPath(`/api/integrations/task-trackers/webhooks/${LINK}`)).toBe(true)
     expect(isPublicApiPath('/api/integrations/task-trackers')).toBe(false)
@@ -169,7 +107,7 @@ describe('TicketLinkedTasksPanel', () => {
 
   beforeEach(() => {
     fetchMock = vi.fn(async (url: string, options?: { method?: string; body?: any }) => {
-      if (url === '/api/integrations/task-trackers') return [{ id: 'c-1', name: 'Plant Jira', provider: 'jira', enabled: true }]
+      if (url === '/api/v1/integrations/task-trackers') return [{ id: 'c-1', name: 'Plant Jira', provider: 'jira', enabled: true }]
       if (url.endsWith('/task-links') && !options?.method) {
         return { ticketId: TICKET, ticketStatus: 'Resolved', canClose: false, closureBlockedReason: 'x', links: [link()] }
       }
@@ -201,7 +139,7 @@ describe('TicketLinkedTasksPanel', () => {
     await flushPromises()
     await wrapper.find('[data-testid="linked-task-blocking-MAINT-7"]').trigger('click')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith(`/api/tickets/${TICKET}/task-links/${LINK}`, { method: 'PATCH', body: { blocksClosure: false } })
+    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/tickets/${TICKET}/task-links/${LINK}`, { method: 'PATCH', body: { blocksClosure: false } })
     expect((wrapper.emitted('gate')!.at(-1)![0] as { canClose: boolean }).canClose).toBe(true)
     expect(wrapper.find('[data-testid="linked-tasks-gate"]').exists()).toBe(false)
   })
@@ -222,7 +160,7 @@ describe('TicketLinkedTasksPanel', () => {
     await wrapper.find('[data-testid="linked-tasks-key"]').setValue('task-000003')
     await wrapper.find('[data-testid="linked-tasks-submit"]').trigger('click')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith(`/api/tickets/${TICKET}/task-links`, {
+    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/tickets/${TICKET}/task-links`, {
       method: 'POST', body: { keyOrUrl: 'task-000003', connectionId: null, provider: 'heimdall', blocksClosure: true }
     })
     expect(wrapper.find('[data-testid="linked-task-TASK-000003"]').exists()).toBe(true)
@@ -247,8 +185,8 @@ describe('task board page', () => {
 
   it('shows the three columns and moving a task to Done reports the closed ticket', async () => {
     const fetchMock = vi.fn(async (url: string, options?: { method?: string; body?: any }) => {
-      if (url === '/api/tasks' && !options?.method) return [task('a', 'TASK-000001', 'ToDo', true), task('b', 'TASK-000002', 'Done')]
-      if (url === '/api/tasks/a/move') {
+      if (url === '/api/v1/tasks' && !options?.method) return [task('a', 'TASK-000001', 'ToDo', true), task('b', 'TASK-000002', 'Done')]
+      if (url === '/api/v1/tasks/a/move') {
         return { ...task('a', 'TASK-000001', options!.body.status, true), linkedTickets: [{ ticketId: TICKET, ticketNumber: 'TKT-000042', title: 'Gripper', status: 'Closed', blocksClosure: true }] }
       }
       throw new Error(`unexpected ${url}`)
@@ -268,7 +206,7 @@ describe('task board page', () => {
 
     await wrapper.find('[data-testid="task-card-TASK-000001"] select').setValue('Done')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith('/api/tasks/a/move', { method: 'POST', body: { status: 'Done', sortOrder: undefined } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/tasks/a/move', { method: 'POST', body: { status: 'Done', sortOrder: undefined } })
     expect(wrapper.find('[data-testid="task-column-Done"]').text()).toContain('TASK-000001')
   })
 })

@@ -197,7 +197,7 @@ function respond(url: string): unknown {
   if (url.startsWith('/api/tickets/templates/catalog')) return { revision: 3, revisions: [] }
   if (url.startsWith('/api/tickets/templates')) return { templates: [{ ...ERROR_TEMPLATES[0]!, id: 't-live', errorCode: 'E-LIVE-01' }] }
   if (url.startsWith('/api/security-groups/mappings')) return [{ id: 'm-1', idp: 'EntraID', groupId: 'grp-guid', displayName: 'Controls Engineers', mappedRole: 'engineer', isActive: true }]
-  if (url.startsWith('/api/activedirectory/ous')) return []
+  if (url.startsWith('/api/v1/activedirectory/ous')) return []
   if (url.startsWith('/api/security-groups/api-keys')) return []
   if (url.startsWith('/api/pki/')) return url.includes('ca') && !url.includes('trusted') ? null : []
   return []

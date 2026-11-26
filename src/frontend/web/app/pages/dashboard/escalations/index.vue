@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { AlarmClock, Bot, Grid3x3, OctagonAlert, RefreshCw, Siren, Timer, TrendingDown, User } from 'lucide-vue-next'
 import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
@@ -27,7 +28,7 @@ const { showSkeleton, track } = useInitialLoad(() => overview.value !== null)
 async function load() {
   refreshing.value = true
   try {
-    overview.value = await $fetch<EscalationOverview>('/api/escalations/overview', { query: { days: '7' } })
+    overview.value = await apiV1<EscalationOverview>('/api/v1/escalations/overview', { query: { days: '7' } })
     error.value = ''
     now.value = Date.now()
   } catch (caught) {

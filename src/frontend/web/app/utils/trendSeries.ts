@@ -1,7 +1,7 @@
 import { formatValue } from './chartScale'
 
 /**
- * How to read a `GET /api/analytics/trends` answer. `source: 'history'` means persisted per-minute
+ * How to read a `GET /api/v1/analytics/trends` answer. `source: 'history'` means persisted per-minute
  * aggregates: points are minute averages (`resolutionSeconds: 60`), `bufferedSampleCount` /
  * `availableMetrics[].sampleCount` count minutes and `bufferCapacity` is the longest series.
  * `source: 'buffer'` (no history store) means the in-process sample buffer: raw samples, short windows.

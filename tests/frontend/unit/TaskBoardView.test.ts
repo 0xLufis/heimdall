@@ -141,9 +141,9 @@ describe('task board page: list view, sorting and quick edit', () => {
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) })
     fetchMock = vi.fn(async (url: string, options?: { method?: string; body?: any }) => {
-      if (url === '/api/tasks' && !options?.method) return rows()
+      if (url === '/api/v1/tasks' && !options?.method) return rows()
       if (url === '/api/users') return { success: true, users: [] }
-      if (url === '/api/tasks/b' && options?.method === 'PUT') return { ...rows()[1], ...options.body }
+      if (url === '/api/v1/tasks/b' && options?.method === 'PUT') return { ...rows()[1], ...options.body }
       throw new Error(`unexpected ${options?.method ?? 'GET'} ${url}`)
     })
     vi.stubGlobal('$fetch', fetchMock)
@@ -195,7 +195,7 @@ describe('task board page: list view, sorting and quick edit', () => {
 
     await wrapper.find('[data-testid="task-row-TASK-000002"] [data-testid="task-row-priority"]').setValue('High')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith('/api/tasks/b', { method: 'PUT', body: { priority: 'High' } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/tasks/b', { method: 'PUT', body: { priority: 'High' } })
     // The edited task no longer matches the Critical filter.
     expect(rowKeys(wrapper)).toEqual([])
     await wrapper.find('[data-testid="task-filter-clear"]').trigger('click')
@@ -208,7 +208,7 @@ describe('TicketLinkedTasksPanel: create a board task', () => {
 
   it('inherits the ticket priority by default and sends a picked severity', async () => {
     const fetchMock = vi.fn(async (url: string, options?: { method?: string; body?: any }) => {
-      if (url === '/api/integrations/task-trackers') return []
+      if (url === '/api/v1/integrations/task-trackers') return []
       if (url.endsWith('/task-links') && !options?.method) return { ticketId: TICKET, ticketStatus: 'Open', canClose: true, closureBlockedReason: null, links: [] }
       if (url.endsWith('/task-links/create')) {
         return { id: 'n', ticketId: TICKET, provider: 'heimdall', connectionId: null, connectionName: null, externalKey: 'TASK-000009', externalId: 'x', url: null,
@@ -225,7 +225,7 @@ describe('TicketLinkedTasksPanel: create a board task', () => {
     await wrapper.find('[data-testid="linked-tasks-severity"]').findAll('[role="radio"]').find(r => r.text() === 'Major')!.trigger('click')
     await wrapper.find('[data-testid="linked-tasks-submit"]').trigger('click')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith(`/api/tickets/${TICKET}/task-links/create`, {
+    expect(fetchMock).toHaveBeenCalledWith(`/api/v1/tickets/${TICKET}/task-links/create`, {
       method: 'POST', body: { title: undefined, connectionId: null, provider: 'heimdall', blocksClosure: true, severity: 'Major' }
     })
   }, 30_000)

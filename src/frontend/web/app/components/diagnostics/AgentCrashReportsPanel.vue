@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { ref, watch } from 'vue'
 import { RefreshCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
@@ -31,7 +32,7 @@ async function load() {
   try {
     const query: Record<string, string | number> = { limit: props.limit }
     if (props.clientPcId) query.clientPcId = props.clientPcId
-    const data = await $fetch<AgentCrashReport[]>('/api/diagnostics/crash-reports', { query })
+    const data = await apiV1<AgentCrashReport[]>('/api/v1/DiagnosticSnapshot/crash-reports', { query })
     if (run !== generation) return
     reports.value = Array.isArray(data) ? data : []
   } catch (caught) {

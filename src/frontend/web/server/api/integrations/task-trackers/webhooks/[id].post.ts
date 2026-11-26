@@ -1,6 +1,8 @@
 import { createError, defineEventHandler } from 'h3'
 import { proxyToBackendAnonymous } from '../../../../utils/backendProxy'
-import { isGuidString } from '../../../../utils/taskTrackingProxy'
+
+/** A tracker connection id (a GUID); anything else is no webhook. */
+const WEBHOOK_CONNECTION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * Inbound status webhook of a task tracker (Jira, generic), so trackers can use the public web
@@ -10,6 +12,6 @@ import { isGuidString } from '../../../../utils/taskTrackingProxy'
  */
 export default defineEventHandler((event) => {
   const id = event.context.params?.id
-  if (!isGuidString(id)) throw createError({ statusCode: 404, statusMessage: 'Unknown webhook.' })
+  if (typeof id !== 'string' || !WEBHOOK_CONNECTION_ID.test(id)) throw createError({ statusCode: 404, statusMessage: 'Unknown webhook.' })
   return proxyToBackendAnonymous(event, 'v1/integrations/task-trackers/webhooks', id.toLowerCase(), 'TaskTrackerWebhook')
 })
