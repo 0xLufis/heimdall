@@ -873,6 +873,16 @@ have to be in Nitro (security review r8 C2, L1, L2, I1):
   only static files and the app shell; its cache version was raised so the old cache (with `get-session`, `/api/v1`
   data and Identity Studio's session list) is deleted. Sign-out deletes every cache, the offline tickets and queue and
   the ticket draft.
+* **Request bodies are limited on the stream on every route** (security review r10 D-3;
+  `server/middleware/05.requestBodyLimit.ts`). The r9 limit covered only the proxies; the other routes read bodies
+  with h3's `readBody` / `readMultipartFormData` without a limit, and a chunked body (no `Content-Length`) got past
+  the routes' own length checks, also before sign-in (the OCSP POST, the automation key routes). Now every `/api`
+  route and Identity Studio refuses a declared length over its limit at once (413) and collects a chunked body only
+  up to it, when the route reads it: 1 MiB by default, 8 MiB for the machine document and ticket template imports,
+  10 MiB + 64 kB for ticket attachments, 64 kB for OCSP. The `/api/v1` pass-through, `/hubs` and the task tracker
+  webhook relay keep streaming with their own limits (30 MB, 1 MiB, 1 MiB). The automation routes refuse a request
+  without an automation key (401) before they read its body. Better-Auth's routes get the 1 MiB limit too; an over-long
+  body there fails as Better-Auth's own body error rather than 413.
 * **`/hubs` pass-through headers** (`server/utils/backendPassThrough.ts` `HUB_DROPPED_HEADERS`). The hub serves
   signed-in users by their session cookie only, so the pass-through also drops the agent key, machine identifier,
   `X-Api-Key`, `X-Extension-Key` and `X-Organization-Id` a client sent there (it already dropped the service key,

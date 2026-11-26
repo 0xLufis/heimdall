@@ -1,5 +1,5 @@
 import { defineEventHandler, readBody, createError } from 'h3'
-import { automationBackendFetch } from '../../../../utils/securityGroupBackend'
+import { automationBackendFetch, requirePresentedAutomationKey } from '../../../../utils/securityGroupBackend'
 
 /** Most group identifiers per sync (backend `AutomationSecurityGroupController.MaxSyncGroups`). */
 const MAX_SYNC_GROUPS = 500
@@ -11,6 +11,7 @@ const MAX_SYNC_GROUPS = 500
  * presented key (`X-Api-Key`); the backend authenticates it and applies its scopes and organisation.
  */
 export default defineEventHandler(async (event) => {
+  requirePresentedAutomationKey(event)
   const body = await readBody(event).catch(() => null)
   const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
   const userId = text(body?.userId)

@@ -63,6 +63,22 @@ describe('security-group mapping write DTO', () => {
   })
 })
 
+describe('outside-IT automation routes: no body is read without a key (r10 D-3)', () => {
+  it.each([
+    ['evaluate', () => automationEvaluate],
+    ['sync', () => automationSync],
+    ['mappings POST', () => automationUpsert],
+    ['mappings PATCH', () => automationPatch]
+  ] as const)('%s answers 401 before it reads the body', async (_name, route) => {
+    const event = ev({ method: 'POST', params: { id: 'm-1' } })
+    let read = false
+    Object.defineProperty(event, '_requestBody', { get() { read = true; return '{}' } })
+    await expect(route()(event)).rejects.toMatchObject({ statusCode: 401 })
+    expect(read).toBe(false)
+    expect(calls).toEqual([])
+  })
+})
+
 describe('outside-IT automation routes', () => {
   it('forwards only the presented key (X-API-Key, Bearer or X-Extension-Key), never a session or tenant header', async () => {
     answer = { count: 0, keyId: 'k-1', data: [] }

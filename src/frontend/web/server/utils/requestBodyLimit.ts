@@ -16,7 +16,15 @@ export const BODY_LIMITS = {
   /** SignalR HTTP legs (negotiate, long-polling sends): hub messages are small (the hub accepts 32 KB). */
   hub: 1024 * 1024,
   /** A kiosk ticket (`POST /api/terminal/ticket`): a few short texts; the backend clips them to 4000 characters. */
-  terminalTicket: 16 * 1024
+  terminalTicket: 16 * 1024,
+  /** Every other BFF route that reads its body itself (JSON forms, Better-Auth, Identity Studio): r10 D-3. */
+  route: 1024 * 1024,
+  /** Documents parsed in the BFF: the machine import (2,000,000 characters of JSON) and the ticket template import. */
+  document: 8 * 1024 * 1024,
+  /** A ticket attachment upload: the 10 MB file plus the multipart framing. */
+  attachment: 10 * 1024 * 1024 + 64 * 1024,
+  /** An OCSP request (backend `CertificateRevocationService.MaxOcspRequestBytes`). */
+  ocsp: 64 * 1024
 } as const
 
 const PAYLOAD_METHODS = new Set(['PATCH', 'POST', 'PUT', 'DELETE'])
@@ -144,5 +152,57 @@ export async function readLimitedBody(event: H3Event, maxBytes: number): Promise
   } catch (err) {
     if (limited.exceeded()) throw tooLarge(event, maxBytes)
     throw err
+  }
+}
+
+/**
+ * Caps a route's body at `maxBytes` on the stream, for routes that read it with h3's `readBody`, `readRawBody`,
+ * `readMultipartFormData` or `toWebRequest` (Better-Auth, Identity Studio), which buffer without a limit (security
+ * review r10 D-3). A declared Content-Length above the limit is refused (413) at once. Otherwise the body is left
+ * unread until the route asks for it (so a route that refuses the caller first never reads it), then collected up
+ * to the limit and handed to h3 as the request's raw body: a chunked body past the limit fails the read with 413
+ * and the rest of it is never read (the response closes the connection). h3 reuses the collected body for every
+ * later read in the same request.
+ */
+export function limitRouteBody(event: H3Event, maxBytes: number): void {
+  if (!PAYLOAD_METHODS.has(event.method)) return
+  const declared = Number(getRequestHeader(event, 'content-length'))
+  if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge(event, maxBytes)
+  const req = event.node?.req as (NonNullable<H3Event['node']>['req'] & Record<PropertyKey, unknown>) | undefined
+  // A body already in memory (an internal call, a web request, a body read earlier) needs no stream limit.
+  if (!req || typeof req.on !== 'function' || (event as { web?: { request?: { body?: unknown } } }).web?.request?.body ||
+    (event as { _requestBody?: unknown })._requestBody || RAW_BODY in req || 'rawBody' in req || 'body' in req || '__unenv__' in req) return
+
+  let collected: Promise<Buffer> | undefined
+  const collect = () => new Promise<Buffer>((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let total = 0
+    let ended = false
+    const onData = (chunk: Buffer) => {
+      total += chunk.byteLength
+      if (total > maxBytes) {
+        req.off('data', onData)
+        req.pause()
+        reject(tooLarge(event, maxBytes))
+        return
+      }
+      chunks.push(chunk)
+    }
+    req.on('data', onData)
+    req.once('end', () => {
+      ended = true
+      resolve(Buffer.concat(chunks))
+    })
+    req.once('error', reject)
+    req.once('close', () => {
+      if (!ended) reject(createError({ statusCode: 400, statusMessage: 'The request body was not completed.' }))
+    })
+  })
+  // A thenable, not a promise: nothing is read before a route awaits the body.
+  req[RAW_BODY] = {
+    then(onFulfilled?: (value: Buffer) => unknown, onRejected?: (reason: unknown) => unknown) {
+      collected ??= collect()
+      return collected.then(onFulfilled, onRejected)
+    }
   }
 }

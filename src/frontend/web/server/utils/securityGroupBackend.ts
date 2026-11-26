@@ -49,6 +49,18 @@ export function presentedAutomationKey(event: H3Event): string | null {
 }
 
 /**
+ * The presented automation key, else 401. The routes call it before they read the body, so a request without a key
+ * is refused without reading it (security review r10 D-3); the backend still authenticates the key.
+ */
+export function requirePresentedAutomationKey(event: H3Event): string {
+  const key = presentedAutomationKey(event)
+  if (!key) {
+    throw createError({ statusCode: 401, statusMessage: 'Unauthorized: an automation API key is required (X-API-Key header).' })
+  }
+  return key
+}
+
+/**
  * Forwards an automation call to `/api/v1/automation/security-groups/{path}` with the presented key
  * as `X-Api-Key` and nothing else (no session bearer, cookie or tenant header): the backend
  * authenticates the key, applies its scopes and its organisation. 401 without a key; failures map as every
@@ -59,10 +71,7 @@ export async function automationBackendFetch<T = unknown>(
   path: string,
   options: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown } = {}
 ): Promise<T> {
-  const key = presentedAutomationKey(event)
-  if (!key) {
-    throw createError({ statusCode: 401, statusMessage: 'Unauthorized: an automation API key is required (X-API-Key header).' })
-  }
+  const key = requirePresentedAutomationKey(event)
   const safePath = sanitizeProxyPath(path)
   if (safePath === null) throw createError({ statusCode: 400, statusMessage: 'Invalid backend path.' })
 
