@@ -759,3 +759,23 @@ have to be in Nitro (security review r8 C2, L1, L2, I1):
   `X-Api-Key`, `X-Extension-Key` and `X-Organization-Id` a client sent there (it already dropped the service key,
   the workstation certificate and the forwarding headers). `/api/v1` keeps them: agent-key endpoints and automation
   keys are legitimate callers there and reach the backend the same way through the reverse proxy.
+* **Cross-site requests to the BFF's own routes** (`server/middleware/04.crossSiteRequestGuard.ts`,
+  `server/utils/crossSiteRequest.ts`). The BFF calls the backend with the session's bearer token, which the
+  backend's guard exempts, so its write routes were protected by SameSite=Lax alone, which a page on a sibling host
+  of the same site passes. Nitro now applies the backend's rule to every unsafe request to `/api/**` and
+  `/admin/studio/**` that carries the Better-Auth session cookie (either name) or Identity Studio's cookie: accepted
+  with `Sec-Fetch-Site: same-origin`, or an `Origin` (else `Referer`) equal to the app's own origin or an allowed
+  origin (`BETTER_AUTH_URL`, `ALLOWED_ORIGINS` when set on the frontend, the dev servers in dev builds). The own origin
+  is the connection's scheme and `Host`; `X-Forwarded-Proto` / `X-Forwarded-Host` (right-most value) count only from
+  a peer in `HEIMDALL_TRUSTED_PROXIES`. `Origin: null`, a non-http(s) `Referer` and a cookie request without any of
+  these headers are refused: 403 with the backend's `CrossSiteRequestRejected` body, so the app shows the same message.
+  * Not guarded, because they authenticate otherwise: requests without the cookie (kiosk tokens and certificates,
+    automation keys, a bearer token). A kiosk request that does carry the session cookie is guarded.
+  * Exempt routes, each with its own check: `/api/auth/**` (Better-Auth's `originCheckMiddleware` refuses a non-GET
+    request with cookies from an origin outside `trustedOrigins`, which default to `BETTER_AUTH_URL`; Heimdall's own
+    `/api/auth/sso/**` stays guarded), `/api/v1/**` (the backend guard sees the browser's own headers through the
+    pass-through; the BFF routes there take no cookie) and the task tracker webhooks (relayed without credentials).
+  * Dev builds with dev features on: a request on `/api` without a session that resolves runs as the BFF's synthetic
+    dev administrator, so it gets the backend's dev-administrator rule: without any browser header (curl, tests, the
+    e2e global setup) it passes; with one, only an `Origin` (else `Referer`) on the allowed list counts, not
+    `same-origin` (DNS rebinding).

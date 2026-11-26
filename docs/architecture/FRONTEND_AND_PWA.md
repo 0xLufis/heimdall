@@ -97,7 +97,9 @@ call was deleted; one whose check the backend lacked was deleted after the check
 
 Paths with dot segments or encoded separators are refused with 400 first (`server/middleware/01.requestPath.ts`,
 `SECURITY_AND_COMPLIANCE.md` 12.1). The module gate of these routes is `server/middleware/02.moduleGating.ts`; calls
-on `/api/v1` are gated by the backend.
+on `/api/v1` are gated by the backend. Unsafe requests to these routes that carry the session cookie must come from
+the app's own or an allowed origin (`server/middleware/04.crossSiteRequestGuard.ts`, the backend guard's rule;
+`SECURITY_AND_COMPLIANCE.md` 12.1), because the BFF's bearer calls are exempt from the backend's guard.
 
 ### 1.3 Tenancy of the BFF's in-process stores
 
