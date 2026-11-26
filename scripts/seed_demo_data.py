@@ -119,7 +119,7 @@ TABLE_COLUMNS: dict[str, list[str]] = {
     "backend.technician_rules": "id name technician_id technician_name technician_email scope_type target_id category_filter backup_technician_id backup_technician_name assigned_by_role created_at organization_id".split(),
     "backend.shift_absences": "id technician_id technician_name reason start_date end_date marked_by backup_technician_id backup_technician_name active organization_id".split(),
     "backend.generic_templates": "id template_type code name description category icon version extends_template_id tags schema_json default_values_json ui_config_json is_active is_builtin organization_id created_at updated_at".split(),
-    "backend.maintenance_tickets": "id title description status priority equipment_id client_pc_id machine_id assigned_to created_by created_at resolved_at metadata organization_id pending_reason pending_details is_escalated escalation_reason escalated_at escalated_by escalation_closed_at escalation_closed_by change_history escalation_handover_state escalation_target external_operator_id external_operator_name is_line_stop issue_type line_stop_duration_minutes originator_type qr_scanned_at reaction_time_minutes reserved_by responsible_department started_at tags telemetry_snapshot affected_component_ids_json alarm_code controller_source plc_error_id target_component_bmk target_component_id telemetry_probes_json sla_due_at escalation_level escalation_level_reached_at error_resolution".split(),
+    "backend.maintenance_tickets": "id title description status priority equipment_id client_pc_id machine_id assigned_to created_by created_at resolved_at metadata organization_id pending_reason pending_details is_escalated escalation_reason escalated_at escalated_by escalation_closed_at escalation_closed_by change_history escalation_handover_state escalation_target external_operator_id external_operator_name is_line_stop issue_type line_stop_duration_minutes originator_type qr_scanned_at reaction_time_minutes reserved_by responsible_department started_at tags telemetry_snapshot affected_component_ids_json alarm_code controller_source plc_error_id target_component_bmk target_component_id telemetry_probes_json sla_due_at escalation_level escalation_level_reached_at error_resolution closing_note_issue closing_note_immediate_action closing_note_root_cause closing_note_long_term_action closing_note_source closing_note_recorded_by closing_note_recorded_at".split(),
     "backend.ticket_comments": "id maintenance_ticket_id author content created_at".split(),
     "backend.machine_service_logs": "id machine_id timestamp author entry_type summary details linked_ticket_id".split(),
     # Added by migration 20261109211514_AddLuaScripts. Optional: loaded only when the table exists.
@@ -150,6 +150,12 @@ DB_DEFAULTED_COLUMNS: dict[str, dict[str, str]] = {
         "error_definition_id": "the demo ships no error catalog, so no alarm code resolves to a definition (Unresolved)",
         "error_definition_version": "the demo ships no error catalog, so no alarm code resolves to a definition (Unresolved)",
         "error_catalog_revision": "the demo ships no error catalog, so no alarm code resolves to a definition (Unresolved)",
+        "closing_note_free_text": "demo closing notes are written as structured notes, without a free-text original",
+        "closing_note_converter_id": "no demo note was converted from free text (source Manual)",
+        "closing_note_reviewed": "only set on converted notes",
+        "escalation_acknowledged_level": "demo escalations start unacknowledged, so the Acknowledge action can be shown",
+        "escalation_acknowledged_by": "demo escalations start unacknowledged, so the Acknowledge action can be shown",
+        "escalation_acknowledged_at": "demo escalations start unacknowledged, so the Acknowledge action can be shown",
     },
 }
 
@@ -384,6 +390,11 @@ def derive_ticket_fields(t: dict[str, Any]) -> None:
         t.setdefault("escalation_level_reached_at", t["escalated_at"])
     else:
         t.setdefault("escalation_level", 0)
+    # A structured closing note (resolve with Issue and Immediate action) is recorded by the resolver at resolution.
+    if t.get("closing_note_issue"):
+        t.setdefault("closing_note_source", "Manual")
+        t.setdefault("closing_note_recorded_by", t.get("assigned_to"))
+        t.setdefault("closing_note_recorded_at", t.get("resolved_at"))
     # ErrorCodeResolver: a reported alarm code that matches no definition opens the ticket as Unresolved.
     t.setdefault("error_resolution", "Unresolved" if t.get("alarm_code") else None)
 

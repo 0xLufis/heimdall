@@ -222,6 +222,10 @@ trigger numbers them per organisation (`TKT-000001` …); a reload keeps the num
 re-inserted tickets get new ones, as numbers are never reused. No `ticket_escalation_events` history rows are
 written for the two escalated tickets.
 
+Resolved and closed tickets carry a structured closing note (`closing_note_issue`, `closing_note_immediate_action`,
+and for three of them `closing_note_root_cause` and `closing_note_long_term_action`), recorded by the assignee at
+`resolved_at` with source `Manual`. Escalations are seeded unacknowledged, so the Acknowledge action can be shown.
+
 ## Known limitations
 
 * **Lua scripts:** once the `AddLuaScripts` migration has created `backend.lua_scripts`, `just demo-seed`

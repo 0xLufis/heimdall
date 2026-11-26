@@ -102,6 +102,20 @@ class DemoDatasetTests(unittest.TestCase):
             self.assertTrue(rows, key)
             self.assertEqual({r.get("organization_id") for r in rows}, {seed_demo_data.DEMO_ORG_ID}, f"{key} ({table})")
 
+    def test_resolved_and_closed_demo_tickets_carry_a_structured_closing_note(self):
+        plan = self.build().payload
+        done = [t for t in plan["maintenance_tickets"] if t["status"] in ("Resolved", "Closed")]
+        self.assertTrue(done)
+        for t in done:
+            self.assertTrue(t.get("closing_note_issue"), t["title"])
+            self.assertTrue(t.get("closing_note_immediate_action"), t["title"])
+            self.assertEqual(t["closing_note_source"], "Manual")
+            self.assertEqual(t["closing_note_recorded_by"], t["assigned_to"])
+            self.assertEqual(t["closing_note_recorded_at"], t["resolved_at"])
+        for t in plan["maintenance_tickets"]:
+            if t["status"] not in ("Resolved", "Closed"):
+                self.assertIsNone(t.get("closing_note_source"), t["title"])
+
     def test_a_clean_schema_shows_no_drift_and_new_or_gone_columns_do(self):
         live = {t: set(c) | set(seed_demo_data.DB_DEFAULTED_COLUMNS.get(t, {})) for t, c in seed_demo_data.TABLE_COLUMNS.items()}
         self.assertEqual(seed_demo_data.schema_drift(live), [])
