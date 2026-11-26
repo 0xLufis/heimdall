@@ -8,8 +8,10 @@ import { Link2, Plus, RefreshCw, Trash2, ExternalLink, Lock, LockOpen, ListCheck
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { fetchErrorMessage } from '~/utils/fetchError'
+import { useAuthSession } from '~/composables/useAuthSession'
 import {
   closureGate,
+  closureGateLiftRefusal,
   providerLabel,
   statusCategoryClass,
   statusCategoryLabel,
@@ -43,6 +45,10 @@ const emit = defineEmits<{
   gate: [state: { canClose: boolean; reason: string | null }]
   'ticket-changed': [status: string]
 }>()
+
+// Unblocking or unlinking a blocking task that is not done needs DelegationManagement (403 otherwise).
+const { userRole } = useAuthSession()
+const liftRefusal = (link: TicketTaskLink): string | null => closureGateLiftRefusal(link, userRole.value)
 
 const links = ref<TicketTaskLink[]>([])
 const connections = ref<TaskTrackerConnection[]>([])
@@ -330,8 +336,8 @@ defineExpose({ reload: load, links, gate })
         <div class="flex items-center gap-0.5 shrink-0">
           <Button
             variant="ghost" size="sm" class="h-6 w-6 p-0"
-            :disabled="busy || readonly"
-            :title="link.blocksClosure ? 'Blocks closing the ticket (click to stop blocking)' : 'Does not block closing (click to block)'"
+            :disabled="busy || readonly || !!liftRefusal(link)"
+            :title="liftRefusal(link) ?? (link.blocksClosure ? 'Blocks closing the ticket (click to stop blocking)' : 'Does not block closing (click to block)')"
             :data-testid="`linked-task-blocking-${link.externalKey}`"
             @click="toggleBlocking(link)"
           >
@@ -341,8 +347,8 @@ defineExpose({ reload: load, links, gate })
           <Button
             v-if="!readonly"
             variant="ghost" size="sm" class="h-6 w-6 p-0"
-            :disabled="busy"
-            title="Unlink (the task itself stays)"
+            :disabled="busy || !!liftRefusal(link)"
+            :title="liftRefusal(link) ?? 'Unlink (the task itself stays)'"
             :data-testid="`linked-task-unlink-${link.externalKey}`"
             @click="unlink(link)"
           >

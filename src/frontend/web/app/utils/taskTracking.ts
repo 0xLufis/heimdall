@@ -1,6 +1,7 @@
 import { apiV1 } from '~/utils/apiV1'
 import { asFetchError, fetchErrorMessage, fetchErrorStatus } from './fetchError'
 import { isGlobalRowReadOnly } from './tenantRows'
+import { POLICY_ROLES, ROLE_LABELS, roleSatisfies } from './roles'
 
 /**
  * Task tracking: tasks linked to maintenance (SLA) tickets on the built-in task board, in Jira or in
@@ -281,6 +282,18 @@ export function providerLabel(provider: TaskProvider | string): string {
 /** Blocking links that are not done (unknown counts as open, like the backend gate). */
 export function openBlockingLinks(links: ReadonlyArray<Pick<TicketTaskLink, 'blocksClosure' | 'statusCategory'>>) {
   return links.filter(l => l.blocksClosure && l.statusCategory !== 'Done')
+}
+
+/**
+ * Why the viewer may not lift the closure gate of `link` (stop it blocking, or unlink it), or null when they may.
+ * Mirrors the backend (review r9 A-6, `TicketTaskLinkController.MayLiftClosureGateAsync`): a blocking link whose task
+ * is not done (unknown counts as open) is unblocked or unlinked only by holders of `DelegationManagement` (leads and
+ * managers); anyone else finishes the task first. A link that does not block, or whose task is done, is free.
+ */
+export function closureGateLiftRefusal(link: Pick<TicketTaskLink, 'blocksClosure' | 'statusCategory'>, role: unknown): string | null {
+  if (openBlockingLinks([link]).length === 0 || roleSatisfies(role, 'DelegationManagement')) return null
+  const roles = POLICY_ROLES.DelegationManagement.map(r => ROLE_LABELS[r]).join(', ')
+  return `A blocking task that is not done is unblocked or unlinked only by: ${roles}. Finish the task, or ask one of them.`
 }
 
 /**

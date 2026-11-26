@@ -9,6 +9,13 @@ const { proxyToBackend, proxyToBackendAnonymous, requirePolicy } = vi.hoisted(()
 }))
 vi.mock('~~/server/utils/backendProxy', () => ({ proxyToBackend, proxyToBackendAnonymous }))
 vi.mock('~~/server/utils/authz', () => ({ requirePolicy }))
+// The viewer's role: lifting a closure gate needs DelegationManagement (review r9 A-6).
+const viewer = vi.hoisted(() => ({ role: 'lead_engineer' }))
+vi.mock('~/composables/useAuthSession', async () => {
+  const { computed } = await import('vue')
+  const actual = await vi.importActual<typeof import('~/composables/useAuthSession')>('~/composables/useAuthSession')
+  return { ...actual, useAuthSession: () => ({ ...actual.useAuthSession(), userRole: computed(() => viewer.role) }) }
+})
 
 import {
   closureBlockedTasks,
@@ -120,9 +127,23 @@ describe('TicketLinkedTasksPanel', () => {
     })
     vi.stubGlobal('$fetch', fetchMock)
   })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => { vi.unstubAllGlobals(); viewer.role = 'lead_engineer' })
 
   const mountPanel = () => mount(TicketLinkedTasksPanel, { props: { ticketId: TICKET, ticketStatus: 'Resolved' } })
+
+  it('lets only leads and managers unblock or unlink a blocking task that is not done', async () => {
+    viewer.role = 'technician'
+    const wrapper = mountPanel()
+    await flushPromises()
+    const toggle = wrapper.find('[data-testid="linked-task-blocking-MAINT-7"]')
+    const unlink = wrapper.find('[data-testid="linked-task-unlink-MAINT-7"]')
+    expect(toggle.attributes('disabled')).toBeDefined()
+    expect(unlink.attributes('disabled')).toBeDefined()
+    expect(toggle.attributes('title')).toContain('Lead Engineer')
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining(`/task-links/${LINK}`), expect.objectContaining({ method: 'PATCH' }))
+  })
 
   it('shows the links with status chips and reports the closure gate', async () => {
     const wrapper = mountPanel()
