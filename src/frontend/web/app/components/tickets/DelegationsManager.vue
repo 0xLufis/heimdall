@@ -34,6 +34,7 @@ import { toast } from 'vue-sonner'
 import { listItemContext } from '~/utils/contextMenuActions'
 import { useFleetMachineTypes } from '~/composables/useFleetMachineTypes'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
+import { formatCalendarDate } from '~/utils/dateFormat'
 import { hasPlantWideAccess } from '~/utils/roles'
 import { isGlobalRowReadOnly, type OrganizationOwnedRow } from '~/utils/tenantRows'
 import { useInitialLoad } from '~/composables/useInitialLoad'
@@ -228,18 +229,10 @@ const oooCount = computed(() => {
   return allTechnicians.value.filter(n => technicianStatus(n) === 'Teams OOO').length
 })
 
+// Roster days and absence end dates are calendar dates; the backend may send them as `yyyy-MM-dd` or as a
+// midnight timestamp, both read the same (`formatCalendarDate`).
 function formatDisplayDate(dateStr?: string): string {
-  if (!dateStr) return '—'
-  try {
-    const parts = dateStr.split('-')
-    if (parts.length === 3) {
-      const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
-      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-    }
-  } catch {
-    // Unparseable date: shown as stored.
-  }
-  return dateStr
+  return formatCalendarDate(dateStr)
 }
 
 const attendanceViewMode = ref<'table' | 'calendar'>('table')

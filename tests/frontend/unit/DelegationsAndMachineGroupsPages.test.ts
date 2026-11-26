@@ -115,6 +115,24 @@ describe('Frontend Reorganization: Delegations and Machine Groups', () => {
     expect(wrapper.text()).toContain('Machine Group Clusters')
   })
 
+  it('shows an absence end date sent as a timestamp as a date, not "Invalid Date"', async () => {
+    vi.stubGlobal('$fetch', vi.fn((url: string) => {
+      if (url.includes('absences')) return Promise.resolve([
+        { id: 'a-1', technicianName: 'Otto Ohm', reason: 'Training', startDate: '2026-11-20T00:00:00Z', endDate: '2026-11-28T00:00:00Z' },
+        { id: 'a-2', technicianName: 'Paul Pascal', reason: 'Vacation', startDate: '2026-11-20', endDate: '2026-12-02' }
+      ])
+      return Promise.resolve([])
+    }))
+    const wrapper = mount(DelegationsManager, {
+      props: { isModal: false },
+      global: { stubs: { NuxtLink: { template: '<a><slot /></a>' }, SearchableTargetCombobox: { template: '<div></div>' } } }
+    })
+    await new Promise(r => setTimeout(r, 10))
+    expect(wrapper.text()).toContain('Training (until 2026-11-28)')
+    expect(wrapper.text()).toContain('Vacation (until 2026-12-02)')
+    expect(wrapper.text()).not.toContain('Invalid Date')
+  })
+
   it('renders MachineGroupManager with hierarchy and cluster tags', async () => {
     const wrapper = mount(MachineGroupManager, {
       props: { isModal: false },

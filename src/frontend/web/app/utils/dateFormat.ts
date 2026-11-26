@@ -35,3 +35,24 @@ export function formatDate(value: string | number | Date | null | undefined): st
   const text = formatDateTime(value)
   return text === '—' ? text : text.slice(0, 10)
 }
+
+/** `20:30` (24-hour clock, viewer's time zone); `seconds` adds `:ss`. An em dash without a value. */
+export function formatTime(value: string | number | Date | null | undefined, seconds = false): string {
+  const text = formatDateTime(value, seconds)
+  return text === '—' ? text : text.slice(11)
+}
+
+const CALENDAR_DATE = /^(\d{4}-\d{2}-\d{2})(?:$|T)/
+
+/**
+ * A calendar date without a time of day (an absence's last day, a roster day): `2026-11-14` taken from
+ * the value's own date part, so `2026-11-14` and `2026-11-14T00:00:00Z` read the same in every time
+ * zone instead of shifting to the 13th west of UTC. Any other value goes through {@link formatDate}.
+ */
+export function formatCalendarDate(value: string | number | Date | null | undefined): string {
+  if (typeof value === 'string') {
+    const match = CALENDAR_DATE.exec(value.trim())
+    if (match) return match[1]!
+  }
+  return formatDate(value)
+}
