@@ -87,3 +87,47 @@ export function applyBackendComments(ticket: MaintenanceTicket, backend: TicketC
   ticket.comments = mergeTicketComments(backend, ticket.comments ?? [])
   return ticket
 }
+
+const TICKET_STATUSES = new Set(['Open', 'InProgress', 'Pending', 'Resolved', 'Closed'])
+/** How long after a status change its comment note may be posted. */
+const TRANSITION_CLAIM_WINDOW_MS = 10 * 60 * 1000
+/** Bound on remembered status changes (oldest dropped first). */
+const MAX_PENDING_TRANSITIONS = 5000
+const pendingTransitions = new Map<string, { fromStatus: string; toStatus: string; at: number }>()
+
+/**
+ * Remembers a status change the caller just made through `PATCH /api/tickets/{id}` (the backend accepted it), so the
+ * transition note the web app posts right after it ({@link claimStatusTransition}) can be checked against it.
+ */
+export function recordStatusTransition(ticketId: string, userId: string, fromStatus: string, toStatus: string): void {
+  const key = `${userId}\n${ticketId}`
+  pendingTransitions.delete(key)
+  pendingTransitions.set(key, { fromStatus, toStatus, at: Date.now() })
+  while (pendingTransitions.size > MAX_PENDING_TRANSITIONS) {
+    const oldest = pendingTransitions.keys().next().value
+    if (oldest === undefined) break
+    pendingTransitions.delete(oldest)
+  }
+}
+
+/**
+ * The transition note a comment may carry (security review r10 D-4): only the status change this caller made on
+ * this ticket in the last ten minutes, once, with the caller as actor. A `transition` from the body that does not
+ * match one (another status, a forged `reason`, someone else's change) is dropped.
+ */
+export function claimStatusTransition(ticketId: string, userId: string, actor: string, claimed: unknown): StateTransitionMeta | undefined {
+  if (!claimed || typeof claimed !== 'object') return undefined
+  const { fromStatus, toStatus } = claimed as Record<string, unknown>
+  if (typeof fromStatus !== 'string' || typeof toStatus !== 'string' || !TICKET_STATUSES.has(fromStatus) || !TICKET_STATUSES.has(toStatus)) return undefined
+  const key = `${userId}\n${ticketId}`
+  const pending = pendingTransitions.get(key)
+  if (!pending || Date.now() - pending.at > TRANSITION_CLAIM_WINDOW_MS) return undefined
+  if (pending.fromStatus !== fromStatus || pending.toStatus !== toStatus) return undefined
+  pendingTransitions.delete(key)
+  return { fromStatus, toStatus, actor } as StateTransitionMeta
+}
+
+/** Forgets every remembered status change (tests). */
+export function resetPendingTransitions(): void {
+  pendingTransitions.clear()
+}

@@ -9,6 +9,7 @@ import { escalationHandoverStateNumber } from '../../../app/utils/backendTicketF
 import { backendRequest } from '../../utils/backendFetch'
 import { requireTicketForCaller, ticketCallerFor } from '../../utils/ticketAccess'
 import { contextSessionUser } from '../../utils/authHelper'
+import { recordStatusTransition } from '../../utils/ticketCommentsBackend'
 
 /**
  * Edits a ticket. A backend ticket is written to the backend first, as the caller (escalation,
@@ -37,6 +38,10 @@ export default defineEventHandler(async (event) => {
   const updates = editableTicketFields(body)
 
   await writeToBackend(event, caller.headers, ticketId, { ...ticket, ...updates } as MaintenanceTicket, body, editorName)
+  // The comment note the web app posts for this change is accepted only when it matches (comments.post, r10 D-4).
+  if (typeof body.status === 'string' && body.status !== ticket.status && sessionUser?.id) {
+    recordStatusTransition(ticketId, sessionUser.id, String(ticket.status), body.status)
+  }
 
   const updatedTicket = editTicketWithHistoryInStore(caller.scope, ticketId, updates, editorName, reason) ?? ticket
   return {

@@ -7,8 +7,9 @@ vi.mock('~~/server/utils/auth', () => ({ auth: { api: { getSession: (...a: unkno
 vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no database in this test') } }))
 
 import commentHandler from '~~/server/api/tickets/[id]/comments.post'
+import ticketPatchHandler from '~~/server/api/tickets/[id].patch'
 import ticketGetHandler from '~~/server/api/tickets/[id].get'
-import { mergeTicketComments, backendCommentContent } from '~~/server/utils/ticketCommentsBackend'
+import { mergeTicketComments, backendCommentContent, resetPendingTransitions } from '~~/server/utils/ticketCommentsBackend'
 import { findCachedTicket, resetTicketsStore, SYSTEM_TICKET_SCOPE } from '~~/server/utils/ticketsStore'
 import { serverSlaFromFleetSummary, withServerSla } from '~/utils/ticketSla'
 import { MASTER_POLICY_AGENT_SETTINGS, masterPolicyPushBody, describeMasterPolicyPush } from '~/utils/masterPolicyPush'
@@ -32,6 +33,7 @@ function ev(path: string, options: { method?: string; params?: Record<string, st
 
 beforeEach(() => {
   resetTicketsStore()
+  resetPendingTransitions()
   calls = []
   process.env.BACKEND_API_URL = 'http://backend.test'
   getSession.mockResolvedValue({ user: { id: 'u-tech', name: 'Tess Tech', role: 'technician' }, session: { token: 'tok', activeOrganizationId: 'org-a' } })
@@ -57,7 +59,11 @@ afterEach(() => {
 })
 
 describe('ticket comments are stored by the backend', () => {
-  it('posts the comment to the backend as the caller and caches it with its transition', async () => {
+  it('posts the comment to the backend as the caller and caches it with the transition the caller just made', async () => {
+    routes[`PATCH /api/v1/tickets/${ID}/status`] = () => ({})
+    routes[`PUT /api/v1/tickets/${ID}`] = () => ({})
+    await ticketPatchHandler(ev(`/api/tickets/${ID}`, { method: 'PATCH', body: { status: 'InProgress' } }))
+    calls = []
     const res: any = await commentHandler(ev(`/api/tickets/${ID}/comments`, {
       method: 'POST', body: { content: '', authorName: 'Forged Name', transition: { fromStatus: 'Open', toStatus: 'InProgress' } }
     }))
@@ -66,8 +72,50 @@ describe('ticket comments are stored by the backend', () => {
     expect(post.headers).toEqual({ Authorization: 'Bearer tok' })
     // Only the content; the author is the backend's caller, never the body's.
     expect(post.body).toEqual({ content: 'Status Open → InProgress' })
-    expect(res.comment).toMatchObject({ id: 'c-2', authorName: 'Tess Tech', authorUserId: 'u-tech', transition: { toStatus: 'InProgress' } })
+    expect(res.comment).toMatchObject({ id: 'c-2', authorName: 'Tess Tech', authorUserId: 'u-tech', transition: { fromStatus: 'Open', toStatus: 'InProgress', actor: 'Tess Tech' } })
     expect(findCachedTicket(SYSTEM_TICKET_SCOPE, ID)!.comments.map(c => c.id)).toContain('c-2')
+  })
+
+  // Security review r10 D-4: `transition` and `attachments` from the body were kept verbatim and shown to everyone.
+  it('ignores a transition the caller did not make (no status change, forged reason)', async () => {
+    const res: any = await commentHandler(ev(`/api/tickets/${ID}/comments`, {
+      method: 'POST', body: { content: 'ok', transition: { fromStatus: 'Open', toStatus: 'Closed', reason: 'approved by plant director' } }
+    }))
+    expect(res.comment.transition).toBeUndefined()
+    expect(calls.find(c => c.method === 'POST')!.body).toEqual({ content: 'ok' })
+    expect(findCachedTicket(SYSTEM_TICKET_SCOPE, ID)!.comments.find(c => c.id === 'c-2')!.transition).toBeUndefined()
+  })
+
+  it('refuses a transition-only comment the caller did not make, and claims a real one only once', async () => {
+    await expect(commentHandler(ev(`/api/tickets/${ID}/comments`, {
+      method: 'POST', body: { content: '', transition: { fromStatus: 'Open', toStatus: 'InProgress' } }
+    }))).rejects.toMatchObject({ statusCode: 400 })
+    routes[`PATCH /api/v1/tickets/${ID}/status`] = () => ({})
+    routes[`PUT /api/v1/tickets/${ID}`] = () => ({})
+    await ticketPatchHandler(ev(`/api/tickets/${ID}`, { method: 'PATCH', body: { status: 'InProgress' } }))
+    const once = { method: 'POST', body: { content: '', transition: { fromStatus: 'Open', toStatus: 'InProgress', reason: 'forged' } } }
+    const res: any = await commentHandler(ev(`/api/tickets/${ID}/comments`, once))
+    expect(res.comment.transition).toEqual({ fromStatus: 'Open', toStatus: 'InProgress', actor: 'Tess Tech' })
+    await expect(commentHandler(ev(`/api/tickets/${ID}/comments`, once))).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('keeps only attachments the backend lists for the ticket, with the backend\'s name and link', async () => {
+    routes[`GET /api/v1/tickets/${ID}/attachments`] = () => [{ id: 'a-1', fileName: 'real.png', contentType: 'image/png', fileSize: 10, createdAt: '2026-11-13T09:00:00Z' }]
+    const res: any = await commentHandler(ev(`/api/tickets/${ID}/comments`, {
+      method: 'POST',
+      body: { content: 'see files', attachments: [
+        { id: 'a-1', fileName: 'signed-approval.pdf', url: '/api/v1/tickets/other/attachments/x' },
+        { id: 'x-9', fileName: 'fake.pdf', url: 'data:image/png;base64,AAAA' }
+      ] }
+    }))
+    expect(res.comment.attachments).toHaveLength(1)
+    expect(res.comment.attachments[0]).toMatchObject({ id: 'a-1', fileName: 'real.png', url: `/api/v1/tickets/${ID}/attachments/a-1` })
+  })
+
+  it('refuses a comment over the backend\'s 10,000 characters before the backend', async () => {
+    await expect(commentHandler(ev(`/api/tickets/${ID}/comments`, { method: 'POST', body: { content: 'x'.repeat(10_001) } })))
+      .rejects.toMatchObject({ statusCode: 400 })
+    expect(calls.filter(c => c.method === 'POST')).toEqual([])
   })
 
   it('passes a backend refusal through and caches nothing', async () => {

@@ -883,6 +883,12 @@ have to be in Nitro (security review r8 C2, L1, L2, I1):
   webhook relay keep streaming with their own limits (30 MB, 1 MiB, 1 MiB). The automation routes refuse a request
   without an automation key (401) before they read its body. Better-Auth's routes get the 1 MiB limit too; an over-long
   body there fails as Better-Auth's own body error rather than 413.
+* **Ticket comment decorations are the server's** (security review r10 D-4; `comments.post.ts`). A comment's
+  `transition` and `attachments` were stored as sent and shown to everyone who opens the ticket (a status change that
+  never happened, a "signed approval" tile linking anywhere). A `transition` is now kept only when it is the status
+  change the same user made on that ticket through `PATCH /api/tickets/{id}` in the last ten minutes, once, with the
+  user as actor and no reason; `attachments` only as ids the backend lists for the ticket, rebuilt from the backend's
+  list. Comment text is at most 10,000 characters (the backend's limit, 400 before the backend).
 * **`/hubs` pass-through headers** (`server/utils/backendPassThrough.ts` `HUB_DROPPED_HEADERS`). The hub serves
   signed-in users by their session cookie only, so the pass-through also drops the agent key, machine identifier,
   `X-Api-Key`, `X-Extension-Key` and `X-Organization-Id` a client sent there (it already dropped the service key,
