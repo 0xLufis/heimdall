@@ -94,6 +94,18 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
         return scope;
     }
 
+    /// <summary>
+    /// A DI scope for a run a caller starts directly (run, dry run, UI action, ad-hoc code): a tenant caller's run is
+    /// always confined to the caller's organisation, whatever the script's owner (<see cref="CreateTenantRunScope"/>:
+    /// the tenant's read scope, writes only to its own rows, so a global script started by a tenant writes no shared row
+    /// with its plant-wide run-as rights). Platform administrators and runs without a request use <see cref="CreateScope"/>.
+    /// </summary>
+    private AsyncServiceScope CreateCallerRunScope()
+    {
+        var tenant = RequestTenant;
+        return tenant != null ? CreateTenantRunScope(tenant) : CreateScope();
+    }
+
     /// <summary>The calling request's tenant scope; null for platform administrators and background runs.</summary>
     private string? RequestTenant => TenantScopeMiddleware.RequestScope(_httpContextAccessor?.HttpContext);
 
@@ -406,7 +418,7 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
 
     public async Task<LuaExecutionResult?> RunScriptAsync(Guid id, Dictionary<string, object?>? context = null, bool dryRun = false, CancellationToken cancellationToken = default)
     {
-        await using var scope = CreateScope();
+        await using var scope = CreateCallerRunScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var script = await db.LuaScripts.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
         if (script == null) return null;
@@ -417,7 +429,7 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
 
     public async Task<LuaExecutionResult> TestExecuteAsync(string code, Dictionary<string, object?>? context = null, bool dryRun = true, CancellationToken cancellationToken = default)
     {
-        await using var scope = CreateScope();
+        await using var scope = CreateCallerRunScope();
         // Ad-hoc code runs with the caller's own rights (there is no script, so no grants), dry or real.
         await EnforceCallerRightsAsync(scope.ServiceProvider, cancellationToken);
         if (dryRun) return await DryRunAsync(scope.ServiceProvider, code, context, cancellationToken);
@@ -446,7 +458,7 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
             return null;
         }
 
-        await using var scope = CreateScope();
+        await using var scope = CreateCallerRunScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var script = await db.LuaScripts.AsNoTracking().IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == entry.ScriptId, cancellationToken);
         if (script == null || !script.IsActive || script.TriggerType != LuaScriptTriggerType.UiExtension)
@@ -471,12 +483,14 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
 
     public async Task<IReadOnlyList<LuaExecutionResult>> EvaluateTelemetryChangeAsync(string machineId, string metric, double value, CancellationToken cancellationToken = default)
     {
-        // Through the API: the caller's scope. A tenant may only feed (and trigger on) machines it can see.
+        // Through the API: the caller's scope. A tenant feeds (and triggers on) only its own organisation's machines: a
+        // shared machine's telemetry buffer is read by global scripts, which a tenant does not feed.
         var tenant = RequestTenant;
         if (tenant != null)
         {
             await using var scope = CreateScope();
-            if (await scope.ServiceProvider.GetRequiredService<ILuaPlantDataProvider>().GetMachineAsync(machineId, cancellationToken) == null)
+            var machine = await scope.ServiceProvider.GetRequiredService<ILuaPlantDataProvider>().GetMachineAsync(machineId, cancellationToken);
+            if (machine == null || machine.OrganizationId != tenant)
             {
                 return Array.Empty<LuaExecutionResult>();
             }

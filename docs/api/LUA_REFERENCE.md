@@ -159,7 +159,7 @@ error:
   refused: there is no "refused" ticket to return ([4.9](#49-tickets)).
 * `ui.register_*` with an id that is not 1 to 64 characters of `[A-Za-z0-9_.:-]`, and the 51st extension of a script.
 * `string.rep` beyond 1,000,000 characters; budget overruns (time, memory, callback depth) on every runtime.
-* A machine, group or ticket write outside the owner's write scope in a trigger or scheduled run ([4.3](#43-identity-scope-rights-and-access-requests)).
+* A write outside the run's write scope that the access checks do not catch first (`tickets.create`, machine-group writes of a script without a run-as user; [4.3](#43-identity-scope-rights-and-access-requests)).
 * On the agent: `require` of a name that is not a file of the package.
 * Calling a function with an argument of the wrong Lua type (a table where an id string is expected, a string that is
   not a number where a number is expected) is outside the conventions; pass the documented types. The optional numeric
@@ -279,10 +279,18 @@ card ([8.7](#87-kpi-scrap-rate-of-a-station)).
   before.
 * **Scope.** Trigger runs without a calling user (ingestion) and scheduled runs execute in the script owner's scope:
   they read the owner's rows and shared rows (a global script: every organisation) and write only rows of that scope;
-  a trigger run started by an organisation user's request runs in that user's organisation. Manual runs, test runs and
-  UI actions run in the calling user's scope (a platform administrator's run reads every organisation) without that
-  write-scope check. In the owner-scoped runs a machine, group or ticket write outside the scope ends the run
-  (`Execution error: ... outside the write scope ...`); a task write outside it answers `nil`.
+  a trigger run started by an organisation user's request runs in that user's organisation. Manual runs
+  (`scripts/{id}/run`, dry or real), test runs (`lua/execute`) and UI actions run in the calling user's scope; when the
+  caller belongs to an organisation the run also writes only that organisation's rows, whatever the script's owner and
+  its run-as user's rights (security review r9 D-2: a global script runs as a plant-wide user, and a tenant's UI action
+  must not use that to change shared rows). Only a platform administrator's run writes rows of any scope. A write the
+  run's access checks see outside the write scope (`machines.update_status` / `set_property`, `tickets.update_status` /
+  `escalate`, personnel-group members, machine-group members of a script with a run-as user, task writes) is refused like
+  a missing right: it answers `false` (`nil` for tasks), the run goes on and its output carries an `[access]` note
+  (`... outside this run's write scope`); a dry run records it as failing. Any other write outside the scope
+  (`tickets.create` in another scope, machine-group writes of a script without a run-as user) ends the run
+  (`Execution error: ... outside the write scope ...`). `POST /api/v1/lua/telemetry/evaluate` by an organisation user
+  takes samples only of its own organisation's stations (a shared station's buffer is read by global scripts).
 * **Rights per write**, the same the REST API asks for the same write, in the row's organisation:
 
   | Right | Needed by | REST policy |

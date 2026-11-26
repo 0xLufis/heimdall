@@ -57,7 +57,8 @@ public class AppDbContext : DbContext
         }
     }
 
-    private bool InWriteScope(string? organizationId) =>
+    /// <summary>Whether a row of <paramref name="organizationId"/> is inside the write scope <see cref="EnforceWriteScope"/> applies.</summary>
+    public bool InWriteScope(string? organizationId) =>
         string.IsNullOrEmpty(organizationId) ? CurrentOrganizationId == null : organizationId == CurrentOrganizationId;
 
     /// <inheritdoc />

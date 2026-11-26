@@ -899,4 +899,111 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal("true", (await w.RunAsync(script.Id)).Result.ReturnValue);   // the real run
         Assert.Equal("true", (await DryRunAsync(w, script.Id)).ReturnValue);
     }
+
+    // ------------------------------------------------------------------ runs a tenant starts (security review r9, D-2)
+
+    private static readonly Guid SharedPress = Guid.NewGuid();
+
+    /// <summary>The automation service as a request of <paramref name="tenant"/> (null: a platform administrator) sees it.</summary>
+    private static LuaAutomationService AsRequest(World w, string? tenant, string userId, string role)
+    {
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext { User = User(userId, role, tenant) };
+        http.Items[Heimdall.Backend.Api.Security.TenantScopeMiddleware.ScopeItemKey] = tenant ?? Heimdall.Backend.Api.Security.TenantScopeMiddleware.UnscopedCacheScope;
+        return new LuaAutomationService(w.Provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<LuaAutomationService>.Instance,
+            httpContextAccessor: new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+    }
+
+    private static async Task<string?> StatusAsync(World w, Guid machineId)
+    {
+        await using var db = w.Db();
+        return (await db.Machines.SingleAsync(m => m.Id == machineId)).Status;
+    }
+
+    private static async Task AddSharedPressAsync(World w)
+    {
+        await using var db = w.Db();
+        db.Machines.Add(new Machine { Id = SharedPress, Name = "Shared press", OrganizationId = null, Status = "running" });
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task AGlobalScript_RunByATenant_WritesOnlyTheTenantsRows_WhateverItsRunAsUserMayDo()
+    {
+        await using var w = await CreateAsync();
+        await AddSharedPressAsync(w);
+        // A global script runs as a platform administrator (plant-wide rights everywhere).
+        var script = await w.AddScriptAsync("return tostring(machines.update_status(machine_id, 'decommissioned'))", runAs: "u-root", org: null);
+        var tenant = AsRequest(w, "org-a", "u-eng", HeimdallRoles.Engineer);
+
+        var shared = await tenant.RunScriptAsync(script.Id, new Dictionary<string, object?> { ["machine_id"] = SharedPress.ToString() });
+        Assert.NotNull(shared);
+        Assert.Equal("false", shared!.ReturnValue);
+        Assert.Contains("outside this run's write scope", shared.Output);
+        Assert.Equal("running", await StatusAsync(w, SharedPress));
+
+        // The dry run says the same.
+        var dry = await tenant.RunScriptAsync(script.Id, new Dictionary<string, object?> { ["machine_id"] = SharedPress.ToString() }, dryRun: true);
+        Assert.False(Assert.Single(dry!.RecordedWrites).WouldSucceed);
+
+        // Ad-hoc code of the tenant: the same scope.
+        var adHoc = await tenant.TestExecuteAsync($"return tostring(machines.update_status('{SharedPress}', 'decommissioned'))", dryRun: false);
+        Assert.Equal("false", adHoc.ReturnValue);
+        Assert.Equal("running", await StatusAsync(w, SharedPress));
+
+        // The tenant's own station: inside the scope.
+        var own = await tenant.RunScriptAsync(script.Id, new Dictionary<string, object?> { ["machine_id"] = PressA.ToString() });
+        Assert.Equal("true", own!.ReturnValue);
+        Assert.Equal("decommissioned", await StatusAsync(w, PressA));
+
+        // A platform administrator's run of the same script changes the shared station.
+        var platform = await AsRequest(w, null, "u-root", HeimdallRoles.SystemAdmin)
+            .RunScriptAsync(script.Id, new Dictionary<string, object?> { ["machine_id"] = SharedPress.ToString() });
+        Assert.Equal("true", platform!.ReturnValue);
+        Assert.Equal("decommissioned", await StatusAsync(w, SharedPress));
+    }
+
+    [Fact]
+    public async Task AGlobalUiAction_InvokedByATenantUser_WritesNoSharedRow()
+    {
+        await using var w = await CreateAsync();
+        await AddSharedPressAsync(w);
+        await using (var db = w.Db())
+        {
+            db.LuaScripts.Add(new LuaScriptRecord
+            {
+                Name = "retire",
+                OrganizationId = null,
+                RunAsUserId = "u-root",
+                RunAsUserName = "Root",
+                IsActive = true,
+                TriggerType = LuaScriptTriggerType.UiExtension,
+                Code = $@"ui.register_action({{ id = 'd2.retire', title = 'Retire', target = 'machine', handler = function(ctx)
+  return tostring(machines.update_status('{SharedPress}', 'decommissioned'))
+end }})"
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var result = await AsRequest(w, "org-a", "u-op", HeimdallRoles.Operator).InvokeUiActionAsync("d2.retire");
+        Assert.NotNull(result);
+        Assert.Equal("false", result!.ReturnValue);
+        Assert.Equal("running", await StatusAsync(w, SharedPress));
+    }
+
+    [Fact]
+    public async Task ATenant_FeedsTelemetry_OnlyForItsOwnStations()
+    {
+        await using var w = await CreateAsync();
+        await AddSharedPressAsync(w);
+        var tenant = AsRequest(w, "org-a", "u-eng", HeimdallRoles.Engineer);
+        var script = await w.AddScriptAsync("return 'seen'", runAs: "u-root", org: null);
+        await using (var db = w.Db())
+        {
+            (await db.LuaScripts.SingleAsync(s => s.Id == script.Id)).TriggerType = LuaScriptTriggerType.TelemetryChange;
+            (await db.LuaScripts.SingleAsync(s => s.Id == script.Id)).IsActive = true;
+            await db.SaveChangesAsync();
+        }
+        Assert.Empty(await tenant.EvaluateTelemetryChangeAsync(SharedPress.ToString(), "temp", 99));
+        Assert.Single(await tenant.EvaluateTelemetryChangeAsync(PressA.ToString(), "temp", 21));
+    }
 }

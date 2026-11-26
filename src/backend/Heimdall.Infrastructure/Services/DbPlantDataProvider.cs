@@ -79,6 +79,15 @@ public class DbPlantDataProvider : ILuaPlantDataProvider, ILuaWriteAccessCheck
     /// <summary>True (and logged) when the run may not perform a write needing <paramref name="right"/> on a row of <paramref name="organizationId"/>.</summary>
     private bool Denied(string right, string? organizationId, string action)
     {
+        // A write-scoped run (a trigger, or any run a tenant starts) writes only its scope's rows, whatever its run-as
+        // user may do elsewhere: refused here with a reason (and in dry runs), and by SaveChanges as the last line.
+        if (_context.EnforceWriteScope && !_context.InWriteScope(organizationId))
+        {
+            var reason = $"{action} refused: the row belongs to {(string.IsNullOrEmpty(organizationId) ? "no organisation (shared)" : "another organisation")}, outside this run's write scope";
+            _access?.Refusals.Add(reason);
+            _logger.LogWarning("Lua {Action} refused: {Reason}", action, reason);
+            return true;
+        }
         if (_access == null || _access.Allows(right, organizationId)) return false;
         _logger.LogWarning("Lua {Action} refused: {Reason}", action, _access.Refusals[^1]);
         return true;

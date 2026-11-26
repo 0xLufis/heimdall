@@ -136,7 +136,8 @@ public class LuaScriptTenantScopeTests
         var results = await host.Service.EvaluateTelemetryChangeForMachineAsync(machineA.Id.ToString(), "org-a", "temperature_c", 90);
         Assert.Equal(2, results.Count);
         Assert.Equal("ST-A,ST-B", results[0].ReturnValue);
-        Assert.False(results[1].Success);
+        // The write to org-a's station is refused (outside the platform run's write scope), not applied.
+        Assert.Equal(false, results[1].ReturnValue);
 
         // Ingestion of org-b's station: its own scripts (seeing only org-b, unable to reach org-a) and the global ones.
         results = await host.Service.EvaluateTelemetryChangeForMachineAsync(machineB.Id.ToString(), "org-b", "temperature_c", 90);
