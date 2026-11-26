@@ -174,9 +174,10 @@ const codePlaceholder = computed(() => {
           {{ field.unit }}
         </span>
       </div>
-      <div v-if="field.min !== undefined || field.max !== undefined" class="flex items-center gap-2 text-2xs text-muted-foreground mt-0.5">
-        <span v-if="field.min !== undefined">Min: {{ field.min }}</span>
-        <span v-if="field.max !== undefined">Max: {{ field.max }}</span>
+      <!-- Only the limits that are set (the API sends null for an unset one, which printed an empty "Min: Max:"). -->
+      <div v-if="field.min != null || field.max != null" class="flex items-center gap-2 text-2xs text-muted-foreground mt-0.5" data-field-limits>
+        <span v-if="field.min != null">Min: {{ field.min }}{{ field.unit ? ` ${field.unit}` : '' }}</span>
+        <span v-if="field.max != null">Max: {{ field.max }}{{ field.unit ? ` ${field.unit}` : '' }}</span>
       </div>
     </div>
 

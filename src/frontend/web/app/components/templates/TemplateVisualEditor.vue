@@ -8,6 +8,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '~/components/ui/dialog'
+import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
 import { toast } from 'vue-sonner'
 import {
   Layers,
@@ -76,6 +78,33 @@ const {
 // Side by side from the `lg` breakpoint, stacked below it. `ssrWidth`: a server render assumes a desktop.
 const isWideScreen = useMediaQuery('(min-width: 1024px)', { ssrWidth: 1280 })
 const panelDirection = computed<'horizontal' | 'vertical'>(() => isWideScreen.value ? 'horizontal' : 'vertical')
+// Below `lg` the studio shows one panel at a time behind tabs (List | Designer | Sandbox), at the height of the
+// viewport. The stacked three-panel group collapsed to 0 px there: reka's SplitterGroup sets an inline
+// `height: 100%`, which beat the group's own height class inside a parent without a height.
+type StudioPanel = 'library' | 'designer' | 'sandbox'
+const mobilePanel = ref<StudioPanel>('library')
+const studioPanels: Array<{ id: StudioPanel, label: string }> = [
+  { id: 'library', label: 'List' },
+  { id: 'designer', label: 'Designer' },
+  { id: 'sandbox', label: 'Sandbox' }
+]
+/**
+ * Hides the panels other than the chosen tab below `lg`; the visible one then takes the group's whole height. Set on
+ * the ResizablePanel, whose class reaches the panel element.
+ */
+const panelHidden = (id: StudioPanel) => !isWideScreen.value && mobilePanel.value !== id
+// Filter chip text per template type. The first word of the label gave "Machine" twice ("Machine & Production
+// Station", "Machine Component Recipe"); an unknown type keeps its full label.
+const TYPE_CHIP_LABELS: Record<string, string> = {
+  machine: 'Stations', component: 'Components', delegation: 'Delegation', telemetry: 'Telemetry',
+  ticket: 'Tickets', asset: 'Parts', custom: 'Custom'
+}
+const typeChipLabel = (tt: { type: string, label: string }) => TYPE_CHIP_LABELS[tt.type] ?? tt.label
+/** Opening a template from the list on a phone goes on to its designer. */
+const openTemplate = (t: GenericTemplate) => {
+  selectTemplate(t)
+  if (!isWideScreen.value) mobilePanel.value = 'designer'
+}
 
 const designerTab = ref<'schema' | 'defaults' | 'meta' | 'rawJson'>('schema')
 const sandboxTab = ref<'preview' | 'instantiate'>('preview')
@@ -232,7 +261,8 @@ const openCreateDialog = (type: string = 'component') => {
   newTemplateForm.value = {
     templateType: type,
     code: `TPL-${type.toUpperCase().slice(0, 3)}-${Date.now().toString().slice(-4)}`,
-    name: `New ${type.charAt(0).toUpperCase() + type.slice(1)} Template`,
+    // Empty, with a placeholder: a prefilled name was saved as-is ("New Component Template").
+    name: '',
     description: '',
     category: 'General',
     icon: type === 'component' ? 'Cpu' : type === 'delegation' ? 'Users' : type === 'telemetry' ? 'Activity' : 'Layers',
@@ -284,15 +314,29 @@ const submitDeriveTemplate = async () => {
   }
 }
 
-// Delete action
-const handleDeleteCurrent = async () => {
+// Delete asks through ConfirmActionDialog (was the browser's native confirm dialog).
+const showDeleteConfirm = ref(false)
+const deletingTemplate = ref(false)
+const deleteTitle = computed(() => localTemplate.value ? `Delete template "${localTemplate.value.name}" (${localTemplate.value.code})?` : 'Delete template?')
+const handleDeleteCurrent = () => {
+  if (localTemplate.value) showDeleteConfirm.value = true
+}
+const confirmDeleteCurrent = async () => {
   if (!localTemplate.value) return
-  if (!confirm(`Are you sure you want to delete template "${localTemplate.value.name}" (${localTemplate.value.code})?`)) {
-    return
-  }
-  const ok = await deleteTemplate(localTemplate.value.id)
-  if (ok) {
-    toast.success('Template deleted')
+  const { id, name } = localTemplate.value
+  deletingTemplate.value = true
+  try {
+    const ok = await deleteTemplate(id)
+    if (ok) {
+      showDeleteConfirm.value = false
+      toast.success(`Template "${name}" deleted.`)
+    } else {
+      toast.error('The template was not deleted.')
+    }
+  } catch (caught) {
+    toast.error(asFetchError(caught)?.message || 'The template was not deleted.')
+  } finally {
+    deletingTemplate.value = false
   }
 }
 
@@ -415,7 +459,7 @@ onMounted(() => trackInitialLoad((async () => {
           class="h-8 text-xs gap-1 cursor-pointer"
         >
           <Plus class="w-3.5 h-3.5" />
-          <span>New Blueprint</span>
+          <span>New template</span>
         </Button>
 
         <Button
@@ -439,15 +483,32 @@ onMounted(() => trackInitialLoad((async () => {
          panel scrolls its own content. Sizes are remembered per direction (localStorage). Stacked, the group is three
          viewport heights tall and the page scrolls, so the default split gives each panel most of a screen and the
          smallest allowed panel (14 %) still about 40 % of one. -->
+    <div class="lg:hidden flex border-b bg-card/40 px-2" role="tablist" aria-label="Studio panel" data-testid="template-studio-tabs">
+      <button
+        v-for="p in studioPanels"
+        :key="p.id"
+        type="button"
+        role="tab"
+        :aria-selected="mobilePanel === p.id"
+        class="flex-1 px-3 py-2 text-xs font-medium border-b-2 -mb-px cursor-pointer"
+        :class="mobilePanel === p.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'"
+        :data-panel-tab="p.id"
+        @click="mobilePanel = p.id"
+      >
+        {{ p.label }}
+      </button>
+    </div>
+    <!-- The wrapper holds the height (the group's inline height is 100 % of it): the rest of the viewport on a wide
+         screen, a viewport-high pane (at least 28 rem) below `lg`, where the page scrolls. -->
+    <div class="lg:flex-1 lg:min-h-0 max-lg:h-[calc(100dvh-8rem)] max-lg:min-h-[28rem]" data-testid="template-studio-pane">
     <ResizablePanelGroup
       :key="panelDirection"
       :direction="panelDirection"
       :auto-save-id="`heimdall-template-studio-${panelDirection}`"
-      class="lg:flex-1 lg:min-h-0 max-lg:h-[300dvh]"
       data-testid="template-studio-panels"
     >
       <!-- PANEL 1: Library / Navigator -->
-      <ResizablePanel id="library" :order="1" :default-size="24" :min-size="14" as-child>
+      <ResizablePanel id="library" :order="1" :class="{ hidden: panelHidden('library') }" :default-size="24" :min-size="14" as-child>
         <aside class="flex flex-col bg-muted/10 overflow-hidden" data-testid="template-panel-library">
           <!-- Filter Tabs -->
           <div class="p-3 border-b space-y-2 bg-card/40">
@@ -478,9 +539,10 @@ onMounted(() => trackInitialLoad((async () => {
                 @click="selectedTypeFilter = tt.type"
                 class="px-2 py-0.5 rounded-full border transition-colors shrink-0 cursor-pointer flex items-center gap-1"
                 :class="selectedTypeFilter === tt.type ? 'bg-primary text-primary-foreground border-primary font-medium' : 'bg-background text-muted-foreground hover:bg-muted'"
+                :title="tt.label"
               >
                 <component :is="getIcon(tt.icon)" class="w-3 h-3" />
-                <span>{{ tt.label.split(' ')[0] }}</span>
+                <span>{{ typeChipLabel(tt) }}</span>
               </button>
             </div>
           </div>
@@ -514,7 +576,7 @@ onMounted(() => trackInitialLoad((async () => {
             <div
               v-for="t in filteredTemplates"
               :key="t.id"
-              @click="selectTemplate(t)"
+              @click="openTemplate(t)"
               class="group p-2.5 rounded-lg border bg-card hover:border-primary/50 transition-colors cursor-pointer relative"
               :class="{ 'ring-1 ring-primary border-primary bg-primary/5': activeTemplateId === t.id }"
             >
@@ -556,10 +618,10 @@ onMounted(() => trackInitialLoad((async () => {
           </div>
         </aside>
       </ResizablePanel>
-      <ResizableHandle with-handle data-testid="template-panel-handle" />
+      <ResizableHandle with-handle class="max-lg:hidden" data-testid="template-panel-handle" />
 
       <!-- PANEL 2: Visual Designer -->
-      <ResizablePanel id="designer" :order="2" :default-size="42" :min-size="20" as-child>
+      <ResizablePanel id="designer" :order="2" :class="{ hidden: panelHidden('designer') }" :default-size="42" :min-size="20" as-child>
         <main class="flex flex-col overflow-hidden bg-background" data-testid="template-panel-designer">
           <div v-if="!localTemplate" class="flex-1 flex items-center justify-center p-8 text-center text-muted-foreground">
             <div>
@@ -781,10 +843,10 @@ onMounted(() => trackInitialLoad((async () => {
           </div>
         </main>
       </ResizablePanel>
-      <ResizableHandle with-handle data-testid="template-panel-handle" />
+      <ResizableHandle with-handle class="max-lg:hidden" data-testid="template-panel-handle" />
 
       <!-- PANEL 3: Live Preview & Test Sandbox -->
-      <ResizablePanel id="sandbox" :order="3" :default-size="34" :min-size="16" as-child>
+      <ResizablePanel id="sandbox" :order="3" :class="{ hidden: panelHidden('sandbox') }" :default-size="34" :min-size="16" as-child>
         <aside class="flex flex-col bg-muted/10 overflow-hidden" data-testid="template-panel-sandbox">
           <!-- Sandbox Header Ribbon -->
           <div class="p-3 border-b bg-card/40 flex flex-wrap items-center justify-between gap-2 shrink-0">
@@ -883,29 +945,19 @@ onMounted(() => trackInitialLoad((async () => {
         </aside>
       </ResizablePanel>
     </ResizablePanelGroup>
+    </div>
 
-    <!-- MODAL 1: Create New Template -->
-    <div
-      v-if="showCreateModal"
-      class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
-    >
-      <div class="bg-card text-card-foreground border rounded-lg shadow-xl w-full max-w-md p-5 space-y-4">
-        <div class="flex items-center justify-between pb-2 border-b">
-          <h3 class="text-sm font-bold">Create New Recipe / Template</h3>
-          <button @click="showCreateModal = false" class="text-muted-foreground hover:text-foreground">
-            <X class="w-4 h-4" />
-          </button>
-        </div>
-
+    <!-- Create: shadcn Dialog (focus trap, Escape, role=dialog, labelled inputs). -->
+    <Dialog v-model:open="showCreateModal">
+      <DialogContent class="sm:max-w-md" data-testid="template-create-dialog">
+        <DialogHeader>
+          <DialogTitle>New template</DialogTitle>
+          <DialogDescription>A blueprint of specs (fields) that recipes, stations or parts are created from.</DialogDescription>
+        </DialogHeader>
         <div class="space-y-3">
           <div class="space-y-1">
-            <Label class="text-xs font-medium">Domain / Type</Label>
-            <NativeSelect
-              v-model="newTemplateForm.templateType"
-              aria-label="Domain / Type"
-              size="sm"
-              block
-            >
+            <Label for="tpl-new-type" class="text-xs font-medium">Domain / type</Label>
+            <NativeSelect id="tpl-new-type" v-model="newTemplateForm.templateType" size="sm" block>
               <option value="machine">Machine & Production Station</option>
               <option value="component">Machine Component Recipe</option>
               <option value="delegation">Technician Delegation Recipe</option>
@@ -915,111 +967,92 @@ onMounted(() => trackInitialLoad((async () => {
               <option value="custom">Custom Universal Blueprint</option>
             </NativeSelect>
           </div>
-
           <div class="space-y-1">
-            <Label class="text-xs font-medium">Unique Code</Label>
-            <Input aria-label="Unique Code" v-model="newTemplateForm.code" placeholder="e.g. CMP-SERVO-02" class="h-8 text-xs font-mono" />
+            <Label for="tpl-new-code" class="text-xs font-medium">Unique code</Label>
+            <Input id="tpl-new-code" v-model="newTemplateForm.code" placeholder="e.g. CMP-SERVO-02" class="h-8 text-xs font-mono" />
           </div>
-
           <div class="space-y-1">
-            <Label class="text-xs font-medium">Template Name</Label>
-            <Input aria-label="Template Name" v-model="newTemplateForm.name" placeholder="e.g. Multi-Axis Dynamic Servo" class="h-8 text-xs" />
+            <Label for="tpl-new-name" class="text-xs font-medium">Name</Label>
+            <Input id="tpl-new-name" v-model="newTemplateForm.name" placeholder="e.g. Multi-axis servo" class="h-8 text-xs" />
           </div>
-
           <div class="space-y-1">
-            <Label class="text-xs font-medium">Category</Label>
-            <Input aria-label="Category" v-model="newTemplateForm.category" placeholder="e.g. Motion" class="h-8 text-xs" />
+            <Label for="tpl-new-category" class="text-xs font-medium">Category</Label>
+            <Input id="tpl-new-category" v-model="newTemplateForm.category" placeholder="e.g. Motion" class="h-8 text-xs" />
           </div>
-
           <div class="space-y-1">
-            <Label class="text-xs font-medium">Description</Label>
-            <textarea aria-label="Description" v-model="newTemplateForm.description" rows="2" class="w-full rounded border border-input bg-background p-2 text-xs" />
+            <Label for="tpl-new-description" class="text-xs font-medium">Description</Label>
+            <textarea id="tpl-new-description" v-model="newTemplateForm.description" rows="2" class="w-full rounded border border-input bg-background p-2 text-xs" />
           </div>
         </div>
-
-        <div class="flex justify-end gap-2 pt-2 border-t">
+        <DialogFooter class="gap-2">
           <Button variant="outline" size="sm" @click="showCreateModal = false">Cancel</Button>
-          <Button size="sm" @click="submitCreateTemplate">Create Blueprint</Button>
-        </div>
-      </div>
-    </div>
+          <Button size="sm" :disabled="!newTemplateForm.code || !newTemplateForm.name" data-testid="template-create-submit" @click="submitCreateTemplate">Create template</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
-    <!-- MODAL 2: Derive Child Template -->
-    <div
-      v-if="showDeriveModal"
-      class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
-    >
-      <div class="bg-card text-card-foreground border rounded-lg shadow-xl w-full max-w-md p-5 space-y-4">
-        <div class="flex items-center justify-between pb-2 border-b">
-          <div class="flex items-center gap-2">
-            <GitBranch class="w-4 h-4 text-blue-500" />
-            <h3 class="text-sm font-bold">Derive Child Blueprint</h3>
-          </div>
-          <button @click="showDeriveModal = false" class="text-muted-foreground hover:text-foreground">
-            <X class="w-4 h-4" />
-          </button>
-        </div>
-
-        <p class="text-xs text-muted-foreground">
-          Deriving a child blueprint establishes single-lineage prototype inheritance from
-          <strong class="text-foreground">{{ localTemplate?.name }}</strong>. All parent specifications are inherited and can be overridden or extended.
-        </p>
-
+    <!-- Derive a child template -->
+    <Dialog v-model:open="showDeriveModal">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle class="flex items-center gap-2"><GitBranch class="w-4 h-4 text-blue-500" />Derive child template</DialogTitle>
+          <DialogDescription>
+            The child inherits every spec of <strong class="text-foreground">{{ localTemplate?.name }}</strong>; it can override or extend them.
+          </DialogDescription>
+        </DialogHeader>
         <div class="space-y-3">
           <div class="space-y-1">
-            <Label class="text-xs font-medium">Child Blueprint Code</Label>
-            <Input aria-label="Child Blueprint Code" v-model="deriveForm.newCode" placeholder="e.g. CMP-SERVO-01-SMART" class="h-8 text-xs font-mono" />
+            <Label for="tpl-derive-code" class="text-xs font-medium">Child code</Label>
+            <Input id="tpl-derive-code" v-model="deriveForm.newCode" placeholder="e.g. CMP-SERVO-01-SMART" class="h-8 text-xs font-mono" />
           </div>
-
           <div class="space-y-1">
-            <Label class="text-xs font-medium">Child Name</Label>
-            <Input aria-label="Child Name" v-model="deriveForm.newName" placeholder="e.g. Smart Multi-Axis Servo" class="h-8 text-xs" />
+            <Label for="tpl-derive-name" class="text-xs font-medium">Child name</Label>
+            <Input id="tpl-derive-name" v-model="deriveForm.newName" placeholder="e.g. Smart multi-axis servo" class="h-8 text-xs" />
           </div>
-
           <div class="space-y-1">
-            <Label class="text-xs font-medium">Description</Label>
-            <textarea aria-label="Description" v-model="deriveForm.description" rows="2" class="w-full rounded border border-input bg-background p-2 text-xs" />
+            <Label for="tpl-derive-description" class="text-xs font-medium">Description</Label>
+            <textarea id="tpl-derive-description" v-model="deriveForm.description" rows="2" class="w-full rounded border border-input bg-background p-2 text-xs" />
           </div>
         </div>
-
-        <div class="flex justify-end gap-2 pt-2 border-t">
+        <DialogFooter class="gap-2">
           <Button variant="outline" size="sm" @click="showDeriveModal = false">Cancel</Button>
-          <Button size="sm" class="bg-blue-600 hover:bg-blue-700 text-white" @click="submitDeriveTemplate">Derive Blueprint</Button>
-        </div>
-      </div>
-    </div>
+          <Button size="sm" @click="submitDeriveTemplate">Derive template</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
-    <!-- MODAL 3: Import JSON -->
-    <div
-      v-if="showImportModal"
-      class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
-    >
-      <div class="bg-card text-card-foreground border rounded-lg shadow-xl w-full max-w-lg p-5 space-y-4">
-        <div class="flex items-center justify-between pb-2 border-b">
-          <h3 class="text-sm font-bold">Import Template from JSON</h3>
-          <button @click="showImportModal = false" class="text-muted-foreground hover:text-foreground">
-            <X class="w-4 h-4" />
-          </button>
-        </div>
-
+    <!-- Import JSON -->
+    <Dialog v-model:open="showImportModal">
+      <DialogContent class="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Import template from JSON</DialogTitle>
+          <DialogDescription>Paste a template exported from Heimdall (Export).</DialogDescription>
+        </DialogHeader>
         <div class="space-y-2">
-          <p class="text-xs text-muted-foreground">
-            Paste a valid Heimdall Universal Template JSON payload below:
-          </p>
+          <Label for="tpl-import-json" class="text-xs font-medium">Template JSON</Label>
           <textarea
+            id="tpl-import-json"
             v-model="importJsonText"
             rows="10"
             placeholder="{&#10;  &quot;code&quot;: &quot;CMP-CUSTOM-01&quot;,&#10;  &quot;name&quot;: &quot;Custom Actuator&quot;,&#10;  &quot;schema&quot;: []&#10;}"
             class="w-full rounded border border-input bg-zinc-950 text-zinc-100 dark:bg-black font-mono p-2 text-xs"
           />
-          <p v-if="importError" class="text-xs text-rose-500 font-mono">{{ importError }}</p>
+          <p v-if="importError" class="text-xs text-rose-500 font-mono" role="alert">{{ importError }}</p>
         </div>
-
-        <div class="flex justify-end gap-2 pt-2 border-t">
+        <DialogFooter class="gap-2">
           <Button variant="outline" size="sm" @click="showImportModal = false">Cancel</Button>
-          <Button size="sm" @click="submitImportJson">Import Template</Button>
-        </div>
-      </div>
-    </div>
+          <Button size="sm" @click="submitImportJson">Import template</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <ConfirmActionDialog
+      v-model:open="showDeleteConfirm"
+      :busy="deletingTemplate"
+      :title="deleteTitle"
+      description="This cannot be undone."
+      confirm-label="Delete template"
+      @confirm="confirmDeleteCurrent"
+    />
   </div>
 </template>

@@ -222,8 +222,9 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
             </Badge>
 
             <!-- Field Label & Key -->
-            <div class="flex items-center gap-2 truncate" :title="`${field.label} (${field.key})`">
-              <span class="text-xs font-medium text-foreground truncate">{{ field.label }}</span>
+            <!-- The name wraps instead of being cut ("Nozzle diam…"); only the key is shortened, with the tooltip. -->
+            <div class="flex flex-wrap items-baseline gap-x-2 min-w-0 flex-1" :title="`${field.label} (${field.key})`" data-field-name>
+              <span class="text-xs font-medium text-foreground [overflow-wrap:anywhere]">{{ field.label }}</span>
               <span class="text-2xs font-mono text-muted-foreground truncate opacity-70">({{ field.key }})</span>
             </div>
 
