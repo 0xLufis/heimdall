@@ -9,10 +9,12 @@ import {
   scrubStudioSecrets,
   STUDIO_COOKIE_LIFETIME_MS,
   STUDIO_COOKIE_NAME,
+  studioBanTarget,
   type StudioAppCaller
 } from './studioWriteGuard'
 import { requestSession } from './requestSession'
 import { trustedClientAddress } from './forwardedFor'
+import { revokeAllSessionsOfUser } from './sessionSync'
 
 const STUDIO_BASE_PATH = studioConfig.basePath || '/admin/studio'
 
@@ -144,6 +146,9 @@ export const handleStudioEvent = async (event: H3Event) => {
   }
 
   const response = await scrubbedResponse(await underlyingHandler(event) as Response)
+  // A ban in Studio only writes the flag: end the user's sessions here (security review r10 B-2).
+  const banned = studioBanTarget(event.method, studioRelativePath(event), (event as any).body, wantsHtml(plainHeaders))
+  if (banned && response.ok) await revokeAllSessionsOfUser(banned)
   if (issuedCookie) response.headers.append('Set-Cookie', studioCookieHeader(issuedCookie))
   return response
 }

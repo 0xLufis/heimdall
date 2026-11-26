@@ -139,6 +139,15 @@ describe('Identity Studio access (security review r10 E1)', () => {
     expect(res.headers.location).toBe('/auth/login')
   })
 
+  it('ends every session of a user banned in Studio (security review r10 B-2)', async () => {
+    const db = useDb()
+    await db.insert(hbSchema.session).values({ id: 'sa-tech-session', token: 'sa-tech-token', userId: 'sa-tech', expiresAt: new Date(Date.now() + 3_600_000), updatedAt: new Date() })
+    const res = await call('POST', '/api/admin/ban-user', { session: 'sa-root', body: { userId: 'sa-tech', banReason: 'test' } })
+    expect(res.status).toBe(200)
+    const { eq } = await import('drizzle-orm')
+    expect(await db.select().from(hbSchema.session).where(eq(hbSchema.session.userId, 'sa-tech'))).toEqual([])
+  })
+
   it('keeps the tools (env writers, migrations, exports, token minting) to development builds', async () => {
     const vitest = process.env.VITEST
     delete process.env.VITEST

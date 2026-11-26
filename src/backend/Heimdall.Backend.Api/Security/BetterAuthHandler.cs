@@ -244,7 +244,9 @@ public class BetterAuthHandler : AuthenticationHandler<BetterAuthOptions>
             {
                 await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
                 session = await dbContext.AuthSessions
-                    .Where(s => s.Token == token && s.ExpiresAt > DateTimeOffset.UtcNow)
+                    // A suspended user's session is refused even while its row still exists (security review r10
+                    // B-2: a ban written outside Better-Auth's ban-user deletes no session).
+                    .Where(s => s.Token == token && s.ExpiresAt > DateTimeOffset.UtcNow && s.User.Banned != true)
                     .Select(s => new CachedAuthSession
                     {
                         UserId = s.UserId,

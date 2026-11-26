@@ -330,3 +330,19 @@ export function scrubStudioSecrets(value: unknown, depth = 0): unknown {
   }
   return out
 }
+
+/**
+ * The user a Studio write suspends, or `null`: `POST /api/users/:id/ban`, `POST /api/admin/ban-user` and an update
+ * that sets `banned: true`. Studio writes the flag through the raw adapter and deletes no session, so the BFF ends
+ * the user's sessions after such a write succeeds (security review r10 B-2).
+ */
+export function studioBanTarget(method: string, path: string, body: unknown, wantsHtml = false): string | null {
+  const target = studioRequestTarget(path, wantsHtml)
+  if (target.kind !== 'api' || method.toUpperCase() === 'GET') return null
+  const data = bodyRecord(body)
+  const [, area, id, sub] = target.apiPath.split('?')[0]!.split('/').filter(Boolean)
+  if (area === 'users' && id && sub === 'ban') return decodeURIComponent(id)
+  if (area === 'admin' && id === 'ban-user' && typeof data.userId === 'string') return data.userId
+  if (area === 'users' && id && !sub && (data.banned === true || data.data?.banned === true)) return decodeURIComponent(id)
+  return null
+}

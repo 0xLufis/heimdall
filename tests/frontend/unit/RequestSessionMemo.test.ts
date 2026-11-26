@@ -57,3 +57,25 @@ describe('requestSession', () => {
     expect(headers['X-Organization-Id']).toBeUndefined()
   })
 })
+
+describe('requestSession and suspended users (security review r10 B-2)', () => {
+  it('reads a session of a banned user as no session, an expired ban not', async () => {
+    state.getSession.mockImplementationOnce(async () => ({
+      user: { id: 'u-b', name: 'B', email: 'b@factory.test', role: 'engineer', banned: true, banExpires: null } as any,
+      session: { token: 'banned-token', activeOrganizationId: 'org-1' }
+    }))
+    expect(await requestSession(event())).toBeNull()
+    state.getSession.mockImplementationOnce(async () => ({
+      user: { id: 'u-b', name: 'B', email: 'b@factory.test', role: 'engineer', banned: true, banExpires: new Date(Date.now() - 1000) } as any,
+      session: { token: 'banned-token', activeOrganizationId: 'org-1' }
+    }))
+    expect(await requestSession(event())).not.toBeNull()
+  })
+
+  it('answers get-session for a banned user with no session', async () => {
+    const { withoutBannedSession } = await import('~~/server/utils/banState')
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+    expect(await (await withoutBannedSession(json({ user: { id: 'u', banned: true }, session: { token: 't' } }))).json()).toBeNull()
+    expect(await (await withoutBannedSession(json({ user: { id: 'u', banned: false }, session: { token: 't' } }))).json()).not.toBeNull()
+  })
+})

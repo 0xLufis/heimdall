@@ -9,3 +9,20 @@ export function isBanActive(user: { banned?: boolean | null; banExpires?: Date |
   const expires = new Date(user.banExpires).getTime()
   return Number.isNaN(expires) || expires > now
 }
+
+/**
+ * A session of a suspended user reads as no session (security review r10 B-2): a ban that did not delete the
+ * sessions (a timed ban, a flag written outside Better-Auth) must not leave the app signed in.
+ */
+export async function withoutBannedSession(res: Response): Promise<Response> {
+  if (res.status !== 200 || !(res.headers.get('content-type') ?? '').includes('application/json')) return res
+  const text = await res.clone().text()
+  let body: { user?: { banned?: boolean | null; banExpires?: string | null } } | null = null
+  try {
+    body = JSON.parse(text)
+  } catch {
+    return res
+  }
+  if (!isBanActive(body?.user)) return res
+  return new Response(JSON.stringify(null), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+}

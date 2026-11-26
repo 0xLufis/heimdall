@@ -89,3 +89,14 @@ export async function evictBackendSessionCacheForUser(userId: string | null | un
     // ignore: the cached entries expire by themselves
   }
 }
+
+/**
+ * Ends every session of a user: deletes the session rows and evicts their tokens from the backend's session cache.
+ * Used when a user is suspended outside Better-Auth's own `ban-user` (which deletes sessions itself), e.g. by
+ * Identity Studio, whose ban only writes the flag (security review r10 B-2).
+ */
+export async function revokeAllSessionsOfUser(userId: string | null | undefined): Promise<void> {
+  if (!userId) return
+  const removed = await useDb().delete(hbSchema.session).where(eq(hbSchema.session.userId, userId)).returning({ token: hbSchema.session.token })
+  await evictBackendSessionCache(removed.map(s => s.token))
+}

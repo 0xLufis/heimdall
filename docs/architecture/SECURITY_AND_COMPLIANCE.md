@@ -928,3 +928,17 @@ administrators act on every organisation.
 right by role. A caller changes only permissions their role holds, and below the organisation administrators
 (platform administrators, plant director) only for users who share an organisation with them; otherwise 403
 (security review r10 E4: a tenant's `group_leader` granted or revoked `organizations.manage` in every organisation).
+
+### 13.4 A suspension ends the user's sessions
+
+Better-Auth's own `ban-user` deletes the user's sessions; Identity Studio's ban only wrote the flag, and no layer
+read `banned`, so a banned user kept the app and `/api/v1` (security review r10 B-2). Now:
+
+* a ban in Identity Studio (`/api/admin/ban-user`, `/api/users/:id/ban`, an update with `banned: true`) deletes
+  the user's session rows and evicts their tokens from the backend's session cache (`sessionSync.ts`
+  `revokeAllSessionsOfUser`);
+* the BFF reads a session of a suspended user (a ban without an expiry, or one still ahead) as no session
+  (`requestSession.ts`, and `/api/auth/get-session` answers `null`, `banState.ts`);
+* the backend's session query refuses a user with `banned = true` (`BetterAuthHandler.cs`); a cached entry written
+  before the ban lives at most its 30 s. A timed ban that has expired is lifted by Better-Auth at the user's next
+  sign-in, so until then the backend still refuses that user.

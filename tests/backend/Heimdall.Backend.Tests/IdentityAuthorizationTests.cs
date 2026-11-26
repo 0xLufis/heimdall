@@ -388,6 +388,26 @@ public class IdentityAuthorizationTests
     }
 
     [Fact]
+    public async Task BannedUser_IsRefused_EvenWhileTheSessionRowStillExists()
+    {
+        // Security review r10 B-2: a ban written without deleting the sessions (Identity Studio wrote the flag through
+        // the raw adapter) left /api/v1 working, because the session query never read `banned`.
+        var factory = NewDatabase();
+        var cache = NewCache();
+        await SeedSessionAsync(factory, "tok-banned", "u-banned", HeimdallRoles.Engineer);
+        Assert.True((await AuthenticateAsync(WithSessionCookie("tok-banned"), factory, "Production", cache)).Succeeded);
+
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            (await db.AuthUsers.SingleAsync(u => u.Id == "u-banned")).Banned = true;
+            await db.SaveChangesAsync();
+        }
+        await cache.RemoveAsync(BetterAuthHandler.SessionCacheKey("tok-banned"));
+
+        Assert.False((await AuthenticateAsync(WithSessionCookie("tok-banned"), factory, "Production", cache)).Succeeded);
+    }
+
+    [Fact]
     public async Task RevokedSession_StopsAuthenticating_AfterEviction()
     {
         var factory = NewDatabase();

@@ -38,7 +38,7 @@ same rule applies in Better-Auth Studio (`/admin/studio`), whose writes pass `st
 `heimdall_admin`, `admin`). Sign in to Heimdall first, then open it: it uses your Heimdall session and has no
 sign-in of its own (a signed-out browser is sent to the Heimdall sign-in). It shows no session tokens, password
 hashes or other secrets. Suspending or demoting an administrator, or signing out of Heimdall, ends their Studio
-access at once. Studio's tools and test-data seeding exist only in development builds.
+access at once. Suspending a user (in Studio or on the users page) signs them out everywhere at once. Studio's tools and test-data seeding exist only in development builds.
 
 **Admin Role Delegation** (*System Settings*): two switches, both off unless saved as on.
 *Heimdall admins act as IT admins* grants the ItAdministration policy to Heimdall administrators;

@@ -1,5 +1,6 @@
 import { auth } from '../../utils/auth'
 import { defineEventHandler, toWebRequest } from 'h3'
+import { withoutBannedSession } from '../../utils/banState'
 
 /**
  * better-auth-studio's event plugin looks the session up by `body.token` before every sign-out.
@@ -57,7 +58,7 @@ export default defineEventHandler(async (event) => {
       console.warn(`[auth] get-session failed with ${res.status}; answering 503`)
       return sessionCheckFailedResponse()
     }
-    return res
+    return isGetSession ? await withoutBannedSession(res) : res
   } catch (err) {
     if (isGetSession) {
       console.warn('[auth] get-session failed:', (err as Error)?.message || err)
