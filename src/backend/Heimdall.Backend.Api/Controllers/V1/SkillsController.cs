@@ -87,7 +87,8 @@ public class SkillsController : ControllerBase
 
         var skill = new SkillDefinition
         {
-            Id = dto.Id != Guid.Empty ? dto.Id : Guid.NewGuid(),
+            // Server-assigned (review r9 C-8): a client id that exists elsewhere was a 500, and ids are never chosen by clients.
+            Id = Guid.NewGuid(),
             Code = code,
             Name = dto.Name.Trim(),
             Description = dto.Description,
@@ -182,6 +183,12 @@ public class SkillsController : ControllerBase
         if (Scope == TenantScopeMiddleware.NoOrganizationSentinel) return NoOrganization();
         var skill = await _context.SkillDefinitions.FirstOrDefaultAsync(s => s.Id == request.SkillId);
         if (skill == null) return NotFound(new ApiError(ErrorCode.InvalidInput, $"Skill definition with ID '{request.SkillId}' not found."));
+        // The certified person is a user of the caller's organisation (a platform administrator: any user), review r9 C-8.
+        var userId = request.UserId.Trim();
+        var certifiable = Scope == null
+            ? await _context.AuthUsers.AsNoTracking().AnyAsync(u => u.Id == userId)
+            : await _context.AuthMembers.AsNoTracking().AnyAsync(m => m.UserId == userId && m.OrganizationId == Scope);
+        if (!certifiable) return BadRequest(new ApiError(ErrorCode.InvalidInput, $"userId '{userId}' is not a user of your organisation."));
 
         var expiresAt = request.ExpiresAt ?? (skill.ValidityMonths.HasValue ? DateTimeOffset.UtcNow.AddMonths(skill.ValidityMonths.Value) : null);
         var personnelSkill = await _context.PersonnelSkills.FirstOrDefaultAsync(ps => ps.UserId == request.UserId && ps.SkillId == request.SkillId);
@@ -203,7 +210,8 @@ public class SkillsController : ControllerBase
         personnelSkill.CertifiedAt = DateTimeOffset.UtcNow;
         personnelSkill.ExpiresAt = expiresAt;
         personnelSkill.CertificateNumber = request.CertificateNumber ?? personnelSkill.CertificateNumber;
-        personnelSkill.VerifiedBy = request.VerifiedBy ?? personnelSkill.VerifiedBy;
+        // Who verified the certification is the caller; only a platform administrator (imports) names someone else.
+        personnelSkill.VerifiedBy = Scope == null && !string.IsNullOrWhiteSpace(request.VerifiedBy) ? request.VerifiedBy : User.DisplayNameOrId() ?? personnelSkill.VerifiedBy;
         await _context.SaveChangesAsync();
 
         return Ok(new PersonnelSkillDto

@@ -47,8 +47,10 @@ public class SkillsAndTicketTemplateTests : IClassFixture<CustomWebApplicationFa
         Assert.Null(shared.OrganizationId);
         Assert.Equal("HV-SAFETY", shared.Code);
 
+        var chosenId = Guid.NewGuid();
         var own = (SkillDefinitionDto)((CreatedAtActionResult)(await Skills(factory, "org-a").CreateSkillDefinition(
-            new SkillDefinitionDto { Code = "TC3", Name = "TwinCAT 3", OrganizationId = "org-b" })).Result!).Value!;
+            new SkillDefinitionDto { Id = chosenId, Code = "TC3", Name = "TwinCAT 3", OrganizationId = "org-b" })).Result!).Value!;
+        Assert.NotEqual(chosenId, own.Id);                                // the server assigns the id (review r9 C-8)
         Assert.Equal("org-a", own.OrganizationId);                       // a tenant cannot pick another organization
         Assert.IsType<CreatedAtActionResult>((await Skills(factory, "org-b").CreateSkillDefinition(new SkillDefinitionDto { Code = "TC3", Name = "TwinCAT 3 (B)" })).Result);
         Assert.IsType<ConflictObjectResult>((await Skills(factory, "org-a").CreateSkillDefinition(new SkillDefinitionDto { Code = "tc3", Name = "dup" })).Result);
@@ -64,11 +66,16 @@ public class SkillsAndTicketTemplateTests : IClassFixture<CustomWebApplicationFa
         // Certifications carry the organization; the list endpoint returns them with the user's name.
         await using (var db = factory.CreateDbContext())
         {
-            db.AuthUsers.Add(new AuthUser { Id = "usr-ada", Name = "Ada", Email = "ada@example.com" });
+            db.AuthUsers.AddRange(new AuthUser { Id = "usr-ada", Name = "Ada", Email = "ada@example.com" }, new AuthUser { Id = "usr-bob", Name = "Bob", Email = "bob@b.example" });
+            db.AuthMembers.AddRange(new AuthMember { Id = "m-ada", OrganizationId = "org-a", UserId = "usr-ada" }, new AuthMember { Id = "m-bob", OrganizationId = "org-b", UserId = "usr-bob" });
             await db.SaveChangesAsync();
         }
-        var cert = (PersonnelSkillDto)((OkObjectResult)(await Skills(factory, "org-a").AssignSkillToUser(new AssignSkillRequest("usr-ada", shared.Id))).Result!).Value!;
+        // Review r9 C-8: only users of the organisation, and the verifier is the caller, not the body.
+        Assert.IsType<BadRequestObjectResult>((await Skills(factory, "org-a").AssignSkillToUser(new AssignSkillRequest("usr-bob", shared.Id))).Result);
+        Assert.IsType<BadRequestObjectResult>((await Skills(factory, "org-a").AssignSkillToUser(new AssignSkillRequest("usr-nobody", shared.Id))).Result);
+        var cert = (PersonnelSkillDto)((OkObjectResult)(await Skills(factory, "org-a").AssignSkillToUser(new AssignSkillRequest("usr-ada", shared.Id) { VerifiedBy = "plant_director" })).Result!).Value!;
         Assert.Equal("org-a", cert.OrganizationId);
+        Assert.Equal("u-org-a", cert.VerifiedBy);
         var listed = (List<PersonnelSkillDto>)((OkObjectResult)(await Skills(factory, "org-a").ListPersonnelSkills(null)).Result!).Value!;
         Assert.Equal("Ada", Assert.Single(listed).UserName);
         Assert.Empty((List<PersonnelSkillDto>)((OkObjectResult)(await Skills(factory, "org-b").ListPersonnelSkills(null)).Result!).Value!);
