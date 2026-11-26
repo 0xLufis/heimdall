@@ -53,18 +53,24 @@ public class MachineController : ControllerBase
 
     /// <summary>
     /// The caller's organization (Better-Auth active organization, exposed as the "OrgId" claim).
-    /// Only platform administrators may act on behalf of a different organization.
+    /// Only platform administrators may act on behalf of a different organization, or without one (null: a station
+    /// without an organisation); a caller without an organisation is refused otherwise (security review r9 B-12: this
+    /// used to fall back to an invented organisation id "default").
     /// </summary>
     private async Task<(string? OrgId, bool Allowed)> ResolveTargetOrganizationAsync(string? requestedOrgId)
     {
         var callerOrg = User?.FindFirst(Heimdall.Backend.Api.Security.TenantScopeMiddleware.OrgClaimType)?.Value;
-        if (string.IsNullOrWhiteSpace(requestedOrgId) || string.Equals(requestedOrgId, callerOrg, StringComparison.Ordinal))
-            return (callerOrg ?? "default", true);
-
+        if (string.IsNullOrWhiteSpace(callerOrg)) callerOrg = null;
         var isPlatformAdmin = _authorizationService != null && User != null &&
             (await _authorizationService.AuthorizeAsync(User, AuthorizationPolicies.PlantWideAccess)).Succeeded;
+        if (string.IsNullOrWhiteSpace(requestedOrgId) || string.Equals(requestedOrgId, callerOrg, StringComparison.Ordinal))
+            return (callerOrg, callerOrg != null || isPlatformAdmin);
+
         return (requestedOrgId, isPlatformAdmin);
     }
+
+    /// <summary>The system-setting key of an organisation's machine type filter; the platform's own without one.</summary>
+    private static string MachineTypesKey(string? organizationId) => $"OrgMachineTypes_{organizationId ?? "default"}";
 
     [HttpGet]
     public async Task<ActionResult<IEnumerable<Heimdall.Backend.Api.Dtos.MachineDto>>> GetMachines()
@@ -301,7 +307,15 @@ public class MachineController : ControllerBase
             Status = "active",
         };
 
-        var created = await _stationRepository.CreateAsync(sanitized);
+        Machine created;
+        try
+        {
+            created = await _stationRepository.CreateAsync(sanitized);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
         return CreatedAtAction(nameof(GetMachine), new { id = created.Id }, created);
     }
 
@@ -449,8 +463,9 @@ public class MachineController : ControllerBase
         List<string> enabledCategories = new();
         if (_context != null)
         {
+            var typesKey = MachineTypesKey(orgId);
             var setting = await _context.SystemSettings
-                .FirstOrDefaultAsync(s => s.Key == $"OrgMachineTypes_{orgId}" || s.Category == $"OrgMachineTypes_{orgId}");
+                .FirstOrDefaultAsync(s => s.Key == typesKey || s.Category == typesKey);
             if (setting != null && !string.IsNullOrWhiteSpace(setting.ValueJson))
             {
                 try
@@ -497,7 +512,7 @@ public class MachineController : ControllerBase
 
         if (_context == null) return Ok(new { success = true, enabledCategories = dto.EnabledCategories });
 
-        var key = $"OrgMachineTypes_{orgId}";
+        var key = MachineTypesKey(orgId);
         var setting = await _context.SystemSettings.FirstOrDefaultAsync(s => s.Key == key);
         var json = System.Text.Json.JsonSerializer.Serialize(dto.EnabledCategories);
 

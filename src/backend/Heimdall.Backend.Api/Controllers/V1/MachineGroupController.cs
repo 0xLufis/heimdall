@@ -97,6 +97,7 @@ public class MachineGroupController : ControllerBase
 
         var (members, memberError) = await ValidateMembersAsync(dto, cancellationToken);
         if (memberError != null) return memberError;
+        if (await ParentErrorAsync(group.ParentId, organizationId, cancellationToken) is { } parentError) return parentError;
 
         group.OrganizationId = organizationId;
         var created = await _repository.CreateAsync(group, cancellationToken);
@@ -140,6 +141,8 @@ public class MachineGroupController : ControllerBase
 
         var (members, memberError) = await ValidateMembersAsync(dto, cancellationToken, existing.GetMachineIds());
         if (memberError != null) return memberError;
+        if (updates.ParentId != existing.ParentId && await ParentErrorAsync(updates.ParentId, updates.OrganizationId, cancellationToken) is { } parentError)
+            return parentError;
         // The entity column is written by SetMembersAsync; UpdateAsync keeps it as it is.
         updates.MachineIdsJson = existing.MachineIdsJson;
 
@@ -226,6 +229,20 @@ public class MachineGroupController : ControllerBase
         return unknown.Count > 0
             ? (null, BadRequest(new { message = "Unknown machines: " + string.Join(", ", unknown), unknownMachineIds = unknown }))
             : (members, null);
+    }
+
+    /// <summary>
+    /// A parent must exist and be a global group or one of the group's own organisation (security review r9 B-7: a parent of
+    /// another organisation put the group into that organisation's tree); 400 otherwise, null when it is fine.
+    /// </summary>
+    private async Task<ActionResult?> ParentErrorAsync(Guid? parentId, string? organizationId, CancellationToken cancellationToken)
+    {
+        if (parentId is not { } id) return null;
+        var parent = await _repository.GetByIdAsync(id, cancellationToken);
+        if (parent == null) return BadRequest(new { message = $"Parent group '{id}' was not found." });
+        if (parent.OrganizationId != null && parent.OrganizationId != organizationId)
+            return BadRequest(new { message = "The parent group belongs to another organization; a group's parent is a global group or one of its own organization." });
+        return null;
     }
 
     /// <summary>The write rule described on the class. Fails closed without an authorization service.</summary>

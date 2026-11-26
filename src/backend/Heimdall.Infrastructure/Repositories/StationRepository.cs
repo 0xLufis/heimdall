@@ -64,6 +64,7 @@ public class StationRepository : IStationRepository
 
     public async Task<Machine> CreateAsync(Machine machine)
     {
+        await EnsureGroupsUsableAsync(machine.OrganizationId, machine.SubLineGroupId, machine.LineGroupId, machine.ProjectGroupId, machine.BusinessUnitGroupId);
         _context.Machines.Add(machine);
         await _context.SaveChangesAsync();
         return machine;
@@ -105,6 +106,7 @@ public class StationRepository : IStationRepository
         if (spocUserId != null) machine.SpocUserId = spocUserId;
         if (owner != null) machine.Owner = owner;
         if (ownerUserId != null) machine.OwnerUserId = ownerUserId;
+        await EnsureGroupsUsableAsync(machine.OrganizationId, subLineGroupId, lineGroupId, projectGroupId, businessUnitGroupId);
         if (subLineGroupId.HasValue) machine.SubLineGroupId = subLineGroupId;
         if (lineGroupId.HasValue) machine.LineGroupId = lineGroupId;
         if (projectGroupId.HasValue) machine.ProjectGroupId = projectGroupId;
@@ -236,6 +238,23 @@ public class StationRepository : IStationRepository
         _context.Machines.Add(created);
         await _context.SaveChangesAsync();
         return created;
+    }
+
+    /// <summary>
+    /// A tenant places a station only in machine groups of the station's organisation or global ones (security review r9
+    /// B-7: machine groups have no query filter, so another organisation's line was accepted and the station showed up in
+    /// that organisation's tree). <see cref="InvalidOperationException"/> (400) for an unknown or foreign group.
+    /// </summary>
+    private async Task EnsureGroupsUsableAsync(string? stationOrganizationId, params Guid?[] groupIds)
+    {
+        if (_context.CurrentOrganizationId == null) return;
+        foreach (var id in groupIds.Where(g => g.HasValue).Select(g => g!.Value).Distinct())
+        {
+            var group = await _context.MachineGroups.AsNoTracking().Where(g => g.Id == id).Select(g => new { g.OrganizationId }).FirstOrDefaultAsync();
+            if (group == null) throw new InvalidOperationException($"Machine group '{id}' was not found.");
+            if (group.OrganizationId != null && group.OrganizationId != stationOrganizationId)
+                throw new InvalidOperationException($"Machine group '{id}' belongs to another organisation.");
+        }
     }
 
     /// <summary>The global-row rule for a station that is not loaded (a missing one is the caller's own error to report).</summary>

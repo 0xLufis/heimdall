@@ -28,6 +28,47 @@ public class SecurityReviewR9LowFindingsTests
         return db;
     }
 
+    // ------------------------------------------------------------------ B-7 cross-organisation group references
+
+    [Fact]
+    public async Task B7_AGroupsParent_AndAStationsGroups_AreGlobalOrOfItsOwnOrganisation()
+    {
+        var factory = TestSupport.NewFactory("r9-b7");
+        var lineA = new MachineGroup { Id = Guid.NewGuid(), Name = "Line A", GroupType = MachineGroupType.Line, OrganizationId = "org-a", MachineIdsJson = "[]" };
+        var lineB = new MachineGroup { Id = Guid.NewGuid(), Name = "Line B", GroupType = MachineGroupType.Line, OrganizationId = "org-b", MachineIdsJson = "[]" };
+        var plant = new MachineGroup { Id = Guid.NewGuid(), Name = "Plant", GroupType = MachineGroupType.BusinessUnit, OrganizationId = null, MachineIdsJson = "[]" };
+        var station = new Machine { Id = Guid.NewGuid(), Name = "ST-A", OrganizationId = "org-a" };
+        await using (var seed = factory.CreateDbContext())
+        {
+            seed.AuthOrganizations.AddRange(new AuthOrganization { Id = "org-a", Name = "A" }, new AuthOrganization { Id = "org-b", Name = "B" });
+            seed.AuthUsers.Add(new AuthUser { Id = "u-a", Name = "Engineer A", Email = "a@factory.test", Role = HeimdallRoles.Engineer });
+            seed.AuthMembers.Add(new AuthMember { Id = "m-a", OrganizationId = "org-a", UserId = "u-a" });
+            seed.MachineGroups.AddRange(lineA, lineB, plant);
+            seed.Machines.Add(station);
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var db = Scoped(factory, "org-a"))
+        {
+            var groups = MachineGroupWriteScopeTests.ControllerFor(new MachineGroupRepository(db), HeimdallRoles.Engineer, "u-a", "org-a");
+            // Org A's line inside org B's line: refused; under the global plant group: fine.
+            Assert.IsType<BadRequestObjectResult>((await groups.Update(lineA.Id, new MachineGroupWriteDto { Name = "Line A", GroupType = MachineGroupType.Line, ParentId = lineB.Id }, default)).Result);
+            Assert.IsType<BadRequestObjectResult>((await groups.Create(new MachineGroupWriteDto { Name = "Cell", GroupType = MachineGroupType.Manual, ParentId = lineB.Id }, default)).Result);
+            Assert.IsType<OkObjectResult>((await groups.Update(lineA.Id, new MachineGroupWriteDto { Name = "Line A", GroupType = MachineGroupType.Line, ParentId = plant.Id }, default)).Result);
+
+            // Org A's station in org B's line: 400; in its own line: fine.
+            var machines = new MachineController(new StationRepository(db), db).As(TestSupport.Caller("org-a", "u-a", HeimdallRoles.Engineer));
+            Assert.IsType<BadRequestObjectResult>(await machines.UpdateMachine(station.Id, new MachineUpdateDto { LineGroupId = lineB.Id }));
+            Assert.IsType<BadRequestObjectResult>((await machines.CreateMachine(new Machine { Name = "ST-A2", ProjectGroupId = lineB.Id })).Result);
+            Assert.IsType<NoContentResult>(await machines.UpdateMachine(station.Id, new MachineUpdateDto { LineGroupId = lineA.Id }));
+        }
+
+        await using var check = factory.CreateDbContext();
+        Assert.Equal(plant.Id, (await check.MachineGroups.SingleAsync(g => g.Id == lineA.Id)).ParentId);
+        Assert.Equal(lineA.Id, (await check.Machines.SingleAsync(m => m.Id == station.Id)).LineGroupId);
+        Assert.False(await check.Machines.AnyAsync(m => m.Name == "ST-A2"));
+    }
+
     // ------------------------------------------------------------------ B-9 Copia cloud sync
 
     [Fact]
@@ -48,6 +89,31 @@ public class SecurityReviewR9LowFindingsTests
             .As(TestSupport.Caller("org-a", "u-a", HeimdallRoles.Engineer)); // no e-mail claim
         var result = await controller.SyncToCopiaCloud(new SyncCloudRequest("sync-1", "key", "someone.else@factory.test", "Someone Else"), default);
         Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    // ------------------------------------------------------------------ B-12 no invented organisation
+
+    [Fact]
+    public async Task B12_AStationIsNeverCreatedForAnInventedOrganisation()
+    {
+        var factory = TestSupport.NewFactory("r9-b12");
+        var authorization = MachineGroupWriteScopeTests.BuildAuthorization();
+        await using (var db = Scoped(factory, TenantWriteScope.NoOrganizationScope))
+        {
+            // A tenant user without an organisation creates nothing (it used to land in organisation "default").
+            var tenant = new MachineController(new StationRepository(db), db, null, authorization).As(TestSupport.Caller(null, "u-x", HeimdallRoles.Engineer));
+            Assert.IsType<ForbidResult>((await tenant.CreateMachine(new Machine { Name = "ST-X" })).Result);
+        }
+        await using (var db = Scoped(factory, null))
+        {
+            // A platform administrator without an active organisation creates a station without one.
+            var platform = new MachineController(new StationRepository(db), db, null, authorization).As(TestSupport.PlatformAdmin());
+            Assert.IsType<CreatedAtActionResult>((await platform.CreateMachine(new Machine { Name = "ST-P" })).Result);
+        }
+        await using var check = factory.CreateDbContext();
+        Assert.False(await check.Machines.AnyAsync(m => m.OrganizationId == "default"));
+        Assert.Null((await check.Machines.SingleAsync(m => m.Name == "ST-P")).OrganizationId);
+        Assert.False(await check.Machines.AnyAsync(m => m.Name == "ST-X"));
     }
 
     // ------------------------------------------------------------------ D-5 report exports
@@ -91,6 +157,7 @@ public class SecurityReviewR9LowFindingsTests
         }
     }
 
+#if HEIMDALL_DEV
     // ------------------------------------------------------------------ B-11 dev snapshot seed (dev builds only)
 
     [Fact]

@@ -683,6 +683,12 @@ the platform scope: for a tenant caller `PUT /api/v1/Machine/{id}`, `PUT .../sta
 A hierarchy change needs write access to both stations: `PUT /api/v1/Machine/{id}` with a `parentMachineId` of a
 shared station, or detaching a sub-station from a shared parent, is `403` for a tenant too. Another organisation's
 station is `404` as before.
+A tenant places a station (`POST` / `PUT /api/v1/Machine`: `lineGroupId`, `subLineGroupId`, `projectGroupId`,
+`businessUnitGroupId`) only in machine groups of the station's organisation or global ones; another organisation's or
+an unknown group is `400` (security review r9 B-7). `POST /api/v1/Machine` by a caller without an active organisation
+is `403` unless the caller holds plant-wide access, whose station then has no organisation (security review r9 B-12: it
+used to be filed under the invented organisation `default`); `organization-types` likewise.
+
 Controller bindings belong to both ends: `controllerIds` on `PUT /api/v1/Machine/{id}` (and `controlledMachineIds` on
 `PUT /api/v1/ClientPc/{id}`) change only bindings whose other end the caller may change too. A tenant that adds or
 removes a shared client PC (or shared station) there gets `403` and nothing changes; bindings left as they are, and
@@ -785,7 +791,7 @@ data points `dp.<symbol path>`) to components of the station's tree, whose CAD r
 Machine groups (business units, projects, lines, sub-lines, technology fleets, customer and manual groups). Reads are global; writes (`EndpointConfigManagement`) are scoped by the group's organization: platform administrators any group, an organization's groups its members, platform-managed groups (no organization) platform and engineering administrators.
 
 * `GET` / `GET {id}`: `MachineGroupDto` (the group's columns, `groupType` as number plus `groupTypeName`, and `machineIds`: the explicit members from `machine_ids_json` and `machine_group_memberships`).
-* `POST`, `PUT {id}`: `MachineGroupWriteDto` (`name`, `description`, `parentId`, `color`, `icon`, `leadEngineerId`, `leadEngineerName`, `groupType` as name or number, `interfaceContract`, `technologyKey`, `machineIds` or `machineIdsJson`, `machineTypes` or `machineTypesJson`, `organizationId`). `PUT` replaces the fields including `groupType`; members only when the body names them. Added members must be machines the caller can see (`400` with `unknownMachineIds`; members already in the group are not re-checked). New groups belong to the caller's active organization; only platform administrators pick another (or none with `""`) or move a group.
+* `POST`, `PUT {id}`: `MachineGroupWriteDto` (`name`, `description`, `parentId`, `color`, `icon`, `leadEngineerId`, `leadEngineerName`, `groupType` as name or number, `interfaceContract`, `technologyKey`, `machineIds` or `machineIdsJson`, `machineTypes` or `machineTypesJson`, `organizationId`). `PUT` replaces the fields including `groupType`; members only when the body names them. Added members must be machines the caller can see (`400` with `unknownMachineIds`; members already in the group are not re-checked). New groups belong to the caller's active organization; only platform administrators pick another (or none with `""`) or move a group. `parentId` must name an existing group that is global or of the group's own organisation (`400` otherwise, security review r9 B-7).
 * `POST {id}/members` `{ machineIds }`, `DELETE {id}/members/{machineId}`: add / remove explicit members (both stores; Lua `add_member` / `remove_member` use the same path).
 
 ### 1.7 Active Directory & OU Governance (`/api/v1/activedirectory`)
