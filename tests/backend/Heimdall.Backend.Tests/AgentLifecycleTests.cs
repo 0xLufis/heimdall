@@ -729,6 +729,38 @@ public class AgentLifecycleTests : IClassFixture<CustomWebApplicationFactory>, I
     }
 
     [Fact]
+    public void AuditOutbox_WhenFull_RefusesNewRecords_AndThePlcWriteAuditFailsClosed()
+    {
+        // Security review r8 F9: with the broker blocked the outbox fills up; a PLC write must then be refused (the
+        // auditor's CanRecord gates every write), and a record must never be stored by dropping an older one.
+        var paths = AgentPaths.ForRoot(_root);
+        var service = NewService(paths, new AgentSession("session-audit-full", "1.0.0"), new FakeMqtt { FailPublishes = true }, new ShutdownSignalMonitor(false));
+        service.AuditOutboxQuotaBytes = 40 * 1024;
+        var auditor = new Heimdall.Agent.Daemon.Infrastructure.Plc.PlcWriteAuditor(service, () => "HW-LIFECYCLE-TEST-0001", NullLogger.Instance);
+        var at = DateTimeOffset.Parse("2026-11-26T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        Heimdall.Agent.Daemon.Infrastructure.Plc.PlcWriteAuditRecord Accepted(int i) =>
+            new("line-control", "plc.command", "cx-1", "stCommand", $"command {i}, params [0, 0, 0, 0]", "accepted", null, at, "MAIN.fbBridge.stCommand", (uint)i);
+
+        Assert.True(auditor.CanRecord(out _));
+        int recorded = 0;
+        while (auditor.CanRecord(out _) && recorded < 1000) Assert.True(auditor.Record(Accepted(++recorded)));
+        Assert.InRange(recorded, 1, 999);
+        Assert.False(auditor.CanRecord(out var reason));
+        Assert.Contains("audit outbox is full", reason, StringComparison.Ordinal);
+
+        // Records still arriving (a write made before the outbox filled) take the reserve, then are refused, never evicting.
+        int stored = recorded;
+        for (int i = 0; i < 100; i++)
+        {
+            if (!auditor.Record(Accepted(++recorded))) break;
+            stored++;
+        }
+        Assert.Equal(stored, service.PendingAuditEvents);
+        Assert.False(auditor.Record(Accepted(++recorded)));
+        Assert.Equal(stored, service.PendingAuditEvents);
+    }
+
+    [Fact]
     public void SessionTracker_BacksOffAfterRepeatedShortAbnormalRuns()
     {
         var file = Path.Combine(_root, "session.json");

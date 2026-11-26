@@ -673,6 +673,8 @@ OS confinement, so the agent's checks are the only boundary. After the security 
   extended-length paths, reserved device names and segments with a trailing dot or space are refused before the
   prefix checks, so a protected directory cannot be reached under another name. Unit-tested on the path forms; not run
   on a Windows host.
+* **PLC write audit** (F9): a write is refused, before anything is sent, when the durable audit outbox has less than
+  16 KiB left; a full outbox refuses a new record instead of dropping a queued one.
 
 ## 12. Direct Browser Access to the Backend: Module Gating and Cross-Site Requests
 

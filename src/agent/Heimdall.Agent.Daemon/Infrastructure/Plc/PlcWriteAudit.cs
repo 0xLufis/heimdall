@@ -31,8 +31,8 @@ public sealed record PlcWriteAuditRecord(
 public interface IPlcWriteAudit
 {
     /// <summary>
-    /// Whether a record can be stored durably right now (the agent knows its machine identity). A write is refused when
-    /// not, before anything is sent.
+    /// Whether a record can be stored durably right now (the agent knows its machine identity and the durable outbox has
+    /// room for it). A write is refused when not, before anything is sent.
     /// </summary>
     bool CanRecord(out string? reason);
 
@@ -125,16 +125,23 @@ public sealed class PlcWriteAuditor : IPlcWriteAudit
     public bool CanRecord(out string? reason)
     {
         reason = null;
+        bool known = false;
         try
         {
-            if (!string.IsNullOrWhiteSpace(_machineIdentifier())) return true;
+            known = !string.IsNullOrWhiteSpace(_machineIdentifier());
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException)
         {
             // not known yet
         }
-        reason = "the agent has no machine identity yet, so the write could not be audited";
-        return false;
+        if (!known)
+        {
+            reason = "the agent has no machine identity yet, so the write could not be audited";
+            return false;
+        }
+        // Fail closed when the record could not be stored (security review r8 F9: with the broker blocked, harmless writes
+        // filled the outbox, and every later write was made with its record in the agent log only).
+        return _outbox.HasRoomForAudit(out reason);
     }
 
     public bool Record(PlcWriteAuditRecord record)

@@ -264,7 +264,8 @@ if plc.read('cx-1/BridgeAckId') == id then log.info('PLC took request ' .. id) e
 **Audit.** Every call that passed the capability check is audited, accepted or refused: plugin id,
 function, driver, symbol, value, outcome (`accepted`, `refused`, or `failed` when the PLC or the connection answered an
 error after something was sent), reason, the PLC instance path and, for `plc.command`, the request id. The record goes
-to the agent log and to a durable outbox on disk (`<state>/audit-outbox`, 4 MiB, the oldest dropped first) that the
+to the agent log and to a durable outbox on disk (`<state>/audit-outbox`, 4 MiB; a full outbox refuses new records,
+none is dropped) that the
 agent publishes on its MQTT `events` topic as source `AgentPlcWrite` (level `Info` for accepted, `Warning` otherwise)
 once the broker is reachable, after the lifecycle events. Accepted and failed writes always get their own record;
 **refusals are coalesced**: at most one refusal record per second per plugin, and the same reason again at most once a
@@ -275,7 +276,8 @@ source, level, time, message); the message text holds every field, the structure
 (`heimdall.plc-write/1`) is sent but not stored by the backend. Calls refused by the rate limit are audited at most once
 per second; the others are counted and the count is in the next record. A call refused because the capability is
 missing is only logged (once per function), as for every capability. When the agent cannot audit durably (no audit
-path, no machine identity yet), writes are refused. The record is written after the PLC answered: if the agent
+path, no machine identity yet, or the audit outbox has less than 16 KiB left, e.g. while the broker is unreachable for
+long), writes are refused (security review r8 F9: before, a full outbox dropped records while the writes went on). The record is written after the PLC answered: if the agent
 crashes between the write and the record, or the disk refuses the record, the write is in the PLC but its record only
 in the agent log (or nowhere, after a crash). An unexpected error of the driver or the ADS library is recorded as
 `failed`.

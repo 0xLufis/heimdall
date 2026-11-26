@@ -38,8 +38,9 @@ public interface IAgentLifecycle
 /// The agent's durable outbox for its own audit events (contract per event source, e.g. "heimdall.plc-write/1"):
 /// queued on disk (<c>&lt;state&gt;/audit-outbox</c>) and published on the device's <c>events</c> topic by
 /// <see cref="AgentLifecycleService"/> after the lifecycle events, so an audit record survives a crash or a broker
-/// outage. Bounded by <see cref="AgentLifecycleService.AuditOutboxMaxBytes"/> (oldest dropped first; low-priority events
-/// are refused beyond half of it); kept apart
+/// outage. Bounded by <see cref="AgentLifecycleService.AuditOutboxMaxBytes"/>: a full outbox refuses new records rather
+/// than dropping queued ones (an audit record is never lost to make room), and low-priority events are refused beyond
+/// half of it; kept apart
 /// from the lifecycle outbox so audit records can never push lifecycle reports out.
 /// </summary>
 public interface IAgentAuditOutbox
@@ -49,6 +50,12 @@ public interface IAgentAuditOutbox
     /// event, when the outbox is already half full (so low-value records can never push important ones out). Never throws.
     /// </summary>
     bool EnqueueAudit(AgentEventMessage message, bool priority = true);
+
+    /// <summary>
+    /// Whether a priority record of usual size (<see cref="AgentLifecycleService.AuditRecordReserveBytes"/>) can still be
+    /// queued. An action that must be audited (a PLC write) is refused when not, before anything is done (fail closed).
+    /// </summary>
+    bool HasRoomForAudit(out string? reason);
 }
 
 /// <summary>
@@ -67,8 +74,14 @@ public interface IAgentAuditOutbox
 /// </summary>
 public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle, IAgentAuditOutbox
 {
-    /// <summary>Largest size of the audit outbox on disk; beyond it the oldest audit records are dropped.</summary>
+    /// <summary>Largest size of the audit outbox on disk; a full outbox refuses new records (none is dropped).</summary>
     public const long AuditOutboxMaxBytes = 4L * 1024 * 1024;
+
+    /// <summary>Room kept for one audit record when an audited action asks whether it may go ahead (a record is ~2 KiB).</summary>
+    public const long AuditRecordReserveBytes = 16 * 1024;
+
+    /// <summary>The audit outbox's quota in bytes (<see cref="AuditOutboxMaxBytes"/>; tests make it smaller).</summary>
+    public long AuditOutboxQuotaBytes { get; set; } = AuditOutboxMaxBytes;
 
     public static readonly TimeSpan GoodbyeTimeout = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan EvidenceTimeout = TimeSpan.FromSeconds(5);
@@ -405,15 +418,30 @@ public sealed class AgentLifecycleService : BackgroundService, IAgentLifecycle, 
         }
     }
 
+    public bool HasRoomForAudit(out string? reason)
+    {
+        reason = null;
+        if (_auditOutbox.TotalBytes + AuditRecordReserveBytes <= AuditOutboxQuotaBytes) return true;
+        reason = "the agent's audit outbox is full (the broker has not taken the queued records), so the write could not be audited";
+        return false;
+    }
+
     public bool EnqueueAudit(AgentEventMessage message, bool priority = true)
     {
         ArgumentNullException.ThrowIfNull(message);
-        if (!priority && _auditOutbox.TotalBytes >= AuditOutboxMaxBytes / 2)
+        if (!priority && _auditOutbox.TotalBytes >= AuditOutboxQuotaBytes / 2)
         {
             _logger.LogWarning("Audit outbox is half full; audit event {EventId} ({Message}) is kept in the agent log only.", message.EventId, message.Message);
             return false;
         }
-        if (_auditOutbox.TryEnqueue(Convert.ToBase64String(message.ToByteArray()), AuditOutboxMaxBytes, out var error) == null)
+        string payload = Convert.ToBase64String(message.ToByteArray());
+        // Never evict a queued audit record to make room (security review r8 F9): a full outbox refuses the new one.
+        if (_auditOutbox.TotalBytes + payload.Length + 1024 > AuditOutboxQuotaBytes)
+        {
+            _logger.LogError("Audit outbox is full; audit event {EventId} ({Message}) is kept in the agent log only.", message.EventId, message.Message);
+            return false;
+        }
+        if (_auditOutbox.TryEnqueue(payload, AuditOutboxQuotaBytes, out var error) == null)
         {
             _logger.LogWarning("Could not queue audit event {EventId}: {Error}", message.EventId, error);
             return false;
