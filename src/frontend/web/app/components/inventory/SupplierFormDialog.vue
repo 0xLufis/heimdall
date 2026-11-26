@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Creates a supplier (`POST /api/inventory/suppliers`) or replaces one's fields (`PUT /api/inventory/suppliers/{id}`).
+ * Creates a supplier (`POST /api/v1/parts-catalogue/suppliers`) or replaces one's fields (`PUT /api/v1/parts-catalogue/suppliers/{id}`).
  * ComponentManagement; the backend's refusals (400 with the reason, 403 for a shared supplier) are shown in the dialog.
  */
 import { apiV1 } from '~/utils/apiV1'

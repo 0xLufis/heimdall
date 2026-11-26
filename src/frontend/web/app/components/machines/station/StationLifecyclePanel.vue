@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Retire a station: decommission (keep its genealogy) or dismantle, with what happens to the
- * installed parts, the reason and the effective date (`POST /api/machines/{id}/decommission`).
+ * installed parts, the reason and the effective date (`POST /api/v1/machine/{id}/decommission`).
  * Shared by the station page ("Lifecycle" tab) and the station quick view.
  *
  * Props: machine. Emits `refresh` after the disposition was applied.

@@ -63,7 +63,9 @@ services:
       # tickets / stations) answer 503, so certificate and token kiosks do not work.
       - HEIMDALL_BFF_SERVICE_KEY=${HEIMDALL_BFF_SERVICE_KEY:-}
       # Rate limiting: the BFF (the frontend container, fixed address below) is the one trusted proxy, so the
-      # backend counts what it relays by the client address in X-Forwarded-For. A reverse proxy in front of the
+      # backend counts what it relays by the client address in X-Forwarded-For. It also passes the browser's /api/v1 and
+      # /hubs calls through when no reverse proxy is in front; its X-Forwarded-Host / -Proto are then the origin the
+      # cross-site request guard compares Origin with (server/utils/backendPassThrough.ts). A reverse proxy in front of the
       # BFF must be listed too, by the address the BFF sees it under (HEIMDALL_REVERSE_PROXY_ADDRESS, address or
       # CIDR; a proxy on the docker host is this network's gateway, 172.30.241.1), or every client behind
       # it shares one bucket. docs/guide/CONFIGURATION_REFERENCE.md, RateLimiting:TrustedProxies. The same list

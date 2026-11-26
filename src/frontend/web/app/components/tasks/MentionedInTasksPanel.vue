@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * "Mentioned in tasks" of an object page (ticket, station): the board tasks whose description or a comment mentions
- * it (`GET /api/tasks?mentions=<kind>:<id>`, the server checks visibility), with their state, assignee and blocker
+ * it (`GET /api/v1/tasks?mentions=<kind>:<id>`, the server checks visibility), with their state, assignee and blocker
  * flag, linking to each task and to the board filtered the same way. Renders nothing for an id that cannot be
  * mentioned (not a GUID).
  */

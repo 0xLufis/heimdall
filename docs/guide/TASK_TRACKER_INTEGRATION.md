@@ -139,7 +139,7 @@ These describe the board's behaviour; the REST contract is in the
 * The assignee picker lists the members of the task's organisation who are not suspended (the user directory); a
   stored free-text assignee stays selectable and is not changed by saving other fields. *My tasks* uses the rule of
   the *mine* overview (user id, or a free-text assignee equal to your name or e-mail).
-* Typing `@` and two characters in a description or comment opens the picker (`GET /api/tasks/mention-targets`,
+* Typing `@` and two characters in a description or comment opens the picker (`GET /api/v1/tasks/mention-targets`,
   queried 250 ms after the last keystroke; kind chips narrow it). Saved text is rendered with resolved mentions as
   links (icon and current name), unresolved tokens as grey text without a link, and `` `code` `` literally (a token
   inside code is not a mention). The right-click menu of a mention has *Show tasks mentioning this*

@@ -77,12 +77,12 @@ Navigation items and navigation groups declare their `requiredModule`. The sideb
 
 A global Nuxt route middleware intercepts route transitions. Navigating directly (e.g. via URL bookmark) to a route belonging to a disabled module safely redirects the user to `/dashboard?module_disabled=<module>` rather than triggering runtime render errors.
 
-### C. Server / BFF API Layer (`02.moduleGating.ts`, `featureFlags.ts`, `api/proxy/[...path].ts`)
+### C. Server / BFF API Layer (`02.moduleGating.ts`, `featureFlags.ts`)
 
-Nitro server middleware intercepts the BFF's own `/api/*` routes of each module; the generic proxy
-(`/api/proxy/<path>`, with or without `v1/`) checks the backend path it forwards (`moduleOfBackendPath`:
-`MaintenanceTicket`, `tickets`, `ticket-templates`, `Delegation`, `Technician`, `tasks` are ticketing; `inventory`,
-`Component`, `parts-catalogue` inventory; `Analytics`, `DiagnosticSnapshot` telemetry):
+Nitro server middleware intercepts the BFF's own `/api/*` routes of each module (`/api/tickets`, `/api/terminal/ticket`,
+`/api/integrations/task-trackers` are ticketing; `/api/inventory` inventory; `/api/telemetry` telemetry). The browser's
+direct calls on `/api/v1` (and the web origin's pass-through of them) are gated by the backend (section D); there is
+no generic BFF proxy any more:
 
 - Incoming calls to disabled module endpoints immediately return `503 Service Unavailable` with a descriptive payload:
 

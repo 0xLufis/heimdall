@@ -186,6 +186,18 @@ bun run dev
 
 Access the application at `http://localhost:3000`.
 
+**Backend calls in dev.** The app calls the backend's `/api/v1/*` on `http://localhost:3000` itself; Nitro passes
+them through to `BACKEND_API_URL` (default `http://localhost:5099`) with the browser's cookie and headers unchanged
+(`server/api/v1/[...path].ts`, `server/utils/backendPassThrough.ts`), as nginx does in production. The backend sees
+`Origin: http://localhost:3000`, an allowed dev origin (`BrowserOrigins.DevOrigins`), so its cross-site request guard
+accepts cookie requests and also its anonymous dev administrator. Open the app as `localhost` or `127.0.0.1`: from
+another host name (a LAN address) a signed-in session still works (`Sec-Fetch-Site: same-origin`), but requests
+without a session are refused instead of running as the dev administrator. The backend treats an unauthenticated
+request as the dev administrator in dev builds, so "works locally" says nothing about authorisation: a call that
+works without signing in would be 401 in production. Errors come back as the backend's `ApiError` or ProblemDetails
+(`app/utils/fetchError.ts`). The BFF's own routes (`/api/auth`, `/api/organizations`, `/api/tickets`, ...) are listed
+in `docs/architecture/FRONTEND_AND_PWA.md` 1.2.
+
 `just start frontend` (and `just dev`) additionally exports the dev feature flags from the repository's
 `.env.dev`: `HEIMDALL_ENABLE_DEV`, `HEIMDALL_ENABLE_DEBUG`, `HEIMDALL_DEBUG`, `NUXT_PUBLIC_ENABLE_DEV_FEATURES`
 and `NUXT_PUBLIC_ENABLE_DEBUG_FEATURES`. These enable the dev conveniences (the BFF's

@@ -251,7 +251,7 @@ Every query issued by EF Core automatically appends `AND (organization_id = @cur
 The backend adopts clean separation between controllers, business services, and repository layers:
 
 ```text
-  Nitro BFF / clients            Edge agents / fleet simulator                  Browsers
+  Browsers, Nitro BFF, clients   Edge agents / fleet simulator                  Browsers
   [ HTTP REST / JSON ]    [ MQTT 5 + protobuf, embedded broker :1883 ]  [ WebSockets / SignalR ]
            │                                   │                                    ▲
            ▼                                   ▼                                    │
@@ -287,8 +287,9 @@ HTTP pipeline order (`Program.cs`): CORS → module gate (`ModuleGateMiddleware`
 of a disabled module, any caller) → authentication (`BetterAuthHandler`) → cross-site request guard
 (`CrossSiteRequestGuard`: cookie and dev-administrator requests must come from the own or an allowed origin) → rate
 limiter → authorization → tenant scope → endpoints. The backend enforces module gating and CSRF itself because browsers
-call `/api/v1` and `/hubs` directly through the reverse proxy (`docs/MODULE_ARCHITECTURE.md` 4D,
-`SECURITY_AND_COMPLIANCE.md` section 12).
+call `/api/v1` and `/hubs` directly, through the reverse proxy or the web server's pass-through
+(`docs/MODULE_ARCHITECTURE.md` 4D, `SECURITY_AND_COMPLIANCE.md` section 12). The web app's Nitro server calls the
+backend only for the routes it still owns (`FRONTEND_AND_PWA.md` 1.2), with the session bearer and no tenant header.
 
 ### 4.1 Hybrid Multi-Tier Caching (`CacheService`)
 

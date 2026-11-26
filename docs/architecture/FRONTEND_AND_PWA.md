@@ -6,63 +6,106 @@ This document details the architecture, component design, reactive state composa
 
 ## 1. Application Topology & Nitro BFF
 
-The frontend is implemented as a Nuxt application with a server-side **Nitro Backend-for-Frontend (BFF)** layer. This design offloads data aggregation, session validation, and header injection from the browser client.
+The frontend is a Nuxt application. The browser calls the .NET backend's REST API (`/api/v1/*`) and SignalR hub
+(`/hubs/*`) directly on the web app's own origin, authenticated by its Better-Auth session cookie. Nitro, the Nuxt
+server, keeps only what it owns (section 1.2): sign-in and the `auth` schema, kiosk authentication, the remote-desktop
+relay, external-caller routes and a set of routes whose logic has not moved into the backend yet.
 
 **Rendering: client only (`ssr: false`).** The Vue app renders in the browser; nothing is server-rendered. Nitro still runs in development and production: it serves the HTML shell (with the per-request runtime config, e.g. `public.remoteDesktopGateway` from `server/plugins/remoteDesktopRuntimeConfig.ts`, the colour-mode script and the security headers of `routeRules`), the BFF routes, better-auth, the remote-desktop WebSocket relay and kiosk authentication. Until the JS and the locale have loaded, the shell shows `app/spa-loading-template.html` (self-contained, in the theme color-mode has already set on `<html>`). Every page fetches its data client-side. The route guard (`app/middleware/auth.global.ts`) validates the session with `GET /api/auth/get-session` on the first navigation and tells three outcomes apart: signed in, signed out (login page) and a failed check (503 from the BFF or no answer), which shows `app/error.vue` with a retry instead of a redirect to the login page. Serving the shell as static files (nginx, a CDN) would freeze the runtime config at build time and drop the headers: both would have to move first (a `/config.json` fetch, the proxy's headers).
 
 ```text
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                    BROWSER / MOBILE PWA / KIOSK TERMINAL                    │
-│                                                                             │
-│  ┌───────────────────────┐  ┌───────────────────────┐  ┌──────────────────┐ │
-│  │ Vue 3 Pages &         │  │ Composables &         │  │ IndexedDB (idb)  │ │
-│  │ Components (Kanban,   │◄─┤ Providers (useMainte- │◄─┤ cached tickets,  │ │
-│  │ Plant Map, 3D Twin,   │  │ nance, useStation-    │  │ offline mutation │ │
-│  │ Kiosk Terminal)       │  │ Telemetry, search)    │  │ queue            │ │
-│  └───────────────────────┘  └───────────────────────┘  └──────────────────┘ │
-└─────────────────┬───────────────────────────────────────────────┬───────────┘
-                  │ HTTPS /api/* (Better-Auth session cookie)     │ SignalR
-                  │                                               │ /hubs/
-                  ▼                                               │ maintenance
-┌───────────────────────────────────────────────────────────┐     │ (WebSocket,
-│              NITRO BFF SERVER LAYER (Nuxt 4)              │     │ SSE, long
-│ * Better-Auth: sessions, organizations, MFA policy        │     │ polling)
-│ * Generic proxy /api/proxy/* and domain routes            │     │
-│   (server/api/**) with the session bearer token           │     │
-│ * X-Organization-Id taken from the session only           │     │
-│ * Kiosk /api/terminal/*: token, session or X-Client-Cert  │     │
-│ * Drizzle -> PostgreSQL auth schema                       │     │
-└─────────────────────────────┬─────────────────────────────┘     │
-                              │                                   │
-                              │ HTTP REST /api/v1                 │
-                              │ (dev :5099, prod compose :5001)   │
-                              │                                   │
-                              ▼                                   ▼
+│  Vue pages and composables; IndexedDB offline cache and mutation queue      │
+└──────┬───────────────────────────────┬──────────────────────────────┬───────┘
+       │ /api/* BFF routes              │ /api/v1/*  (session cookie)  │ /hubs/*
+       │ (session cookie)               │ same origin                  │ SignalR
+       ▼                                ▼                              ▼
+┌──────────────────────────────┐  ┌──────────────────────────────────────────┐
+│ NITRO (Nuxt 4)               │  │ nginx /api/v1/ and /hubs/ locations, or  │
+│ * Better-Auth, SSO, Drizzle  │  │ Nitro's pass-through when only the web   │
+│ * kiosk /api/terminal/*      │  │ container is published                   │
+│ * remote-desktop relay       │  │ (server/utils/backendPassThrough.ts:     │
+│ * routes still with logic    │  │ cookie and browser headers unchanged, no │
+│   (section 1.2), as the user │  │ credential added, X-Forwarded-* set)     │
+│   with the session bearer    │  └──────────────────────┬───────────────────┘
+└──────────────┬───────────────┘                         │
+               │ /api/v1 (bearer)                        │
+               ▼                                         ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                             CENTRAL BACKEND API                             │
-│          (ASP.NET Core 10: REST /api/v1, SignalR /hubs/maintenance,         │
-│                embedded MQTT 5 broker; PostgreSQL 18, Redis)                │
+│  ASP.NET Core 10: session cookie / bearer validation (BetterAuthHandler),   │
+│  module gate (503 ModuleDisabled), cross-site request guard (403            │
+│  CrossSiteRequestRejected), policies, tenant query filters; MQTT broker     │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 1.1 Nitro BFF Reverse Proxy (`server/api/proxy/[...path].ts`)
+### 1.1 Direct calls to the backend (`app/utils/apiV1.ts`)
 
-Browser clients do not connect directly to internal backend microservice ports. All API communication flows through the Nitro BFF reverse proxy:
+The app calls the backend through one entry point: `apiV1(path, options)` (`$fetch` on `/api/v1/<path>`),
+`apiV1Path()` and the `apiV1Url` tagged template (each interpolated value is encoded as one path segment; paths that
+would leave `/api/v1` throw). Nothing is caught there: a refusal rejects with the backend's body as `data`, an
+`ApiError` (`code`, `codeName`, `message`, `details`) or an ASP.NET ProblemDetails, and `app/utils/fetchError.ts`
+reads both (`fetchErrorMessage`, `apiErrorOf`, `isRequestRefused`). The backend's own guards get wording a user can
+act on: `ModuleDisabled` (503, code 5004) names the module, `CrossSiteRequestRejected` (403, code 3017) says to reload
+Heimdall from its usual address. There is no fallback onto a cached or local copy.
 
-1. Validates the active user session cookie via Better-Auth.
-2. Extracts the user's active tenant organization ID from session state.
-3. Injects `Authorization: Bearer <token>` and `X-Organization-Id: <org_id>` request headers.
-4. Forwards the request to the central backend API and streams the response back to the browser.
+How the request reaches the backend, in every deployment on the web app's own origin:
 
-### 1.2 Tenancy of the BFF's in-process stores
+- **`nuxi dev` and a deployment that publishes only the frontend container:** Nitro's pass-through
+  (`server/api/v1/[...path].ts`, `server/routes/hubs/[...path].ts`, both `server/utils/backendPassThrough.ts`). It
+  forwards method, query, the streamed body (up to the largest backend limit, 50 MiB plus multipart overhead), the
+  cookie and the browser headers (`Origin`, `Referer`, `Sec-Fetch-*`, `Accept`) unchanged, adds no credential (no
+  bearer, service key or `X-Organization-Id`), drops client-sent forwarding headers and the BFF-only headers (service
+  key, workstation certificate), and sets `X-Forwarded-For` (received chain plus socket peer), `X-Forwarded-Host` and
+  `X-Forwarded-Proto` from what it received first-hand. The backend believes the forwarding headers because the
+  frontend container is `RateLimiting:TrustedProxies[0]` in the compose files. Answers, refusals included, come back
+  unchanged; a read without response headers within 10 s is 504, an unreachable backend 502; nothing is retried.
+  `/api/v1` is outside the BFF's session guard (the backend authenticates).
+- **With the documented nginx** (`docs/guide/PRODUCTION_AND_STAGING_GUIDE.md`): `/api/v1/` and `/hubs/` go straight to
+  the backend.
+
+In dev the browser's `Origin` is `http://localhost:3000`, which is on the backend's dev origin list
+(`BrowserOrigins.DevOrigins`); every current browser also sends `Sec-Fetch-Site: same-origin`, which the cross-site
+request guard accepts first. The SignalR WebSocket in dev still connects to `localhost:5099` directly
+(`SIGNALR_HUB_URL`), as before.
+
+### 1.2 What Nitro still serves, and why
+
+Everything else the app needs is a backend endpoint called on `/api/v1`. A BFF route that only relayed a backend
+call was deleted; one whose check the backend lacked was deleted after the check moved into the backend.
+
+| Routes | Why they stay in Nitro |
+| --- | --- |
+| `/api/auth/**` (Better-Auth, SSO status), `/admin/studio/**` (Identity Studio) | Nitro owns sign-in, SSO providers, session issuing and the `auth` schema (better-auth). |
+| `/api/organizations/**`, `/api/invitations/{token}`, `/api/users`, `/api/users/{id}/permissions`, `/api/user/mfa/**`, `/api/user/preferences/**`, `/api/security-groups/evaluate` | Drizzle-owned data in the `auth` schema (organisations, members, invitations, MFA enrolment with field encryption, preferences). |
+| `/api/terminal/**` | Kiosk authentication (terminal tokens, mTLS certificate header, the BFF service key). |
+| `/api/remote-desktop/{controllerId}` (WebSocket) | The noVNC relay. |
+| `/api/health`, `/api/ready` | Container probes. |
+| `/api/v1/automation/security-groups/**`, `/api/v1/certificatemanagement/{crl,ocsp}`, `/api/integrations/task-trackers/webhooks/{id}` | External callers: the presented automation key only, anonymous PKI data, signed webhooks; forwarded without session credentials. |
+| `/api/tickets`, `/api/tickets/page`, `/api/tickets/{id}` (GET, PATCH), `.../comments`, `.../attachments` (GET, POST, DELETE), `.../reserve`, `.../qr-pickup` | The ticket decoration cache: fields the backend has no column for yet (`docs/TODO/TODO.md`, "Ticket decoration cache"). |
+| `/api/tickets/templates` (POST, PUT), `/api/tickets/templates/import` | `targetKanbanState` is forced to `Open` only here; the standard catalogue seed lives in the BFF. |
+| `/api/machine-groups` (GET, POST), `/api/machine-groups/{id}` (PATCH), `/api/machine-groups/overview`, `/api/machine-groups/{id}/overview` | The PATCH merges a partial body onto the stored group (a direct PUT would reset fields and a platform administrator's organisation); the list reshapes the DTO (`machineTypes`, aliases); the overviews aggregate four reads. |
+| `/api/machines` (GET), `/api/machines/{id}/model-3d` (PUT) | The list hides decommissioned stations and filters by group (several callers rely on it); the model link is checked for `..` and a glTF extension only here. |
+| `/api/inventory/**` (parts, registry, indexing, machine import, templates create / patch / tree, spare parts) | Reshaping into the app's part model, document parsing, facets and template instances computed from the whole inventory, and business rules the backend lacks (cost centre on use, lifecycle states, serialize justification, the edit field list). |
+| `/api/pki/ca/self-signed`, `/api/pki/ca/csr`, `/api/pki/certificates` (POST), `/api/pki/certificates/{id}/revoke`, `/api/pki/trust-store` (POST) | Input checks the backend does not make yet (subject DN, revocation reason, validity, notes length, `Cache-Control: no-store` on the PKCS#12 answer). |
+| `/api/clients/{id}/plugin-control` | Narrows the fields per plugin operation before they enter the signed command. |
+| `/api/telemetry/{config,templates,dispatch,metrics,catalog}` | Gated by the telemetry module here; the backend serves the underlying settings and commands under Core. |
+| `/api/dashboard/summary` | Cross-module aggregation (tickets, client PCs, stock) with the organisation's time zone. |
+| `/api/integrations/teams/ooo` | Simulated Teams presence (dev builds). |
+
+The module gate of these routes is `server/middleware/02.moduleGating.ts`; calls on `/api/v1` are gated by the
+backend.
+
+### 1.3 Tenancy of the BFF's in-process stores
 
 Nitro keeps some state in process memory (`server/utils/*Store.ts`). Anything that holds tenant data is scoped by the caller's session, never by a request header or body:
 
-- **Tickets** (`server/utils/ticketsStore.ts`, `server/utils/ticketAccess.ts`): the backend is the source of truth for reads. `GET /api/tickets` returns what `GET /api/v1/tickets` returns to the caller (the backend's tenant filter); `GET /api/tickets/{id}` and every write route re-read the ticket from the backend as the caller first, so a cached copy never answers for a caller the backend would refuse (404, the same as a missing ticket). The cache keeps what the backend has no column for (the exact fields are listed in `docs/TODO/TODO.md`, "Ticket decoration cache"), partitioned by `organizationId`; it holds no tickets of its own (the BFF-only dev kiosk and infrastructure-alert tickets were removed: the dev kiosk's tickets are created by the backend's development administrator, `POST /api/v1/tickets` without credentials, dev builds only). Comments are the backend's (`GET/POST /api/v1/tickets/{id}/comments`, author = the session user; `ticketCommentsBackend.ts`): `GET /api/tickets/{id}` answers with them, the cache only adds the author's user id, transition and attachment links and its own status-transition notes. Attachments are the backend's too (`ticketAttachmentsBackend.ts`): `POST /api/tickets/{id}/attachments` takes multipart `file` (+ optional `commentId`, 10 MB) and forwards it to `POST /api/v1/tickets/{id}/attachments` as the caller, `GET /api/tickets/{id}/attachments[/{attachmentId}]` lists / streams them, `DELETE .../{attachmentId}` removes one; the BFF holds no file content. The uploaders keep a picked image as a data URL for the preview and upload it as a file (`app/utils/ticketAttachmentUpload.ts`; PNG/JPEG/WebP/GIF, no SVG). Service journal entries come from `GET /api/tickets/{id}/service-logs` and `GET /api/machines/{id}/service-logs` (backend `machine_service_logs`, `?limit=&before=`). SLA due dates are set by the backend on creation and compliance / breached counts come from `GET /api/v1/analytics/fleet-summary` (`app/utils/ticketSla.ts`); the web app computes neither. Kiosk tickets are created by the backend (`POST /api/v1/terminal/tickets` for workstation kiosks, `POST /api/v1/tickets` as the operator). A `TicketScope` mirrors `TenantScopeMiddleware`: platform administrators (SystemAdministration) see every partition, other callers their organisation plus global tickets (`organizationId` null), callers without an organisation only global ones. A cached ticket whose organisation the backend did not name is filed as `UNASSIGNED_ORGANIZATION` (platform administrators and that station's kiosk only), so an unknown organisation fails closed. Only while the backend is unreachable does the list answer from the caller's partitions alone (`backendAvailable: false`); a backend 401 / 403 is passed on, not answered from the cache. `PATCH` bodies cannot set `id`, `organizationId` or the comment / attachment / history collections.
-- **Station 3D models** (`server/api/machines/[id]/model*`): `PUT /api/machines/{id}/model` streams a multipart `file` (.glb / .gltf / .stl, 50 MB; the UI uploads glTF only, which the viewer shows) to the backend's `PUT /api/v1/machine/{id}/model`, which stores it and points the station's `model3dUrl` at `/api/v1/machine/{id}/model`; `GET /api/machines/{id}/model` streams it back (the 3D twin maps that backend path to the BFF route, `stationModelViewUrl`), `DELETE` removes it. `PUT /api/machines/{id}/model-3d` links a same-origin glTF path instead (backend `PUT /api/v1/machine/{id}/model-3d`; no 501 fallback any more). Writes need `EndpointConfigManagement`.
-- **Component telemetry** (`server/api/machines/[id]/component-telemetry/*`, `app/utils/componentTelemetry.ts`): `GET /api/machines/{id}/component-telemetry` (components with bound metrics and their latest values, `live` or `history`), `GET/PUT .../bindings` (`{ bindings: [{ componentId, metric, label?, unit? }] }`, replaces all; PUT `EndpointConfigManagement`, validated in the BFF too) pass through to the backend's `/api/v1/machine/{id}/component-telemetry`. The station's 3D twin polls it (`useComponentTelemetry`, 10 s) and shows each component's values in the node's HUD card (matched by CAD handle, slot or device tag); the 3D tab has a binding editor for endpoint managers.
-- **Ticket templates** (`/api/tickets/templates*`): pass-through to the backend's `/api/v1/ticket-templates` as the caller (GET with `category` / `machineType` / `search`, POST, PUT by GUID `id`, `DELETE /api/tickets/templates/{id}`; writes `FunctionalSettingsManagement`; `ticketTemplatesBackend.ts`). `POST /api/tickets/templates/import` forwards `{ templates }` or, with `{ seed: true }`, the former BFF seed catalogue (`ticketTemplateSeed.ts`) to the backend's upsert-by-error-code import; the templates page offers it as "Import standard catalogue". The `.TcDUT` export is built in the browser.
-- **Parts catalogues** (`partsCatalogueBackend.ts`): suppliers (`/api/inventory/suppliers`, `PUT/DELETE .../{id}`), asset templates (`/api/inventory/templates*`) and machine spare-part policies (`/api/inventory/spare-parts`, `POST .../policies`, `DELETE .../policies/{id}`) pass through to the backend's `/api/v1/parts-catalogue` as the caller (catalogue keys = the former BFF ids; writes `ComponentManagement`). The BFF adds each template's `instances` (the backend inventory items linked to it) and the reporting totals; a policy's stock and coverage are the backend's for parts that are backend inventory items, else `onHandSpares: null` and `coverageStatus: 'unknown'` (no stock is counted anywhere else). The BFF holds no parts of its own (the BFF-local parts store was removed, review ssr-bff 4.1).
+- **Tickets** (`server/utils/ticketsStore.ts`, `server/utils/ticketAccess.ts`): the backend is the source of truth for reads. `GET /api/tickets` returns what `GET /api/v1/tickets` returns to the caller (the backend's tenant filter); `GET /api/tickets/{id}` and every write route re-read the ticket from the backend as the caller first, so a cached copy never answers for a caller the backend would refuse (404, the same as a missing ticket). The cache keeps what the backend has no column for (the exact fields are listed in `docs/TODO/TODO.md`, "Ticket decoration cache"), partitioned by `organizationId`; it holds no tickets of its own (the BFF-only dev kiosk and infrastructure-alert tickets were removed: the dev kiosk's tickets are created by the backend's development administrator, `POST /api/v1/tickets` without credentials, dev builds only). Comments are the backend's (`GET/POST /api/v1/tickets/{id}/comments`, author = the session user; `ticketCommentsBackend.ts`): `GET /api/tickets/{id}` answers with them, the cache only adds the author's user id, transition and attachment links and its own status-transition notes. Attachments are the backend's too (`ticketAttachmentsBackend.ts`): `POST /api/tickets/{id}/attachments` takes multipart `file` (+ optional `commentId`, 10 MB) and forwards it to `POST /api/v1/tickets/{id}/attachments` as the caller, `GET /api/tickets/{id}/attachments` lists them and the browser downloads one from the backend (`/api/v1/tickets/{id}/attachments/{fileId}`), `DELETE .../{attachmentId}` removes one; the BFF holds no file content. The uploaders keep a picked image as a data URL for the preview and upload it as a file (`app/utils/ticketAttachmentUpload.ts`; PNG/JPEG/WebP/GIF, no SVG). Service journal entries come from the backend directly (`GET /api/v1/tickets/{id}/service-logs`, `GET /api/v1/Machine/{id}/service-logs?limit=&before=`). SLA due dates are set by the backend on creation and compliance / breached counts come from `GET /api/v1/analytics/fleet-summary` (`app/utils/ticketSla.ts`); the web app computes neither. Kiosk tickets are created by the backend (`POST /api/v1/terminal/tickets` for workstation kiosks, `POST /api/v1/tickets` as the operator). A `TicketScope` mirrors `TenantScopeMiddleware`: platform administrators (SystemAdministration) see every partition, other callers their organisation plus global tickets (`organizationId` null), callers without an organisation only global ones. A cached ticket whose organisation the backend did not name is filed as `UNASSIGNED_ORGANIZATION` (platform administrators and that station's kiosk only), so an unknown organisation fails closed. Only while the backend is unreachable does the list answer from the caller's partitions alone (`backendAvailable: false`); a backend 401 / 403 is passed on, not answered from the cache. `PATCH` bodies cannot set `id`, `organizationId` or the comment / attachment / history collections.
+- **Station 3D models**: the browser uploads a multipart `file` (.glb / .gltf / .stl, 50 MB; the UI uploads glTF only, which the viewer shows) to the backend's `PUT /api/v1/machine/{id}/model`, which stores it and points the station's `model3dUrl` at `/api/v1/machine/{id}/model`; the 3D twin loads it from there (a link saved as the former BFF path `/api/machines/{id}/model` is mapped to it, `stationModelViewUrl`), `DELETE` removes it. `PUT /api/machines/{id}/model-3d` (BFF) links a same-origin glTF path instead (backend `PUT /api/v1/machine/{id}/model-3d`). Writes need `EndpointConfigManagement`.
+- **Component telemetry** (`app/utils/componentTelemetry.ts`): the browser reads `GET /api/v1/machine/{id}/component-telemetry` (components with bound metrics and their latest values, `live` or `history`) and `GET/PUT .../bindings` (`{ bindings: [{ componentId, metric, label?, unit? }] }`, replaces all; PUT `EndpointConfigManagement`; the editor normalises the rows first, the backend validates them). The station's 3D twin polls it (`useComponentTelemetry`, 10 s) and shows each component's values in the node's HUD card (matched by CAD handle, slot or device tag); the 3D tab has a binding editor for endpoint managers.
+- **Ticket templates**: the browser reads, deletes and lists versions on the backend's `/api/v1/ticket-templates` directly; POST and PUT by GUID `id` go through the BFF (`/api/tickets/templates`, which forces `targetKanbanState` to `Open`; writes `FunctionalSettingsManagement`; `ticketTemplatesBackend.ts`). `POST /api/tickets/templates/import` forwards `{ templates }` or, with `{ seed: true }`, the former BFF seed catalogue (`ticketTemplateSeed.ts`) to the backend's upsert-by-error-code import; the templates page offers it as "Import standard catalogue". The `.TcDUT` export is built in the browser.
+- **Parts catalogues** (`partsCatalogueBackend.ts`): suppliers and template deletion are called on the backend's `/api/v1/parts-catalogue` directly; asset template create / patch / tree (`/api/inventory/templates*`) and machine spare-part policies (`/api/inventory/spare-parts`, `POST .../policies`) go through the BFF as the caller (catalogue keys = the former BFF ids; writes `ComponentManagement`). The BFF adds each template's `instances` (the backend inventory items linked to it) and the reporting totals; a policy's stock and coverage are the backend's for parts that are backend inventory items, else `onHandSpares: null` and `coverageStatus: 'unknown'` (no stock is counted anywhere else). The BFF holds no parts of its own (the BFF-local parts store was removed, review ssr-bff 4.1).
 - **Install-wide, not tenant data**: the AD mock and the dev demo fleet used by the kiosk (dev builds only). The MFA policy, automation API keys and security-group mappings live in the backend; MFA enrolment in PostgreSQL (`auth` schema).
 
 ---
@@ -158,7 +201,7 @@ const connection = new HubConnectionBuilder()
 
 Who carries the cookie to the backend (`BetterAuthHandler.ResolveSessionToken`, hub policy `MaintenanceOperations`):
 
-- **HTTP legs through the BFF** (`server/routes/hubs/[...path].ts`: negotiate, Server-Sent Events, long polling): the BFF converts the session into `Authorization: Bearer` plus the session's `X-Organization-Id` (`backendAuthHeaders`) and drops the cookie jar and any client tenant header.
+- **HTTP legs on the web origin** (`server/routes/hubs/[...path].ts`: negotiate, Server-Sent Events, long polling): the same pass-through as `/api/v1` (section 1.1). The browser's session cookie goes to the backend unchanged; the backend's cross-site request guard checks every `/hubs` request and `MaintenanceHub` requires `MaintenanceOperations`. Bodies are limited to 1 MiB, with no response time limit (long polling waits by design).
 - **WebSocket**: development goes through Vite's `/hubs` proxy (`ws: true`) or straight to `localhost:5099` (same site, the cookie is sent); production routes `/hubs/` to the backend in the reverse proxy, which receives the cookie itself. Behind HTTPS Better-Auth names the cookie `__Secure-better-auth.session_token`; the BFF reads both names (`server/utils/sessionCookie.ts`), the backend so far only the unprefixed one. Until the backend accepts the prefixed name, an HTTPS deployment whose reverse proxy sends `/hubs/` straight to the backend gets 401 from the hub; routing `/hubs/` to Nuxt instead works over SSE / long polling (the BFF route cannot upgrade WebSockets).
 
 **Per-station subscriptions.** The hub sends station telemetry to the organisation-wide station group unless the connection calls `SubscribeStations(ids)` (then only those stations; `Unsubscribe()` returns to the organisation-wide group; other events are unaffected). One hub connection serves the whole app, so the provider keeps a registry (`app/utils/stationSubscriptions.ts`): a single-station view (`useTelemetryStream`, e.g. the kiosk terminal) asks for its station GUID and releases it on switch / leave; a fleet view (the station KPI store behind the map, station grid and telemetry hub) holds the organisation-wide telemetry, which wins while it is mounted. The provider applies the difference after connecting and on every change, and again from scratch after each reconnect (the server forgets a connection's groups). `TelemetryReceived` (`TelemetryBroadcastDto`, every agent report) updates the controller's last seen, disk and CPU / RAM averages in the shared list (`app/utils/controllerTelemetry.ts`); `InventoryUpdated` only fires when the inventory changed.
@@ -171,7 +214,7 @@ The backend sends these `IMaintenanceClient` events to the caller's organization
 - `StatusChanged`: Moves the target ticket to its new status column in real time.
 - `ReceiveNotification`: Shows a server notification.
 - `InventoryUpdated`, `TelemetryReceived`: Controller inventory and system-info updates (also sent on agent lifecycle changes). Item changes (create, edit, stock movement, delete) send `InventoryUpdated` with `itemIds`; `useInventoryLive` coalesces the events of a 3 s window into one `InventoryChange` (`itemIds: null` when any event named none) and the registry refetches its loaded window only when a loaded row, the row set or an unnamed change is involved, else just its counts.
-- `AgentLifecycleChanged` (`AgentLifecycleBroadcastDto`: client PC, phase `started` / `online` / `stopping` / `connection_lost` / `recovered` (the running agent restored or set aside damaged files), folded state `online` / `stopped` / `offline`, stop reason, previous-run classification): `useControllers` updates the controller in the shared list at once (`app/utils/agentLifecycle.ts`), so a graceful stop shows as "Stopped" and a lost connection as "Offline" without waiting for the heartbeat window; an unknown client PC reloads the list. The stored state is read from `systemMetadata.AgentLifecycle` on load. The selected controller's details panel (`ControllerTelemetryCard` → `AgentLifecycleTimeline`) shows a lifecycle timeline: the last report of each phase from `systemMetadata.AgentLifecycle` (`LastStart` with the previous run's classification, cause, initiator, downtime and crash summary; `LastStop` with reason and initiator; `LastConnectionLost`, the MQTT last will; `LastOnline`) plus the live reports of the session, colour-coded by how the previous run ended (crash red, power loss / OS crash dark red, killed / unreported OS shutdown amber). The panel also loads the full history from `GET /api/v1/ClientPc/{id}/agent-events?source=AgentLifecycle&take=50` (through `/api/proxy`, `useAgentLifecycleHistory`; "Older reports" pages back with `before=` the oldest timestamp) and merges it with the summary and the live reports, each report once (`mergeTimelines`).
+- `AgentLifecycleChanged` (`AgentLifecycleBroadcastDto`: client PC, phase `started` / `online` / `stopping` / `connection_lost` / `recovered` (the running agent restored or set aside damaged files), folded state `online` / `stopped` / `offline`, stop reason, previous-run classification): `useControllers` updates the controller in the shared list at once (`app/utils/agentLifecycle.ts`), so a graceful stop shows as "Stopped" and a lost connection as "Offline" without waiting for the heartbeat window; an unknown client PC reloads the list. The stored state is read from `systemMetadata.AgentLifecycle` on load. The selected controller's details panel (`ControllerTelemetryCard` → `AgentLifecycleTimeline`) shows a lifecycle timeline: the last report of each phase from `systemMetadata.AgentLifecycle` (`LastStart` with the previous run's classification, cause, initiator, downtime and crash summary; `LastStop` with reason and initiator; `LastConnectionLost`, the MQTT last will; `LastOnline`) plus the live reports of the session, colour-coded by how the previous run ended (crash red, power loss / OS crash dark red, killed / unreported OS shutdown amber). The panel also loads the full history from `GET /api/v1/ClientPc/{id}/agent-events?source=AgentLifecycle&take=50` (called directly on `/api/v1`, `useAgentLifecycleHistory`; "Older reports" pages back with `before=` the oldest timestamp) and merges it with the summary and the live reports, each report once (`mergeTimelines`).
 - `PlcMemoryReceived`: A PLC memory block's descriptor changed.
 - `StationTelemetryReceived`, `StationOscillationReceived`: Station KPIs and live dynamics for the plant map, station cards and the 3D twin.
 - `AlertRaised` (`AlertRaisedBroadcastDto`): a backend alert rule fired; `useAlertRules` prepends it to the alert feed. Rules are stored and evaluated by the backend only (`/api/v1/alert-rules`, `/api/v1/alerts`, acknowledge with `POST /api/v1/alerts/{id}/acknowledge`; mapping in `app/utils/alertRules.ts`); the rules page's sandbox only previews which stored metric rules a sample would trip.
@@ -215,7 +258,7 @@ When network connectivity returns (`window.addEventListener('online')`):
 ### 4.3 Service Worker (`public/sw.js`)
 
 - **Pre-caches**: Core application shell, stylesheets, icons, and fonts.
-- **Network-First Strategy**: Applies to dynamic `/api/proxy/*` data routes, falling back to cached responses when offline.
+- **Network-First Strategy**: Applies to every `/api/*` GET, the BFF's routes and the backend's `/api/v1/*` alike, falling back to cached responses when offline.
 - **Cache-First Strategy**: Applies to static assets, SVG icons, and plant DXF layout files.
 
 ---
@@ -346,7 +389,7 @@ controller filter field) are separate and stay page-local. User documentation: U
 | `utils/launcher/launcherRanking.ts` | `match x provider weight + exact-id boost + frecency x 0.35`; groups ordered by their best hit, deduped by frecency key |
 | `utils/launcher/fuzzyMatch.ts` | fzf v1-style subsequence scoring (boundary / camelCase / consecutive bonuses, gap penalties), multi-token AND over fields, highlight positions |
 | `utils/launcher/launcherQuery.ts` | Scopes and keywords (`t s c i u g` + space, `> = ?`), Tab completion |
-| `utils/launcher/entitySearch.ts` | Client of `GET /api/search`: coalesces the kinds asked in one tick into one request, abortable; reads per-kind paging |
+| `utils/launcher/entitySearch.ts` | Client of `GET /api/v1/search`: coalesces the kinds asked in one tick into one request, abortable; reads per-kind paging |
 | `utils/launcher/entityResults.ts` | Backend hits -> results; the action panel is `buildContextMenuActions` (same rules as the right-click menu) plus copy / QR / assign to me; preview fields from the hit |
 | `utils/launcher/entityProviders.ts`, `localProviders.ts`, `luaActionsProvider.ts` | Built-in runners: stations, tickets (+ QR payloads), controllers, people, inventory; pages (from the sidebar menus), commands, calculator / units, help, recent, current page; Lua `ActionButton` extensions |
 | `utils/launcher/frecency.ts` | Frecency maths and the validator the BFF shares |
@@ -408,7 +451,7 @@ leaves the launcher open. Results must not hold reactive data. A new keyword sco
 
 ### 7.3 Backend contract
 
-`GET /api/search?q=&kinds=&limit=&offset=` (BFF -> `GET /api/v1/search`, tenant-scoped, trigram-indexed)
+`GET /api/v1/search?q=&kinds=&limit=&offset=` (called directly, tenant-scoped, trigram-indexed)
 returns one list per kind plus `paging.<kind> = { offset, count, hasMore }`. Hits carry what the
 preview and actions need: stations their controller and open-ticket count, controllers their CAD handle
 and station, tickets station id / handle / controller / line stop / SLA / reservation, inventory stock

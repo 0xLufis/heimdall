@@ -100,7 +100,7 @@ it again only when a level it has not announced yet becomes due. Changed tickets
 
 ## API
 
-`/api/v1/escalations` (BFF: `/api/escalations/...`, forwarded as the caller, allow-listed) - see
+`/api/v1/escalations` (called by the web app directly on its own origin) - see
 [API reference §1.17](../api/API_REFERENCE.md).
 
 ## Lua

@@ -1,5 +1,5 @@
 /**
- * Client of the global entity search (`GET /api/search` -> backend `GET /api/v1/search`,
+ * Client of the global entity search (`GET /api/v1/search` on the web origin,
  * tenant-scoped there), shared by the launcher's entity providers and the full results page.
  *
  * The station, controller, ticket, people and inventory providers each ask for their own kind;

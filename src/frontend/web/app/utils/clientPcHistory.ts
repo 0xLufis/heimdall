@@ -1,6 +1,6 @@
 /**
  * Client PC history as the page reads it: resource metrics per minute or bucket
- * (`GET /api/clients/{id}/metrics`) and the agent command list (`GET /api/clients/{id}/commands`).
+ * (`GET /api/v1/ClientPc/{id}/metrics`) and the agent command list (`GET /api/v1/AgentCommand/{id}`).
  *
  * Metrics: `resolution=auto` answers per-minute points for short windows and buckets (300, 900,
  * 3600, 21600 or 86400 s) for longer ones: the point spacing is read from `resolutionSeconds`, not

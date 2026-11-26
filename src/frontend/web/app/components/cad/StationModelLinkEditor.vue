@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Edits a station's 3D model: upload a glTF file (`PUT /api/machines/{id}/model`, stored by the
+ * Edits a station's 3D model: upload a glTF file (`PUT /api/v1/machine/{id}/model`, stored by the
  * backend, which points the station's `model3dUrl` at it) or link a same-origin glTF path
  * (`PUT /api/machines/{id}/model-3d`). Endpoint managers only.
  */

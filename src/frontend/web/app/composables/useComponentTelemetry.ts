@@ -4,7 +4,7 @@ import type { StationComponentTelemetry } from '~/utils/componentTelemetry'
 import { asFetchError } from '~/utils/fetchError'
 
 /**
- * Per-component telemetry of one station (`GET /api/machines/{id}/component-telemetry`), refreshed
+ * Per-component telemetry of one station (`GET /api/v1/machine/{id}/component-telemetry`), refreshed
  * every `intervalMs` while mounted. Per caller (no shared state); `null` until the first answer or
  * when the station has no bindings / is not a backend station.
  */

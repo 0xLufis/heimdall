@@ -14,7 +14,7 @@
  *     it). Only a backend without the id is matched by time instead, and the row says so.
  *
  * Data: `POST /api/v1/plugin/{id}/push/agent/{clientPcId}` (PluginManagement),
- * `GET /api/clients/{id}/commands` for the delivery state, the client PC list for what agents report.
+ * `GET /api/v1/AgentCommand/{id}` for the delivery state, the client PC list for what agents report.
  */
 import { apiV1 } from '~/utils/apiV1'
 import { computed, ref, watch } from 'vue'

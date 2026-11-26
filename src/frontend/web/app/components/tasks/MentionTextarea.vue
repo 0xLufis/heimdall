@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * A textarea for task descriptions and comments with the mention picker: typing `@` and at least two characters
- * lists matching people, tickets, stations, parts, tasks, controllers and groups (`GET /api/tasks/mention-targets`,
+ * lists matching people, tickets, stations, parts, tasks, controllers and groups (`GET /api/v1/tasks/mention-targets`,
  * debounced), kind chips narrow the list, ArrowUp / ArrowDown move, Enter or Tab inserts the candidate's token
  * (`@[label](kind:id)`), Escape closes. Ctrl / Cmd + Enter emits `submit`.
  */

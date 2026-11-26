@@ -8,7 +8,7 @@
  * Secret values: nothing is pre-filled (the server does not know the effective configuration, and the agent answers
  * secrets as `***`); a secret field is a password input and is sent only when typed in; nothing typed is shown back.
  *
- * Data: `POST /api/clients/{id}/plugin-control` (EndpointConfigManagement), `GET /api/clients/{id}/commands`.
+ * Data: `POST /api/clients/{id}/plugin-control` (EndpointConfigManagement), `GET /api/v1/AgentCommand/{id}`.
  */
 import { apiV1 } from '~/utils/apiV1'
 import { computed, ref, watch } from 'vue'

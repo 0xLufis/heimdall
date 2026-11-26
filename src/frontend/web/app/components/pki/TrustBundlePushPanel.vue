@@ -12,7 +12,7 @@ import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import { describeTrustBundlePush, trustBundlePushRequest, type TrustBundlePushResult } from '~/utils/agentTrustBundle'
 
 /**
- * Re-pushes the current trust bundle to the agents (`POST /api/pki/trust-bundle/push` → the backend's
+ * Re-pushes the current trust bundle to the agents (`POST /api/v1/certificatemanagement/trust-bundle/push`, the backend's
  * `certificatemanagement/trust-bundle/push`): a signed configuration change that sets only
  * `TrustedCaCertificatesPem`. Trust-store changes already push automatically; this covers agents
  * that were offline or freshly enrolled. IT administrators reach their organisation's agents;
