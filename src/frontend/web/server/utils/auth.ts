@@ -12,7 +12,7 @@ import { isExplicitDevMode, isSsoSimulationEnabled } from './devMode'
 import { getCurrentAuthContext } from '@better-auth/core/context'
 import { applyDirectoryMemberships, directoryGroupsFromProfile, directoryProvisioningOf, rememberDirectoryGroups } from './directoryRoleMapping'
 import { isSingleTenantDirectory } from './invitationRules'
-import { productionAuthSecretProblem } from './authSecret'
+import { productionAuthSecretProblem, productionAuthUrlProblem } from './authSecret'
 import { ssoSimulation } from '../dev/ssoSimulationPlugin'
 import { evictBackendSessionCache, evictBackendSessionCacheForUser, resolveDefaultOrganizationId } from './sessionSync'
 import { DEFAULT_ROLE, USER_ADMIN_ROLES, canManageOrganizations } from '../../shared/roles'
@@ -84,19 +84,26 @@ if (isProduction) {
   }
 }
 
+// The public origin (security review r9 S1): Better-Auth trusts only this origin for cookie requests, sets the
+// `__Secure-` session cookie only for an https URL, and builds the SSO redirect URIs from it.
+if (isProduction) {
+  const problem = productionAuthUrlProblem(process.env.BETTER_AUTH_URL)
+  if (problem) {
+    throw new Error(`CRITICAL SECURITY CONFIGURATION ERROR: ${problem}. Set BETTER_AUTH_URL to the public origin of the web app (e.g. https://heimdall.plant.example).`)
+  }
+}
+
 const authSecret = rawAuthSecret || 'heimdall-default-dev-secret-key-32-chars-min-security'
 
 export const auth = betterAuth({
   secret: authSecret,
   baseURL: process.env.BETTER_AUTH_URL || 'http://localhost:3000',
-  security: {
-    allowedOrigins: [
-      'http://localhost:3000',
-      'http://127.0.0.1:3000',
-      'http://localhost:5099',
-      'http://127.0.0.1:5099'
-    ]
-  },
+  // Besides baseURL (always trusted) and BETTER_AUTH_TRUSTED_ORIGINS (Better-Auth reads it itself): the local dev
+  // servers outside production. Better-Auth 1.7 has no `security.allowedOrigins` option; the list that stood here
+  // under that name was never read.
+  trustedOrigins: isProduction
+    ? []
+    : ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://localhost:5099', 'http://127.0.0.1:5099'],
   database: drizzleAdapter(useDb(), {
     provider: 'pg',
     schema: hbSchema

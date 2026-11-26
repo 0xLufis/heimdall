@@ -115,6 +115,10 @@ services:
       - HEIMDALL_MODULE_TELEMETRY=${HEIMDALL_MODULE_TELEMETRY:-}
       # Browser-facing: same origin, routed to the backend by the reverse proxy (/hubs/) or the BFF.
       - SIGNALR_HUB_URL=/hubs/maintenance
+      # The public origin of the web app (security review r9 S1): Better-Auth trusts only it for sign-in, marks the
+      # session cookie __Secure- / Secure for an https origin and builds SSO redirect URIs from it. The BFF refuses to
+      # start without it or with a localhost URL.
+      - BETTER_AUTH_URL=${BETTER_AUTH_URL:?set BETTER_AUTH_URL (the public origin users open, e.g. https://heimdall.plant.example)}
       # Required, unique per installation (openssl rand -hex 32): signs sessions and keys the Identity Studio cookie.
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET (openssl rand -hex 32, unique per installation)}
       # Encrypts MFA secrets / backup-code digests in the auth schema; no default - MFA fails closed without it.

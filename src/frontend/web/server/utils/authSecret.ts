@@ -30,3 +30,28 @@ export function productionAuthSecretProblem(secret: string | undefined | null): 
   if (PUBLISHED_AUTH_SECRETS.includes(value)) return 'BETTER_AUTH_SECRET is a default published in the Heimdall repository'
   return null
 }
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0'])
+
+/**
+ * Why `url` cannot be the production `BETTER_AUTH_URL`, or `null` when it can (security review r9 S1). Better-Auth
+ * derives everything origin-bound from it: the trusted origins of its CSRF check (a sign-in from any other origin is
+ * refused `INVALID_ORIGIN`), the `__Secure-` prefix and `Secure` flag of the session cookie (only with an https URL)
+ * and the redirect URIs of SSO. Unset, it fell back to `http://localhost:3000`, which a real deployment never is.
+ */
+export function productionAuthUrlProblem(url: string | undefined | null): string | null {
+  const value = (url ?? '').trim()
+  if (value === '') return 'BETTER_AUTH_URL is not set'
+  let parsed: URL
+  try {
+    parsed = new URL(value)
+  } catch {
+    return 'BETTER_AUTH_URL is not an absolute URL'
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return 'BETTER_AUTH_URL must be an http(s) URL'
+  const host = parsed.hostname.toLowerCase()
+  if (LOOPBACK_HOSTS.has(host) || host.endsWith('.localhost') || host.startsWith('127.')) {
+    return 'BETTER_AUTH_URL names this machine (localhost); set the public origin users open'
+  }
+  return null
+}

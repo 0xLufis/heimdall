@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { PUBLISHED_AUTH_SECRETS, productionAuthSecretProblem } from "~~/server/utils/authSecret";
+import { PUBLISHED_AUTH_SECRETS, productionAuthSecretProblem, productionAuthUrlProblem } from "~~/server/utils/authSecret";
 // Note: We mock the pool since we don't want to hit the DB in unit tests
 vi.mock("../server/utils/auth", async () => {
   return {
@@ -61,6 +61,36 @@ describe("Authentication Logic", () => {
         expect(productionAuthSecretProblem(match[1]!.trim()), `${file}: ${match[1]}`).not.toBeNull();
       }
     }
+  });
+
+  it("requires the public BETTER_AUTH_URL in production and in both release compose files (security review r9 S1)", () => {
+    // Unset, Better-Auth fell back to http://localhost:3000: sign-in from the real origin was refused INVALID_ORIGIN,
+    // the session cookie lost __Secure- / Secure on HTTPS and SSO redirects pointed at localhost.
+    expect(productionAuthUrlProblem(undefined)).toMatch(/not set/);
+    expect(productionAuthUrlProblem("  ")).toMatch(/not set/);
+    expect(productionAuthUrlProblem("heimdall.plant.example")).toMatch(/absolute/);
+    expect(productionAuthUrlProblem("ftp://heimdall.plant.example")).toMatch(/http/);
+    for (const local of ["http://localhost:3000", "https://LOCALHOST", "http://127.0.0.1:3000", "http://[::1]:3000", "http://app.localhost", "http://0.0.0.0:3000"]) {
+      expect(productionAuthUrlProblem(local), local).toMatch(/localhost/);
+    }
+    expect(productionAuthUrlProblem("https://heimdall.plant.example")).toBeNull();
+    expect(productionAuthUrlProblem("http://10.20.0.5:3000")).toBeNull();
+
+    const root = resolve(__dirname, "../../..");
+    for (const file of ["docker-compose.prod.yml", "docker-compose.staging.yml"]) {
+      const compose = readFileSync(resolve(root, file), "utf-8");
+      const frontend = compose.slice(compose.indexOf("\n  frontend:"), compose.indexOf("\n  agent:"));
+      const lines = frontend.split("\n").filter(l => /^\s*-\s*BETTER_AUTH_URL=/.test(l));
+      expect(lines, file).toHaveLength(1);
+      expect(lines[0], file).toMatch(/\$\{BETTER_AUTH_URL:\?/);
+    }
+  });
+
+  it("passes the dev origins through Better-Auth's real trustedOrigins option, not a dead one", () => {
+    // Better-Auth 1.7 has no `security.allowedOrigins`; the list there was never read.
+    const source = readFileSync(resolve(__dirname, "../../../src/frontend/web/server/utils/auth.ts"), "utf-8");
+    expect(source).not.toMatch(/security:\s*\{\s*allowedOrigins/);
+    expect(source).toMatch(/trustedOrigins: isProduction/);
   });
 
   it("refuses the staging secret that was committed, and staging requires its own (security review r9 S2)", () => {

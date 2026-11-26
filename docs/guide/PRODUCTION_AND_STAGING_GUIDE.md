@@ -276,6 +276,12 @@ Every environment requires specific variables defined in `.env` (or `/etc/heimda
 
 ### 4.4 Networking, Ports & Reverse Proxy
 
+`BETTER_AUTH_URL` (frontend) must be the origin users open, e.g. `https://heimdall.plant.example`: both
+`docker-compose.prod.yml` and `docker-compose.staging.yml` require it, and the web app refuses to start without it or
+with a `localhost` URL (security review r9 S1). Without it Better-Auth assumed `http://localhost:3000`: sign-in from
+the real origin was refused (`INVALID_ORIGIN`), the session cookie lost its `__Secure-` prefix on HTTPS and SSO
+redirected to localhost.
+
 | Variable | Default Port | Description |
 | :--- | :--- | :--- |
 | `WEB_PORT` / `PORT` | `3000` | Nuxt 4 web application port. Reverse proxy terminates SSL and forwards here. |

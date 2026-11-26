@@ -156,6 +156,10 @@ services:
       - HEIMDALL_MODULE_TELEMETRY=${HEIMDALL_MODULE_TELEMETRY:-}
       # Browser-facing: same origin, routed to the backend by the reverse proxy (/hubs/) or the BFF.
       - SIGNALR_HUB_URL=/hubs/maintenance
+      # The public origin of the web app (security review r9 S1): Better-Auth trusts only it for sign-in, marks the
+      # session cookie __Secure- / Secure for an https origin and builds SSO redirect URIs from it. The BFF refuses to
+      # start without it or with a localhost URL.
+      - BETTER_AUTH_URL=${BETTER_AUTH_URL:?set BETTER_AUTH_URL in .env.staging.local (the public origin of the staging web app)}
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env.staging.local (openssl rand -hex 32)}
       # Encrypts MFA secrets / backup-code digests in the auth schema (same variable as the backend).
       - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:?set HEIMDALL_ENCRYPTION_KEY in .env.staging.local (32+ characters)}
