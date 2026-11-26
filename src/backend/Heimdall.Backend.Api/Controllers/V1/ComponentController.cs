@@ -3,6 +3,7 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Claims;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -50,6 +51,9 @@ public class ComponentController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.ComponentManagement)]
     public async Task<ActionResult<ComponentPartAssignmentResult>> AssignPart([FromBody] AssignPartToComponentRequestDto request)
     {
+        // The swap is recorded as the caller's (part history, service journal author, usage ledger): never a body value.
+        request.SwappedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        request.SwappedByUserName = User.Identity?.Name ?? request.SwappedByUserId;
         var result = await _bridge.AssignPartAsync(request);
         if (!result.Success)
         {

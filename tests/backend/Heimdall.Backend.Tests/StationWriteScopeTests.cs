@@ -167,4 +167,53 @@ public class StationWriteScopeTests
         Assert.Contains(links, l => l.MachineId == boundOwn.Id && l.ClientPcId == sharedPc.Id);
         Assert.Contains(links, l => l.MachineId == boundOwn.Id && l.ClientPcId == ownPc.Id);
     }
+
+    [Fact]
+    public async Task AssignPart_RecordsTheCaller_AndUsesOnlyTheStationsOwnSpareParts()
+    {
+        // Security review r9 B-5 / B-6.
+        var plant = Seed("assign-part");
+        var globalStock = new HardwareComponent { Id = Guid.NewGuid(), Name = "Shared valve", IsStockItem = true, StockQuantity = 5, OrganizationId = null };
+        var foreignStock = new HardwareComponent { Id = Guid.NewGuid(), Name = "B valve", IsStockItem = true, StockQuantity = 5, OrganizationId = "org-b" };
+        var ownStock = new HardwareComponent { Id = Guid.NewGuid(), Name = "A valve", IsStockItem = true, StockQuantity = 5, OrganizationId = "org-a" };
+        var ownStation = new Machine { Id = Guid.NewGuid(), Name = "ST-A2", Status = "active", OrganizationId = "org-a" };
+        await using (var db = plant.Factory.CreateDbContext())
+        {
+            db.InventoryItems.AddRange(globalStock, foreignStock, ownStock, ownStation);
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = Scoped(plant.Factory, "org-a"))
+        {
+            var controller = new ComponentController(new ComponentInventoryBridge(db), db)
+                .As(TestSupport.Caller("org-a", "u-tech", HeimdallRoles.Technician));
+            AssignPartToComponentRequestDto Request(Guid partId) => new()
+            {
+                MachineId = plant.Own.Id,
+                PartId = partId,
+                NewComponentSlotIdentifier = "=A1",
+                SwappedByUserId = "u-victim",
+                SwappedByUserName = "Victim"
+            };
+
+            // Shared stock is read-only for a tenant (403), another station is no spare part (400).
+            await Assert.ThrowsAsync<TenantWriteDeniedException>(() => controller.AssignPart(Request(globalStock.Id)));
+            Assert.IsType<BadRequestObjectResult>((await controller.AssignPart(Request(ownStation.Id))).Result);
+            // Another organisation's stock is not even found (filtered).
+            Assert.IsType<BadRequestObjectResult>((await controller.AssignPart(Request(foreignStock.Id))).Result);
+
+            // Its own spare part: recorded as the caller, whatever the body says.
+            Assert.IsType<OkObjectResult>((await controller.AssignPart(Request(ownStock.Id))).Result);
+        }
+
+        await using var check = plant.Factory.CreateDbContext();
+        Assert.Equal(5, (await check.InventoryItems.SingleAsync(i => i.Id == globalStock.Id)).StockQuantity);
+        Assert.Equal(4, (await check.InventoryItems.SingleAsync(i => i.Id == ownStock.Id)).StockQuantity);
+        Assert.Null((await check.InventoryItems.SingleAsync(i => i.Id == ownStation.Id)).MachineId);
+        var history = await check.ComponentPartHistories.SingleAsync();
+        Assert.Equal("u-tech", history.SwappedByUserId);
+        Assert.Equal("u-tech", history.SwappedByUserName);
+        Assert.Equal("u-tech", (await check.MachineServiceLogs.SingleAsync()).Author);
+        Assert.DoesNotContain(await check.InventoryUsageRecords.ToListAsync(), r => r.PerformedBy.Contains("Victim"));
+    }
 }

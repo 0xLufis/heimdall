@@ -46,6 +46,26 @@ public class ComponentInventoryBridge : IComponentInventoryBridge
                 Message = $"Inventory Part with ID {request.PartId} not found."
             };
         }
+        // Only a spare part goes into a slot: not a station, and not a client PC's agent-reported hardware.
+        if (part is Machine or PcHardware)
+        {
+            return new ComponentPartAssignmentResult
+            {
+                Success = false,
+                Message = $"Inventory item {request.PartId} is not a spare part (a {part.GetType().Name} cannot be assigned to a slot)."
+            };
+        }
+        // The part's stock is consumed and its location changed: a shared (organisation-less) part is read-only for tenants,
+        // and a part goes only into a station of its own organisation.
+        TenantWriteScope.EnsureMayChange(_context, part.OrganizationId);
+        if (_context.CurrentOrganizationId != null && part.OrganizationId != machine.OrganizationId)
+        {
+            return new ComponentPartAssignmentResult
+            {
+                Success = false,
+                Message = "The part belongs to another organisation than the station."
+            };
+        }
 
         // Take the part off the shelf atomically (booked in the usage ledger); refused when none is left.
         if (part.IsStockItem)
@@ -98,6 +118,8 @@ public class ComponentInventoryBridge : IComponentInventoryBridge
             var previousPart = existing.CurrentPart;
             if (previousPart != null)
             {
+                // Its disposition (back to stock, scrapped, under repair) changes the previous part's row.
+                TenantWriteScope.EnsureMayChange(_context, previousPart.OrganizationId);
                 if (request.PreviousPartDisposition == PartDisposition.ReturnedToStock)
                 {
                     previousPart.MachineId = null;

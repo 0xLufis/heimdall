@@ -688,6 +688,16 @@ Controller bindings belong to both ends: `controllerIds` on `PUT /api/v1/Machine
 removes a shared client PC (or shared station) there gets `403` and nothing changes; bindings left as they are, and
 unknown or invisible ids, are not checked (ignored as before). Omitting `controllerIds` leaves the bindings untouched.
 
+#### `POST /api/v1/Component/assign-part`
+
+Puts an inventory part into a slot of a station (`ComponentManagement`): a new slot, or a swap on `existingComponentId`
+(the previous part gets `previousPartDisposition`). The swap is recorded as the caller (part history
+`swappedByUserId` / `swappedByUserName`, service journal author, usage ledger `performedBy`, all from the session);
+`swappedByUserId` / `swappedByUserName` in the body are ignored. The part must be a spare part (not a station or a
+client PC's reported hardware: `400`) of the station's organisation (`400` otherwise); a shared (organisation-less) part,
+station or previous part is read-only for a tenant (`403`). Answers `ComponentPartAssignmentResult`; a refusal other
+than `403` is `400` with `success: false` and the reason in `message`.
+
 #### `PUT /api/v1/Machine/{id}/status`
 
 `{ "status": "<value>" }`, any case, stored lower case. `active` and `maintenance` (maintenance on / off) need
