@@ -237,7 +237,9 @@ public class DelegationController : ControllerBase
     /// <summary>
     /// Creates a personnel group in the caller's organisation (from the <c>OrgId</c> claim; the
     /// <c>OrganizationId</c> in the body is ignored). A platform administrator without an organisation
-    /// creates a global group; any other caller without an organisation is refused.
+    /// creates a global group; any other caller without an organisation is refused. The name is required (400), and
+    /// initial members (<c>MemberUserIds</c>) must be existing users and, for an organisation's group, members of that
+    /// organisation (400 otherwise), the same rule as adding a member later.
     /// </summary>
     [HttpPost("groups")]
     [Authorize(Policy = AuthorizationPolicies.DelegationManagement)]
@@ -257,11 +259,33 @@ public class DelegationController : ControllerBase
             organizationId = null;
         }
 
+        // SECURITY: the web app's BFF used to refuse a nameless group; the browser now calls this endpoint directly.
+        if (string.IsNullOrWhiteSpace(dto.Name))
+        {
+            return BadRequest(new ApiError(ErrorCode.MissingRequiredField, "A personnel group needs a name."));
+        }
+
+        var memberIds = (dto.MemberUserIds ?? new List<string>()).Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()).Distinct().ToList();
+        if (memberIds.Count > 0)
+        {
+            // SECURITY: an organisation's team holds only that organisation's people (as AddPersonnelGroupMember checks).
+            var known = await _context.AuthUsers.AsNoTracking().Where(u => memberIds.Contains(u.Id)).Select(u => u.Id).ToListAsync();
+            var allowed = organizationId == null
+                ? known
+                : await _context.AuthMembers.AsNoTracking().Where(m => m.OrganizationId == organizationId && memberIds.Contains(m.UserId)).Select(m => m.UserId).ToListAsync();
+            var refused = memberIds.Where(id => !known.Contains(id) || !allowed.Contains(id)).ToList();
+            if (refused.Count > 0)
+            {
+                return BadRequest(new ApiError(ErrorCode.InvalidInput,
+                    "Initial members must be existing users of the group's organisation.", string.Join(", ", refused.Take(10))));
+            }
+        }
+
         var group = new PersonnelGroup
         {
             // Server-assigned id and tenant: never trust the client to choose either.
             Id = Guid.NewGuid(),
-            Name = dto.Name,
+            Name = dto.Name.Trim(),
             Description = dto.Description,
             Discipline = dto.Discipline,
             ShiftPattern = dto.ShiftPattern,
@@ -269,18 +293,15 @@ public class DelegationController : ControllerBase
             CreatedAt = DateTimeOffset.UtcNow
         };
 
-        if (dto.MemberUserIds != null)
+        foreach (var userId in memberIds)
         {
-            foreach (var userId in dto.MemberUserIds.Where(u => !string.IsNullOrWhiteSpace(u)).Distinct())
+            group.Members.Add(new PersonnelGroupMember
             {
-                group.Members.Add(new PersonnelGroupMember
-                {
-                    Id = Guid.NewGuid(),
-                    PersonnelGroupId = group.Id,
-                    UserId = userId,
-                    JoinedAt = DateTimeOffset.UtcNow
-                });
-            }
+                Id = Guid.NewGuid(),
+                PersonnelGroupId = group.Id,
+                UserId = userId,
+                JoinedAt = DateTimeOffset.UtcNow
+            });
         }
 
         _context.PersonnelGroups.Add(group);

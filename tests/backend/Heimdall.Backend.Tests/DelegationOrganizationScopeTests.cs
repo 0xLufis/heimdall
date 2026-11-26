@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Heimdall.Backend.Api.Controllers.V1;
@@ -70,5 +71,36 @@ public class DelegationOrganizationScopeTests
         var (controller, db) = ControllerFor(HeimdallRoles.SystemAdmin, null);
         Assert.IsType<CreatedAtActionResult>((await controller.CreatePersonnelGroup(Body(), Authorization())).Result);
         Assert.Null((await db.PersonnelGroups.SingleAsync()).OrganizationId);
+    }
+
+    [Fact]
+    public async Task NamelessGroup_IsRefused()
+    {
+        var (controller, db) = ControllerFor(HeimdallRoles.Engineer, "org-a");
+        var result = await controller.CreatePersonnelGroup(new PersonnelGroupDto { Name = "  " }, Authorization());
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Empty(db.PersonnelGroups);
+    }
+
+    /// <summary>Initial members follow the add-member rule: existing users of the group's organisation only.</summary>
+    [Fact]
+    public async Task InitialMembers_MustBelongToTheOrganization()
+    {
+        var (controller, db) = ControllerFor(HeimdallRoles.Engineer, "org-a");
+        db.AuthUsers.AddRange(new Heimdall.Shared.Entities.AuthUser { Id = "u-own", Name = "Own" }, new Heimdall.Shared.Entities.AuthUser { Id = "u-other", Name = "Other" });
+        db.AuthMembers.AddRange(
+            new Heimdall.Shared.Entities.AuthMember { Id = "m-1", OrganizationId = "org-a", UserId = "u-own" },
+            new Heimdall.Shared.Entities.AuthMember { Id = "m-2", OrganizationId = "org-b", UserId = "u-other" });
+        await db.SaveChangesAsync();
+
+        foreach (var refused in new[] { "u-other", "u-unknown" })
+        {
+            var result = await controller.CreatePersonnelGroup(new PersonnelGroupDto { Name = "Team", MemberUserIds = new() { "u-own", refused } }, Authorization());
+            Assert.IsType<BadRequestObjectResult>(result.Result);
+        }
+        Assert.Empty(db.PersonnelGroups);
+
+        Assert.IsType<CreatedAtActionResult>((await controller.CreatePersonnelGroup(new PersonnelGroupDto { Name = "Team", MemberUserIds = new() { "u-own" } }, Authorization())).Result);
+        Assert.Equal(new[] { "u-own" }, (await db.PersonnelGroups.Include(g => g.Members).SingleAsync()).Members.Select(m => m.UserId));
     }
 }
