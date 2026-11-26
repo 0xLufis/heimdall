@@ -344,6 +344,21 @@ public class DeviceIdentityTakeoverTests
     }
 
     [Fact]
+    public async Task AnAgentReportedHostName_ThatIsNoHostName_IsNotStored()
+    {
+        // Security review r10 A3-2: host names enter through agent reports too; "*" would be certified by the first-label rule.
+        var factory = TestSupport.NewFactory("reported-hostname");
+        await using (var db = factory.CreateDbContext())
+        {
+            Assert.True((await Ingestion(factory, db).ProcessSystemInfoAsync(new SystemInfoRequest { Hostname = "*", MachineIdentifier = "HMD-STAR", MacAddress = "02:00:00:00:00:71" })).Success);
+            Assert.True((await Ingestion(factory, db).ProcessSystemInfoAsync(new SystemInfoRequest { Hostname = "ipc-01", MachineIdentifier = "HMD-OK", MacAddress = "02:00:00:00:00:72" })).Success);
+        }
+        await using var check = factory.CreateDbContext();
+        Assert.Null((await check.ClientPcs.IgnoreQueryFilters().SingleAsync(p => p.MachineIdentifier == "HMD-STAR")).Hostname);
+        Assert.Equal("ipc-01", (await check.ClientPcs.IgnoreQueryFilters().SingleAsync(p => p.MachineIdentifier == "HMD-OK")).Hostname);
+    }
+
+    [Fact]
     public async Task MacAddressOfAnotherPc_IsNotTaken_ByADeviceChangingItsAdapter()
     {
         var (factory, victim) = await VictimAsync("mac-move");

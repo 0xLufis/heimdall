@@ -356,4 +356,34 @@ public class PkiTrustAndMappingTests
         var platform = await pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", Hostname = "HMI-01" }, "admin");
         Assert.Equal(foreign.Id, (await pki.ValidateAsync(platform.CertificatePem)).Computer?.ClientPcId);
     }
+
+    [Fact]
+    public async Task AWildcardOrMalformedHostName_IsNeverCertified_NotEvenThroughAClientPcThatCarriesIt()
+    {
+        // Security review r10 A3-2 (reopened sweep-08): a client PC imported with host name "*" let a tenant get
+        // "*.plant.example" (serverAuth) through the first-label rule, which covers the MQTT broker host.
+        var (pki, factory) = NewPki();
+        foreach (var bad in new[] { "*", "a_b", "bad name" })
+        {
+            var pc = await AddPc(factory, bad);
+            await using (var db = factory.CreateDbContext())
+            {
+                var row = (await db.ClientPcs.FindAsync(pc.Id))!;
+                row.OrganizationId = "org-a";
+                row.MacAddress = $"00:00:00:00:00:{(bad.Length + 16):X2}";
+                await db.SaveChangesAsync();
+            }
+        }
+        foreach (var name in new[] { "*.plant.example", "*", "a_b.plant.example", "bad name" })
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", Hostname = name }, "it@org-a", organizationId: "org-a"));
+            // The second line of defence: certificate construction refuses it for a platform administrator too.
+            await Assert.ThrowsAsync<ArgumentException>(() => pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", Hostname = name }, "admin"));
+        }
+        await Assert.ThrowsAsync<ArgumentException>(() => pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", MachineIdentifier = "m-1", CommonName = "*.plant.example" }, "admin"));
+        await using (var db = factory.CreateDbContext())
+        {
+            Assert.Empty(await db.ClientCertificates.ToListAsync());
+        }
+    }
 }

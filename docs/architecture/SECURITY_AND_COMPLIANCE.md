@@ -411,10 +411,15 @@ or from AD CS auto-enrolment with the same conventions:
 
 * users: SAN `otherName` UPN (1.3.6.1.4.1.311.20.2.3) and/or `rfc822Name` e-mail; EKU clientAuth + codeSigning;
 * computers: SAN `dNSName` = hostname (or FQDN) and URI `urn:heimdall:machine:<machine identifier>`; EKU clientAuth + serverAuth.
+  The `dNSName` is always an RFC 1123 host name (letters, digits and hyphens in dot-separated labels; no wildcard, no
+  underscore) and the common name has no `*`, for every caller including platform administrators (400 otherwise;
+  security review r10 A3-2). The same host-name rule (`HostNames`) applies wherever a host name enters: client PC
+  create and update, the Active Directory import, and agent reports (an agent-reported value that is no host name is
+  stored as none).
   `heimdall-server` is reserved for the server's own countersigning certificate.
 
 A tenant IT administrator gets a user certificate only for a member of the organisation (every UPN and e-mail it carries is a member's e-mail; security review r9 D-3) and a computer certificate only for one of the organisation's own client PCs: its host
-name (or an FQDN whose first label it is) and / or its machine identifier, with the common name one of those. Platform
+name (or an FQDN whose first label it is, when that host name is a single label) and / or its machine identifier, with the common name one of those. Platform
 host names are never issued to a tenant (400): `HEIMDALL_PLATFORM_HOSTNAMES`, the `HEIMDALL_PKI_PUBLIC_URL` host and a
 non-loopback `MQTT_BROKER_HOST` / `Mqtt:BrokerHost`, so no tenant can pose as the broker or the backend with a
 Heimdall certificate. Platform administrators are not restricted (they issue the broker's certificate); OU

@@ -464,7 +464,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 {
                     Id = Guid.NewGuid(),
                     Name = machineIdentifier,
-                    Hostname = machineIdentifier,
+                    // A host name only when the identifier is one (security review r10 A3-2); the system report fills it in.
+                    Hostname = Heimdall.Contracts.Sanitization.HostNames.NormalizeOrNull(machineIdentifier),
                     MachineIdentifier = machineIdentifier,
                     // Not known until the agent's system info arrives (which then fills it in): no invented placeholder,
                     // which every other PLC-first device would collide with on the unique MAC index.

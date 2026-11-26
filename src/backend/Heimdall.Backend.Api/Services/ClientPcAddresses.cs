@@ -16,16 +16,9 @@ public static class ClientPcAddresses
     /// <summary>True when the PC has an agent that reports its addresses.</summary>
     public static bool IsAgentReported(ClientPc pc) => !string.IsNullOrWhiteSpace(pc.MachineIdentifier) && pc.LastOnline != null;
 
-    /// <summary>An IP address (<see cref="IpAddressLiteral"/>) or an RFC 1123 host name (letters, digits, hyphens; dots between labels).</summary>
-    public static bool IsHostOrAddress(string? value)
-    {
-        var text = value?.Trim();
-        if (string.IsNullOrEmpty(text)) return false;
-        if (IpAddressLiteral.IsValid(text)) return true;
-        if (text.Length > 253) return false;
-        return text.Split('.').All(label =>
-            label.Length is > 0 and <= 63
-            && label.All(c => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-')
-            && label[0] != '-' && label[^1] != '-');
-    }
+    /// <summary>
+    /// An IP address (<see cref="IpAddressLiteral"/>) or an RFC 1123 host name (<see cref="HostNames"/>: letters, digits,
+    /// hyphens, dots between labels; no wildcard, no underscore). Surrounding white space is ignored.
+    /// </summary>
+    public static bool IsHostOrAddress(string? value) => HostNames.IsHostOrAddress(value?.Trim());
 }

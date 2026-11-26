@@ -54,7 +54,9 @@ internal static class SystemInfoReportMapper
         var clientPc = new ClientPc
         {
             Name = request.Hostname,
-            Hostname = request.Hostname,
+            // Only an RFC 1123 host name is stored as one (security review r10 A3-2: the certificate issue matches PCs by host
+            // name, and "*" became a wildcard certificate); the display name keeps what the device reported.
+            Hostname = ReportedHostname(request, logger),
             MachineIdentifier = request.MachineIdentifier,
             MacAddress = request.MacAddress,
             LastOnline = receivedAt,
@@ -230,12 +232,29 @@ internal static class SystemInfoReportMapper
 
     /// <summary>Devices whose invalid IP address was logged (once per device and process).</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> InvalidAddressLogged = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> InvalidHostnameLogged = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The reported IP address in its normal form (<see cref="Heimdall.Contracts.Sanitization.IpAddressLiteral"/>); null when the
     /// value is missing, null or not a plain IP literal. A value that is not one is logged once per device: it could inject
     /// settings into the .rdp file or redirect the dwmrc:// link the web app builds from it.
     /// </summary>
+    private static string? ReportedHostname(SystemInfoRequest request, ILogger logger)
+    {
+        var hostname = Heimdall.Contracts.Sanitization.HostNames.NormalizeOrNull(request.Hostname);
+        if (hostname == null && !string.IsNullOrWhiteSpace(request.Hostname))
+        {
+            var device = request.MachineIdentifier ?? string.Empty;
+            if (InvalidHostnameLogged.Count > 10_000) InvalidHostnameLogged.Clear();
+            if (InvalidHostnameLogged.TryAdd(device, 0))
+            {
+                logger.LogWarning("{Hostname} ({MachineIdentifier}) reports a host name that is not an RFC 1123 host name; it is stored as no host name",
+                    Heimdall.Contracts.Sanitization.StringSanitizer.StripCrlf(request.Hostname), Heimdall.Contracts.Sanitization.StringSanitizer.StripCrlf(device));
+            }
+        }
+        return hostname;
+    }
+
     private static string? ReportedAddress(JsonElement value, SystemInfoRequest request, ILogger logger)
     {
         if (value.ValueKind == JsonValueKind.Null) return null;

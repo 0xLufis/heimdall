@@ -6,6 +6,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
+using Heimdall.Contracts.Sanitization;
 using Heimdall.Contracts.Security;
 using Heimdall.Shared.Data;
 using Heimdall.Shared.Entities;
@@ -103,8 +104,11 @@ public class PkiService
             throw new ArgumentException("The client PC does not belong to your organization.");
 
         static bool Same(string? a, string? b) => a != null && b != null && string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
+        // An FQDN matches by its first label only a PC whose host name is a single RFC 1123 label (security review r10
+        // A3-2: a PC imported with host name "*" matched "*.plant.example", a wildcard covering the broker host).
         bool HostMatches(string? pcHostname) => hostname == null || Same(hostname, pcHostname)
-            || (hostname.Contains('.', StringComparison.Ordinal) && Same(hostname.Split('.')[0], pcHostname));
+            || (hostname.Contains('.', StringComparison.Ordinal) && HostNames.IsSingleLabel(pcHostname?.Trim())
+                && Same(hostname.Split('.')[0], pcHostname));
         var match = own.FirstOrDefault(pc => HostMatches(pc.Hostname) && (machineIdentifier == null || Same(machineIdentifier, pc.MachineIdentifier)));
         if (match == null)
             throw new ArgumentException("A computer certificate of an organization names one of its own client PCs: that PC's host name and / or machine identifier.");
@@ -501,9 +505,21 @@ public class PkiService
                 throw new ArgumentException("A computer certificate needs a Hostname and/or a MachineIdentifier.");
             if (kind != "server" && string.Equals(request.MachineIdentifier?.Trim(), Heimdall.Contracts.Plugins.PluginSignatures.ServerMachineIdentifier, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("The machine identifier is reserved for the Heimdall server certificate.");
-            if (!string.IsNullOrWhiteSpace(request.Hostname)) san.AddDnsName(request.Hostname.Trim());
+            // Second line of defence (security review r10 A3-2): whatever the caller and whichever PC row the name came from, a
+            // dNSName is an RFC 1123 host name: no wildcard, no underscore, no white space. The server's own certificate
+            // names the machine only when its name is one (its identity is the machine URI).
+            var dnsName = string.IsNullOrWhiteSpace(request.Hostname) ? null : request.Hostname.Trim();
+            if (dnsName != null && !HostNames.IsDnsName(dnsName))
+            {
+                if (kind != "server")
+                    throw new ArgumentException($"'{dnsName}' is not a host name: letters, digits and hyphens in dot-separated labels, no wildcard.");
+                dnsName = null;
+            }
+            if (dnsName != null) san.AddDnsName(dnsName);
             if (!string.IsNullOrWhiteSpace(request.MachineIdentifier)) san.AddUri(new Uri(CertificateIdentity.MachineUri(request.MachineIdentifier)));
-            commonName = request.CommonName ?? request.Hostname ?? request.MachineIdentifier!;
+            commonName = request.CommonName ?? dnsName ?? request.MachineIdentifier!;
+            if (commonName.Contains('*', StringComparison.Ordinal) || commonName.Any(char.IsControl))
+                throw new ArgumentException("The common name of a computer certificate has no wildcard and no control characters.");
         }
 
         var caRow = await EnsureHeimdallCaAsync(issuedBy);
