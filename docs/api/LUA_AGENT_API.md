@@ -569,7 +569,7 @@ checklist: [reference section 7](LUA_REFERENCE.md#72-an-agent-lua-plugin).
         -d "{\"packageBase64\":\"$(base64 -w0 /var/tmp/spindle-power.package.json)\",\"signature\":$(cat /var/tmp/spindle-power.sig.json)}"
    ```
 
-6. **Push** it to a client PC (web app *Agent plugins* -> *Push*, or `POST /api/v1/plugin/{id}/push/agent/{clientPcId}`).
+6. **Push** it to a client PC (web app *Agent Plugins* -> *Push*, or `POST /api/v1/plugin/{id}/push/agent/{clientPcId}`).
    The agent verifies both signatures, validates the manifest, checks the capabilities against its
    `AllowedPluginCapabilities` (`plc.read` and `localapi` are in the default) and starts the service.
 

@@ -388,7 +388,7 @@ onMounted(() => {
         <MapIcon class="size-6 shrink-0 text-muted-foreground" />
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-foreground transition-colors">
-            Plant map
+            Plant Map
           </h1>
           <p class="text-sm text-muted-foreground mt-0.5 transition-colors">
             Machines, sensors and controllers on the DXF floor plan.

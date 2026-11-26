@@ -103,7 +103,7 @@ const groupNoun = computed(() => ({ assignee: 'person', personnelGroup: 'personn
       </div>
       <p class="text-xs text-muted-foreground max-w-3xl" data-testid="task-overview-scope-hint">{{ scopeHint }} Only tasks you can see on the board are counted.</p>
 
-      <PageState v-if="loadError && !overview" :kind="loadError.kind" entity="task overview" :message="loadError.message" back-to="/dashboard/tasks" back-label="Task board" @retry="load" />
+      <PageState v-if="loadError && !overview" :kind="loadError.kind" entity="task overview" :message="loadError.message" back-to="/dashboard/tasks" back-label="Task Board" @retry="load" />
       <template v-else-if="overview">
         <p v-if="loadError" class="text-sm text-rose-600 dark:text-rose-400">{{ loadError.message }}</p>
         <p v-if="overview.people.length" class="text-xs text-muted-foreground" data-testid="task-overview-people">

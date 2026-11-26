@@ -367,7 +367,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
       <div>
         <h1 class="text-2xl font-bold tracking-tight flex items-center gap-2 text-foreground">
           <SlidersHorizontalIcon class="h-7 w-7 text-indigo-600 dark:text-indigo-400" />
-          System settings
+          System Settings
         </h1>
         <p class="text-sm text-muted-foreground mt-1">
           MFA policies, AD host discovery, certificate profiles and agent defaults.

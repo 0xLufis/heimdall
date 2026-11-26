@@ -108,7 +108,7 @@ const count = computed(() => plugins.value.length)
     data-testid="plugins-forbidden"
   />
   <div v-else class="space-y-6 pb-12" data-testid="plugins-page">
-    <PageHeader title="Agent plugins" :icon="Plug" subtitle="Packages the server has countersigned for the agents, and the OS confinement each declares.">
+    <PageHeader title="Agent Plugins" :icon="Plug" subtitle="Packages the server has countersigned for the agents, and the OS confinement each declares.">
       <template #actions>
         <Button size="sm" class="h-8 gap-1.5" data-testid="plugin-register-open" @click="registering = true"><Plus class="size-3.5" />Register plugin</Button>
         <Button size="sm" variant="ghost" class="h-8 gap-1.5 cursor-pointer" :disabled="refreshing" aria-label="Refresh" @click="refresh">

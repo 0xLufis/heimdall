@@ -37,7 +37,7 @@ import type { TableSort } from '~/utils/dataTable'
 definePageMeta({ layout: 'shadcn-dashboard' })
 // The trail takes this fixed segment's name from the URL ("Access Requests"), the same on the server
 // and in the browser; only the document title is set here.
-usePageBreadcrumb('', { title: 'Access requests · Lua Automation' })
+usePageBreadcrumb('', { title: 'Access requests · Lua Scripts' })
 
 const api = useLuaAccess()
 const approvals = useLuaApprovalCount()
@@ -127,7 +127,7 @@ onBeforeUnmount(() => unsubscribe?.())
 
 <template>
   <div class="pb-12 space-y-6" data-testid="lua-access-requests-page">
-    <PageHeader title="Access requests" :icon="KeyRound" back-to="/dashboard/scripts" back-label="Lua Automation">
+    <PageHeader title="Access requests" :icon="KeyRound" back-to="/dashboard/scripts" back-label="Lua Scripts">
       <template #meta>
         <span>A script runs as its last editor. When it needs a right that user lacks, its owner asks here; a manager of the script's organisation or a platform administrator decides.</span>
       </template>
@@ -140,7 +140,7 @@ onBeforeUnmount(() => unsubscribe?.())
     </PageHeader>
 
     <SkeletonTable v-if="showSkeleton" />
-    <PageState v-else-if="loadError" :kind="loadError.kind" entity="access requests" :message="loadError.message" back-to="/dashboard/scripts" back-label="Lua Automation" @retry="refresh" />
+    <PageState v-else-if="loadError" :kind="loadError.kind" entity="access requests" :message="loadError.message" back-to="/dashboard/scripts" back-label="Lua Scripts" @retry="refresh" />
 
     <!-- My requests -->
     <section v-else-if="tab === 'mine'" id="lua-access-panel-mine" role="tabpanel" aria-labelledby="lua-access-tab-mine" class="space-y-3">
@@ -154,7 +154,7 @@ onBeforeUnmount(() => unsubscribe?.())
         title="You have not requested access for any script."
         description="Open a script's page and use “Request access” when a run reports a refused write."
       >
-        <Button as-child size="sm" variant="outline" class="h-8"><NuxtLink to="/dashboard/scripts">Lua Automation</NuxtLink></Button>
+        <Button as-child size="sm" variant="outline" class="h-8"><NuxtLink to="/dashboard/scripts">Lua Scripts</NuxtLink></Button>
       </EmptyState>
       <div v-else class="rounded-lg border border-border bg-card overflow-hidden" data-testid="mine-table">
         <DataTable v-model:sort="sortMine" :columns="mineColumns" :rows="mineShown" :row-to="scriptTo" caption="My access requests" empty="No open request. Switch to All to see the closed ones.">

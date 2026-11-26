@@ -601,7 +601,7 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
         <SlidersHorizontal class="size-6 shrink-0 text-muted-foreground" />
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-foreground">
-            Telemetry configuration
+            Telemetry Config
           </h1>
           <p class="text-sm text-muted-foreground mt-0.5">
             OU and tag rules, security settings and per-node configuration.

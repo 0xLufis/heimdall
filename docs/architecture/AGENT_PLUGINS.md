@@ -297,7 +297,7 @@ confined plugin's data directory is 0700 for the `heimdall-plugin` account.
 | Local API (open reads) | `GET /api/plugins`, `GET /api/plugins/{id}` (status, manifest, redacted configuration), `GET /api/kiosk`. |
 | Local API (`X-Heimdall-Local-Key`) | `POST /api/plugins/{id}/start\|stop\|restart\|rollback`, `PUT /api/plugins/{id}/settings` `{ enabled, configuration }` (values merge; `null` removes one), `POST /api/plugins/{id}/actions/{action}`, `GET /api/kiosk/screenshot`. |
 
-**Pushing from the web app.** *Agent plugins* (`/dashboard/plugins`, `PluginManagement`: engineering roles and
+**Pushing from the web app.** *Agent Plugins* (`/dashboard/plugins`, `PluginManagement`: engineering roles and
 platform administrators, not the plant director) has a *Push* action per registered plugin. It lists the client
 PCs (filter by name, host or operating system; online, never reported; what each agent already reports for the
 plugin), shows the plugin's declared confinement, and after a confirmation calls

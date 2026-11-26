@@ -74,7 +74,7 @@ const rootClass = computed(() =>
       <div class="flex items-center gap-2.5 min-w-0">
         <BarChart3 class="w-5 h-5 shrink-0 text-muted-foreground" />
         <div class="min-w-0">
-          <h2 class="text-lg font-bold text-foreground leading-tight">Fleet Analytics</h2>
+          <h1 class="text-lg font-bold text-foreground leading-tight">Fleet Analytics</h1>
           <p class="text-xs text-muted-foreground truncate">
             Station telemetry, tickets and controller status, grouped the way you choose.
           </p>

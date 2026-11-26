@@ -36,7 +36,7 @@ const activeTab = ref('profile')
         <UserIcon class="size-6 shrink-0 text-muted-foreground" />
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-foreground">
-            Settings
+            User Settings
           </h1>
           <p class="text-sm text-muted-foreground mt-0.5">
             Profile, security and appearance.

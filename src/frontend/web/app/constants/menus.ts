@@ -63,7 +63,7 @@ export const navMenu: NavMenu[] = [
         requiredModule: 'ticketing'
       },
       {
-        title: 'Delegations & Roster',
+        title: 'Delegations',
         icon: 'i-lucide-calendar-clock',
         link: '/dashboard/delegations',
         requiredModule: 'ticketing'
@@ -121,7 +121,7 @@ export const navMenu: NavMenu[] = [
     requiredModule: 'telemetry',
     items: [
       {
-        title: 'Live Telemetry',
+        title: 'Telemetry',
         icon: 'i-lucide-activity',
         link: '/dashboard/telemetry',
         requiredModule: 'telemetry'
@@ -139,13 +139,13 @@ export const navMenu: NavMenu[] = [
     heading: 'Automation & Configuration',
     items: [
       {
-        title: 'Lua Automation',
+        title: 'Lua Scripts',
         icon: 'i-lucide-code-2',
         link: '/dashboard/scripts',
         countKey: 'luaApprovals'
       },
       {
-        title: 'Template & Recipe Studio',
+        title: 'Template Studio',
         icon: 'i-lucide-layout-template',
         link: '/dashboard/templates'
       },
@@ -185,7 +185,7 @@ export const navMenu: NavMenu[] = [
     heading: 'People & Access',
     items: [
       {
-        title: 'Users & Roles',
+        title: 'Users',
         icon: 'i-lucide-users-round',
         link: '/dashboard/users',
         requiredCapability: 'canManageUsers',
@@ -219,7 +219,7 @@ export const navMenu: NavMenu[] = [
         requiredTooltip: RBAC_TOOLTIPS.IT_ADMIN
       },
       {
-        title: 'System Governance',
+        title: 'System Settings',
         icon: 'i-lucide-sliders-horizontal',
         link: '/dashboard/admin/system-settings',
         requiredCapability: 'canAdministerSystem',
@@ -246,8 +246,20 @@ export const navMenuBottom: NavMenuItems = [
     link: '/dashboard/settings'
   },
   {
-    title: 'Help & Support',
+    title: 'Help',
     icon: 'i-lucide-circle-help',
     link: '/dashboard/help'
   }
 ]
+
+/**
+ * Every page's name by its link, from the sidebar above: the one definition the layout header builds the breadcrumb and
+ * the browser tab title from, and that each page's heading repeats (`PageNames.test.ts` checks all three).
+ */
+export function navTitles(): Record<string, string> {
+  const titles: Record<string, string> = {}
+  for (const item of [...navMenu.flatMap(section => section.items), ...navMenuBottom]) {
+    if ('link' in item && item.link) titles[item.link] = item.title
+  }
+  return titles
+}

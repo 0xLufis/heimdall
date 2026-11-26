@@ -351,7 +351,7 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
       <div>
         <h1 class="text-2xl font-bold tracking-tight flex items-center gap-2">
           <ShieldCheckIcon class="h-7 w-7 text-primary" />
-          Security groups
+          Security Groups
         </h1>
         <p class="text-sm text-muted-foreground mt-1">
           Directory groups mapped to Heimdall roles and tenant boundaries.

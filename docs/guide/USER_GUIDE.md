@@ -167,7 +167,7 @@ Operators can select from predefined error templates covering:
 * **Vision & Optics**: AOI blob rejection spike, telecentric lens strobe lag.
 * **Dispensing & Joining**: Gap filler nozzle pressure sag, screwdriver torque-angle window violation, NC servo press envelope error.
 
-The *Ticket templates* page (`/dashboard/tickets/templates`) lists the templates stored for your installation. If the list cannot be loaded, the page says so (*Could not load the template list*, with *Try again*) instead of showing the standard catalogue as if it were stored; *Import standard catalogue* stores it.
+The *Ticket Templates* page (`/dashboard/tickets/templates`) lists the templates stored for your installation. If the list cannot be loaded, the page says so (*Could not load the template list*, with *Try again*) instead of showing the standard catalogue as if it were stored; *Import standard catalogue* stores it.
 
 ### 4.3 Composable Action QR Codes & Camera Scanner
 

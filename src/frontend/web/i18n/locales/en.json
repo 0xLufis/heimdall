@@ -38,7 +38,7 @@
     "clientPcs": "Client PCs",
     "plantMap": "Plant Map",
     "data": "Data",
-    "telemetry": "Live Telemetry",
+    "telemetry": "Telemetry",
     "analytics": "Fleet Analytics",
     "telemetryTemplates": "Telemetry Templates",
     "telemetryConfig": "Telemetry Config",
@@ -46,13 +46,13 @@
     "tickets": "Tickets",
     "delegations": "Delegations",
     "settings": "Settings",
-    "usersAndRoles": "Users & Roles",
+    "users": "Users",
     "organizations": "Organizations",
     "securityGroups": "Security Groups",
-    "systemGovernance": "System Governance",
+    "systemSettings": "System Settings",
     "identityStudio": "Identity Studio",
     "userSettings": "User Settings",
-    "helpAndSupport": "Help & Support"
+    "help": "Help"
   },
   "machines": {
     "title": "Industrial Machines & Stations",

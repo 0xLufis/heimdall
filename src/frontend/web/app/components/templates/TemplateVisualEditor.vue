@@ -402,7 +402,7 @@ onMounted(() => trackInitialLoad((async () => {
         <Layers class="w-5 h-5 shrink-0 text-muted-foreground" />
         <div>
           <div class="flex items-center gap-2">
-            <h1 class="text-sm font-bold tracking-tight text-foreground">Template & Recipe Studio</h1>
+            <h1 class="text-sm font-bold tracking-tight text-foreground">Template Studio</h1>
             <Badge variant="outline" class="text-2xs px-1.5 py-0 bg-primary/5 text-primary border-primary/20">
               Generic Engine v2.0
             </Badge>

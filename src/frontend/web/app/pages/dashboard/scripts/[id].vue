@@ -49,7 +49,7 @@ const loadError = ref<{ kind: 'forbidden' | 'error'; message: string } | null>(n
 const script = computed(() => scripts.value.find(s => s.id === scriptRef.value) ?? null)
 const { showSkeleton, track } = useInitialLoad(() => !!script.value)
 
-usePageBreadcrumb(() => script.value?.name ?? '', { title: () => (script.value ? `${script.value.name} · Lua Automation` : 'Lua Automation') })
+usePageBreadcrumb(() => script.value?.name ?? '', { title: () => (script.value ? `${script.value.name} · Lua Scripts` : 'Lua Scripts') })
 
 async function loadScripts() {
   try {
@@ -176,11 +176,11 @@ onBeforeUnmount(() => unsubscribe?.())
 <template>
   <div class="pb-12" data-testid="script-page">
     <SkeletonPage v-if="showSkeleton" variant="detail" label="Loading the script…" />
-    <PageState v-else-if="loadError && !script" :kind="loadError.kind" entity="script" :message="loadError.message" back-to="/dashboard/scripts" back-label="Lua Automation" @retry="refresh" />
-    <PageState v-else-if="!script" kind="not-found" entity="script" :reference="scriptRef" back-to="/dashboard/scripts" back-label="Lua Automation" />
+    <PageState v-else-if="loadError && !script" :kind="loadError.kind" entity="script" :message="loadError.message" back-to="/dashboard/scripts" back-label="Lua Scripts" @retry="refresh" />
+    <PageState v-else-if="!script" kind="not-found" entity="script" :reference="scriptRef" back-to="/dashboard/scripts" back-label="Lua Scripts" />
 
     <div v-else class="space-y-6">
-      <PageHeader :title="script.name" :icon="Code" back-to="/dashboard/scripts" back-label="Lua Automation" test-id="script-title">
+      <PageHeader :title="script.name" :icon="Code" back-to="/dashboard/scripts" back-label="Lua Scripts" test-id="script-title">
         <template #status>
           <StatusBadge :tone="script.isActive ? 'ok' : 'neutral'" :label="script.isActive ? 'Enabled' : 'Disabled'" data-testid="script-state" />
           <StatusBadge v-if="script.lastExecutedAt && script.lastExecutionSuccess === false" tone="bad" :label="isRunRefused(script.lastExecutionError) ? 'Last run refused' : 'Last run failed'" />

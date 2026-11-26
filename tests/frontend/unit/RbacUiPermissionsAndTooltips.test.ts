@@ -200,21 +200,21 @@ describe('RBAC UI Permissions & Tooltip Hardening Test Suite', () => {
       expect(identityStudio?.requiredCapability).toBe('isSystemAdmin')
     })
 
-    it('gates System Governance and Security Groups behind required capabilities', () => {
+    it('gates System Settings and Security Groups behind required capabilities', () => {
       const allItems = navMenu.flatMap(group => group.items)
-      const governance = allItems.find(item => item.title === 'System Governance')
+      const governance = allItems.find(item => item.title === 'System Settings')
       const securityGroups = allItems.find(item => item.title === 'Security Groups')
 
       expect(governance?.requiredCapability).toBe('canAdministerSystem')
       expect(securityGroups?.requiredCapability).toBe('canManageActiveDirectory')
     })
 
-    it('includes Live Telemetry route in navMenu', () => {
+    it('includes the Telemetry route in navMenu', () => {
       const allItems = navMenu.flatMap(group => group.items)
       const liveTelemetry = allItems.find(item => item.link === '/dashboard/telemetry')
 
       expect(liveTelemetry).toBeDefined()
-      expect(liveTelemetry?.title).toBe('Live Telemetry')
+      expect(liveTelemetry?.title).toBe('Telemetry')
     })
   })
 })

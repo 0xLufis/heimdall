@@ -542,7 +542,7 @@ const filteredCatalog = computed(() => {
                   class="inline-flex items-center h-8 px-3 rounded-md border border-border text-xs font-medium text-foreground hover:bg-muted gap-1.5"
                 >
                   <MapPin class="w-3.5 h-3.5" />
-                  <span>Plant map</span>
+                  <span>Plant Map</span>
                 </NuxtLink>
                 <NuxtLink
                   :to="{ path: '/dashboard/tickets', query: { stationId: selectedStation.stationId, handle: selectedStation.handle } }"

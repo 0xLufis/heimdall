@@ -601,31 +601,27 @@ Clicking any page header title or icon block across dashboard views (`tickets.vu
 
 ---
 
-## 11. 4-Tier Navigation Hierarchy & Dedicated OT Workspaces
+## 11. Navigation Hierarchy & Dedicated OT Workspaces
 
-To ensure intuitive discoverability and eliminate modal popup congestion, the platform organizes its frontend navigation into four explicit operational tiers:
+The sidebar as it is now (`app/constants/menus.ts`, sections by task). Each entry's name is the page's one name: the
+page heading repeats it, and the layout header builds the breadcrumb and the browser tab title from the same
+definition (`navTitles()`; `PageNames.test.ts` checks all three).
 
-```text
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                               4-TIER SIDEBAR NAVIGATION                                │
-├────────────────────────────┬───────────────────────┬─────────────┬─────────────────────┤
-│         MANAGEMENT         │          DATA         │ MAINTENANCE │       SETTINGS      │
-├────────────────────────────┼───────────────────────┼─────────────┼─────────────────────┤
-│ * Dashboard                │ * Live Telemetry      │ * Tickets   │ * Users & Roles     │
-│ * Inventory                │ * Fleet Analytics     │             │ * Organizations     │
-│ * Machines                 │ * Telemetry Templates │             │ * Security Groups   │
-│ * Machine Groups           │ * Telemetry Config    │             │ * System Governance │
-│ * Client PCs               │                       │             │ * Identity Studio   │
-│ * Plant Map                │                       │             │                     │
-│ * Lua Automation           │                       │             │                     │
-│ * Template & Recipe Studio │                       │             │                     │
-├────────────────────────────┴───────────────────────┴─────────────┴─────────────────────┤
-│ Sidebar footer: * User Settings   * Help & Support                                     │
-│ Items are hidden when their module is disabled or the RBAC capability is missing       │
-└────────────────────────────────────────────────────────────────────────────────────────┘
-```
+| Section | Entries |
+| --- | --- |
+| Overview | Dashboard, Plant Map |
+| Maintenance | Tickets, Escalations, Task Board, Ticket Templates, Delegations, Personnel Groups, Dedications |
+| Assets | Machines, Machine Groups, Client PCs, Inventory, Suppliers |
+| Monitoring | Telemetry, Fleet Analytics |
+| Automation & Configuration | Lua Scripts, Template Studio, Agent Plugins, Integrations, Telemetry Templates, Telemetry Config |
+| People & Access | Users, Organizations, Security Groups |
+| Administration | Certificates & Trust, System Settings, Identity Studio |
+| Footer | User Settings, Help |
 
-### 11.1 Dedicated Delegations & Roster Workspace (`/dashboard/delegations`)
+Items are hidden when their module is disabled; an entry whose RBAC capability is missing is shown locked with the
+reason (Identity Studio is hidden instead).
+
+### 11.1 Dedicated Delegations Workspace (`/dashboard/delegations`)
 
 Elevated from an overburdened modal into a first-class responsive workspace:
 

@@ -260,8 +260,8 @@ onMounted(() => { void track(load()) })
 <template>
   <div class="pb-12" data-testid="task-page">
     <SkeletonPage v-if="showSkeleton" variant="detail" label="Loading the task…" />
-    <PageState v-else-if="loadError && !task" :kind="loadError.kind" entity="task" :message="loadError.message" back-to="/dashboard/tasks" back-label="Task board" @retry="refresh" />
-    <PageState v-else-if="!task" kind="not-found" entity="task" :reference="taskRef" back-to="/dashboard/tasks" back-label="Task board" />
+    <PageState v-else-if="loadError && !task" :kind="loadError.kind" entity="task" :message="loadError.message" back-to="/dashboard/tasks" back-label="Task Board" @retry="refresh" />
+    <PageState v-else-if="!task" kind="not-found" entity="task" :reference="taskRef" back-to="/dashboard/tasks" back-label="Task Board" />
 
     <div v-else class="space-y-6">
       <PageHeader :title="task.title" :icon="ListTodo" back-to="/dashboard/tasks" back-label="Task Board" test-id="task-title">

@@ -133,7 +133,7 @@ describe('AppSidebar collapsible sections', () => {
     const wrapper = mountSidebar()
     await flushPromises()
     const section = (id: string) => wrapper.find(`[data-nav-section="${id}"]`)
-    expect(section('monitoring').text()).not.toContain('Live Telemetry')
+    expect(section('monitoring').text()).not.toContain('Fleet Analytics')
     expect(section('assets').text()).toContain('Machines')
 
     await section('assets').find('button').trigger('click')
@@ -143,7 +143,7 @@ describe('AppSidebar collapsible sections', () => {
 
     await section('monitoring').find('button').trigger('click')
     await flushPromises()
-    expect(section('monitoring').text()).toContain('Live Telemetry')
+    expect(section('monitoring').text()).toContain('Fleet Analytics')
     expect(JSON.parse(window.localStorage.getItem(SIDEBAR_SECTIONS_STORAGE_KEY)!)).toEqual(['assets'])
   })
 })

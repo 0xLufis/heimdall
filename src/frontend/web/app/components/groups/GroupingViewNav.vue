@@ -8,7 +8,7 @@ const links = [
   { key: 'machine-groups', label: 'Machine Groups', to: '/dashboard/machine-groups', icon: FolderTree },
   { key: 'personnel-groups', label: 'Personnel Groups', to: '/dashboard/personnel-groups', icon: UsersRound },
   { key: 'dedications', label: 'Dedications', to: '/dashboard/dedications', icon: Grid3x3 },
-  { key: 'delegations', label: 'Delegations & Roster', to: '/dashboard/delegations', icon: CalendarClock }
+  { key: 'delegations', label: 'Delegations', to: '/dashboard/delegations', icon: CalendarClock }
 ] as const
 </script>
 

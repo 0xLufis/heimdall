@@ -385,7 +385,7 @@ function handleRan(run: LuaScriptRun) {
       <div>
         <h1 class="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
           <CodeIcon class="h-6 w-6 text-primary" />
-          Scripts
+          Lua Scripts
         </h1>
         <p class="text-sm text-muted-foreground">
           Sandboxed Lua scripts for plant rules, telemetry analytics and preventive tickets.

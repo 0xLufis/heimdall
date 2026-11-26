@@ -1,19 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { breadcrumbLabels, buildBreadcrumbTrail } from '~/composables/usePageBreadcrumb'
-import { navMenu } from '~/constants/menus'
+import { navTitles } from '~/constants/menus'
 
 const route = useRoute()
 
 // The one breadcrumb of a page: built from the path, with the names detail pages register for
-// their id segment (`usePageBreadcrumb`) and the screens' own names for renamed sections.
+// their id segment (`usePageBreadcrumb`) and the sidebar's name for every page it lists (bottom entries included).
 const labels = breadcrumbLabels()
-const sectionTitles: Record<string, string> = {}
-for (const section of navMenu) {
-  for (const item of section.items) {
-    if ('link' in item && item.link) sectionTitles[item.link] = item.title
-  }
-}
+const sectionTitles = navTitles()
 const links = computed(() => buildBreadcrumbTrail(route.path, labels.value, sectionTitles))
 
 // Document title of every dashboard page: its last breadcrumb level. A detail page sets its own

@@ -113,7 +113,7 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
     <!-- Header -->
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0">
-        <h1 class="text-2xl font-bold tracking-tight text-foreground">Operations</h1>
+        <h1 class="text-2xl font-bold tracking-tight text-foreground">Dashboard</h1>
         <p class="text-sm text-muted-foreground">
           <span v-if="today">{{ today }}</span>
           <span v-if="updatedAt"> · updated {{ updatedAt }}</span>
