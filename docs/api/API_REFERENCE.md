@@ -630,31 +630,32 @@ Returns the hierarchical component tree for a designated production station on d
 
 #### `POST /api/v1/inventory`
 
-Creates a new physical or logical equipment component. A tenant caller's item belongs to its organisation (a body `organizationId` is ignored); a tenant user without an organisation gets `403`.
+Creates a new physical or logical equipment component (`EndpointConfigManagement`). A tenant caller's item belongs to its organisation (a body `organizationId` is ignored; an unscoped platform caller may name one, or none for a global row); a tenant user without an organisation gets `403`.
 
-* **Request Body**:
+* **Request Body** (`InventoryItemCreateDto`): only the intake fields below are read. Anything else (`children`, `parentId`, `machineId`, `clientPcId`, nested `manufacturer` / `supplier` / `responsibleTeams`, `metadata`, `externalId`, `equipmentStatus`, the subtype fields) is ignored: a new item is `InStorage` and not installed anywhere; installing it is a stock movement or a component assignment.
 
 ```json
 {
+  "itemType": "HardwareComponent",
   "name": "SRV-AX5106",
   "displayName": "Beckhoff AX5106 Single-Axis Servo Drive",
-  "itemType": "HardwareComponent",
-  "manufacturerId": "3a603620-1bbb-5f06-a92b-ce675965c311",
   "serialNumber": "SN-SRV-90142",
-  "costInHUF": 450000.00,
-  "storageLocation": "OP20 Axis Drive",
-  "equipmentStatus": "InMachine",
-  "isStockItem": false,
+  "storageLocation": "Shelf B-12",
   "technology": "Welding",
-  "templateId": "tmpl-servo-drive",
-  "metadata": {
-    "RatedCurrent": "6.0A",
-    "SupplyVoltage": "400V AC",
-    "SafetyFunction": "STO"
-  }
+  "isStockItem": false,
+  "stockQuantity": null,
+  "minStockThreshold": null,
+  "costInHUF": 450000.00,
+  "manufacturerId": "3a603620-1bbb-5f06-a92b-ce675965c311",
+  "supplierId": null,
+  "condition": "New",
+  "templateId": "tmpl-servo-drive"
 }
 ```
 
+* `itemType`: `HardwareComponent`, `SoftwareAsset`, `SoftwareComponent` or `PcHardware` (`Machine` and anything else: `400`).
+* `stockQuantity` / `minStockThreshold`: bulk items (`isStockItem: true`) only, ignored otherwise; negative values (and a negative `costInHUF`) are `400`. A bulk item's opening quantity is booked in the usage ledger as an `Adjust` movement.
+* `manufacturerId` / `supplierId`: ids of existing manufacturers / suppliers (`400` when unknown). `condition`: one of `New`, `Used`, `Refurbished`, `Donor`, `Obsolete`, `Scrap` (default `New`; `400` otherwise).
 * `templateId` (optional): the catalogue template the part is logged from, by key or `uuid`; it must be visible to the caller and be shared or of the item's organisation (`400` otherwise). Stored as `inventory_items.template_id` (restricted foreign key to `inventory_asset_templates`, plus a trigger that refuses a link to another organisation's template for every writer) and returned as `templateId` (the template's `uuid`) on every item. A tenant caller's item always belongs to its organisation (`organizationId` in the body is ignored for tenants).
 
 #### Stock movements and usage ledger

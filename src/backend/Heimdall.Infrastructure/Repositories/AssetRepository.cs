@@ -228,6 +228,10 @@ public class AssetRepository : IAssetRepository
         return item;
     }
 
+    public Task<bool> ManufacturerExistsAsync(Guid id) => _context.Manufacturers.AnyAsync(m => m.Id == id);
+
+    public Task<bool> SupplierExistsAsync(Guid id) => _context.Suppliers.AnyAsync(s => s.Id == id);
+
     public async Task<Manufacturer> GetOrCreateManufacturerAsync(string nameOrId)
     {
         if (Guid.TryParse(nameOrId, out var id))

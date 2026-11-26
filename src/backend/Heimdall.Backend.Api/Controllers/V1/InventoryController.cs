@@ -221,16 +221,20 @@ public class InventoryController : ControllerBase
     }
 
     /// <summary>
-    /// Creates an inventory item from its JSON (<c>itemType</c> picks the class). <c>templateId</c> links the
+    /// Creates an inventory item from its JSON (<c>itemType</c> picks the class). Only the intake fields are
+    /// taken from the body (<see cref="InventoryItemCreateDto"/>); everything else (children, installation links,
+    /// navigation objects, metadata, external id, equipment status) is ignored. <c>templateId</c> links the
     /// catalogue template the part is logged from: its key or <c>uuid</c>, visible to the caller and shared or
-    /// of the item's organisation (400 otherwise). A tenant caller's item belongs to its organisation.
+    /// of the item's organisation (400 otherwise). <c>manufacturerId</c> / <c>supplierId</c> must name existing
+    /// rows (400 otherwise). A tenant caller's item belongs to its organisation. A bulk item's opening
+    /// quantity is booked in the stock ledger.
     /// </summary>
     [HttpPost]
     [Authorize(Policy = "EndpointConfigManagement")]
     public async Task<ActionResult<BaseInventoryItem>> CreateItem([FromBody] JsonElement rawItem,
         [FromServices] IAssetTemplateNumbering? templates = null, CancellationToken cancellationToken = default)
     {
-        if (rawItem.ValueKind != JsonValueKind.Object || !rawItem.TryGetProperty("itemType", out var typeProp))
+        if (rawItem.ValueKind != JsonValueKind.Object || !rawItem.TryGetProperty("itemType", out _))
         {
             return BadRequest("Missing itemType field.");
         }
@@ -244,49 +248,57 @@ public class InventoryController : ControllerBase
             rawItem = JsonSerializer.SerializeToElement(body);
         }
 
-        string itemType = typeProp.GetString() ?? "";
-        BaseInventoryItem? item = null;
-
-        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-
-        switch (itemType)
+        InventoryItemCreateDto? posted;
+        try
         {
-            case nameof(HardwareComponent):
-                item = JsonSerializer.Deserialize<HardwareComponent>(rawItem.GetRawText(), options);
-                break;
-            case nameof(SoftwareAsset):
-                item = JsonSerializer.Deserialize<SoftwareAsset>(rawItem.GetRawText(), options);
-                break;
-            case nameof(SoftwareComponent):
-                item = JsonSerializer.Deserialize<SoftwareComponent>(rawItem.GetRawText(), options);
-                break;
-            case nameof(PcHardware):
-                item = JsonSerializer.Deserialize<PcHardware>(rawItem.GetRawText(), options);
-                break;
-            case nameof(Machine):
-                return BadRequest("Machines are managed via /api/v1/Machine endpoints.");
-            default:
-                return BadRequest($"Unsupported itemType: {itemType}");
+            posted = rawItem.Deserialize<InventoryItemCreateDto>(new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        }
+        catch (JsonException)
+        {
+            return BadRequest("Invalid payload.");
+        }
+        if (posted == null) return BadRequest("Invalid payload.");
+
+        BaseInventoryItem item;
+        switch (posted.ItemType)
+        {
+            case nameof(HardwareComponent): item = new HardwareComponent(); break;
+            case nameof(SoftwareAsset): item = new SoftwareAsset(); break;
+            case nameof(SoftwareComponent): item = new SoftwareComponent(); break;
+            case nameof(PcHardware): item = new PcHardware(); break;
+            case nameof(Machine): return BadRequest("Machines are managed via /api/v1/Machine endpoints.");
+            default: return BadRequest($"Unsupported itemType: {posted.ItemType}");
         }
 
-        if (item == null) return BadRequest("Invalid payload.");
+        if (posted.StockQuantity < 0) return BadRequest("stockQuantity cannot be negative.");
+        if (posted.MinStockThreshold < 0) return BadRequest("minStockThreshold cannot be negative.");
+        if (posted.CostInHUF < 0) return BadRequest("costInHUF cannot be negative.");
 
-        item.Id = Guid.NewGuid();
-        item.CreatedAt = item.UpdatedAt = DateTimeOffset.UtcNow;
-        var condition = InventoryConditions.Normalize(item.Condition);
+        FillFromIntake(item, posted);
+        var condition = InventoryConditions.Normalize(posted.Condition ?? InventoryConditions.New);
         if (condition == null) return BadRequest($"condition must be one of {string.Join(", ", InventoryConditions.All)}.");
         item.Condition = condition;
 
+        // Manufacturers and suppliers are shared reference data; an unknown id would fail the insert.
+        if (item.ManufacturerId is Guid manufacturerId && !await _assetRepository.ManufacturerExistsAsync(manufacturerId))
+        {
+            return BadRequest($"Manufacturer '{manufacturerId}' was not found.");
+        }
+        if (item.SupplierId is Guid supplierId && !await _assetRepository.SupplierExistsAsync(supplierId))
+        {
+            return BadRequest($"Supplier '{supplierId}' was not found.");
+        }
+
         // A tenant caller's item belongs to its organisation whatever the body says; a tenant user without an
         // organisation cannot create items (it would otherwise choose any organisation, or a global row).
+        // Only an unscoped (platform) caller chooses the organisation, or none for a global row.
         var scope = Heimdall.Backend.Api.Security.TenantScopeMiddleware.RequestScope(HttpContext);
         if (scope == Heimdall.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel)
         {
             return StatusCode(StatusCodes.Status403Forbidden, new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.AccessDenied,
                 "Your account has no organisation; inventory items cannot be created for it."));
         }
-        if (scope != null) item.OrganizationId = scope;
-        item.TemplateId = null;
+        item.OrganizationId = scope ?? (string.IsNullOrWhiteSpace(posted.OrganizationId) ? null : posted.OrganizationId.Trim());
         if (!string.IsNullOrEmpty(templateRef))
         {
             var template = templates == null ? null : await templates.FindAsync(templateRef, cancellationToken);
@@ -297,12 +309,47 @@ public class InventoryController : ControllerBase
             }
             item.TemplateId = template.Id;
         }
+        if (item.IsStockItem && item.StockQuantity > 0 && _stock != null)
+        {
+            // The opening quantity is a movement like any other: booked in the ledger, saved with the item.
+            _stock.RecordAdjustment(item, 0, new InventoryUsageContext(CallerName, Notes: "Opening stock on intake"));
+        }
         var created = await _assetRepository.CreateAsync(item);
 
         await _cache.InvalidateNamespaceAsync(CacheKeyFactory.Inventory.Namespace);
         await NotifyItemsChangedAsync(InventoryChangeSources.Created, created.OrganizationId, created.Id);
 
         return CreatedAtAction(nameof(GetInventory), new { id = created.Id }, created);
+    }
+
+    /// <summary>
+    /// Sets the intake fields of the new <paramref name="item"/> from <paramref name="posted"/>: name, display
+    /// name, serial number, storage location, technology, the bulk-stock fields (quantity and minimum for a
+    /// bulk item only), cost and the manufacturer / supplier ids; plus a new id, the timestamps and equipment
+    /// status <c>InStorage</c>. Organisation, template and condition are set by the caller.
+    /// </summary>
+    /// <remarks>
+    /// SECURITY: the body is bound to <see cref="InventoryItemCreateDto"/>, not to the entity, so nested
+    /// children, parent / machine / client PC links into another tenant, manufacturer / supplier / team
+    /// objects, metadata and the external id cannot reach the context (EF would insert or link them).
+    /// </remarks>
+    private static void FillFromIntake(BaseInventoryItem item, InventoryItemCreateDto posted)
+    {
+        var now = DateTimeOffset.UtcNow;
+        item.Id = Guid.NewGuid();
+        item.Name = posted.Name ?? string.Empty;
+        item.DisplayName = posted.DisplayName;
+        item.SerialNumber = posted.SerialNumber;
+        item.StorageLocation = posted.StorageLocation;
+        item.Technology = posted.Technology;
+        item.IsStockItem = posted.IsStockItem;
+        item.StockQuantity = posted.IsStockItem ? posted.StockQuantity : null;
+        item.MinStockThreshold = posted.IsStockItem ? posted.MinStockThreshold : null;
+        item.CostInHUF = posted.CostInHUF;
+        item.ManufacturerId = posted.ManufacturerId;
+        item.SupplierId = posted.SupplierId;
+        item.EquipmentStatus = InventoryEquipmentStatuses.InStorage;
+        item.CreatedAt = item.UpdatedAt = now;
     }
 
     [HttpGet("{id}")]

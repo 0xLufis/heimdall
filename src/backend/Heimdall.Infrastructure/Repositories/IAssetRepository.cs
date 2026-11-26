@@ -17,6 +17,10 @@ public interface IAssetRepository
     Task<BaseInventoryItem> CreateAsync(BaseInventoryItem item);
     Task<Manufacturer> GetOrCreateManufacturerAsync(string nameOrId);
     Task<Supplier> GetOrCreateSupplierAsync(string nameOrId);
+    /// <summary>Whether a manufacturer with this id exists (shared reference data, not tenant-scoped).</summary>
+    Task<bool> ManufacturerExistsAsync(Guid id);
+    /// <summary>Whether a supplier with this id exists (shared reference data, not tenant-scoped).</summary>
+    Task<bool> SupplierExistsAsync(Guid id);
     Task<bool> DeleteAsync(Guid id);
     Task<int> GetCountAsync();
     Task<int> GetAuthUsersCountAsync();

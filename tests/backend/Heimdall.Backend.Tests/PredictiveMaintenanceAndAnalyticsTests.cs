@@ -28,6 +28,8 @@ public class FakeAssetRepository : IAssetRepository
     public Task<BaseInventoryItem> CreateAsync(BaseInventoryItem item) { Items.Add(item); return Task.FromResult(item); }
     public Task<Manufacturer> GetOrCreateManufacturerAsync(string nameOrId) => Task.FromResult(new Manufacturer { Name = nameOrId });
     public Task<Supplier> GetOrCreateSupplierAsync(string nameOrId) => Task.FromResult(new Supplier { Name = nameOrId });
+    public Task<bool> ManufacturerExistsAsync(Guid id) => Task.FromResult(false);
+    public Task<bool> SupplierExistsAsync(Guid id) => Task.FromResult(false);
     public Task<bool> DeleteAsync(Guid id) => Task.FromResult(true);
     public Task<int> GetCountAsync() => Task.FromResult(Items.Count);
     public Task<int> GetAuthUsersCountAsync() => Task.FromResult(5);
