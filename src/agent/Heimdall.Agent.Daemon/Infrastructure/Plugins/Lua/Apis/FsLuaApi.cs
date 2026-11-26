@@ -180,6 +180,9 @@ public static class FsLuaApi
             return (null, LuaApiContext.Refuse("not a valid path"));
         }
 
+        // Windows resolves names the lexical checks below do not see (security review r8 F8): refuse those forms.
+        if (OperatingSystem.IsWindows() && WindowsPathRefusal(raw, full) is { } windowsRefusal) return (null, LuaApiContext.Refuse(windowsRefusal));
+
         string? root = null;
         if (IsWithin(full, dataDirectory))
         {
@@ -211,6 +214,46 @@ public static class FsLuaApi
 
         if (LinkBelow(root, full) is { } link) return (null, LuaApiContext.Refuse($"'{link}' is a link; links are not followed"));
         return (full, null);
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ShortNameSegment = new(@"~[0-9]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex ReservedDeviceName = new(
+        @"^(CON|PRN|AUX|NUL|COM[0-9\u00B9\u00B2\u00B3]|LPT[0-9\u00B9\u00B2\u00B3]|CONIN\$|CONOUT\$|CLOCK\$)(\..*)?$",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Why a Windows path is refused before any check by prefix (security review r8 F8), or null. The prefix checks
+    /// compare text, while Windows also opens a path by names that differ from it: an alternate data stream or index
+    /// (<c>C:\ProgramData\Heimdall::$INDEX_ALLOCATION\state</c> is the directory <c>Heimdall</c>), an 8.3 short name
+    /// (<c>C:\PROGRA~3\Heimdall</c>), a device or extended-length path (<c>\\.\</c>, <c>\\?\</c>, <c>\??\</c>), a
+    /// reserved device name (<c>NUL</c>, <c>COM1.txt</c>), and a segment Windows trims (a trailing dot or space:
+    /// <c>Heimdall.</c> is <c>Heimdall</c>). Each form is refused in the script's text and in the full path, so the canonical
+    /// path is the only one that reaches the checks (names: in the script's text; device prefixes and streams: also in the
+    /// full path). Pure text: unit-tested on every OS, applied on Windows.
+    /// </summary>
+    public static string? WindowsPathRefusal(string raw, string full)
+    {
+        ArgumentNullException.ThrowIfNull(raw);
+        ArgumentNullException.ThrowIfNull(full);
+        foreach (string path in new[] { raw, full })
+        {
+            string normal = path.Replace('/', '\\');
+            if (normal.StartsWith(@"\\?\", StringComparison.Ordinal) || normal.StartsWith(@"\\.\", StringComparison.Ordinal) || normal.StartsWith(@"\??\", StringComparison.Ordinal))
+                return "device and extended-length paths (\\\\?\\, \\\\.\\) are not accepted";
+            int start = normal.Length >= 2 && normal[1] == ':' ? 2 : 0;
+            if (normal.IndexOf(':', start) >= 0) return "a ':' after the drive (an alternate data stream) is not accepted";
+            // Names: in the script's own text (a relative path is below the agent's data directory, whose own path the
+            // agent chose and may itself contain a short name, e.g. a temp directory under C:\Users\RUNNER~1).
+            if (!ReferenceEquals(path, raw)) continue;
+            foreach (string segment in normal.Split('\\', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (segment is "." or "..") continue;
+                if (segment.EndsWith('.') || segment.EndsWith(' ')) return $"'{segment}' ends with a dot or a space, which Windows drops; use the name without it";
+                if (ShortNameSegment.IsMatch(segment)) return $"'{segment}' looks like an 8.3 short name; use the long name";
+                if (ReservedDeviceName.IsMatch(segment.TrimEnd())) return $"'{segment}' is a reserved device name";
+            }
+        }
+        return null;
     }
 
     /// <summary>

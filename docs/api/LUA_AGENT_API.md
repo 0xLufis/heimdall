@@ -372,6 +372,11 @@ Files.
   opens `/etc/recipes`; a wider grant such as `fs.read:/` never opens `/etc`).
 * The agent's own directories stay closed whatever a scope or the policy covers: its configuration directory
   (`agent.json`), its state directory (keys, identity, other plugins' data), the spool and the install directory.
+* **Windows path forms** that name a file other than they read are refused before any check (security review r8 F8):
+  a `:` after the drive (alternate data streams, `Heimdall::$INDEX_ALLOCATION`), a segment that looks like an 8.3
+  short name (`PROGRA~3`, any `~` followed by a digit), device and extended-length paths (`\\?\`, `\\.\`, `\??\`),
+  reserved device names (`NUL`, `COM1.txt`, `CONOUT$`) and a segment ending in a dot or a space (Windows drops it).
+  Use the long, plain name. (A real file whose name contains `~` and a digit cannot be addressed.)
 * No **link** is followed: below the data directory, no component below it may be a link; for any other path, no
   component from the volume root on (`/srv/recipes` that is itself a link to `/etc` is refused). Configure the real
   path.

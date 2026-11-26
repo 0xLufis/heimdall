@@ -698,6 +698,43 @@ public class LuaAgentPluginTests : IDisposable
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), $"took {watch.Elapsed}");
     }
 
+    // ---------------------------------------------------------------- security review r8 F8: Windows path forms
+
+    [Theory]
+    [InlineData(@"C:\ProgramData\Heimdall::$INDEX_ALLOCATION\state\local-api.key", "alternate data stream")]
+    [InlineData(@"C:\ProgramData\Heimdall\state\spool.key::$DATA", "alternate data stream")]
+    [InlineData(@"notes\a.txt:hidden", "alternate data stream")]
+    [InlineData(@"C:\PROGRA~3\Heimdall\state\spool.key", "8.3 short name")]
+    [InlineData(@"C:\ProgramData\HEIMDA~1\state", "8.3 short name")]
+    [InlineData(@"\\?\C:\ProgramData\Heimdall\state", "device and extended-length")]
+    [InlineData(@"\\.\C:\ProgramData\Heimdall\state", "device and extended-length")]
+    [InlineData(@"//?/C:/ProgramData/Heimdall/state", "device and extended-length")]
+    [InlineData(@"\??\C:\ProgramData\Heimdall", "device and extended-length")]
+    [InlineData(@"\\.\pipe\heimdall", "device and extended-length")]
+    [InlineData(@"C:\ProgramData\Heimdall.\state\local-api.key", "dot or a space")]
+    [InlineData(@"C:\ProgramData\Heimdall \state", "dot or a space")]
+    [InlineData(@"C:\recipes\NUL", "reserved device name")]
+    [InlineData(@"C:\recipes\com1.txt", "reserved device name")]
+    [InlineData(@"C:\recipes\CONOUT$", "reserved device name")]
+    [InlineData(@"lpt1", "reserved device name")]
+    public void WindowsPathForms_ThatResolveToAnotherName_AreRefused(string raw, string reason)
+    {
+        string? refusal = Heimdall.Agent.Daemon.Infrastructure.Plugins.Lua.Apis.FsLuaApi.WindowsPathRefusal(raw, raw);
+        Assert.NotNull(refusal);
+        Assert.Contains(reason, refusal, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(@"C:\recipes\a.txt", @"C:\recipes\a.txt")]
+    [InlineData(@"notes\a.txt", @"C:\Users\RUNNER~1\AppData\Local\Temp\plugins\p\data\notes\a.txt")]   // the agent's own directory may be a short name
+    [InlineData(@"C:\recipes\my~file.txt", @"C:\recipes\my~file.txt")]
+    [InlineData(@"C:\recipes\console.log", @"C:\recipes\console.log")]
+    [InlineData(@"D:\data\x", @"D:\data\x")]
+    public void OrdinaryWindowsPaths_AreAccepted(string raw, string full)
+    {
+        Assert.Null(Heimdall.Agent.Daemon.Infrastructure.Plugins.Lua.Apis.FsLuaApi.WindowsPathRefusal(raw, full));
+    }
+
     // ---------------------------------------------------------------- http
 
     [Fact]

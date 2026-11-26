@@ -669,6 +669,10 @@ OS confinement, so the agent's checks are the only boundary. After the security 
   secret name, so no control characters reach the log), at most 64 per instance, through the plugin's log rate limit.
 * **Special files** (F6): `fs.read` reads at most 1 MiB + 1 byte whatever the file reports (`/dev/zero` and `/proc`
   files report 0) and refuses a file that cannot seek (FIFO, socket, terminal); on Linux it opens non-blocking.
+* **Windows path forms** (F8): alternate data streams (`::$INDEX_ALLOCATION`), 8.3 short names, device and
+  extended-length paths, reserved device names and segments with a trailing dot or space are refused before the
+  prefix checks, so a protected directory cannot be reached under another name. Unit-tested on the path forms; not run
+  on a Windows host.
 
 ## 12. Direct Browser Access to the Backend: Module Gating and Cross-Site Requests
 
