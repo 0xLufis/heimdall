@@ -17,7 +17,7 @@ export function isBanActive(user: { banned?: boolean | null; banExpires?: Date |
 export async function withoutBannedSession(res: Response): Promise<Response> {
   if (res.status !== 200 || !(res.headers.get('content-type') ?? '').includes('application/json')) return res
   const text = await res.clone().text()
-  let body: { user?: { banned?: boolean | null; banExpires?: string | null } } | null = null
+  let body: { user?: { banned?: boolean | null; banExpires?: string | null } } | null
   try {
     body = JSON.parse(text)
   } catch {
