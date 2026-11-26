@@ -549,15 +549,18 @@ public class MaintenanceTicketController : ControllerBase
 
     /// <summary>
     /// Automatically closes ticket when machine PLC or watchdog condition clears. With blocking linked tasks still
-    /// open (closure gate) the ticket is resolved instead and closes once the tasks are done.
+    /// open (closure gate) the ticket is resolved instead and closes once the tasks are done. The author of the history
+    /// entry and the comment is the authenticated caller; the controller or machine named in the body is recorded in
+    /// the text only ("reported by ..."), so a body cannot write the history in a device's name (review r9 A-8).
     /// </summary>
     [HttpPost("{id}/auto-close")]
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> AutoCloseTicket(Guid id, [FromBody] AutoCloseTicketRequest request)
     {
-        var actor = request.ControllerId ?? request.MachineId ?? "Machine PLC";
+        var device = request.ControllerId ?? request.MachineId;
+        var actor = User.DisplayNameOrId() ?? device ?? "unknown";
         var reason = request.ClearedReason ?? "Machine condition cleared automatically";
-        var updated = await _repository.AutoCloseAsync(id, actor, reason, request.ResolutionNotes, User.DisplayNameOrId());
+        var updated = await _repository.AutoCloseAsync(id, actor, reason, request.ResolutionNotes, device);
         if (updated == null) return NotFound(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();

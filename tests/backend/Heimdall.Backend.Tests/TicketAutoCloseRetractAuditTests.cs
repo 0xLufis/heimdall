@@ -65,14 +65,15 @@ public class TicketAutoCloseRetractAuditTests
         Assert.Equal("Closed", stored.Status);
         Assert.False(stored.IsLineStop);
         var entry = LastHistoryEntry(stored);
-        Assert.Equal("PLC-7", entry.GetProperty("changedBy").GetString());
+        // The caller is the author of record; the controller named in the body is text only (review r9 A-8).
+        Assert.Equal("Line Supervisor", entry.GetProperty("changedBy").GetString());
         Assert.Equal("InProgress", entry.GetProperty("oldValue").GetString());
         Assert.Equal("Closed", entry.GetProperty("newValue").GetString());
-        Assert.Equal("Auto-closed by machine: Overtemperature cleared (reported by Line Supervisor)", entry.GetProperty("note").GetString());
+        Assert.Equal("Auto-closed by machine: Overtemperature cleared (reported by PLC-7)", entry.GetProperty("note").GetString());
 
         var comment = await db.TicketComments.SingleAsync();
         Assert.Equal(ticket.Id, comment.MaintenanceTicketId);
-        Assert.Equal("PLC-7", comment.Author);
+        Assert.Equal("Line Supervisor", comment.Author);
         Assert.Contains("Fault condition cleared: Overtemperature cleared", comment.Content);
     }
 

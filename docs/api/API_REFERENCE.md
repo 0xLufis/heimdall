@@ -450,7 +450,7 @@ Automatically transitions an active ticket to `Closed` when a machine PLC or wat
 }
 ```
 
-Returns the updated ticket; the backend writes the `changeHistory` entry and the transition comment. With open blocking linked tasks (closure gate) the ticket is moved to `Resolved` instead (history note "closure waits for linked tasks"); it closes when they are done. The BFF route `POST /api/tickets/{id}/auto-close` calls it first and caches the returned ticket; it closes the ticket in the BFF store (with its own history entry) only when the backend does not know the ticket or cannot be reached, and passes other refusals (401/403/400) on.
+Returns the updated ticket; the backend writes the `changeHistory` entry and the transition comment with the signed-in caller as author; `controllerId` (else `machineId`) is recorded in the text only ("reported by ...", review r9 A-8). With open blocking linked tasks (closure gate) the ticket is moved to `Resolved` instead (history note "closure waits for linked tasks"); it closes when they are done. The BFF route `POST /api/tickets/{id}/auto-close` calls it first and caches the returned ticket; it closes the ticket in the BFF store (with its own history entry) only when the backend does not know the ticket or cannot be reached, and passes other refusals (401/403/400) on.
 
 #### `POST /api/v1/tickets/{id}/retract`
 
