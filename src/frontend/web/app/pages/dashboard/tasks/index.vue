@@ -5,10 +5,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import {
   SquareKanban, Plus, RefreshCw, Trash2, CalendarClock, User, Link2, X, Search, Flag, Activity,
-  LayoutGrid, List, ArrowDownWideNarrow, ArrowUpNarrowWide, FilterX, AlertTriangle, Lock, MessageSquare
+  ArrowDownWideNarrow, ArrowUpNarrowWide, FilterX, AlertTriangle, Lock, MessageSquare
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
+import DatePicker from '~/components/base/DatePicker.vue'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { Chip, ChipGroup } from '~/components/ui/chip'
 import { NativeSelect } from '~/components/ui/native-select'
@@ -593,7 +594,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
         <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
           <Input id="task-create-title" v-model="draft.title" placeholder="Title" aria-label="Title" class="h-8 text-xs md:col-span-4" data-testid="task-create-title" @keydown.enter="createTask" />
           <TaskAssigneeSelect v-model="draft.assignee" :organization-id="activeOrg?.id ?? null" size="sm" class="md:col-span-2" data-testid="task-create-assignee" />
-          <Input v-model="draft.dueAt" type="date" class="h-8 text-xs md:col-span-2" aria-label="Due date" />
+          <DatePicker v-model="draft.dueAt" class="md:col-span-2" aria-label="Due date" placeholder="Due date" />
           <div class="md:col-span-2 flex items-center gap-2">
             <span class="text-xs text-muted-foreground w-14 shrink-0">Priority</span>
             <SegmentedControl v-model="draft.priority" :options="PRIORITY_OPTIONS" block aria-label="Priority" data-testid="task-create-priority" />
@@ -928,7 +929,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
               <SegmentedControl v-model="edit.severity" :options="SEVERITY_OPTIONS" block :disabled="!!selectedReadOnly" aria-label="Severity" data-testid="task-detail-severity" />
             </div>
             <TaskAssigneeSelect v-model="edit.assignee" :organization-id="selected.organizationId" :current="selected" size="sm" :disabled="!!selectedReadOnly" data-testid="task-detail-assignee" />
-            <Input v-model="edit.dueAt" type="date" class="h-8 text-xs" aria-label="Due date" :disabled="!!selectedReadOnly" />
+            <DatePicker v-model="edit.dueAt" aria-label="Due date" placeholder="Due date" :disabled="!!selectedReadOnly" />
           </div>
           <p class="text-2xs text-muted-foreground">Severity {{ edit.severity }}: {{ SEVERITY_HINTS[edit.severity] }}.</p>
           <!-- Links are edited here directly: tickets, the tasks this one waits for and the tasks waiting for it. -->

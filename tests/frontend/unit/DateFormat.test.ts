@@ -42,14 +42,11 @@ describe('absolute date forms', () => {
 describe('dates on screen go through utils/dateFormat.ts', () => {
   // Pages and components format instants with formatDate / formatDateTime / formatTime (one date order, 24-hour
   // clock). Exceptions, each a label that is not an instant's date: chart axes and tooltips (compact "Nov 20, 14:00"
-  // ticks), day-bucket headings with a weekday (ticket trend, escalation heat map), the Operations greeting, and the
-  // shop-floor terminal, which has its own fixed en-GB clock.
+  // ticks) and the shop-floor terminal's wall clock. Day headings (ticket trend, escalation heat map, the Operations
+  // greeting) use formatDayLabel (UI review r10).
   const ALLOWED = new Set([
     'components/charts/TimeSeriesChart.vue',
     'components/analytics/TelemetryTrendVisualizer.vue',
-    'components/dashboard/TicketTrendChart.vue',
-    'pages/dashboard/escalations/index.vue',
-    'pages/dashboard/overview.vue',
     'pages/terminal/machine/[id].vue'
   ])
   it('no page or component calls toLocaleDateString / toLocaleTimeString or a date\'s toLocaleString', async () => {

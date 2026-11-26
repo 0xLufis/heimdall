@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { countLabel } from '~/utils/plural'
 import { formatDateTime, formatTime } from '~/utils/dateFormat'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
@@ -1160,7 +1161,7 @@ async function addComment() {
           :disabled="isUploadingTicketAttachments"
           class="mt-2 w-full bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg text-xs font-semibold h-8 cursor-pointer"
         >
-          {{ isUploadingTicketAttachments ? 'Uploading…' : `Upload ${ticketAttachmentsDraft.length} Image(s)` }}
+          {{ isUploadingTicketAttachments ? 'Uploading…' : `Upload ${countLabel(ticketAttachmentsDraft.length, 'image')}` }}
         </Button>
       </div>
 

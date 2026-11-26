@@ -8,6 +8,7 @@
  * the backend has no snapshot (or predates the field). Nothing is filled in: a missing value is shown
  * as "No data", never as a plausible number.
  */
+import { formatDateTime } from './dateFormat'
 
 export interface TerminalTelemetry {
   /**
@@ -110,12 +111,10 @@ export function terminalStateClass(tone: TerminalStateTone): string {
   }
 }
 
-/** Short local date and time ("17 Nov, 08:05"); empty for a missing or invalid timestamp. */
+/** Local date and time in the app's one format (`2026-11-17 08:05`); empty for a missing or invalid timestamp. */
 function shortTime(iso: string | null | undefined): string {
-  if (!iso) return ''
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+  const text = formatDateTime(iso)
+  return text === '—' ? '' : text
 }
 
 /**

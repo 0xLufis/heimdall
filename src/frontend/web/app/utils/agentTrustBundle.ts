@@ -1,3 +1,4 @@
+import { countLabel } from './plural'
 import { certificatePemProblem } from './pki'
 
 /**
@@ -42,7 +43,7 @@ export function trustBundlePushRequest(options: { allOrganizations?: boolean; or
 export function describeTrustBundlePush(res: Partial<TrustBundlePushResult> | null | undefined, allOrganizations = false): string {
   const target = allOrganizations ? 'every organisation' : res?.organizationId ? `organisation ${res.organizationId}` : 'the active organisation'
   const skipped = res?.skippedCount ? ` (${res.skippedCount} without machine identifier skipped)` : ''
-  const replaced = res?.replacedCount ? `; ${res.replacedCount} older queued bundle(s) replaced` : ''
+  const replaced = res?.replacedCount ? `; ${countLabel(res.replacedCount, 'older queued bundle')} replaced` : ''
   const sha = res?.bundleSha256 ? ` [sha256 ${res.bundleSha256.slice(0, 12)}…]` : ''
   return `Trust bundle${sha} queued for ${res?.dispatchedCount ?? 0} edge agents of ${target}${skipped}${replaced}.`
 }

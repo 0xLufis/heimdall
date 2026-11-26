@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatTime } from '~/utils/dateFormat'
+import { formatDayLabel, formatTime } from '~/utils/dateFormat'
 import { controllerPath } from '~/utils/entityLinks'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
@@ -44,7 +44,7 @@ const spares = computed(() => summary.value?.spares ?? null)
 
 const updatedAt = computed(() => summary.value ? formatTime(summary.value.generatedAt) : '')
 const today = ref('')
-onMounted(() => { today.value = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) })
+onMounted(() => { today.value = formatDayLabel(new Date()) })
 
 type Tone = 'critical' | 'warning' | 'neutral' | 'good'
 interface Kpi { key: string; label: string; value: number | string; caption: string; tone: Tone; icon: unknown; to: string }

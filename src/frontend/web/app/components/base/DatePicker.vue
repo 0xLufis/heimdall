@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, shallowRef, computed, watch } from 'vue'
-import { parseDate, today, getLocalTimeZone, DateFormatter, type DateValue } from '@internationalized/date'
+import { parseDate, today, getLocalTimeZone, type DateValue } from '@internationalized/date'
+import { formatCalendarDate } from '~/utils/dateFormat'
 import { Calendar as CalendarIcon, X } from 'lucide-vue-next'
 import { Popover, PopoverContent, PopoverTrigger } from '~/components/ui/popover'
 import { Calendar } from '~/components/ui/calendar'
@@ -13,6 +14,10 @@ const props = withDefaults(defineProps<{
   minValue?: DateValue
   maxValue?: DateValue
   class?: string
+  /** Id of the trigger button, so a page `<Label for>` names it. */
+  id?: string
+  /** Accessible name when no `<Label for>` points at the picker. */
+  ariaLabel?: string
 }>(), {
   modelValue: '',
   placeholder: 'Select date...',
@@ -24,10 +29,6 @@ const emit = defineEmits<{
 }>()
 
 const isOpen = ref(false)
-
-const df = new DateFormatter('en-US', {
-  dateStyle: 'medium'
-})
 
 // shallowRef: DateValue classes have private fields that a deep ref would strip from the type.
 const calendarValue = shallowRef<DateValue | undefined>(undefined)
@@ -51,11 +52,8 @@ watch(() => props.modelValue, (newVal) => {
 
 const formattedDate = computed(() => {
   if (!calendarValue.value) return ''
-  try {
-    return df.format(calendarValue.value.toDate(getLocalTimeZone()))
-  } catch {
-    return props.modelValue || ''
-  }
+  // ISO `2026-11-26`, as every date in the app (never the US `11/26/2026` or `Nov 26, 2026`).
+  return formatCalendarDate(calendarValue.value.toString())
 })
 
 function handleDateSelect(val: DateValue | undefined) {
@@ -91,7 +89,9 @@ function selectPresetDays(daysToAdd: number) {
     <Popover v-model:open="isOpen">
       <PopoverTrigger as-child>
         <button
+          :id="id"
           type="button"
+          :aria-label="ariaLabel"
           :disabled="disabled"
           :class="cn(
             'flex items-center justify-between w-full h-8 px-3 rounded-lg border text-xs font-normal transition-colors text-left',

@@ -13,6 +13,7 @@ import { toast } from 'vue-sonner'
 import { ListTodo, Lock, Pencil, RefreshCw, Trash2 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
+import DatePicker from '~/components/base/DatePicker.vue'
 import { Label } from '~/components/ui/label'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import PageHeader from '~/components/common/PageHeader.vue'
@@ -351,7 +352,7 @@ onMounted(() => { void track(load()) })
                 </div>
                 <div class="space-y-1.5">
                   <Label for="task-due" class="text-xs text-muted-foreground">Due date</Label>
-                  <Input id="task-due" v-model="edit.dueAt" type="date" class="h-9 text-sm bg-background" />
+                  <DatePicker id="task-due" v-model="edit.dueAt" placeholder="No due date" />
                 </div>
               </div>
               <div class="flex items-center gap-2">

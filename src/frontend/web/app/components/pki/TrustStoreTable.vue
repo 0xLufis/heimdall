@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { countLabel } from '~/utils/plural'
 import { formatDate } from '~/utils/dateFormat'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { computed, ref } from 'vue'
@@ -114,7 +115,7 @@ async function handleImport() {
   importing.value = true
   try {
     const count = await props.importTrustedCa(pem.value, source.value, notes.value, importOrganization.value || null)
-    toast.success(`${count} CA certificate(s) trusted.`)
+    toast.success(`${countLabel(count, 'CA certificate')} trusted.`)
     pem.value = ''
     notes.value = ''
     importOrganization.value = ''
@@ -156,10 +157,10 @@ async function toggle(row: TrustedCa) {
     </CardHeader>
     <CardContent class="space-y-4">
       <div v-if="showImport" class="space-y-3 rounded-lg border border-border p-4" data-testid="pki-trust-import">
-        <label class="text-xs font-medium block">CA certificate(s), PEM (root and intermediates; certificates only)</label>
+        <label class="text-xs font-medium block">CA certificates, PEM (root and intermediates; certificates only)</label>
         <textarea v-model="pem" rows="6" placeholder="-----BEGIN CERTIFICATE-----" class="w-full rounded-md border border-border bg-background px-3 py-2 text-2xs font-mono" />
         <p v-if="pemError" class="text-xs text-destructive">{{ pemError }}</p>
-        <p v-else-if="pemCount" class="text-xs text-muted-foreground">{{ pemCount }} certificate(s) found.</p>
+        <p v-else-if="pemCount" class="text-xs text-muted-foreground">{{ countLabel(pemCount, 'certificate') }} found.</p>
         <p class="text-xs text-muted-foreground">
           A CA bound to an organisation vouches only for that organisation's client PCs and members; a platform CA for every organisation.
         </p>

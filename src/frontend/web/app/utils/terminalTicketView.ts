@@ -2,6 +2,8 @@
  * A station ticket as the kiosk receives it from GET /api/terminal/machine/:id (read-only projection,
  * see server/utils/terminalTickets.ts).
  */
+import { formatDateTime } from './dateFormat'
+
 export interface TerminalTicket {
   id: string
   ticketNumber: string
@@ -51,12 +53,10 @@ export function terminalCheckInLabel(qrScannedAt: string | null | undefined): st
   return formatTerminalTime(qrScannedAt) || 'Unknown'
 }
 
-/** Short local date and time for kiosk labels; empty for a missing or invalid timestamp. */
+/** Kiosk labels use the app's one date format (`2026-11-12 08:20`); empty for a missing or invalid timestamp. */
 export function formatTerminalTime(iso?: string | null): string {
-  if (!iso) return ''
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+  const text = formatDateTime(iso)
+  return text === '—' ? '' : text
 }
 
 export function terminalPriorityClass(priority?: string): string {

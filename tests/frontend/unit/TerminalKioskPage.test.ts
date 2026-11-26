@@ -114,7 +114,7 @@ describe('kiosk page: station telemetry (review terminal-03, terminal-19)', () =
     answer = async () => stationResponse({ telemetry: telemetry({ state: 'STALE', lastDataAt: '2026-11-17T08:05:00Z', cycleTimeMs: 1180.4 }) })
     const { wrapper } = await openPage()
     expect(tile(wrapper, 'state')).toBe('STALE')
-    expect(tile(wrapper, 'freshness')).toMatch(/^Last value at 17 Nov, \d{2}:05$/)
+    expect(tile(wrapper, 'freshness')).toMatch(/^Last value at 2026-11-17 \d{2}:05$/)
     expect(tile(wrapper, 'cycle')).toBe('1,180.4 ms')
   })
 

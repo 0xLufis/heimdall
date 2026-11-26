@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { countLabel } from '~/utils/plural'
 import { apiV1 } from '~/utils/apiV1'
+import { enumLabel } from '~/utils/enumLabels'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, onMounted } from 'vue'
@@ -532,7 +534,7 @@ defineExpose({ startCreate, startEdit, requestDelete })
                   >
                     <Check v-if="form.machineTypes.includes(mt)" class="w-2.5 h-2.5 text-primary-foreground" />
                   </div>
-                  <span class="truncate">{{ mt }}</span>
+                  <span class="truncate">{{ enumLabel(mt) }}</span>
                 </button>
               </div>
             </fieldset>
@@ -565,7 +567,7 @@ defineExpose({ startCreate, startEdit, requestDelete })
       :open="pendingDelete !== null"
       :title="`Delete machine group '${pendingDelete?.name ?? ''}'?`"
       :description="pendingDeleteChildren > 0
-        ? `Its ${pendingDeleteChildren} sub-group(s) move up one level. Member machines are not deleted.`
+        ? `Its ${countLabel(pendingDeleteChildren, 'sub-group')} ${pendingDeleteChildren === 1 ? 'moves' : 'move'} up one level. Member machines are not deleted.`
         : 'Member machines are not deleted.'"
       confirm-label="Delete group"
       :busy="isDeleting"

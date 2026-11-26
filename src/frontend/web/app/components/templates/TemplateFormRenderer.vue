@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { countLabel } from '~/utils/plural'
 import { computed, ref, watch } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { CheckCircle2, AlertTriangle, Layers, ChevronDown, ChevronRight } from 'lucide-vue-next'
@@ -106,7 +107,7 @@ const isFormValid = computed(() => missingRequiredFields.value.length === 0 && O
         <CheckCircle2 v-if="isFormValid" class="w-4 h-4 text-emerald-500" />
         <AlertTriangle v-else class="w-4 h-4 text-amber-500" />
         <span class="font-medium">
-          {{ isFormValid ? 'All required template specifications satisfied' : `${missingRequiredFields.length} required field(s) require input` }}
+          {{ isFormValid ? 'All required template specifications satisfied' : `${countLabel(missingRequiredFields.length, 'required field')} still ${missingRequiredFields.length === 1 ? 'needs' : 'need'} input` }}
         </span>
       </div>
       <div class="flex items-center gap-2">

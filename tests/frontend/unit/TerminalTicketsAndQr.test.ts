@@ -140,10 +140,10 @@ describe('kiosk read-only ticket view', () => {
     }
     expect(facts({ qrScannedAt: undefined })['Technician on site']).toBe('Unknown')
     expect(facts({ qrScannedAt: null })['Technician on site']).toBe('Not checked in')
-    expect(facts({ qrScannedAt: '2026-11-12T08:20:00.000Z' })['Technician on site']).toMatch(/^12 Nov, \d{2}:20$/)
+    expect(facts({ qrScannedAt: '2026-11-12T08:20:00.000Z' })['Technician on site']).toMatch(/^2026-11-12 \d{2}:20$/)
     const started = facts({ startedAt: '2026-11-12T08:25:00.000Z', resolvedAt: '2026-11-12T09:00:00.000Z', issueType: 'Maintenance', updatedAt: undefined })
-    expect(started['Work started']).toMatch(/^12 Nov, \d{2}:25$/)
-    expect(started['Resolved']).toMatch(/^12 Nov, \d{2}:00$/)
+    expect(started['Work started']).toMatch(/^2026-11-12 \d{2}:25$/)
+    expect(started['Resolved']).toMatch(/^2026-11-12 \d{2}:00$/)
     expect(started['Type']).toBe('Maintenance')
     expect(started).not.toHaveProperty('Updated')
     // A session ticket the backend says nobody checked in to (null in the store) reads "Not checked in".

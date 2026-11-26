@@ -42,6 +42,21 @@ export function formatTime(value: string | number | Date | null | undefined, sec
   return text === '—' ? text : text.slice(11)
 }
 
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
+
+/**
+ * A day with its weekday, for day headings and day buckets: `Thu 2026-11-26` (the ISO date of the app with a short
+ * English weekday, never "Thursday, November 26" or "Fri, Nov 20"). A `YYYY-MM-DD` string is taken as that calendar
+ * day; any other value as the viewer's local day. An em dash without a value.
+ */
+export function formatDayLabel(value: string | number | Date | null | undefined): string {
+  const date = formatCalendarDate(value)
+  if (date === '—') return date
+  const [y, m, d] = date.split('-').map(Number)
+  const weekday = WEEKDAYS[new Date(Date.UTC(y!, m! - 1, d!)).getUTCDay()]
+  return `${weekday} ${date}`
+}
+
 const CALENDAR_DATE = /^(\d{4}-\d{2}-\d{2})(?:$|T)/
 
 /**

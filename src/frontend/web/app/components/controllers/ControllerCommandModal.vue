@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { countLabel } from '~/utils/plural'
 import { apiV1 } from '~/utils/apiV1'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { IndustrialController } from '~/types/domain'
@@ -229,7 +230,7 @@ const handleQueueCommand = async () => {
             />
             <p v-if="trustBundleError" class="text-2xs text-destructive">{{ trustBundleError }}</p>
             <p v-else-if="setTrustBundle" class="text-2xs text-muted-foreground">
-              {{ countPemCertificates(trustBundlePem) }} CA certificate(s). Replaces the agent's trust bundle; plugins must chain to these CAs.
+              {{ countLabel(countPemCertificates(trustBundlePem), 'CA certificate') }}. Replaces the agent's trust bundle; plugins must chain to these CAs.
             </p>
           </div>
           <p v-if="nothingChosen" class="text-2xs text-muted-foreground" data-testid="config-nothing-chosen">

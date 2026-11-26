@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDayLabel } from '~/utils/dateFormat'
 import { computed, ref } from 'vue'
 import { useElementWidth } from '~/composables/useElementWidth'
 import { countScale } from '~/utils/chartScale'
@@ -57,12 +58,12 @@ const groups = computed(() => props.days.map((d, i) => {
   return { ...d, i, center, openedX: left, resolvedX: center + BAR_GAP / 2, label: dayLabel(d.date), isLast: i === props.days.length - 1 }
 }))
 
+/** Axis tick: the weekday of the bucket ("Fri"); the table and tooltip carry the full `Fri 2026-11-20`. */
 function dayLabel(date: string): string {
-  const d = new Date(date + 'T00:00:00Z')
-  return d.toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' })
+  return formatDayLabel(date).slice(0, 3)
 }
 function fullDate(date: string): string {
-  return new Date(date + 'T00:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return formatDayLabel(date)
 }
 
 const hovered = ref<number | null>(null)

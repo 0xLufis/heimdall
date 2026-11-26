@@ -48,7 +48,7 @@ describe('kiosk telemetry: parsing the backend snapshot', () => {
   it('says when the values are the last ones (STALE, OFFLINE) and when there is no data', () => {
     const stale = terminalTelemetryFreshness({ ...SNAPSHOT, state: 'STALE' })
     expect(stale.stale).toBe(true)
-    expect(stale.text).toMatch(/^Last value at \d{2} Nov, \d{2}:\d{2}$/)
+    expect(stale.text).toMatch(/^Last value at \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
     expect(terminalTelemetryFreshness({ ...SNAPSHOT, state: 'OFFLINE', lastDataAt: null })).toEqual({ stale: true, text: 'Last value at an unknown time' })
     expect(terminalTelemetryFreshness(null)).toEqual({ stale: false, text: 'No data' })
     expect(terminalTelemetryFreshness({ ...emptyTerminalTelemetry(), state: 'NO_DATA' })).toEqual({ stale: false, text: 'No data' })

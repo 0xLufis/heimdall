@@ -69,7 +69,7 @@ describe('MachineGroupManager', () => {
     await flushPromises()
     expect(fetchMock.mock.calls.some(([, o]) => o?.method === 'DELETE')).toBe(false)
     expect(document.body.textContent).toContain("Delete machine group 'Sub-line 06A'?")
-    expect(document.body.textContent).toContain('1 sub-group(s) move up one level')
+    expect(document.body.textContent).toContain('Its 1 sub-group moves up one level')
     ;(document.querySelector('[data-testid="confirm-action"]') as HTMLButtonElement).click()
     await flushPromises()
     expect(fetchMock).toHaveBeenCalledWith('/api/v1/machinegroup/sub', { method: 'DELETE' })

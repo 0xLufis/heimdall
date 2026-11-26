@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { countLabel } from '~/utils/plural'
 import { formatDateTime } from '~/utils/dateFormat'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
@@ -392,7 +393,7 @@ function when(value: string | null) {
 
           <p v-if="c.lastError" class="flex items-start gap-1.5 text-amber-800 dark:text-amber-400">
             <AlertTriangle class="size-3.5 shrink-0 mt-0.5" />
-            <span>{{ c.lastError }} ({{ c.consecutiveFailures }} failure(s) in a row, next try {{ when(c.nextPollAt) }})</span>
+            <span>{{ c.lastError }} ({{ countLabel(c.consecutiveFailures, 'failure') }} in a row, next try {{ when(c.nextPollAt) }})</span>
           </p>
 
           <div v-if="c.webhooksEnabled" class="space-y-1">

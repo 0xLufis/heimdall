@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { countLabel } from '~/utils/plural'
 import { ChipGroup } from '~/components/ui/chip'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
@@ -988,7 +989,7 @@ onMounted(async () => {
               </div>
               <div class="py-1 flex justify-between">
                 <span class="text-muted-foreground">Total Registration:</span>
-                <span class="font-mono font-bold text-emerald-500">{{ singleForm.quantity }} unit(s)</span>
+                <span class="font-mono font-bold text-emerald-500">{{ countLabel(singleForm.quantity, 'unit') }}</span>
               </div>
             </div>
 

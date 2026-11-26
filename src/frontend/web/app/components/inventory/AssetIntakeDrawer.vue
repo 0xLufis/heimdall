@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { countLabel } from '~/utils/plural'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, computed } from 'vue'
@@ -379,7 +380,7 @@ const handleSimulatedScan = (code: string) => {
               JSON Specification Array
             </label>
             <span class="font-mono text-xs" :class="batchItemsCount > 0 ? 'text-emerald-400 font-bold' : 'text-muted-foreground'">
-              Detected: {{ batchItemsCount }} item(s)
+              Detected: {{ countLabel(batchItemsCount, 'item') }}
             </span>
           </div>
           <textarea

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { countLabel } from '~/utils/plural'
 import { apiV1 } from '~/utils/apiV1'
 import { formatDateTime } from '~/utils/dateFormat'
 import { SearchableSelect } from '~/components/ui/searchable-select'
@@ -408,7 +409,7 @@ onMounted(async () => {
               variant="outline"
               class="text-xs"
               data-testid="templates-catalog-revision"
-              :title="catalog.revisions[0] ? `Last change: ${catalog.revisions[0].source}, ${catalog.revisions[0].changedDefinitions} definition(s), ${formatDateTime(catalog.revisions[0].createdAt)}` : 'No changes recorded yet'"
+              :title="catalog.revisions[0] ? `Last change: ${catalog.revisions[0].source}, ${countLabel(catalog.revisions[0].changedDefinitions, 'definition')}, ${formatDateTime(catalog.revisions[0].createdAt)}` : 'No changes recorded yet'"
             >
               Catalog rev. {{ catalog.revision }}
             </Badge>

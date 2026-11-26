@@ -6,7 +6,8 @@ import { RangeCalendarRoot, useForwardPropsEmits } from 'reka-ui'
 import { cn } from '@/lib/utils'
 import { RangeCalendarCell, RangeCalendarCellTrigger, RangeCalendarGrid, RangeCalendarGridBody, RangeCalendarGridHead, RangeCalendarGridRow, RangeCalendarHeadCell, RangeCalendarHeader, RangeCalendarHeading, RangeCalendarNextButton, RangeCalendarPrevButton } from '.'
 
-const props = defineProps<RangeCalendarRootProps & { class?: HTMLAttributes['class'] }>()
+// Weeks start on Monday (ISO 8601), as in `Calendar`.
+const props = withDefaults(defineProps<RangeCalendarRootProps & { class?: HTMLAttributes['class'] }>(), { weekStartsOn: 1 })
 
 const emits = defineEmits<RangeCalendarRootEmits>()
 

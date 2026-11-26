@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDayLabel } from '~/utils/dateFormat'
 import { apiV1 } from '~/utils/apiV1'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { AlarmClock, Bot, Grid3x3, OctagonAlert, RefreshCw, Siren, Timer, TrendingDown, User } from 'lucide-vue-next'
@@ -87,7 +88,7 @@ function heatStyle(count: number) {
   const alpha = 0.18 + 0.62 * (count / maxCell.value)
   return { backgroundColor: `color-mix(in oklab, var(--color-orange-500, #f97316) ${Math.round(alpha * 100)}%, transparent)` }
 }
-const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+const dayLabel = (iso: string) => formatDayLabel(iso)
 const timelineMax = computed(() => Math.max(1, ...(overview.value?.timeline ?? []).map(d => d.automatic + d.manual)))
 </script>
 

@@ -424,7 +424,7 @@ watch(() => props.part, (newP) => {
               :max="maxDispatchQty"
               class="w-24 bg-background border border-border rounded-lg px-3 py-2 font-mono font-bold text-foreground focus:outline-none focus:border-primary"
             />
-            <span class="text-muted-foreground">unit(s) to consume</span>
+            <span class="text-muted-foreground">{{ dispatchQty === 1 ? 'unit' : 'units' }} to consume</span>
           </div>
         </div>
 

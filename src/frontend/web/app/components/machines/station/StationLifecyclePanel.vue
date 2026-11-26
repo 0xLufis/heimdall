@@ -12,6 +12,7 @@ import { Archive, RefreshCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
+import DatePicker from '~/components/base/DatePicker.vue'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import PageSection from '~/components/common/PageSection.vue'
 import { fetchErrorMessage } from '~/utils/fetchError'
@@ -88,11 +89,11 @@ const submit = async () => {
         </div>
         <div class="space-y-1.5">
           <Label for="lifecycle-date" class="text-xs text-muted-foreground">Effective date</Label>
-          <Input id="lifecycle-date" v-model="effectiveDate" type="date" class="h-9 text-sm bg-background" />
+          <DatePicker id="lifecycle-date" v-model="effectiveDate" class="h-9" />
         </div>
       </div>
 
-      <Button type="submit" :disabled="!reason.trim() || submitting" class="h-9 text-sm gap-2">
+      <Button type="submit" :disabled="!reason.trim() || !effectiveDate || submitting" class="h-9 text-sm gap-2">
         <RefreshCw v-if="submitting" class="size-3.5 animate-spin" />
         <Archive v-else class="size-3.5" />
         <span>Apply Disposition Change</span>
