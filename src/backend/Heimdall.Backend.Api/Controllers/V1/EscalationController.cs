@@ -206,7 +206,8 @@ public sealed class EscalationController : ControllerBase
     /// <summary>Personnel groups, users and roles for the editor's target pickers.</summary>
     [HttpGet("directory")]
     public async Task<ActionResult<EscalationDirectory>> Directory([FromQuery] string? organizationId, CancellationToken cancellationToken) =>
-        Ok(await _service.GetDirectoryAsync(ReadKey(organizationId), cancellationToken));
+        // A user without an organisation reads no directory of people (review r9 C-6): the sentinel matches no member.
+        Ok(await _service.GetDirectoryAsync(WritableKey(organizationId) ?? TenantScopeMiddleware.NoOrganizationSentinel, cancellationToken));
 
     // ------------------------------------------------------------------ tickets
 

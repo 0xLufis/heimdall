@@ -236,6 +236,9 @@ public sealed class TicketEscalationService
     {
         target ??= new EscalationTargetDefinition();
         var value = target.Value?.Trim();
+        // Whose people a target resolves to (review r9 C-6): the ticket's organisation; for a ticket without one, the
+        // caller's (a tenant scope, the sentinel = nobody); only the platform scope resolves across organisations.
+        var organization = ticket.OrganizationId ?? _db.CurrentOrganizationId;
         try
         {
             switch (target.Kind)
@@ -251,26 +254,28 @@ public sealed class TicketEscalationService
                         }
                         if (resolved.EffectiveGroupId is { } groupId)
                         {
-                            var (_, members) = await GroupAsync(groupId, cancellationToken);
+                            var (_, members) = await GroupAsync(groupId, organization, cancellationToken);
                             return ($"Responsible team: {resolved.EffectiveGroupName ?? "group"}", members);
                         }
                         return ("Responsible engineer (no dedication for the station)", new());
                     }
                 case EscalationTargetKinds.PersonnelGroup when Guid.TryParse(value, out var gid):
                     {
-                        var (name, members) = await GroupAsync(gid, cancellationToken);
+                        var (name, members) = await GroupAsync(gid, organization, cancellationToken);
                         return (name ?? TicketEscalationState.TargetLabelOf(target), members);
                     }
                 case EscalationTargetKinds.User when !string.IsNullOrEmpty(value):
                     {
-                        var user = await _db.AuthUsers.AsNoTracking().Where(u => u.Id == value).Select(u => new { u.Id, u.Name }).FirstOrDefaultAsync(cancellationToken);
+                        var users = _db.AuthUsers.AsNoTracking().Where(u => u.Id == value);
+                        if (organization != null) users = users.Where(u => _db.AuthMembers.Any(m => m.UserId == u.Id && m.OrganizationId == organization));
+                        var user = await users.Select(u => new { u.Id, u.Name }).FirstOrDefaultAsync(cancellationToken);
                         return user == null
                             ? (TicketEscalationState.TargetLabelOf(target), new())
                             : (user.Name, new() { new EscalationRecipient(user.Id, user.Name) });
                     }
                 case EscalationTargetKinds.Role when !string.IsNullOrEmpty(value):
                     {
-                        var people = await RoleHoldersAsync(value, ticket.OrganizationId, cancellationToken);
+                        var people = await RoleHoldersAsync(value, organization, cancellationToken);
                         return (TicketEscalationState.TargetLabelOf(target), people);
                     }
                 case EscalationTargetKinds.External:
@@ -284,10 +289,15 @@ public sealed class TicketEscalationService
         return (TicketEscalationState.TargetLabelOf(target), new());
     }
 
-    private async Task<(string? Name, List<EscalationRecipient> Members)> GroupAsync(Guid groupId, CancellationToken cancellationToken)
+    /// <summary>
+    /// A personnel group's name and members: a global group or one of <paramref name="organizationId"/> (any group in
+    /// the platform scope, when <paramref name="organizationId"/> is null). Read without the context's tenant filter (the
+    /// matrix runner is unscoped), so the organisation is checked here.
+    /// </summary>
+    private async Task<(string? Name, List<EscalationRecipient> Members)> GroupAsync(Guid groupId, string? organizationId, CancellationToken cancellationToken)
     {
         var group = await _db.PersonnelGroups.IgnoreQueryFilters().AsNoTracking().Include(g => g.Members)
-            .FirstOrDefaultAsync(g => g.Id == groupId, cancellationToken);
+            .FirstOrDefaultAsync(g => g.Id == groupId && (organizationId == null || g.OrganizationId == null || g.OrganizationId == organizationId), cancellationToken);
         if (group == null) return (null, new());
         return (group.Name, group.Members.Take(MaxRecipients).Select(m => new EscalationRecipient(m.UserId, m.UserName ?? m.UserId)).ToList());
     }
