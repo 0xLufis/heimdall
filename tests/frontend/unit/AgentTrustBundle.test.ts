@@ -40,7 +40,7 @@ describe('agent trust bundle', () => {
     expect(trustBundlePushRequest({ organizationId: ' org-b ' })).toEqual({ organizationId: 'org-b' })
     expect(trustBundlePushRequest({})).toEqual({})
     expect(describeTrustBundlePush({ dispatchedCount: 4, skippedCount: 1, replacedCount: 2, organizationId: 'org-a', bundleSha256: 'abcdef0123456789' }))
-      .toBe('Trust bundle [sha256 abcdef012345…] queued for 4 edge agents of organisation org-a (1 without machine identifier skipped); 2 older queued bundle(s) replaced.')
+      .toBe('Trust bundle [sha256 abcdef012345…] queued for 4 edge agents of organisation org-a (1 without machine identifier skipped); 2 older queued bundles replaced.')
   })
 
   it('shows global tenant rows read-only to everyone but platform administrators', () => {

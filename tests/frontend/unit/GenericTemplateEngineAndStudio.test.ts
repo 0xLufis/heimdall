@@ -326,7 +326,7 @@ describe('Generic Templating Engine & Reusable Studio Components Suite', () => {
         }
       })
 
-      expect(wrapper.text()).toContain('1 required field(s) require input')
+      expect(wrapper.text()).toContain('1 required field still needs input')
       expect(wrapper.text()).toContain('1 missing')
     })
   })
