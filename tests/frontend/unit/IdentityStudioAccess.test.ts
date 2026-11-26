@@ -21,6 +21,7 @@ import { createApp, createRouter, toNodeListener } from 'h3'
 import { hashPassword } from 'better-auth/crypto'
 import { createStudioSession, encryptSession } from '~~/node_modules/better-auth-studio/dist/utils/session.js'
 import { createStudioRouteHandler } from '~~/server/utils/studioHandler'
+import requestBodyLimit from '~~/server/middleware/05.requestBodyLimit'
 import { useDb } from '~~/server/utils/db'
 import * as hbSchema from '~~/server/database/drizzle/schema'
 import { openTestDatabase, TEST_DATABASE_STARTUP_TIMEOUT_MS } from '~~/vitest.database'
@@ -34,7 +35,7 @@ let port = 0
 const studioCookie = (id: string, role: string) =>
   `better_auth_studio_session=${encryptSession(createStudioSession({ id, email: `${id}@factory.test`, name: id, role }), SECRET)}`
 
-function call(method: string, path: string, options: { session?: string; cookie?: string; body?: unknown; accept?: string } = {}) {
+function call(method: string, path: string, options: { session?: string; cookie?: string; body?: unknown; accept?: string; chunked?: boolean } = {}) {
   return new Promise<{ status: number; body: string; headers: Record<string, unknown> }>((resolve, reject) => {
     const payload = options.body === undefined ? undefined : JSON.stringify(options.body)
     const req = request({
@@ -46,7 +47,7 @@ function call(method: string, path: string, options: { session?: string; cookie?
         accept: options.accept ?? 'application/json',
         ...(options.session ? { 'x-test-session': options.session } : {}),
         ...(options.cookie ? { cookie: options.cookie } : {}),
-        ...(payload ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) } : {})
+        ...(payload ? { 'content-type': 'application/json', ...(options.chunked ? {} : { 'content-length': Buffer.byteLength(payload) }) } : {})
       }
     }, (res) => {
       const chunks: Buffer[] = []
@@ -78,6 +79,7 @@ beforeAll(async () => {
   router.use('/admin/studio', handler)
   router.use('/admin/studio/**', handler)
   const app = createApp()
+  app.use(requestBodyLimit)
   app.use(router)
   server = createServer(toNodeListener(app))
   await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()))
@@ -146,6 +148,11 @@ describe('Identity Studio access (security review r10 E1)', () => {
     expect(res.status).toBe(200)
     const { eq } = await import('drizzle-orm')
     expect(await db.select().from(hbSchema.session).where(eq(hbSchema.session.userId, 'sa-tech'))).toEqual([])
+  })
+
+  it('refuses a chunked body over the route limit instead of writing without one', async () => {
+    const res = await call('POST', '/api/organizations', { session: 'sa-root', chunked: true, body: { name: 'x'.repeat(2 * 1024 * 1024) } })
+    expect(res.status).toBe(413)
   })
 
   it('keeps the tools (env writers, migrations, exports, token minting) to development builds', async () => {

@@ -113,8 +113,9 @@ export const handleStudioEvent = async (event: H3Event) => {
     if ((event as any).body === undefined) {
       try {
         (event as any).body = await readBody(event)
-      } catch {
-        // Ignored if body is empty or not JSON
+      } catch (err) {
+        // A body over the route limit (05.requestBodyLimit) is refused; an empty or non-JSON one is ignored.
+        if ((err as { statusCode?: number })?.statusCode === 413) throw err
       }
     }
   }
