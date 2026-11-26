@@ -140,7 +140,6 @@ describe('LuaScheduleEditor', () => {
       return Promise.reject(new Error(`unexpected ${url}`))
     })
     ;(globalThis as any).$fetch = fetchMock
-    vi.stubGlobal('confirm', () => true)
   })
   afterEach(() => vi.unstubAllGlobals())
 
@@ -195,6 +194,11 @@ describe('LuaScheduleEditor', () => {
     expect(wrapper.get('[data-testid="schedule-state"]').text()).toBe('Paused')
 
     await wrapper.get('[data-testid="schedule-run-now"]').trigger('click')
+    await flushPromises()
+    // Run now asks in the app's dialog (was the browser's confirm()); nothing runs before the answer.
+    expect(fetchMock.mock.calls.some(c => String(c[0]).endsWith('/schedule/run-now'))).toBe(false)
+    expect(document.body.textContent).toContain('Run this script now, for real?')
+    document.querySelector<HTMLButtonElement>('[data-testid="confirm-action"]')!.click()
     await flushPromises()
     expect(wrapper.emitted('ran')?.[0]?.[0]).toMatchObject({ id: 'r9', trigger: 'RunNow' })
   })

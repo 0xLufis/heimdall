@@ -173,12 +173,24 @@ async function handleRevoke(c: IssuedCertificateRecord) {
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
           <template v-if="kind === 'computer'">
-            <Input v-model="hostname" placeholder="Hostname or FQDN (dNSName SAN)" class="text-xs" />
-            <Input v-model="machineIdentifier" placeholder="Machine identifier (urn:heimdall:machine SAN, optional)" class="text-xs" />
+            <div class="space-y-1">
+              <label for="pki-issue-hostname" class="text-xs font-medium block">Hostname or FQDN</label>
+              <Input id="pki-issue-hostname" v-model="hostname" placeholder="e.g. ipc-l1-main.plant.local" class="text-xs" />
+            </div>
+            <div class="space-y-1">
+              <label for="pki-issue-machine" class="text-xs font-medium block">Machine identifier (optional)</label>
+              <Input id="pki-issue-machine" v-model="machineIdentifier" placeholder="urn:heimdall:machine SAN" class="text-xs" />
+            </div>
           </template>
           <template v-else>
-            <Input v-model="userPrincipalName" placeholder="User principal name (UPN SAN)" class="text-xs" :list="platformScope ? undefined : 'pki-member-emails'" />
-            <Input v-model="email" placeholder="E-mail (rfc822Name SAN)" class="text-xs" :list="platformScope ? undefined : 'pki-member-emails'" />
+            <div class="space-y-1">
+              <label for="pki-issue-upn" class="text-xs font-medium block">User principal name</label>
+              <Input id="pki-issue-upn" v-model="userPrincipalName" placeholder="UPN SAN, e.g. name@plant.example" class="text-xs" :list="platformScope ? undefined : 'pki-member-emails'" />
+            </div>
+            <div class="space-y-1">
+              <label for="pki-issue-email" class="text-xs font-medium block">E-mail</label>
+              <Input id="pki-issue-email" v-model="email" placeholder="rfc822Name SAN" class="text-xs" :list="platformScope ? undefined : 'pki-member-emails'" />
+            </div>
             <datalist id="pki-member-emails">
               <option v-for="address in memberEmails ?? []" :key="address" :value="address" />
             </datalist>
@@ -186,11 +198,17 @@ async function handleRevoke(c: IssuedCertificateRecord) {
               A user certificate of your organisation names its members only: the UPN and e-mail are a member's e-mail address.
             </p>
           </template>
-          <Input v-model="commonName" placeholder="Common name (optional)" class="text-xs" />
-          <Input v-model.number="validityDays" type="number" min="1" max="3650" placeholder="Validity (days)" class="text-xs" />
+          <div class="space-y-1">
+            <label for="pki-issue-cn" class="text-xs font-medium block">Common name (optional)</label>
+            <Input id="pki-issue-cn" v-model="commonName" class="text-xs" />
+          </div>
+          <div class="space-y-1">
+            <label for="pki-issue-validity" class="text-xs font-medium block">Validity (days)</label>
+            <Input id="pki-issue-validity" v-model.number="validityDays" type="number" min="1" max="3650" class="text-xs" />
+          </div>
         </div>
-        <label class="text-xs font-medium block">Certificate request (PEM, optional: without one a key is generated and shown once)</label>
-        <textarea v-model="csrPem" rows="3" placeholder="-----BEGIN CERTIFICATE REQUEST-----" class="w-full rounded-md border border-border bg-background px-3 py-2 text-2xs font-mono" />
+        <label for="pki-issue-csr" class="text-xs font-medium block">Certificate request (PEM, optional: without one a key is generated and shown once)</label>
+        <textarea id="pki-issue-csr" v-model="csrPem" rows="3" placeholder="-----BEGIN CERTIFICATE REQUEST-----" class="w-full rounded-md border border-border bg-background px-3 py-2 text-2xs font-mono" />
         <p v-if="formProblem" class="text-xs text-destructive">{{ formProblem }}</p>
         <p v-if="issueError" class="text-xs text-destructive" role="alert" data-testid="pki-issue-error">{{ issueError }}</p>
         <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs" :disabled="issuing || !!formProblem" data-testid="pki-issue-submit" @click="handleIssue">

@@ -18,6 +18,8 @@ import {
 } from '~/utils/pki'
 import { downloadText, safeFileName } from '~/utils/fileDownload'
 import { fetchErrorMessage } from '~/utils/fetchError'
+import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
+import { useConfirmDialog } from '~/composables/useConfirmDialog'
 
 /**
  * The trust store (`trusted_ca_certificates`): every CA Heimdall trusts for chain validation of user
@@ -74,9 +76,11 @@ async function submitBind() {
   }
 }
 
+const confirmDialog = useConfirmDialog()
+
 async function remove(row: TrustedCa) {
   if (!props.removeTrustedCa) return
-  if (!confirm(`Remove ${row.subject} from the trust store? Certificates chaining only to it stop validating.`)) return
+  if (!(await confirmDialog.ask({ title: `Remove ${row.subject} from the trust store?`, description: 'Certificates chaining only to it stop validating.', confirmLabel: 'Remove CA' }))) return
   busyId.value = row.id
   try {
     await props.removeTrustedCa(row.id)
@@ -278,4 +282,5 @@ async function toggle(row: TrustedCa) {
       </DialogFooter>
     </DialogContent>
   </Dialog>
+  <ConfirmActionDialog v-bind="confirmDialog.props.value" @confirm="confirmDialog.confirm" @update:open="confirmDialog.setOpen" />
 </template>

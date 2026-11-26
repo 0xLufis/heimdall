@@ -23,6 +23,8 @@ import {
 } from '~/utils/lua/cronSchedule'
 import { timeZoneLabel, timeZoneSelectOptions } from '~/utils/timeZones'
 import LuaRunAsNote from '~/components/lua/LuaRunAsNote.vue'
+import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
+import { useConfirmDialog } from '~/composables/useConfirmDialog'
 import { CalendarClockIcon, PauseIcon, PlayIcon, SaveIcon, ZapIcon, AlertTriangleIcon, Loader2Icon } from 'lucide-vue-next'
 
 /**
@@ -221,9 +223,11 @@ async function togglePaused() {
   }
 }
 
+const confirmDialog = useConfirmDialog()
+
 async function runNow() {
   if (!props.scriptId) return
-  if (!confirm('Run this script now, for real? Its writes are applied to plant data.')) return
+  if (!(await confirmDialog.ask({ title: 'Run this script now, for real?', description: 'Its writes are applied to plant data.', confirmLabel: 'Run now', variant: 'default' }))) return
   running.value = true
   message.value = null
   try {
@@ -476,5 +480,6 @@ defineExpose({ reload: load })
     </template>
 
     <p v-if="message" class="text-xs" :class="message.ok ? 'text-emerald-500' : 'text-red-500'" role="status">{{ message.text }}</p>
+    <ConfirmActionDialog v-bind="confirmDialog.props.value" @confirm="confirmDialog.confirm" @update:open="confirmDialog.setOpen" />
   </div>
 </template>

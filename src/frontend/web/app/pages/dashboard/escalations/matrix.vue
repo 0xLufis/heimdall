@@ -13,6 +13,8 @@ import EscalationLadder from '~/components/escalations/EscalationLadder.vue'
 import EscalationVersionHistory from '~/components/escalations/EscalationVersionHistory.vue'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
+import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
+import { useConfirmDialog } from '~/composables/useConfirmDialog'
 import { asFetchError, backendErrorMessage } from '~/utils/fetchError'
 import {
   MAX_CHANGE_NOTE_LENGTH, MAX_LEVELS, ROW_LABELS,
@@ -116,9 +118,12 @@ async function save() {
   }
 }
 
+// In-app confirmations (were the browser's confirm()): restoring over unsaved changes, leaving with unsaved changes.
+const confirmDialog = useConfirmDialog()
+
 async function restore(version: number) {
   if (!doc.value) return
-  if (dirty.value && !window.confirm('Restoring discards your unsaved changes. Continue?')) return
+  if (dirty.value && !(await confirmDialog.ask({ title: 'Restore and discard your unsaved changes?', description: 'The changes you made since the last save are lost.', confirmLabel: 'Discard and restore' }))) return
   try {
     const result = await apiV1<MatrixResponse>(`/api/v1/escalations/matrix/versions/${version}/restore`, {
       method: 'POST',
@@ -136,9 +141,9 @@ async function restore(version: number) {
 const historyOpen = ref(false)
 
 // ─── Unsaved-changes guard ──────────────────────────────────────────────────
-onBeforeRouteLeave(() => {
-  if (dirty.value && !window.confirm('The escalation matrix has unsaved changes. Leave without saving?')) return false
-  return true
+onBeforeRouteLeave(async () => {
+  if (!dirty.value) return true
+  return confirmDialog.ask({ title: 'Leave without saving?', description: 'The escalation matrix has unsaved changes. They are lost when you leave.', confirmLabel: 'Leave without saving' })
 })
 function beforeUnload(e: BeforeUnloadEvent) {
   if (dirty.value) {
@@ -344,5 +349,6 @@ const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? formatTime(doc.v
       :organization-query="organizationQuery"
       @restore="restore"
     />
+    <ConfirmActionDialog v-bind="confirmDialog.props.value" @confirm="confirmDialog.confirm" @update:open="confirmDialog.setOpen" />
   </div>
 </template>

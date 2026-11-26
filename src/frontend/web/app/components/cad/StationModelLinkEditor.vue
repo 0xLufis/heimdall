@@ -16,6 +16,8 @@ import {
   validateStationModelUrl
 } from '~/utils/stationModelUrl'
 import { asFetchError } from '~/utils/fetchError'
+import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
+import { useConfirmDialog } from '~/composables/useConfirmDialog'
 
 const props = defineProps<{ stationId: string; modelUrl: string | null }>()
 const emit = defineEmits<{ (e: 'saved', model3dUrl: string | null): void }>()
@@ -79,8 +81,10 @@ async function upload(event: Event) {
   }
 }
 
+const confirmDialog = useConfirmDialog()
+
 async function removeStored() {
-  if (!confirm('Delete the uploaded 3D model of this station?')) return
+  if (!(await confirmDialog.ask({ title: 'Delete the uploaded 3D model of this station?', description: 'The station shows no model until one is uploaded or linked again.', confirmLabel: 'Delete model' }))) return
   error.value = ''
   saving.value = true
   try {
@@ -127,5 +131,6 @@ async function removeStored() {
     </div>
     <p class="text-2xs text-muted-foreground">Upload a glTF file (.glb / .gltf, up to 50 MB; stored by Heimdall) or link one served by this web UI.</p>
     <p v-if="error" class="text-2xs text-destructive" role="alert">{{ error }}</p>
+    <ConfirmActionDialog v-bind="confirmDialog.props.value" @confirm="confirmDialog.confirm" @update:open="confirmDialog.setOpen" />
   </form>
 </template>

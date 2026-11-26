@@ -69,6 +69,7 @@ async function push() {
           v-if="!allOrganizations"
           v-model="organizationId"
           placeholder="Organisation id (default: the active one)"
+          aria-label="Organisation id (default: the active one)"
           class="text-xs h-8 max-w-64"
           data-testid="pki-push-org"
         />
