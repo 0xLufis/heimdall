@@ -372,15 +372,29 @@ Files.
   Without such an entry the plugin is not installed (`Capabilities not allowed on this agent`), or, already
   installed, not started. `fs.write:<dir>` in the policy does not cover a declared `fs.read:<dir>`: list both when the
   plugin declares both.
-* **System directories stay closed** even inside a granted scope: on Linux `/etc`, `/proc`, `/sys`, `/dev`, `/boot`,
-  `/root`, `/home`, `/usr`, `/bin`, `/sbin`, `/lib*`, `/run`, `/var/run`, `/var/spool`, `/var/lib`, `/var/log`, `/opt`,
-  `/srv`, `/snap`; on Windows the Windows directory, `Program Files` (both), `ProgramData\Microsoft`,
-  `ProgramData\Beckhoff` (TwinCAT 3.1.4026 boot project and configuration), `<system drive>\Users`,
-  `\TwinCAT`, `\System Volume Information`, `\$Recycle.Bin`, `\Recovery`, `\Boot`. A path in one of them is open only
-  below a directory **inside** it that the policy itself names (`fs.read:/etc/recipes` in `AllowedPluginCapabilities`
-  opens `/etc/recipes`; a wider grant such as `fs.read:/` never opens `/etc`, and neither does an entry naming the
-  system directory itself, `fs.read:/proc`). Example: `fs.write:/var/lib/recipes` in both the policy and the
-  manifest opens `/var/lib/recipes`.
+* **System directories stay closed** even inside a granted scope. The rule (security review r10 A2): a directory is
+  closed when the system or a privileged service runs, loads or reads as configuration what lies in it without an
+  execute bit being needed (crontabs, launchd plists, PHP pages, package scripts, DLLs found through `PATH`), or when it
+  holds other users' or processes' secrets.
+  * **Every Unix-like host** (Linux, FreeBSD / TwinCAT/BSD, macOS) gets one list, the union of all three (a directory
+    one of them lacks costs nothing to close): `/etc`, `/proc`, `/sys`, `/dev`, `/boot`, `/efi`, `/root`, `/home`,
+    `/usr` (with `/usr/local/etc`, the TwinCAT/BSD configuration), `/bin`, `/sbin`, `/lib*`, `/run`, `/opt`, `/srv`,
+    `/snap`; under `/var`: `run`, `spool`, `lib`, `log`, `cache`, `mail`, `www`, `backups`, `opt`, `cron` (root's
+    crontab on FreeBSD), `at`, `db`, `audit`, `yp`, `root`; FreeBSD `/rescue`, `/libexec`, `/compat`; macOS
+    `/private` (the real `/etc`, `/var`, `/tmp`), `/Library` (`LaunchDaemons`), `/System`, `/Applications`, `/Users`,
+    `/Volumes`, `/Network`, `/cores`. On macOS the comparison ignores case (`/LIBRARY` is `/Library` on its default
+    file systems). Other `/var` directories (`/var/tmp`, a plant's own `/var/recipes`) stay open to a scope.
+  * **Windows:** the Windows directory, `Program Files` (both), **all of** `ProgramData` (Microsoft, Beckhoff's TwinCAT
+    3.1.4026 boot project and configuration, and every other vendor's tree: OPC, Siemens, Rockwell), `<system
+    drive>\Users`, `\TwinCAT`, `\inetpub`, `\PerfLogs`, `\System Volume Information`, `\$Recycle.Bin`, `\Recovery`,
+    `\Boot`, and every absolute directory on the agent's `PATH` that is not a volume root (a DLL or EXE planted there
+    is loaded by SYSTEM services).
+
+  A path in one of them is open only below a directory **inside** it that the policy itself names
+  (`fs.read:/etc/recipes` in `AllowedPluginCapabilities` opens `/etc/recipes`; a wider grant such as `fs.read:/` never
+  opens `/etc`, and neither does an entry naming the system directory itself, `fs.read:/proc`). Example:
+  `fs.write:/var/lib/recipes` in both the policy and the manifest opens `/var/lib/recipes`;
+  `fs.write:C:\ProgramData\Vendor\recipes` opens that directory of `ProgramData`.
 * The agent's own directories stay closed whatever a scope or the policy covers: its configuration directory
   (`agent.json`), its state directory (keys, identity, other plugins' data), the spool and the install directory.
 * **Windows path forms** that name a file other than they read are refused before any check (security review r8 F8):

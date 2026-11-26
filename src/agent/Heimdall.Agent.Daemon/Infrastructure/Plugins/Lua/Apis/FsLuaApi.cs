@@ -356,7 +356,7 @@ public static class FsLuaApi
                 ctx.Allows(function, capability);   // counted and logged once
                 return (null, LuaApiContext.Denied(capability));
             }
-            if (ctx.Services.ProtectedDirectories.Any(p => IsWithin(full, Path.GetFullPath(p))))
+            if (ctx.Services.ProtectedDirectories.Any(p => IsWithinClosed(full, Path.GetFullPath(p))))
                 return (null, LuaApiContext.Refuse("the agent's own directories are not open to plugins"));
             if (SystemDirectoryOf(full) is { } system && !PolicyNamesInside(ctx, full, system, write))
                 return (null, LuaApiContext.Refuse($"'{system}' is a system directory; it is open to a Lua plugin only below a directory inside it that the agent's AllowedPluginCapabilities names (e.g. {(write ? PluginCapabilityNames.FileSystemWrite : PluginCapabilityNames.FileSystemRead)}:{Path.Combine(system, "<dir>")})"));
@@ -434,39 +434,108 @@ public static class FsLuaApi
     /// r8 F1): a plugin runs with the agent's rights (root / SYSTEM), so a write there is code execution on the host and a
     /// read there reaches other processes' secrets (<c>/proc/&lt;pid&gt;/environ</c>, <c>/etc/shadow</c>). The agent's own
     /// directories are closed separately (<see cref="LuaPluginServices.ProtectedDirectories"/>), without exception.
+    /// <para>
+    /// The rule (security review r10 [E] A2): a directory is listed when the system or a privileged service runs, loads or
+    /// reads as configuration what lies in it without an execute bit being needed (crontabs, launchd plists, PHP pages,
+    /// package scripts, DLLs found through <c>PATH</c>), or when it holds other users' or processes' secrets. Every
+    /// Unix-like host gets one list, the union of the Linux, FreeBSD / TwinCAT/BSD and macOS directories: a directory that
+    /// does not exist on one of them costs nothing to close, and an unrecognised Unix is not left with a shorter list. On
+    /// macOS the comparison ignores case (APFS and HFS+ are case-insensitive by default, so <c>/LIBRARY</c> is
+    /// <c>/Library</c>). A path inside a listed directory is still open when the agent's policy names a directory inside
+    /// it (<see cref="PolicyNamesInside"/>).
+    /// </para>
     /// </summary>
-    public static IReadOnlyList<string> SystemDirectories { get; } = BuildSystemDirectories();
+    public static IReadOnlyList<string> SystemDirectories => LazySystemDirectories.Value;
 
-    private static string[] BuildSystemDirectories()
+    // Built on first use: a static initialiser here would run before UnixSystemDirectories (declared below) is set.
+    private static readonly Lazy<IReadOnlyList<string>> LazySystemDirectories = new(BuildSystemDirectories);
+
+    /// <summary>The operating system family the system-directory rule is decided for (injected by tests).</summary>
+    public enum HostOs { Linux, FreeBsd, MacOs, Windows }
+
+    /// <summary>The family of the running host; any Unix that is neither FreeBSD nor macOS counts as Linux (same list).</summary>
+    public static HostOs CurrentHostOs =>
+        OperatingSystem.IsWindows() ? HostOs.Windows : OperatingSystem.IsMacOS() ? HostOs.MacOs : OperatingSystem.IsFreeBSD() ? HostOs.FreeBsd : HostOs.Linux;
+
+    /// <summary>Directories of a Unix-like host (Linux, FreeBSD / TwinCAT/BSD, macOS; see <see cref="SystemDirectories"/> for the rule).</summary>
+    public static IReadOnlyList<string> UnixSystemDirectories { get; } = new[]
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return new[]
-            {
-                "/etc", "/proc", "/sys", "/dev", "/boot", "/root", "/home", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64",
-                "/libx32", "/run", "/var/run", "/var/spool", "/var/lib", "/var/log", "/opt", "/srv", "/snap"
-            };
-        }
-        string systemDrive = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) is { Length: > 0 } drive ? drive : @"C:\";
+        // Linux and every Unix
+        "/etc", "/proc", "/sys", "/dev", "/boot", "/efi", "/root", "/home", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64",
+        "/libx32", "/run", "/opt", "/srv", "/snap",
+        "/var/run", "/var/spool", "/var/lib", "/var/log", "/var/cache", "/var/mail", "/var/www", "/var/backups", "/var/opt",
+        // FreeBSD / TwinCAT/BSD (/usr/local/etc, the TwinCAT configuration, is under /usr)
+        "/var/cron", "/var/at", "/var/db", "/var/audit", "/var/yp", "/rescue", "/libexec", "/compat",
+        // macOS: /etc, /var and /tmp are links into /private (refused as links anyway; /private is the real path)
+        "/private", "/Library", "/System", "/Applications", "/Users", "/Volumes", "/Network", "/cores", "/var/root"
+    };
+
+    /// <summary>
+    /// The system directories of <paramref name="os"/>. Windows: the Windows directory, both Program Files, all of
+    /// ProgramData (Microsoft, Beckhoff and every vendor's configuration: OPC, Siemens, Rockwell), the system drive's
+    /// Users, TwinCAT, inetpub, PerfLogs, System Volume Information, $Recycle.Bin, Recovery and Boot, and every absolute
+    /// directory on <paramref name="pathVariable"/> that is not a volume root (a DLL or EXE planted there is loaded by
+    /// SYSTEM services). <paramref name="folder"/> resolves a special folder (as
+    /// <see cref="Environment.GetFolderPath(Environment.SpecialFolder)"/>, already a full path). Pure: unit-tested on
+    /// every OS.
+    /// </summary>
+    public static IReadOnlyList<string> SystemDirectoriesFor(HostOs os, Func<Environment.SpecialFolder, string>? folder = null, string? pathVariable = null)
+    {
+        if (os != HostOs.Windows) return UnixSystemDirectories;
+        ArgumentNullException.ThrowIfNull(folder);
+        string windows = folder(Environment.SpecialFolder.Windows);
+        string systemDrive = windows.Length >= 3 && windows[1] == ':' ? $"{windows[0]}:\\" : @"C:\";
         var list = new List<string>
         {
-            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Beckhoff"),
-            Path.Combine(systemDrive, "Users"),
-            Path.Combine(systemDrive, "TwinCAT"),
-            Path.Combine(systemDrive, "System Volume Information"),
-            Path.Combine(systemDrive, "$Recycle.Bin"),
-            Path.Combine(systemDrive, "Recovery"),
-            Path.Combine(systemDrive, "Boot")
+            windows,
+            folder(Environment.SpecialFolder.ProgramFiles),
+            folder(Environment.SpecialFolder.ProgramFilesX86),
+            folder(Environment.SpecialFolder.CommonApplicationData),
+            systemDrive + "Users",
+            systemDrive + "TwinCAT",
+            systemDrive + "inetpub",
+            systemDrive + "PerfLogs",
+            systemDrive + "System Volume Information",
+            systemDrive + "$Recycle.Bin",
+            systemDrive + "Recovery",
+            systemDrive + "Boot"
         };
-        return list.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => Path.TrimEndingDirectorySeparator(Path.GetFullPath(d))).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        foreach (string entry in (pathVariable ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string directory = entry.Trim('"').Replace('/', '\\').TrimEnd('\\');
+            // Only absolute local or UNC directories; a volume root (C:\) on PATH would close the whole drive, and an
+            // unexpanded %VAR% is not a path.
+            bool absolute = (directory.Length > 2 && directory[1] == ':' && directory[2] == '\\') || directory.StartsWith(@"\\", StringComparison.Ordinal);
+            if (absolute && !directory.Contains('%', StringComparison.Ordinal) && !directory.Split('\\').Contains("..")) list.Add(directory);
+        }
+        return list.Where(d => !string.IsNullOrWhiteSpace(d))
+            .Select(d => d.Length > 3 ? d.TrimEnd('\\') : d)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static IReadOnlyList<string> BuildSystemDirectories()
+    {
+        if (!OperatingSystem.IsWindows()) return SystemDirectoriesFor(CurrentHostOs);
+        string path = Environment.ExpandEnvironmentVariables(Environment.GetEnvironmentVariable("PATH") ?? string.Empty);
+        return SystemDirectoriesFor(HostOs.Windows, f => Environment.GetFolderPath(f), path)
+            .Select(d => Path.TrimEndingDirectorySeparator(Path.GetFullPath(d)))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     /// <summary>The system directory (<see cref="SystemDirectories"/>) <paramref name="full"/> lies in, or null.</summary>
-    public static string? SystemDirectoryOf(string full) => SystemDirectories.FirstOrDefault(d => IsWithin(full, d));
+    public static string? SystemDirectoryOf(string full) => SystemDirectoryOf(full, SystemDirectories, CurrentHostOs);
+
+    /// <summary>The directory of <paramref name="directories"/> that <paramref name="full"/> lies in, compared as <paramref name="os"/> names files, or null.</summary>
+    public static string? SystemDirectoryOf(string full, IReadOnlyList<string> directories, HostOs os)
+    {
+        ArgumentNullException.ThrowIfNull(full);
+        ArgumentNullException.ThrowIfNull(directories);
+        char separator = os == HostOs.Windows ? '\\' : '/';
+        var comparison = os is HostOs.Windows or HostOs.MacOs ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return directories.FirstOrDefault(d => IsWithin(full, d, separator, comparison));
+    }
 
     /// <summary>
     /// Whether the agent's policy itself (<c>AllowedPluginCapabilities</c>, set on the host) names a directory inside
@@ -522,7 +591,22 @@ public static class FsLuaApi
     private static bool IsWithin(string path, string root)
     {
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        string trimmed = Path.TrimEndingDirectorySeparator(root);
-        return path.Equals(trimmed, comparison) || path.StartsWith(trimmed + Path.DirectorySeparatorChar, comparison);
+        return IsWithin(path, root, Path.DirectorySeparatorChar, comparison);
+    }
+
+    /// <summary>
+    /// <see cref="IsWithin(string, string)"/> for a directory that stays closed (the agent's own or a system directory):
+    /// on macOS too the case is ignored, since its default file systems are case-insensitive (<c>/LIBRARY</c> is
+    /// <c>/Library</c>). Grants keep the exact comparison, so a scope never widens to a differently cased directory.
+    /// </summary>
+    private static bool IsWithinClosed(string path, string root) =>
+        IsWithin(path, root, Path.DirectorySeparatorChar, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    private static bool IsWithin(string path, string root, char separator, StringComparison comparison)
+    {
+        // As Path.TrimEndingDirectorySeparator, which keeps a root ("/", "C:\\") as it is.
+        string trimmed = root.TrimEnd(separator);
+        if (trimmed.Length == 0 || (separator == '\\' && trimmed.Length == 2 && trimmed[1] == ':')) trimmed = root;
+        return path.Equals(trimmed, comparison) || path.StartsWith(trimmed + separator, comparison);
     }
 }

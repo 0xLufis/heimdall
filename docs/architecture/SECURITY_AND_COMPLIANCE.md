@@ -728,6 +728,10 @@ OS confinement, so the agent's checks are the only boundary. After the security 
 * **More closed directories** (r9 N6-N8): `/var/lib`, `/var/spool`, `/var/log`, `/opt`, `/srv` and
   `C:\ProgramData\Beckhoff` joined the system directories; a policy entry naming a system directory itself no longer
   opens it (only a directory strictly inside it does); UNC paths to the machine itself are refused on Windows.
+* **System directories of every supported host** (r10 A2): every Unix-like host closes the union of the Linux,
+  FreeBSD / TwinCAT/BSD and macOS directories (`/var/cron`, `/var/at`, `/var/db`, `/var/www`, `/var/cache`,
+  `/private`, `/Library`, ...; case-insensitive on macOS); Windows closes all of `ProgramData` and the directories on
+  the agent's `PATH`. Rule and list: `docs/api/LUA_AGENT_API.md` 4.10.
 * **Lua error text** (r9 N4): the text of a Lua error (`error("...")`, chosen by the script) is cut to 4,000
   characters and its control characters replaced before it reaches the log, the plugin status or a command's output;
   the warnings of failing `on_tick` / `on_telemetry` / `on_stop` calls and of refused PLC writes go through the
