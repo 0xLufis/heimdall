@@ -19,6 +19,7 @@ using Heimdall.Contracts.Configuration;
 /// <summary>
 /// A station's 3D model (glb / gltf / stl, <see cref="StoredFilePolicy.StationModels"/>). Uploading stores it and points
 /// the station's <c>metadata.model3dUrl</c> (which the station tree's <c>model3dUrl</c> resolves first) at this endpoint.
+/// Writes follow the station's global-row rule: a station without an organisation is changed only in the platform scope.
 /// </summary>
 [ApiController]
 [Route("api/v1/machine/{stationId:guid}/model")]
@@ -68,6 +69,8 @@ public class StationModelController : ControllerBase
     {
         var station = await StationAsync(stationId, cancellationToken);
         if (station == null) return NotFound(new ApiError(ErrorCode.None, "Station not found."));
+        // A station without an organisation is read-only for tenants (403), like every other station write.
+        TenantWriteScope.EnsureMayChange(_db, station.OrganizationId);
         var url = string.IsNullOrWhiteSpace(request?.Model3dUrl) ? null : request.Model3dUrl.Trim();
         if (url != null && !IsSameOriginPath(url))
             return BadRequest(new ApiError(ErrorCode.InvalidInput, $"model3dUrl must be a same-origin path starting with '/' (at most {MaxModelUrlLength} characters)."));
@@ -101,6 +104,8 @@ public class StationModelController : ControllerBase
     {
         var station = await StationAsync(stationId, cancellationToken);
         if (station == null) return NotFound(new ApiError(ErrorCode.None, "Station not found."));
+        // A station without an organisation is read-only for tenants (403), like every other station write.
+        TenantWriteScope.EnsureMayChange(_db, station.OrganizationId);
         if (file == null) return BadRequest(new ApiError(ErrorCode.MissingRequiredField, "A multipart field 'file' is required."));
         try
         {
@@ -137,6 +142,8 @@ public class StationModelController : ControllerBase
     {
         var station = await StationAsync(stationId, cancellationToken);
         if (station == null) return NotFound(new ApiError(ErrorCode.None, "Station not found."));
+        // A station without an organisation is read-only for tenants (403), like every other station write.
+        TenantWriteScope.EnsureMayChange(_db, station.OrganizationId);
         var meta = (await _files.ListAsync(StoredFileKinds.StationModel, stationId, cancellationToken)).FirstOrDefault();
         if (meta == null) return NotFound();
         await _files.DeleteAsync(StoredFileKinds.StationModel, stationId, meta.Id, cancellationToken);

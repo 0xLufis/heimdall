@@ -34,6 +34,8 @@ public class ComponentInventoryBridge : IComponentInventoryBridge
                 Message = $"Target Machine with ID {request.MachineId} not found."
             };
         }
+        // Slots, part history and the service log are the station's: a shared station is read-only for tenants (403).
+        TenantWriteScope.EnsureMayChange(_context, machine.OrganizationId);
 
         var part = await _context.InventoryItems.FirstOrDefaultAsync(i => i.Id == request.PartId, cancellationToken);
         if (part == null)

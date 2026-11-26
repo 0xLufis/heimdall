@@ -672,6 +672,17 @@ Creates a new physical or logical equipment component (`EndpointConfigManagement
 
 ### 1.6 Production Machines & Lines (`/api/v1/machine`)
 
+#### Station writes and stations without an organisation
+
+A station without an organisation (`organizationId: null`) is listed and read by every organisation but changed only in
+the platform scope: for a tenant caller `PUT /api/v1/Machine/{id}`, `PUT .../status`, `POST .../decommission`,
+`POST .../sub-machines` (the sub-station would take the parent's organisation), `DELETE .../sub-machines/{subId}`,
+`PUT|DELETE /api/v1/machine/{id}/model`, `PUT .../model-3d`, `PUT .../component-telemetry/bindings` and
+`POST /api/v1/Component/assign-part` on such a station answer `403` (`ApiError` `AccessDenied`) and change nothing.
+A hierarchy change needs write access to both stations: `PUT /api/v1/Machine/{id}` with a `parentMachineId` of a
+shared station, or detaching a sub-station from a shared parent, is `403` for a tenant too. Another organisation's
+station is `404` as before.
+
 #### `GET /api/v1/machine/by-technology`
 
 Retrieves machines and production stations grouped by engineering technology discipline: `Assembly`, `Test`, `SMT`, `Welding`, `Fastening`, `Dispensing`, and `Robotics`.

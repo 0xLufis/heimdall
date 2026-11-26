@@ -4,6 +4,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Heimdall.Infrastructure.Repositories;
 
+/// <summary>
+/// Stations (machines). Every write applies the global-row rule (<see cref="TenantWriteScope.EnsureMayChange"/>): a
+/// station without an organisation is visible to every organisation but changed only in the platform scope, and a
+/// hierarchy change (parent, sub-station) needs write access to both ends. A refusal is a
+/// <see cref="TenantWriteDeniedException"/> (403).
+/// </summary>
 public class StationRepository : IStationRepository
 {
     /// <summary>Upper bound on parent-machine chain traversal (cells inside cells are at most a few levels deep).</summary>
@@ -89,6 +95,7 @@ public class StationRepository : IStationRepository
             .FirstOrDefaultAsync(m => m.Id == id);
 
         if (machine == null) return null;
+        TenantWriteScope.EnsureMayChange(_context, machine.OrganizationId);
 
         if (!string.IsNullOrEmpty(name)) machine.Name = name;
         if (!string.IsNullOrEmpty(customIdentifier)) machine.CustomIdentifier = customIdentifier;
@@ -105,6 +112,8 @@ public class StationRepository : IStationRepository
         if (parentMachineId.HasValue && parentMachineId != machine.ParentMachineId)
         {
             await EnsureValidParentAsync(machine.Id, parentMachineId.Value);
+            // Placing a station inside a cell changes the cell too: a tenant does not add to a shared one.
+            await EnsureMayChangeStationAsync(parentMachineId.Value);
             machine.ParentMachineId = parentMachineId;
         }
         if (subMachineIndex.HasValue) machine.SubMachineIndex = subMachineIndex;
@@ -131,6 +140,7 @@ public class StationRepository : IStationRepository
     {
         var machine = await _context.Machines.FindAsync(id);
         if (machine == null) return null;
+        TenantWriteScope.EnsureMayChange(_context, machine.OrganizationId);
         machine.Status = status;
         await _context.SaveChangesAsync();
         return machine;
@@ -140,6 +150,7 @@ public class StationRepository : IStationRepository
     {
         var machine = await _context.Machines.FindAsync(id);
         if (machine == null) return null;
+        TenantWriteScope.EnsureMayChange(_context, machine.OrganizationId);
         machine.Status = targetDisposition == "dismantled" ? "dismantled" : "decommissioned";
         machine.DecommissionReason = reason;
         machine.DecommissionDate = date ?? DateTimeOffset.UtcNow;
@@ -152,6 +163,7 @@ public class StationRepository : IStationRepository
     {
         var machine = await _context.Machines.FindAsync(id);
         if (machine == null) return false;
+        TenantWriteScope.EnsureMayChange(_context, machine.OrganizationId);
         _context.Machines.Remove(machine);
         await _context.SaveChangesAsync();
         return true;
@@ -177,6 +189,8 @@ public class StationRepository : IStationRepository
     {
         var parent = await _context.Machines.FindAsync(parentMachineId);
         if (parent == null) return null;
+        // The sub-station takes the parent's organisation: a tenant adds none to a shared station.
+        TenantWriteScope.EnsureMayChange(_context, parent.OrganizationId);
 
         // The request body is bound to the entity type, so copy only the descriptive scalars.
         // Identity, tenant, hierarchy links and navigation graphs (controllers, components,
@@ -217,6 +231,13 @@ public class StationRepository : IStationRepository
         return created;
     }
 
+    /// <summary>The global-row rule for a station that is not loaded (a missing one is the caller's own error to report).</summary>
+    private async Task EnsureMayChangeStationAsync(Guid stationId)
+    {
+        var station = await _context.Machines.Where(m => m.Id == stationId).Select(m => new { m.OrganizationId }).FirstOrDefaultAsync();
+        if (station != null) TenantWriteScope.EnsureMayChange(_context, station.OrganizationId);
+    }
+
     /// <summary>
     /// Rejects parent assignments that reference a missing machine, the machine itself, or one of its
     /// descendants (which would create a cycle in the cell/roundtable hierarchy).
@@ -255,6 +276,9 @@ public class StationRepository : IStationRepository
     {
         var subMachine = await _context.Machines.FirstOrDefaultAsync(m => m.Id == subMachineId && m.ParentMachineId == parentMachineId);
         if (subMachine == null) return false;
+        // Detaching changes both stations.
+        TenantWriteScope.EnsureMayChange(_context, subMachine.OrganizationId);
+        await EnsureMayChangeStationAsync(parentMachineId);
 
         subMachine.ParentMachineId = null;
         subMachine.SubMachineIndex = null;

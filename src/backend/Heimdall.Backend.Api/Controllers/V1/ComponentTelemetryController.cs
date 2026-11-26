@@ -102,7 +102,10 @@ public partial class ComponentTelemetryController : ControllerBase
             .ToListAsync(cancellationToken));
     }
 
-    /// <summary>Replaces every binding of the station. Components must belong to the station.</summary>
+    /// <summary>
+    /// Replaces every binding of the station. Components must belong to the station. 403 for a tenant and a station
+    /// without an organisation (only the platform scope changes shared stations).
+    /// </summary>
     [HttpPut("bindings")]
     [Authorize(Policy = AuthorizationPolicies.EndpointConfigManagement)]
     public async Task<ActionResult<List<ComponentTelemetryBindingDto>>> PutBindings(Guid stationId, [FromBody] ComponentTelemetryBindingsRequest request,
@@ -110,6 +113,8 @@ public partial class ComponentTelemetryController : ControllerBase
     {
         var station = await _db.Machines.AsNoTracking().Where(m => m.Id == stationId).Select(m => new { m.Id, m.OrganizationId }).FirstOrDefaultAsync(cancellationToken);
         if (station == null) return NotFound(new ApiError(ErrorCode.None, "Station not found."));
+        // A station without an organisation is read-only for tenants (403), like every other station write.
+        TenantWriteScope.EnsureMayChange(_db, station.OrganizationId);
         var bindings = request?.Bindings ?? new List<ComponentTelemetryBindingDto>();
         if (bindings.Count > MaxBindingsPerStation)
             return BadRequest(new ApiError(ErrorCode.InvalidInput, $"At most {MaxBindingsPerStation} bindings per station."));
