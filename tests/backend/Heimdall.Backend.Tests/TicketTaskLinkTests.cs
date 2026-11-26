@@ -1029,4 +1029,38 @@ public class TicketTaskLinkTests
             Assert.Equal(1, page.Items.Single(t => t.Id == ticketId).BlockingTaskCount);
         }
     }
+
+    /// <summary>
+    /// Review r9 A-3: a connection pointing at the backend itself, the cloud metadata service or a private network the
+    /// operator did not open is refused when it is saved (the tracker client refuses it again at connect time).
+    /// </summary>
+    [Fact]
+    public async Task Connection_ToAnInternalAddress_IsRefusedWhenSaved()
+    {
+        var w = Create();
+        var controller = new TaskTrackerConnectionController(w.Db, w.Links).As(TestSupport.Caller("org-a", "root", HeimdallRoles.SystemAdmin));
+        UpsertTaskTrackerConnectionRequest Generic(string template) => new()
+        {
+            OrganizationId = "org-a",
+            Name = "x",
+            Provider = TaskTrackerProviders.Generic,
+            SettingsJson = JsonSerializer.Serialize(new { statusUrlTemplate = template, titlePath = "title" })
+        };
+
+        foreach (var template in new[] { "http://127.0.0.1:5000/api/v1/{key}", "http://169.254.169.254/latest/{key}", "http://[::1]/{key}", "http://10.1.2.3/{key}", "http://localhost/{key}" })
+        {
+            var refused = await controller.Create(Generic(template), default);
+            Assert.IsType<BadRequestObjectResult>(refused.Result);
+        }
+        var jira = await controller.Create(new UpsertTaskTrackerConnectionRequest
+        {
+            OrganizationId = "org-a",
+            Name = "j",
+            Provider = TaskTrackerProviders.Jira,
+            BaseUrl = "http://169.254.169.254",
+            Deployment = "datacenter"
+        }, default);
+        Assert.IsType<BadRequestObjectResult>(jira.Result);
+        Assert.Empty(await w.Db.TaskTrackerConnections.ToListAsync());
+    }
 }

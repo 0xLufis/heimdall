@@ -769,6 +769,11 @@ depends on must be in the backend:
   * `POST` / `PUT /api/v1/SecurityGroupMapping` (session): requester and approver are the caller, not body values.
   * `POST /api/v1/Delegation/groups`: a name is required and initial members must be users of the group's
     organisation; `PUT /api/v1/machine/{id}/status` and `POST .../decommission` refuse a blank status or reason.
+  * Task tracker connections call only public addresses (review r9 A-3, `Security/OutboundAddressGuard.cs`): loopback,
+    link-local (cloud metadata), private, shared, unique-local, multicast and reserved addresses are refused when a
+    connection is saved and again in the HTTP handler's connect callback, on the address actually connected to (DNS
+    rebinding), with no redirects followed; private networks only where `TaskTrackers:AllowedPrivateNetworks` lists
+    them. The connection test returns a bounded, sanitised status, not the tracker's data.
   * `POST` / `PUT /api/v1/tickets` bind write DTOs, not the entity (review r9 A-2): the change history, timing and
     KPI fields (`startedAt`, `qrScannedAt`, `reactionTimeMinutes`, `resolvedAt`), `reservedBy` and the status are the
     server's; a new ticket is `Open` or `InProgress`, `PUT` changes no status, and `PATCH .../status` takes the

@@ -86,16 +86,40 @@ public static class TaskTrackerHttp
     /// <summary>Largest tracker response read (bytes).</summary>
     public const int MaxResponseBytes = 2 * 1024 * 1024;
 
-    /// <summary>Registers the named client: timeout, no automatic redirects (credentials never follow a redirect).</summary>
+    /// <summary>
+    /// Registers the named client: timeout, no automatic redirects (credentials never follow a redirect), and the
+    /// outbound address guard (<see cref="Heimdall.Backend.Api.Security.OutboundAddressGuard"/>, review r9 A-3): the
+    /// request's host is checked before sending, and the connect callback connects only to a permitted address, so a
+    /// tracker URL cannot reach loopback, link-local (cloud metadata) or private networks that the operator did not
+    /// open in <c>TaskTrackers:AllowedPrivateNetworks</c>. Behind an HTTP(S) proxy (<c>HTTPS_PROXY</c>) the connect
+    /// check applies to the proxy, the pre-send check to the target name.
+    /// </summary>
     public static IServiceCollection AddTaskTrackerHttpClient(this IServiceCollection services)
     {
+        services.AddSingleton(sp => Heimdall.Backend.Api.Security.OutboundAddressGuard.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
         services.AddHttpClient(ClientName, client =>
         {
             client.Timeout = Timeout;
             client.DefaultRequestHeaders.UserAgent.ParseAdd("Heimdall-TaskSync/1.0");
             client.MaxResponseContentBufferSize = MaxResponseBytes;
-        }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        })
+        .ConfigurePrimaryHttpMessageHandler(sp => GuardedHandler(sp.GetRequiredService<Heimdall.Backend.Api.Security.OutboundAddressGuard>()))
+        .AddHttpMessageHandler(sp => new OutboundTargetCheckHandler(sp.GetRequiredService<Heimdall.Backend.Api.Security.OutboundAddressGuard>()));
         return services;
+    }
+
+    /// <summary>The primary handler of tracker calls: no redirects, connections only to addresses <paramref name="guard"/> permits.</summary>
+    public static SocketsHttpHandler GuardedHandler(Heimdall.Backend.Api.Security.OutboundAddressGuard guard)
+        => new() { AllowAutoRedirect = false, ConnectCallback = guard.ConnectAsync };
+
+    /// <summary>Refuses a request whose host resolves to an address the guard does not permit, before anything is sent.</summary>
+    public sealed class OutboundTargetCheckHandler(Heimdall.Backend.Api.Security.OutboundAddressGuard guard) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (await guard.CheckUrlAsync(request.RequestUri?.ToString(), cancellationToken) is { } refusal) throw new HttpRequestException(refusal);
+            return await base.SendAsync(request, cancellationToken);
+        }
     }
 
     /// <summary>The connection's base URL without a trailing slash; throws when it is not an absolute http(s) URL.</summary>

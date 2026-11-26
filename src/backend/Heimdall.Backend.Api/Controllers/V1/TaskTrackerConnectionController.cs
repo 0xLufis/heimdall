@@ -27,11 +27,27 @@ public sealed class TaskTrackerConnectionController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly TicketTaskLinkService _links;
+    private readonly OutboundAddressGuard _outbound;
 
-    public TaskTrackerConnectionController(AppDbContext db, TicketTaskLinkService links)
+    public TaskTrackerConnectionController(AppDbContext db, TicketTaskLinkService links, OutboundAddressGuard? outbound = null)
     {
         _db = db;
         _links = links;
+        _outbound = outbound ?? new OutboundAddressGuard();
+    }
+
+    /// <summary>
+    /// 400 when the connection points at an address the backend must not call (loopback, link-local, private networks
+    /// the operator did not open; <see cref="OutboundAddressGuard"/>). The tracker client checks again at connect time,
+    /// so a name that resolves elsewhere later is refused then.
+    /// </summary>
+    private async Task<string?> RefuseInternalTargetAsync(TaskTrackerConnection connection, CancellationToken cancellationToken)
+    {
+        foreach (var url in new[] { connection.BaseUrl, CredentialDestination(connection) })
+        {
+            if (await _outbound.CheckUrlAsync(url, cancellationToken) is { } refusal) return refusal;
+        }
+        return null;
     }
 
     [HttpGet]
@@ -87,7 +103,7 @@ public sealed class TaskTrackerConnectionController : ControllerBase
             CreatedBy = User.DisplayNameOrId(),
             WebhookSecret = NewSecret()
         };
-        var error = Apply(connection, request, creating: true);
+        var error = Apply(connection, request, creating: true) ?? await RefuseInternalTargetAsync(connection, cancellationToken);
         if (error != null) return BadRequest(new ApiError(ErrorCode.InvalidInput, error, null));
         _db.TaskTrackerConnections.Add(connection);
         await _db.SaveChangesAsync(cancellationToken);
@@ -112,7 +128,7 @@ public sealed class TaskTrackerConnectionController : ControllerBase
         // The stored token is sent to wherever the connection points: repointing it must not carry the token along.
         var hadToken = !string.IsNullOrEmpty(connection.ApiToken);
         var destinationBefore = CredentialDestination(connection);
-        var error = Apply(connection, request, creating: false);
+        var error = Apply(connection, request, creating: false) ?? await RefuseInternalTargetAsync(connection, cancellationToken);
         if (error != null) return BadRequest(new ApiError(ErrorCode.InvalidInput, error, null));
         if (hadToken && request.ApiToken == null
             && !string.Equals(destinationBefore, CredentialDestination(connection), StringComparison.OrdinalIgnoreCase))
@@ -156,10 +172,13 @@ public sealed class TaskTrackerConnectionController : ControllerBase
             {
                 var parsed = provider.ParseKey(connection, key) ?? key.Trim();
                 var task = await provider.GetTaskAsync(connection, parsed, cancellationToken);
+                // Only the key, a bounded and sanitised status and its category come back: the test must not turn the
+                // backend into a reader of whatever JSON a URL answers (review r9 A-3).
+                var status = TestStatus(task?.Status);
                 return Ok(task == null
-                    ? new TaskTrackerConnectionTestDto(false, $"{parsed} was not found.", null)
-                    : new TaskTrackerConnectionTestDto(true, $"Read {task.Key}: {task.Status ?? "no status"} ({task.StatusCategory}).",
-                        new ExternalTaskSnapshotDto(task.Key, task.ExternalId, task.Title, task.Status, task.StatusCategory, task.Assignee, task.Url)));
+                    ? new TaskTrackerConnectionTestDto(false, $"{TestStatus(parsed)} was not found.", null)
+                    : new TaskTrackerConnectionTestDto(true, $"Read {TestStatus(task.Key)}: {status ?? "no status"} ({task.StatusCategory}).",
+                        new ExternalTaskSnapshotDto(TestStatus(task.Key) ?? string.Empty, null, null, status, task.StatusCategory, null, task.Url)));
             }
             return Ok(new TaskTrackerConnectionTestDto(true, await provider.TestAsync(connection, cancellationToken), null));
         }
@@ -171,6 +190,14 @@ public sealed class TaskTrackerConnectionController : ControllerBase
         {
             return Ok(new TaskTrackerConnectionTestDto(false, ex.Message, null));
         }
+    }
+
+    /// <summary>At most 64 printable characters of an upstream value (control characters dropped); null when empty.</summary>
+    public static string? TestStatus(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var printable = new string(value.Where(c => !char.IsControl(c)).Take(64).ToArray()).Trim();
+        return printable.Length == 0 ? null : printable;
     }
 
     /// <summary>Deletes a connection; 409 while tickets still link tasks through it (unlink them or disable the connection).</summary>
