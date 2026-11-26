@@ -1189,6 +1189,8 @@ create. A caller without an active organization gets `403` on writes.
   organization), currentVersion, contentHash (read-only), shortDescription, detailedDescription, targetKanbanState,
   externalEscalationTarget, defaultTags[], sampleFbState { blockName, state, subState, errorCode }, sampleTelemetryKeys[],
   affectedMachineTypes[], assignedTechnologies[], assignedMachineGroups[], assignedMachineIds[], organizationId, updatedAt }`.
+  `sampleFbState.errorCode`, when set, must be an IEC 61131-3 integer literal (`4012`, `-7`, `16#4330`, `2#1010_0001`;
+  at most 40 characters), else `400` (review r10 D-5: the TwinCAT export writes it into PLC source).
   Versioned (docs/plc/ERROR_REPORTING.md): every content change records an immutable version and a new catalog revision.
   Writes of one catalog (create, update, delete, import) run one at a time (a PostgreSQL advisory lock per catalog), so
   simultaneous writes all succeed with consecutive revisions.

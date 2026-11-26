@@ -143,4 +143,28 @@ public class SkillsAndTicketTemplateTests : IClassFixture<CustomWebApplicationFa
         Assert.IsType<NotFoundResult>(await Templates(factory, "org-b").Delete(created.Id, default));
         Assert.IsType<NoContentResult>(await Templates(factory, "org-a").Delete(created.Id, default));
     }
+
+    /// <summary>The sample FB error word goes into the TwinCAT export's PLC source: integer literals only (review r10 D-5).</summary>
+    [Theory]
+    [InlineData("16#4330", true)]
+    [InlineData("4012", true)]
+    [InlineData("-7", true)]
+    [InlineData("2#1010_0001", true)]
+    [InlineData(null, true)]
+    [InlineData("1001,\n    E_SAFETY_OK := 0", false)]
+    [InlineData("1) DINT;", false)]
+    [InlineData("16#", false)]
+    [InlineData("16#G1", false)]
+    [InlineData("1__0", false)]
+    public void TicketTemplate_SampleErrorWord_MustBeAnIecIntegerLiteral(string? errorCode, bool valid)
+    {
+        var dto = new TicketErrorTemplateDto
+        {
+            ErrorCode = "E-1",
+            ShortDescription = "x",
+            Category = TicketErrorTemplateCategories.Error,
+            SampleFbState = new SampleFbStateDto { BlockName = "FB", State = "ERROR", ErrorCode = errorCode },
+        };
+        Assert.Equal(valid, dto.Validate() is null);
+    }
 }

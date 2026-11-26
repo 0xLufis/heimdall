@@ -105,8 +105,22 @@ public sealed class TicketErrorTemplateDto
             return $"category must be one of {string.Join(", ", TicketErrorTemplateCategories.All)}.";
         if (ErrorCode.Trim().Length > 64 || ShortDescription.Trim().Length > 255) return "errorCode (64) or shortDescription (255) is too long.";
         if (NumericCode is < 0) return "numericCode must not be negative.";
+        if (!string.IsNullOrWhiteSpace(SampleFbState?.ErrorCode) && !IsIecIntegerLiteral(SampleFbState.ErrorCode.Trim()))
+            return "sampleFbState.errorCode must be an IEC 61131-3 integer literal (e.g. 4012, 16#4330).";
         return null;
     }
+
+    /// <summary>
+    /// The PLC error word of <see cref="SampleFbStateDto.ErrorCode"/>: a decimal (optionally negative) or a
+    /// <c>2#</c>, <c>8#</c>, <c>16#</c> based integer literal with single <c>_</c> separators, at most 40 characters.
+    /// The TwinCAT export writes it into PLC source, so anything else could add declarations (review r10 D-5).
+    /// </summary>
+    public static bool IsIecIntegerLiteral(string value)
+        => value.Length <= 40 && IecIntegerLiteral.IsMatch(value);
+
+    private static readonly System.Text.RegularExpressions.Regex IecIntegerLiteral = new(
+        "^(?:-?[0-9](?:_?[0-9])*|2#[01](?:_?[01])*|8#[0-7](?:_?[0-7])*|16#[0-9A-Fa-f](?:_?[0-9A-Fa-f])*)$",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 }
 
 /// <summary>Answer of <c>GET api/v1/ticket-templates</c> (the BFF's former shape).</summary>

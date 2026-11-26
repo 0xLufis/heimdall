@@ -22,6 +22,28 @@ describe('TwinCAT error enum export (versioned error catalog)', () => {
     expect(xml).toContain("{attribute 'heimdall_catalog_revision' := '7'}")
   })
 
+  // Review r10 D-5: template text must not become PLC declarations or XML.
+  it('emits only integer literals, valid identifiers and comment text that cannot close the CDATA section', () => {
+    const xml = exportTwinCatDutXml([
+      tmpl('E-INJ-01', { sampleFbState: { blockName: 'FB', state: 'ERROR', errorCode: '1001,\n    E_SAFETY_OK := 0' } }),
+      tmpl('E-INJ-02', { sampleFbState: { blockName: 'FB', state: 'ERROR', errorCode: '1) DINT;\nEND_TYPE' } }),
+      tmpl('END_TYPE', { numericCode: 5, shortDescription: 'x]]></Declaration><Implementation>y\u2028z' }),
+      tmpl('9-lives', { numericCode: 6 })
+    ])
+    expect(xml).not.toContain('E_SAFETY_OK')
+    expect(xml).toContain('E_INJ_01 := 1000,')
+    expect(xml).toContain('E_INJ_02 := 1001,')
+    expect(xml).toContain('E_END_TYPE := 5,')
+    expect(xml).toContain('E_9_lives := 6 //')
+    expect(xml.match(/END_TYPE$/gm)).toHaveLength(1)
+    const doc = new DOMParser().parseFromString(xml, 'application/xml')
+    expect(doc.getElementsByTagName('parsererror')).toHaveLength(0)
+    expect(doc.getElementsByTagName('Implementation')).toHaveLength(0)
+    const declaration = doc.getElementsByTagName('Declaration')[0]!.textContent!
+    const entries = declaration.split('\n').filter(line => /^\s+\w+ := /.test(line))
+    expect(entries).toHaveLength(5)
+  })
+
   it('omits the revision attribute when the catalog revision is unknown', () => {
     expect(exportTwinCatDutXml([tmpl('E-A', { numericCode: 1 })])).not.toContain('heimdall_catalog_revision')
   })
