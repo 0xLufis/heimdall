@@ -346,6 +346,9 @@ export function buildIssueRequest(body: any): { request: IssueRequest } | { prob
   }
   if (request.email && !/^[^@\s]+@[^@\s]+$/.test(request.email)) return { problem: 'The e-mail address is not valid.' }
   if (body?.clientPcId !== undefined && body?.clientPcId !== null && body?.clientPcId !== '') {
+    // The backend refuses it too (review r9 D-1): a user certificate bound to a PC would take over the PC's
+    // workstation identity, kiosk sign-in included.
+    if (kind === 'user') return { problem: 'A user certificate is not bound to a client PC; issue a computer certificate for the client PC.' }
     if (typeof body.clientPcId !== 'string' || !GUID.test(body.clientPcId)) return { problem: 'clientPcId must be a GUID.' }
     request.clientPcId = body.clientPcId
   }
@@ -358,6 +361,27 @@ export function buildIssueRequest(body: any): { request: IssueRequest } | { prob
   if (csrProblem) return { problem: csrProblem }
   if (body?.csrPem) request.csrPem = body.csrPem
   return { request }
+}
+
+/**
+ * Why a tenant's user certificate would be refused for the names it carries, or null. Mirrors the backend
+ * (`PkiService`, review r9 D-3): outside the platform scope every UPN and e-mail of a user certificate is the e-mail
+ * of a member of the caller's organisation (compared without case). `memberEmails` null = the member list is not
+ * known (not loaded, or the load failed): refused, fail closed. `platformScope` (plant-wide access, the backend's
+ * unscoped caller) is not restricted. An empty name set is left to {@link buildIssueRequest}.
+ */
+export function userCertificateNameProblem(
+  names: { userPrincipalName?: string | null; email?: string | null },
+  memberEmails: readonly string[] | null,
+  platformScope: boolean
+): string | null {
+  if (platformScope) return null
+  const given = [names.userPrincipalName, names.email].map(n => (typeof n === 'string' ? n.trim() : '')).filter(Boolean)
+  if (given.length === 0) return null
+  if (!memberEmails) return 'The members of your organisation could not be loaded; a user certificate names one of them.'
+  const known = new Set(memberEmails.map(e => e.trim().toLowerCase()))
+  const foreign = given.find(n => !known.has(n.toLowerCase()))
+  return foreign ? `A user certificate of your organisation names one of its members: '${foreign}' is not the e-mail of a member of your organisation.` : null
 }
 
 // ------------------------------------------------------------------ certificate page

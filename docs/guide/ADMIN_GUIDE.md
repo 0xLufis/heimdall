@@ -205,7 +205,11 @@ Heimdall runs its own certificate authority for users, kiosk computers and plugi
 - **Issuance and revocation**: issue user or computer certificates (from a CSR, or with a generated key
   shown once as PKCS#12). A tenant IT administrator gets a computer certificate only for one of the organisation's
   client PCs (its host name or machine identifier) and never for a platform host name: set
-  `HEIMDALL_PLATFORM_HOSTNAMES` on the backend to the broker, backend and web app host names. Revoke with an RFC 5280 reason; the time, reason and administrator are recorded.
+  `HEIMDALL_PLATFORM_HOSTNAMES` on the backend to the broker, backend and web app host names. A tenant's user
+  certificate names members of the organisation only (its UPN and e-mail are members' e-mail addresses): the
+  *Issue certificate* form suggests them and refuses other names before sending. A user certificate is never bound
+  to a client PC (issue a computer certificate for the PC). A refused issue keeps the server's reason in the form.
+  Revoke with an RFC 5280 reason; the time, reason and administrator are recorded.
   Revocation is published as a CRL (`GET /api/v1/certificatemanagement/crl`) and through OCSP; set
   `HEIMDALL_PKI_PUBLIC_URL` so new certificates name these endpoints.
 - **OU auto-enrolment rules**: map an AD OU to a certificate profile; saving the same OU again updates the

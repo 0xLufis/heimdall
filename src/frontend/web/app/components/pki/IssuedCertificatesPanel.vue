@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { formatDate } from '~/utils/dateFormat'
 import { NativeSelect } from '~/components/ui/native-select'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { Download, KeyRound, Plus } from 'lucide-vue-next'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '~/components/ui/card'
@@ -9,7 +9,10 @@ import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
 import RbacButton from '~/components/common/RbacButton.vue'
-import { REVOCATION_REASONS, buildIssueRequest, crlDownloadPath, expiryState, revocationReasonLabel, type IssuedCertificateRecord, type IssuedCertificateResult, type IssueKind } from '~/utils/pki'
+import { REVOCATION_REASONS, buildIssueRequest, crlDownloadPath, expiryState, revocationReasonLabel, userCertificateNameProblem, type IssuedCertificateRecord, type IssuedCertificateResult, type IssueKind } from '~/utils/pki'
+import { apiV1 } from '~/utils/apiV1'
+import { hasPlantWideAccess } from '~/utils/roles'
+import { useAuthSession } from '~/composables/useAuthSession'
 import { downloadBase64, downloadText, safeFileName } from '~/utils/fileDownload'
 import { fetchErrorMessage } from '~/utils/fetchError'
 
@@ -17,6 +20,10 @@ import { fetchErrorMessage } from '~/utils/fetchError'
  * Certificates issued by the Heimdall CA: issue a user (UPN / e-mail SAN) or computer (hostname +
  * urn:heimdall:machine SAN) certificate, optionally from a CSR, and revoke one. A generated key is
  * shown once (PKCS#12 + password) and never stored by Heimdall.
+ *
+ * Outside the platform scope (no plant-wide access) a user certificate names members of the caller's organisation
+ * only: the e-mail field suggests them (`Technician/candidates`, the caller's own members) and the form refuses any
+ * other name before the request, as the backend does. No form offers a client PC binding for a user certificate.
  */
 const props = defineProps<{
   certificates: IssuedCertificateRecord[]
@@ -39,6 +46,28 @@ const issuing = ref(false)
 const issued = ref<IssuedCertificateResult | null>(null)
 const confirmRevokeId = ref('')
 const filter = ref('')
+const issueError = ref<string | null>(null)
+
+const { userRole } = useAuthSession()
+/** The backend's unscoped caller (TenantScopeMiddleware): names any user. Everyone else names own members. */
+const platformScope = computed(() => hasPlantWideAccess(userRole.value))
+/** E-mails of the caller's organisation's members; null until loaded or when the load failed (fail closed). */
+const memberEmails = ref<string[] | null>(null)
+const membersLoading = ref(false)
+
+async function loadMembers() {
+  if (platformScope.value || memberEmails.value || membersLoading.value) return
+  membersLoading.value = true
+  try {
+    const list = await apiV1<Array<{ email?: string | null }>>('Technician/candidates')
+    memberEmails.value = (list ?? []).map(c => (typeof c.email === 'string' ? c.email.trim() : '')).filter(Boolean)
+  } catch {
+    memberEmails.value = null
+  } finally {
+    membersLoading.value = false
+  }
+}
+watch(kind, (k) => { if (k === 'user') void loadMembers() })
 
 const form = computed(() => ({
   kind: kind.value,
@@ -52,7 +81,10 @@ const form = computed(() => ({
 }))
 const formProblem = computed(() => {
   const built = buildIssueRequest(form.value)
-  return 'problem' in built ? built.problem : null
+  if ('problem' in built) return built.problem
+  if (built.request.kind !== 'user') return null
+  if (membersLoading.value) return 'Loading the members of your organisation…'
+  return userCertificateNameProblem(built.request, memberEmails.value, platformScope.value)
 })
 
 const shown = computed(() => {
@@ -76,12 +108,14 @@ async function handleIssue() {
   const built = buildIssueRequest(form.value)
   if ('problem' in built) return
   issuing.value = true
+  issueError.value = null
   try {
     issued.value = await props.issue(built.request as unknown as Record<string, unknown>)
     toast.success(`Certificate issued for ${issued.value.record.commonName}.`)
     csrPem.value = ''
   } catch (e) {
-    toast.error(fetchErrorMessage(e, 'The certificate could not be issued.'))
+    issueError.value = fetchErrorMessage(e, 'The certificate could not be issued.')
+    toast.error(issueError.value)
   } finally {
     issuing.value = false
   }
@@ -143,8 +177,14 @@ async function handleRevoke(c: IssuedCertificateRecord) {
             <Input v-model="machineIdentifier" placeholder="Machine identifier (urn:heimdall:machine SAN, optional)" class="text-xs" />
           </template>
           <template v-else>
-            <Input v-model="userPrincipalName" placeholder="User principal name (UPN SAN)" class="text-xs" />
-            <Input v-model="email" placeholder="E-mail (rfc822Name SAN)" class="text-xs" />
+            <Input v-model="userPrincipalName" placeholder="User principal name (UPN SAN)" class="text-xs" :list="platformScope ? undefined : 'pki-member-emails'" />
+            <Input v-model="email" placeholder="E-mail (rfc822Name SAN)" class="text-xs" :list="platformScope ? undefined : 'pki-member-emails'" />
+            <datalist id="pki-member-emails">
+              <option v-for="address in memberEmails ?? []" :key="address" :value="address" />
+            </datalist>
+            <p v-if="!platformScope" class="md:col-span-2 text-2xs text-muted-foreground" data-testid="pki-issue-members-hint">
+              A user certificate of your organisation names its members only: the UPN and e-mail are a member's e-mail address.
+            </p>
           </template>
           <Input v-model="commonName" placeholder="Common name (optional)" class="text-xs" />
           <Input v-model.number="validityDays" type="number" min="1" max="3650" placeholder="Validity (days)" class="text-xs" />
@@ -152,6 +192,7 @@ async function handleRevoke(c: IssuedCertificateRecord) {
         <label class="text-xs font-medium block">Certificate request (PEM, optional: without one a key is generated and shown once)</label>
         <textarea v-model="csrPem" rows="3" placeholder="-----BEGIN CERTIFICATE REQUEST-----" class="w-full rounded-md border border-border bg-background px-3 py-2 text-2xs font-mono" />
         <p v-if="formProblem" class="text-xs text-destructive">{{ formProblem }}</p>
+        <p v-if="issueError" class="text-xs text-destructive" role="alert" data-testid="pki-issue-error">{{ issueError }}</p>
         <RbacButton size="sm" capability="canManageActiveDirectory" class="text-xs" :disabled="issuing || !!formProblem" data-testid="pki-issue-submit" @click="handleIssue">
           Issue
         </RbacButton>
