@@ -190,3 +190,17 @@ export function mergeStreamTelemetry(snapshot: TerminalTelemetry | null | undefi
   if (!snapshot && !stream.live) merged.state = 'STALE'
   return merged
 }
+
+/**
+ * Text colour of a kiosk value tile: the metric's colour for a reading, neutral grey for "No data" (UI review r10:
+ * an amber "No data" next to "LINK OK" read like a warning).
+ */
+export function terminalValueClass(value: number | null | undefined, readingClass: string): string {
+  return value === null || value === undefined ? 'text-slate-500' : readingClass
+}
+
+/** Why every tile says "No data": no PLC value received from the station's controller yet; null when any is known. */
+export function terminalNoDataReason(telemetry: TerminalTelemetry | null | undefined, controllerHostname: string | null): string | null {
+  if (telemetry && TERMINAL_TELEMETRY_METRICS.some(m => telemetry[m] !== null && telemetry[m] !== undefined)) return null
+  return controllerHostname ? `No PLC values received from ${controllerHostname} yet.` : 'No PLC values received for this station yet.'
+}

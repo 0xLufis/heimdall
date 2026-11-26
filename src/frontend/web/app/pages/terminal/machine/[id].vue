@@ -38,6 +38,8 @@ import {
   terminalStateClass,
   terminalStateDisplay,
   terminalTelemetryFreshness,
+  terminalValueClass,
+  terminalNoDataReason,
   type TerminalTelemetry
 } from '~/utils/terminalTelemetry'
 
@@ -104,6 +106,7 @@ const liveTelemetry = computed<TerminalTelemetry>(() => mergeStreamTelemetry(tel
 const telemetryState = computed(() => terminalStateDisplay(liveTelemetry.value.state))
 const telemetryStateClass = computed(() => terminalStateClass(telemetryState.value.tone))
 const telemetryFreshness = computed(() => terminalTelemetryFreshness(liveTelemetry.value))
+const noDataReason = computed(() => terminalNoDataReason(liveTelemetry.value, controllerHostname.value))
 
 const recentTickets = ref<TerminalTicket[]>([])
 /** Open tickets are the station's active dispatches; the closed ones the BFF lists after them are history. */
@@ -732,15 +735,15 @@ onUnmounted(() => {
           </div>
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-2 min-w-0">
             <div class="text-2xs font-bold text-slate-400">Cycle ms</div>
-            <div class="text-sm font-semibold font-mono text-cyan-400 truncate" data-testid="terminal-telemetry-cycle">{{ formatTelemetryValue(liveTelemetry.cycleTimeMs, 1) }}</div>
+            <div class="text-sm font-semibold font-mono truncate" :class="terminalValueClass(liveTelemetry.cycleTimeMs, 'text-cyan-400')" data-testid="terminal-telemetry-cycle">{{ formatTelemetryValue(liveTelemetry.cycleTimeMs, 1) }}</div>
           </div>
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-2 min-w-0">
             <div class="text-2xs font-bold text-slate-400">Temp °C</div>
-            <div class="text-sm font-semibold font-mono text-orange-400 truncate" data-testid="terminal-telemetry-temperature">{{ formatTelemetryValue(liveTelemetry.temperatureC, 1) }}</div>
+            <div class="text-sm font-semibold font-mono truncate" :class="terminalValueClass(liveTelemetry.temperatureC, 'text-orange-400')" data-testid="terminal-telemetry-temperature">{{ formatTelemetryValue(liveTelemetry.temperatureC, 1) }}</div>
           </div>
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-2 min-w-0">
             <div class="text-2xs font-bold text-slate-400">Vib mm/s</div>
-            <div class="text-sm font-semibold font-mono text-yellow-400 truncate" data-testid="terminal-telemetry-vibration">{{ formatTelemetryValue(liveTelemetry.vibrationMmS, 2) }}</div>
+            <div class="text-sm font-semibold font-mono truncate" :class="terminalValueClass(liveTelemetry.vibrationMmS, 'text-yellow-400')" data-testid="terminal-telemetry-vibration">{{ formatTelemetryValue(liveTelemetry.vibrationMmS, 2) }}</div>
           </div>
         </div>
 
@@ -1032,6 +1035,7 @@ onUnmounted(() => {
             :class="telemetryFreshness.stale ? 'text-amber-300' : 'text-slate-500'"
           >{{ telemetryFreshness.text }}</div>
 
+          <p v-if="noDataReason" class="-mt-2 text-xs text-slate-500" data-testid="terminal-no-data-reason">{{ noDataReason }}</p>
           <!-- Telemetry Metrics Grid: the station's real readings, "No data" until reported -->
           <div class="grid grid-cols-2 gap-3.5" :class="{ 'opacity-60': telemetryFreshness.stale }">
             <!-- Metric 1: PLC State -->
@@ -1051,7 +1055,7 @@ onUnmounted(() => {
                 <span class="font-bold">Cycle Time</span>
                 <Clock class="w-4 h-4 text-cyan-400" />
               </div>
-              <div class="text-3xl font-semibold font-mono text-cyan-400 mt-2" data-testid="terminal-telemetry-cycle">
+              <div class="text-3xl font-semibold font-mono mt-2" :class="terminalValueClass(liveTelemetry.cycleTimeMs, 'text-cyan-400')" data-testid="terminal-telemetry-cycle">
                 {{ formatTelemetryValue(liveTelemetry.cycleTimeMs, 1) }} <span v-if="liveTelemetry.cycleTimeMs !== null" class="text-sm text-slate-400">ms</span>
               </div>
             </div>
@@ -1062,7 +1066,7 @@ onUnmounted(() => {
                 <span class="font-bold">Temperature</span>
                 <Thermometer class="w-4 h-4 text-orange-400" />
               </div>
-              <div class="text-3xl font-semibold font-mono text-orange-400 mt-2" data-testid="terminal-telemetry-temperature">
+              <div class="text-3xl font-semibold font-mono mt-2" :class="terminalValueClass(liveTelemetry.temperatureC, 'text-orange-400')" data-testid="terminal-telemetry-temperature">
                 {{ formatTelemetryValue(liveTelemetry.temperatureC, 1) }} <span v-if="liveTelemetry.temperatureC !== null" class="text-sm text-slate-400">°C</span>
               </div>
             </div>
@@ -1073,7 +1077,7 @@ onUnmounted(() => {
                 <span class="font-bold">Vibration (RMS)</span>
                 <Zap class="w-4 h-4 text-yellow-400" />
               </div>
-              <div class="text-3xl font-semibold font-mono text-yellow-400 mt-2" data-testid="terminal-telemetry-vibration">
+              <div class="text-3xl font-semibold font-mono mt-2" :class="terminalValueClass(liveTelemetry.vibrationMmS, 'text-yellow-400')" data-testid="terminal-telemetry-vibration">
                 {{ formatTelemetryValue(liveTelemetry.vibrationMmS, 2) }} <span v-if="liveTelemetry.vibrationMmS !== null" class="text-sm text-slate-400">mm/s</span>
               </div>
             </div>
@@ -1084,7 +1088,7 @@ onUnmounted(() => {
                 <span class="font-bold">Spindle Speed</span>
                 <Gauge class="w-4 h-4 text-cyan-400" />
               </div>
-              <div class="text-3xl font-semibold font-mono text-cyan-400 mt-2" data-testid="terminal-telemetry-rpm">
+              <div class="text-3xl font-semibold font-mono mt-2" :class="terminalValueClass(liveTelemetry.spindleRpm, 'text-cyan-400')" data-testid="terminal-telemetry-rpm">
                 {{ formatTelemetryValue(liveTelemetry.spindleRpm, 0) }} <span v-if="liveTelemetry.spindleRpm !== null" class="text-sm text-slate-400">rpm</span>
               </div>
             </div>
@@ -1095,7 +1099,7 @@ onUnmounted(() => {
                 <span class="font-bold">Parts Produced</span>
                 <Layers class="w-4 h-4 text-cyan-400" />
               </div>
-              <div class="text-3xl font-semibold font-mono text-white mt-2" data-testid="terminal-telemetry-parts">
+              <div class="text-3xl font-semibold font-mono mt-2" :class="terminalValueClass(liveTelemetry.totalPartsProduced, 'text-white')" data-testid="terminal-telemetry-parts">
                 {{ formatTelemetryValue(liveTelemetry.totalPartsProduced, 0) }}
               </div>
               <div class="text-2xs text-slate-500 mt-1 font-mono" data-testid="terminal-telemetry-scrap">Scrap: {{ formatTelemetryValue(liveTelemetry.scrapParts, 0) }}</div>
