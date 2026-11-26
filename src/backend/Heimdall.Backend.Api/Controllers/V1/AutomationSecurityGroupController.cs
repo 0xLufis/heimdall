@@ -221,6 +221,14 @@ public class AutomationSecurityGroupController : ControllerBase
             .Where(u => userId != null ? u.Id == userId : u.Email.ToLower() == normalizedEmail)
             .Select(u => new { u.Id, u.Email })
             .FirstOrDefaultAsync(cancellationToken);
+        // An organisation's key enrols only accounts that belong to no organisation yet or already to its own (review
+        // r9 C-10): it neither pulls another organisation's people in nor learns that they exist (the same 404).
+        if (user != null && KeyOrganizationId is { } keyOrganization
+            && await db.AuthMembers.AsNoTracking().AnyAsync(m => m.UserId == user.Id, cancellationToken)
+            && !await db.AuthMembers.AsNoTracking().AnyAsync(m => m.UserId == user.Id && m.OrganizationId == keyOrganization, cancellationToken))
+        {
+            user = null;
+        }
         if (user == null) return NotFound(new ApiError(ErrorCode.EntityNotFound, "No such user."));
 
         var mappings = await Visible(db).AsNoTracking().Where(m => m.IsEnabled).ToListAsync(cancellationToken);

@@ -245,6 +245,11 @@ public class AutomationApiKeyTests : IClassFixture<CustomWebApplicationFactory>
         var bound = (await (await client.SendAsync(Sync(boundKey, new { userId, groupIdentifiers = groups }))).Content.ReadFromJsonAsync<AutomationMembershipSyncResponseDto>())!;
         Assert.Equal(new[] { Org("b") }, bound.SyncResult.EnrolledOrganizations.Select(o => o.OrganizationId));
 
+        // Review r9 C-10: another organisation's key neither enrols a member of other organisations nor learns of the
+        // account (the 404 of an unknown user).
+        var foreignKey = await SeedKeyAsync(Org("c"), AutomationApiScopes.SecurityGroupsWrite);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(Sync(foreignKey, new { userId, groupIdentifiers = groups }))).StatusCode);
+
         using var check = _factory.Services.CreateScope();
         await using var verify = await check.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
         Assert.Equal(2, await verify.AuthMembers.CountAsync(m => m.UserId == userId));
