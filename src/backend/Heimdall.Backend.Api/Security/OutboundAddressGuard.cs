@@ -15,7 +15,17 @@ namespace Heimdall.Backend.Api.Security;
 /// <c>fc00::/7</c>), e.g. an on-premise Jira.</item>
 /// <item>Everything else (public addresses).</item>
 /// </list>
-/// IPv4-mapped IPv6 addresses are judged as their IPv4 address. The check runs in the connect callback of the HTTP
+/// Also never: the IETF special-purpose ranges that are no ordinary internet host (review r10 B-6):
+/// <c>192.0.0.0/24</c> (protocol assignments), <c>192.88.99.0/24</c> (6to4 relay anycast), the documentation ranges
+/// <c>192.0.2.0/24</c>, <c>198.51.100.0/24</c>, <c>203.0.113.0/24</c> and <c>2001:db8::/32</c>, the discard prefix
+/// <c>100::/64</c>, Teredo <c>2001::/32</c> (the IPv4 target is hidden in the address) and ORCHID
+/// <c>2001:10::/28</c>, <c>2001:20::/28</c>. Opt-in like the private ranges: benchmarking <c>198.18.0.0/15</c> and
+/// <c>2001:2::/48</c> (often lab networks), deprecated site-local <c>fec0::/10</c> and local-use NAT64
+/// <c>64:ff9b:1::/48</c>.
+/// IPv6 addresses that carry an IPv4 address are judged as that IPv4 address too: IPv4-mapped (<c>::ffff:0:0/96</c>),
+/// IPv4-compatible (<c>::/96</c>), NAT64 (<c>64:ff9b::/96</c>, and the last 32 bits of <c>64:ff9b:1::/48</c>) and 6to4
+/// (<c>2002::/16</c>), so <c>64:ff9b::7f00:1</c> is loopback (a NAT64 gateway would translate it to 127.0.0.1). The
+/// check runs in the connect callback of the HTTP
 /// handler, on the address actually connected to, so a name that resolves differently later (DNS rebinding) is
 /// caught too; <see cref="CheckUrlAsync"/> gives the same answer early, when a connection is saved.
 /// </summary>
@@ -31,10 +41,20 @@ public sealed class OutboundAddressGuard
         IPNetwork.Parse("169.254.0.0/16"),
         IPNetwork.Parse("224.0.0.0/4"),
         IPNetwork.Parse("240.0.0.0/4"),
+        IPNetwork.Parse("192.0.0.0/24"),
+        IPNetwork.Parse("192.0.2.0/24"),
+        IPNetwork.Parse("192.88.99.0/24"),
+        IPNetwork.Parse("198.51.100.0/24"),
+        IPNetwork.Parse("203.0.113.0/24"),
         IPNetwork.Parse("::/128"),
         IPNetwork.Parse("::1/128"),
         IPNetwork.Parse("fe80::/10"),
         IPNetwork.Parse("ff00::/8"),
+        IPNetwork.Parse("100::/64"),
+        IPNetwork.Parse("2001::/32"),
+        IPNetwork.Parse("2001:10::/28"),
+        IPNetwork.Parse("2001:20::/28"),
+        IPNetwork.Parse("2001:db8::/32"),
     ];
 
     private static readonly IPNetwork[] Private =
@@ -43,8 +63,17 @@ public sealed class OutboundAddressGuard
         IPNetwork.Parse("172.16.0.0/12"),
         IPNetwork.Parse("192.168.0.0/16"),
         IPNetwork.Parse("100.64.0.0/10"),
+        IPNetwork.Parse("198.18.0.0/15"),
         IPNetwork.Parse("fc00::/7"),
+        IPNetwork.Parse("fec0::/10"),
+        IPNetwork.Parse("2001:2::/48"),
+        IPNetwork.Parse("64:ff9b:1::/48"),
     ];
+
+    private static readonly IPNetwork Nat64WellKnown = IPNetwork.Parse("64:ff9b::/96");
+    private static readonly IPNetwork Nat64LocalUse = IPNetwork.Parse("64:ff9b:1::/48");
+    private static readonly IPNetwork SixToFour = IPNetwork.Parse("2002::/16");
+    private static readonly IPNetwork Ipv4Compatible = IPNetwork.Parse("::/96");
 
     private readonly IReadOnlyList<IPNetwork> _allowedPrivate;
 
@@ -72,14 +101,37 @@ public sealed class OutboundAddressGuard
     public bool IsPermitted(IPAddress address)
     {
         if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        if (!IsPermittedAsIs(address)) return false;
+        return EmbeddedIPv4(address) is not { } embedded || IsPermittedAsIs(embedded);
+    }
+
+    private bool IsPermittedAsIs(IPAddress address)
+    {
         if (address.Equals(IPAddress.Broadcast) || NeverAllowed.Any(n => n.Contains(address))) return false;
         if (Private.Any(n => n.Contains(address))) return _allowedPrivate.Any(n => n.Contains(address));
         return true;
     }
 
     /// <summary>
+    /// The IPv4 address an IPv6 address carries and that a translator or tunnel would connect to: NAT64
+    /// (<c>64:ff9b::/96</c>, the last 32 bits of <c>64:ff9b:1::/48</c>), IPv4-compatible (<c>::/96</c>) and 6to4
+    /// (<c>2002:AABB:CCDD::/48</c>); null for any other address.
+    /// </summary>
+    public static IPAddress? EmbeddedIPv4(IPAddress address)
+    {
+        if (address.AddressFamily != AddressFamily.InterNetworkV6) return null;
+        var bytes = address.GetAddressBytes();
+        if (Nat64WellKnown.Contains(address) || Nat64LocalUse.Contains(address) || Ipv4Compatible.Contains(address))
+            return new IPAddress(bytes.AsSpan(12, 4));
+        if (SixToFour.Contains(address)) return new IPAddress(bytes.AsSpan(2, 4));
+        return null;
+    }
+
+    /// <summary>
     /// Null when <paramref name="url"/> names a permitted host (an address literal, or a name whose every resolved
-    /// address is permitted; a name that does not resolve now is left to the connect-time check), else the reason.
+    /// address is permitted), else the reason. A name that does not resolve here is refused (review r10 B-5): behind
+    /// an HTTP proxy the connect-time check sees only the proxy, so a name only the proxy's resolver knows (an
+    /// internal host, a metadata alias) would otherwise reach the proxy unchecked.
     /// </summary>
     public async Task<string?> CheckUrlAsync(string? url, CancellationToken cancellationToken = default)
     {
@@ -95,9 +147,10 @@ public sealed class OutboundAddressGuard
             }
             catch (SocketException)
             {
-                return null;
+                return $"'{uri.Host}' does not resolve; outbound calls go only to names the backend can resolve to a public address.";
             }
         }
+        if (addresses.Length == 0) return $"'{uri.Host}' does not resolve; outbound calls go only to names the backend can resolve to a public address.";
         return addresses.All(IsPermitted) ? null : Refusal(uri.Host);
     }
 

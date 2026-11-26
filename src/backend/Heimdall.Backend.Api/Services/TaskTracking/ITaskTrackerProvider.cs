@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Heimdall.Shared.Entities;
 
@@ -91,11 +92,14 @@ public static class TaskTrackerHttp
     /// outbound address guard (<see cref="Heimdall.Backend.Api.Security.OutboundAddressGuard"/>, review r9 A-3): the
     /// request's host is checked before sending, and the connect callback connects only to a permitted address, so a
     /// tracker URL cannot reach loopback, link-local (cloud metadata) or private networks that the operator did not
-    /// open in <c>TaskTrackers:AllowedPrivateNetworks</c>. Behind an HTTP(S) proxy (<c>HTTPS_PROXY</c>) the connect
-    /// check applies to the proxy, the pre-send check to the target name.
+    /// open in <c>TaskTrackers:AllowedPrivateNetworks</c>. The environment's <c>HTTP(S)_PROXY</c> is ignored (review
+    /// r10 B-5): behind a proxy the connect check sees only the proxy. An operator who needs one names it in
+    /// <see cref="ProxyKey"/>; the connect check then applies to the proxy, the pre-send check (which refuses names the
+    /// backend cannot resolve) to the target, and the proxy itself must enforce the egress rules.
     /// </summary>
     public static IServiceCollection AddTaskTrackerHttpClient(this IServiceCollection services)
     {
+        services.AddSingleton(sp => new TaskTrackerProxy(ProxyFromConfiguration(sp.GetRequiredService<IConfiguration>())));
         services.AddSingleton(sp => Heimdall.Backend.Api.Security.OutboundAddressGuard.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
         services.AddHttpClient(ClientName, client =>
         {
@@ -103,14 +107,43 @@ public static class TaskTrackerHttp
             client.DefaultRequestHeaders.UserAgent.ParseAdd("Heimdall-TaskSync/1.0");
             client.MaxResponseContentBufferSize = MaxResponseBytes;
         })
-        .ConfigurePrimaryHttpMessageHandler(sp => GuardedHandler(sp.GetRequiredService<Heimdall.Backend.Api.Security.OutboundAddressGuard>()))
+        .ConfigurePrimaryHttpMessageHandler(sp => GuardedHandler(
+            sp.GetRequiredService<Heimdall.Backend.Api.Security.OutboundAddressGuard>(),
+            sp.GetRequiredService<TaskTrackerProxy>().Proxy))
         .AddHttpMessageHandler(sp => new OutboundTargetCheckHandler(sp.GetRequiredService<Heimdall.Backend.Api.Security.OutboundAddressGuard>()));
         return services;
     }
 
-    /// <summary>The primary handler of tracker calls: no redirects, connections only to addresses <paramref name="guard"/> permits.</summary>
-    public static SocketsHttpHandler GuardedHandler(Heimdall.Backend.Api.Security.OutboundAddressGuard guard)
-        => new() { AllowAutoRedirect = false, ConnectCallback = guard.ConnectAsync };
+    /// <summary>Configuration key of the explicit forward proxy for tracker calls (an absolute http URL; empty: none).</summary>
+    public const string ProxyKey = "TaskTrackers:Proxy";
+
+    /// <summary>The proxy of <see cref="ProxyKey"/>, or null; a value that is not an absolute http(s) URL stops the start-up.</summary>
+    public static Uri? ProxyFromConfiguration(IConfiguration configuration)
+    {
+        var value = configuration[ProxyKey];
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (!Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new InvalidOperationException($"{ProxyKey}: '{value}' is not an absolute http(s) URL.");
+        }
+        return uri;
+    }
+
+    /// <summary>The configured tracker proxy (null: direct connections).</summary>
+    public sealed record TaskTrackerProxy(Uri? Proxy);
+
+    /// <summary>
+    /// The primary handler of tracker calls: no redirects, connections only to addresses <paramref name="guard"/>
+    /// permits, and no proxy unless <paramref name="proxy"/> names one (the environment's proxy variables are ignored).
+    /// </summary>
+    public static SocketsHttpHandler GuardedHandler(Heimdall.Backend.Api.Security.OutboundAddressGuard guard, Uri? proxy = null)
+        => new()
+        {
+            AllowAutoRedirect = false,
+            ConnectCallback = guard.ConnectAsync,
+            UseProxy = proxy is not null,
+            Proxy = proxy is null ? null : new WebProxy(proxy),
+        };
 
     /// <summary>Refuses a request whose host resolves to an address the guard does not permit, before anything is sent.</summary>
     public sealed class OutboundTargetCheckHandler(Heimdall.Backend.Api.Security.OutboundAddressGuard guard) : DelegatingHandler

@@ -813,6 +813,15 @@ depends on must be in the backend:
     connection is saved and again in the HTTP handler's connect callback, on the address actually connected to (DNS
     rebinding), with no redirects followed; private networks only where `TaskTrackers:AllowedPrivateNetworks` lists
     them. The connection test returns a bounded, sanitised status, not the tracker's data.
+  * Outbound guard hardening (review r10 B-5 / B-6): a name the backend cannot resolve is refused before sending
+    (behind a proxy the connect check sees only the proxy, whose resolver may know internal names); tracker calls
+    ignore the environment's `HTTP(S)_PROXY` and use only an explicit `TaskTrackers:Proxy`, which must enforce its own
+    egress rules. IPv6 forms that carry an IPv4 address (IPv4-mapped, IPv4-compatible `::/96`, NAT64 `64:ff9b::/96`
+    and `64:ff9b:1::/48`, 6to4 `2002::/16`) are judged by that address too. Never allowed in addition: `192.0.0.0/24`,
+    `192.88.99.0/24`, `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`, `100::/64`, Teredo
+    `2001::/32`, ORCHID `2001:10::/28` and `2001:20::/28`; opt-in like private ranges: `198.18.0.0/15`,
+    `2001:2::/48`, `fec0::/10`, `64:ff9b:1::/48`. Opening `172.16.0.0/12` also opens the compose network
+    (`172.30.241.0/24`: PostgreSQL, Redis, the backend): list the Jira host's own network instead.
   * `POST` / `PUT /api/v1/tickets` bind write DTOs, not the entity (review r9 A-2): the change history, timing and
     KPI fields (`startedAt`, `qrScannedAt`, `reactionTimeMinutes`, `resolvedAt`), `reservedBy` and the status are the
     server's; a new ticket is `Open` or `InProgress`, `PUT` changes no status, and `PATCH .../status` takes the
