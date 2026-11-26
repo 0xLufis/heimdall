@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { openDB, type IDBPDatabase } from 'idb'
 import { fetchErrorStatus, isRequestRefused } from '~/utils/fetchError'
 
@@ -356,7 +357,7 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
       return await this.innerProvider.getStoppageStats()
     }
     // No invented zeros: a failure is thrown and the caller shows "no data".
-    return await $fetch<StoppageStats>('/api/tickets/stoppage-stats')
+    return await apiV1<StoppageStats>('tickets/stoppage-stats')
   }
 
   public async addComment(ticketId: string, authorName: string, content: string): Promise<TicketComment> {

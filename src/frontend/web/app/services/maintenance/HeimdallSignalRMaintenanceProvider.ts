@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { normalizeAgentLifecycleEvent } from '~/utils/agentLifecycle'
 import { backendTicketNumber, escalationHandoverStateName, machineAlarmFields, parseJsonColumn, pendingReasonName } from '~/utils/backendTicketFields'
 import { ticketApiPath } from '~/utils/ticketApiPaths'
@@ -529,7 +530,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
   }
 
   public async getStoppageStats(): Promise<any> {
-    return await $fetch<any>('/api/tickets/stoppage-stats')
+    return await apiV1<any>('tickets/stoppage-stats')
   }
 
   public async addComment(ticketId: string, authorName: string, content: string): Promise<TicketComment> {

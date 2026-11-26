@@ -8,7 +8,6 @@ vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no databa
 
 import commentHandler from '~~/server/api/tickets/[id]/comments.post'
 import ticketGetHandler from '~~/server/api/tickets/[id].get'
-import ticketServiceLogsHandler from '~~/server/api/tickets/[id]/service-logs.get'
 import machineServiceLogsHandler from '~~/server/api/machines/[id]/service-logs.get'
 import { mergeTicketComments, backendCommentContent } from '~~/server/utils/ticketCommentsBackend'
 import { findCachedTicket, resetTicketsStore, SYSTEM_TICKET_SCOPE } from '~~/server/utils/ticketsStore'
@@ -103,9 +102,8 @@ describe('ticket comments are stored by the backend', () => {
 })
 
 describe('service logs', () => {
-  it('reads a ticket\'s and a machine\'s service journal from the backend as the caller', async () => {
-    const logs: any = await ticketServiceLogsHandler(ev(`/api/tickets/${ID}/service-logs`))
-    expect(logs[0]).toMatchObject({ entryType: 'PartReplacement', linkedTicketId: ID })
+  // A ticket's journal is read from the backend directly (GET /api/v1/tickets/{id}/service-logs).
+  it('reads a machine\'s service journal from the backend as the caller', async () => {
     await machineServiceLogsHandler(ev('/api/machines/OP10/service-logs?limit=9999&before=nope', { params: { id: 'OP10' } }))
     const machineCall = calls.find(c => c.url === '/api/v1/Machine/OP10/service-logs')!
     expect(machineCall.query).toEqual({ limit: 500 })

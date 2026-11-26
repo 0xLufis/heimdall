@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { backendTicketNumber } from '~/utils/backendTicketFields'
 import { fetchErrorStatus } from '~/utils/fetchError'
@@ -279,7 +280,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
   }
 
   public async getStoppageStats(): Promise<any> {
-    return await $fetch<any>('/api/tickets/stoppage-stats')
+    return await apiV1<any>('tickets/stoppage-stats')
   }
 
   /** The comment the backend stored; a failure is thrown (no local comment that was never saved). */

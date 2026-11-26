@@ -9,19 +9,19 @@ import { BACKEND_FETCH_TIMEOUT_MS } from './backendError'
  * Ticket attachments are stored by the backend (`/api/v1/tickets/{id}/attachments`: multipart field
  * `file`, 10 MB, PNG/JPEG/WebP/GIF/PDF/TXT/LOG/CSV/JSON, 20 per ticket) and read as the caller. The
  * BFF keeps no file content; its cache only remembers which comment an attachment was posted with
- * (the backend has no column for that). Content is served through the BFF at
- * `/api/tickets/{id}/attachments/{attachmentId}`.
+ * (the backend has no column for that). The browser downloads the content from the backend directly
+ * (`/api/v1/tickets/{id}/attachments/{attachmentId}` on the web origin, as the signed-in user).
  */
 
 /** Largest attachment the backend accepts (StoredFilePolicy.TicketAttachments). */
 export const MAX_TICKET_ATTACHMENT_BYTES = 10 * 1024 * 1024
 
-/** BFF path serving an attachment's content. */
+/** Web-origin path of an attachment's content (the backend's download endpoint). */
 export function ticketAttachmentUrl(ticketId: string, attachmentId: string): string {
-  return `/api/tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachmentId)}`
+  return `/api/v1/tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachmentId)}`
 }
 
-/** Backend `StoredFileDto` → BFF attachment (the url points at the BFF, never at the backend). */
+/** Backend `StoredFileDto` → BFF attachment (the url is the web-origin download path, never the backend's address). */
 export function fromBackendAttachment(raw: any, ticketId: string): TicketAttachment & { sha256?: string; createdBy?: string } {
   const id = String(raw?.id ?? raw?.Id ?? '')
   return {

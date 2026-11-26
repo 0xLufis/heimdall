@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { ref, onMounted, watch } from 'vue'
 import {
   AlertTriangle,
@@ -48,7 +49,7 @@ const localRemoteStart = ref(props.allowRemoteStart)
 
 async function fetchStoppageStats() {
   try {
-    const res = await $fetch<StoppageStats>('/api/tickets/stoppage-stats')
+    const res = await apiV1<StoppageStats>('tickets/stoppage-stats')
     if (res) {
       localStoppageStats.value = res
     }

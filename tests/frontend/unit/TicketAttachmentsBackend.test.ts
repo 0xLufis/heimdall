@@ -60,7 +60,7 @@ describe('ticket attachments through the backend', () => {
     const sent = (upload.opts.body as FormData).get('file') as File
     expect(sent.name).toBe('leak.png')
     expect(await sent.text()).toBe('PNG')
-    expect(res.attachment).toMatchObject({ id: FILE, commentId: 'c-1', url: `/api/tickets/${TICKET}/attachments/${FILE}`, fileSize: 3 })
+    expect(res.attachment).toMatchObject({ id: FILE, commentId: 'c-1', url: `/api/v1/tickets/${TICKET}/attachments/${FILE}`, fileSize: 3 })
     // No file content in the BFF cache, only the metadata and comment link.
     expect(findCachedTicket(SYSTEM_TICKET_SCOPE, TICKET)!.attachments[0]!.url).not.toContain('data:')
 
@@ -90,7 +90,7 @@ describe('ticket attachments through the backend', () => {
 
   it('maps the backend DTO with a BFF content URL and drops attachments deleted elsewhere from comments', () => {
     const a = fromBackendAttachment({ Id: FILE, FileName: 'x.pdf', ContentType: 'application/pdf', SizeBytes: 9, CreatedAt: 'now' }, TICKET)
-    expect(a).toMatchObject({ id: FILE, fileName: 'x.pdf', fileSize: 9, url: `/api/tickets/${TICKET}/attachments/${FILE}` })
+    expect(a).toMatchObject({ id: FILE, fileName: 'x.pdf', fileSize: 9, url: `/api/v1/tickets/${TICKET}/attachments/${FILE}` })
     const ticket: any = { attachments: [{ ...a, commentId: 'c-1' }], comments: [{ id: 'c-1', attachments: [a] }] }
     applyBackendAttachments(ticket, [])
     expect(ticket.attachments).toEqual([])
@@ -106,6 +106,6 @@ describe('client upload helper', () => {
     const form = ticketAttachmentFormData({ fileName: 'a.png', contentType: 'image/png', url: 'data:image/png;base64,UE5H' }, 'c-9')!
     expect((form.get('file') as File).name).toBe('a.png')
     expect(form.get('commentId')).toBe('c-9')
-    expect(ticketAttachmentFormData({ fileName: 'a.png', contentType: 'image/png', url: '/api/tickets/x/attachments/y' })).toBeNull()
+    expect(ticketAttachmentFormData({ fileName: 'a.png', contentType: 'image/png', url: '/api/v1/tickets/x/attachments/y' })).toBeNull()
   })
 })

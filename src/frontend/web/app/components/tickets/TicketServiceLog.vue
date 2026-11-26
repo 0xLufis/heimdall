@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
  * Machine service journal entries linked to a ticket (backend `machine_service_logs`, via
- * `GET /api/tickets/{id}/service-logs`). Read-only; newest first.
+ * `GET /api/v1/tickets/{id}/service-logs`). Read-only; newest first.
  */
+import { apiV1 } from '~/utils/apiV1'
 import { ref, watch } from 'vue'
 import { Wrench } from 'lucide-vue-next'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '~/components/ui/card'
@@ -32,7 +33,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    entries.value = await $fetch<MachineServiceLogEntry[]>(`/api/tickets/${encodeURIComponent(props.ticketId)}/service-logs`)
+    entries.value = await apiV1<MachineServiceLogEntry[]>(`tickets/${encodeURIComponent(props.ticketId)}/service-logs`)
   } catch (caught) {
     const err = asFetchError(caught)
     entries.value = []
