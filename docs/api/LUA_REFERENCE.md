@@ -101,6 +101,7 @@ snake_case in Lua and camelCase in JSON.
 | Time | 5 s per run (`LuaSandboxOptions.MaxExecutionTime`); a schedule sets 1 to 300 s (default 30) | 250 ms per run | per call: `lua.callBudgetMs` (default 1 s, 10 ms to 30 s); a command run: `PluginExecutionTimeoutSeconds` |
 | Memory | 128 MiB allocated per run (on the executing thread) | 4 MiB above the fresh state | `lua.memoryMb` per call (default 32 MiB, at most 256) |
 | Instruction check | deadline and cancellation every 1,024 VM instructions; allocation and stack depth every instruction | wasmoon's hook every 1,000 instructions | as the server |
+| Bounds inside one built-in call | `string.rep`, `table.concat`: 1,000,000 characters (and values joined); `string.gsub`: result at most 1,000,000 characters longer than its subject; `unpack` / `table.unpack` / `string.byte`: 100,000 values; pattern matching checks the time budget every 1,024 steps, so a backtracking pattern ends at the budget (`LuaSandboxOptions`, `LuaPatterns`) | none beyond the memory cap | as the server |
 | Script size | 65,536 characters | part of the registering server script | 256 KiB per file |
 | Output | `print`: 500 lines, 100,000 characters | `print`: 100 lines, 1,000 characters each | command run: 500 lines, 64 KiB; service: `print` is a log line |
 | Libraries | `string`, `table`, `math`, `bit32`, base (`assert`, `error`, `ipairs`, `pairs`, `next`, `select`, `tonumber`, `tostring`, `type`, `unpack`, `print`) | `string`, `table`, `math`, `utf8`, base (with `pcall`, `error`, `setmetatable`, `getmetatable`) | as the server, plus `require` (own package) and the agent tables |
@@ -1281,6 +1282,15 @@ the others come from `docs/TODO/`.
 * The 250 ms limit is checked every 1,000 VM instructions; a single long `string.rep` / `table.concat` inside the 4 MiB
   memory cap is not interrupted (`docs/TODO/TODO.md`: move browser runs into a Web Worker if scripts get heavier).
 * Not verified in a real browser session against the Nuxt dev server (unit tests run the real wasmoon engine under Node).
+
+**Server scripts and agent Lua plugins (the shared sandbox):**
+
+* Pattern matching is the sandbox's own port of Lua 5.2's matcher (`LuaPatterns`), not MoonSharp's, so that it can be
+  bounded (security review r8 F2 / F3). Character classes (`%a`, `%l`, `%w`, `%p`, ...) keep MoonSharp's meaning, .NET's
+  character categories (`é` is a letter, `=` is not punctuation), unlike C Lua's ASCII classes; a test compares both
+  matchers on about 4,300 cases.
+* A single built-in call is still not interrupted by the per-instruction memory check; it is bounded by the sizes in
+  [section 2](#2-the-three-runtimes) instead (`string.rep`, `table.concat`, `string.gsub`, `unpack`, `string.byte`).
 
 **Agent Lua plugins** (`docs/TODO/agent.TODO.md`)
 

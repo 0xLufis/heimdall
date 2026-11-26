@@ -76,7 +76,10 @@ Lua function uses them).
 | Memory per call (bytes allocated on the executing thread) | manifest `lua.memoryMb`, default 32 MiB, at most 256 | as time |
 | A host call that does not return | budget + 2 s, then the call is abandoned | as time |
 | Callback nesting (`table.sort` comparators, `string.gsub` functions, `require`) | 8 | as time |
-| `string.rep` result | 1,000,000 characters | the call raises a Lua error |
+| `string.rep` result, `table.concat` result and number of values joined | 1,000,000 characters / values | the call raises a Lua error before it allocates |
+| Growth of a `string.gsub` result beyond its subject | 1,000,000 characters | the call raises a Lua error |
+| Values returned by one `unpack` / `table.unpack` / `string.byte` | 100,000 | the call raises a Lua error |
+| Pattern matching (`string.find`, `match`, `gmatch`, `gsub`) | the time budget, checked inside the match every 1,024 steps | as time; an abandoned match stops at its next check |
 | Script file (entrypoint and each module) | 256 KiB; precompiled bytecode refused | the plugin does not load |
 | Print output of a command run | 500 lines, 64 KiB | cut with `[output truncated]` |
 

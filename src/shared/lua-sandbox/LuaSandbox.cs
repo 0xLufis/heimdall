@@ -13,9 +13,12 @@ using MoonSharp.Interpreter;
 /// <item>Only <see cref="CoreModules.Preset_HardSandbox"/> is loaded (no io / os / debug / load* / metatables /
 /// coroutines / pcall), and the residual risky globals in <see cref="RemovedGlobals"/> are removed explicitly.</item>
 /// <item>No CLR type is registered as userdata: scripts see plain tables and the host's callbacks.</item>
-/// <item><c>string.rep</c> is bounded by <see cref="LuaSandboxOptions.MaxStringLength"/>, <c>string.dump</c> is
-/// removed, and the built-ins that call back into Lua from CLR frames (<c>string.gsub</c>, <c>table.sort</c>) count
-/// against <see cref="LuaSandboxOptions.MaxCallbackDepth"/>.</item>
+/// <item><c>string.rep</c>, <c>table.concat</c> and the growth of <c>string.gsub</c> are bounded by
+/// <see cref="LuaSandboxOptions.MaxStringLength"/>, <c>unpack</c> and <c>string.byte</c> by
+/// <see cref="LuaSandboxOptions.MaxUnpackValues"/>, before they allocate; <c>string.dump</c> is removed; pattern matching
+/// (<c>find</c>, <c>match</c>, <c>gmatch</c>, <c>gsub</c>) is <see cref="LuaPatterns"/>, which checks the time budget
+/// inside the match; the built-ins that call back into Lua from CLR frames (<c>string.gsub</c>, <c>table.sort</c>)
+/// count against <see cref="LuaSandboxOptions.MaxCallbackDepth"/>.</item>
 /// <item><c>print</c> goes to the host's sink (bounded by the host, e.g. <see cref="LuaOutputBuffer"/>).</item>
 /// </list>
 /// </summary>
@@ -101,9 +104,21 @@ public static class LuaSandbox
             return DynValue.NewString(sb.ToString());
         }, "rep");
 
+        // Pattern matching: a governed port of Lua 5.2's matcher (budget checks inside the match, bounded gsub growth;
+        // its gsub bounds the callback depth of function replacements itself).
+        LuaPatterns.Install(stringLib, options);
+
+        // Built-ins that allocate by a count the script chooses, inside one CLR call: bounded before they allocate.
+        var tableLib = globals.Get("table").Table;
+        int maxUnpack = options.MaxUnpackValues;
+        tableLib["concat"] = DynValue.NewCallback((_, args) => Concat(args, maxStringLength), "concat");
+        var unpack = DynValue.NewCallback((_, args) => Unpack(args, maxUnpack), "unpack");
+        globals["unpack"] = unpack;
+        if (!tableLib.Get("unpack").IsNil()) tableLib["unpack"] = unpack;
+        stringLib["byte"] = DynValue.NewCallback((_, args) => Byte(args, maxUnpack), "byte");
+
         // Built-ins that call back into Lua from CLR frames: bound their nesting depth.
-        WrapReentrant(stringLib, "gsub");
-        WrapReentrant(globals.Get("table").Table, "sort");
+        WrapReentrant(tableLib, "sort");
 
         globals["print"] = DynValue.NewCallback((_, args) =>
         {
@@ -118,6 +133,86 @@ public static class LuaSandbox
         }, "print");
         script.Options.DebugPrint = s => print(s);
         return script;
+    }
+
+    /// <summary>
+    /// <c>table.concat(list [, sep [, i [, j]]])</c> as Lua 5.2, refusing more than <paramref name="max"/> values or a
+    /// result longer than <paramref name="max"/> characters before the result is built (security review r8 F2: one call
+    /// over 1,000 references to a 1 MB string allocated gigabytes).
+    /// </summary>
+    private static DynValue Concat(CallbackArguments args, int max)
+    {
+        var list = args.AsType(0, "concat", DataType.Table).Table;
+        string sep = args.Count > 1 && !args[1].IsNil() ? ArgString(args, 1, "concat") : string.Empty;
+        double first = OptNumber(args, 2, "concat", 1);
+        double last = OptNumber(args, 3, "concat", list.Length);
+        if (first > last) return DynValue.NewString(string.Empty);
+        if (last - first + 1 > max)
+            throw new ScriptRuntimeException($"table.concat would join more than {max} values.");
+        long from = (long)first;
+        long to = (long)last;
+        var parts = new List<string>();
+        long total = 0;
+        for (long k = from; k <= to; k++)
+        {
+            var value = list.Get(DynValue.NewNumber(k));
+            if (value.Type is not (DataType.String or DataType.Number))
+                throw new ScriptRuntimeException($"invalid value (at index {k}) in table for 'concat'");
+            string text = value.CastToString();
+            total += text.Length + (k > from ? sep.Length : 0);
+            if (total > max) throw new ScriptRuntimeException($"table.concat result exceeds the {max} character limit.");
+            parts.Add(text);
+        }
+        return DynValue.NewString(string.Join(sep, parts));
+    }
+
+    /// <summary><c>unpack(list [, i [, j]])</c> as Lua 5.2, refusing more than <paramref name="max"/> values (F2).</summary>
+    private static DynValue Unpack(CallbackArguments args, int max)
+    {
+        var list = args.AsType(0, "unpack", DataType.Table).Table;
+        double first = OptNumber(args, 1, "unpack", 1);
+        double last = OptNumber(args, 2, "unpack", list.Length);
+        if (first > last) return DynValue.Void;
+        if (last - first + 1 > max) throw new ScriptRuntimeException($"too many results to unpack (more than {max}).");
+        long from = (long)first;
+        long count = (long)last - from + 1;
+        var values = new DynValue[count];
+        for (long k = 0; k < count; k++) values[k] = list.Get(DynValue.NewNumber(from + k));
+        return DynValue.NewTuple(values);
+    }
+
+    /// <summary><c>string.byte(s [, i [, j]])</c> as Lua 5.2, refusing more than <paramref name="max"/> values (F2).</summary>
+    private static DynValue Byte(CallbackArguments args, int max)
+    {
+        string s = ArgString(args, 0, "byte");
+        double i = OptNumber(args, 1, "byte", 1);
+        double j = OptNumber(args, 2, "byte", i);
+        double posi = i >= 0 ? i : -i > s.Length ? 0 : s.Length + i + 1;
+        double pose = j >= 0 ? j : -j > s.Length ? 0 : s.Length + j + 1;
+        if (posi < 1) posi = 1;
+        if (pose > s.Length) pose = s.Length;
+        if (posi > pose) return DynValue.Void;
+        if (pose - posi + 1 > max) throw new ScriptRuntimeException("string slice too long");
+        int from = (int)posi;
+        int count = (int)pose - from + 1;
+        var values = new DynValue[count];
+        for (int k = 0; k < count; k++) values[k] = DynValue.NewNumber(s[from - 1 + k]);
+        return DynValue.NewTuple(values);
+    }
+
+    private static string ArgString(CallbackArguments args, int index, string function)
+    {
+        var value = index < args.Count ? args[index] : DynValue.Void;
+        if (value.Type == DataType.String) return value.String;
+        if (value.Type == DataType.Number) return value.CastToString();
+        throw new ScriptRuntimeException($"bad argument #{index + 1} to '{function}' (string expected, got {value.Type.ToLuaTypeString()})");
+    }
+
+    private static double OptNumber(CallbackArguments args, int index, string function, double fallback)
+    {
+        if (index >= args.Count || args[index].IsNil()) return fallback;
+        if (args[index].CastToNumber() is { } number && !double.IsNaN(number)) return Math.Truncate(number);
+        throw new ScriptRuntimeException($"bad argument #{index + 1} to '{function}' (number expected, got {args[index].Type.ToLuaTypeString()})");
     }
 
     private static void WrapReentrant(Table lib, string name)

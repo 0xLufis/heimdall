@@ -148,6 +148,30 @@ public sealed class LuaSandboxGuard : IDebugger
         throw new LuaSandboxViolationException(_violation);
     }
 
+    /// <summary>
+    /// The budget check of a long-running host loop the instruction hook does not reach (the sandbox's pattern matcher,
+    /// <see cref="LuaPatterns"/>): throws on a recorded violation (also one set by <see cref="Abort"/> after the host
+    /// abandoned the call, so an abandoned thread stops here), on cancellation, past the deadline, and over the
+    /// allocation budget when called on the executing thread.
+    /// </summary>
+    public void Checkpoint()
+    {
+        ThrowIfViolated();
+        if (Environment.CurrentManagedThreadId == _executingThreadId &&
+            GC.GetAllocatedBytesForCurrentThread() - _allocationBaseline > _options.MaxAllocatedBytes)
+        {
+            Trip($"Script exceeded the memory allocation budget of {_options.MaxAllocatedBytes / (1024 * 1024)} MB.");
+        }
+        if (_cancellationToken.IsCancellationRequested)
+        {
+            Trip("Script execution was cancelled.");
+        }
+        if (Stopwatch.GetTimestamp() > _deadlineTicks)
+        {
+            Trip($"Script execution timed out after exceeding {_budget.TotalSeconds:F1}s limit.");
+        }
+    }
+
     public bool IsPauseRequested()
     {
         ThrowIfViolated();

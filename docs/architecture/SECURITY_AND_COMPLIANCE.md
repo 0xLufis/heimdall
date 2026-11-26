@@ -660,6 +660,11 @@ OS confinement, so the agent's checks are the only boundary. After the security 
 * **PLC commands** (F4): only `plc.command` writes the command hand-over (`fParam[0..3]`, `nCommand`, `nRequestId`, in
   one call under the driver's lock); `plc.write` refuses those members, so no writer can combine its command with
   another's parameters or replay the previous command.
+* **Allocation and CPU inside one built-in** (F2, F3; shared with the backend's server scripts): `table.concat`,
+  `string.rep` and the growth of `string.gsub` are capped at 1,000,000 characters, `unpack` and `string.byte` at
+  100,000 values, before they allocate; pattern matching is the sandbox's own Lua 5.2 matcher, which checks the time
+  budget, cancellation and an abandon every 1,024 steps, so a backtracking pattern ends at the budget and an
+  abandoned call does not keep a thread spinning.
 
 ## 12. Direct Browser Access to the Backend: Module Gating and Cross-Site Requests
 

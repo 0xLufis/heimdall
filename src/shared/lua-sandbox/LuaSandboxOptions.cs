@@ -31,8 +31,15 @@ public record LuaSandboxOptions
     /// <summary>Maximum nesting of CLR→Lua callbacks (sort comparators, gsub functions, API handlers).</summary>
     public int MaxCallbackDepth { get; init; } = 8;
 
-    /// <summary>Maximum length of a string produced by string.rep.</summary>
+    /// <summary>
+    /// Maximum length of a string produced by <c>string.rep</c> and <c>table.concat</c> (and the number of values
+    /// <c>table.concat</c> joins), and the most a <c>string.gsub</c> result may grow beyond its subject. Checked before
+    /// anything is allocated: these built-ins run inside one CLR call the per-instruction memory check does not reach.
+    /// </summary>
     public int MaxStringLength { get; init; } = 1_000_000;
+
+    /// <summary>Maximum number of values <c>unpack</c> / <c>table.unpack</c> and <c>string.byte</c> return from one call.</summary>
+    public int MaxUnpackValues { get; init; } = 100_000;
 
     /// <summary>Maximum number of values (table entries) converted when returning results to the host.</summary>
     public int MaxReturnValueNodes { get; init; } = 10_000;
