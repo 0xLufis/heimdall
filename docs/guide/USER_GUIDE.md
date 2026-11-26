@@ -394,6 +394,9 @@ on the scripts page; users with `RemoteExecution` read and run them.
 
 * **Editor**: syntax check and lint while typing, the API reference next to the editor (click a signature to insert it),
   starter templates per trigger and the **New KPI** wizard (OEE, availability, scrap rate, MTBF, cycle-time deviation).
+  A starter template always starts a new, unsaved script; the script selected before stays as it was.
+* **Enabled**: the switch next to the trigger; a disabled script keeps its code and schedule but does not run on its
+  trigger (saved with **Save**). **Delete** asks in a dialog; the address then no longer names the script.
 * **Test run**: dry by default: reads see live data, writes are listed as recorded instead of applied; **Run for real**
   applies them after a confirmation. **Run in browser** runs the code in the browser sandbox of UI extensions.
 * **Trigger**: Manual, Telemetry Change, Scheduled (with the schedule editor, run history and *Schedules* overview) or

@@ -3,7 +3,7 @@ import { apiV1 } from '~/utils/apiV1'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -255,20 +255,32 @@ async function handleSave(options: { asCopy?: boolean; confirmed?: boolean } = {
   }
 }
 
-async function handleDelete() {
+// Delete and "Run for real" ask in the project's dialog (not the browser's confirm()).
+const router = useRouter()
+const confirmDelete = ref(false)
+const confirmRunForReal = ref(false)
+
+function handleDelete() {
   if (!selectedScriptId.value) return
-  if (confirm(`Delete script "${editorName.value}"?`)) {
-    try {
-      await deleteScript(selectedScriptId.value)
-    } catch {
-      return // the reason (403 for a global script) is set in the composable
-    }
-    const firstScript = scripts.value[0]
-    if (firstScript) {
-      selectScript(firstScript)
-    } else {
-      handleNewScript()
-    }
+  confirmDelete.value = true
+}
+
+async function deleteConfirmed() {
+  confirmDelete.value = false
+  const id = selectedScriptId.value
+  if (!id) return
+  try {
+    await deleteScript(id)
+  } catch {
+    return // the reason (403 for a global script) is set in the composable
+  }
+  // The address no longer names the deleted script.
+  if (route.query.script === id) void router.replace({ query: { ...route.query, script: undefined } })
+  const firstScript = scripts.value[0]
+  if (firstScript) {
+    selectScript(firstScript)
+  } else {
+    handleNewScript()
   }
 }
 
@@ -286,9 +298,17 @@ async function handleRunTest() {
   await testExecute(editorCode.value, testContext())
 }
 
-async function handleRunForReal() {
-  const calls = mutatingCalls.value.length ? `\n\nWrites: ${mutatingCalls.value.join(', ')}` : ''
-  if (!confirm(`Run this script for real? Its writes are applied to plant data.${calls}`)) return
+const runForRealDescription = computed(() => {
+  const calls = mutatingCalls.value.length ? ` Writes: ${mutatingCalls.value.join(', ')}.` : ''
+  return `Its writes are applied to plant data.${calls}`
+})
+
+function handleRunForReal() {
+  confirmRunForReal.value = true
+}
+
+async function runForRealConfirmed() {
+  confirmRunForReal.value = false
   statusMessage.value = ''
   browserResult.value = null
   await testExecute(editorCode.value, testContext(), { dryRun: false })
@@ -309,12 +329,26 @@ async function handleRunInBrowser() {
   }
 }
 
+/**
+ * A starter template always starts a new, unsaved script: it used to overwrite the selected script's name and code in
+ * the editor while keeping its description and its page link, so a Save replaced that script (r9 E11).
+ */
 function loadTemplate(key: string) {
   const template = SCRIPT_TEMPLATES.find(t => t.key === key)
   if (!template) return
+  const replaced = selectedScriptId.value ? editorName.value : null
+  selectedScriptId.value = null
   editorName.value = template.name
+  editorDesc.value = ''
   editorTriggerType.value = template.triggerType
   editorCode.value = template.code
+  editorIsActive.value = true
+  validationMessage.value = ''
+  browserResult.value = null
+  if (route.query.script) void router.replace({ query: { ...route.query, script: undefined } })
+  statusMessage.value = replaced
+    ? `New script from the template "${template.label}". "${replaced}" is unchanged; Save creates the new script.`
+    : `New script from the template "${template.label}". Save creates it.`
 }
 
 const TEMPLATE_ICONS: Record<string, { icon: unknown; color: string }> = {
@@ -371,6 +405,24 @@ function handleRan(run: LuaScriptRun) {
         </Button>
       </div>
     </div>
+
+    <ConfirmActionDialog
+      :open="confirmDelete"
+      :title="`Delete script &quot;${editorName}&quot;?`"
+      description="The script is removed and no longer runs. This cannot be undone."
+      confirm-label="Delete"
+      @update:open="confirmDelete = $event"
+      @confirm="deleteConfirmed"
+    />
+
+    <ConfirmActionDialog
+      :open="confirmRunForReal"
+      title="Run this script for real?"
+      :description="runForRealDescription"
+      confirm-label="Run for real"
+      @update:open="confirmRunForReal = $event"
+      @confirm="runForRealConfirmed"
+    />
 
     <ConfirmActionDialog
       :open="confirmSave"
@@ -494,6 +546,11 @@ function handleRan(run: LuaScriptRun) {
 
                   <!-- Controls -->
                   <div class="flex flex-wrap items-center gap-2 min-w-0">
+                    <label class="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer" title="A disabled script keeps its code and schedule but does not run on its trigger">
+                      <input v-model="editorIsActive" type="checkbox" class="size-3.5" data-testid="script-enabled" :disabled="selectedReadOnly" />
+                      Enabled
+                    </label>
+
                     <NativeSelect
                       v-model="editorTriggerType"
                       aria-label="Trigger"
