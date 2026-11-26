@@ -586,6 +586,7 @@ onUnmounted(() => {
           <p class="text-xs text-muted-foreground">
             Spare stock for this station is kept in the
             <NuxtLink :to="{ path: '/dashboard/inventory', query: { query: machine.customIdentifier || machine.name } }" class="text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">inventory</NuxtLink>.
+            To install a part here, open it in the inventory and choose <span class="font-medium text-foreground">Install on a station</span> (a serialized part) or <span class="font-medium text-foreground">Dispatch / Use Part</span> with this station (stock).
           </p>
         </div>
 

@@ -200,6 +200,7 @@ onMounted(fetchData)
           size="sm"
           :disabled="!component"
           data-testid="part-use"
+          :title="canAdjustStock ? 'Take units out of stock, for a station (installs them there) or a cost centre' : 'Use the part for a station or a cost centre'"
           @click="showUseModal = true"
           class="h-8 text-xs gap-1.5 text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/10 cursor-pointer disabled:opacity-50"
         >

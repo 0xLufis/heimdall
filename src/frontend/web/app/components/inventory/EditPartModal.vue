@@ -1,29 +1,22 @@
 <script setup lang="ts">
 import { Sheet, SheetContent, SheetTitle } from '~/components/ui/sheet'
-import { ChipGroup } from '~/components/ui/chip'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
-import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, computed, watch } from 'vue'
 import {
   X,
   Edit3,
   AlertTriangle,
   CheckCircle2,
-  DollarSign,
-  Tag,
   MapPin,
   RefreshCw
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import type {
-  InventoryPart,
-  PartLifecycleCondition,
-  PartOperationalState
-} from '~/types/inventory'
+import type { InventoryPart } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
+import { partStateBadge } from '~/utils/stockLevel'
 import { fetchErrorMessage } from '~/utils/fetchError'
 
 const props = defineProps<{
@@ -43,13 +36,7 @@ const { editPart, transitionLifecycle, indexedFields, fetchIndexedFields } = use
 const name = ref('')
 const displayName = ref('')
 const location = ref('')
-const condition = ref<PartLifecycleCondition>('new')
-const operationalState = ref<PartOperationalState>('working')
-const wearDepreciation = ref<number>(0)
-const resellPriceOverride = ref<number | undefined>(undefined)
 const minQuantity = ref<number>(1)
-const minQuantityScalar = ref<number>(1.0)
-const tagsInput = ref('')
 const serialNumber = ref('')
 const notes = ref('')
 
@@ -62,20 +49,14 @@ const isSubmitting = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
 
-const LIFECYCLE_CONDITIONS: { value: PartLifecycleCondition; label: string; desc: string }[] = [
-  { value: 'new', label: 'New', desc: 'Brand new OEM part' },
-  { value: 'used', label: 'Used', desc: 'Used but fully serviceable' },
-  { value: 'donor', label: 'Donor', desc: 'Kept for harvesting donor components' },
-  { value: 'obsolete', label: 'Obsolete', desc: 'Discontinued or deprecated model' },
-  { value: 'scrap', label: 'Scrap', desc: 'Unserviceable - can be got rid of' }
-]
-
-const OPERATIONAL_STATES: { value: PartOperationalState; label: string }[] = [
-  { value: 'working', label: 'Working / Verified' },
-  { value: 'in_service', label: 'In Service / Maintenance' },
-  { value: 'evaluation', label: 'Waiting for Evaluation' },
-  { value: 'broken', label: 'Broken / Defective' }
-]
+/**
+ * The condition is shown, not edited here: the backend changes it only through a lifecycle transition (booked in
+ * the usage ledger). The sheet used to offer condition, operational state, wear, resell price, a min-quantity
+ * scalar and tags as editable fields that the save never stored (review r10: "Scrap" answered "Asset updated" and
+ * the part stayed "New"). Those controls are gone; the condition changes through the transition below.
+ */
+const currentCondition = computed(() => partStateBadge(props.part)?.label ?? 'Not reported')
+const isStock = computed(() => props.part?.trackingType === 'bulk')
 
 watch(
   () => props.open,
@@ -90,13 +71,7 @@ watch(
       name.value = props.part.name
       displayName.value = props.part.displayName || ''
       location.value = props.part.location
-      condition.value = props.part.condition
-      operationalState.value = props.part.operationalState ?? 'working'
-      wearDepreciation.value = props.part.wearDepreciationPercentage || 0
-      resellPriceOverride.value = props.part.resellPriceOverrideEur
       minQuantity.value = props.part.minQuantity
-      minQuantityScalar.value = props.part.minQuantityScalar || 1.0
-      tagsInput.value = props.part.tags ? props.part.tags.join(', ') : ''
       serialNumber.value = props.part.serialNumber || ''
       notes.value = ''
 
@@ -108,25 +83,18 @@ watch(
   { immediate: true }
 )
 
-const effectiveMinPreview = computed(() => {
-  const scalar = minQuantityScalar.value ? Number(minQuantityScalar.value) : 1.0
-  return Math.round(Number(minQuantity.value || 0) * scalar * 100) / 100
-})
-
-const calculatedResellPrice = computed(() => {
-  if (resellPriceOverride.value !== undefined && resellPriceOverride.value !== null && String(resellPriceOverride.value) !== '') {
-    return Number(resellPriceOverride.value)
-  }
-  const basePrice = props.part?.priceEur || 0
-  const wear = condition.value === 'new' ? 0 : (wearDepreciation.value || 0)
-  return Math.round(basePrice * (1 - (wear / 100)) * 100) / 100
-})
-
 const handleSubmit = async () => {
   if (!props.part) return
   isSubmitting.value = true
   errorMessage.value = ''
   successMessage.value = ''
+
+  // Installing needs the station: the server refuses it without one, so say so before sending anything.
+  if (selectedLifecycleAction.value === 'in_machine' && !targetMachineId.value) {
+    errorMessage.value = 'Choose the station to install the part on.'
+    isSubmitting.value = false
+    return
+  }
 
   try {
     // 1. If a formal lifecycle transition was requested
@@ -144,27 +112,16 @@ const handleSubmit = async () => {
       )
     }
 
-    // 2. Update metadata fields
-    const parsedTags = tagsInput.value
-      .split(',')
-      .map(t => t.trim())
-      .filter(t => t.length > 0)
-
+    // 2. Update the fields the backend stores (name, display name, location, minimum stock, serial number).
     const updated = await editPart(props.part.id, {
       name: name.value.trim(),
       displayName: displayName.value.trim() || undefined,
       location: location.value.trim(),
-      condition: condition.value,
-      operationalState: operationalState.value,
-      wearDepreciationPercentage: wearDepreciation.value,
-      resellPriceOverrideEur: resellPriceOverride.value !== undefined && String(resellPriceOverride.value) !== '' ? Number(resellPriceOverride.value) : undefined,
-      minQuantity: minQuantity.value,
-      minQuantityScalar: minQuantityScalar.value,
-      tags: parsedTags,
+      ...(isStock.value ? { minQuantity: minQuantity.value } : {}),
       serialNumber: props.part.trackingType === 'serialized' ? serialNumber.value.trim() : undefined
     })
 
-    successMessage.value = 'Part updated successfully with full audit trail!'
+    successMessage.value = 'Part saved.'
     emit('updated', updated)
     emit('edited', updated)
     setTimeout(() => {
@@ -194,7 +151,7 @@ const handleSubmit = async () => {
               </span>
             </SheetTitle>
             <p class="text-xs text-muted-foreground mt-0.5">
-              Update wear condition, storage location, resell override, and state machine transitions
+              Name, location, minimum stock and lifecycle transitions
             </p>
           </div>
         </div>
@@ -253,74 +210,18 @@ const handleSubmit = async () => {
           />
         </div>
 
-        <!-- Lifecycle Condition & Operational State -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border">
-          <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">Lifecycle Condition</Label>
-            <SegmentedControl
-              v-model="condition"
-              aria-label="Lifecycle Condition"
-              :options="LIFECYCLE_CONDITIONS.map(c => ({ value: c.value, label: c.label, title: c.desc }))"
-              block
-            />
-          </div>
-
-          <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">Operational State</Label>
-            <ChipGroup
-              v-model="operationalState"
-              aria-label="Operational State"
-              :options="OPERATIONAL_STATES.map(s => ({ value: s.value, label: s.label }))"
-            />
-          </div>
+        <!-- Condition: shown here, changed through a lifecycle transition (below) -->
+        <div class="pt-2 border-t border-border space-y-1" data-testid="edit-part-condition">
+          <div class="text-xs font-semibold text-foreground">Condition: <span data-testid="edit-part-condition-value">{{ currentCondition }}</span></div>
+          <p class="text-xs text-muted-foreground">
+            To change it, choose a lifecycle transition below: Convert to donor, Decommission (obsolete) or Mark as scrap.
+          </p>
         </div>
 
-        <!-- Wear Depreciation & Valuation Math -->
-        <div class="p-3.5 rounded-lg bg-muted/30 border border-border space-y-3">
-          <div class="text-xs font-semibold text-foreground flex items-center justify-between">
-            <span class="flex items-center gap-1.5">
-              <DollarSign class="size-3.5 text-amber-500" />
-              <span>Valuation & Wear Depreciation</span>
-            </span>
-            <span class="text-xs font-mono text-muted-foreground">
-              Base: €{{ part?.priceEur }}
-            </span>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="space-y-1">
-              <Label class="text-2xs text-muted-foreground">Wear Depreciation (%)</Label>
-              <Input v-model.number="wearDepreciation" type="number" min="0" max="100" class="h-8 text-xs font-mono" />
-            </div>
-
-            <div class="space-y-1">
-              <Label class="text-2xs text-muted-foreground">Resell Price Override (EUR)</Label>
-              <Input v-model.number="resellPriceOverride" type="number" min="0" placeholder="Leave empty for auto math" class="h-8 text-xs font-mono" />
-            </div>
-          </div>
-
-          <div class="flex items-center justify-between text-xs pt-1 border-t border-border/50 text-muted-foreground">
-            <span>Estimated Resell Valuation:</span>
-            <span class="font-mono font-bold text-foreground">€{{ calculatedResellPrice }}</span>
-          </div>
-        </div>
-
-        <!-- Minimum Quantities & Buffers -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">Min Quantity</Label>
-            <Input v-model.number="minQuantity" type="number" min="0" class="h-9 text-xs font-mono" />
-          </div>
-
-          <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">Scalar Multiplier</Label>
-            <Input v-model.number="minQuantityScalar" type="number" min="0.1" step="0.05" class="h-9 text-xs font-mono" />
-          </div>
-
-          <div class="flex flex-col justify-end pb-1.5 text-xs">
-            <span class="text-muted-foreground text-2xs">Effective Min:</span>
-            <span class="font-mono font-bold text-primary">{{ effectiveMinPreview }} units</span>
-          </div>
+        <!-- Minimum stock (stock items only) -->
+        <div v-if="isStock" class="space-y-1.5">
+          <Label for="edit-part-min-quantity" class="text-xs font-semibold text-foreground">Minimum stock (units)</Label>
+          <Input id="edit-part-min-quantity" v-model.number="minQuantity" type="number" min="0" class="h-9 text-xs font-mono" />
         </div>
 
         <!-- Serial Number (if serialized) -->
@@ -329,20 +230,11 @@ const handleSubmit = async () => {
           <Input v-model="serialNumber" class="h-9 text-xs font-mono" />
         </div>
 
-        <!-- Tags -->
-        <div class="space-y-1.5">
-          <Label class="text-xs font-semibold text-foreground flex items-center gap-1.5">
-            <Tag class="size-3.5 text-muted-foreground" />
-            <span>Tags (comma-separated)</span>
-          </Label>
-          <Input v-model="tagsInput" placeholder="critical, spare, line1, motor" class="h-9 text-xs" />
-        </div>
-
         <!-- Formal Lifecycle Transition Workflow -->
         <div class="p-3.5 rounded-lg bg-primary/5 border border-primary/20 space-y-3">
           <div class="text-xs font-semibold text-primary flex items-center gap-1.5">
             <RefreshCw class="size-3.5" />
-            <span>Formal Lifecycle State Machine Transition</span>
+            <span>Lifecycle transition</span>
           </div>
 
           <div class="space-y-1.5">
@@ -364,12 +256,12 @@ const handleSubmit = async () => {
           <!-- Machine selection if in_machine -->
           <div v-if="selectedLifecycleAction === 'in_machine'" class="space-y-2 pt-2 border-t border-primary/20">
             <div class="space-y-1">
-              <Label class="text-xs font-semibold text-foreground">Target Machine (or enter justification)</Label>
+              <Label class="text-xs font-semibold text-foreground">Station</Label>
               <SearchableSelect
                 v-model="targetMachineId"
-                aria-label="Target Machine (or enter justification)"
-                :options="indexedFields.machines.map(m => ({ id: m.id, label: `${m.name} (${m.id})` }))"
-                placeholder="Select indexed machine..."
+                aria-label="Station"
+                :options="indexedFields.machines.map(m => ({ id: m.id, label: m.name || m.id }))"
+                placeholder="Select the station…"
                 clearable
                 empty-value=""
                 size="sm"
@@ -377,10 +269,11 @@ const handleSubmit = async () => {
             </div>
 
             <div class="space-y-1">
-              <Label class="text-xs font-semibold text-foreground">Installation Justification / Location</Label>
+              <Label class="text-xs font-semibold text-foreground">Note (optional)</Label>
               <Input
                 v-model="lifecycleJustification"
-                placeholder="Required if machine is not indexed (e.g. Line 3 Dispenser Head)"
+                aria-label="Installation note"
+                placeholder="e.g. replaced the worn nozzle"
                 class="h-8 text-xs"
               />
             </div>

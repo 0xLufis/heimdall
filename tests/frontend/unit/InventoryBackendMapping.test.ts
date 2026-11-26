@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 const backendFetch = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/frontend/web/server/utils/backendFetch', () => ({ backendFetch }))
@@ -16,6 +18,7 @@ import {
   LIFECYCLE_TRANSITIONS,
   loadBackendParts,
   loadBackendPart,
+  unstorableEditChange,
   type BackendInventoryItem
 } from '../../../src/frontend/web/server/utils/inventoryBackend'
 
@@ -153,6 +156,21 @@ describe('Inventory backend writes', () => {
   it('sends the minimum threshold (bulk only) and the manufacturer by name on edit', () => {
     expect(toBackendUpdatePayload({ minQuantity: 6, manufacturer: { name: 'Festo' } } as any, true)).toEqual({ minStockThreshold: 6, manufacturer: 'Festo' })
     expect(toBackendUpdatePayload({ minQuantity: 6, manufacturer: '' } as any, false)).toEqual({ manufacturer: null })
+  })
+
+  it('refuses a condition change on edit instead of dropping it with a success answer (review r10: Scrap)', () => {
+    const fresh = { id: 'p1', name: 'NOZ', condition: 'New', equipmentStatus: 'InStorage' } as BackendInventoryItem
+    expect(unstorableEditChange({ condition: 'scrap' }, fresh)).toMatch(/lifecycle transition/)
+    // The unchanged condition, or none at all, is fine.
+    expect(unstorableEditChange({ condition: 'new', name: 'x' }, fresh)).toBeNull()
+    expect(unstorableEditChange({ name: 'x' }, fresh)).toBeNull()
+  })
+
+  it('the edit sheet no longer sends fields the backend does not store (condition, wear, tags)', () => {
+    const sheet = readFileSync(resolve(__dirname, '../../../src/frontend/web/app/components/inventory/EditPartModal.vue'), 'utf8')
+    const payload = sheet.slice(sheet.indexOf('await editPart('), sheet.indexOf('})', sheet.indexOf('await editPart(')))
+    expect(payload).not.toMatch(/condition|operationalState|wearDepreciation|resellPrice|tags|minQuantityScalar/)
+    expect(sheet).toContain('lifecycle transition')
   })
 
   it('reads the backend condition and timestamps', () => {

@@ -250,6 +250,7 @@ Heimdall delivers an industrial-grade, segmented inventory and provisioning plat
 * **Adjust stock** (bulk parts): add units (a delivery, a count correction) or take units out (booked to a department or project), each with a reason kept in the part's history.
 * **Install on a station** (serialized parts in stock): pick the station; the part then shows it under *Assigned Machine* and the move is in its history. *Dispatch / Use Part* also keeps the station chosen there. Its *Production Line* list is the plant's machine groups.
 * **Shared parts**: a part without an organisation is visible to every organisation but read-only for organisation users: its page says *Read only. Shared part (no organisation) …* and offers *Audit History* only (no use, adjust, install or edit). A platform administrator changes it.
+* **Edit Asset** changes what the registry stores: name, display name, location, minimum stock (bulk) and serial number. The condition is shown there but changes only through a lifecycle transition in the same sheet (*Convert to Donor*, *Decommission*: obsolete, *Mark as Scrap*; *Install to Machine* needs the station); a condition change sent without one is refused with that reason, never answered "updated" while the part stays *New*. The station page's *Hardware* tab points to these actions.
 * *Audit History*, *Edit Asset* and *Use Part* open as side sheets that Escape or a click beside them closes; a save that fails keeps the sheet open with the reason.
 
 ---

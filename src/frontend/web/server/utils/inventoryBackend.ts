@@ -231,6 +231,22 @@ export function toBackendUpdatePayload(updates: Partial<InventoryPart> & Record<
   return body
 }
 
+/**
+ * Why an edit cannot be stored as sent, or null. The edit route stores only the fields
+ * {@link toBackendUpdatePayload} maps; a condition change goes through a lifecycle transition
+ * (`POST .../lifecycle`, booked in the usage ledger). The route used to drop a changed `condition` and answer
+ * success, so "Scrap" read "Asset updated" while the part stayed "New" (review r10): it is refused instead.
+ */
+export function unstorableEditChange(updates: Record<string, unknown>, existing: BackendInventoryItem): string | null {
+  if (updates.condition !== undefined && updates.condition !== null) {
+    const current = toPartCondition(existing.condition, String(existing.equipmentStatus || ''))
+    if (String(updates.condition).toLowerCase() !== current) {
+      return 'The condition changes only through a lifecycle transition (donor, decommission or scrap); nothing was saved.'
+    }
+  }
+  return null
+}
+
 /** Cost centre of a stock movement, in the backend's `InventoryMovementRequestDto` shape. */
 export function movementCostCenter(cc: PartUsageCostCenter) {
   return {
