@@ -58,6 +58,10 @@ public class DelegationController : ControllerBase
         {
             return NotFound(new { error = ex.Message });
         }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new ApiError(ErrorCode.InvalidInput, ex.Message));
+        }
     }
 
     [HttpDelete("bindings/{bindingId}")]

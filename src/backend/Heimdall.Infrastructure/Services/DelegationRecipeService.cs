@@ -147,6 +147,7 @@ public partial class DelegationRecipeService : IDelegationRecipeService
         }
 
         await EnsureGroupsVisibleAsync(dto, cancellationToken);
+        await EnsureUsersOfOrganizationAsync(entity.OrganizationId, cancellationToken, dto.PrimaryUserId, dto.OnCallFallbackUserId);
 
         entity.Name = dto.Name;
         entity.Description = dto.Description;
@@ -221,12 +222,17 @@ public partial class DelegationRecipeService : IDelegationRecipeService
         DelegationDiscipline discipline,
         CancellationToken cancellationToken = default)
     {
-        if (!await _context.Machines.AnyAsync(m => m.Id == machineId, cancellationToken))
-            throw new KeyNotFoundException($"Machine '{machineId}' was not found.");
+        var machine = await _context.Machines.AsNoTracking().Where(m => m.Id == machineId).Select(m => new { m.OrganizationId }).FirstOrDefaultAsync(cancellationToken)
+            ?? throw new KeyNotFoundException($"Machine '{machineId}' was not found.");
+        // Bindings carry no organisation of their own: one of a global machine is shared by every tenant (review r9 C-7).
+        TenantWriteScope.EnsureMayChange(_context, machine.OrganizationId);
 
         var recipe = await _context.DelegationRecipes.AsNoTracking()
             .FirstOrDefaultAsync(r => r.Id == recipeId, cancellationToken)
             ?? throw new KeyNotFoundException($"Delegation recipe '{recipeId}' was not found.");
+        // A machine follows its own organisation's or a global recipe, never another organisation's.
+        if (recipe.OrganizationId != null && recipe.OrganizationId != machine.OrganizationId)
+            throw new ArgumentException("The recipe belongs to another organisation than the machine.");
 
         var existing = await _context.MachineDelegationBindings
             .FirstOrDefaultAsync(b => b.MachineId == machineId && b.DelegationRecipeId == recipeId && b.Discipline == discipline, cancellationToken);
@@ -320,6 +326,8 @@ public partial class DelegationRecipeService : IDelegationRecipeService
         var binding = await _context.MachineDelegationBindings
             .FirstOrDefaultAsync(b => b.Id == bindingId && _context.Machines.Any(m => m.Id == b.MachineId), cancellationToken);
         if (binding == null) return false;
+        TenantWriteScope.EnsureMayChange(_context,
+            await _context.Machines.AsNoTracking().Where(m => m.Id == binding.MachineId).Select(m => m.OrganizationId).FirstOrDefaultAsync(cancellationToken));
 
         _context.MachineDelegationBindings.Remove(binding);
         await _context.SaveChangesAsync(cancellationToken);
@@ -338,6 +346,21 @@ public partial class DelegationRecipeService : IDelegationRecipeService
         {
             // Legacy or hand-edited rows: an unreadable list behaves like an unset one.
             return new();
+        }
+    }
+
+    /// <summary>
+    /// The users a recipe names (primary and on-call fallback) must exist and, for an organisation's recipe, be members
+    /// of that organisation (review r9 C-7); anything else is an <see cref="ArgumentException"/>.
+    /// </summary>
+    private async Task EnsureUsersOfOrganizationAsync(string? organizationId, CancellationToken cancellationToken, params string?[] userIds)
+    {
+        foreach (var id in userIds.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u!.Trim()).Distinct())
+        {
+            var known = string.IsNullOrEmpty(organizationId)
+                ? await _context.AuthUsers.AsNoTracking().AnyAsync(u => u.Id == id, cancellationToken)
+                : await _context.AuthMembers.AsNoTracking().AnyAsync(m => m.UserId == id && m.OrganizationId == organizationId, cancellationToken);
+            if (!known) throw new ArgumentException($"User '{id}' is not a user of the recipe's organisation.");
         }
     }
 
