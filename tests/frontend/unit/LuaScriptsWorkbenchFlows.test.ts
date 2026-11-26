@@ -82,6 +82,9 @@ describe('Lua scripts page (E11)', () => {
     await wrapper.find('[data-testid="script-enabled"]').setValue(false)
     await setup.handleSave()
     expect(lua.saveScript.mock.calls.at(-1)![0]).toMatchObject({ id: 's1', isActive: false })
+    // Every write ends in a toast (round 3 UI review: save and delete had no feedback).
+    const { toast } = await import('vue-sonner')
+    expect(toast.success).toHaveBeenCalledWith('Script "NV Demo - SLA Risk Report" saved.')
 
     setup.selectScript(script)
     await flushPromises()
@@ -93,6 +96,7 @@ describe('Lua scripts page (E11)', () => {
     document.querySelector<HTMLButtonElement>('[data-testid="confirm-action"]')!.click()
     await flushPromises()
     expect(lua.deleteScript).toHaveBeenCalledWith('s1')
+    expect(toast.success).toHaveBeenCalledWith('Script "NV Demo - SLA Risk Report" deleted.')
     wrapper.unmount()
   })
 })

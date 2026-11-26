@@ -4,6 +4,7 @@ import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { toast } from 'vue-sonner'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -244,6 +245,8 @@ async function handleSave(options: { asCopy?: boolean; confirmed?: boolean } = {
     }
 
     const saved = await saveScript(payload)
+    // A toast as for every write (the status line below the editor was easy to miss).
+    toast.success(`Script "${saved.name}" saved.`)
     selectedScriptId.value = saved.id
     void loadScriptRequests()
     statusMessage.value = saved.triggerType === 'Scheduled'
@@ -269,11 +272,13 @@ async function deleteConfirmed() {
   confirmDelete.value = false
   const id = selectedScriptId.value
   if (!id) return
+  const name = scripts.value.find(s => s.id === id)?.name ?? 'The script'
   try {
     await deleteScript(id)
   } catch {
     return // the reason (403 for a global script) is set in the composable
   }
+  toast.success(`${name === 'The script' ? name : `Script "${name}"`} deleted.`)
   // The address no longer names the deleted script.
   if (route.query.script === id) void router.replace({ query: { ...route.query, script: undefined } })
   const firstScript = scripts.value[0]

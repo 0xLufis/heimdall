@@ -223,7 +223,7 @@ describe('Telemetry Metrics Registry & Cached Telemetry Store', () => {
 
       // Check header and registry elements
       expect(wrapper.text()).toContain('Industrial Telemetry Metrics Registry')
-      expect(wrapper.text()).toContain('Register Custom Metric')
+      expect(wrapper.text()).toContain('New metric')
       expect(wrapper.text()).toContain('Cycle Time Deviation')
       expect(wrapper.text()).toContain('Spindle / Motor Temperature Drift')
     })

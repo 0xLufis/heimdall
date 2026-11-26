@@ -486,7 +486,7 @@ function ruleContext(rule: AlertRule) {
         <Button v-if="activeSubTab === 'metrics'" size="sm" @click="isAddMetricOpen = true"
                 class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs h-9 cursor-pointer">
           <Plus class="w-3.5 h-3.5 mr-1.5" />
-          <span>Register Custom Metric</span>
+          <span>New metric</span>
         </Button>
       </div>
     </div>
