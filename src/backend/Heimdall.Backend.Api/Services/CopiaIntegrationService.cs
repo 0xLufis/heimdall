@@ -392,14 +392,20 @@ public class CopiaIntegrationService : ICopiaIntegrationService
             );
         }
 
-        // Update SoftwareAsset version in database if matching repository exists: only the caller's organization's
-        // (or a global) asset; the pending sync list is shared, so a sync id alone must not reach another tenant.
+        // Update SoftwareAsset version in database if matching repository exists: only the caller's organization's asset
+        // (a global one only for platform administrators); the pending sync list is shared, so a sync id alone must not reach another tenant.
         await using var dbContext = await Heimdall.Backend.Api.Security.TenantScopedDbContextFactoryExtensions.CreateTenantScopedDbContextAsync(
             _dbContextFactory, _httpContextAccessor?.HttpContext, cancellationToken);
         var asset = await dbContext.SoftwareAssets.FirstOrDefaultAsync(
             s => s.Name == pendingRecord.DeviceId || s.Name == pendingRecord.LocalRepositoryPath,
             cancellationToken
         );
+        // A shared (organisation-less) asset is changed only in the platform scope (security review r9 B-9).
+        if (asset != null && dbContext.CurrentOrganizationId != null && asset.OrganizationId != dbContext.CurrentOrganizationId)
+        {
+            _logger.LogInformation("Copia Cloud Sync: shared SoftwareAsset '{AssetName}' left unchanged for an organisation user", asset.Name);
+            asset = null;
+        }
         if (asset != null)
         {
             asset.Version = cloudCommitHash;

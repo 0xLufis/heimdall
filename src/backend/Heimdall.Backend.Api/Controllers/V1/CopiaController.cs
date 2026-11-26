@@ -33,7 +33,7 @@ public class CopiaController : ControllerBase
     /// Lists all pending cloud sync items waiting for end-user personal API key authorization.
     /// </summary>
     [HttpGet("pending-syncs")]
-    [Authorize]
+    [Authorize(Policy = Heimdall.Contracts.Security.AuthorizationPolicies.EndpointConfigManagement)]
     public ActionResult<IEnumerable<PendingCloudSyncRecord>> GetPendingSyncs()
     {
         return Ok(_copiaService.GetPendingCloudSyncs());
@@ -97,7 +97,7 @@ public class CopiaController : ControllerBase
     /// Enforces strict Copia EULA compliance by prohibiting user pooling or service accounts.
     /// </summary>
     [HttpPost("sync-cloud")]
-    [Authorize]
+    [Authorize(Policy = Heimdall.Contracts.Security.AuthorizationPolicies.EndpointConfigManagement)]
     public async Task<ActionResult<CopiaCloudSyncResult>> SyncToCopiaCloud(
         [FromBody] SyncCloudRequest request,
         CancellationToken cancellationToken)
@@ -110,13 +110,14 @@ public class CopiaController : ControllerBase
             });
         }
 
-        var userEmail = User.FindFirstValue(ClaimTypes.Email) ?? request.UserEmail;
+        // The licensed seat is the signed-in user's: the e-mail comes from the session only (security review r9 B-9).
+        var userEmail = User.FindFirstValue(ClaimTypes.Email);
         if (string.IsNullOrWhiteSpace(userEmail))
         {
             return BadRequest(new { error = "A valid user email associated with a licensed Copia seat is required." });
         }
 
-        var userName = User.Identity?.Name ?? request.UserDisplayName;
+        var userName = User.Identity?.Name ?? userEmail;
 
         try
         {

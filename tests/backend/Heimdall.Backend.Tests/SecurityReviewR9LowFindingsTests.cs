@@ -28,6 +28,28 @@ public class SecurityReviewR9LowFindingsTests
         return db;
     }
 
+    // ------------------------------------------------------------------ B-9 Copia cloud sync
+
+    [Fact]
+    public void B9_CopiaSyncAndPendingSyncs_NeedEndpointConfigManagement()
+    {
+        foreach (var action in new[] { nameof(CopiaController.SyncToCopiaCloud), nameof(CopiaController.GetPendingSyncs) })
+        {
+            var policy = typeof(CopiaController).GetMethod(action)!.GetCustomAttributes<AuthorizeAttribute>().Single().Policy;
+            Assert.Equal(AuthorizationPolicies.EndpointConfigManagement, policy);
+        }
+    }
+
+    [Fact]
+    public async Task B9_TheCopiaSeatEmail_ComesFromTheSession_NotTheBody()
+    {
+        var controller = new CopiaController(null!, new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = "Test" },
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<CopiaController>.Instance)
+            .As(TestSupport.Caller("org-a", "u-a", HeimdallRoles.Engineer)); // no e-mail claim
+        var result = await controller.SyncToCopiaCloud(new SyncCloudRequest("sync-1", "key", "someone.else@factory.test", "Someone Else"), default);
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
     // ------------------------------------------------------------------ D-5 report exports
 
     [Fact]
