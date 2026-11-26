@@ -74,6 +74,9 @@ describe('assignee picker values', () => {
     expect(initialsOf('Ada Lovelace')).toBe('AL')
     expect(initialsOf('ada@plant.org')).toBe('AO')
     expect(initialsOf('Bob')).toBe('BO')
+    // A parenthesised suffix is no initial (r9 B6: "A(").
+    expect(initialsOf('Ada Ampere (Demo)')).toBe('AA')
+    expect(initialsOf('Otto (Demo)')).toBe('OT')
     expect(initialsOf('')).toBe('?')
   })
 })

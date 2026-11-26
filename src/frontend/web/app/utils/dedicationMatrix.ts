@@ -17,7 +17,9 @@ export const SHIFT_PATTERN_SUGGESTIONS = ['Shift 1', 'Shift 2', 'Shift 3', 'Offi
 
 /** Up to two initials for an avatar. */
 export function initials(name: string | null | undefined): string {
-  const parts = (name || '?').trim().split(/[\s._@-]+/).filter(Boolean)
+  // Words that do not start with a letter or digit ("(Demo)", "[Contractor]") give no initial (r9 B6: "A(").
+  const parts = (name || '?').trim().split(/[\s._@-]+/).filter(w => /^[\p{L}\p{N}]/u.test(w))
+  if (parts.length === 0) return '?'
   return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[parts.length - 1]![0] : '')).toUpperCase()
 }
 

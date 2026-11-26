@@ -36,8 +36,9 @@ const leadCriticalTicket = computed<MaintenanceTicket | undefined>(() => activeC
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
           <span class="size-2 rounded-full bg-rose-500 animate-pulse" aria-hidden="true" />
-          <span class="text-sm font-semibold text-rose-800 dark:text-rose-200">
-            Active Line-Stop / Critical Stoppage Alarm
+          <!-- It counts open critical or escalated tickets, not line stops (r9 B8: "4 Active" next to "Line stop: No"). -->
+          <span class="text-sm font-semibold text-rose-800 dark:text-rose-200" data-testid="critical-banner-title">
+            Critical or escalated incidents open
           </span>
           <Badge variant="outline" class="border-rose-500/50 text-rose-800 dark:text-rose-200 bg-rose-500/15 font-mono">
             {{ activeCriticalTickets.length }} Active

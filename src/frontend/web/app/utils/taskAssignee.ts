@@ -76,7 +76,8 @@ export function assigneeLabel(value: string, users: readonly DirectoryUser[]): s
 
 /** Up to two initials of a name ("Ada Lovelace" -> "AL"), for the avatar. */
 export function initialsOf(name: string | null | undefined): string {
-  const words = (name ?? '').trim().split(/[\s.@_-]+/).filter(Boolean)
+  // Words that do not start with a letter or digit ("(Demo)") give no initial (r9 B6: "A(").
+  const words = (name ?? '').trim().split(/[\s.@_-]+/).filter(w => /^[\p{L}\p{N}]/u.test(w))
   if (words.length === 0) return '?'
   const letters = words.length === 1 ? words[0]!.slice(0, 2) : `${words[0]![0]}${words[words.length - 1]![0]}`
   return letters.toUpperCase()

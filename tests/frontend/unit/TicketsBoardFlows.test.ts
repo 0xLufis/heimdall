@@ -262,3 +262,12 @@ describe('tickets page (E2, E3, E4, F2)', () => {
     wrapper.unmount()
   })
 })
+
+describe('critical banner label (B8)', () => {
+  it('names what it counts: open critical or escalated tickets, not line stops', async () => {
+    const { default: LineStopAlarmBanner } = await import('~/components/tickets/LineStopAlarmBanner.vue')
+    const wrapper = mount(LineStopAlarmBanner, { props: { tickets: [ticket('x', { priority: 'Critical', isLineStop: false })] } })
+    expect(wrapper.find('[data-testid="critical-banner-title"]').text()).toBe('Critical or escalated incidents open')
+    expect(wrapper.text()).not.toContain('Line-Stop')
+  })
+})

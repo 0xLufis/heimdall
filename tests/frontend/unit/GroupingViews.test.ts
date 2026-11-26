@@ -115,6 +115,8 @@ describe('grouping utilities', () => {
     expect(disciplineName(2)).toBe('Controls')
     expect(disciplineName(12345)).toBe('General')
     expect(initials('Anna Kiss')).toBe('AK')
+    expect(initials('Nils Newton (Demo)')).toBe('NN')
+    expect(initials('(Demo)')).toBe('?')
   })
 
   it('rolls up technology fleets and leaves retired stations out', () => {

@@ -582,6 +582,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Avatar initials and the critical banner say what is there** (flow review r9 B6, B8): initials skip words that do not start with a letter or digit, so *Ada Ampere (Demo)* is *AA*, not *A(* (task cards, group members). The tickets page banner counted open critical or escalated tickets under the title *Active Line-Stop / Critical Stoppage Alarm*, next to rows saying *Line stop: No*; it is now *Critical or escalated incidents open*.
+
 - **Keyboard: task form, ticket rows** (flow review r9 F1, F2; `USER_GUIDE.md` 1.3): *New task* moves the focus to the title, Escape or Cancel closes the form and the focus returns to *New task* (also after creating). Each ticket list row has its ticket number as a named link (Enter opens it like the row, Ctrl / middle click a new tab); the row's chevron is named *Open TKT-…* and no longer fires the row's click as well.
 
 - **Lua scripts page: templates start a new script, enable / disable, dialogs instead of confirm()** (flow review r9 E11; `USER_GUIDE.md` 10): picking a starter template with a script selected replaced that script's name and code in the editor while keeping its description and page link, so Save overwrote it; a template now starts a new, unsaved script and says the selected one is unchanged. An *Enabled* switch saves `isActive` (the backend skips inactive scripts on every trigger; the schedule could be paused, the script not). *Delete* and *Run for real* ask in `ConfirmActionDialog`, and a deleted script's `?script=` leaves the address.
