@@ -127,6 +127,9 @@ public class AlertRuleController : ControllerBase
     {
         var alert = await _db.AlertEvents.FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
         if (alert == null) return NotFound();
+        // An alert of a shared (organisation-less) station is read by every organisation but acknowledged only in the
+        // platform scope: a tenant must not silence it for everyone (security review r9 D-6; 403).
+        Heimdall.Shared.Data.TenantWriteScope.EnsureMayChange(_db, alert.OrganizationId);
         if (alert.AcknowledgedAt == null)
         {
             alert.AcknowledgedAt = DateTimeOffset.UtcNow;
