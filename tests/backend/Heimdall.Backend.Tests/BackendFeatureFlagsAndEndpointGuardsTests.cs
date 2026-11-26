@@ -349,6 +349,8 @@ public class BackendFeatureFlagsAndEndpointGuardsTests
     {
         var repo = new FakeControllerRepository();
         var pcId = Guid.NewGuid();
+        // The seed follows the capture rules: an existing PC of an organisation (security review r9 B-11).
+        repo.Items.Add(new ClientPc { Id = pcId, Name = "PC-1", OrganizationId = "org-a" });
         var snapshot = await repo.CreateDiagnosticSnapshotAsync(pcId, "user1", "User 1", null);
 
         var allFlags = new BackendFeatureFlags { EnableDevFeatures = true, EnableDebugFeatures = true };

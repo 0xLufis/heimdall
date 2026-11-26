@@ -91,4 +91,25 @@ public class SecurityReviewR9LowFindingsTests
         }
     }
 
+    // ------------------------------------------------------------------ B-11 dev snapshot seed (dev builds only)
+
+    [Fact]
+    public async Task B11_TheDevSnapshotSeed_FollowsTheCaptureRules()
+    {
+        var factory = TestSupport.NewFactory("r9-b11");
+        var sharedPc = new ClientPc { Id = Guid.NewGuid(), Name = "KIOSK-G", Hostname = "KIOSK-G", MacAddress = "02:00:00:00:0E:01", MachineIdentifier = "m-g", OrganizationId = null };
+        await using (var seed = factory.CreateDbContext())
+        {
+            seed.ClientPcs.Add(sharedPc);
+            await seed.SaveChangesAsync();
+        }
+        await using var db = Scoped(factory, "org-a");
+        var flags = new Heimdall.Contracts.Configuration.BackendFeatureFlags { EnableDevFeatures = true };
+        var controller = new DiagnosticSnapshotController(new ControllerRepository(db), Microsoft.Extensions.Logging.Abstractions.NullLogger<DiagnosticSnapshotController>.Instance, flags)
+            .As(TestSupport.Caller("org-a", "u-a", HeimdallRoles.Engineer));
+        var refused = Assert.IsType<ObjectResult>(await controller.DevSeedSnapshot(sharedPc.Id, MachineGroupWriteScopeTests.BuildAuthorization()));
+        Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+        Assert.Empty(await db.DiagnosticSnapshots.IgnoreQueryFilters().ToListAsync());
+    }
+#endif
 }

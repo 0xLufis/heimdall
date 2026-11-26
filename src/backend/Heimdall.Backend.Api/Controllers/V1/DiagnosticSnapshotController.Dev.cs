@@ -50,7 +50,7 @@ public partial class DiagnosticSnapshotController
     /// </summary>
     [HttpPost("dev-seed")]
     [Authorize(Policy = "EndpointConfigManagement")]
-    public async Task<IActionResult> DevSeedSnapshot([FromQuery] Guid clientPcId)
+    public async Task<IActionResult> DevSeedSnapshot([FromQuery] Guid clientPcId, [FromServices] IAuthorizationService? authorization = null)
     {
         if (!_featureFlags.EnableDevFeatures)
         {
@@ -58,12 +58,20 @@ public partial class DiagnosticSnapshotController
                 ErrorCode.AccessDenied,
                 "Dev snapshot generation is disabled in production mode. Set HEIMDALL_ENABLE_DEV=true to enable."));
         }
+        // The same rules as a real capture (security review r9 B-11): a visible PC, and one without an organisation only for
+        // system administrators; the snapshot carries the session's organisation, never an invented one.
+        var target = await _repository.GetByIdAsync(clientPcId);
+        if (target == null) return NotFound();
+        if (!await Heimdall.Backend.Api.Security.OrganizationlessClientPcControl.MayControlAsync(User, authorization, target.OrganizationId))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied, Heimdall.Backend.Api.Security.OrganizationlessClientPcControl.RefusalMessage, null));
+        }
 
         var snapshot = await _repository.CreateDiagnosticSnapshotAsync(
             clientPcId,
             userId: User?.Identity?.Name ?? "dev-user",
             userName: "Dev Seeder",
-            orgId: "dev-org");
+            orgId: User?.FindFirst(Heimdall.Backend.Api.Security.TenantScopeMiddleware.OrgClaimType)?.Value);
 
         return Ok(snapshot);
     }
