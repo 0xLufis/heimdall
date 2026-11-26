@@ -36,6 +36,7 @@ import PlcDriverHealthPanel from '~/components/controllers/PlcDriverHealthPanel.
 import ControllerCommandModal from '~/components/controllers/ControllerCommandModal.vue'
 import RemoteQuickViewModal from '~/components/controllers/RemoteQuickViewModal.vue'
 import ClientPcOrganizationAction from '~/components/controllers/ClientPcOrganizationAction.vue'
+import ClientPcOrganizationClaim from '~/components/controllers/ClientPcOrganizationClaim.vue'
 import PluginAppliedConfinement from '~/components/plugins/PluginAppliedConfinement.vue'
 import PluginControlDialog from '~/components/plugins/PluginControlDialog.vue'
 import { PLUGIN_COMPONENT_PREFIX, luaCountersLine, pluginRunState, reportedPlugins, runtimeLabel, type PluginManifest, type ReportedPlugin } from '~/utils/agentPlugins'
@@ -795,6 +796,11 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
               </template>
             </PropertyList>
             <p class="mt-1 text-xs text-muted-foreground">Last report {{ formatDateTime(controller.lastOnline) }}</p>
+            <!-- An organisation's pre-registration waiting for a system administrator (review r9 B-4). -->
+            <ClientPcOrganizationClaim
+              :controller="controller"
+              @confirmed="() => fetchControllers(true)"
+            />
             <!-- Assign / move between organisations: system administrators only (backend SystemAdministration). -->
             <ClientPcOrganizationAction
               v-if="canAdministerSystem"

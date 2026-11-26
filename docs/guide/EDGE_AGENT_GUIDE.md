@@ -123,6 +123,14 @@ to the PC or a moving station: another organisation's station it controls, anoth
 one of its stations, a machine group or parent machine of another organisation (for a move, the old organisation's
 groups count too), an open ticket, alert rule, active certificate or part of another organisation. Resolve those first
 (regroup the station, close the tickets, revoke the certificate). A PC is never moved back to "no organisation".
+
+**Pre-registered PCs need a system administrator's confirmation.** A PC an organisation user registered before its
+agent reported (or whose MAC address they changed before it reported) is only that organisation's claim: the
+device's first report adopts the PC without an organisation, and the claim waits. The client PC list marks such a
+PC (*Claim to confirm* for system administrators, *Waiting for confirmation* for the claiming organisation); its page
+explains it and offers system administrators *Confirm* with the organisation's name (the same assignment, which removes the claim;
+before the first report it confirms the claim up front). Platform administrators' registrations are adopted with
+their organisation as before.
 Registering a controller before its first report under its machine identifier (shown by `GET /api/status` on the
 controller) still works: `POST /api/v1/ClientPc` as an endpoint manager of that organisation, as a platform
 administrator naming `organizationId`, or an Active Directory host import by that organisation; the agent's reports then

@@ -13,6 +13,7 @@ import { Eye, Send } from 'lucide-vue-next'
 import DataTable, { type DataTableColumn } from '~/components/common/DataTable.vue'
 import StatusBadge from '~/components/common/StatusBadge.vue'
 import AgentClockWarning from '~/components/controllers/AgentClockWarning.vue'
+import ClientPcOrganizationClaim from '~/components/controllers/ClientPcOrganizationClaim.vue'
 import type { IndustrialController } from '~/types/domain'
 import { controllerPath, machinePath } from '~/utils/entityLinks'
 import { controllerState } from '~/utils/stationStatus'
@@ -75,6 +76,7 @@ const columns: DataTableColumn<IndustrialController>[] = [
           <NuxtLink :to="controllerPath(row.id)" class="font-mono text-[13px] font-medium text-foreground hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
             {{ row.hostname || row.name }}
           </NuxtLink>
+          <ClientPcOrganizationClaim compact :controller="row" class="ml-1.5" />
         </span>
       </template>
       <template #cell-state="{ row }">
