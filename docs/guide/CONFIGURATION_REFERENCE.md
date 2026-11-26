@@ -44,7 +44,7 @@ release images, which ignore `HEIMDALL_ENABLE_DEBUG`.
 
 | Variable / setting | Default | Purpose |
 | --- | --- | --- |
-| `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` and `Test` relax the fail-closed rules (dev administrator for unauthenticated requests in dev builds only, temporary signing key, open broker). |
+| `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` and `Test` relax the fail-closed rules (dev administrator for unauthenticated requests in dev builds only, temporary signing key, open broker, no published-secret refusal). A release build (no `HEIMDALL_DEV`) **refuses to start in `Development`** (review r10 B-3); use `Production` or `Staging`. A release build also reads no `.env` file from its working directory: its environment comes from the service manager or the container only. |
 | `ASPNETCORE_URLS` | — | Listen addresses (compose: `http://+:5001`). |
 | `ConnectionStrings__DefaultConnection` | — | PostgreSQL connection string (runtime role `dotnet_backend`; migrations use `ef_admin`). |
 | `REDIS_CONNECTION_STRING` | — | Redis for the distributed cache, cache namespaces, shared station freshness. Without it an in-process cache is used (single instance only). |

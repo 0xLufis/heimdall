@@ -11,12 +11,16 @@ using Heimdall.Infrastructure.Services;
 using Heimdall.Shared.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
-using DotNetEnv;
 using Npgsql;
 using Heimdall.Backend.Api.Security.RateLimiting;
 
-// Load .env file
-Env.Load();
+#if HEIMDALL_DEV
+// Development only: a .env file in the working directory. A release build takes its environment from the service
+// manager or the container (systemd EnvironmentFile=/etc/heimdall/backend.env, compose env_file), never from a file
+// that anything with write access to the working directory could drop and that DotNetEnv lets override the real
+// environment (review r10 B-3).
+DotNetEnv.Env.Load();
+#endif
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -445,6 +449,7 @@ builder.Services.AddSwaggerGen(c =>
 });
 
 var app = builder.Build();
+Heimdall.Backend.Api.Security.StartupSecurityPosture.EnsureEnvironmentMatchesBuild(app.Environment, HeimdallBuild.DevFeatures);
 Heimdall.Backend.Api.Security.StartupSecurityPosture.EnsureNoPublishedSecrets(app.Configuration, app.Environment);
 
 Heimdall.Backend.Api.Security.StartupSecurityPosture.Log(app);

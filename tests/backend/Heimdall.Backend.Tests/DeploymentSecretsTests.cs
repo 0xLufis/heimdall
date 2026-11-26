@@ -138,4 +138,42 @@ public class DeploymentSecretsTests
             Assert.Null(error);
         }
     }
+
+    /// <summary>
+    /// A release build (no HEIMDALL_DEV) refuses the Development environment, which would turn the secret refusals off
+    /// (review r10 B-3); a dev build keeps it, and the Test environment stays open for the Release test run in CI.
+    /// </summary>
+    [Theory]
+    [InlineData("Development", false, true)]
+    [InlineData("Development", true, false)]
+    [InlineData("Production", false, false)]
+    [InlineData("Staging", false, false)]
+    [InlineData("Test", false, false)]
+    public void ReleaseBuild_RefusesTheDevelopmentEnvironment(string environment, bool devBuild, bool refused)
+    {
+        var host = new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = environment };
+        var error = Record.Exception(() => StartupSecurityPosture.EnsureEnvironmentMatchesBuild(host, devBuild));
+        if (refused) Assert.Contains("Development", Assert.IsType<InvalidOperationException>(error).Message, StringComparison.Ordinal);
+        else Assert.Null(error);
+    }
+
+    /// <summary>
+    /// The release backend reads no .env from its working directory (DotNetEnv overrides the real environment with it),
+    /// checks the environment against the build before anything else, and the template is production-safe (review r10 B-3).
+    /// </summary>
+    [Fact]
+    public void ReleaseBackend_LoadsNoDotEnv_AndTheTemplateIsNotDevelopment()
+    {
+        var program = Read("src/backend/Heimdall.Backend.Api/Program.cs");
+        var load = program.IndexOf("Env.Load()", StringComparison.Ordinal);
+        Assert.True(load >= 0, "Program.cs no longer calls Env.Load(); adjust this guard");
+        var guard = program.LastIndexOf("#if HEIMDALL_DEV", load, StringComparison.Ordinal);
+        Assert.True(guard >= 0 && program.IndexOf("#endif", guard, StringComparison.Ordinal) > load, "Env.Load() must sit under #if HEIMDALL_DEV");
+        Assert.Equal(1, program.Split("Env.Load()").Length - 1);
+        Assert.Contains("EnsureEnvironmentMatchesBuild(app.Environment, HeimdallBuild.DevFeatures)", program, StringComparison.Ordinal);
+
+        var template = Read(".env.example");
+        Assert.Contains("\nASPNETCORE_ENVIRONMENT=Production\n", template, StringComparison.Ordinal);
+        Assert.Contains("\nHEIMDALL_ENABLE_DEV=false\n", template, StringComparison.Ordinal);
+    }
 }

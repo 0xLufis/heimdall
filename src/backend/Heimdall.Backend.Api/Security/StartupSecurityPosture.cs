@@ -32,6 +32,21 @@ public static class StartupSecurityPosture
             throw new InvalidOperationException("CRITICAL SECURITY CONFIGURATION ERROR: HEIMDALL_ENCRYPTION_KEY is a value published in the Heimdall repository. Generate a new one and re-encrypt the stored secrets (docs/guide/PRODUCTION_AND_STAGING_GUIDE.md).");
     }
 
+    /// <summary>
+    /// Refuses to start a release build (no <c>HEIMDALL_DEV</c>, <see cref="HeimdallBuild.DevFeatures"/> false) in the
+    /// Development environment (review r10 B-3). Development turns off the published-secret refusal, falls back to the
+    /// published development encryption key, opens the broker without an agent key and accepts the unsigned Copia
+    /// webhook; one stray <c>ASPNETCORE_ENVIRONMENT=Development</c> (a copied <c>.env.example</c>, an
+    /// <c>EnvironmentFile</c> line) must not switch that on in a production installation. The build flag decides, as
+    /// for the other dev features. The Test environment stays open: the test suite runs on Release builds in CI.
+    /// </summary>
+    public static void EnsureEnvironmentMatchesBuild(IHostEnvironment environment, bool devFeaturesCompiledIn)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+        if (!devFeaturesCompiledIn && environment.IsDevelopment())
+            throw new InvalidOperationException("CRITICAL SECURITY CONFIGURATION ERROR: ASPNETCORE_ENVIRONMENT is Development, but this is a release build (no HEIMDALL_DEV). Development relaxes the secret checks and is for dev builds only: set ASPNETCORE_ENVIRONMENT=Production (or Staging), or build with -p:HeimdallDevFeatures=true for a dev-feature build.");
+    }
+
     /// <summary>Logs the posture; resolves the command signer so its key status is logged too.</summary>
     public static void Log(WebApplication app)
     {

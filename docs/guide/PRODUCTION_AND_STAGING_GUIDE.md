@@ -47,7 +47,8 @@ Ensure the target server or runner has the following packages:
 ```bash
 # 1. Switch to production configuration
 cp .env.example /etc/heimdall/heimdall.env
-# Edit secrets in /etc/heimdall/heimdall.env (see Section 4)
+# Edit secrets and passwords in /etc/heimdall/heimdall.env (see Section 4): the template's dev values are refused.
+# Keep ASPNETCORE_ENVIRONMENT=Production (a release backend refuses Development).
 
 # 2. Build production containers
 just prod-build
