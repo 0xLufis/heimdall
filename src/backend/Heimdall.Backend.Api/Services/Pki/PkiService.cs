@@ -112,6 +112,26 @@ public class PkiService
             throw new ArgumentException("The common name of a computer certificate is its client PC's host name or machine identifier.");
     }
 
+    /// <summary>
+    /// A tenant's user certificate names a member of the tenant's organisation (security review r9 D-3: any UPN or e-mail
+    /// used to be accepted, and relying parties that trust the Heimdall CA would accept a platform administrator's
+    /// identity minted by a tenant IT administrator): every UPN and e-mail it carries is the e-mail of such a member.
+    /// </summary>
+    private async Task EnsureTenantMayIssueUserAsync(IssueCertificateRequest request, string organizationId)
+    {
+        var names = new[] { request.UserPrincipalName, request.Email }
+            .Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!.Trim().ToLowerInvariant()).Distinct().ToList();
+        if (names.Count == 0) return; // refused below: a user certificate needs one of them
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var members = await db.AuthUsers.AsNoTracking()
+            .Where(u => names.Contains(u.Email.ToLower()) && db.AuthMembers.Any(m => m.UserId == u.Id && m.OrganizationId == organizationId))
+            .Select(u => u.Email.ToLower())
+            .ToListAsync();
+        var foreign = names.Where(n => !members.Contains(n)).ToList();
+        if (foreign.Count > 0)
+            throw new ArgumentException($"A user certificate of an organization names one of its members: '{foreign[0]}' is not the e-mail of a member of your organization.");
+    }
+
     // ------------------------------------------------------------------ trust store
 
     public async Task<List<TrustedCaCertificate>> ListTrustStoreAsync()
@@ -463,6 +483,7 @@ public class PkiService
         if (kind == "user" && request.ClientPcId != null)
             throw new ArgumentException("A user certificate is not bound to a client PC; issue a computer certificate for the client PC.");
         if (kind == "computer" && organizationId != null) await EnsureTenantMayIssueComputerAsync(request, organizationId);
+        if (kind == "user" && organizationId != null) await EnsureTenantMayIssueUserAsync(request, organizationId);
 
         var san = new SubjectAlternativeNameBuilder();
         string commonName;
@@ -663,7 +684,8 @@ public class PkiService
         bool valid = status == "Valid";
 
         var computer = valid ? await MapComputerAsync(db, leaf, identity, issuingOrganization, externalIssuer: !heimdallIssued, trustOrganization) : null;
-        var user = valid ? await MapUserAsync(db, identity, trustOrganization) : null;
+        // A tenant-issued user certificate maps only to a member of the issuing organisation (D-3), like one of a bound CA.
+        var user = valid ? await MapUserAsync(db, identity, trustOrganization ?? issuingOrganization) : null;
 
         return new PkiValidationResult
         {

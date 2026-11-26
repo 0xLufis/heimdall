@@ -413,7 +413,7 @@ or from AD CS auto-enrolment with the same conventions:
 * computers: SAN `dNSName` = hostname (or FQDN) and URI `urn:heimdall:machine:<machine identifier>`; EKU clientAuth + serverAuth.
   `heimdall-server` is reserved for the server's own countersigning certificate.
 
-A tenant IT administrator gets a computer certificate only for one of the organisation's own client PCs: its host
+A tenant IT administrator gets a user certificate only for a member of the organisation (every UPN and e-mail it carries is a member's e-mail; security review r9 D-3) and a computer certificate only for one of the organisation's own client PCs: its host
 name (or an FQDN whose first label it is) and / or its machine identifier, with the common name one of those. Platform
 host names are never issued to a tenant (400): `HEIMDALL_PLATFORM_HOSTNAMES`, the `HEIMDALL_PKI_PUBLIC_URL` host and a
 non-loopback `MQTT_BROKER_HOST` / `Mqtt:BrokerHost`, so no tenant can pose as the broker or the backend with a
@@ -432,7 +432,7 @@ validity, chain to a trusted CA, end-entity only. Revocation: Heimdall-issued ce
 the default `NoCheck` is a documented gap, reported as a warning.
 
 **Identity mapping**: a user certificate maps to the Better-Auth user whose e-mail equals the UPN or the
-e-mail SAN (for a CA bound to an organisation, below: only a member of that organisation). A Heimdall-issued computer certificate maps to a ClientPc of its issuing organisation (a platform-issued one: any ClientPc; a
+e-mail SAN (for a CA bound to an organisation, below, and for a certificate a tenant issued: only a member of that organisation). A Heimdall-issued computer certificate maps to a ClientPc of its issuing organisation (a platform-issued one: any ClientPc; a
 tenant-issued one never to a PC without an organisation) by machine URI, else DNS name = hostname (full or first label),
 else the registered `certificate_thumbprint`, which maps only a certificate with the serverAuth EKU (the computer
 profile; a user certificate is never a workstation identity). A certificate of an external CA (AD or imported) maps only by exact, unambiguous

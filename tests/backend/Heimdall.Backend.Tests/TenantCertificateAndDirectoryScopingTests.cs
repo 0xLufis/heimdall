@@ -94,6 +94,9 @@ public class TenantCertificateAndDirectoryScopingTests
         await using (var db = factory.CreateDbContext())
         {
             db.ClientPcs.Add(pcB);
+            // A tenant's user certificate names one of its members (security review r9 D-3).
+            db.AuthUsers.Add(new AuthUser { Id = "u-jane", Name = "Jane", Email = "jane@a.example", Role = HeimdallRoles.Engineer });
+            db.AuthMembers.Add(new AuthMember { Id = "m-jane", OrganizationId = "org-a", UserId = "u-jane" });
             await db.SaveChangesAsync();
         }
 
@@ -175,6 +178,63 @@ public class TenantCertificateAndDirectoryScopingTests
         var mapped = await pki.ResolveWorkstationAsync(tenantCert.CertificatePem);
         Assert.True(mapped.Valid, mapped.Reason);
         Assert.Equal(own.Id, mapped.Computer!.ClientPcId);
+    }
+
+    [Fact]
+    public async Task ATenantsUserCertificates_NameOnlyItsMembers_AndMapOnlyToThem()
+    {
+        // Security review r9 D-3: a tenant IT administrator minted user certificates for any UPN, a platform
+        // administrator's included, and Heimdall mapped them across organisations.
+        var factory = TestSupport.NewFactory("cert-user-members");
+        await using (var db = factory.CreateDbContext())
+        {
+            db.AuthUsers.AddRange(
+                new AuthUser { Id = "u-a", Name = "Anna", Email = "anna@a.example", Role = HeimdallRoles.Engineer },
+                new AuthUser { Id = "u-b", Name = "Bert", Email = "bert@b.example", Role = HeimdallRoles.Engineer },
+                new AuthUser { Id = "u-root", Name = "Root", Email = "root@platform.example", Role = HeimdallRoles.SystemAdmin });
+            db.AuthMembers.AddRange(
+                new AuthMember { Id = "m-a", OrganizationId = "org-a", UserId = "u-a" },
+                new AuthMember { Id = "m-b", OrganizationId = "org-b", UserId = "u-b" });
+            await db.SaveChangesAsync();
+        }
+        var tenant = Certificates(factory, "org-a");
+        Assert.IsType<BadRequestObjectResult>(await tenant.Issue(new IssueCertificateRequest { Kind = "user", UserPrincipalName = "root@platform.example" }));
+        Assert.IsType<BadRequestObjectResult>(await tenant.Issue(new IssueCertificateRequest { Kind = "user", Email = "bert@b.example" }));
+        Assert.IsType<BadRequestObjectResult>(await tenant.Issue(new IssueCertificateRequest { Kind = "user", UserPrincipalName = "anna@a.example", Email = "root@platform.example" }));
+        var anna = Assert.IsType<IssuedCertificate>(Assert.IsType<OkObjectResult>(await tenant.Issue(
+            new IssueCertificateRequest { Kind = "user", UserPrincipalName = "ANNA@a.example" })).Value);
+        // A platform administrator is not restricted.
+        Assert.IsType<OkObjectResult>(await Certificates(factory, null).Issue(new IssueCertificateRequest { Kind = "user", Email = "bert@b.example" }));
+
+        var pki = new PkiService(factory, NullLogger<PkiService>.Instance);
+        Assert.Equal("u-a", (await pki.ValidateAsync(anna.CertificatePem)).User?.UserId);
+        // A tenant-issued certificate whose member left the organisation maps to nobody.
+        await using (var db = factory.CreateDbContext())
+        {
+            db.AuthMembers.Remove(await db.AuthMembers.SingleAsync(m => m.Id == "m-a"));
+            await db.SaveChangesAsync();
+        }
+        Assert.Null((await pki.ValidateAsync(anna.CertificatePem)).User);
+    }
+
+    [Fact]
+    public async Task TheTrustStoreListing_ShowsATenantOnlyPlatformCasAndItsOwn()
+    {
+        // Security review r9 D-4.
+        var factory = TestSupport.NewFactory("trust-store-list");
+        await using (var db = factory.CreateDbContext())
+        {
+            db.TrustedCaCertificates.AddRange(
+                new TrustedCaCertificate { Id = Guid.NewGuid(), Subject = "CN=Platform", Thumbprint = "P", Source = "imported", Status = "Active", OrganizationId = null },
+                new TrustedCaCertificate { Id = Guid.NewGuid(), Subject = "CN=A CA", Thumbprint = "A", Source = "ad", Status = "Active", OrganizationId = "org-a" },
+                new TrustedCaCertificate { Id = Guid.NewGuid(), Subject = "CN=B CA", Thumbprint = "B", Source = "ad", Status = "Active", OrganizationId = "org-b", Notes = "B's AD" });
+            await db.SaveChangesAsync();
+        }
+        async Task<string[]> Listed(string? scope) =>
+            ((IEnumerable<TrustedCaCertificate>)Assert.IsType<OkObjectResult>(await Certificates(factory, scope).GetTrustStore()).Value!)
+                .Select(c => c.Subject).OrderBy(n => n).ToArray();
+        Assert.Equal(new[] { "CN=A CA", "CN=Platform" }, await Listed("org-a"));
+        Assert.Equal(3, (await Listed(null)).Length);
     }
 
     [Fact]

@@ -219,8 +219,17 @@ public class CertificateManagementController : ControllerBase
     }
 
     /// <summary>The trust store: trusted CA certificates with source and status (keys are never returned).</summary>
+    /// <remarks>
+    /// A tenant IT administrator sees the platform CAs and the CAs bound to its own organisation, not other organisations'
+    /// bindings, notes or pending CSRs (security review r9 D-4).
+    /// </remarks>
     [HttpGet("trust-store")]
-    public async Task<IActionResult> GetTrustStore() => Ok(await _pki.ListTrustStoreAsync());
+    public async Task<IActionResult> GetTrustStore()
+    {
+        var rows = await _pki.ListTrustStoreAsync();
+        var scope = Scope;
+        return Ok(scope == null ? rows : rows.Where(r => r.OrganizationId == null || r.OrganizationId == scope).ToList());
+    }
 
     /// <summary>
     /// Imports CA certificate(s) into the trust store (Source "ad" or "imported"), for the organisation named by
