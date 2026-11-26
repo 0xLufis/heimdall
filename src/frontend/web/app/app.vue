@@ -47,5 +47,13 @@ onMounted(() => {
     <NuxtPage />
   </NuxtLayout>
   <GlobalContextMenu />
-  <Toaster position="top-right" richColors />
+  <!-- Bottom right: top right covered the page header's primary actions and the header of an open sheet for the
+       toast's lifetime. On a phone (< 600 px) vue-sonner spans the width at the same (bottom) edge; the offsets keep
+       it clear of the screen edge and the home indicator. -->
+  <Toaster
+    position="bottom-right"
+    richColors
+    :offset="{ bottom: '16px', right: '16px' }"
+    :mobileOffset="{ bottom: 'calc(16px + env(safe-area-inset-bottom))', left: '16px', right: '16px' }"
+  />
 </template>

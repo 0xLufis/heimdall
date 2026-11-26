@@ -20,6 +20,8 @@ export default defineConfig({
       vue: path.resolve(__dirname, './node_modules/vue'),
       'vue-router': path.resolve(__dirname, './node_modules/vue-router'),
       // Tests outside this folder mock it (`vi.mock('vue-sonner')`); the alias makes their id the one the app imports.
+      // Before `vue-sonner`: the folder alias below would otherwise swallow the package's `./style.css` export.
+      'vue-sonner/style.css': path.resolve(__dirname, './node_modules/vue-sonner/lib/index.css'),
       'vue-sonner': path.resolve(__dirname, './node_modules/vue-sonner'),
       '~': path.resolve(__dirname, './app'),
       '@': path.resolve(__dirname, './app'),
