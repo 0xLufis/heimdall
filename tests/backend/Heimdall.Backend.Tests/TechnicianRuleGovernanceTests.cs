@@ -25,6 +25,8 @@ public class TechnicianRuleGovernanceTests
             new AuthUser { Id = "u-tech2", Name = "Tom Tech", Email = "tom@heimdall.local", Role = HeimdallRoles.Technician },
             new AuthUser { Id = "u-eng", Name = "Erin Engineer", Email = "erin@heimdall.local", Role = HeimdallRoles.Engineer },
             new AuthUser { Id = "u-manager", Name = "Mona Manager", Email = "mona@heimdall.local", Role = HeimdallRoles.Manager });
+        // The rules' machine target must exist (review r9 C-3).
+        seed.InventoryItems.Add(new Machine { Name = "Press OP20", CustomIdentifier = "OP20" });
         await seed.SaveChangesAsync();
         return factory;
     }
@@ -125,5 +127,36 @@ public class TechnicianRuleGovernanceTests
 
         // Now the technician's own dedication: it may delete it (a fresh request: the first one's context still tracks the old row).
         Assert.IsType<NoContentResult>(await Controller(factory, "u-tech", HeimdallRoles.Technician).DeleteRule(othersRule, default));
+    }
+
+    /// <summary>
+    /// Review r9 C-3: a tenant's dedication names members of its own organisation only, and a target it can see.
+    /// </summary>
+    [Fact]
+    public async Task TenantRules_NameOwnMembersOnly_AndVisibleTargets()
+    {
+        var factory = await SeedAsync();
+        await using (var seed = factory.CreateDbContext())
+        {
+            seed.AuthMembers.AddRange(
+                new AuthMember { Id = "m-a", OrganizationId = "org-a", UserId = "u-tech" },
+                new AuthMember { Id = "m-b", OrganizationId = "org-b", UserId = "u-tech2" });
+            seed.InventoryItems.Add(new Machine { Name = "Foreign press", CustomIdentifier = "B-OP10", OrganizationId = "org-b" });
+            await seed.SaveChangesAsync();
+        }
+        var db = factory.CreateDbContext();
+        db.CurrentOrganizationId = "org-a";
+        var http = new DefaultHttpContext { User = TestSupport.Caller("org-a", "u-manager", HeimdallRoles.Manager) };
+        http.Items[Heimdall.Backend.Api.Security.TenantScopeMiddleware.ScopeItemKey] = "org-a";
+        var manager = new TechnicianController(new TechnicianRepository(db), factory) { ControllerContext = new ControllerContext { HttpContext = http } };
+
+        Assert.Equal(StatusCodes.Status400BadRequest, StatusOf(await manager.CreateRule(Rule("u-tech2"), default)));
+        Assert.Equal(StatusCodes.Status400BadRequest, StatusOf(await manager.CreateRule(Rule("u-tech", backup: "u-tech2"), default)));
+        var foreignTarget = Rule("u-tech");
+        foreignTarget.TargetId = "B-OP10";
+        Assert.Equal(StatusCodes.Status400BadRequest, StatusOf(await manager.CreateRule(foreignTarget, default)));
+        await using (var check = factory.CreateDbContext()) Assert.Empty(await check.TechnicianRules.ToListAsync());
+
+        Assert.Equal(StatusCodes.Status201Created, StatusOf(await manager.CreateRule(Rule("u-tech"), default)));
     }
 }

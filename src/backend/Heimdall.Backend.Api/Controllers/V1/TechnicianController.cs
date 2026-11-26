@@ -117,28 +117,43 @@ public class TechnicianController : ControllerBase
 
     /// <summary>
     /// Null when the caller may dedicate <paramref name="rule"/>'s technician and backup to its scope; else the
-    /// answer: 400 for a user id that does not exist (never created as an account: users come from user
-    /// administration), 403 for a governance violation.
+    /// answer (<see cref="DedicationChecks"/>): 400 for a user id that does not exist (never created as an account:
+    /// users come from user administration) or that is not a member of the caller's organisation (review r9 C-3), 403
+    /// for a governance violation. A new rule's target must be something the caller can see: a station for a machine
+    /// scope (id, custom identifier or name), a machine group for a group id (400 otherwise).
     /// </summary>
     private async Task<ActionResult?> CheckDedicationAsync(TechnicianRuleWriteDto rule, CancellationToken cancellationToken, bool checkUsersExist = true)
     {
-        await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var dedicated = new List<(string Id, string? Role)>();
-        foreach (var (field, id) in new[] { ("technicianId", rule.TechnicianId), ("backupTechnicianId", rule.BackupTechnicianId) })
-        {
-            if (string.IsNullOrWhiteSpace(id)) continue;
-            var user = await db.AuthUsers.AsNoTracking().Where(u => u.Id == id).Select(u => new { u.Id, u.Role }).FirstOrDefaultAsync(cancellationToken);
-            if (user == null && checkUsersExist)
-            {
-                return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput, $"{field} '{id}' is not a known user."));
-            }
-            dedicated.Add((id, user?.Role));
-        }
-
-        var violation = DedicationGovernance.Check(DedicationGovernance.TierOf(User), User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, rule.ScopeType, dedicated);
-        return violation == null
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext, cancellationToken);
+        var refusal = await DedicationChecks.CheckAsync(db, User, rule.ScopeType,
+            new[] { ("technicianId", (string?)rule.TechnicianId), ("backupTechnicianId", rule.BackupTechnicianId) },
+            TenantScopeMiddleware.RequestScope(HttpContext), checkUsersExist, cancellationToken);
+        if (refusal != null || !checkUsersExist) return refusal;
+        return await TargetVisibleAsync(db, rule.ScopeType, rule.TargetId, cancellationToken)
             ? null
-            : StatusCode(Microsoft.AspNetCore.Http.StatusCodes.Status403Forbidden, new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.AccessDenied, violation));
+            : BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput, $"targetId '{rule.TargetId}' is not a station or machine group you can see."));
+    }
+
+    /// <summary>
+    /// Whether a rule's target exists for the caller (tenant-filtered context): a machine scope names a station by id,
+    /// custom identifier or name; a group scope with a GUID names a machine group (a typed line name stays free text);
+    /// a technology scope names a machine type (free text).
+    /// </summary>
+    private static async Task<bool> TargetVisibleAsync(AppDbContext db, string? scopeType, string? targetId, CancellationToken cancellationToken)
+    {
+        var target = targetId?.Trim();
+        if (string.IsNullOrEmpty(target)) return true;
+        var scope = (scopeType ?? string.Empty).ToLowerInvariant();
+        if (scope.Contains("machine"))
+        {
+            Guid? id = Guid.TryParse(target, out var parsed) ? parsed : null;
+            return await db.Machines.AsNoTracking().AnyAsync(m => (id.HasValue && m.Id == id.Value) || m.CustomIdentifier == target || m.Name == target, cancellationToken);
+        }
+        if ((scope.Contains("group") || scope.Contains("line")) && Guid.TryParse(target, out var groupId))
+        {
+            return await db.MachineGroups.AsNoTracking().AnyAsync(g => g.Id == groupId, cancellationToken);
+        }
+        return true;
     }
 
     /// <summary>Deletes a dedication the caller could have made (<see cref="DedicationGovernance"/>; 403 otherwise).</summary>
