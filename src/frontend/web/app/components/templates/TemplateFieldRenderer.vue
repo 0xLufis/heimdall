@@ -288,7 +288,8 @@ const codePlaceholder = computed(() => {
             v-if="!disabled"
             type="button"
             @click="removeTag(tag)"
-            class="hover:text-rose-500 focus:outline-none"
+            :aria-label="`Remove ${tag}`"
+            class="rounded-sm hover:text-rose-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X class="w-2.5 h-2.5" />
           </button>

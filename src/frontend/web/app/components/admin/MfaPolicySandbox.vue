@@ -102,11 +102,11 @@ onMounted(() => {
 
         <div>
           <label class="text-xs font-medium text-muted-foreground">User Security Groups</label>
-          <Input
-            v-model="sandboxGroups"
-            @blur="runSandboxEvaluation"
-            placeholder="Comma separated groups..."
-            class="mt-1 bg-background border-border text-foreground text-sm"
+          <Input aria-label="User Security Groups"
+                 v-model="sandboxGroups"
+                 @blur="runSandboxEvaluation"
+                 placeholder="Comma separated groups..."
+                 class="mt-1 bg-background border-border text-foreground text-sm"
           />
         </div>
 

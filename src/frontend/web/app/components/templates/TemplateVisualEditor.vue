@@ -701,19 +701,19 @@ onMounted(() => trackInitialLoad((async () => {
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div class="space-y-1">
                     <Label class="text-xs font-medium">Blueprint Code</Label>
-                    <Input v-model="localTemplate.code" class="h-8 text-xs font-mono" />
+                    <Input aria-label="Blueprint Code" v-model="localTemplate.code" class="h-8 text-xs font-mono" />
                   </div>
                   <div class="space-y-1">
                     <Label class="text-xs font-medium">Display Name</Label>
-                    <Input v-model="localTemplate.name" class="h-8 text-xs" />
+                    <Input aria-label="Display Name" v-model="localTemplate.name" class="h-8 text-xs" />
                   </div>
                   <div class="space-y-1">
                     <Label class="text-xs font-medium">Category</Label>
-                    <Input v-model="localTemplate.category" class="h-8 text-xs" />
+                    <Input aria-label="Category" v-model="localTemplate.category" class="h-8 text-xs" />
                   </div>
                   <div class="space-y-1">
                     <Label class="text-xs font-medium">Version</Label>
-                    <Input v-model="localTemplate.version" class="h-8 text-xs font-mono" />
+                    <Input aria-label="Version" v-model="localTemplate.version" class="h-8 text-xs font-mono" />
                   </div>
                   <div class="space-y-1 sm:col-span-2">
                     <Label class="text-xs font-medium">Parent Template (Single Base Lineage)</Label>
@@ -731,10 +731,10 @@ onMounted(() => trackInitialLoad((async () => {
                   </div>
                   <div class="space-y-1 sm:col-span-2">
                     <Label class="text-xs font-medium">Detailed Description</Label>
-                    <textarea
-                      v-model="localTemplate.description"
-                      rows="3"
-                      class="w-full rounded-md border border-input bg-background p-2 text-xs"
+                    <textarea aria-label="Detailed Description"
+                              v-model="localTemplate.description"
+                              rows="3"
+                              class="w-full rounded-md border border-input bg-background p-2 text-xs"
                     />
                   </div>
                 </div>
@@ -918,22 +918,22 @@ onMounted(() => trackInitialLoad((async () => {
 
           <div class="space-y-1">
             <Label class="text-xs font-medium">Unique Code</Label>
-            <Input v-model="newTemplateForm.code" placeholder="e.g. CMP-SERVO-02" class="h-8 text-xs font-mono" />
+            <Input aria-label="Unique Code" v-model="newTemplateForm.code" placeholder="e.g. CMP-SERVO-02" class="h-8 text-xs font-mono" />
           </div>
 
           <div class="space-y-1">
             <Label class="text-xs font-medium">Template Name</Label>
-            <Input v-model="newTemplateForm.name" placeholder="e.g. Multi-Axis Dynamic Servo" class="h-8 text-xs" />
+            <Input aria-label="Template Name" v-model="newTemplateForm.name" placeholder="e.g. Multi-Axis Dynamic Servo" class="h-8 text-xs" />
           </div>
 
           <div class="space-y-1">
             <Label class="text-xs font-medium">Category</Label>
-            <Input v-model="newTemplateForm.category" placeholder="e.g. Motion" class="h-8 text-xs" />
+            <Input aria-label="Category" v-model="newTemplateForm.category" placeholder="e.g. Motion" class="h-8 text-xs" />
           </div>
 
           <div class="space-y-1">
             <Label class="text-xs font-medium">Description</Label>
-            <textarea v-model="newTemplateForm.description" rows="2" class="w-full rounded border border-input bg-background p-2 text-xs" />
+            <textarea aria-label="Description" v-model="newTemplateForm.description" rows="2" class="w-full rounded border border-input bg-background p-2 text-xs" />
           </div>
         </div>
 
@@ -968,17 +968,17 @@ onMounted(() => trackInitialLoad((async () => {
         <div class="space-y-3">
           <div class="space-y-1">
             <Label class="text-xs font-medium">Child Blueprint Code</Label>
-            <Input v-model="deriveForm.newCode" placeholder="e.g. CMP-SERVO-01-SMART" class="h-8 text-xs font-mono" />
+            <Input aria-label="Child Blueprint Code" v-model="deriveForm.newCode" placeholder="e.g. CMP-SERVO-01-SMART" class="h-8 text-xs font-mono" />
           </div>
 
           <div class="space-y-1">
             <Label class="text-xs font-medium">Child Name</Label>
-            <Input v-model="deriveForm.newName" placeholder="e.g. Smart Multi-Axis Servo" class="h-8 text-xs" />
+            <Input aria-label="Child Name" v-model="deriveForm.newName" placeholder="e.g. Smart Multi-Axis Servo" class="h-8 text-xs" />
           </div>
 
           <div class="space-y-1">
             <Label class="text-xs font-medium">Description</Label>
-            <textarea v-model="deriveForm.description" rows="2" class="w-full rounded border border-input bg-background p-2 text-xs" />
+            <textarea aria-label="Description" v-model="deriveForm.description" rows="2" class="w-full rounded border border-input bg-background p-2 text-xs" />
           </div>
         </div>
 

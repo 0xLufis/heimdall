@@ -446,6 +446,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
                   type="checkbox"
                   :disabled="!isSystemAdmin"
                   v-model="adminRoleDelegation.heimdallAdminIsPseudoItAdmin"
+                  aria-label="Heimdall Admins are Pseudo IT-Admins"
                   class="h-5 w-5 rounded border-input bg-background text-cyan-600 focus:ring-cyan-500 shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 />
               </RbacTooltip>
@@ -465,6 +466,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
                   type="checkbox"
                   :disabled="!isSystemAdmin"
                   v-model="adminRoleDelegation.allowEngineeringAdminUserCreation"
+                  aria-label="Engineering Admin Main App User Creation"
                   class="h-5 w-5 rounded border-input bg-background text-amber-600 focus:ring-amber-500 shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 />
               </RbacTooltip>
@@ -490,6 +492,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
                 <input
                   type="checkbox"
                   v-model="mfaPolicy.enabled"
+                  aria-label="Global MFA Enforced"
                   class="h-5 w-5 rounded border-input bg-background text-indigo-600 focus:ring-indigo-500"
                 />
               </div>
@@ -521,11 +524,11 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
               </div>
               <div>
                 <label class="text-xs font-semibold text-muted-foreground">Session Inactivity TTL (Minutes)</label>
-                <Input type="number" v-model.number="authPolicy.sessionTtlMinutes" class="mt-1.5 bg-background border-border text-foreground" />
+                <Input aria-label="Session Inactivity TTL (Minutes)" type="number" v-model.number="authPolicy.sessionTtlMinutes" class="mt-1.5 bg-background border-border text-foreground" />
               </div>
               <div>
                 <label class="text-xs font-semibold text-muted-foreground">Max Failed Login Lockout</label>
-                <Input type="number" v-model.number="authPolicy.maxFailedLoginAttempts" class="mt-1.5 bg-background border-border text-foreground" />
+                <Input aria-label="Max Failed Login Lockout" type="number" v-model.number="authPolicy.maxFailedLoginAttempts" class="mt-1.5 bg-background border-border text-foreground" />
               </div>
             </div>
           </CardContent>
@@ -588,6 +591,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
                       <input
                         type="checkbox"
                         v-model="rule.forceMfa"
+                        :aria-label="`Force MFA for ${rule.targetName}`"
                         class="h-4 w-4 rounded border-input bg-background text-indigo-600 focus:ring-indigo-500"
                       />
                     </td>
@@ -627,10 +631,10 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
 
                 <div class="md:col-span-2">
                   <label class="text-2xs font-medium text-muted-foreground">Group / Role Identifier (Query or Free Text)</label>
-                  <Input
-                    v-model="newRuleTargetName"
-                    placeholder="e.g. Quality Assurance or Maintenance Leads"
-                    class="mt-1 h-8 bg-background border-border text-xs text-foreground"
+                  <Input aria-label="Group / Role Identifier (Query or Free Text)"
+                         v-model="newRuleTargetName"
+                         placeholder="e.g. Quality Assurance or Maintenance Leads"
+                         class="mt-1 h-8 bg-background border-border text-xs text-foreground"
                   />
                   <!-- Suggestions -->
                   <div class="mt-1 flex flex-wrap gap-1">
@@ -669,6 +673,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
                       type="number"
                       min="1"
                       v-model.number="newRuleCustomDays"
+                      aria-label="Custom days"
                       placeholder="Days"
                       class="h-7 bg-background border-border text-xs text-foreground"
                     />
@@ -826,7 +831,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
                   <div class="font-medium text-sm text-foreground">Hardware-Bound Cryptographic Sealing</div>
                   <div class="text-xs text-muted-foreground mt-0.5">Binds secrets and agent tokens to CPU/Machine-ID and TPM state</div>
                 </div>
-                <input type="checkbox" v-model="masterPolicy.enforceHardwareBinding" class="h-5 w-5 rounded border-input bg-background text-muted-foreground focus:ring-ring" />
+                <input type="checkbox" v-model="masterPolicy.enforceHardwareBinding" aria-label="Hardware-Bound Cryptographic Sealing" class="h-5 w-5 rounded border-input bg-background text-muted-foreground focus:ring-ring" />
               </div>
 
               <div class="flex items-center justify-between p-4 rounded-lg border border-border bg-muted/40">
@@ -834,7 +839,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
                   <div class="font-medium text-sm text-foreground">Allow Remote Diagnostic & File Checks</div>
                   <div class="text-xs text-muted-foreground mt-0.5">Master kill-switch for remote commands (locked to Engineering role)</div>
                 </div>
-                <input type="checkbox" v-model="masterPolicy.allowRemoteExecution" class="h-5 w-5 rounded border-input bg-background text-muted-foreground focus:ring-ring" />
+                <input type="checkbox" v-model="masterPolicy.allowRemoteExecution" aria-label="Allow Remote Diagnostic & File Checks" class="h-5 w-5 rounded border-input bg-background text-muted-foreground focus:ring-ring" />
               </div>
 
               <div>
@@ -854,19 +859,19 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
 
               <div>
                 <label class="text-xs font-semibold text-muted-foreground">Heartbeat Cadence (Seconds)</label>
-                <Input v-model.number="masterPolicy.heartbeatIntervalSeconds" type="number" min="1" max="300" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
+                <Input aria-label="Heartbeat Cadence (Seconds)" v-model.number="masterPolicy.heartbeatIntervalSeconds" type="number" min="1" max="300" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
                 <p class="text-2xs text-muted-foreground mt-1">Health check interval across edge client PC fleet (default: 10s)</p>
               </div>
 
               <div>
                 <label class="text-xs font-semibold text-muted-foreground">Process Memory Limit (MB)</label>
-                <Input v-model.number="masterPolicy.maxMemoryMb" type="number" min="64" max="8192" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
+                <Input aria-label="Process Memory Limit (MB)" v-model.number="masterPolicy.maxMemoryMb" type="number" min="64" max="8192" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
                 <p class="text-2xs text-muted-foreground mt-1">Triggers aggressive GC and supervisor watchdog alerts above threshold (default: 512MB)</p>
               </div>
 
               <div>
                 <label class="text-xs font-semibold text-muted-foreground">Offline Spool Disk Limit (MB)</label>
-                <Input v-model.number="masterPolicy.maxSpoolDiskMb" type="number" min="50" max="50000" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
+                <Input aria-label="Offline Spool Disk Limit (MB)" v-model.number="masterPolicy.maxSpoolDiskMb" type="number" min="50" max="50000" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
                 <p class="text-2xs text-muted-foreground mt-1">Maximum local offline storage for buffered telemetry (default: 500MB)</p>
               </div>
             </div>
@@ -887,7 +892,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
                 <label class="text-xs font-semibold text-muted-foreground">OPC UA Server Endpoint</label>
-                <Input v-model="integrations.opcUaEndpoint" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
+                <Input aria-label="OPC UA Server Endpoint" v-model="integrations.opcUaEndpoint" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
               </div>
 
               <div>
@@ -907,7 +912,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
 
               <div class="md:col-span-2">
                 <label class="text-xs font-semibold text-muted-foreground">Copia Automation Webhook URL</label>
-                <Input v-model="integrations.copiaWebhookUrl" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
+                <Input aria-label="Copia Automation Webhook URL" v-model="integrations.copiaWebhookUrl" class="mt-1.5 font-mono text-sm bg-background border-border text-foreground" />
               </div>
             </div>
           </CardContent>

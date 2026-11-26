@@ -435,11 +435,11 @@ function addTagFromInput(e: KeyboardEvent) {
     <!-- Page Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
       <div class="flex items-center gap-3">
-        <NuxtLink to="/dashboard/tickets">
-          <Button variant="ghost" size="icon" class="rounded-lg h-9 w-9 text-muted-foreground hover:text-foreground">
-            <ArrowLeft class="size-4" />
-          </Button>
-        </NuxtLink>
+        <Button as-child variant="ghost" size="icon" class="rounded-lg h-9 w-9 text-muted-foreground hover:text-foreground">
+          <NuxtLink to="/dashboard/tickets" aria-label="Back to tickets">
+            <ArrowLeft class="size-4" aria-hidden="true" />
+          </NuxtLink>
+        </Button>
         <div>
           <div class="flex items-center gap-2.5">
             <Wrench class="size-5 shrink-0 text-muted-foreground" />
@@ -559,7 +559,7 @@ function addTagFromInput(e: KeyboardEvent) {
           <Camera class="size-4 text-indigo-500" />
           <span class="text-xs font-bold text-foreground">Scan Equipment / Machine Action QR</span>
         </div>
-        <Button variant="ghost" size="sm" @click="showScanner = false" class="size-7 p-0 rounded-lg">
+        <Button variant="ghost" size="sm" aria-label="Close the scanner" @click="showScanner = false" class="size-7 p-0 rounded-lg">
           <X class="size-4" />
         </Button>
       </div>
@@ -714,6 +714,7 @@ function addTagFromInput(e: KeyboardEvent) {
                     type="button"
                     @click="form.tags.splice(idx, 1)"
                     class="text-muted-foreground hover:text-foreground"
+                    :aria-label="`Remove tag ${tag}`"
                   >
                     <X class="size-3" />
                   </button>

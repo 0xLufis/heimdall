@@ -207,6 +207,7 @@ function clear() {
           @click="clear"
           class="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors cursor-pointer"
           tabindex="-1"
+          aria-label="Clear the station"
         >
           <X class="h-3 w-3" />
         </button>
@@ -216,6 +217,7 @@ function clear() {
           @click="isOpen = !isOpen; if (isOpen) loadMachines()"
           class="p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
           tabindex="-1"
+          :aria-label="isOpen ? 'Close the station list' : 'Open the station list'"
         >
           <ChevronsUpDown class="h-3.5 w-3.5" />
         </button>

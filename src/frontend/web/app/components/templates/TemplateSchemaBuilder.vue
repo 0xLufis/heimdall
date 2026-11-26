@@ -207,6 +207,8 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
               type="button"
               @click="toggleEdit(index)"
               class="hover:text-primary transition-colors cursor-pointer"
+              :aria-label="`${editingIndex === index ? 'Collapse' : 'Expand'} field ${field.label || field.key}`"
+              :aria-expanded="editingIndex === index"
             >
               <component
                 :is="editingIndex === index ? ChevronDown : ChevronRight"
@@ -220,7 +222,7 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
             </Badge>
 
             <!-- Field Label & Key -->
-            <div class="flex items-center gap-2 truncate">
+            <div class="flex items-center gap-2 truncate" :title="`${field.label} (${field.key})`">
               <span class="text-xs font-medium text-foreground truncate">{{ field.label }}</span>
               <span class="text-2xs font-mono text-muted-foreground truncate opacity-70">({{ field.key }})</span>
             </div>
@@ -306,21 +308,21 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
             <!-- Label -->
             <div class="space-y-1">
               <Label class="text-2xs font-medium">Display Label</Label>
-              <Input
-                v-model="field.label"
-                @blur="slugifyKey(field)"
-                placeholder="e.g. Rated Torque"
-                class="h-7 text-xs"
+              <Input aria-label="Display Label"
+                     v-model="field.label"
+                     @blur="slugifyKey(field)"
+                     placeholder="e.g. Rated Torque"
+                     class="h-7 text-xs"
               />
             </div>
 
             <!-- Key -->
             <div class="space-y-1">
               <Label class="text-2xs font-medium">Semantic Key</Label>
-              <Input
-                v-model="field.key"
-                placeholder="e.g. rated_torque_nm"
-                class="h-7 text-xs font-mono"
+              <Input aria-label="Semantic Key"
+                     v-model="field.key"
+                     placeholder="e.g. rated_torque_nm"
+                     class="h-7 text-xs font-mono"
               />
             </div>
 
@@ -346,30 +348,30 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
             <!-- Section -->
             <div class="space-y-1">
               <Label class="text-2xs font-medium">Section / Group</Label>
-              <Input
-                v-model="field.section"
-                placeholder="e.g. Specifications"
-                class="h-7 text-xs"
+              <Input aria-label="Section / Group"
+                     v-model="field.section"
+                     placeholder="e.g. Specifications"
+                     class="h-7 text-xs"
               />
             </div>
 
             <!-- Unit -->
             <div class="space-y-1">
               <Label class="text-2xs font-medium">Unit of Measure</Label>
-              <Input
-                v-model="field.unit"
-                placeholder="e.g. RPM, bar, °C, ms"
-                class="h-7 text-xs font-mono"
+              <Input aria-label="Unit of Measure"
+                     v-model="field.unit"
+                     placeholder="e.g. RPM, bar, °C, ms"
+                     class="h-7 text-xs font-mono"
               />
             </div>
 
             <!-- Default Value -->
             <div class="space-y-1">
               <Label class="text-2xs font-medium">Default Value</Label>
-              <Input
-                v-model="field.defaultValue"
-                placeholder="Initial default value"
-                class="h-7 text-xs font-mono"
+              <Input aria-label="Default Value"
+                     v-model="field.defaultValue"
+                     placeholder="Initial default value"
+                     class="h-7 text-xs font-mono"
               />
             </div>
           </div>
@@ -413,18 +415,18 @@ const slugifyKey = (field: TemplateFieldDefinition) => {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div class="space-y-1">
               <Label class="text-2xs font-medium">Help Text / Description</Label>
-              <Input
-                v-model="field.description"
-                placeholder="Explains what this field configures..."
-                class="h-7 text-xs"
+              <Input aria-label="Help Text / Description"
+                     v-model="field.description"
+                     placeholder="Explains what this field configures..."
+                     class="h-7 text-xs"
               />
             </div>
             <div class="space-y-1">
               <Label class="text-2xs font-medium">Input Placeholder</Label>
-              <Input
-                v-model="field.placeholder"
-                placeholder="e.g. Enter target speed..."
-                class="h-7 text-xs"
+              <Input aria-label="Input Placeholder"
+                     v-model="field.placeholder"
+                     placeholder="e.g. Enter target speed..."
+                     class="h-7 text-xs"
               />
             </div>
           </div>

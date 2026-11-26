@@ -174,12 +174,12 @@ function loadSampleCert() {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label class="text-xs font-medium text-muted-foreground">Root CA Profile Name</label>
-            <Input v-model="profileName" placeholder="e.g. Corporate-Master-Root-CA"
+            <Input aria-label="Root CA Profile Name" v-model="profileName" placeholder="e.g. Corporate-Master-Root-CA"
                    class="mt-1 bg-background border-border text-foreground text-sm" />
           </div>
           <div>
             <label class="text-xs font-medium text-muted-foreground">Purpose / Description</label>
-            <Input v-model="description" placeholder="e.g. Factory Floor Mutual TLS"
+            <Input aria-label="Purpose / Description" v-model="description" placeholder="e.g. Factory Floor Mutual TLS"
                    class="mt-1 bg-background border-border text-foreground text-sm" />
           </div>
         </div>

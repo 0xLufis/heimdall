@@ -442,14 +442,14 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
 
           <div class="md:col-span-2">
             <label class="text-xs font-semibold text-muted-foreground">Group Identifier (Object ID / DN / SID)</label>
-            <Input v-model="newGroupId" placeholder="e.g. 9a2f1c8e-3d4b-4f5a-8b1c-7e6d5a4f3b2c or CN=OT-Admins..." class="mt-1" />
+            <Input aria-label="Group Identifier (Object ID / DN / SID)" v-model="newGroupId" placeholder="e.g. 9a2f1c8e-3d4b-4f5a-8b1c-7e6d5a4f3b2c or CN=OT-Admins..." class="mt-1" />
           </div>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label class="text-xs font-semibold text-muted-foreground">Display Name</label>
-            <Input v-model="newDisplayName" placeholder="e.g. OT Plant Controls Engineers" class="mt-1" />
+            <Input aria-label="Display Name" v-model="newDisplayName" placeholder="e.g. OT Plant Controls Engineers" class="mt-1" />
           </div>
 
           <div>
@@ -464,11 +464,11 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
 
           <div>
             <label class="text-xs font-semibold text-muted-foreground">Target Organization (Auto-Provisioned)</label>
-            <input
-              v-model="newOrgId"
-              list="standard-orgs"
-              placeholder="Organisation name"
-              class="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            <input aria-label="Target Organization (Auto-Provisioned)"
+                   v-model="newOrgId"
+                   list="standard-orgs"
+                   placeholder="Organisation name"
+                   class="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             />
             <datalist id="standard-orgs">
               <option v-for="org in standardOrganizations" :key="org" :value="org" />

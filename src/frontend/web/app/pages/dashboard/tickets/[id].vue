@@ -399,11 +399,11 @@ async function handleAddComment() {
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-border">
         <div class="space-y-1.5">
           <div class="flex items-center gap-2.5 flex-wrap">
-            <NuxtLink to="/dashboard/tickets">
-              <Button variant="ghost" size="icon" class="size-8 rounded-lg text-muted-foreground hover:text-foreground">
-                <ArrowLeft class="size-4" />
-              </Button>
-            </NuxtLink>
+            <Button as-child variant="ghost" size="icon" class="size-8 rounded-lg text-muted-foreground hover:text-foreground">
+              <NuxtLink to="/dashboard/tickets" aria-label="Back to tickets">
+                <ArrowLeft class="size-4" aria-hidden="true" />
+              </NuxtLink>
+            </Button>
 
             <span class="font-mono text-sm font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-2.5 py-1 rounded-lg border border-indigo-500/20">
               {{ localTicket.ticketNumber }}

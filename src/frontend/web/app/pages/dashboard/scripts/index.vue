@@ -589,6 +589,8 @@ function handleRan(run: LuaScriptRun) {
                       size="sm"
                       variant="ghost"
                       class="h-8 px-2 text-destructive hover:bg-destructive/10"
+                      aria-label="Delete script"
+                      title="Delete script"
                       @click="handleDelete"
                     >
                       <Trash2Icon class="h-4 w-4" />

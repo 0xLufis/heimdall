@@ -274,6 +274,7 @@ async function executeImport() {
                 <input
                   type="checkbox"
                   :checked="selectedOuPaths.includes(ou.ouPath)"
+                  :aria-label="`Import from ${ou.name}`"
                   @click.stop="toggleOu(ou.ouPath)"
                   class="h-4 w-4 rounded border-input bg-background text-cyan-600 focus:ring-cyan-500"
                 />
@@ -343,7 +344,7 @@ async function executeImport() {
           <!-- Device Hostname Template Input -->
           <div>
             <label class="text-2xs font-medium text-muted-foreground">Device Hostname / Identity Template</label>
-            <Input v-model="namingPattern" class="mt-1 h-8 bg-background border-border text-xs font-mono text-foreground" />
+            <Input aria-label="Device Hostname / Identity Template" v-model="namingPattern" class="mt-1 h-8 bg-background border-border text-xs font-mono text-foreground" />
             <div class="text-2xs text-muted-foreground mt-0.5">Example: <code class="font-mono">{NAME}</code> or <code class="font-mono">CPC-{VLAN_ID}-{HOSTNAME}</code></div>
           </div>
 

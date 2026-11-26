@@ -856,7 +856,7 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
               <!-- Backend URL -->
               <div class="space-y-1.5">
                 <Label class="text-xs font-medium text-muted-foreground">Master Ingestion URL</Label>
-                <Input v-model="fleetPolicy.backendUrl" placeholder="Not pushed when empty" class="bg-background border-border text-foreground font-mono text-xs h-9 rounded-lg" />
+                <Input aria-label="Master Ingestion URL" v-model="fleetPolicy.backendUrl" placeholder="Not pushed when empty" class="bg-background border-border text-foreground font-mono text-xs h-9 rounded-lg" />
               </div>
 
               <!-- Encryption Mode -->
@@ -882,7 +882,7 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
                   <div class="text-xs font-semibold text-foreground">Hardware-Bound Cryptographic Sealing</div>
                   <div class="text-xs text-muted-foreground mt-0.5">Binds secrets and agent tokens to CPU/Machine-ID and TPM</div>
                 </div>
-                <input type="checkbox" v-model="fleetPolicy.enforceHardwareBinding" class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500" />
+                <input type="checkbox" v-model="fleetPolicy.enforceHardwareBinding" aria-label="Hardware-Bound Cryptographic Sealing" class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500" />
               </div>
 
               <div class="flex items-center justify-between p-3.5 rounded-lg bg-muted/30 border border-border">
@@ -890,7 +890,7 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
                   <div class="text-xs font-semibold text-foreground">Allow Remote Diagnostic & File Checks</div>
                   <div class="text-xs text-muted-foreground mt-0.5">Master kill-switch for remote commands (locked to Admin)</div>
                 </div>
-                <input type="checkbox" v-model="fleetPolicy.allowRemoteExecution" class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500" />
+                <input type="checkbox" v-model="fleetPolicy.allowRemoteExecution" aria-label="Allow Remote Diagnostic & File Checks" class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500" />
               </div>
             </div>
 
@@ -959,6 +959,7 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
               <Input
                 v-model="searchQuery"
                 placeholder="Search hostname, IP, MAC, OU, or tags..."
+                aria-label="Search nodes"
                 class="pl-9 pr-8 bg-background border-border text-xs text-foreground h-8 rounded-lg"
               />
               <button
@@ -1228,6 +1229,7 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
                   min="1"
                   max="10000"
                   v-model.number="customPageSizeInput"
+                  aria-label="Rows per page"
                   class="w-16 h-8 bg-background border-border text-foreground text-xs text-center font-mono p-1 rounded-lg"
                 />
               </div>
@@ -1339,13 +1341,13 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
           <!-- Rule Name -->
           <div class="space-y-1.5">
             <Label class="text-xs font-medium text-muted-foreground">Rule Name</Label>
-            <Input v-model="newRuleForm.name" placeholder="e.g. Beckhoff IPC & Motion Controllers" class="bg-background border-border text-foreground text-xs h-9 rounded-lg" />
+            <Input aria-label="Rule Name" v-model="newRuleForm.name" placeholder="e.g. Beckhoff IPC & Motion Controllers" class="bg-background border-border text-foreground text-xs h-9 rounded-lg" />
           </div>
 
           <!-- Description -->
           <div class="space-y-1.5">
             <Label class="text-xs font-medium text-muted-foreground">Description (Optional)</Label>
-            <Input v-model="newRuleForm.description" placeholder="Brief description of the rule criteria and target" class="bg-background border-border text-foreground text-xs h-9 rounded-lg" />
+            <Input aria-label="Description (Optional)" v-model="newRuleForm.description" placeholder="Brief description of the rule criteria and target" class="bg-background border-border text-foreground text-xs h-9 rounded-lg" />
           </div>
 
           <!-- Target Recipe Selector -->
@@ -1361,7 +1363,7 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
           <!-- Priority -->
           <div class="space-y-1.5">
             <Label class="text-xs font-medium text-muted-foreground">Evaluation Priority (1 = Highest)</Label>
-            <Input v-model.number="newRuleForm.priority" type="number" min="1" class="bg-background border-border text-foreground font-mono text-xs h-9 rounded-lg" />
+            <Input aria-label="Evaluation Priority (1 = Highest)" v-model.number="newRuleForm.priority" type="number" min="1" class="bg-background border-border text-foreground font-mono text-xs h-9 rounded-lg" />
           </div>
 
           <!-- Active Directory OU Pattern -->
@@ -1382,6 +1384,7 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
             <div class="flex gap-2">
               <Input
                 v-model="newOuPatternInput"
+                aria-label="OU pattern to add"
                 @keyup.enter="addOuPatternToForm"
                 placeholder="e.g. *LINE-A* or OU=Fastening*"
                 class="bg-background border-border text-foreground font-mono text-xs h-9 rounded-lg"
@@ -1427,6 +1430,7 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
             <div class="flex gap-2">
               <Input
                 v-model="newTagInput"
+                aria-label="Tag to add"
                 @keyup.enter="addTagToForm"
                 placeholder="Type tag (e.g. Beckhoff, IPC, Controller) and press Enter"
                 class="bg-background border-border text-foreground text-xs h-9 rounded-lg"

@@ -319,10 +319,10 @@ onMounted(() => {
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div class="md:col-span-2">
             <label class="text-xs font-semibold text-muted-foreground">Key Name / Integration Label</label>
-            <Input
-              v-model="newKeyName"
-              placeholder="e.g. ServiceNow ITSM - Emergency Delegation Workflow"
-              class="mt-1"
+            <Input aria-label="Key Name / Integration Label"
+                   v-model="newKeyName"
+                   placeholder="e.g. ServiceNow ITSM - Emergency Delegation Workflow"
+                   class="mt-1"
             />
           </div>
           <div>
@@ -377,10 +377,10 @@ onMounted(() => {
             />
 
             <label class="text-xs font-semibold text-muted-foreground mt-3 block">Description / Change Note (Optional)</label>
-            <Input
-              v-model="newKeyDescription"
-              placeholder="e.g. Used by ServiceNow Change Request automation runner"
-              class="mt-1"
+            <Input aria-label="Description / Change Note (Optional)"
+                   v-model="newKeyDescription"
+                   placeholder="e.g. Used by ServiceNow Change Request automation runner"
+                   class="mt-1"
             />
           </div>
         </div>
@@ -636,18 +636,18 @@ $response | ConvertTo-Json -Depth 4</template></code></pre>
                 </div>
                 <div>
                   <label class="text-2xs font-semibold text-muted-foreground">External Ticket ID</label>
-                  <Input v-model="testTicketId" placeholder="e.g. INC0091823" class="mt-1 h-8 text-xs font-mono" />
+                  <Input aria-label="External Ticket ID" v-model="testTicketId" placeholder="e.g. INC0091823" class="mt-1 h-8 text-xs font-mono" />
                 </div>
               </div>
 
               <div class="grid grid-cols-2 gap-2">
                 <div>
                   <label class="text-2xs font-semibold text-muted-foreground">Group Identifier (GUID/DN)</label>
-                  <Input v-model="testGroupId" class="mt-1 h-8 text-xs font-mono" />
+                  <Input aria-label="Group Identifier (GUID/DN)" v-model="testGroupId" class="mt-1 h-8 text-xs font-mono" />
                 </div>
                 <div>
                   <label class="text-2xs font-semibold text-muted-foreground">Display Name</label>
-                  <Input v-model="testDisplayName" class="mt-1 h-8 text-xs" />
+                  <Input aria-label="Display Name" v-model="testDisplayName" class="mt-1 h-8 text-xs" />
                 </div>
               </div>
 
@@ -664,7 +664,7 @@ $response | ConvertTo-Json -Depth 4</template></code></pre>
                 </div>
                 <div>
                   <label class="text-2xs font-semibold text-muted-foreground">Target Plant Floor / Org</label>
-                  <Input v-model="testOrg" class="mt-1 h-8 text-xs" />
+                  <Input aria-label="Target Plant Floor / Org" v-model="testOrg" class="mt-1 h-8 text-xs" />
                 </div>
               </div>
 

@@ -145,7 +145,7 @@ async function saveRule() {
 
         <div>
           <label class="text-xs font-medium text-muted-foreground">Active Directory OU Path (Distinguished Name)</label>
-          <Input v-model="ouPath" placeholder="e.g. OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp"
+          <Input aria-label="Active Directory OU Path (Distinguished Name)" v-model="ouPath" placeholder="e.g. OU=Robotics,OU=VLAN10-Production,DC=factory,DC=corp"
                  class="mt-1 bg-background border-border text-foreground text-xs font-mono" />
           <div v-if="sampleOus.length" class="mt-2 flex flex-wrap gap-1.5" data-testid="ou-suggestions">
             <button v-for="p in sampleOus" :key="p" type="button" @click="selectSampleOu(p)"
@@ -157,14 +157,14 @@ async function saveRule() {
 
         <div>
           <label class="text-xs font-medium text-muted-foreground">Certificate Profile Name</label>
-          <Input v-model="profileName" placeholder="e.g. High-Assurance-Robotics-mTLS"
+          <Input aria-label="Certificate Profile Name" v-model="profileName" placeholder="e.g. High-Assurance-Robotics-mTLS"
                  class="mt-1 bg-background border-border text-foreground text-sm" />
         </div>
 
         <div class="grid grid-cols-2 gap-4">
           <div>
             <label class="text-xs font-medium text-muted-foreground">Validity (Years)</label>
-            <Input type="number" min="1" max="10" v-model.number="validityYears"
+            <Input aria-label="Validity (Years)" type="number" min="1" max="10" v-model.number="validityYears"
                    class="mt-1 bg-background border-border text-foreground text-sm" />
           </div>
 
@@ -186,7 +186,7 @@ async function saveRule() {
             <div class="text-2xs text-muted-foreground">Issue certificate automatically when edge host imports from this OU
             </div>
           </div>
-          <input type="checkbox" v-model="autoEnroll"
+          <input type="checkbox" v-model="autoEnroll" aria-label="Issue certificate automatically"
                  class="h-4 w-4 rounded border-input bg-background text-indigo-600 focus:ring-indigo-500" />
         </div>
       </div>

@@ -118,11 +118,11 @@ defineExpose({ applyPreset })
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div>
           <label class="text-xs font-semibold text-muted-foreground">Simulated Directory Group IDs (One per line)</label>
-          <textarea
-            v-model="testInputGroups"
-            rows="5"
-            class="mt-1.5 w-full rounded-md border border-input bg-background p-2.5 font-mono text-xs focus:outline-none focus:ring-1 focus:ring-primary"
-            placeholder="Paste Group Object IDs or Distinguished Names..."
+          <textarea aria-label="Simulated Directory Group IDs (One per line)"
+                    v-model="testInputGroups"
+                    rows="5"
+                    class="mt-1.5 w-full rounded-md border border-input bg-background p-2.5 font-mono text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                    placeholder="Paste Group Object IDs or Distinguished Names..."
           />
           <div class="flex gap-2 mt-2">
             <Button size="sm" @click="runEvaluationTest" :disabled="evaluating">

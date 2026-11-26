@@ -143,11 +143,11 @@ onUnmounted(() => {
     <!-- Top TV Header Bar -->
     <header class="flex items-center justify-between pb-4 border-b border-slate-800">
       <div class="flex items-center gap-4">
-        <NuxtLink to="/dashboard/tickets">
-          <Button variant="ghost" size="icon" class="rounded-lg h-10 w-10 text-slate-400 hover:text-white hover:bg-slate-900">
-            <ArrowLeft class="size-5" />
-          </Button>
-        </NuxtLink>
+        <Button as-child variant="ghost" size="icon" class="rounded-lg h-10 w-10 text-slate-400 hover:text-white hover:bg-slate-900">
+          <NuxtLink to="/dashboard/tickets" aria-label="Back to tickets">
+            <ArrowLeft class="size-5" aria-hidden="true" />
+          </NuxtLink>
+        </Button>
         <div class="flex items-center gap-3">
           <Tv class="size-6 shrink-0 text-muted-foreground" />
           <div>
@@ -181,7 +181,7 @@ onUnmounted(() => {
 
         <!-- Carousel Play / Pause & Timer -->
         <div class="flex items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-lg font-mono text-xs">
-          <button @click="toggleAutoRotate" class="text-slate-300 hover:text-white">
+          <button type="button" :aria-label="isAutoRotating ? 'Pause view rotation' : 'Resume view rotation'" :title="isAutoRotating ? 'Pause view rotation' : 'Resume view rotation'" @click="toggleAutoRotate" class="text-slate-300 hover:text-white">
             <Pause v-if="isAutoRotating" class="size-4" />
             <Play v-else class="size-4 text-emerald-400" />
           </button>
@@ -189,7 +189,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Fullscreen -->
-        <Button variant="ghost" size="icon" @click="toggleFullscreen" class="rounded-lg h-10 w-10 text-slate-300 hover:text-white hover:bg-slate-900">
+        <Button variant="ghost" size="icon" :aria-label="isFullscreen ? 'Leave full screen' : 'Full screen'" :title="isFullscreen ? 'Leave full screen' : 'Full screen'" @click="toggleFullscreen" class="rounded-lg h-10 w-10 text-slate-300 hover:text-white hover:bg-slate-900">
           <Minimize v-if="isFullscreen" class="size-5" />
           <Maximize v-else class="size-5" />
         </Button>

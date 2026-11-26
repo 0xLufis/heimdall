@@ -440,15 +440,15 @@ function handleImportJson(event: Event) {
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-lg bg-muted/30 border border-border">
               <div class="space-y-1.5 md:col-span-2">
                 <Label class="text-xs font-medium text-muted-foreground">Recipe Name</Label>
-                <Input v-model="editorForm.name" class="bg-background border-border text-foreground text-xs font-semibold h-9 rounded-lg" />
+                <Input aria-label="Recipe Name" v-model="editorForm.name" class="bg-background border-border text-foreground text-xs font-semibold h-9 rounded-lg" />
               </div>
               <div class="space-y-1.5">
                 <Label class="text-xs font-medium text-muted-foreground">Recipe Version</Label>
-                <Input v-model="editorForm.version" class="bg-background border-border text-foreground font-mono text-xs h-9 rounded-lg" />
+                <Input aria-label="Recipe Version" v-model="editorForm.version" class="bg-background border-border text-foreground font-mono text-xs h-9 rounded-lg" />
               </div>
               <div class="space-y-1.5 md:col-span-2">
                 <Label class="text-xs font-medium text-muted-foreground">Description</Label>
-                <Input v-model="editorForm.description" class="bg-background border-border text-foreground text-xs h-9 rounded-lg" />
+                <Input aria-label="Description" v-model="editorForm.description" class="bg-background border-border text-foreground text-xs h-9 rounded-lg" />
               </div>
               <div class="space-y-1.5">
                 <Label class="text-xs font-medium text-muted-foreground">Target OS Platform</Label>
@@ -489,10 +489,10 @@ function handleImportJson(event: Event) {
                       <span class="size-6 rounded-md bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center text-xs font-mono font-medium">
                         {{ idx + 1 }}
                       </span>
-                      <Input v-model="dp.name" placeholder="Probe Name" class="bg-background border-border text-foreground font-medium h-8 w-56 text-xs rounded-md" />
-                      <Input v-model="dp.pathOrSymbol" placeholder="Path / Symbol / WMI Query" class="bg-background border-border text-foreground font-mono text-xs h-8 flex-1 min-w-[200px] rounded-md" />
+                      <Input v-model="dp.name" placeholder="Probe Name" :aria-label="`Probe ${idx + 1} name`" class="bg-background border-border text-foreground font-medium h-8 w-56 text-xs rounded-md" />
+                      <Input v-model="dp.pathOrSymbol" placeholder="Path / Symbol / WMI Query" :aria-label="`Probe ${idx + 1} path, symbol or WMI query`" class="bg-background border-border text-foreground font-mono text-xs h-8 flex-1 min-w-[200px] rounded-md" />
                     </div>
-                    <Button variant="ghost" size="icon" @click="removeProbe(idx)" class="text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 h-7 w-7 rounded-md">
+                    <Button variant="ghost" size="icon" :aria-label="`Remove probe ${idx + 1}`" :title="`Remove probe ${idx + 1}`" @click="removeProbe(idx)" class="text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 h-7 w-7 rounded-md">
                       <Trash2 class="size-3.5" />
                     </Button>
                   </div>
@@ -537,6 +537,7 @@ function handleImportJson(event: Event) {
                         <Input
                           v-if="dp.deadband.deadbandType === 'Percentage' || dp.deadband.deadbandType === 'Absolute'"
                           v-model.number="dp.deadband.deadbandValue"
+                          aria-label="Deadband value"
                           type="number"
                           step="0.1"
                           class="h-8 w-16 bg-background border-border text-foreground text-xs text-center rounded-md"

@@ -399,11 +399,11 @@ onMounted(async () => {
     <!-- Header with Breadcrumb and Actions -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
       <div class="flex items-center gap-3">
-        <NuxtLink to="/dashboard/tickets">
-          <Button variant="ghost" size="icon" class="rounded-lg h-9 w-9 text-muted-foreground hover:text-foreground">
-            <ArrowLeft class="size-4" />
-          </Button>
-        </NuxtLink>
+        <Button as-child variant="ghost" size="icon" class="rounded-lg h-9 w-9 text-muted-foreground hover:text-foreground">
+          <NuxtLink to="/dashboard/tickets" aria-label="Back to tickets">
+            <ArrowLeft class="size-4" aria-hidden="true" />
+          </NuxtLink>
+        </Button>
         <div>
           <div class="flex items-center gap-2.5">
             <h1 class="text-2xl font-bold tracking-tight text-foreground">
@@ -598,6 +598,7 @@ onMounted(async () => {
                 variant="ghost"
                 size="icon"
                 @click="openEditForm(tmpl)"
+                :aria-label="`Edit ${tmpl.errorCode}`"
                 class="size-7 rounded-md text-muted-foreground hover:text-foreground"
                 title="Edit Template"
               >
@@ -675,7 +676,7 @@ onMounted(async () => {
               {{ isEditing ? 'Edit Ticket Template' : 'Create 4-Tier Ticket Template' }}
             </h3>
           </div>
-          <Button variant="ghost" size="icon" class="size-7 rounded-lg text-muted-foreground" @click="showForm = false">
+          <Button variant="ghost" size="icon" class="size-7 rounded-lg text-muted-foreground" aria-label="Close the form" @click="showForm = false">
             <X class="size-4" />
           </Button>
         </div>
@@ -816,7 +817,7 @@ onMounted(async () => {
           <History class="size-4 text-primary" />
           <h3 class="text-sm font-bold text-foreground">Version history: <span class="font-mono">{{ historyTemplate.errorCode }}</span></h3>
         </div>
-        <Button variant="ghost" size="icon" class="size-7 rounded-lg text-muted-foreground" @click="historyTemplate = null">
+        <Button variant="ghost" size="icon" class="size-7 rounded-lg text-muted-foreground" aria-label="Close the history" @click="historyTemplate = null">
           <X class="size-4" />
         </Button>
       </div>

@@ -78,7 +78,7 @@ defineExpose({ insert, goToLine, check })
       ref="textarea"
       :value="modelValue"
       :rows="rows"
-      class="w-full resize-y border-none bg-muted/20 p-4 font-mono text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none"
+      class="w-full resize-y border-none bg-muted/20 p-4 font-mono text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       placeholder="-- Write sandboxed Lua code here..."
       spellcheck="false"
       :aria-invalid="errors.length > 0"
