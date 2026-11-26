@@ -297,6 +297,8 @@ const ruleForm = reactive({
   target: '',
   categoryFilter: '',
   technicianName: '',
+  /** User id of the dedicated person (the backend's `TechnicianId`): picked from the candidates, or the caller. */
+  technicianId: '',
   technicianEmail: '',
   backupTechnician: '',
   role: 'Group Leader' as 'Shift Leader' | 'Group Leader' | 'Manager' | 'Engineer' | 'Technician'
@@ -305,6 +307,7 @@ const ruleForm = reactive({
 watch([() => user.value, dedicationTier], () => {
   if (dedicationTier.value === 'self') {
     ruleForm.technicianName = user.value?.name || ''
+    ruleForm.technicianId = user.value?.id || ''
     ruleForm.technicianEmail = user.value?.email || ''
     ruleForm.role = userRole.value === 'technician' ? 'Technician' : 'Engineer'
   } else if (dedicationTier.value === 'shift') {
@@ -325,6 +328,7 @@ function openAddRule() {
 
   if (dedicationTier.value === 'self') {
     ruleForm.technicianName = user.value?.name || ''
+    ruleForm.technicianId = user.value?.id || ''
     ruleForm.technicianEmail = user.value?.email || ''
     ruleForm.role = userRole.value === 'technician' ? 'Technician' : 'Engineer'
     ruleForm.target = ''
@@ -333,6 +337,7 @@ function openAddRule() {
   } else if (dedicationTier.value === 'shift') {
     ruleForm.scopeType = 'Machine'
     ruleForm.technicianName = ''
+    ruleForm.technicianId = ''
     ruleForm.technicianEmail = ''
     ruleForm.role = 'Shift Leader'
     ruleForm.target = ''
@@ -340,6 +345,7 @@ function openAddRule() {
     ruleForm.backupTechnician = ''
   } else {
     ruleForm.technicianName = ''
+    ruleForm.technicianId = ''
     ruleForm.technicianEmail = ''
     ruleForm.role = dedicationTier.value === 'group' ? 'Group Leader' : 'Manager'
     ruleForm.target = ''
@@ -452,21 +458,26 @@ async function saveRule() {
     ruleError.value = 'Target and technician name are required.'
     return
   }
+  // The backend dedicates a user by id; a free-text name names nobody.
+  if (!ruleForm.technicianId) {
+    ruleError.value = 'Pick the technician from the list.'
+    return
+  }
   ruleSubmitting.value = true
   ruleError.value = null
   try {
-    await $fetch('/api/technicians/rules', {
+    // The backend checks who may dedicate whom (DedicationGovernance) from the session, never from the body.
+    await apiV1('Technician/rules', {
       method: 'POST',
       body: {
+        name: `${ruleForm.target} -> ${ruleForm.technicianName}`,
         scopeType: ruleForm.scopeType,
-        target: ruleForm.target,
         targetId: ruleForm.target,
         categoryFilter: ruleForm.categoryFilter || undefined,
+        technicianId: ruleForm.technicianId,
         technicianName: ruleForm.technicianName,
         technicianEmail: ruleForm.technicianEmail || undefined,
-        backupTechnician: ruleForm.backupTechnician || undefined,
-        role: ruleForm.role
-        // The caller (role, id, name) comes from the session server-side.
+        backupTechnicianName: ruleForm.backupTechnician || undefined
       }
     })
     showAddRule.value = false
@@ -1124,6 +1135,8 @@ const scopeColor: Record<string, string> = {
                   placeholder="Select technician..."
                   category-label="Technicians"
                   :query-fn="queryTechnicians"
+                  @select="item => { ruleForm.technicianId = 'isCustom' in item ? '' : item.id }"
+                  @clear="ruleForm.technicianId = ''"
                 />
               </div>
 

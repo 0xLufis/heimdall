@@ -2,9 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { useActionQr } from '../../../src/frontend/web/app/composables/useActionQr'
 import SearchableTargetCombobox from '../../../src/frontend/web/app/components/common/SearchableTargetCombobox.vue'
-import {
-  validateDedicationGovernance
-} from '../../../src/frontend/web/server/utils/technicianRulesStore'
+// The dedication governance (who may dedicate whom) is enforced by the backend now:
+// Security/DedicationGovernance.cs, TechnicianRuleGovernanceTests.
 import { useTestDatabase } from '~~/vitest.database'
 
 // The code under test writes Better-Auth profiles: open the test database before the tests.
@@ -108,131 +107,6 @@ describe('Action QR Composable & Role Dedication Governance Suite', () => {
       expect(qr.stationId.value).toBe('STATION-OP10-01')
       expect(qr.machineType.value).toBe('Milling')
       expect(qr.groupId.value).toBe('grp-line06')
-    })
-  })
-
-  describe('Multi-Tier Role Dedication Governance', () => {
-    it('Tier 1: Engineers & Technicians can ONLY dedicate themselves', () => {
-      // Self assignment is permitted
-      const selfCheck = validateDedicationGovernance({
-        callerRole: 'engineer',
-        callerUserName: 'Engineer Sally',
-        callerUserId: 'usr-sally',
-        technicianName: 'Engineer Sally',
-        scopeType: 'technology'
-      })
-      expect(selfCheck.authorized).toBe(true)
-
-      // Attempting to dedicate someone else is rejected
-      const foreignCheck = validateDedicationGovernance({
-        callerRole: 'engineer',
-        callerUserName: 'Engineer Sally',
-        callerUserId: 'usr-sally',
-        technicianName: 'István Kovács',
-        scopeType: 'machine'
-      })
-      expect(foreignCheck.authorized).toBe(false)
-      expect(foreignCheck.error).toContain('Engineers and technicians can only dedicate themselves')
-
-      // Technician dedicating another person also rejected
-      const techCheck = validateDedicationGovernance({
-        callerRole: 'technician',
-        callerUserName: 'István Kovács',
-        callerUserId: 'usr-kovacs',
-        technicianName: 'Gábor Varga',
-        scopeType: 'machine'
-      })
-      expect(techCheck.authorized).toBe(false)
-      expect(techCheck.error).toContain('Engineers and technicians can only dedicate themselves')
-    })
-
-    it('Tier 2: Shift Leaders can dedicate technicians from their shift, but NOT engineers or technology scope', () => {
-      // Shift leader dedicating technician to machine is authorized
-      const shiftValid = validateDedicationGovernance({
-        callerRole: 'shift_leader',
-        callerUserName: 'Shift Leader Ferenc',
-        technicianName: 'István Kovács',
-        scopeType: 'machine'
-      })
-      expect(shiftValid.authorized).toBe(true)
-
-      // Shift leader attempting to assign an Engineer is rejected
-      const assignEng = validateDedicationGovernance({
-        callerRole: 'shift_leader',
-        callerUserName: 'Shift Leader Ferenc',
-        technicianName: 'Engineer Sally',
-        scopeType: 'machine'
-      })
-      expect(assignEng.authorized).toBe(false)
-      expect(assignEng.error).toContain('Shift leaders can only dedicate shift technicians')
-
-      // Shift leader attempting to assign technology scope is rejected
-      const techScope = validateDedicationGovernance({
-        callerRole: 'shift_leader',
-        callerUserName: 'Shift Leader Ferenc',
-        technicianName: 'István Kovács',
-        scopeType: 'technology'
-      })
-      expect(techScope.authorized).toBe(false)
-      expect(techScope.error).toContain('Shift leaders can only dedicate technicians to stations and lines, not technology-wide')
-    })
-
-    it('Tier 3: Group Leaders can dedicate both engineers & technicians to stations, lines AND technologies', () => {
-      // Group leader dedicating engineer to technology domain is authorized
-      const glTech = validateDedicationGovernance({
-        callerRole: 'group_leader',
-        callerUserName: 'Engineer Orwell',
-        technicianName: 'Engineer Sally',
-        scopeType: 'technology'
-      })
-      expect(glTech.authorized).toBe(true)
-
-      // Group leader dedicating technician to line group is authorized
-      const glLine = validateDedicationGovernance({
-        callerRole: 'group_leader',
-        callerUserName: 'Engineer Orwell',
-        technicianName: 'István Kovács',
-        scopeType: 'group'
-      })
-      expect(glLine.authorized).toBe(true)
-
-      // Group leader dedicating technician to station machine is authorized
-      const glMachine = validateDedicationGovernance({
-        callerRole: 'group_leader',
-        callerUserName: 'Engineer Orwell',
-        technicianName: 'Gábor Varga',
-        scopeType: 'machine'
-      })
-      expect(glMachine.authorized).toBe(true)
-
-      // Group leader attempting to assign plant management is rejected
-      const glManager = validateDedicationGovernance({
-        callerRole: 'group_leader',
-        callerUserName: 'Engineer Orwell',
-        technicianName: 'András Molnár (Plant Manager)',
-        scopeType: 'technology'
-      })
-      expect(glManager.authorized).toBe(false)
-      expect(glManager.error).toContain('Group leaders cannot assign plant management')
-    })
-
-    it('Tier 4: Engineering Managers have full cross-cutting authority', () => {
-      // Manager can dedicate any person to any technology or group
-      const mgrAll = validateDedicationGovernance({
-        callerRole: 'manager',
-        callerUserName: 'András Molnár (Plant Manager)',
-        technicianName: 'Engineer Orwell',
-        scopeType: 'technology'
-      })
-      expect(mgrAll.authorized).toBe(true)
-
-      const mgrGroup = validateDedicationGovernance({
-        callerRole: 'manager',
-        callerUserName: 'András Molnár (Plant Manager)',
-        technicianName: 'István Kovács',
-        scopeType: 'group'
-      })
-      expect(mgrGroup.authorized).toBe(true)
     })
   })
 

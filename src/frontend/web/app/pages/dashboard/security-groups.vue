@@ -232,12 +232,13 @@ async function createMapping() {
   loading.value = true
   error.value = ''
   try {
-    await $fetch('/api/security-groups/mappings', {
+    // The backend records the signed-in administrator as requester and approver.
+    await apiV1('SecurityGroupMapping', {
       method: 'POST',
       body: {
         identityProvider: newIdp.value,
-        groupIdentifier: newGroupId.value,
-        displayName: newDisplayName.value,
+        groupIdentifier: newGroupId.value.trim(),
+        displayName: newDisplayName.value.trim(),
         mappedRole: newMappedRole.value,
         organizationId: newOrgId.value || null,
         isEnabled: true

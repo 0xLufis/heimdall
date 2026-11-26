@@ -39,7 +39,6 @@ import { pickDefaultOrganization, evictBackendSessionCache } from '~~/server/uti
 import usersHandler from '~~/server/api/users.get'
 import organizationsHandler from '~~/server/api/organizations.get'
 import membersHandler from '~~/server/api/organizations/[id]/members.get'
-import mappingsCreateHandler from '~~/server/api/security-groups/mappings/index.post'
 import evaluateHandler from '~~/server/api/security-groups/evaluate.post'
 
 const ORIGINAL_ENV = { ...process.env }
@@ -233,7 +232,6 @@ describe('identity BFF routes are no longer anonymous', () => {
     ['GET /api/users', usersHandler],
     ['GET /api/organizations', organizationsHandler],
     ['GET /api/organizations/:id/members', membersHandler],
-    ['POST /api/security-groups/mappings', mappingsCreateHandler],
     ['POST /api/security-groups/evaluate', evaluateHandler]
   ]
 

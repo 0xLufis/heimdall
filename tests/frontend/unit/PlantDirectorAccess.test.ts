@@ -71,17 +71,11 @@ describe('plant director: no system administration', () => {
   it('BFF system administration routes ask for a policy the plant director does not hold', () => {
     const server = path.resolve(__dirname, '../../../src/frontend/web/server/api')
     const routes: Array<[string, RegExp]> = [
-      ['pki/trust-store/[id].delete.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
-      // Every write to global trust, like the backend's actions (review ui-02).
+      // Every write to global trust the BFF still serves, like the backend's actions (review ui-02); the other trust
+      // and CA writes go to /api/v1/certificatemanagement, where the backend requires SystemAdministration itself.
       ['pki/trust-store.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
-      ['pki/trust-store/[id]/disable.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
-      ['pki/trust-store/[id]/enable.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
-      ['pki/trust-store/[id]/organization.put.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
       ['pki/ca/self-signed.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
-      ['pki/ca/csr.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
-      ['pki/ca/complete.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/],
-      ['security-groups/mappings/index.post.ts', /requirePolicy\(event, 'ItAdministration'\)/],
-      ['security-groups/api-keys/index.post.ts', /requirePolicy\(event, 'ItAdministration'\)/]
+      ['pki/ca/csr.post.ts', /requirePolicy\(event, 'SystemAdministration'\)/]
     ]
     for (const [file, guard] of routes) expect(fs.readFileSync(path.join(server, file), 'utf-8'), file).toMatch(guard)
   })

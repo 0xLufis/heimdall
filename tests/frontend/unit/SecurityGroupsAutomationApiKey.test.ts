@@ -7,7 +7,6 @@ vi.mock('~~/server/utils/auth', () => ({
 }))
 vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no database in this test') } }))
 
-import mappingsCreate from '~~/server/api/security-groups/mappings/index.post'
 import automationList from '~~/server/api/v1/automation/security-groups/mappings.get'
 import automationUpsert from '~~/server/api/v1/automation/security-groups/mappings.post'
 import automationPatch from '~~/server/api/v1/automation/security-groups/mappings/[id].patch'
@@ -56,19 +55,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('security-group mappings (session, IT administration)', () => {
-  it('creates a mapping in the backend with the write DTO, naming the administrator as requester and approver', async () => {
-    answer = { id: 'm-1' }
-    await mappingsCreate(admin({ method: 'POST', body: {
-      groupIdentifier: ' CN=OT ', displayName: 'OT', mappedRole: 'engineer', requestedBy: 'attacker', id: 'forged', createdAt: 'x'
-    } }))
-    expect(calls[0]!.url).toBe('http://backend.test/api/v1/SecurityGroupMapping')
-    expect(calls[0]!.opts).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer sess-token', 'X-Organization-Id': 'org-a' } })
-    expect(calls[0]!.opts.body).toMatchObject({ groupIdentifier: 'CN=OT', requestedBy: 'it@factory.test', approvedBy: 'it@factory.test', sourceSystem: 'Heimdall Web UI' })
-    expect(calls[0]!.opts.body).not.toHaveProperty('id')
-    expect(calls[0]!.opts.body).not.toHaveProperty('createdAt')
-  })
-
+// Session mapping writes go to /api/v1/SecurityGroupMapping directly; the backend records the caller as requester
+// and approver (SecurityGroupMappingProvenanceTests). The automation routes share the write DTO below.
+describe('security-group mapping write DTO', () => {
   it('maps the ticketing alias ticketId to sourceTicketId and empties to null', () => {
     expect(toMappingWriteDto({ ticketId: 'CHG-1', organizationId: '  ', groupIdentifier: 'g' })).toMatchObject({ sourceTicketId: 'CHG-1', organizationId: null, identityProvider: 'EntraID', isEnabled: true })
   })
