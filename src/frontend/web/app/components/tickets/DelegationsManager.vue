@@ -1160,6 +1160,7 @@ const scopeColor: Record<string, string> = {
                     v-model="absenceForm.backupTechnician"
                     placeholder="Search a colleague of your organisation..."
                     category-label="Backup Support"
+                    :allow-custom="false"
                     :query-fn="queryBackupTechnicians"
                     @select="onBackupPicked"
                     @clear="absenceForm.backupTechnicianId = ''"
