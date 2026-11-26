@@ -556,14 +556,58 @@ public class DbPlantDataProvider : ILuaPlantDataProvider, ILuaWriteAccessCheck
 
     public async Task<MaintenanceTicket> CreateTicketAsync(MaintenanceTicket ticket, CancellationToken cancellationToken = default)
     {
-        // A script's ticket belongs to the scope the script runs in (no organisation in the platform scope).
-        // A tenant user without an organisation (sentinel scope) files tickets without one.
+        // A script's ticket belongs to the scope the script runs in. A tenant user without an organisation (sentinel
+        // scope) files tickets without one.
         var scope = _context.CurrentOrganizationId;
         if (scope != null) ticket.OrganizationId = scope == NoOrganizationScope ? null : scope;
         if (OutsideTargets(ticket.MachineId, "tickets.create"))
         {
             throw new LuaAccessDeniedException("tickets.create refused: the schedule is confined to its target stations and the ticket names none of them.");
         }
+
+        // A station of an organisation files its tickets in that organisation (review r10, finding 1). A global
+        // script runs in the platform scope, which writes only rows without an organisation, so its threshold
+        // tickets used to be stored without one: every tenant saw another plant's alarms as shared tickets, and the
+        // shared counter repeated the organisation's ticket numbers. Now such a ticket goes to the station's
+        // organisation; the run-as user still needs tickets.write for that organisation (the system user of the
+        // premade scripts holds it plant-wide). Only this one row is written outside the platform write scope.
+        string? stationOrganization;
+        try
+        {
+            stationOrganization = await Heimdall.Infrastructure.Repositories.MaintenanceTicketRepository
+                .OrganizationForStationAsync(_context, ticket.MachineId, ticket.OrganizationId, cancellationToken);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new LuaAccessDeniedException($"tickets.create refused: {ex.Message}");
+        }
+        var platformRunForStation = scope == null && ticket.OrganizationId == null && stationOrganization != null;
+        ticket.OrganizationId = stationOrganization;
+
+        if (platformRunForStation)
+        {
+            if (_access != null && !_access.Allows(LuaAccessRights.TicketsWrite, ticket.OrganizationId))
+            {
+                _logger.LogWarning("Lua tickets.create refused: {Reason}", _access.Refusals[^1]);
+                throw new LuaAccessDeniedException(_access.Refusals[^1]);
+            }
+            // Nothing else may ride along on this save outside the write scope.
+            if (_context.ChangeTracker.HasChanges())
+            {
+                throw new LuaAccessDeniedException("tickets.create refused: the run has unsaved changes outside its write scope.");
+            }
+            var enforce = _context.EnforceWriteScope;
+            _context.EnforceWriteScope = false;
+            try
+            {
+                return await _ticketRepository.CreateAsync(ticket);
+            }
+            finally
+            {
+                _context.EnforceWriteScope = enforce;
+            }
+        }
+
         if (Denied(LuaAccessRights.TicketsWrite, ticket.OrganizationId, "tickets.create"))
         {
             throw new LuaAccessDeniedException(_access!.Refusals[^1]);

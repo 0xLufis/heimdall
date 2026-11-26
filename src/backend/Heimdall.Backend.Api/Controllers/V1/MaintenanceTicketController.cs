@@ -226,6 +226,22 @@ public class MaintenanceTicketController : ControllerBase
         {
             ticket.OrganizationId = scope == Heimdall.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel ? null : scope;
         }
+        else if (_dbContextFactory != null && ticket.MachineId != null)
+        {
+            // Unscoped (platform administrator, the development kiosk): the ticket belongs to its station's
+            // organisation, so the assignee check below and the number are that organisation's. The repository
+            // applies the same rule (and refuses a body organisation that is not the station's).
+            await using var db = await _dbContextFactory.CreateDbContextAsync();
+            try
+            {
+                ticket.OrganizationId = await Heimdall.Infrastructure.Repositories.MaintenanceTicketRepository
+                    .OrganizationForStationAsync(db, ticket.MachineId, ticket.OrganizationId);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput, ex.Message));
+            }
+        }
 
         // The reporter is the caller, never the body.
         ticket.CreatedBy = User.DisplayNameOrId();

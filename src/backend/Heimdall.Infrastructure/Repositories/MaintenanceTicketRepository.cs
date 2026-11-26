@@ -84,6 +84,30 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
             throw new ArgumentException($"Component '{componentId}' was not found.");
     }
 
+    /// <summary>
+    /// The organisation a new ticket on <paramref name="machineId"/> belongs to: a station of an organisation files
+    /// its tickets in that organisation, also when the caller has no scope of its own (a platform-scope Lua script, the
+    /// development kiosk, a platform administrator who named no organisation). Before, such tickets were stored
+    /// without one: every tenant saw them as shared rows and they were numbered from the shared counter, so their
+    /// numbers repeated the station organisation's own (review r10, finding 1). A ticket that names another
+    /// organisation than its station's is refused (<see cref="ArgumentException"/>). The station is read through
+    /// <paramref name="context"/>'s tenant filter: a station the caller cannot see changes nothing (the link check
+    /// refuses it). A station without an organisation keeps <paramref name="requested"/>.
+    /// </summary>
+    public static async Task<string?> OrganizationForStationAsync(AppDbContext context, Guid? machineId, string? requested, CancellationToken cancellationToken = default)
+    {
+        if (machineId is not { } id) return requested;
+        var stationOrganization = await context.Machines.AsNoTracking()
+            .Where(m => m.Id == id)
+            .Select(m => m.OrganizationId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(stationOrganization)) return requested;
+        if (string.IsNullOrWhiteSpace(requested)) return stationOrganization;
+        if (!string.Equals(requested, stationOrganization, StringComparison.Ordinal))
+            throw new ArgumentException($"Machine '{id}' belongs to another organisation than the ticket.");
+        return requested;
+    }
+
     public async Task<MaintenanceTicket> CreateAsync(MaintenanceTicket ticket)
     {
         // Request bodies bind to the entity: navigation graphs would be inserted with it (machines, client PCs,
@@ -96,6 +120,7 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         ticket.Attachments = new();
         ticket.TicketNumber = null;
         await EnsureLinksVisibleAsync(ticket);
+        ticket.OrganizationId = await OrganizationForStationAsync(_context, ticket.MachineId, ticket.OrganizationId);
         if (ticket.Id == Guid.Empty)
         {
             ticket.Id = Guid.NewGuid();
