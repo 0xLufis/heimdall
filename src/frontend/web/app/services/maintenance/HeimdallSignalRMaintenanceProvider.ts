@@ -361,6 +361,11 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
         uploadedAt: a.uploadedAt || a.UploadedAt || new Date().toISOString()
       })),
       metadata: raw.metadata || raw.Metadata,
+      // Kept when the source carries them (the BFF list and read do): the drawer's audit trail and the ticket
+      // page's timeline read them; a live update without them must not blank them (r10).
+      ...(Array.isArray(raw.changeHistory) ? { changeHistory: raw.changeHistory } : {}),
+      ...(raw.startedAt ? { startedAt: raw.startedAt } : {}),
+      ...(typeof raw.isLineStop === 'boolean' ? { isLineStop: raw.isLineStop } : {}),
       // Only when present (the BFF list, the backend's link notifications): a live update without it keeps the count.
       ...(blockingTaskCountOf(raw) !== undefined ? { blockingTaskCount: blockingTaskCountOf(raw) } : {})
     }

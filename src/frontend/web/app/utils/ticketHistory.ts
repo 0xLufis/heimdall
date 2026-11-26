@@ -6,6 +6,7 @@
  */
 
 import { ticketStatus } from './stationStatus'
+import { enumLabel } from './enumLabels'
 
 /** The note the backend writes on every status change (`PATCH /status`); it says nothing the title does not. */
 const GENERIC_STATUS_NOTE = 'Status changed'
@@ -46,6 +47,8 @@ export interface TimelineTicket<C extends TimelineComment = TimelineComment> {
   escalationReason?: string | null
   escalationClosedAt?: string | null
   escalationClosedBy?: string | null
+  pendingReason?: string | null
+  pendingDetails?: string | null
   comments?: C[] | null
   changeHistory?: Array<{ id?: string; timestamp?: string; changedBy?: string; field?: string; oldValue?: unknown; newValue?: unknown; note?: string }> | null
 }
@@ -67,18 +70,53 @@ export function ticketTimeline<C extends TimelineComment>(ticket: TimelineTicket
   event('resolved', ticket.resolvedAt, ticket.status === 'Closed' ? 'Closed' : ticket.status === 'Resolved' ? 'Resolved' : 'Last resolved or closed')
   event('escalated', ticket.escalatedAt, 'Escalated', ticket.escalatedBy, ticket.escalationReason)
   event('deescalated', ticket.escalationClosedAt, 'Escalation ended', ticket.escalationClosedBy)
-  for (const [i, change] of (ticket.changeHistory ?? []).entries()) {
+  // The history records a status change without the pending reason; the ticket keeps the reason of its current
+  // hold. It is shown on the change that started that hold (the last one into Pending), never on earlier ones.
+  const history = ticket.changeHistory ?? []
+  const currentHoldIndex = ticket.status === 'Pending'
+    ? history.reduce((last, change, i) => (change.field === 'status' && change.newValue === 'Pending' ? i : last), -1)
+    : -1
+  const reason = ticket.pendingReason && ticket.pendingReason !== 'None' ? enumLabel(ticket.pendingReason) : ''
+  const holdText = [reason, ticket.pendingDetails ?? ''].filter(Boolean).join(': ')
+  for (const [i, change] of history.entries()) {
     const field = historyFieldLabel(change.field)
     const isStatus = change.field === 'status'
     const statusText = (value: unknown) => (value === null || value === undefined || value === '' ? 'none' : ticketStatus(String(value)).label)
     const title = isStatus
       ? `Status ${statusText(change.oldValue)} → ${statusText(change.newValue)}`
       : `Changed ${field}: ${historyValueText(change.oldValue)} → ${historyValueText(change.newValue)}`
-    const detail = isStatus && change.note === GENERIC_STATUS_NOTE ? null : change.note
+    const note = isStatus && change.note === GENERIC_STATUS_NOTE ? null : change.note
+    const detail = i === currentHoldIndex && holdText ? [note, holdText].filter(Boolean).join(' · ') : note
     event(`change-${change.id ?? i}`, change.timestamp, title, change.changedBy, detail)
   }
   for (const comment of ticket.comments ?? []) {
     if (comment.createdAt) entries.push({ kind: 'comment', id: `comment-${comment.id}`, at: comment.createdAt, comment })
   }
   return entries.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+}
+
+interface MergeableTicket {
+  changeHistory?: unknown[] | null
+  comments?: unknown[] | null
+  attachments?: unknown[] | null
+}
+
+/**
+ * The ticket page's copy after a row of the shared ticket list changed. List rows (the BFF list, SignalR updates)
+ * carry fewer fields than the ticket read: no change history, often no notes or attachments, no start time. The
+ * row's defined fields win (status, assignee, priority: the live state), a field the row leaves out keeps the
+ * page's value, and the history, notes and attachments are replaced only by a list that is at least as long, so a
+ * reload of the list never empties the timeline.
+ */
+export function mergeListRowIntoTicket<T extends MergeableTicket>(ticket: T, row: Partial<T>): T {
+  const merged: Record<string, unknown> = { ...ticket }
+  for (const [key, value] of Object.entries(row)) {
+    if (value === undefined) continue
+    if (key === 'changeHistory' || key === 'comments' || key === 'attachments') {
+      const current = (ticket as Record<string, unknown>)[key]
+      if (Array.isArray(current) && (!Array.isArray(value) || value.length < current.length)) continue
+    }
+    merged[key] = value
+  }
+  return merged as T
 }

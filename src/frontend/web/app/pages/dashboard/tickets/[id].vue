@@ -22,7 +22,6 @@ import {
   X,
   Play,
   RotateCcw,
-  ExternalLink,
   MessageSquare,
   Activity,
   QrCode,
@@ -47,9 +46,10 @@ import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import DynamicUiExtensions from '~/components/lua/DynamicUiExtensions.vue'
 import MentionTextarea from '~/components/tasks/MentionTextarea.vue'
 import { mentionsAsPlainText } from '~/utils/taskMentions'
-import { ticketTimeline } from '~/utils/ticketHistory'
+import { mergeListRowIntoTicket, ticketTimeline } from '~/utils/ticketHistory'
 import { apiV1 } from '~/utils/apiV1'
 import ReadOnlyNotice from '~/components/common/ReadOnlyNotice.vue'
+import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
 import { useRowWriteAccess } from '~/composables/useRowWriteAccess'
 import { candidatePickerItems } from '~/utils/technicianCandidates'
 import SearchableTargetCombobox, { type TargetItem } from '~/components/common/SearchableTargetCombobox.vue'
@@ -88,6 +88,8 @@ const escalationPanel = ref<InstanceType<typeof TicketEscalationPanel> | null>(n
  * copy made the panel reload before the server had applied the change and show the previous step (r9 C1).
  */
 const serverRevision = ref('')
+/** `updatedAt` of the ticket as the server last answered it (the list watch reloads on a newer row). */
+const serverUpdatedAt = ref('')
 
 const showResolveForm = ref(false)
 const resolutionNote = ref('')
@@ -121,6 +123,7 @@ async function loadTicket() {
     const res = await $fetch<{ ticket: MaintenanceTicket }>(`/api/tickets/${encodeURIComponent(ticketId.value)}`)
     if (res && res.ticket) {
       localTicket.value = res.ticket
+      serverUpdatedAt.value = res.ticket.updatedAt
       serverRevision.value = `${res.ticket.status}|${res.ticket.priority}|${res.ticket.isLineStop}|${res.ticket.isEscalated}|${res.ticket.updatedAt}`
       // Sync into global state if missing
       const idx = tickets.value.findIndex(t => t.id === res.ticket.id)
@@ -150,17 +153,56 @@ watch(ticketId, () => {
   loadTicket()
 })
 
-// Watch global tickets updates from SignalR
+// Watch the shared ticket list (SignalR updates, optimistic status changes, list reloads). Its entries are list
+// rows: they carry no change history, start time or notes, so copying one over the page's ticket emptied the
+// timeline after every list reload (r10: the status changes vanished after a reload). The row's fields are merged
+// over the page's copy, the detail-only fields are kept, and a row newer than the server's last answer reloads the
+// ticket so the history of a change made elsewhere appears too.
+let reloadRequestedFor = ''
 watch(
   tickets,
   (list) => {
     const fresh = list.find(t => t.id === ticketId.value)
-    if (fresh) {
-      localTicket.value = JSON.parse(JSON.stringify(fresh))
+    if (!fresh || !localTicket.value) return
+    localTicket.value = mergeListRowIntoTicket(localTicket.value, JSON.parse(JSON.stringify(fresh)))
+    const freshAt = Date.parse(fresh.updatedAt)
+    const serverAt = Date.parse(serverUpdatedAt.value)
+    if (Number.isFinite(freshAt) && Number.isFinite(serverAt) && freshAt > serverAt && reloadRequestedFor !== fresh.updatedAt) {
+      reloadRequestedFor = fresh.updatedAt
+      void loadTicket()
     }
   },
   { deep: true }
 )
+
+// ── Station facts ───────────────────────────────────────────────────────────
+// The ticket carries the station's id and name only; type, line and controller come from the station record
+// (r10: the card showed the station's UUID and "—" for a station that has a controller, a type and a line).
+const stationRecord = ref<Record<string, any> | null>(null)
+watch(() => localTicket.value?.stationId, async (id) => {
+  stationRecord.value = null
+  if (!id) return
+  try {
+    const record = await apiV1<Record<string, any>>(`Machine/${encodeURIComponent(id)}`)
+    if (localTicket.value?.stationId === id) stationRecord.value = record
+  } catch {
+    // Not readable (another organisation's station, or gone): the card shows what the ticket itself carries.
+  }
+}, { immediate: true })
+const stationFacts = computed(() => {
+  const ticket = localTicket.value
+  const record = stationRecord.value
+  const controllers: Array<{ id?: string, hostname?: string, name?: string }> = Array.isArray(record?.controllers) ? record!.controllers : []
+  const controllerNames = controllers.map(c => c.hostname || c.name).filter(Boolean) as string[]
+  const lineName = typeof record?.lineGroup === 'string' ? record.lineGroup : record?.lineGroup?.name
+  return {
+    name: record?.customIdentifier || record?.name || ticket?.stationName || null,
+    controller: ticket?.controllerName || controllerNames.join(', ') || null,
+    machineType: record?.machineType || ticket?.machineType || null,
+    lineName: lineName || null,
+    lineId: record?.lineGroupId || ticket?.groupId || null
+  }
+})
 
 // ── Activity timeline ───────────────────────────────────────────────────────
 const timeline = computed(() => (localTicket.value ? ticketTimeline(localTicket.value) : []))
@@ -218,6 +260,31 @@ async function handleStartWork() {
   }
 }
 
+/**
+ * Pending -> In progress. Resume keeps the assignee: a ticket handed over while Pending stays with the person it was
+ * handed to (r10: Resume silently took it back). Only an unassigned ticket goes to the caller, as Start does; taking
+ * over another person's ticket is the separate "Take over and resume" action.
+ */
+const isUnassigned = computed(() => {
+  const name = localTicket.value?.assignedTechnicianName
+  return !name || name === 'Unassigned'
+})
+const assignedToSomeoneElse = computed(() => !isUnassigned.value && localTicket.value?.assignedTechnicianName !== currentUser.value)
+
+async function handleResume(takeOver = false) {
+  if (!localTicket.value) return
+  isChangingStatus.value = true
+  try {
+    await updateStatus(localTicket.value.id, 'InProgress', takeOver || isUnassigned.value ? currentUser.value : undefined)
+    toast.success(takeOver ? `Work resumed; the ticket is now assigned to ${currentUser.value}.` : 'Work resumed. Status changed to In progress.')
+    await loadTicket()
+  } catch (err) {
+    toast.error(fetchErrorMessage(err, 'The ticket could not be resumed.'))
+  } finally {
+    isChangingStatus.value = false
+  }
+}
+
 async function handleConfirmPending() {
   if (!localTicket.value) return
   isChangingStatus.value = true
@@ -235,21 +302,19 @@ async function handleConfirmPending() {
 }
 
 async function handleConfirmResolve() {
-  if (!localTicket.value) return
+  // The resolution note is required (r9 D2): the button stays disabled without it, and a call without one is refused.
+  if (!localTicket.value || !resolutionNote.value.trim()) return
   isChangingStatus.value = true
   try {
-    // Add resolution comment if note entered
-    if (resolutionNote.value.trim()) {
-      await $fetch(`/api/tickets/${localTicket.value.id}/comments`, {
-        method: 'POST',
-        body: {
-          authorName: currentUser.value,
-          content: `Resolution Summary: ${resolutionNote.value.trim()}`
-        }
-      })
-    }
+    await $fetch(`/api/tickets/${localTicket.value.id}/comments`, {
+      method: 'POST',
+      body: {
+        authorName: currentUser.value,
+        content: `Resolution Summary: ${resolutionNote.value.trim()}`
+      }
+    })
 
-    await updateStatus(localTicket.value.id, 'Resolved', currentUser.value)
+    await updateStatus(localTicket.value.id, 'Resolved')
     toast.success('Incident resolved successfully.')
     showResolveForm.value = false
     resolutionNote.value = ''
@@ -268,7 +333,7 @@ async function handleCloseTicket() {
   if (!localTicket.value) return
   isChangingStatus.value = true
   try {
-    await updateStatus(localTicket.value.id, 'Closed', currentUser.value)
+    await updateStatus(localTicket.value.id, 'Closed')
     toast.success('Ticket closed.')
     await loadTicket()
   } catch (err) {
@@ -282,7 +347,7 @@ async function handleReopenTicket() {
   if (!localTicket.value) return
   isChangingStatus.value = true
   try {
-    await updateStatus(localTicket.value.id, 'Open', currentUser.value)
+    await updateStatus(localTicket.value.id, 'Open')
     toast.info('Ticket reopened.')
     await loadTicket()
   } catch {
@@ -323,9 +388,30 @@ async function queryHandoverCandidates(_q: string): Promise<TargetItem[]> {
   }
 }
 
-async function handleHandover(item: TargetItem | { id: string, label: string, isCustom: true }) {
+/** The colleague picked in "Hand over to", waiting for the confirmation (a mis-tap must not hand the ticket away). */
+const pendingHandover = ref<{ id: string, label: string } | null>(null)
+
+function requestHandover(item: TargetItem | { id: string, label: string, isCustom: true }) {
   if (!localTicket.value || ('isCustom' in item && item.isCustom) || !item.id) return
   if (item.label === localTicket.value.assignedTechnicianName) return
+  pendingHandover.value = { id: item.id, label: item.label }
+}
+
+function cancelHandover(open: boolean) {
+  if (open) return
+  pendingHandover.value = null
+  handoverName.value = ''
+}
+
+async function confirmHandover() {
+  const item = pendingHandover.value
+  if (!item) return
+  await handleHandover(item)
+  pendingHandover.value = null
+}
+
+async function handleHandover(item: { id: string, label: string }) {
+  if (!localTicket.value || !item.id) return
   isHandingOver.value = true
   try {
     await $fetch(`/api/tickets/${encodeURIComponent(localTicket.value.id)}`, {
@@ -425,7 +511,7 @@ async function handleAddComment() {
               </span>
             </div>
             <p class="text-sm font-bold mt-0.5">
-              Station {{ localTicket.stationName || shortId(localTicket.stationId) }} has interrupted production flow. High dispatch priority.
+              Station {{ stationFacts.name || shortId(localTicket.stationId) }} has interrupted production flow. High dispatch priority.
             </p>
           </div>
         </div>
@@ -563,12 +649,25 @@ async function handleAddComment() {
           <Button
             v-if="localTicket.status === 'Pending'"
             size="sm"
-            @click="handleStartWork"
+            @click="handleResume(false)"
             :disabled="isChangingStatus"
+            data-testid="ticket-resume-button"
+            :title="assignedToSomeoneElse ? `Keeps the ticket with ${localTicket.assignedTechnicianName}` : undefined"
             class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs h-9 px-3.5 rounded-lg gap-1.5 cursor-pointer"
           >
             <Play class="size-3.5" />
             <span>Resume Work</span>
+          </Button>
+          <Button
+            v-if="localTicket.status === 'Pending' && assignedToSomeoneElse"
+            size="sm"
+            variant="outline"
+            @click="handleResume(true)"
+            :disabled="isChangingStatus"
+            data-testid="ticket-takeover-resume-button"
+            class="text-xs h-9 px-3.5 rounded-lg gap-1.5 cursor-pointer"
+          >
+            <span>Take over and resume</span>
           </Button>
 
           <!-- Resolve Incident -->
@@ -636,7 +735,7 @@ async function handleAddComment() {
               <span>Line-Stop Alarm Active — Production Halted</span>
             </div>
             <div class="text-xs text-rose-300/80 font-mono mt-0.5">
-              Affected Station: {{ localTicket.stationName || localTicket.stationId }} | Critical factory line stoppage timer active
+              Affected Station: {{ stationFacts.name || shortId(localTicket.stationId) }} | Critical factory line stoppage timer active
             </div>
           </div>
         </div>
@@ -710,11 +809,13 @@ async function handleAddComment() {
         </CardHeader>
         <CardContent class="px-5 pb-4 space-y-3">
           <div>
-            <label class="block text-2xs font-bold text-muted-foreground mb-1">
-              Corrective Action Taken & Root Cause Note
+            <label for="ticket-resolution-note" class="block text-2xs font-bold text-muted-foreground mb-1">
+              Corrective Action Taken & Root Cause Note (required)
             </label>
             <textarea
+              id="ticket-resolution-note"
               v-model="resolutionNote"
+              aria-required="true"
               rows="2"
               placeholder="e.g. Cleared workpiece jam on sensor S3, replaced defective pneumatic valve, recalibrated home position..."
               class="w-full bg-background border border-border rounded-lg p-2.5 text-xs text-foreground focus:outline-hidden"
@@ -725,7 +826,8 @@ async function handleAddComment() {
             <Button
               size="sm"
               @click="handleConfirmResolve"
-              :disabled="isChangingStatus"
+              :disabled="isChangingStatus || !resolutionNote.trim()"
+              data-testid="ticket-confirm-resolve"
               class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs h-7 px-4 cursor-pointer"
             >
               Confirm Resolution
@@ -957,27 +1059,27 @@ async function handleAddComment() {
             </CardHeader>
             <CardContent class="space-y-3 text-xs">
               <div class="flex justify-between items-center py-1 border-b border-border">
-                <span class="text-muted-foreground">Station record id:</span>
-                <span class="font-mono text-muted-foreground" :title="localTicket.stationId || undefined">{{ shortId(localTicket.stationId) }}</span>
+                <span class="text-muted-foreground">Station:</span>
+                <NuxtLink
+                  v-if="localTicket.stationId"
+                  :to="`/dashboard/machines/${encodeURIComponent(localTicket.stationId)}`"
+                  class="font-medium text-indigo-600 dark:text-indigo-400 hover:underline text-right truncate max-w-44"
+                  data-testid="ticket-station-link"
+                >{{ stationFacts.name || shortId(localTicket.stationId) }}</NuxtLink>
+                <span v-else class="text-muted-foreground">—</span>
               </div>
               <div class="flex justify-between items-center py-1 border-b border-border">
-                <span class="text-muted-foreground">Station Name:</span>
-                <span class="font-medium text-foreground text-right truncate max-w-44">{{ localTicket.stationName || '—' }}</span>
+                <span class="text-muted-foreground">Controller:</span>
+                <span class="font-mono text-foreground text-right truncate max-w-44">{{ stationFacts.controller || (localTicket.controllerId ? shortId(localTicket.controllerId) : '—') }}</span>
               </div>
               <div class="flex justify-between items-center py-1 border-b border-border">
-                <span class="text-muted-foreground">Controller Node:</span>
-                <span class="font-mono text-indigo-600 dark:text-indigo-400 font-semibold" :title="localTicket.controllerId || undefined">{{ localTicket.controllerId ? shortId(localTicket.controllerId) : '—' }}</span>
-              </div>
-              <div class="flex justify-between items-center py-1 border-b border-border">
-                <span class="text-muted-foreground">Machine Type:</span>
-                <span class="text-foreground">{{ enumLabel(localTicket.machineType) }}</span>
+                <span class="text-muted-foreground">Machine type:</span>
+                <span class="text-foreground">{{ stationFacts.machineType ? enumLabel(stationFacts.machineType) : '—' }}</span>
               </div>
               <div class="flex justify-between items-center py-1">
-                <span class="text-muted-foreground">Line / cluster id:</span>
-                <NuxtLink v-if="localTicket.groupId" to="/dashboard/machine-groups" class="text-indigo-600 dark:text-indigo-400 font-mono hover:underline flex items-center gap-1">
-                  <span :title="localTicket.groupId">{{ shortId(localTicket.groupId) }}</span>
-                  <ExternalLink class="size-2.5" />
-                </NuxtLink>
+                <span class="text-muted-foreground">Line:</span>
+                <span v-if="stationFacts.lineName" class="text-foreground text-right truncate max-w-44">{{ stationFacts.lineName }}</span>
+                <span v-else-if="stationFacts.lineId" class="font-mono text-muted-foreground" :title="stationFacts.lineId">{{ shortId(stationFacts.lineId) }}</span>
                 <span v-else class="text-muted-foreground">—</span>
               </div>
             </CardContent>
@@ -1042,7 +1144,17 @@ async function handleAddComment() {
                     :allow-custom="false"
                     :disabled="isHandingOver"
                     :query-fn="queryHandoverCandidates"
-                    @select="handleHandover"
+                    @select="requestHandover"
+                  />
+                  <ConfirmActionDialog
+                    :open="!!pendingHandover"
+                    :title="`Hand ${localTicket.ticketNumber} over to ${pendingHandover?.label ?? ''}?`"
+                    :description="`The ticket is assigned to ${pendingHandover?.label ?? ''} instead of ${isUnassigned ? 'nobody' : localTicket.assignedTechnicianName}. The hand-over is recorded in the ticket's history.`"
+                    confirm-label="Hand over"
+                    confirm-variant="default"
+                    :busy="isHandingOver"
+                    @update:open="cancelHandover"
+                    @confirm="confirmHandover"
                   />
                 </div>
               </div>
