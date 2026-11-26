@@ -141,15 +141,18 @@ export function stationResult(hit: any, env: EntityResultEnv): LauncherResult | 
   const state = text(hit.operationalState) || text(hit.status)
   const openTickets = Number(hit.openTicketCount)
   const qr = generateQrUri({ action: 'view-station', stationId: text(hit.customIdentifier) || stationId }, env.origin || undefined)
+  // The backend names the line when the station's group id is a machine group (`groupName`); otherwise only the id
+  // (or a legacy free-text line) is known: shown shortened and marked as an id, never as a made-up name.
+  const groupName = text(hit.groupName)
+  const groupId = id(hit.groupId)
   return result('station', 'stations', stationId, {
     title: displayName && displayName !== name ? `${name} · ${displayName}` : name,
-    // The hit carries the line's id only, no name: show it shortened and marked as an id.
-    subtitle: [enumLabel(hit.machineType, ''), id(hit.groupId) && `Line id ${shortId(id(hit.groupId))}`, text(hit.pinnedObjectHandle) && `CAD ${text(hit.pinnedObjectHandle)}`].filter(Boolean).join(' · ') || undefined,
+    subtitle: [enumLabel(hit.machineType, ''), groupName ? `Line ${groupName}` : groupId && `Line id ${shortId(groupId)}`, text(hit.pinnedObjectHandle) && `CAD ${text(hit.pinnedObjectHandle)}`].filter(Boolean).join(' · ') || undefined,
     badge: state ? enumLabel(state) : undefined,
     badgeTone: statusTone(state),
     icon: 'i-lucide-factory',
     baseScore: serverScore(hit),
-    searchFields: [name, displayName, text(hit.customIdentifier), text(hit.pinnedObjectHandle), text(hit.machineType), text(hit.groupId), text(hit.technology)].filter(Boolean),
+    searchFields: [name, displayName, text(hit.customIdentifier), text(hit.pinnedObjectHandle), text(hit.machineType), groupName, text(hit.groupId), text(hit.technology)].filter(Boolean),
     exactKeys: [name, text(hit.customIdentifier), text(hit.pinnedObjectHandle)].filter(Boolean),
     actions: orderActions(primary, [...contextActions(context, env, route), ...utilityActions(context, env, route, qr, name)], 'telemetry'),
     preview: {
@@ -161,7 +164,7 @@ export function stationResult(hit: any, env: EntityResultEnv): LauncherResult | 
         field('Station ID', hit.customIdentifier),
         field('CAD handle', hit.pinnedObjectHandle),
         field('Type', enumLabel(hit.machineType, '')),
-        field('Line id', id(hit.groupId) && shortId(id(hit.groupId))),
+        groupName ? field('Line', groupName) : field('Line id', groupId && shortId(groupId)),
         field('Technology', enumLabel(hit.technology, '')),
         field('Criticality', text(hit.criticality).replace(/_/g, ' ')),
         field('Controller', hit.controllerHostname),

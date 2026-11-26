@@ -228,6 +228,16 @@ describe('entity results', () => {
     expect(r.preview!.fields.find(f => f.label === 'Line id')!.value).toBe('de30de30…')
   })
 
+  it('shows the line by name when the search names the station\'s machine group', () => {
+    const r = stationResult({
+      id: 'a1', name: 'NV-L1-OP010', machineType: 'CncMachining', groupId: 'de30de30-f172-539a-9a0b-6f1c2d3e4f50', groupName: 'Body shop line 7'
+    }, env)!
+    expect(r.subtitle).toBe('CNC machining · Line Body shop line 7')
+    expect(r.preview!.fields.find(f => f.label === 'Line')!.value).toBe('Body shop line 7')
+    expect(r.preview!.fields.find(f => f.label === 'Line id')).toBeUndefined()
+    expect(r.searchFields).toContain('Body shop line 7')
+  })
+
   it('tolerates hits of an older backend without the preview fields', () => {
     const r = stationResult({ id: 'a1', name: 'OP10' }, env)!
     expect(r.actions[0]!.route).toContain('/dashboard/machines')

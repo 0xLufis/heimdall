@@ -68,6 +68,11 @@ public sealed class StationSearchHit : SearchHit
     public string? PinnedObjectHandle { get; set; }
     public string? MachineType { get; set; }
     public string? GroupId { get; set; }
+    /// <summary>
+    /// Name of the machine group <see cref="GroupId"/> names, when it is a group id (null for a legacy free-text
+    /// line name or an unknown id). Group names are not tenant data: every signed-in user reads every group.
+    /// </summary>
+    public string? GroupName { get; set; }
     public string? Technology { get; set; }
     public string? Status { get; set; }
     /// <summary>First controller bound to the station (StationController edge), if any.</summary>

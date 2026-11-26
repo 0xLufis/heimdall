@@ -468,7 +468,10 @@ public sealed class GlobalSearchService : IGlobalSearchService
 
     // ------------------------------------------------------------------ enrichment (final page only)
 
-    /// <summary>Controller and open-ticket count of each station of the page (two queries, tenant-scoped).</summary>
+    /// <summary>
+    /// Controller, open-ticket count and line name of each station of the page (three queries; controllers and tickets
+    /// tenant-scoped, machine groups readable by every signed-in user).
+    /// </summary>
     private async Task<List<StationSearchHit>> EnrichStationsAsync(List<StationSearchHit> hits, CancellationToken ct)
     {
         if (hits.Count == 0) return hits;
@@ -482,8 +485,17 @@ public sealed class GlobalSearchService : IGlobalSearchService
             .GroupBy(t => t.MachineId!.Value)
             .Select(g => new { MachineId = g.Key, Count = g.Count() })
             .ToListAsync(ct);
+        // A station's GroupId is a machine group id, or a legacy free-text line name that names no group.
+        var groupIds = hits.Select(h => Guid.TryParse(h.GroupId, out var g) ? g : (Guid?)null).OfType<Guid>().Distinct().ToList();
+        var groupNames = groupIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await _db.MachineGroups.AsNoTracking().Where(g => groupIds.Contains(g.Id)).Select(g => new { g.Id, g.Name }).ToDictionaryAsync(g => g.Id, g => g.Name, ct);
         foreach (var hit in hits)
         {
+            if (Guid.TryParse(hit.GroupId, out var groupId) && groupNames.TryGetValue(groupId, out var groupName) && !string.IsNullOrWhiteSpace(groupName))
+            {
+                hit.GroupName = groupName;
+            }
             var controller = controllers.Where(c => c.MachineId == hit.Id).OrderBy(c => c.Hostname ?? c.Name).FirstOrDefault();
             if (controller != null)
             {

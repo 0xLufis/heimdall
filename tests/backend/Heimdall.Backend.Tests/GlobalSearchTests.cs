@@ -192,6 +192,31 @@ public class GlobalSearchTests
         Assert.All(result.Stations, s => Assert.True(s.Score > 0));
     }
 
+    [Fact]
+    public async Task Search_NamesTheStationsMachineGroup_WhenItsGroupIdIsAGroup()
+    {
+        using var db = NewContext();
+        var line = new MachineGroup { Id = Guid.NewGuid(), Name = "Body shop line 7", GroupType = Heimdall.Contracts.Enums.MachineGroupType.Line, OrganizationId = "org-b" };
+        db.MachineGroups.Add(line);
+        db.Machines.AddRange(
+            new Machine { Id = Guid.NewGuid(), Name = "GRP-OP010", GroupId = line.Id.ToString(), OrganizationId = "org-a" },
+            new Machine { Id = Guid.NewGuid(), Name = "GRP-OP020", GroupId = "Line 01", OrganizationId = "org-a" },
+            new Machine { Id = Guid.NewGuid(), Name = "GRP-OP030", GroupId = Guid.NewGuid().ToString(), OrganizationId = "org-a" });
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+        db.CurrentOrganizationId = "org-a";
+
+        var result = await new GlobalSearchService(db).SearchAsync(new GlobalSearchQuery { Text = "grp-op", Limit = 10, Kinds = new List<string> { SearchKinds.Stations } });
+
+        var byName = result.Stations.ToDictionary(s => s.Name);
+        // Group names are read by every signed-in user (MachineGroupController), so another organisation's group is named too.
+        Assert.Equal("Body shop line 7", byName["GRP-OP010"].GroupName);
+        Assert.Equal(line.Id.ToString(), byName["GRP-OP010"].GroupId);
+        // A legacy free-text line and an id that names no group get no name (never an invented one).
+        Assert.Null(byName["GRP-OP020"].GroupName);
+        Assert.Null(byName["GRP-OP030"].GroupName);
+    }
+
     [Theory]
     [InlineData("LINE-01-OP020")]   // custom identifier
     [InlineData("l01 op020")]       // two tokens instead of the hyphenated name
