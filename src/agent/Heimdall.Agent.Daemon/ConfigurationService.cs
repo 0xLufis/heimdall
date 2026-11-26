@@ -213,7 +213,9 @@ public class AgentConfig
     /// <summary>
     /// Capabilities plugins may declare (<c>Heimdall.Contracts.Plugins.PluginCapabilityNames</c>). A plugin that
     /// declares anything else is not installed (or, when the policy is narrowed later, not started). An entry
-    /// without scope also allows the scoped forms (<c>fs.read</c> allows <c>fs.read:/data</c>); <c>*</c> allows all.
+    /// without scope also allows the scoped forms (<c>fs.read</c> allows <c>fs.read:/data</c>); <c>*</c> allows all -
+    /// except for a <b>Lua</b> plugin's file scopes, which need a scoped entry here (<c>fs.read:/var/lib/recipes</c>
+    /// covers <c>fs.read:/var/lib/recipes</c> and below): a Lua plugin runs inside the agent with its rights.
     /// <c>plc.write</c> and secrets other than the kiosk token have to be added explicitly. A remote
     /// configuration update cannot widen this list (set it in agent.json on the host).
     /// </summary>

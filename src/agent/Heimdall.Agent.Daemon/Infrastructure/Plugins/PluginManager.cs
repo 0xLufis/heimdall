@@ -385,7 +385,7 @@ public class PluginManager : IPluginManager
     }
 
     private List<string> DeniedCapabilities(PluginManifest manifest) =>
-        PluginCapabilityPolicy.Denied(PluginManifestRules.EffectiveCapabilities(manifest), _configService.Config.AllowedPluginCapabilities ?? new List<string>());
+        PluginCapabilityPolicy.Denied(manifest, _configService.Config.AllowedPluginCapabilities ?? new List<string>());
 
     public Task<PluginInstallResult> RollbackAsync(string pluginId)
     {

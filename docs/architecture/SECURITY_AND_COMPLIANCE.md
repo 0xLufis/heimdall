@@ -644,6 +644,17 @@ sequenceDiagram
     `SystemAdministration`: a bundle that passes another CA off as Heimdall's, or drops the marks, changes what the
     agent accepts as its plugin countersigner and its broker.
 
+### 11.1 Lua plugins: what the sandbox has to hold
+
+A signed Lua plugin runs **inside the agent process** (root on Linux, SYSTEM or the service account on Windows) with no
+OS confinement, so the agent's checks are the only boundary. After the security review r8 (2026-11-26) they are:
+
+* **Files** (F1): a Lua plugin's `fs.read:<dir>` / `fs.write:<dir>` needs a scoped entry in the agent's
+  `AllowedPluginCapabilities` (neither `*` nor the default unscoped `fs.read` / `fs.write` covers it); the operating
+  system's directories stay closed even inside a granted scope unless the policy names a directory inside them; the
+  agent's own directories stay closed always; no link is followed from the volume root on. The plugin status says
+  `applied: false` for its confinement. Rules: `docs/api/LUA_AGENT_API.md` 4.10.
+
 ## 12. Direct Browser Access to the Backend: Module Gating and Cross-Site Requests
 
 The reverse proxy routes `/api/v1/` and `/hubs/` from the browser straight to the backend, which authenticates the

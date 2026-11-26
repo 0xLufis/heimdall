@@ -14,8 +14,9 @@ using MoonSharp.Interpreter;
 /// plugin runs inside the agent with the agent's rights and without OS confinement, so the unscoped forms
 /// (<c>fs.read</c> / <c>fs.write</c> = anywhere for a process plugin) grant a Lua plugin nothing beyond its data directory,
 /// the agent's own directories (configuration, state with keys and other plugins' data, spool, install directory) stay
-/// closed whatever a scope covers, and no path through a symbolic link or junction below the granted directory is
-/// followed. Text only (UTF-8), bounded sizes.
+/// closed whatever a scope covers, the operating system's directories (<see cref="SystemDirectories"/>) stay closed unless
+/// the agent's own policy names a directory inside them, and no path through a symbolic link or junction (anywhere on
+/// the way from the volume root, for a path outside the data directory) is followed. Text only (UTF-8), bounded sizes.
 /// </summary>
 public static class FsLuaApi
 {
@@ -149,10 +150,76 @@ public static class FsLuaApi
             }
             if (ctx.Services.ProtectedDirectories.Any(p => IsWithin(full, Path.GetFullPath(p))))
                 return (null, LuaApiContext.Refuse("the agent's own directories are not open to plugins"));
+            if (SystemDirectoryOf(full) is { } system && !PolicyNamesInside(ctx, full, system, write))
+                return (null, LuaApiContext.Refuse($"'{system}' is a system directory; it is open to a Lua plugin only below a directory inside it that the agent's AllowedPluginCapabilities names (e.g. {(write ? PluginCapabilityNames.FileSystemWrite : PluginCapabilityNames.FileSystemRead)}:{Path.Combine(system, "<dir>")})"));
+            // Outside the data directory every component from the volume root on is checked, not only those below the
+            // scope: a scope that is itself a link (or lies below one) would otherwise lead into a closed directory.
+            if (LinkBelow(Path.GetPathRoot(full) ?? root, full) is { } scopeLink) return (null, LuaApiContext.Refuse($"'{scopeLink}' is a link; links are not followed"));
+            return (full, null);
         }
 
         if (LinkBelow(root, full) is { } link) return (null, LuaApiContext.Refuse($"'{link}' is a link; links are not followed"));
         return (full, null);
+    }
+
+    /// <summary>
+    /// Directories of the operating system that stay closed to a Lua plugin even inside a granted scope (security review
+    /// r8 F1): a plugin runs with the agent's rights (root / SYSTEM), so a write there is code execution on the host and a
+    /// read there reaches other processes' secrets (<c>/proc/&lt;pid&gt;/environ</c>, <c>/etc/shadow</c>). The agent's own
+    /// directories are closed separately (<see cref="LuaPluginServices.ProtectedDirectories"/>), without exception.
+    /// </summary>
+    public static IReadOnlyList<string> SystemDirectories { get; } = BuildSystemDirectories();
+
+    private static string[] BuildSystemDirectories()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return new[]
+            {
+                "/etc", "/proc", "/sys", "/dev", "/boot", "/root", "/home", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64",
+                "/libx32", "/run", "/var/run", "/var/spool/cron", "/var/lib/systemd", "/snap"
+            };
+        }
+        string systemDrive = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) is { Length: > 0 } drive ? drive : @"C:\";
+        var list = new List<string>
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft"),
+            Path.Combine(systemDrive, "Users"),
+            Path.Combine(systemDrive, "TwinCAT"),
+            Path.Combine(systemDrive, "System Volume Information"),
+            Path.Combine(systemDrive, "$Recycle.Bin"),
+            Path.Combine(systemDrive, "Recovery"),
+            Path.Combine(systemDrive, "Boot")
+        };
+        return list.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => Path.TrimEndingDirectorySeparator(Path.GetFullPath(d))).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    /// <summary>The system directory (<see cref="SystemDirectories"/>) <paramref name="full"/> lies in, or null.</summary>
+    public static string? SystemDirectoryOf(string full) => SystemDirectories.FirstOrDefault(d => IsWithin(full, d));
+
+    /// <summary>
+    /// Whether the agent's policy itself (<c>AllowedPluginCapabilities</c>, set on the host) names a directory inside
+    /// <paramref name="system"/> that covers <paramref name="full"/>: <c>fs.read:/etc/recipes</c> opens <c>/etc/recipes</c>
+    /// for reading; a wider grant (<c>fs.read:/</c>, <c>*</c>, an unscoped <c>fs.read</c>) never opens a system directory.
+    /// </summary>
+    private static bool PolicyNamesInside(LuaApiContext ctx, string full, string system, bool write)
+    {
+        foreach (var grant in ctx.Services.Configuration.Config.AllowedPluginCapabilities ?? new List<string>())
+        {
+            if (string.IsNullOrWhiteSpace(grant)) continue;
+            var (name, scope) = PluginCapabilityNames.Parse(grant.Trim());
+            if (string.IsNullOrWhiteSpace(scope) || !Path.IsPathRooted(scope)) continue;
+            if (scope.Replace('\\', '/').Split('/').Any(segment => segment == "..")) continue;
+            if (name != PluginCapabilityNames.FileSystemWrite && (write || name != PluginCapabilityNames.FileSystemRead)) continue;
+            string granted;
+            try { granted = Path.TrimEndingDirectorySeparator(Path.GetFullPath(scope)); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { continue; }
+            if (IsWithin(granted, system) && IsWithin(full, granted)) return true;
+        }
+        return false;
     }
 
     /// <summary>The absolute scopes of the plugin's scoped file capabilities (write: fs.write; read: fs.read and fs.write).</summary>

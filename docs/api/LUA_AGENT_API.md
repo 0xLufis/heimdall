@@ -343,10 +343,24 @@ Files.
 * An **absolute path** must lie below the path of a **scoped** grant: `fs.read:/var/lib/recipes` reads below it,
   `fs.write:/var/lib/recipes` reads and writes. The unscoped `fs.read` / `fs.write` (for a process plugin: anywhere the
   confined account may) open **nothing** beyond the data directory for a Lua plugin: it runs inside the agent with the
-  agent's rights and no OS confinement.
-* The agent's own directories stay closed whatever a scope covers: its configuration directory (`agent.json`), its
-  state directory (keys, identity, other plugins' data), the spool and the install directory.
-* No **link** below the granted directory is followed (a symbolic link or junction anywhere on the way is refused).
+  agent's rights (root / SYSTEM) and no OS confinement.
+* **The agent's policy must name the scope.** A Lua plugin's `fs.read:<dir>` / `fs.write:<dir>` is granted only when
+  `AllowedPluginCapabilities` holds a **scoped** entry of the same name that covers it (`fs.write:/var/lib/recipes`
+  covers `fs.write:/var/lib/recipes/out`); `*` and the unscoped `fs.read` / `fs.write` of the default policy do not.
+  Without such an entry the plugin is not installed (`Capabilities not allowed on this agent`), or, already
+  installed, not started. `fs.write:<dir>` in the policy does not cover a declared `fs.read:<dir>`: list both when the
+  plugin declares both.
+* **System directories stay closed** even inside a granted scope: on Linux `/etc`, `/proc`, `/sys`, `/dev`, `/boot`,
+  `/root`, `/home`, `/usr`, `/bin`, `/sbin`, `/lib*`, `/run`, `/var/run`, `/var/spool/cron`, `/var/lib/systemd`,
+  `/snap`; on Windows the Windows directory, `Program Files` (both), `ProgramData\Microsoft`, `<system drive>\Users`,
+  `\TwinCAT`, `\System Volume Information`, `\$Recycle.Bin`, `\Recovery`, `\Boot`. A path in one of them is open only
+  below a directory **inside** it that the policy itself names (`fs.read:/etc/recipes` in `AllowedPluginCapabilities`
+  opens `/etc/recipes`; a wider grant such as `fs.read:/` never opens `/etc`).
+* The agent's own directories stay closed whatever a scope or the policy covers: its configuration directory
+  (`agent.json`), its state directory (keys, identity, other plugins' data), the spool and the install directory.
+* No **link** is followed: below the data directory, no component below it may be a link; for any other path, no
+  component from the volume root on (`/srv/recipes` that is itself a link to `/etc` is refused). Configure the real
+  path.
 * The reason of an I/O error is the system's message.
 
 ### 4.11 `http`

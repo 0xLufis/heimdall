@@ -147,7 +147,7 @@ public sealed class LuaPluginEngine : ILuaPluginEngine
     private PluginContext CreateContext(PluginManifest manifest, JsonObject configuration)
     {
         var allowed = _services.Configuration.Config.AllowedPluginCapabilities ?? new List<string>();
-        var granted = PluginManifestRules.EffectiveCapabilities(manifest).Where(c => PluginCapabilityPolicy.Covers(allowed, c)).ToList();
+        var granted = PluginCapabilityPolicy.Granted(manifest, allowed);
         return new PluginContext(manifest, granted, configuration, PluginDirectories.DataDirectory(_dataRoot, manifest.PluginId),
             _loggerFactory.CreateLogger($"Plugin.{manifest.PluginId}"), _secrets);
     }
@@ -159,13 +159,22 @@ public sealed class LuaPluginEngine : ILuaPluginEngine
     }
 
     /// <summary>
-    /// <c>{ runtime: "lua", confinement: { level, mechanism: "lua-sandbox", applied: true, ... }, lua: { counters } }</c>.
+    /// <c>{ runtime: "lua", confinement: { level, mechanism: "lua-sandbox", applied: false, notEnforced, ... }, lua: { counters } }</c>.
     /// The confinement entry keeps the shape process plugins report, so the dashboards read it the same way.
+    /// <c>applied</c> is false: no OS confinement is applied to a Lua plugin (it runs inside the agent with the agent's
+    /// rights), and a declared file scope is opened with those rights; reporting it as applied would tell a reviewer the
+    /// plugin is confined (security review r8 F1).
     /// </summary>
     public static JsonObject DescribeStatus(PluginManifest manifest, LuaPluginStats stats)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(stats);
+        var notEnforced = new JsonArray("OS confinement (the Lua plugin runs inside the agent; the Lua sandbox and capability checks apply instead)");
+        var scopes = PluginManifestRules.EffectiveCapabilities(manifest)
+            .Where(c => PluginCapabilityNames.Parse(c) is var (name, scope) && PluginCapabilityPolicy.IsFileSystem(name) && !string.IsNullOrEmpty(scope))
+            .ToList();
+        if (scopes.Count > 0)
+            notEnforced.Add($"File-system confinement: {string.Join(", ", scopes)} are opened with the agent's own rights (root / SYSTEM), limited only by the agent's path checks");
         return new JsonObject
         {
             ["runtime"] = PluginRuntimes.Lua,
@@ -173,9 +182,9 @@ public sealed class LuaPluginEngine : ILuaPluginEngine
             {
                 ["level"] = PluginConfinementLevels.Effective(manifest),
                 ["mechanism"] = LuaSandboxMechanism,
-                ["applied"] = true,
+                ["applied"] = false,
                 ["unconfinedByPolicy"] = false,
-                ["notEnforced"] = new JsonArray("OS confinement (the Lua plugin runs inside the agent; the Lua sandbox and capability checks apply instead)")
+                ["notEnforced"] = notEnforced
             },
             ["lua"] = stats.ToJson()
         };

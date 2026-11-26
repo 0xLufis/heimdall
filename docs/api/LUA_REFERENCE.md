@@ -726,7 +726,8 @@ them like a small service.
    [LUA_AGENT_API.md 7](LUA_AGENT_API.md#7-writing-your-first-lua-plugin), [AGENT_PLUGINS.md 2](../architecture/AGENT_PLUGINS.md#2-manifest-schema-2).
 2. **Least privilege**: declare only the capabilities the script calls (`plc.read` for PLC values and
    `on_telemetry`; `localapi` for `telemetry.emit` / `events.emit`; `network.loopback` rather than `network` for a local
-   service; scoped `fs.read:<dir>` rather than anything wider; `secret:<name>` per secret). `process` and `display` are
+   service; scoped `fs.read:<dir>` rather than anything wider, and tell the site to add the same scoped entry to the
+   agent's `AllowedPluginCapabilities`, which a Lua file scope needs; `secret:<name>` per secret). `process` and `display` are
    refused for Lua plugins; `plc.write` allows writes only into the command inbox of the Heimdall bridge block of an ADS driver
    (see [agent 4.6](LUA_AGENT_API.md#46-plc)); ask for it only when the plugin sends commands. Use `agent.has(capability)` to degrade gracefully when an
    agent's policy does not allow an optional capability.
@@ -755,7 +756,8 @@ them like a small service.
 ### 7.3 Reviewer checklist (countersigning a plugin, approving a grant)
 
 * [ ] The manifest's capabilities are exactly the ones the code uses; no `network` where `network.loopback` does; file
-  scopes as narrow as a directory the plugin owns; no `plc.write`.
+  scopes as narrow as a directory the plugin owns, never a system directory (`/etc`, `/proc`, `C:\Windows`, ...): a Lua
+  plugin writes there as root / SYSTEM, so `fs.write:/etc` is code execution on the host; no `plc.write`.
 * [ ] Every value sent (`telemetry.emit`, `events.emit`, tickets) comes from a reading; missing data is skipped, never
   replaced by a default or an estimate.
 * [ ] Every create is guarded against duplicates (existing ticket / task / `kv` dedup key); triggers and catch-up runs

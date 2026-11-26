@@ -99,7 +99,7 @@ after signing, also not by editing the stored bundle.
 | --- | --- |
 | `network` | Outbound network access. |
 | `network.loopback` | Local services only (e.g. the browser DevTools port). |
-| `fs.read[:<path>]`, `fs.write[:<path>]` | Files below the path (unscoped = anywhere). The plugin's own data directory is always writable. |
+| `fs.read[:<path>]`, `fs.write[:<path>]` | Files below the path (unscoped = anywhere). The plugin's own data directory is always writable. A Lua plugin's scope needs a scoped entry in the policy and never reaches system directories (section 7). |
 | `plc.read`, `plc.write` | `plc.read`: PLC values through the agent's drivers. `plc.write` (Lua plugins only): write into the command inbox (`stCommand`) of the Heimdall bridge block on an ADS PLC, and nowhere else (`Ads.BridgeInstance`; `docs/api/LUA_AGENT_API.md` 4.6); every attempt is audited (event source `AgentPlcWrite`). `plc.write` is never in the default policy. |
 | `localapi` | The local extension API: the process receives `HEIMDALL_AGENT_URL` and `HEIMDALL_EXTENSION_KEY`. Telemetry and events posted there are forwarded to the backend on the device's MQTT topics, from bounded queues that drop the oldest entries first (10,000 points / 1,000 events, 4 MiB each; `docs/api/API_REFERENCE.md` §6.1). |
 | `display` | Windows / UI on the interactive desktop. |
@@ -111,7 +111,9 @@ child process could always do. They do not get the extension key, PLC access or 
 
 The agent's policy is `AllowedPluginCapabilities` in `agent.json`, default
 `network, network.loopback, fs.read, fs.write, plc.read, localapi, display, process, secret:terminal-token`.
-A grant without scope covers the scoped forms; `*` covers everything; `..` in a scope never matches.
+A grant without scope covers the scoped forms; `*` covers everything; `..` in a scope never matches. Exception: a
+**Lua** plugin's `fs.read:<dir>` / `fs.write:<dir>` is covered only by a scoped policy entry of the same name
+(`fs.write:/var/lib/recipes`), not by `*` or the unscoped default entries (section 7, security review r8 F1).
 A remote configuration update (`UPDATE_CONFIG` / `SET_MASTER_POLICY`) may narrow the list but not widen it
 (like `AllowUnsignedPlugins`); widen it in `agent.json` on the host.
 
@@ -523,8 +525,13 @@ for process plugins and custom reporting.
   raises. `agent`, `log`, `time`, `json`, `kv`, `system` and the plugin's own data directory need none.
 * **Files.** A Lua plugin runs with the agent's rights and no OS confinement, so it is narrower than a process plugin:
   only **scoped** `fs.read:<dir>` / `fs.write:<dir>` grants open paths beyond its data directory (the unscoped forms open
-  nothing), the agent's configuration, state, spool and install directories stay closed whatever a scope covers, and no
-  link below a granted directory is followed.
+  nothing), and each scope must be named by a scoped entry of `AllowedPluginCapabilities` (`*` and the unscoped
+  default entries do not cover it). The agent's configuration, state, spool and install directories stay closed
+  whatever a scope covers; the operating system's directories (`/etc`, `/proc`, `/sys`, `/dev`, `/usr`, `/root`,
+  `/home`, ...; `C:\Windows`, `Program Files`, `C:\Users`, `C:\TwinCAT`, ...) stay closed unless the policy names a
+  directory inside them; no link is followed (outside the data directory: none from the volume root on). The plugin's
+  status reports `confinement.applied: false` and lists its file scopes under `notEnforced`
+  ([LUA_AGENT_API.md 4.10](../api/LUA_AGENT_API.md#410-fs)).
 * **What a script cannot do**: start a process, open a socket other than through `http.request`, load native code, use
   reflection, read another plugin's data or the agent's keys, write a PLC value outside the bridge block's command inbox.
 * **Bounds on shared resources**: log lines (20/s, burst 200), telemetry points (50/s, burst 500), events (5/s, burst

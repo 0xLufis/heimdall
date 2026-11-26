@@ -294,9 +294,7 @@ public sealed class PluginHost : BackgroundService, IPluginHost
         var problems = new List<string>();
         var configuration = _manager.ResolveConfiguration(descriptor, problems);
         if (problems.Count > 0) throw new InvalidOperationException("Invalid configuration: " + string.Join(" ", problems));
-        var granted = PluginManifestRules.EffectiveCapabilities(descriptor.Manifest)
-            .Where(c => PluginCapabilityPolicy.Covers(_configService.Config.AllowedPluginCapabilities ?? new List<string>(), c))
-            .ToList();
+        var granted = PluginCapabilityPolicy.Granted(descriptor.Manifest, _configService.Config.AllowedPluginCapabilities ?? new List<string>());
         string id = descriptor.Manifest.PluginId;
         return new PluginContext(descriptor.Manifest, granted, configuration, DataDirectoryFor(id),
             _loggerFactory.CreateLogger($"Plugin.{id}"), _secrets, _launcher);
@@ -324,8 +322,7 @@ public sealed class PluginHost : BackgroundService, IPluginHost
     {
         var problems = new List<string>();
         var configuration = _manager.ResolveConfiguration(descriptor, problems);
-        var granted = PluginManifestRules.EffectiveCapabilities(descriptor.Manifest)
-            .Where(c => PluginCapabilityPolicy.Covers(_configService.Config.AllowedPluginCapabilities ?? new List<string>(), c));
+        var granted = PluginCapabilityPolicy.Granted(descriptor.Manifest, _configService.Config.AllowedPluginCapabilities ?? new List<string>());
         return $"{descriptor.Manifest.Version}|{descriptor.Bundle?.Manifest.PayloadHash}|{configuration.ToJsonString()}|{string.Join(",", granted)}";
     }
 

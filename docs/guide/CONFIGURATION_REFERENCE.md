@@ -206,7 +206,8 @@ A signed remote configuration update cannot move an agent out of `Production`; c
 Plugin settings in `agent.json` (details: `docs/architecture/AGENT_PLUGINS.md`): `Plugins.<id>.Enabled` /
 `.Configuration` (per-plugin, schema-validated; built-ins such as `heimdall.kiosk-browser` are off by default),
 `AllowedPluginCapabilities` (default `network, network.loopback, fs.read, fs.write, plc.read, localapi, display,
-process, secret:terminal-token`; a remote update cannot widen it), `PluginRestartBackoffSeconds` (2),
+process, secret:terminal-token`; a remote update cannot widen it; a Lua plugin's file scope needs its own scoped entry
+such as `fs.read:/var/lib/recipes`, which neither `*` nor the unscoped entries provide), `PluginRestartBackoffSeconds` (2),
 `PluginRestartBackoffMaxSeconds` (300), `PluginMaxConsecutiveFailures` (0 = never give up). The kiosk browser plugin
 accepts a `browserPath` only at the standard Edge / Chrome / Chromium locations, `extraArguments` only from an
 allow-list and a `userDataDir` only inside its data directory (`<state>/plugins/heimdall.kiosk-browser/data`); any

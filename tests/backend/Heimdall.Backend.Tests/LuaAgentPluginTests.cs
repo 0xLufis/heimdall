@@ -483,7 +483,8 @@ public class LuaAgentPluginTests : IDisposable
         Directory.CreateDirectory(Path.Combine(scope, "agent-state-inside"));
         File.WriteAllText(Path.Combine(scope, "r1.txt"), "recipe one");
         File.WriteAllText(Path.Combine(outside, "secret.txt"), "nope");
-        var rig = NewRig(protectedDirs: new[] { agentState, Path.Combine(scope, "agent-state-inside") });
+        // A Lua file scope needs a scoped grant in the agent's policy ('*' does not cover it).
+        var rig = NewRig(c => c.AllowedPluginCapabilities.Add("fs.read:" + _root), protectedDirs: new[] { agentState, Path.Combine(scope, "agent-state-inside") });
 
         string Lua(string s) => s.Replace("\\", "\\\\", StringComparison.Ordinal);
         var result = await Run(rig, $$"""
@@ -529,9 +530,89 @@ public class LuaAgentPluginTests : IDisposable
         Directory.CreateDirectory(outside);
         File.WriteAllText(Path.Combine(outside, "secret.txt"), "nope");
         Directory.CreateSymbolicLink(Path.Combine(scope, "jump"), outside);
-        var rig = NewRig();
+        var rig = NewRig(c => c.AllowedPluginCapabilities.Add("fs.read:" + _root));
         var result = await Run(rig, $"local v, why = fs.read('{Path.Combine(scope, "jump", "secret.txt")}'); return why", capabilities: new[] { "fs.read:" + scope });
         Assert.Contains("link", ReturnedJson(result)!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    // ---------------------------------------------------------------- security review r8 F1: file scopes
+
+    [Fact]
+    public void LuaFileScopes_NeedAScopedGrantInThePolicy_TheDefaultPolicyGrantsNone()
+    {
+        var defaults = new AgentConfig().AllowedPluginCapabilities;
+        var lua = LuaManifest(capabilities: new[] { "fs.write:/etc", "fs.read:/proc", "plc.read" });
+        var denied = PluginCapabilityPolicy.Denied(lua, defaults);
+        Assert.Contains("fs.write:/etc", denied);
+        Assert.Contains("fs.read:/proc", denied);
+        Assert.DoesNotContain("plc.read", denied);
+        Assert.DoesNotContain("fs.write:/etc", PluginCapabilityPolicy.Granted(lua, new[] { "*" }));
+        Assert.DoesNotContain("fs.write:/etc", PluginCapabilityPolicy.Granted(lua, new[] { "fs.write", "fs.read" }));
+        Assert.Contains("fs.write:/etc", PluginCapabilityPolicy.Granted(lua, new[] { "fs.write:/etc" }));
+        Assert.True(PluginCapabilityPolicy.CoversFor(lua, new[] { "fs.write:/var/lib" }, "fs.write:/var/lib/recipes"));
+        Assert.False(PluginCapabilityPolicy.CoversFor(lua, new[] { "fs.read:/var/lib" }, "fs.write:/var/lib/recipes"));
+
+        // Process plugins keep their meaning: the unscoped grant covers every scope (their OS confinement applies).
+        var process = new PluginManifest { PluginId = "proc", Version = "1.0.0", Entrypoint = "run.sh", RuntimeType = "Shell", ManifestSchemaVersion = 2, Capabilities = new() { "fs.write:/etc" } };
+        Assert.Empty(PluginCapabilityPolicy.Denied(process, defaults));
+    }
+
+    [Fact]
+    public async Task LuaFsWriteToEtc_UnderTheDefaultPolicy_AnswersNil()
+    {
+        var rig = NewRig(c => c.AllowedPluginCapabilities = new AgentConfig().AllowedPluginCapabilities);
+        var result = await Run(rig, "local ok, why = fs.write('/etc/cron.d/heimdall-lua-test', ''); return { ok = ok, why = why }", capabilities: new[] { "fs.write:/etc" });
+        var json = ReturnedJson(result)!;
+        Assert.Null(json["ok"]);
+        Assert.Contains("capability", json["why"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SystemDirectories_StayClosed_InsideAWiderScope_UnlessThePolicyNamesThem()
+    {
+        if (OperatingSystem.IsWindows()) return;   // the Linux directories; the Windows list is built the same way
+        // The operator's policy grants the root (wider than any system directory): /etc and /proc stay closed.
+        var rig = NewRig(c => c.AllowedPluginCapabilities = new List<string> { "fs.write:/", "fs.read:/" });
+        var result = await Run(rig, """
+            local r = {}
+            local v, why = fs.write('/etc/heimdall-lua-test', 'x'); r.etc = why
+            v, why = fs.read('/proc/self/environ'); r.environ = why
+            v, why = fs.read('/var/spool/cron/root'); r.cron = why
+            return r
+            """, capabilities: new[] { "fs.write:/etc", "fs.read:/proc", "fs.read:/var" });
+        var json = ReturnedJson(result)!;
+        Assert.Contains("system directory", json["etc"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("system directory", json["environ"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("system directory", json["cron"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.False(File.Exists("/etc/heimdall-lua-test"));
+
+        // A directory inside it that the policy names explicitly is open (here a file of /proc, read only).
+        var named = NewRig(c => c.AllowedPluginCapabilities = new List<string> { "fs.read:/proc/meminfo" });
+        var read = await Run(named, "local v, why = fs.read('/proc/meminfo'); return v or why", capabilities: new[] { "fs.read:/proc/meminfo" });
+        Assert.Contains("MemTotal", ReturnedJson(read)!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AScopeThatIsALink_IsNotFollowed()
+    {
+        if (OperatingSystem.IsWindows()) return;   // creating a symbolic link needs a privilege there
+        string real = Path.Combine(_root, "real");
+        Directory.CreateDirectory(real);
+        File.WriteAllText(Path.Combine(real, "x.txt"), "behind a link");
+        string scope = Path.Combine(_root, "linked-scope");
+        Directory.CreateSymbolicLink(scope, real);
+        var rig = NewRig(c => c.AllowedPluginCapabilities.Add("fs.read:" + _root));
+        var result = await Run(rig, $"local v, why = fs.read('{Path.Combine(scope, "x.txt")}'); return v or why", capabilities: new[] { "fs.read:" + scope });
+        Assert.Contains("is a link", ReturnedJson(result)!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheStatusOfALuaPlugin_DoesNotReportItAsConfined()
+    {
+        var status = LuaPluginEngine.DescribeStatus(LuaManifest(capabilities: new[] { "fs.write:/var/lib/recipes" }), new LuaPluginStats());
+        var confinement = status["confinement"]!;
+        Assert.False(confinement["applied"]!.GetValue<bool>());
+        Assert.Contains(confinement["notEnforced"]!.AsArray(), line => line!.GetValue<string>().Contains("fs.write:/var/lib/recipes", StringComparison.Ordinal));
     }
 
     // ---------------------------------------------------------------- http
