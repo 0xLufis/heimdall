@@ -682,6 +682,11 @@ OS confinement, so the agent's checks are the only boundary. After the security 
   16 KiB left; a full outbox refuses a new record instead of dropping a queued one.
 * **`telemetry.latest`** (F10): per-plugin quota (1,000 keys) and eviction by arrival order, not by the
   plugin-chosen timestamp.
+* **Values leaving Lua and print** (r9 N1): `json.encode`, `kv.set`, `events.emit`, a command's return value and an
+  action's result count a value's characters while converting it, before any JSON text is built (5,000 references to
+  one 1 MB string were 5,000 nodes but 5 GB of text); `print` cuts its line at 1,000,000 characters before building
+  it, `string.format` refuses a result that could exceed it.
+* **Retained bytes of `telemetry.latest`** (r9 N3): the unit is cut to 32 characters before the hub keeps it.
 
 ## 12. Direct Browser Access to the Backend: Module Gating and Cross-Site Requests
 

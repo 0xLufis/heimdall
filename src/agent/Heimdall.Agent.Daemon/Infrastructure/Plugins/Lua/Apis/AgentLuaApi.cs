@@ -176,7 +176,9 @@ public static class AgentLuaApi
         json["encode"] = DynValue.NewCallback((_, args) =>
         {
             if (args.Count == 0) return LuaApiContext.Refuse("nothing to encode");
-            var node = LuaValues.ToJsonNode(args[0], LuaLimits.MaxReturnValueNodes);
+            // Counted before any text is built (security review r9 N1), then the text itself is checked.
+            if (!LuaValues.TryToJsonNode(args[0], LuaLimits.MaxReturnValueNodes, LuaLimits.MaxJsonChars, out var node))
+                return LuaApiContext.Refuse($"the value is larger than {LuaLimits.MaxJsonChars} characters");
             string text = node?.ToJsonString() ?? "null";
             return text.Length > LuaLimits.MaxJsonChars
                 ? LuaApiContext.Refuse($"the JSON text is longer than {LuaLimits.MaxJsonChars} characters")

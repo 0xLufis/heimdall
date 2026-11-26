@@ -184,7 +184,8 @@ public sealed class LuaServicePluginRuntime : IPluginRuntime, IPluginActionHandl
         var result = await instance.CallAsync("on_action", _budget, cancellationToken, action, arguments ?? new JsonObject()).ConfigureAwait(false);
         if (!result.Success)
             return new PluginOperationResult(false, $"Action '{action}' failed: {result.Error}", ErrorCode: ErrorCode.InternalError);
-        var data = LuaValues.ToJsonNode(result.Value, LuaLimits.MaxReturnValueNodes);
+        if (!LuaValues.TryToJsonNode(result.Value, LuaLimits.MaxReturnValueNodes, LuaLimits.MaxJsonChars, out var data))
+            return new PluginOperationResult(false, $"Action '{action}' failed: the result is larger than {LuaLimits.MaxJsonChars} characters.", ErrorCode: ErrorCode.InternalError);
         return new PluginOperationResult(true, $"Action '{action}' done.")
         {
             Data = data as JsonObject ?? (data == null ? null : new JsonObject { ["result"] = data })

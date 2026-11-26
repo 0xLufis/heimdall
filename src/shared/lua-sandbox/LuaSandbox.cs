@@ -19,7 +19,9 @@ using MoonSharp.Interpreter;
 /// (<c>find</c>, <c>match</c>, <c>gmatch</c>, <c>gsub</c>) is <see cref="LuaPatterns"/>, which checks the time budget
 /// inside the match; the built-ins that call back into Lua from CLR frames (<c>string.gsub</c>, <c>table.sort</c>)
 /// count against <see cref="LuaSandboxOptions.MaxCallbackDepth"/>.</item>
-/// <item><c>print</c> goes to the host's sink (bounded by the host, e.g. <see cref="LuaOutputBuffer"/>).</item>
+/// <item><c>print</c> goes to the host's sink (bounded by the host, e.g. <see cref="LuaOutputBuffer"/>); one line is cut at
+/// <see cref="LuaSandboxOptions.MaxStringLength"/> before it is built, and <c>string.format</c> refuses a result that could
+/// exceed it.</item>
 /// </list>
 /// </summary>
 public static class LuaSandbox
@@ -120,19 +122,64 @@ public static class LuaSandbox
         // Built-ins that call back into Lua from CLR frames: bound their nesting depth.
         WrapReentrant(tableLib, "sort");
 
+        // string.format with "%s" over long arguments builds its result in one CLR call: bounded before it runs.
+        var format = stringLib.Get("format");
+        if (format.Type == DataType.ClrFunction)
+        {
+            var formatCallback = format.Callback;
+            stringLib["format"] = DynValue.NewCallback((ctx, args) =>
+            {
+                if (FormatEstimate(args) > maxStringLength)
+                    throw new ScriptRuntimeException($"string.format result exceeds the {maxStringLength} character limit.");
+                return formatCallback.Invoke(ctx, args.GetArray(), args.IsMethodCall);
+            }, "format");
+        }
+
         globals["print"] = DynValue.NewCallback((_, args) =>
         {
-            var sb = new StringBuilder();
-            for (int i = 0; i < args.Count; i++)
-            {
-                if (i > 0) sb.Append('\t');
-                sb.Append(args[i].ToPrintString());
-            }
-            print(sb.ToString());
+            print(PrintLine(args, maxStringLength));
             return DynValue.Nil;
         }, "print");
         script.Options.DebugPrint = s => print(s);
         return script;
+    }
+
+    /// <summary>
+    /// The line <c>print</c> writes: the arguments separated by tabs, cut at <paramref name="max"/> characters before it is
+    /// built (security review r9 N1: <c>print(unpack(t))</c> over 5,000 references to a 1 MB string appended 5 GB into one
+    /// StringBuilder before the host's sink could cut anything).
+    /// </summary>
+    public static string PrintLine(CallbackArguments args, int max)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        var sb = new StringBuilder();
+        for (int i = 0; i < args.Count; i++)
+        {
+            if (i > 0) sb.Append('\t');
+            string text = args[i].ToPrintString();
+            int room = max - sb.Length;
+            if (text.Length > room)
+            {
+                sb.Append(text, 0, Math.Max(0, room)).Append(" [cut]");
+                break;
+            }
+            sb.Append(text);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// An upper bound of <c>string.format</c>'s result length: the format, every argument's text (a non-string counts 64)
+    /// and 99 characters per conversion (Lua's widths and precisions have at most two digits).
+    /// </summary>
+    private static long FormatEstimate(CallbackArguments args)
+    {
+        if (args.Count == 0 || args[0].Type is not (DataType.String or DataType.Number)) return 0;
+        string fmt = args[0].CastToString() ?? string.Empty;
+        long total = fmt.Length;
+        foreach (char c in fmt) if (c == '%') total += 99;
+        for (int i = 1; i < args.Count; i++) total += args[i].Type == DataType.String ? args[i].String.Length : 64;
+        return total;
     }
 
     /// <summary>

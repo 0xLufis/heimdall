@@ -83,6 +83,9 @@ Lua function uses them).
 | Values returned by one `unpack` / `table.unpack` / `string.byte` | 100,000 | the call raises a Lua error |
 | Pattern matching (`string.find`, `match`, `gmatch`, `gsub`) | the time budget, checked inside the match every 1,024 steps | as time; an abandoned match stops at its next check |
 | Script file (entrypoint and each module) | 256 KiB; precompiled bytecode refused | the plugin does not load |
+| `string.format` result (estimated before it runs: format, argument texts, 99 per conversion) | 1,000,000 characters | the call raises a Lua error |
+| One `print` line | 1,000,000 characters, cut before it is built (then the sink's own limits) | cut with ` [cut]` |
+| A value turned into JSON (`json.encode`, `kv.set`, `events.emit` payload, a command's return value, an action's result), counted (strings, keys, scalars) before any text is built | `json.encode`, return values, action results: 1 MiB; `kv.set`: 64 Ki; `events.emit`: 64 Ki | `nil, "... larger than ..."`; a command run or action fails |
 | Print output of a command run | 500 lines, 64 KiB | cut with `[output truncated]` |
 
 The time limit is checked every 1,024 VM instructions; a stop (agent shutdown, operator stop) cancels a running call at
@@ -304,7 +307,7 @@ end
 | Function | Arguments | Returns | `nil, reason` when | Capability |
 | --- | --- | --- | --- | --- |
 | `telemetry.emit(key, value[, meta])` | `key` 1 to 200 characters without control characters; `value` a finite number (`true` / `false` are sent as 1 / 0); `meta.unit` (longer than 32 characters is cut), `meta.timestamp` (Unix seconds or ISO 8601; default now) | `true` | not granted; no key; not a finite number; a bad timestamp; `rate limit: ...`; the queue refused it | `localapi` |
-| `telemetry.latest(key)` | a bare key = the plugin's own metric; `<plugin id>:<key>` another Lua plugin's | `{ key, source, value, unit, timestamp }` of the latest value a Lua plugin emitted since the agent started | not granted; nothing emitted under that key | `localapi` |
+| `telemetry.latest(key)` | a bare key = the plugin's own metric; `<plugin id>:<key>` another Lua plugin's | `{ key, source, value, unit, timestamp }` (the unit as cut by `telemetry.emit`: line breaks removed, at most 32 characters) of the latest value a Lua plugin emitted since the agent started | not granted; nothing emitted under that key | `localapi` |
 | `telemetry.moving_average(values[, window])` | array of numbers or of `{ value = n }`; `window` nil or 0 or less = all | the mean of the last `window` numbers | `nil` (one value) for an empty array | none |
 | `telemetry.detect_spike(current, history[, sensitivity])` | `sensitivity` in standard deviations, nil or 0 or less = 2.5 | `{ is_spike, deviation, mean, std_dev }`: `deviation` = distance from the mean of `history` in standard deviations, `is_spike` when it reaches `sensitivity`; fewer than 3 values: `{ is_spike = false, deviation = 0, mean = current }` | never | none |
 
@@ -327,7 +330,7 @@ end
 
 | Function | Arguments | Returns | `nil, reason` when | Capability |
 | --- | --- | --- | --- | --- |
-| `events.emit(level, message[, payload])` | `level`: `Info`, `Warning`, `High` or `Critical` (case-insensitive); `message` 1 to 4,000 characters; `payload` any data value (sent as JSON) | `true` | not granted; no level or message; an unknown level; a message too long; `rate limit: ...` | `localapi` |
+| `events.emit(level, message[, payload])` | `level`: `Info`, `Warning`, `High` or `Critical` (case-insensitive); `message` 1 to 4,000 characters; `payload` any data value (sent as JSON, at most 64 Ki characters) | `true` | not granted; no level or message; an unknown level; a message too long; the payload is larger than 64 Ki characters; `rate limit: ...` | `localapi` |
 
 The event is queued like `POST /api/v1/extensions/events` (1,000 events / 4 MiB) and forwarded on the device's `events`
 topic with source `Extension.<plugin id>`. **Rate limit**: 5 events per second, bursts of 50. The backend's `events`

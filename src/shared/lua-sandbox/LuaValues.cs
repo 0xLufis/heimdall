@@ -150,12 +150,39 @@ public static class LuaValues
     public static object? ConvertDynValue(DynValue dyn, int maxNodes = 10_000)
     {
         int budget = maxNodes;
-        return ConvertDynValue(dyn, ref budget, 0, new HashSet<Table>(ReferenceEqualityComparer.Instance));
+        long chars = long.MaxValue;
+        return ConvertDynValue(dyn, ref budget, ref chars, 0, new HashSet<Table>(ReferenceEqualityComparer.Instance));
     }
 
-    private static object? ConvertDynValue(DynValue dyn, ref int budget, int depth, HashSet<Table> visiting)
+    /// <summary>
+    /// <see cref="ToJsonNode(DynValue, int)"/> refusing a value whose strings, keys and scalars add up to more than
+    /// <paramref name="maxChars"/> characters, counted while converting and before any JSON text is built (security
+    /// review r9 N1: 5,000 references to one 1 MB string are 5,000 nodes but 5 GB of JSON). The JSON text is then at most
+    /// about six times <paramref name="maxChars"/> (escaping). False when the value is too large.
+    /// </summary>
+    public static bool TryToJsonNode(DynValue dyn, int maxNodes, long maxChars, out JsonNode? node)
     {
-        if (--budget < 0) return null;
+        int budget = maxNodes;
+        long chars = maxChars;
+        var converted = ConvertDynValue(dyn, ref budget, ref chars, 0, new HashSet<Table>(ReferenceEqualityComparer.Instance));
+        node = chars < 0 ? null : ToJsonNode(converted);
+        return chars >= 0;
+    }
+
+    /// <summary>Characters charged for a scalar: its text, roughly as JSON writes it.</summary>
+    private static long Cost(DynValue dyn) => dyn.Type switch
+    {
+        DataType.String => dyn.String.Length + 2L,
+        DataType.Number => 24,
+        DataType.Boolean => 5,
+        DataType.Nil or DataType.Void => 4,
+        _ => 16 // "<function>" and the like
+    };
+
+    private static object? ConvertDynValue(DynValue dyn, ref int budget, ref long chars, int depth, HashSet<Table> visiting)
+    {
+        if (--budget < 0 || chars < 0) return null;
+        if (dyn.Type != DataType.Table && dyn.Type != DataType.Tuple && (chars -= Cost(dyn)) < 0) return null;
 
         switch (dyn.Type)
         {
@@ -169,7 +196,7 @@ public static class LuaValues
             case DataType.String:
                 return dyn.String;
             case DataType.Tuple:
-                return dyn.Tuple.Length > 0 ? ConvertDynValue(dyn.Tuple[0], ref budget, depth, visiting) : null;
+                return dyn.Tuple.Length > 0 ? ConvertDynValue(dyn.Tuple[0], ref budget, ref chars, depth, visiting) : null;
             case DataType.Table:
                 var table = dyn.Table;
                 if (depth >= MaxDepth || !visiting.Add(table)) return null;
@@ -180,9 +207,9 @@ public static class LuaValues
                     if (isArray)
                     {
                         var list = new List<object?>();
-                        for (int i = 1; i <= length && budget > 0; i++)
+                        for (int i = 1; i <= length && budget > 0 && chars >= 0; i++)
                         {
-                            list.Add(ConvertDynValue(table.Get(i), ref budget, depth + 1, visiting));
+                            list.Add(ConvertDynValue(table.Get(i), ref budget, ref chars, depth + 1, visiting));
                         }
                         return list;
                     }
@@ -190,8 +217,10 @@ public static class LuaValues
                     var dict = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
                     foreach (var pair in table.Pairs)
                     {
-                        if (budget <= 0) break;
-                        dict[pair.Key.ToPrintString()] = ConvertDynValue(pair.Value, ref budget, depth + 1, visiting);
+                        if (budget <= 0 || chars < 0) break;
+                        string key = pair.Key.ToPrintString();
+                        if ((chars -= key.Length + 3L) < 0) break;
+                        dict[key] = ConvertDynValue(pair.Value, ref budget, ref chars, depth + 1, visiting);
                     }
                     return dict;
                 }

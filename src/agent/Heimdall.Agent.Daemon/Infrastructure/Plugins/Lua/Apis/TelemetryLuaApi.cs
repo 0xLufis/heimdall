@@ -4,6 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json.Nodes;
+using Heimdall.Agent.Daemon.Extensions;
 using Heimdall.Contracts.Extensions;
 using Heimdall.Contracts.Plugins;
 using Heimdall.Lua.Sandbox;
@@ -34,7 +36,9 @@ public static class TelemetryLuaApi
             if (string.IsNullOrWhiteSpace(key)) return LuaApiContext.Refuse("expected a metric key");
             if (value is not { } number || !double.IsFinite(number)) return LuaApiContext.Refuse("expected a finite number (or a boolean)");
             var meta = LuaApiContext.TableArg(args, 2);
-            string? unit = meta?.Get("unit") is { Type: DataType.String } u ? u.String : null;
+            // Cut as the forwarding queue cuts it, before the hub keeps it (security review r9 N3: the hub kept the raw
+            // unit, 1,000 keys x 1 MB per plugin).
+            string? unit = meta?.Get("unit") is { Type: DataType.String } u ? ExtensionRegistry.NormalizeUnit(u.String) : null;
             DateTimeOffset? timestamp = null;
             if (meta?.Get("timestamp") is { } ts && !ts.IsNil())
             {
@@ -115,7 +119,10 @@ public static class TelemetryLuaApi
             if (level == null || message == null) return LuaApiContext.Refuse("expected a level and a message");
             if (ctx.Services.Extensions is not { } registry) return LuaApiContext.Refuse("this agent has no event queue");
             if (!ctx.EventLimiter.TryTake()) return LuaApiContext.Refuse($"rate limit: more than {LuaLimits.EventsPerSecond} events per second");
-            object? payload = args.Count > 2 && !args[2].IsNil() ? LuaValues.ToJsonNode(args[2], LuaLimits.MaxReturnValueNodes) : null;
+            JsonNode? payload = null;
+            if (args.Count > 2 && !args[2].IsNil()
+                && !LuaValues.TryToJsonNode(args[2], LuaLimits.MaxReturnValueNodes, ExtensionRegistry.MaxPayloadChars, out payload))
+                return LuaApiContext.Refuse($"the payload is larger than {ExtensionRegistry.MaxPayloadChars} characters");
             var submission = new CustomEventSubmission { Source = ctx.PluginId, Level = level, Message = message, Payload = payload, Timestamp = ctx.Services.Time.GetUtcNow() };
             return registry.EnqueueEvent(submission, out var error) ? DynValue.True : LuaApiContext.Refuse(error ?? "refused");
         }, "events.emit");

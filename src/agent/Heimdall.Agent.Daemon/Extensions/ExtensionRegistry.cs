@@ -26,6 +26,8 @@ public class ExtensionRegistry : IExtensionRegistry
     /// <summary>Longest metric key and event message accepted.</summary>
     public const int MaxKeyLength = 200;
     public const int MaxMessageLength = 4_000;
+    /// <summary>Largest event payload (JSON characters); a Lua plugin's payload is counted before it is serialised.</summary>
+    public const int MaxPayloadChars = 64 * 1024;
     public static readonly IReadOnlyList<string> EventLevels = new[] { "Info", "Warning", "High", "Critical" };
 
     private readonly IConfigurationService _configService;
@@ -165,14 +167,27 @@ public class ExtensionRegistry : IExtensionRegistry
                 error = $"Metric '{key}' has no finite value.";
                 return false;
             }
-            string? unit = string.IsNullOrWhiteSpace(metric.Unit) ? null : StringSanitizer.StripCrlf(metric.Unit);
-            if (unit is { Length: > 32 }) unit = StringSanitizer.Truncate(unit, 32);
+            string? unit = NormalizeUnit(metric.Unit);
             points.Add(new ExtensionMetricPoint(source, key, metric.Value, metric.Timestamp ?? now, unit));
         }
 
         foreach (var point in points) _telemetryQueue.Enqueue(point);
         Signal();
         return true;
+    }
+
+    /// <summary>Longest metric unit kept (characters).</summary>
+    public const int MaxUnitLength = 32;
+
+    /// <summary>A metric unit as it is queued and kept: line breaks removed, cut to <see cref="MaxUnitLength"/>; null when blank.</summary>
+    public static string? NormalizeUnit(string? unit)
+    {
+        if (string.IsNullOrWhiteSpace(unit)) return null;
+        // Cut first so a megabyte-long unit is not copied whole by the sanitiser.
+        string cut = unit.Length > MaxUnitLength * 4 ? unit[..(MaxUnitLength * 4)] : unit;
+        string clean = StringSanitizer.StripCrlf(cut);
+        if (clean.Length == 0) return null;
+        return clean.Length > MaxUnitLength ? StringSanitizer.Truncate(clean, MaxUnitLength) : clean;
     }
 
     public bool EnqueueEvent(CustomEventSubmission customEvent, out string? error)
@@ -202,6 +217,11 @@ public class ExtensionRegistry : IExtensionRegistry
             catch (Exception ex) when (ex is NotSupportedException or JsonException)
             {
                 error = $"The event payload cannot be serialized: {ex.Message}";
+                return false;
+            }
+            if (payloadJson.Length > MaxPayloadChars)
+            {
+                error = $"The event payload is longer than {MaxPayloadChars} characters.";
                 return false;
             }
         }

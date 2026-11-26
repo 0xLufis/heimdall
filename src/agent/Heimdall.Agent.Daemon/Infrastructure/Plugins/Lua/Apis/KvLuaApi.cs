@@ -1,6 +1,7 @@
 namespace Heimdall.Agent.Daemon.Infrastructure.Plugins.Lua.Apis;
 
 using System;
+using System.Text.Json.Nodes;
 using Heimdall.Lua.Sandbox;
 using MoonSharp.Interpreter;
 
@@ -33,7 +34,10 @@ public static class KvLuaApi
             if (value.Type is not (DataType.Nil or DataType.Void or DataType.Boolean or DataType.Number or DataType.String or DataType.Table))
                 return LuaApiContext.Refuse($"a {value.Type.ToString().ToLowerInvariant()} cannot be stored (nil, boolean, number, string or table)");
             if (value.Type == DataType.Number && !double.IsFinite(value.Number)) return LuaApiContext.Refuse("the number is not finite");
-            var json = value.IsNil() ? null : LuaValues.ToJsonNode(value, LuaLimits.MaxReturnValueNodes);
+            JsonNode? json = null;
+            // Counted before the JSON text is built (security review r9 N1); the store checks the text's length again.
+            if (!value.IsNil() && !LuaValues.TryToJsonNode(value, LuaLimits.MaxReturnValueNodes, LuaLimits.MaxKvValueChars, out json))
+                return LuaApiContext.Refuse($"the value is larger than {LuaLimits.MaxKvValueChars} JSON characters");
             return store.Set(key!, json) is { } problem ? LuaApiContext.Refuse(problem) : DynValue.True;
         }, "kv.set");
 

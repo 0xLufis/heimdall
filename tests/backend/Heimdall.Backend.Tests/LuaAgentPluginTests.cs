@@ -674,6 +674,65 @@ public class LuaAgentPluginTests : IDisposable
         Assert.True(rig.Engine.StatsFor("lua-test").DeniedCalls >= 10000);
     }
 
+    // ---------------------------------------------------------------- security review r9 N1: one call, gigabytes
+
+    // 300 references to one 1 MB string: 300 nodes (under the node cap) but 300 M characters once serialised. The old code
+    // built that text (600 MB and more) before any length check; the fixed code refuses while counting.
+    private const string ManyReferences = "local s = string.rep('a', 1000000) local t = {} for i = 1, 300 do t[i] = s end ";
+
+    [Theory]
+    [InlineData("local v, why = json.encode(t) return { ok = v ~= nil, why = why }")]
+    [InlineData("local v, why = kv.set('k', t) return { ok = v ~= nil, why = why }")]
+    [InlineData("local v, why = events.emit('info', 'x', t) return { ok = v ~= nil, why = why }")]
+    public async Task OneCall_OverAValueWithManyReferences_IsRefusedBeforeItIsSerialised(string call)
+    {
+        var rig = NewRig();
+        long before = GC.GetTotalAllocatedBytes(precise: true);
+        var result = await Run(rig, ManyReferences + call, capabilities: new[] { "localapi" });
+        long allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+        var json = ReturnedJson(result)!;
+        Assert.False(json["ok"]!.GetValue<bool>());
+        Assert.Contains("larger than", json["why"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.True(allocated < 256L * 1024 * 1024, $"allocated {allocated / (1024 * 1024)} MB");
+    }
+
+    [Fact]
+    public async Task TelemetryLatest_KeepsTheUnitCut_AsTheForwardingQueueDoes()
+    {
+        // Security review r9 N3: the hub kept the raw unit (1,000 keys x 1 MB per plugin); only the queue's copy was cut.
+        var rig = NewRig();
+        var result = await Run(rig, """
+            assert(telemetry.emit('k', 1, { unit = string.rep('u', 1000000) .. '\nforged' }))
+            return telemetry.latest('k').unit
+            """, capabilities: new[] { "localapi" });
+        string unit = ReturnedJson(result)!.GetValue<string>();
+        Assert.Equal(ExtensionRegistry.MaxUnitLength, unit.Length);
+        Assert.DoesNotContain('\n', unit);
+    }
+
+    [Fact]
+    public async Task AReturnValue_WithManyReferences_FailsTheRun_BeforeItIsSerialised()
+    {
+        var rig = NewRig();
+        long before = GC.GetTotalAllocatedBytes(precise: true);
+        var result = await Run(rig, ManyReferences + "return t");
+        long allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+        Assert.False(result.Success);
+        Assert.Contains("return value is larger than", result.StandardError, StringComparison.Ordinal);
+        Assert.True(allocated < 256L * 1024 * 1024, $"allocated {allocated / (1024 * 1024)} MB");
+    }
+
+    [Fact]
+    public async Task Print_OfManyLongArguments_IsCutBeforeItIsBuilt()
+    {
+        var rig = NewRig();
+        long before = GC.GetTotalAllocatedBytes(precise: true);
+        var result = await Run(rig, ManyReferences + "print(unpack(t)) return 1");
+        long allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+        Assert.True(result.Success, result.StandardError);
+        Assert.True(allocated < 256L * 1024 * 1024, $"allocated {allocated / (1024 * 1024)} MB");
+    }
+
     // ---------------------------------------------------------------- security review r8 F6: special files
 
     [Fact]

@@ -32,6 +32,7 @@ public class LuaSandboxBoundsTests
     [InlineData("return select('#', unpack({}, 1, 2^30))", "too many results to unpack")]
     [InlineData("return select('#', table.unpack({}, -2^40, 2^40))", "too many results to unpack")]
     [InlineData("return select('#', string.byte(string.rep('a', 1000000), 1, -1))", "string slice too long")]
+    [InlineData("local s = string.rep('a', 1000000) local t = {} for i = 1, 300 do t[i] = s end return #string.format(string.rep('%s', 300), unpack(t))", "string.format")]
     public async Task AllocationBombs_InOneCall_FailBeforeTheyAllocate(string code, string reason)
     {
         long before = GC.GetTotalAllocatedBytes(precise: true);
@@ -43,7 +44,19 @@ public class LuaSandboxBoundsTests
         Assert.True(allocated < 256L * 1024 * 1024, $"allocated {allocated / (1024 * 1024)} MB");
     }
 
+    [Fact]
+    public async Task Print_OfManyLongArguments_IsCutBeforeItIsBuilt()
+    {
+        // Security review r9 N1: print appended every argument into one StringBuilder before the output buffer cut it.
+        long before = GC.GetTotalAllocatedBytes(precise: true);
+        var result = await Engine().ExecuteAsync("local s = string.rep('a', 1000000) local t = {} for i = 1, 300 do t[i] = s end print(unpack(t)) return 1");
+        long allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+        Assert.True(result.Success, result.Error);
+        Assert.True(allocated < 256L * 1024 * 1024, $"allocated {allocated / (1024 * 1024)} MB");
+    }
+
     [Theory]
+    [InlineData("return #string.format('%5.2f|%s|%d', 3.14159, 'abc', 42)", 12)]
     [InlineData("return #table.concat({ string.rep('a', 400000), string.rep('b', 400000) }, ',')", 800001)]
     [InlineData("local t = {} for i = 1, 1000 do t[i] = i end return #table.concat(t, ',', 10, 20)", 32)]
     [InlineData("return select('#', unpack({ 1, 2, 3 }))", 3)]

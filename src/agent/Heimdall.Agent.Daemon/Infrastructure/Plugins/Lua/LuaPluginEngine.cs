@@ -127,7 +127,15 @@ public sealed class LuaPluginEngine : ILuaPluginEngine
                 context.Logger.LogWarning("Lua command plugin '{PluginId}' failed: {Error}", id, result.Error);
                 return new PluginExecutionResult(false, id, 1, printed, result.Error ?? "failed", true, ErrorCode.InternalError);
             }
-            string returned = result.Value.IsNil() ? string.Empty : LuaValues.ToJsonNode(result.Value, LuaLimits.MaxReturnValueNodes)?.ToJsonString() ?? string.Empty;
+            // Serialised outside the call's budgets: counted first (security review r9 N1).
+            JsonNode? value = null;
+            if (!result.Value.IsNil() && !LuaValues.TryToJsonNode(result.Value, LuaLimits.MaxReturnValueNodes, LuaLimits.MaxJsonChars, out value))
+            {
+                string tooLarge = $"The return value is larger than {LuaLimits.MaxJsonChars} characters.";
+                context.Logger.LogWarning("Lua command plugin '{PluginId}' failed: {Error}", id, tooLarge);
+                return new PluginExecutionResult(false, id, 1, printed, tooLarge, true, ErrorCode.InternalError);
+            }
+            string returned = value?.ToJsonString() ?? string.Empty;
             if (returned.Length > PluginSandboxService.MaxOutputChars)
                 returned = returned[..PluginSandboxService.MaxOutputChars] + $"\n[output cut: {returned.Length - PluginSandboxService.MaxOutputChars} more characters were not kept]";
             string stdout = printed.Length == 0 ? returned : returned.Length == 0 ? printed : printed + "\n" + returned;
