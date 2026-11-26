@@ -15,7 +15,7 @@ import { apiV1 } from '~/utils/apiV1'
 import { enumLabel } from '~/utils/enumLabels'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Factory, MapPin, Plus, RefreshCw, Wrench, Activity, Play } from 'lucide-vue-next'
+import { Factory, MapPin, Plus, RefreshCw, Wrench, Activity, Play, PowerOff } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { ChipGroup } from '~/components/ui/chip'
 import { SegmentedControl } from '~/components/ui/segmented-control'
@@ -52,7 +52,7 @@ import { isGlobalRowReadOnly } from '~/utils/tenantRows'
 import { hasPlantWideAccess } from '~/utils/roles'
 import { findMachineByRef, stationAliases, ticketMatchesStation } from '~/utils/deepLinkQueries'
 import { controllerPath, machinePath, type MachinePageTab } from '~/utils/entityLinks'
-import { ticketIsOpen, stationStatus, ticketPriorityTone, ticketStatus } from '~/utils/stationStatus'
+import { ticketIsOpen, stationStatus, stationStatusActions, ticketPriorityTone, ticketStatus, type StationStatusAction } from '~/utils/stationStatus'
 import { formatDate, formatDateTime, relativeTimeLabel } from '~/utils/dateFormat'
 import { slaState } from '~/utils/dashboardFormat'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
@@ -267,10 +267,19 @@ async function loadEscalation() {
 const ladder = computed(() => (escalation.value?.ladder ?? []).filter(step => step.enabled))
 const minutes = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`)
 
-// ── Status change (maintenance on / off) ────────────────────────────────────
+// ── Status change (maintenance, inactive, back into use) ────────────────────────────────────
 const statusBusy = ref(false)
 const statusError = ref('')
-async function setStatus(next: 'active' | 'maintenance') {
+// The changes the viewer's role may make are enabled; the others stay visible, disabled with who may (backend rule
+// in `stationStatusActions`). Retiring is the lifecycle tab's decommission form.
+const statusActions = computed(() => (machine.value ? stationStatusActions(machine.value.status, userRole.value) : []))
+function statusActionTestId(action: StationStatusAction): string {
+  if (action.label === 'Return to service') return 'machine-return-to-service'
+  if (action.status === 'inactive') return 'machine-set-inactive'
+  if (action.label === 'Reactivate') return 'machine-reactivate'
+  return 'machine-toggle-maintenance'
+}
+async function setStatus(next: StationStatusAction['status']) {
   if (!stationId.value) return
   statusBusy.value = true
   statusError.value = ''
@@ -439,17 +448,22 @@ onUnmounted(() => {
           <Button v-if="machine.pinnedObjectHandle" as-child size="sm" variant="outline" class="h-8 gap-1.5">
             <NuxtLink :to="{ path: '/dashboard/map', query: { stationId: machine.pinnedObjectHandle } }"><MapPin class="size-3.5" />Show on map</NuxtLink>
           </Button>
-          <RbacTooltip v-if="!isRetired" :disabled="!canManageEndpoints || sharedReadOnly" :tooltip="sharedReadOnly ? SHARED_STATION_READ_ONLY : (RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT || 'Requires endpoint management rights.')">
+          <RbacTooltip
+            v-for="action in statusActions"
+            :key="action.label"
+            :disabled="sharedReadOnly || !!action.refusal"
+            :tooltip="sharedReadOnly ? SHARED_STATION_READ_ONLY : (action.refusal || '')"
+          >
             <Button
               size="sm"
               variant="outline"
               class="h-8 gap-1.5 cursor-pointer"
-              :disabled="!canManageEndpoints || sharedReadOnly || statusBusy"
-              data-testid="machine-toggle-maintenance"
-              @click="setStatus(machine.status === 'maintenance' ? 'active' : 'maintenance')"
+              :disabled="sharedReadOnly || !!action.refusal || statusBusy"
+              :data-testid="statusActionTestId(action)"
+              @click="setStatus(action.status)"
             >
-              <component :is="machine.status === 'maintenance' ? Play : Wrench" class="size-3.5" />
-              {{ machine.status === 'maintenance' ? 'End maintenance' : 'Set to maintenance' }}
+              <component :is="action.status === 'maintenance' ? Wrench : action.status === 'inactive' ? PowerOff : Play" class="size-3.5" />
+              {{ action.label }}
             </Button>
           </RbacTooltip>
           <Button size="sm" variant="ghost" class="h-8 gap-1.5 cursor-pointer" :disabled="refreshing" aria-label="Refresh" @click="refresh">

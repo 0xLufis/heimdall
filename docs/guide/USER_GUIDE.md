@@ -269,6 +269,15 @@ A shared station (one without an organisation) is visible to every organisation 
    * **Dispensing**: 2K thermal paste dispensers and gasket gluing stations.
    * **Robotics**: 6-axis articulated robots, AGVs, and high-bay palletizers.
 
+### 6.2 A station's status
+
+The header of a station's page (`/dashboard/machines/<id>`) changes its status. *Set to maintenance* / *End maintenance*
+(and *Reactivate* for an inactive station) are open to every maintenance role; *Set inactive* and *Return to service*
+for a decommissioned or dismantled station need a role that configures stations (engineers, lead and controls engineers, group leaders,
+engineering administrators, managers, administrators). A button your role may not use stays visible but locked, and its
+tooltip names the roles that may. Retiring a station is the *Lifecycle* tab's decommission form (with a reason). A
+station without an organisation is read-only for organisation users: all of these are locked for them.
+
 ---
 
 ## 7. The Launcher (`Ctrl+K` / `Cmd+K`)

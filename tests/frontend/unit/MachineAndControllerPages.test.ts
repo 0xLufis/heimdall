@@ -237,6 +237,28 @@ describe('station page /dashboard/machines/<id>', () => {
     expect(wrapper.find('[data-testid="machine-retired"]').text()).toContain('End of life')
     expect(wrapper.find('[data-testid="machine-toggle-maintenance"]').exists()).toBe(false)
     expect(wrapper.find('[data-lifecyclepanel]').exists()).toBe(false)
+    // Bringing it back needs EndpointConfigManagement (security review r9 B-2): the system administrator may.
+    await wrapper.find('[data-testid="machine-return-to-service"]').trigger('click')
+    await flushPromises()
+    const call = fetchMock.mock.calls.find(([url, opts]) => String(url).endsWith(`/api/v1/machine/${RETIRED}/status`) && opts?.method === 'PUT')!
+    expect(call[1].body).toEqual({ status: 'active' })
+  })
+
+  it('a technician toggles maintenance; "Set inactive" and "Return to service" are locked with the roles that may', async () => {
+    const { useAuthSession } = await import('~/composables/useAuthSession')
+    const session = useAuthSession() as any
+    session.userRole.value = 'technician'
+    session.canManageEndpoints.value = false
+    try {
+      const { wrapper } = await mountAt('machines', `/dashboard/machines/${ACTIVE}`)
+      expect(wrapper.find('[data-testid="machine-toggle-maintenance"]').attributes('disabled')).toBeUndefined()
+      expect(wrapper.find('[data-testid="machine-set-inactive"]').attributes('disabled')).toBeDefined()
+      const retired = await mountAt('machines', `/dashboard/machines/${RETIRED}`)
+      expect(retired.wrapper.find('[data-testid="machine-return-to-service"]').attributes('disabled')).toBeDefined()
+    } finally {
+      session.userRole.value = 'system_admin'
+      session.canManageEndpoints.value = true
+    }
   })
 
   it('"Set to maintenance" patches the status and reloads', async () => {

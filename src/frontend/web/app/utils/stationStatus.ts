@@ -1,5 +1,6 @@
 import type { StatusTone } from '~/components/common/StatusBadge.vue'
 import { ticketIsOpen as sharedTicketIsOpen } from '../../shared/ticketStatus'
+import { POLICY_ROLES, ROLE_LABELS, roleSatisfies } from '../../shared/roles'
 
 /**
  * Words and tones for the states a station and a controller can be in (Vue-free, unit-tested), so
@@ -68,4 +69,38 @@ export const ticketIsOpen = sharedTicketIsOpen
 /** Finite number with fixed digits, else an em dash (a missing reading is never shown as 0). */
 export function formatReading(value: number | null | undefined, digits = 1): string {
   return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : '—'
+}
+
+/** A status change the station page offers: the target, its button label, and why the viewer may not make it. */
+export interface StationStatusAction {
+  /** The status `PUT /api/v1/Machine/{id}/status` is sent. */
+  status: 'active' | 'maintenance' | 'inactive'
+  label: string
+  /** Null when the viewer's role may make the change; else the sentence naming who may. */
+  refusal: string | null
+}
+
+const RETIRED_STATION_STATUSES = new Set(['decommissioned', 'dismantled'])
+
+function rolesSentence(policy: 'MaintenanceOperations' | 'EndpointConfigManagement', purpose: string): string {
+  return `Requires one of these roles to ${purpose}: ${POLICY_ROLES[policy].map(role => ROLE_LABELS[role]).join(', ')}.`
+}
+
+/**
+ * The status changes the station page offers for a station in `current`, each with the refusal for `role` (null when
+ * allowed). Mirrors `MachineController.UpdateMachineStatus`: `active` / `maintenance` need `MaintenanceOperations`,
+ * `inactive` and any change of a retired (decommissioned / dismantled) station need `EndpointConfigManagement`;
+ * retiring goes through the decommission form, never through this list. The backend's 403 stays the authority.
+ */
+export function stationStatusActions(current: string | null | undefined, role: unknown): StationStatusAction[] {
+  const s = (current || 'active').trim().toLowerCase()
+  const operate = roleSatisfies(role, 'MaintenanceOperations') ? null : rolesSentence('MaintenanceOperations', 'change the maintenance state')
+  const configure = roleSatisfies(role, 'EndpointConfigManagement') ? null : rolesSentence('EndpointConfigManagement', 'take a station out of use or back into use')
+  if (RETIRED_STATION_STATUSES.has(s)) return [{ status: 'active', label: 'Return to service', refusal: configure }]
+  const actions: StationStatusAction[] = []
+  if (s === 'maintenance') actions.push({ status: 'active', label: 'End maintenance', refusal: operate })
+  else actions.push({ status: 'maintenance', label: 'Set to maintenance', refusal: operate })
+  if (s === 'inactive') actions.push({ status: 'active', label: 'Reactivate', refusal: operate })
+  else actions.push({ status: 'inactive', label: 'Set inactive', refusal: configure })
+  return actions
 }
