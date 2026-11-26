@@ -362,6 +362,39 @@ export interface TicketTelemetryProbe {
   probeBuffer?: Array<{ timestamp: string; value: number }> | null
 }
 
+/** Provenance of a closing note: typed by a person (or recorded as a script gave it), or converted from free text. */
+export type ClosingNoteSource = 'Manual' | 'Converted'
+
+/**
+ * A ticket's closing note (the backend's flat `closingNote*` fields, `utils/closingNote.ts`): Issue and Immediate
+ * action (required when a person resolves), Root cause and Long-term action (may follow later), the technician's own
+ * free text kept as written, and the provenance. A legacy note (an old resolution summary, a Lua or machine close)
+ * holds free text only. The one type every note reader and writer uses.
+ */
+export interface TicketClosingNote {
+  issue: string | null
+  immediateAction: string | null
+  rootCause: string | null
+  longTermAction: string | null
+  freeText: string | null
+  source: ClosingNoteSource
+  /** Converter that proposed the note (converted notes only). */
+  converterId: string | null
+  /** Whether a person reviewed a converted note before it was saved; null for manual notes. */
+  reviewed: boolean | null
+  recordedBy: string | null
+  recordedAt: string | null
+}
+
+/** What the closing-note form edits (`components/tickets/ClosingNoteForm.vue`); empty strings for empty parts. */
+export interface ClosingNoteDraft {
+  issue: string
+  immediateAction: string
+  rootCause: string
+  longTermAction: string
+  freeText: string
+}
+
 export interface MaintenanceTicket {
   id: string
   ticketNumber: string
@@ -437,6 +470,8 @@ export interface MaintenanceTicket {
   escalationAcknowledgedAt?: string | null
   /** Escalated and the current level acknowledged (the backend's `escalationAcknowledged`). */
   escalationAcknowledged?: boolean
+  /** Closing note (null: none recorded; absent: not loaded). */
+  closingNote?: TicketClosingNote | null
   // Assignment & tracking
   reportedByUserId?: string
   reportedByUserName?: string

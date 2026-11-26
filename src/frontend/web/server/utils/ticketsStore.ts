@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { ErrorResolutionKind, TicketErrorDefinition, TicketTelemetryProbe } from '../../app/types/maintenance'
+import type { ErrorResolutionKind, TicketClosingNote, TicketErrorDefinition, TicketTelemetryProbe } from '../../app/types/maintenance'
+import { closingNoteField } from '../../app/utils/closingNote'
 import { blockingTaskCountOf } from '../../app/utils/taskTracking'
 import {
   backendTicketNumber,
@@ -132,6 +133,8 @@ export interface MaintenanceTicket {
   escalationAcknowledgedBy?: string | null
   escalationAcknowledgedAt?: string | null
   escalationAcknowledged?: boolean
+  /** Closing note (server-owned; written through POST .../resolve and PATCH .../closing-note only). */
+  closingNote?: TicketClosingNote | null
   reportedByUserId: string
   reportedByUserName: string
   assignedTechnicianId?: string
@@ -306,6 +309,7 @@ export function mapBackendTicketToStore(t: any): MaintenanceTicket {
     escalatedAt: t.escalatedAt || t.EscalatedAt || null,
     escalatedBy: t.escalatedBy || t.EscalatedBy || null,
     ...escalationAcknowledgementFields(t),
+    ...closingNoteField(t),
     telemetrySnapshot: parseJsonColumn(pick(t, 'telemetrySnapshot', 'TelemetrySnapshot'), null as any),
     ...machineAlarmFields(t),
     // The backend keeps the reporter's display name only (createdBy); it is not a user id, so it never fills this.

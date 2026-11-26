@@ -142,6 +142,7 @@ vi.mock('~/utils/auth-client', () => ({ authClient: { useSession: () => ref(null
 
 const pageTickets = ref<MaintenanceTicket[]>([])
 const selectedTicket = ref<MaintenanceTicket | null>(null)
+const pageUpdateStatus = vi.fn(async () => ({}))
 vi.mock('~/composables/useMaintenance', () => ({
   useMaintenance: () => ({
     tickets: pageTickets,
@@ -151,14 +152,14 @@ vi.mock('~/composables/useMaintenance', () => ({
     pendingOfflineCount: ref(0),
     loadError: ref(''),
     fetchTickets: vi.fn(async () => {}),
-    updateStatus: vi.fn(), setPending: vi.fn(), escalateTicket: vi.fn(), resolveEscalation: vi.fn(), reserveTicket: vi.fn(), qrPickup: vi.fn()
+    updateStatus: pageUpdateStatus, setPending: vi.fn(), escalateTicket: vi.fn(), resolveEscalation: vi.fn(), reserveTicket: vi.fn(), qrPickup: vi.fn()
   })
 }))
 vi.mock('~/composables/useStations', () => ({ useStations: () => ({ stations: ref([]), fetchStations: vi.fn() }) }))
 
 describe('tickets page (E2, E3, E4, F2)', () => {
   const ListStub = { name: 'TicketList', props: ['tickets', 'search'], emits: ['selectTicket', 'update:search'], template: '<div data-testid="list-stub"><button v-for="t in tickets" :key="t.id" :data-open="t.id" @click="$emit(\'selectTicket\', t)">{{ t.ticketNumber }}</button></div>' }
-  const KanbanStub = { name: 'TicketKanbanBoard', props: ['tickets', 'search'], emits: ['selectTicket', 'update:search'], template: '<div data-testid="kanban-stub"><button v-for="t in tickets" :key="t.id" :data-open="t.id" @click="$emit(\'selectTicket\', t)">{{ t.ticketNumber }}</button></div>' }
+  const KanbanStub = { name: 'TicketKanbanBoard', props: ['tickets', 'search'], emits: ['selectTicket', 'update:search', 'moveStatus'], template: '<div data-testid="kanban-stub"><button v-for="t in tickets" :key="t.id" :data-open="t.id" @click="$emit(\'selectTicket\', t)">{{ t.ticketNumber }}</button></div>' }
   const WorkbenchStub = {
     name: 'TicketDetailWorkbench',
     props: ['ticket'],
@@ -191,7 +192,8 @@ describe('tickets page (E2, E3, E4, F2)', () => {
           TicketMetricsOverview: { template: '<div data-testid="metric-tiles" />' },
           TicketResolvedLog: true,
           MachineQrModal: true,
-          QrScanner: true
+          QrScanner: true,
+          TicketResolveDialog: { name: 'TicketResolveDialog', props: ['open', 'ticket'], template: '<div v-if="open" data-testid="resolve-dialog-stub">{{ ticket?.ticketNumber }}</div>' }
         },
         directives: { ctx: {} }
       }
@@ -244,6 +246,20 @@ describe('tickets page (E2, E3, E4, F2)', () => {
     expect(wrapper.find('[data-testid="workbench-stub"]').exists()).toBe(false)
     expect(routeState.query.ticketId).toBeUndefined()
     expect(document.activeElement).toBe(wrapper.find('[data-open="a"]').element)
+    wrapper.unmount()
+  })
+
+  it('a kanban move to Resolved opens the closing-note dialog; other moves change the status', async () => {
+    pageUpdateStatus.mockClear()
+    const wrapper = await mountPage({ view: 'kanban' })
+    const kanban = wrapper.findComponent({ name: 'TicketKanbanBoard' })
+    kanban.vm.$emit('moveStatus', 'a', 'Resolved')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="resolve-dialog-stub"]').text()).toBe('TKT-a')
+    expect(pageUpdateStatus).not.toHaveBeenCalled()
+    kanban.vm.$emit('moveStatus', 'b', 'InProgress')
+    await flushPromises()
+    expect(pageUpdateStatus).toHaveBeenCalledWith('b', 'InProgress')
     wrapper.unmount()
   })
 

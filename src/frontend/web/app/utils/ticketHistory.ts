@@ -3,7 +3,9 @@
  * `TicketAuditTrail`). Most entries name a ticket property (`status`, `priority`, ...); the backend also writes
  * entries for task links (`TicketTaskLinkService`): `linkedTask` (old value: the unlinked task key, new value: the
  * linked one) and `linkedTaskBlocksClosure` (`blocking` / `not blocking`), and `escalationAcknowledged` (new value
- * `L<level>`; its note says it all: "Escalation L2 acknowledged", or "...: work picked up").
+ * `L<level>`; its note says it all: "Escalation L2 acknowledged", or "...: work picked up"), and the closing note's
+ * amendments (`closingNoteIssue`, `closingNoteImmediateAction`, `closingNoteRootCause`, `closingNoteLongTermAction`,
+ * `closingNoteFreeText`; `closingNote` when a new resolution replaced an earlier note).
  */
 
 import { ticketStatus } from './stationStatus'
@@ -14,6 +16,12 @@ const GENERIC_STATUS_NOTE = 'Status changed'
 
 const FIELD_LABELS: Record<string, string> = {
   assignedTo: 'assignee',
+  closingNote: 'closing note',
+  closingNoteIssue: 'closing note: issue',
+  closingNoteImmediateAction: 'closing note: immediate action',
+  closingNoteRootCause: 'closing note: root cause',
+  closingNoteLongTermAction: 'closing note: long-term action',
+  closingNoteFreeText: 'closing note: technician\'s note',
   linkedTask: 'linked task',
   linkedTaskBlocksClosure: 'linked task blocks closure'
 }

@@ -38,6 +38,8 @@ import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '~/components/ui/card'
 import TicketEscalationPanel from '~/components/escalations/TicketEscalationPanel.vue'
+import TicketResolveDialog from '~/components/tickets/TicketResolveDialog.vue'
+import TicketClosingNoteCard from '~/components/tickets/TicketClosingNoteCard.vue'
 import { useMaintenance } from '~/composables/useMaintenance'
 import { authClient } from '~/utils/auth-client'
 import { ANDON_STYLES, getAndonColorForStatus, getAndonPriorityStyle } from '~/utils/andonColors'
@@ -91,8 +93,8 @@ const serverRevision = ref('')
 /** `updatedAt` of the ticket as the server last answered it (the list watch reloads on a newer row). */
 const serverUpdatedAt = ref('')
 
-const showResolveForm = ref(false)
-const resolutionNote = ref('')
+/** The resolve dialog (closing note: Issue and Immediate action required; `TicketResolveDialog`). */
+const showResolveDialog = ref(false)
 
 // Comment state
 const commentText = ref('')
@@ -301,29 +303,10 @@ async function handleConfirmPending() {
   }
 }
 
-async function handleConfirmResolve() {
-  // The resolution note is required (r9 D2): the button stays disabled without it, and a call without one is refused.
-  if (!localTicket.value || !resolutionNote.value.trim()) return
-  isChangingStatus.value = true
-  try {
-    await $fetch(`/api/tickets/${localTicket.value.id}/comments`, {
-      method: 'POST',
-      body: {
-        authorName: currentUser.value,
-        content: `Resolution Summary: ${resolutionNote.value.trim()}`
-      }
-    })
-
-    await updateStatus(localTicket.value.id, 'Resolved')
-    toast.success('Incident resolved successfully.')
-    showResolveForm.value = false
-    resolutionNote.value = ''
-    await loadTicket()
-  } catch {
-    toast.error('Failed to resolve incident.')
-  } finally {
-    isChangingStatus.value = false
-  }
+/** The dialog resolved the ticket with its closing note (`POST /api/v1/tickets/{id}/resolve`). */
+async function onResolved() {
+  toast.success('Incident resolved with its closing note.')
+  await loadTicket()
 }
 
 // Closure gate reported by the linked tasks panel: Close is disabled while blocking tasks are open.
@@ -665,7 +648,8 @@ async function handleAddComment() {
           <Button
             v-if="localTicket.status === 'InProgress' || localTicket.status === 'Pending'"
             size="sm"
-            @click="showResolveForm = !showResolveForm"
+            data-testid="ticket-resolve-button"
+            @click="showResolveDialog = true"
             class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9 px-3.5 rounded-lg gap-1.5 cursor-pointer"
           >
             <CheckCircle2 class="size-3.5" />
@@ -721,6 +705,20 @@ async function handleAddComment() {
         :revision="serverRevision"
         :can-act="localTicket.status !== 'Closed' && !readOnlyReason"
         @changed="loadTicket()"
+      />
+
+      <!-- Closing note: the structured block of a resolved or closed ticket (or of a reopened one that has a note) -->
+      <TicketClosingNoteCard
+        v-if="localTicket.closingNote || localTicket.status === 'Resolved' || localTicket.status === 'Closed'"
+        :ticket-id="localTicket.id"
+        :note="localTicket.closingNote"
+        :can-edit="!readOnlyReason"
+        @changed="loadTicket()"
+      />
+      <TicketResolveDialog
+        v-model:open="showResolveDialog"
+        :ticket="localTicket"
+        @resolved="onResolved"
       />
 
       <!-- Critical Line-Stop Production Stoppage Banner -->
@@ -789,48 +787,6 @@ async function handleAddComment() {
               class="bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs h-7 px-4 cursor-pointer"
             >
               Confirm Pending Hold
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      <!-- Collapsible Resolve Summary Inline Form -->
-      <Card v-if="showResolveForm" class="border-emerald-500/30 bg-emerald-500/5 animate-in fade-in duration-200">
-        <CardHeader class="pb-3 pt-4 px-5">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-bold text-sm">
-              <CheckCircle2 class="size-4" />
-              <span>Mark Incident as Resolved</span>
-            </div>
-            <Button variant="ghost" size="sm" @click="showResolveForm = false" class="size-7 p-0">
-              <X class="size-4" />
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent class="px-5 pb-4 space-y-3">
-          <div>
-            <label for="ticket-resolution-note" class="block text-2xs font-bold text-muted-foreground mb-1">
-              Corrective Action Taken & Root Cause Note (required)
-            </label>
-            <textarea
-              id="ticket-resolution-note"
-              v-model="resolutionNote"
-              aria-required="true"
-              rows="2"
-              placeholder="e.g. Cleared workpiece jam on sensor S3, replaced defective pneumatic valve, recalibrated home position..."
-              class="w-full bg-background border border-border rounded-lg p-2.5 text-xs text-foreground focus:outline-hidden"
-            ></textarea>
-          </div>
-          <div class="flex justify-end gap-2 pt-2 border-t border-emerald-500/20">
-            <Button size="sm" variant="ghost" @click="showResolveForm = false" class="text-xs h-7">Cancel</Button>
-            <Button
-              size="sm"
-              @click="handleConfirmResolve"
-              :disabled="isChangingStatus || !resolutionNote.trim()"
-              data-testid="ticket-confirm-resolve"
-              class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs h-7 px-4 cursor-pointer"
-            >
-              Confirm Resolution
             </Button>
           </div>
         </CardContent>

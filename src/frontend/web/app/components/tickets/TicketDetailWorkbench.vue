@@ -25,6 +25,7 @@ import { authClient } from '~/utils/auth-client'
 import { ANDON_STYLES, getAndonColorForStatus, getAndonPriorityStyle } from '~/utils/andonColors'
 import type { MaintenanceTicket, PendingReason } from '~/types/maintenance'
 import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.vue'
+import TicketResolveDialog from '~/components/tickets/TicketResolveDialog.vue'
 import { HANDOVER_LABELS, levelBadge, type HandoverMode, type TicketEscalationState } from '~/utils/escalationMatrix'
 import { shortId } from '~/utils/entityLinks'
 import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
@@ -42,6 +43,7 @@ const emit = defineEmits<{
 }>()
 
 const {
+  tickets,
   updateStatus,
   setPending,
   resolveEscalation,
@@ -110,16 +112,14 @@ async function onConfirmPending() {
   }
 }
 
-async function onResolve() {
-  if (!props.ticket) return
-  try {
-    const updated = await updateStatus(props.ticket.id, 'Resolved', currentUser.value)
-    toast.success('Incident resolved.')
-    if (updated) emit('updated', updated)
-    await fetchTickets()
-  } catch {
-    toast.error('Failed to resolve incident.')
-  }
+// Resolving needs a closing note: the dialog posts it (POST .../resolve); a bare status change is refused.
+const showResolveDialog = ref(false)
+
+async function onResolved() {
+  toast.success('Incident resolved.')
+  await fetchTickets()
+  const updated = props.ticket ? tickets.value.find(t => t.id === props.ticket!.id) : undefined
+  if (updated) emit('updated', updated)
 }
 
 async function onCloseTicket() {
@@ -388,7 +388,8 @@ async function onSubmitComment() {
           <Button
             v-if="ticket.status === 'InProgress' || ticket.status === 'Pending'"
             size="sm"
-            @click="onResolve"
+            data-testid="workbench-resolve-button"
+            @click="showResolveDialog = true"
             class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-7 px-3 rounded-lg gap-1 cursor-pointer"
           >
             <CheckCircle2 class="size-3" />
@@ -584,6 +585,7 @@ async function onSubmitComment() {
 
     <!-- Manual escalation onto a matrix level -->
     <TicketEscalateDialog v-model:open="showEscalateDrawer" :ticket-id="ticket?.id ?? null" @escalated="handleEscalated" />
+    <TicketResolveDialog v-model:open="showResolveDialog" :ticket="ticket ?? null" @resolved="onResolved" />
 
     <ConfirmActionDialog
       v-model:open="confirmDeescalate"

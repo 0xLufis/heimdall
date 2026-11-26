@@ -7,7 +7,7 @@ import type { MaintenanceTicket } from '~/types/maintenance'
 /**
  * Ticket page (ui-review r10): the timeline keeps the server's change history when the shared ticket list reloads
  * (the list rows have none: the status changes vanished after a reload); Resume keeps the assignee of a ticket that
- * was handed over while Pending; a resolution needs a note.
+ * was handed over while Pending; resolving opens the closing-note dialog.
  */
 describe('mergeListRowIntoTicket', () => {
   const ticket = {
@@ -124,15 +124,14 @@ describe('ticket page: history after a list reload, Resume, Resolve', () => {
     expect(updateStatus).toHaveBeenLastCalledWith('t1', 'InProgress', 'Ada Ampere')
   })
 
-  it('Confirm Resolution stays disabled until the note has text', async () => {
+  it('Resolve Incident opens the closing-note dialog and changes no status by itself', async () => {
+    // The dialog's required fields (Issue, Immediate action) are covered in TicketClosingNote.test.ts.
     const wrapper = await mountPage()
     const resolve = wrapper.findAll('button').find((b: any) => b.text().includes('Resolve Incident'))!
     await resolve.trigger('click')
-    const confirm = wrapper.find('[data-testid="ticket-confirm-resolve"]')
-    expect(confirm.attributes('disabled')).toBeDefined()
-    await wrapper.find('#ticket-resolution-note').setValue('   ')
-    expect(wrapper.find('[data-testid="ticket-confirm-resolve"]').attributes('disabled')).toBeDefined()
-    await wrapper.find('#ticket-resolution-note').setValue('Replaced the nozzle')
-    expect(wrapper.find('[data-testid="ticket-confirm-resolve"]').attributes('disabled')).toBeUndefined()
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="ticket-resolve-dialog"]')).not.toBeNull()
+    expect(updateStatus).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 })

@@ -50,6 +50,7 @@ import TicketResolvedLog from '~/components/tickets/TicketResolvedLog.vue'
 import TagFilterBar from '~/components/tickets/TagFilterBar.vue'
 import { statusChangeErrorMessage } from '~/utils/taskTracking'
 import TicketDetailWorkbench from '~/components/tickets/TicketDetailWorkbench.vue'
+import TicketResolveDialog from '~/components/tickets/TicketResolveDialog.vue'
 import MachineQrModal from '~/components/tickets/MachineQrModal.vue'
 
 const QrScanner = defineAsyncComponent(() => import('~/components/ui/qr-scanner/QrScanner.vue'))
@@ -399,8 +400,24 @@ const reportRefusal = (fallback: string) => (caught: unknown) => {
   toast.error(statusChangeErrorMessage(caught, fallback))
 }
 
+/** The ticket a board move or quick action is resolving: resolving needs a closing note (`TicketResolveDialog`). */
+const resolvingTicket = ref<Pick<MaintenanceTicket, 'id' | 'ticketNumber' | 'title'> | null>(null)
+
 function onMoveStatus(ticketId: string, status: TicketStatus) {
+  if (status === 'Resolved') {
+    const ticket = displayedTickets.value.find(t => t.id === ticketId) ?? tickets.value.find(t => t.id === ticketId)
+    if (ticket?.status !== 'Resolved') {
+      resolvingTicket.value = ticket ?? { id: ticketId, ticketNumber: '', title: '' }
+      return
+    }
+  }
   updateStatus(ticketId, status).catch(reportRefusal('The status change was not saved.'))
+}
+
+async function onResolved() {
+  toast.success('Incident resolved.')
+  resolvingTicket.value = null
+  await fetchTickets()
 }
 
 /** The board refused a close itself (its linked tasks are still open, `blockingTaskCount`): no request, the reason. */
@@ -822,6 +839,13 @@ async function onResumeTicket(ticketId: string) {
         />
       </div>
     </div>
+
+    <TicketResolveDialog
+      :open="resolvingTicket !== null"
+      :ticket="resolvingTicket"
+      @update:open="open => { if (!open) resolvingTicket = null }"
+      @resolved="onResolved"
+    />
 
     <!-- Actionable Machine QR Code Generator Modal: the user picks the station in the drawer. -->
     <MachineQrModal
