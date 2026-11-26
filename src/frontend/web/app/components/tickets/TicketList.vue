@@ -674,7 +674,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
             >
               <!-- Ticket ID -->
               <TableCell v-if="isColVisible('ticketId')" class="py-3 px-3">
-                <span class="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                <span class="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
                   {{ tkt.ticketNumber }}
                 </span>
               </TableCell>

@@ -413,8 +413,8 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
         <!-- Admin Role Delegation & Pseudo-IT Admin Governance Card (SysAdmin Privileged) -->
         <Card class="bg-card border-border">
           <CardHeader>
-            <div class="flex items-center justify-between">
-              <div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
                 <CardTitle class="text-base text-foreground flex items-center gap-2">
                   <ShieldCheckIcon class="h-5 w-5 text-cyan-600 dark:text-cyan-400" />
                   Admin Role Delegation & Inheritance Governance
@@ -423,7 +423,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
                   Configure dynamic administrative privileges and pseudo-role inheritance. System Administrators can delegate IT Site Admin authority to Heimdall platform administrators.
                 </CardDescription>
               </div>
-              <Badge variant="outline" class="border-cyan-500/40 text-cyan-700 dark:text-cyan-400 text-xs">
+              <Badge variant="outline" class="shrink-0 border-cyan-500/40 text-cyan-700 dark:text-cyan-400 text-xs">
                 SysAdmin Privileged
               </Badge>
             </div>

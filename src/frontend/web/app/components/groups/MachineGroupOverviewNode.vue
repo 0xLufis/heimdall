@@ -59,7 +59,7 @@ const context = computed(() => ({
             <NuxtLink :to="`/dashboard/machine-groups/${group.id}`" class="font-semibold text-foreground hover:underline truncate">{{ group.name }}</NuxtLink>
             <Badge v-if="group.groupType" variant="outline" class="text-2xs">{{ enumLabel(group.groupType) }}</Badge>
             <span v-if="group.leadEngineerName" class="inline-flex items-center gap-1 text-2xs text-amber-700 dark:text-amber-400"><Crown class="size-3" />{{ group.leadEngineerName }}</span>
-            <span v-if="childrenOf(group.id).length" class="text-2xs text-muted-foreground">{{ childrenOf(group.id).length }} sub-groups</span>
+            <span v-if="childrenOf(group.id).length" class="text-2xs text-muted-foreground">{{ childrenOf(group.id).length }} {{ childrenOf(group.id).length === 1 ? 'sub-group' : 'sub-groups' }}</span>
           </div>
           <div v-if="rollup" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
             <span class="inline-flex items-center gap-1 text-muted-foreground"><Cpu class="size-3.5" /><b class="text-foreground tabular-nums">{{ rollup.machineIds.length }}</b> stations</span>

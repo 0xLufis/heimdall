@@ -197,7 +197,7 @@ function groupContext(g: PersonnelGroup) {
           <span v-else-if="directMachineGroupsOf(matrix, row.id).length === 0" class="text-muted-foreground">No machine-group dedication</span>
           <span v-else>
             {{ directMachineGroupsOf(matrix, row.id).slice(0, 3).map(mg => mg.name).join(', ') }}<template v-if="directMachineGroupsOf(matrix, row.id).length > 3"> +{{ directMachineGroupsOf(matrix, row.id).length - 3 }} more</template>
-            <span class="block text-xs text-muted-foreground tabular-nums">{{ coveredMachineGroupCount(matrix, row.id) }} groups covered</span>
+            <span class="block text-xs text-muted-foreground tabular-nums">{{ coveredMachineGroupCount(matrix, row.id) }} {{ coveredMachineGroupCount(matrix, row.id) === 1 ? 'group' : 'groups' }} covered</span>
           </span>
         </template>
       </DataTable>
@@ -228,7 +228,7 @@ function groupContext(g: PersonnelGroup) {
           <div class="flex items-center gap-1.5 text-xs text-muted-foreground mb-1.5">
             <FolderTree class="size-3.5" />
             Dedicated to
-            <span v-if="matrix" class="ml-auto">{{ coveredMachineGroupCount(matrix, g.id) }} groups covered</span>
+            <span v-if="matrix" class="ml-auto">{{ coveredMachineGroupCount(matrix, g.id) }} {{ coveredMachineGroupCount(matrix, g.id) === 1 ? 'group' : 'groups' }} covered</span>
           </div>
           <div class="flex flex-wrap gap-1">
             <Badge

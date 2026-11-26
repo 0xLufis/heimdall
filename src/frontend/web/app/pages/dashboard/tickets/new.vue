@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { apiV1 } from '~/utils/apiV1'
+import { enumLabel } from '~/utils/enumLabels'
 import { ChipGroup } from '~/components/ui/chip'
 import { priorityOptions } from '~/utils/levelOptions'
 import { SearchableSelect } from '~/components/ui/searchable-select'
@@ -514,7 +515,7 @@ function addTagFromInput(e: KeyboardEvent) {
             <SegmentedControl
               v-model="selectedCategory"
               aria-label="1. Category"
-              :options="CATEGORIES.map(c => ({ value: c, label: c }))"
+              :options="CATEGORIES.map(c => ({ value: c, label: enumLabel(c) }))"
               block
             />
           </div>
@@ -777,7 +778,7 @@ function addTagFromInput(e: KeyboardEvent) {
           <CardContent>
             <SegmentedControl
               v-model="form.category"
-              :options="CATEGORIES.map(c => ({ value: c, label: c }))"
+              :options="CATEGORIES.map(c => ({ value: c, label: enumLabel(c) }))"
               block
               aria-label="Category"
               data-testid="ticket-category"

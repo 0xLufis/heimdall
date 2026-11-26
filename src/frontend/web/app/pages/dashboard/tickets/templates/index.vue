@@ -21,6 +21,7 @@ import {
   FileWarning
 } from 'lucide-vue-next'
 import EmptyState from '~/components/common/EmptyState.vue'
+import { enumLabel } from '~/utils/enumLabels'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Badge } from '~/components/ui/badge'
@@ -490,7 +491,7 @@ onMounted(async () => {
           :class="activeCategory === cat ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'"
           class="rounded-lg h-8 text-xs"
         >
-          {{ cat }}
+          {{ enumLabel(cat) }}
         </Button>
       </div>
 

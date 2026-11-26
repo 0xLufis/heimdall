@@ -347,7 +347,7 @@ function handleImportJson(event: Event) {
                   </Badge>
                   <span class="text-xs font-mono text-muted-foreground">v{{ tpl.version }}</span>
                 </div>
-                <CardTitle class="text-sm font-semibold text-foreground mt-1.5 line-clamp-1">
+                <CardTitle class="text-sm font-semibold text-foreground mt-1.5 line-clamp-1" :title="tpl.name">
                   {{ tpl.name }}
                 </CardTitle>
               </div>
@@ -363,7 +363,7 @@ function handleImportJson(event: Event) {
             <div class="flex items-center justify-between text-xs font-mono text-muted-foreground pt-2.5 border-t border-border/80 mt-2">
               <span class="flex items-center gap-1.5 text-muted-foreground">
                 <Layers class="size-3 text-indigo-600 dark:text-indigo-400" />
-                {{ tpl.dataPoints.length }} Probes
+                {{ tpl.dataPoints.length }} {{ tpl.dataPoints.length === 1 ? 'probe' : 'probes' }}
               </span>
               <span class="text-muted-foreground">
                 OS: {{ tpl.targetSelector.osPlatform }}

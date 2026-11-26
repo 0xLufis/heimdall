@@ -760,9 +760,9 @@ const scopeColor: Record<string, string> = {
           <div class="flex items-center gap-3">
             <Shield class="h-6 w-6 shrink-0 text-muted-foreground" />
             <div>
-              <h3 class="text-lg font-semibold tracking-tight text-foreground flex items-center gap-2">
+              <h3 class="text-lg font-semibold tracking-tight text-foreground flex flex-wrap items-center gap-2">
                 <span>Preferred Technicians & Governance</span>
-                <Badge variant="outline" class="text-xs font-bold border-indigo-500/40 text-indigo-700 dark:text-indigo-300 bg-indigo-500/10">
+                <Badge variant="outline" class="shrink-0 text-xs font-bold border-indigo-500/40 text-indigo-700 dark:text-indigo-300 bg-indigo-500/10">
                   Multi-Tier Role Access
                 </Badge>
               </h3>
