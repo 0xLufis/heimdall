@@ -144,6 +144,11 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 };
             }
             var dbClientPc = upsert.ClientPc;
+            if (upsert.PendingOrganizationClaim != null)
+            {
+                _logger.LogWarning("Client PC {ClientPcId} ({MachineIdentifier}) reported for the first time on a registration of organisation {OrganizationId}: adopted without an organisation until a system administrator confirms the claim",
+                    dbClientPc.Id, request.MachineIdentifier, upsert.PendingOrganizationClaim);
+            }
 
             // Per-minute resource history (in memory here, written in batches); the minute of a live report is the
             // backend's receive time, so an agent with a wrong clock cannot write into the past or the future. A

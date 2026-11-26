@@ -6,7 +6,11 @@ namespace Heimdall.Infrastructure.Repositories;
 /// <param name="ClientPc">The stored client PC (the unsaved report when <paramref name="Rejection"/> is set).</param>
 /// <param name="InventoryChanged">True when the PC is new or its identity, address, system metadata or hardware items changed.</param>
 /// <param name="Rejection">Why the report was not applied (it claims another device's identity); null when it was.</param>
-public sealed record ClientPcUpsertResult(ClientPc ClientPc, bool InventoryChanged, string? Rejection = null)
+/// <param name="PendingOrganizationClaim">
+/// The organisation whose unconfirmed claim this first report met: the PC was adopted without an organisation and waits
+/// for a system administrator to confirm the claim; null otherwise.
+/// </param>
+public sealed record ClientPcUpsertResult(ClientPc ClientPc, bool InventoryChanged, string? Rejection = null, string? PendingOrganizationClaim = null)
 {
     /// <summary>The report was refused and nothing was stored.</summary>
     public bool Rejected => Rejection != null;

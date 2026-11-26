@@ -110,23 +110,34 @@ public class ControllerRepository : IControllerRepository
             return new ClientPcUpsertResult(pc, InventoryChanged: true);
         }
 
+        // The device's first report on a PC an organisation user registered (or re-addressed) before it reported: the
+        // MAC address or machine identifier the claim named is no proof that the device is that organisation's (security
+        // review r9 B-4: another site's device could be captured by pre-registering it). The PC is adopted without an
+        // organisation, read-only for tenants and not commandable by them, and the claim stays for a system administrator
+        // to confirm with PUT api/v1/ClientPc/{id}/organization.
+        string? pendingClaim = null;
+        if (targetPc.LastOnline == null && targetPc.OrganizationId != null
+            && Heimdall.Contracts.Inventory.ComponentLinkResolver.OrganizationClaim(targetPc.SystemMetadata) is { } claimed)
+        {
+            pendingClaim = claimed;
+            targetPc.OrganizationId = null;
+        }
+
         if (scope.IsReplay)
         {
             // A report the agent replays from its spool after an outage: older than what the device last reported, so it
             // changes nothing of the stored state. It only proves the device is reachable again (its receive time).
-            if (pc.LastOnline is { } replayedOnline && (targetPc.LastOnline is not { } storedOnline || replayedOnline > storedOnline))
-            {
-                targetPc.LastOnline = replayedOnline;
-                await _context.SaveChangesAsync();
-            }
-            return new ClientPcUpsertResult(targetPc, InventoryChanged: false);
+            var reachable = pc.LastOnline is { } replayedOnline && (targetPc.LastOnline is not { } storedOnline || replayedOnline > storedOnline);
+            if (reachable) targetPc.LastOnline = pc.LastOnline;
+            if (reachable || pendingClaim != null) await _context.SaveChangesAsync();
+            return new ClientPcUpsertResult(targetPc, InventoryChanged: pendingClaim != null, PendingOrganizationClaim: pendingClaim);
         }
 
         // Volatile live values (last seen, free disk, CPU / RAM; in the metadata the PLC driver health counters, the report's
         // trigger and the live PLC values, VolatileReportFields) are stored but do not count as an inventory change: they
         // arrive with every report and are pushed live over SignalR or read with the next list.
         bool changed = false;
-        bool inventoryChanged = false;
+        bool inventoryChanged = pendingClaim != null;
 
         // A new network adapter on the device itself: take the MAC address unless another PC holds it.
         if (!string.IsNullOrEmpty(pc.MacAddress) && targetPc.MacAddress != pc.MacAddress &&
@@ -273,7 +284,7 @@ public class ControllerRepository : IControllerRepository
         {
             await _context.SaveChangesAsync();
         }
-        return new ClientPcUpsertResult(targetPc, inventoryChanged);
+        return new ClientPcUpsertResult(targetPc, inventoryChanged, PendingOrganizationClaim: pendingClaim);
     }
 
     /// <summary>The first reported row of each component name.</summary>
@@ -381,7 +392,16 @@ public class ControllerRepository : IControllerRepository
         if (pinnedObjectHandle != null) pc.PinnedObjectHandle = string.IsNullOrWhiteSpace(pinnedObjectHandle) ? null : pinnedObjectHandle.Trim();
         if (!string.IsNullOrEmpty(name)) pc.Name = name;
         if (!string.IsNullOrEmpty(hostname)) pc.Hostname = hostname;
-        if (!string.IsNullOrEmpty(macAddress)) pc.MacAddress = macAddress;
+        if (!string.IsNullOrEmpty(macAddress) && macAddress != pc.MacAddress)
+        {
+            pc.MacAddress = macAddress;
+            // A tenant re-addressing a PC that never reported claims whichever device has that address: the claim
+            // waits for a system administrator when the device reports (security review r9 B-4).
+            if (_context.CurrentOrganizationId != null && pc.LastOnline == null && pc.OrganizationId != null)
+            {
+                pc.SystemMetadata = Heimdall.Contracts.Inventory.ComponentLinkResolver.WithOrganizationClaim(pc.SystemMetadata, pc.OrganizationId, DateTimeOffset.UtcNow);
+            }
+        }
 
         if (controlledMachineIds != null)
         {

@@ -192,6 +192,98 @@ public class DeviceIdentityTakeoverTests
         })).Rejected);
     }
 
+    private static Heimdall.Backend.Api.Controllers.V1.ClientPcController Registrar(Heimdall.Shared.Data.AppDbContext db, string? scope)
+    {
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext { User = TestSupport.Caller(scope, "u-reg", scope == null ? Heimdall.Contracts.Security.HeimdallRoles.SystemAdmin : Heimdall.Contracts.Security.HeimdallRoles.Engineer) };
+        http.Items[Heimdall.Backend.Api.Security.TenantScopeMiddleware.ScopeItemKey] = scope ?? Heimdall.Backend.Api.Security.TenantScopeMiddleware.UnscopedCacheScope;
+        return new Heimdall.Backend.Api.Controllers.V1.ClientPcController(new ControllerRepository(db), NullLogger<Heimdall.Backend.Api.Controllers.V1.ClientPcController>.Instance)
+        {
+            ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = http }
+        };
+    }
+
+    [Fact]
+    public async Task ADeviceAnOrganisationPreRegistered_IsNotCaptured_ByItsFirstReport_UntilASystemAdministratorConfirms()
+    {
+        // Security review r9 B-4: org-a registers the MAC address of a device another site is rolling out; the device's
+        // first report used to adopt that row, and with it the device landed in org-a (reports, commands).
+        var factory = TestSupport.NewFactory("preregistered-claim");
+        await using (var tenant = factory.CreateDbContext())
+        {
+            tenant.CurrentOrganizationId = "org-a";
+            Assert.IsType<Microsoft.AspNetCore.Mvc.CreatedAtActionResult>((await Registrar(tenant, "org-a").CreateClientPc(
+                new ClientPc { Name = "captured?", MacAddress = "02:00:00:00:00:31" })).Result);
+        }
+
+        await using (var ingest = factory.CreateDbContext())
+        {
+            var report = await new ControllerRepository(ingest).UpsertReportedDeviceAsync(new ClientPc
+            {
+                MacAddress = "02:00:00:00:00:31",
+                Hostname = "ipc-site-b",
+                MachineIdentifier = "HMD-SITE-B",
+                LastOnline = Now
+            });
+            Assert.False(report.Rejected);
+            Assert.Equal("org-a", report.PendingOrganizationClaim);
+            Assert.Null(report.ClientPc.OrganizationId);
+        }
+        Guid pcId;
+        await using (var check = factory.CreateDbContext())
+        {
+            var stored = await check.ClientPcs.SingleAsync(p => p.MachineIdentifier == "HMD-SITE-B");
+            pcId = stored.Id;
+            Assert.Null(stored.OrganizationId);
+            // Later reports keep the claim (a server-managed key) and do not hand the PC to org-a either.
+            Assert.Equal("org-a", Heimdall.Contracts.Inventory.ComponentLinkResolver.OrganizationClaim(stored.SystemMetadata));
+        }
+        await using (var ingest = factory.CreateDbContext())
+        {
+            var again = await new ControllerRepository(ingest).UpsertReportedDeviceAsync(new ClientPc
+            {
+                MacAddress = "02:00:00:00:00:31",
+                Hostname = "ipc-site-b",
+                MachineIdentifier = "HMD-SITE-B",
+                LastOnline = Now.AddMinutes(1),
+                SystemMetadata = System.Text.Json.JsonDocument.Parse("{\"OperatingSystem\":\"Windows\"}")
+            }, scope: new ReportedInventoryScope(new HashSet<string>(), Heimdall.Contracts.Inventory.AgentMetadataSlices.All));
+            Assert.Null(again.ClientPc.OrganizationId);
+            Assert.Null(again.PendingOrganizationClaim);
+            Assert.Equal("org-a", Heimdall.Contracts.Inventory.ComponentLinkResolver.OrganizationClaim(again.ClientPc.SystemMetadata));
+        }
+
+        // A system administrator confirms (or decides otherwise): the claim is settled.
+        await using (var admin = factory.CreateDbContext())
+        {
+            var moved = await Heimdall.Backend.Api.Services.ClientPcOrganizationMover.MoveAsync(admin, pcId, "org-a", "u-root", "Root");
+            Assert.NotNull(moved);
+        }
+        await using (var check = factory.CreateDbContext())
+        {
+            var stored = await check.ClientPcs.SingleAsync(p => p.Id == pcId);
+            Assert.Equal("org-a", stored.OrganizationId);
+            Assert.Null(Heimdall.Contracts.Inventory.ComponentLinkResolver.OrganizationClaim(stored.SystemMetadata));
+        }
+
+        // A platform administrator's registration for an organisation is not a claim: adopted into it at once.
+        await using (var platform = factory.CreateDbContext())
+        {
+            Assert.IsType<Microsoft.AspNetCore.Mvc.CreatedAtActionResult>((await Registrar(platform, null).CreateClientPc(
+                new ClientPc { Name = "trusted", MacAddress = "02:00:00:00:00:32", OrganizationId = "org-a" })).Result);
+        }
+        await using (var ingest = factory.CreateDbContext())
+        {
+            var report = await new ControllerRepository(ingest).UpsertReportedDeviceAsync(new ClientPc
+            {
+                MacAddress = "02:00:00:00:00:32",
+                Hostname = "ipc-a",
+                MachineIdentifier = "HMD-A",
+                LastOnline = Now
+            });
+            Assert.Equal("org-a", report.ClientPc.OrganizationId);
+        }
+    }
+
     [Fact]
     public async Task MacAddressOfAnotherPc_IsNotTaken_ByADeviceChangingItsAdapter()
     {

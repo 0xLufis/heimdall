@@ -34,7 +34,16 @@ public static class ClientPcOrganizationMover
         if (pc == null) return null;
         var source = pc.OrganizationId;
         var target = targetOrganizationId;
-        if (source == target) return new ClientPcOrganizationMove(source, target, [], Unchanged: true);
+        if (source == target)
+        {
+            // Assigning a registered, not yet reported PC to the organisation that claimed it confirms the claim up front.
+            if (Heimdall.Contracts.Inventory.ComponentLinkResolver.OrganizationClaim(pc.SystemMetadata) != null)
+            {
+                pc.SystemMetadata = Heimdall.Contracts.Inventory.ComponentLinkResolver.WithOrganizationClaim(pc.SystemMetadata, null, DateTimeOffset.UtcNow);
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            return new ClientPcOrganizationMove(source, target, [], Unchanged: true);
+        }
 
         var conflicts = new List<string>();
         bool Foreign(string? organizationId) => organizationId != null && organizationId != target;
@@ -144,6 +153,11 @@ public static class ClientPcOrganizationMover
 
         var movedItems = itemsById.Values.Where(i => i.OrganizationId == source).ToList();
         pc.OrganizationId = target;
+        // The system administrator decided: an organisation's pending claim on the PC is settled (confirmed or not).
+        if (Heimdall.Contracts.Inventory.ComponentLinkResolver.OrganizationClaim(pc.SystemMetadata) != null)
+        {
+            pc.SystemMetadata = Heimdall.Contracts.Inventory.ComponentLinkResolver.WithOrganizationClaim(pc.SystemMetadata, null, DateTimeOffset.UtcNow);
+        }
         foreach (var station in moved.Values) station.OrganizationId = target;
         foreach (var item in movedItems) item.OrganizationId = target;
 

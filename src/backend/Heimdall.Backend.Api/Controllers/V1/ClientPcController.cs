@@ -213,6 +213,12 @@ public partial class ClientPcController : ControllerBase
             Subnet = pc.Subnet,
             AdOuPath = pc.AdOuPath
         };
+        // An organisation user's registration is a claim, not proof (security review r9 B-4): when the device reports for
+        // the first time it is adopted without an organisation until a system administrator confirms the claim.
+        if (scope != null && sanitized.OrganizationId != null)
+        {
+            sanitized.SystemMetadata = Heimdall.Contracts.Inventory.ComponentLinkResolver.WithOrganizationClaim(null, sanitized.OrganizationId, DateTimeOffset.UtcNow);
+        }
         ClientPc createdPc;
         try
         {

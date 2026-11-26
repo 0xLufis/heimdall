@@ -67,7 +67,35 @@ public static class ComponentLinkResolver
     /// "AgentLifecycle" (written by the server from lifecycle events: start / stop / last will). An agent report never
     /// sets them; they survive an agent heartbeat that replaces the rest of the document.
     /// </summary>
-    public static readonly IReadOnlyList<string> ServerManagedMetadataKeys = new[] { RemoteAccessKey, "AdsPlcMemory", "AgentLifecycle" };
+    public static readonly IReadOnlyList<string> ServerManagedMetadataKeys = new[] { RemoteAccessKey, "AdsPlcMemory", "AgentLifecycle", OrganizationClaimKey };
+
+    /// <summary>
+    /// <c>system_metadata</c> key of an organisation's unconfirmed claim on a client PC (<c>{ organizationId, claimedAt }</c>):
+    /// set when an organisation user registers a PC or changes its MAC address before the device reported. The device's
+    /// first report does not prove it belongs to that organisation, so the PC is then adopted without an organisation and
+    /// the claim waits for a system administrator (<c>PUT api/v1/ClientPc/{id}/organization</c>, which removes it).
+    /// </summary>
+    public const string OrganizationClaimKey = "OrganizationClaim";
+
+    /// <summary>The metadata with an organisation claim for <paramref name="organizationId"/> set, or (null) removed.</summary>
+    public static JsonDocument? WithOrganizationClaim(JsonDocument? systemMetadata, string? organizationId, DateTimeOffset claimedAt)
+    {
+        var root = ToObject(systemMetadata);
+        root.Remove(OrganizationClaimKey);
+        if (organizationId != null)
+        {
+            root[OrganizationClaimKey] = new JsonObject { ["organizationId"] = organizationId, ["claimedAt"] = claimedAt.ToString("O") };
+        }
+        return root.Count == 0 && systemMetadata == null ? null : JsonDocument.Parse(root.ToJsonString());
+    }
+
+    /// <summary>The organisation of an unconfirmed claim (<see cref="OrganizationClaimKey"/>), or null.</summary>
+    public static string? OrganizationClaim(JsonDocument? systemMetadata) =>
+        systemMetadata != null && systemMetadata.RootElement.ValueKind == JsonValueKind.Object
+        && systemMetadata.RootElement.TryGetProperty(OrganizationClaimKey, out var claim) && claim.ValueKind == JsonValueKind.Object
+        && claim.TryGetProperty("organizationId", out var org) && org.ValueKind == JsonValueKind.String
+            ? org.GetString()
+            : null;
 
     private static readonly string[] ModelUrlKeys = { "model3dUrl", "Model3dUrl", "model3DUrl", "Model3DUrl" };
     private static readonly Regex HostPattern = new(@"^(\[[0-9A-Fa-f:.]{2,45}\]|[A-Za-z0-9]([A-Za-z0-9.\-]{0,251}[A-Za-z0-9])?)$", RegexOptions.Compiled);
