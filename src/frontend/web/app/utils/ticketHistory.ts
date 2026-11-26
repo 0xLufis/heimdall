@@ -109,11 +109,11 @@ interface MergeableTicket {
  * reload of the list never empties the timeline.
  */
 export function mergeListRowIntoTicket<T extends MergeableTicket>(ticket: T, row: Partial<T>): T {
-  const merged: Record<string, unknown> = { ...ticket }
+  const merged: Record<string, unknown> = { ...(ticket as object) }
   for (const [key, value] of Object.entries(row)) {
     if (value === undefined) continue
     if (key === 'changeHistory' || key === 'comments' || key === 'attachments') {
-      const current = (ticket as Record<string, unknown>)[key]
+      const current = (ticket as unknown as Record<string, unknown>)[key]
       if (Array.isArray(current) && (!Array.isArray(value) || value.length < current.length)) continue
     }
     merged[key] = value
