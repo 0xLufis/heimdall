@@ -24,7 +24,8 @@ public sealed class LuaScheduleConflictException(string message) : Exception(mes
 ///
 /// A run goes through <see cref="ILuaScriptOwnerRunner"/> (the shared sandbox, in the script's owner scope, with the
 /// schedule's time budget), is recorded in <c>lua_script_runs</c> (pruned by count and age) and announced with
-/// <see cref="IMaintenanceClient.LuaScriptRunFinished"/> to the owner's organisation group and platform administrators.
+/// <see cref="IMaintenanceClient.LuaScriptRunFinished"/> to the owner's organisation's <c>RemoteExecution</c> holders and platform
+/// administrators (the REST audience of runs; security review r10 C-3).
 /// A failing or timed-out script only fails its own run.
 ///
 /// Each round also starts the <see cref="LuaScriptTriggerType.SlaPreventiveCheck"/> scripts when their interval
@@ -553,7 +554,7 @@ public sealed class LuaScheduleRunner : BackgroundService
         {
             try
             {
-                await MaintenanceHubGroups.ForOrganization(_hub.Clients, run.OrganizationId).LuaScriptRunFinished(dto);
+                await MaintenanceHubGroups.ForRemoteExecution(_hub.Clients, run.OrganizationId).LuaScriptRunFinished(dto);
             }
             catch (Exception ex)
             {

@@ -31,6 +31,12 @@ public static class MaintenanceHubGroups
     /// <summary>Station telemetry of an organization, for its connections that did not subscribe to stations.</summary>
     public static string OrganizationStations(string organizationId) => $"org-stations:{organizationId}";
 
+    /// <summary>
+    /// The organisation's connections whose user holds <c>RemoteExecution</c> (joined at connect time): the audience of
+    /// events whose REST reads need that right, such as Lua run results (security review r10 C-3).
+    /// </summary>
+    public static string OrganizationRemoteExecution(string organizationId) => $"org-remote-execution:{organizationId}";
+
     /// <summary>One station's telemetry, for connections subscribed to it.</summary>
     public static string Station(Guid stationId) => $"station:{stationId:D}";
 
@@ -43,6 +49,16 @@ public static class MaintenanceHubGroups
         string.IsNullOrWhiteSpace(organizationId)
             ? clients.Groups(new[] { PlatformAdminStationsGroup, Station(stationId) })
             : clients.Groups(new[] { OrganizationStations(organizationId), PlatformAdminStationsGroup, Station(stationId) });
+
+    /// <summary>
+    /// Clients allowed to read what REST serves only with <c>RemoteExecution</c> for <paramref name="organizationId"/>:
+    /// the organisation's <see cref="OrganizationRemoteExecution"/> group plus platform administrators (who all hold the
+    /// right); without an organisation, administrators only.
+    /// </summary>
+    public static IMaintenanceClient ForRemoteExecution(IHubClients<IMaintenanceClient> clients, string? organizationId) =>
+        string.IsNullOrWhiteSpace(organizationId)
+            ? clients.Group(PlatformAdminGroup)
+            : clients.Groups(new[] { OrganizationRemoteExecution(organizationId), PlatformAdminGroup });
 
     /// <summary>
     /// Clients allowed to see an entity owned by <paramref name="organizationId"/>: that

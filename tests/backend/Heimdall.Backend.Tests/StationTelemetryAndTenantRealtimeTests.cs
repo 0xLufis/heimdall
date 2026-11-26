@@ -90,6 +90,38 @@ public class StationTelemetryAndTenantRealtimeTests
     // ---------------------------------------------------------------- SignalR tenant isolation
 
     [Fact]
+    public async Task LuaRunResults_GoOnlyToConnectionsThatMayReadThemOverRest()
+    {
+        // Security review r10 C-3: LuaScriptRunFinished (output, error, run-as user) went to the whole org:{id} group,
+        // while GET lua/scripts/{id}/runs needs RemoteExecution.
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        Microsoft.Extensions.DependencyInjection.LoggingServiceCollectionExtensions.AddLogging(services);
+        Microsoft.Extensions.DependencyInjection.PolicyServiceCollectionExtensions.AddAuthorization(services, o =>
+        {
+            o.AddPlantScopePolicies();
+            o.AddPolicy(Heimdall.Contracts.Security.AuthorizationPolicies.RemoteExecution,
+                p => p.RequireRole(Heimdall.Contracts.Security.HeimdallRoles.SystemAdmin, Heimdall.Contracts.Security.HeimdallRoles.Engineer));
+        });
+        var auth = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<IAuthorizationService>(
+            Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services));
+        ClaimsPrincipal Member(string role) => TestSupport.Caller("org-a", "u-" + role, role);
+        Assert.DoesNotContain(MaintenanceHubGroups.OrganizationRemoteExecution("org-a"), await MaintenanceHub.ResolveGroupsAsync(Member(Heimdall.Contracts.Security.HeimdallRoles.Operator), auth));
+        Assert.DoesNotContain(MaintenanceHubGroups.OrganizationRemoteExecution("org-a"), await MaintenanceHub.ResolveGroupsAsync(Member(Heimdall.Contracts.Security.HeimdallRoles.Technician), auth));
+        Assert.Contains(MaintenanceHubGroups.OrganizationRemoteExecution("org-a"), await MaintenanceHub.ResolveGroupsAsync(Member(Heimdall.Contracts.Security.HeimdallRoles.Engineer), auth));
+
+        var hub = new TestHubContext();
+        await MaintenanceHubGroups.ForRemoteExecution(hub.Clients, "org-a").LuaScriptRunFinished(new Heimdall.Backend.Api.Dtos.LuaScriptRunDto());
+        await MaintenanceHubGroups.ForRemoteExecution(hub.Clients, null).LuaScriptRunFinished(new Heimdall.Backend.Api.Dtos.LuaScriptRunDto());
+        Assert.Equal(new[] { $"Groups:org-remote-execution:org-a,{MaintenanceHubGroups.PlatformAdminGroup}", $"Group:{MaintenanceHubGroups.PlatformAdminGroup}" },
+            hub.TestClients.Audiences);
+        // The runner uses that audience.
+        var runner = System.IO.File.ReadAllText(System.IO.Path.Combine(TestDirectory(), "..", "..", "..", "src", "backend", "Heimdall.Backend.Api", "Services", "LuaScheduling", "LuaScheduleRunner.cs"));
+        Assert.Contains("ForRemoteExecution(_hub.Clients, run.OrganizationId).LuaScriptRunFinished", runner);
+    }
+
+    private static string TestDirectory([System.Runtime.CompilerServices.CallerFilePath] string path = "") => System.IO.Path.GetDirectoryName(path)!;
+
+    [Fact]
     public async Task Hub_PlacesConnectionsInTheirTenantGroupOnly()
     {
         var auth = new RoleAuthorizationService();

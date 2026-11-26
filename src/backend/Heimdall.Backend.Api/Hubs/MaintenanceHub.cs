@@ -57,7 +57,10 @@ public class MaintenanceHub : Hub<IMaintenanceClient>
         var scope = await TenantScopeMiddleware.ResolveScopeAsync(user, authorization);
         if (scope == null) return new[] { MaintenanceHubGroups.PlatformAdminGroup };
         if (scope == TenantScopeMiddleware.NoOrganizationSentinel) return Array.Empty<string>();
-        return new[] { MaintenanceHubGroups.Organization(scope) };
+        // Events whose REST reads need RemoteExecution (Lua run results) go to a narrower group (security review r10 C-3).
+        return (await authorization.AuthorizeAsync(user, Heimdall.Contracts.Security.AuthorizationPolicies.RemoteExecution)).Succeeded
+            ? new[] { MaintenanceHubGroups.Organization(scope), MaintenanceHubGroups.OrganizationRemoteExecution(scope) }
+            : new[] { MaintenanceHubGroups.Organization(scope) };
     }
 
     /// <summary>The scope-wide station telemetry group matching the connection's tenant group, or null.</summary>

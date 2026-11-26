@@ -322,7 +322,8 @@ public class LuaScheduleTests
 
         var announced = Assert.Single(host.Hub.TestClients.TestClient.LuaRuns);
         Assert.Equal(run.Id, announced.Id);
-        Assert.Contains("Groups:org:org-a,platform-admins", host.Hub.TestClients.Audiences);
+        // Run results go to the RemoteExecution holders of the organisation, the REST audience (security review r10 C-3).
+        Assert.Contains("Groups:org-remote-execution:org-a,platform-admins", host.Hub.TestClients.Audiences);
 
         host.Clock.Advance(TimeSpan.FromMinutes(3)); // 10:05
         Assert.Equal(1, await runner.TickAsync(waitForRuns: true));
