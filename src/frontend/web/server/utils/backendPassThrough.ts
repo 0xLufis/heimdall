@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import { createError, getMethod, getRequestHost, getRequestProtocol, getRequestURL, isError } from 'h3'
-import { sanitizeProxyPath } from './backendProxy'
+import { sanitizeProxyPath, USER_PROXY_DROPPED_HEADERS } from './backendProxy'
 import { backendBaseUrl } from './backendBaseUrl'
 import { forwardedForHeaders } from './forwardedFor'
 import { proxyWithBodyLimit } from './requestBodyLimit'
@@ -17,8 +17,9 @@ import { BACKEND_FETCH_TIMEOUT_MS, BACKEND_UNAVAILABLE_MESSAGE, backendError } f
  * Better-Auth cookie validation (`BetterAuthHandler`), the cross-site request guard (`CrossSiteRequestGuard`), the
  * module gate (`ModuleGateMiddleware`, 503 `ModuleDisabled`), authorization policies and the tenant scope. This
  * proxy adds no credential of its own: no bearer token, no service key, no `X-Organization-Id`. Headers only the BFF
- * itself may send to the backend ({@link BFF_ONLY_HEADERS}) are removed from what a client sent, and the forwarding
- * headers are replaced by the BFF's own first-hand view ({@link FORWARDING_HEADERS}):
+ * itself may send to the backend ({@link BFF_ONLY_HEADERS}) are removed from what a client sent (on `/hubs` also the
+ * machine and automation keys, {@link HUB_DROPPED_HEADERS}), and the forwarding headers are replaced by the BFF's own
+ * first-hand view ({@link FORWARDING_HEADERS}):
  * - `X-Forwarded-For`: the received chain plus the socket peer (./forwardedFor.ts), for the backend's rate limiter;
  * - `X-Forwarded-Host` / `X-Forwarded-Proto`: the `Host` the browser addressed and the scheme of the connection the
  *   BFF accepted. The backend believes them only because the frontend container is a trusted proxy
@@ -36,6 +37,16 @@ import { BACKEND_FETCH_TIMEOUT_MS, BACKEND_UNAVAILABLE_MESSAGE, backendError } f
 
 /** Headers only the BFF sends to the backend (its kiosk service key and the workstation certificate it vouches for). */
 export const BFF_ONLY_HEADERS = ['x-heimdall-service-key', 'x-heimdall-workstation-certificate'] as const
+
+/**
+ * Machine and automation credentials a hub request never carries (security review r8 I1). The hub serves signed-in
+ * users by their session cookie only; the agent key, machine identifier, automation / extension keys and a tenant
+ * header have no meaning there, so `/hubs` drops what `/api/proxy`-style user calls drop
+ * (`USER_PROXY_DROPPED_HEADERS`, ./backendProxy.ts), except the cookie the backend authenticates the hub with.
+ * `/api/v1` keeps them: agent-key endpoints (diagnostic snapshots, agent tickets) and `X-Api-Key` callers are
+ * legitimate there and reach the backend the same way through the reverse proxy.
+ */
+export const HUB_DROPPED_HEADERS = USER_PROXY_DROPPED_HEADERS.filter(header => header !== 'cookie')
 
 /** Client-sent forwarding headers; replaced by the BFF's own values, never relayed as the client wrote them. */
 export const FORWARDING_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port', 'x-forwarded-prefix', 'x-real-ip'] as const
@@ -89,7 +100,8 @@ export async function passThroughToBackend(event: H3Event, prefix: 'api/v1' | 'h
   const received = event.node.req.headers
   // h3's proxy headers leave out `accept`; content negotiation is the backend's, so it goes along.
   const accept = received.accept
-  for (const header of [...BFF_ONLY_HEADERS, ...FORWARDING_HEADERS]) delete received[header]
+  const dropped = prefix === 'hubs' ? [...BFF_ONLY_HEADERS, ...FORWARDING_HEADERS, ...HUB_DROPPED_HEADERS] : [...BFF_ONLY_HEADERS, ...FORWARDING_HEADERS]
+  for (const header of dropped) delete received[header]
   const headers: Record<string, string> = { ...forwarding }
   if (accept) headers.Accept = Array.isArray(accept) ? accept.join(', ') : accept
 

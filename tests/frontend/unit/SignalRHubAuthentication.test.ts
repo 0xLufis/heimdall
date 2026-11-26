@@ -52,6 +52,26 @@ describe('/hubs/* pass-through', () => {
     expect(call!.headers.get('x-forwarded-host')).toBe('heimdall.test')
   })
 
+  it('drops the machine, automation, service and tenant headers a client sent (review r8 I1)', async () => {
+    const e = event('better-auth.session_token=tok-1.sig')
+    Object.assign(e.node.req.headers, {
+      'x-heimdall-service-key': 'svc',
+      'x-heimdall-agent-key': 'agent',
+      'x-heimdall-machine-identifier': 'pc-1',
+      'x-api-key': 'hmd_x',
+      'x-extension-key': 'ext',
+      'x-heimdall-workstation-certificate': 'pem',
+      'x-forwarded-host': 'evil.example'
+    })
+    await hubsHandler(e)
+    const [call] = state.proxied
+    for (const name of ['x-heimdall-service-key', 'x-heimdall-agent-key', 'x-heimdall-machine-identifier', 'x-api-key', 'x-extension-key', 'x-heimdall-workstation-certificate', 'x-organization-id']) {
+      expect(call!.headers.get(name), name).toBeNull()
+    }
+    expect(call!.headers.get('x-forwarded-host')).toBe('heimdall.test')
+    expect(call!.headers.get('cookie')).toBe('better-auth.session_token=tok-1.sig')
+  })
+
   it('refuses a path that escapes /hubs', async () => {
     await expect(hubsHandler(event('better-auth.session_token=tok-1.sig', '..%2F..%2Fapi%2Fv1%2Fusers'))).rejects.toMatchObject({ statusCode: 400 })
     expect(state.proxied).toHaveLength(0)

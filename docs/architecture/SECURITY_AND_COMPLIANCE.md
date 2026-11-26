@@ -754,3 +754,8 @@ have to be in Nitro (security review r8 C2, L1, L2, I1):
   request with a `.` or `..` segment (encoded or not), a backslash, an encoded `/` or `\` (except the OCSP GET path,
   whose base64 needs `%2F`) or broken percent-encoding is answered 400 before routing, and both middlewares decide on
   `event.path`. A path with such a segment is never public in `isPublicApiPath`.
+* **`/hubs` pass-through headers** (`server/utils/backendPassThrough.ts` `HUB_DROPPED_HEADERS`). The hub serves
+  signed-in users by their session cookie only, so the pass-through also drops the agent key, machine identifier,
+  `X-Api-Key`, `X-Extension-Key` and `X-Organization-Id` a client sent there (it already dropped the service key,
+  the workstation certificate and the forwarding headers). `/api/v1` keeps them: agent-key endpoints and automation
+  keys are legitimate callers there and reach the backend the same way through the reverse proxy.

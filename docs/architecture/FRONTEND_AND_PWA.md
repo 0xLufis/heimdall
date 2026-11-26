@@ -57,7 +57,8 @@ How the request reaches the backend, in every deployment on the web app's own or
   forwards method, query, the streamed body (up to the largest backend limit, 50 MiB plus multipart overhead), the
   cookie and the browser headers (`Origin`, `Referer`, `Sec-Fetch-*`, `Accept`) unchanged, adds no credential (no
   bearer, service key or `X-Organization-Id`), drops client-sent forwarding headers and the BFF-only headers (service
-  key, workstation certificate), and sets `X-Forwarded-For` (received chain plus socket peer), `X-Forwarded-Host` and
+  key, workstation certificate; on `/hubs` also the agent key, machine identifier, automation and extension keys and
+  `X-Organization-Id`), and sets `X-Forwarded-For` (received chain plus socket peer), `X-Forwarded-Host` and
   `X-Forwarded-Proto` from what it received first-hand. The backend believes the forwarding headers because the
   frontend container is `RateLimiting:TrustedProxies[0]` in the compose files. Answers, refusals included, come back
   unchanged; a read without response headers within 10 s is 504, an unreachable backend 502; nothing is retried.
