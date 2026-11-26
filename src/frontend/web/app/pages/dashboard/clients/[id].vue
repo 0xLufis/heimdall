@@ -112,7 +112,7 @@ const lifecycleTimeline = computed(() => mergeTimelines(lifecycleHistory.entries
 const agentVersion = computed(() => lifecycleTimeline.value.find(e => e.agentVersion)?.agentVersion ?? '')
 
 // ── Resources: the stored history of the chosen window, followed by the live reports ─
-// History: GET /api/clients/{id}/metrics (per-minute points, or buckets for longer windows; minutes
+// History: GET /api/v1/ClientPc/{id}/metrics (per-minute points, or buckets for longer windows; minutes
 // without a report are absent and show as gaps). Live: the reports received while this page is open,
 // appended after the last history point. A backend without the route (404) leaves the live reports
 // alone, as the page worked before the history existed.
@@ -361,7 +361,7 @@ const eventEntries = computed<TimelineEntry[]>(() => events.value.map(e => ({
   tone: /error|critical|fatal/i.test(e.level || '') ? 'bad' : /warn/i.test(e.level || '') ? 'warn' : 'neutral'
 })))
 
-// ── Commands queued for the agent (GET /api/clients/{id}/commands) ──────────
+// ── Commands queued for the agent (GET /api/v1/AgentCommand/{id}) ──────────
 // `available`: listed; `forbidden`: the role lacks endpoint configuration (403); `missing`: 404, a
 // backend without the route: the section is left out and the tab shows the events as before.
 const commands = ref<AgentCommandItem[]>([])
