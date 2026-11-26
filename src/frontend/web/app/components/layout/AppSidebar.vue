@@ -89,21 +89,6 @@ const userAvatar = computed(() => (authUser.value as any)?.image || (authUser.va
 const role = computed(() => userRole.value)
 
 /**
- * Static array of teams or organizations to display in the sidebar header.
- */
-const teams: {
-  name: string
-  logo: string
-  plan: string
-}[] = [
-  {
-    name: 'Heimdall',
-    logo: 'i-lucide-shield',
-    plan: 'Monitoring System'
-  }
-]
-
-/**
  * Computed property representing the current authenticated user's details.
  */
 const user = computed(() => ({
@@ -119,7 +104,7 @@ const { sidebar } = useAppSettings()
 <template>
   <Sidebar :collapsible="sidebar?.collapsible" :side="sidebar?.side" :variant="sidebar?.variant">
     <SidebarHeader>
-      <LayoutSidebarNavHeader :teams="teams" />
+      <LayoutSidebarNavHeader />
       <LauncherTrigger />
     </SidebarHeader>
     <SidebarContent>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { countLabel } from '~/utils/plural'
+import ListEmptyState from '~/components/common/ListEmptyState.vue'
 import { apiV1 } from '~/utils/apiV1'
 import { enumLabel } from '~/utils/enumLabels'
 import { NativeSelect } from '~/components/ui/native-select'
@@ -354,9 +355,11 @@ defineExpose({ startCreate, startEdit, requestDelete })
           <SkeletonCardGrid :count="3" grid-class="grid-cols-1 gap-3" card-class="h-28" />
         </div>
 
-        <div v-else-if="groups.length === 0 && !loadError" class="p-12 text-center text-muted-foreground text-xs border border-dashed border-border rounded-lg">
-          No groups configured yet. Click "Add Root Group" to begin defining factory envelopes.
-        </div>
+        <ListEmptyState
+          v-else-if="groups.length === 0 && !loadError"
+          noun="machine groups"
+          next-step="Group stations into lines, projects or technologies: start with Add Root Group (a business unit or a line), then add sub-groups and member stations."
+        />
 
         <ul v-if="rootGroups.length > 0" role="tree" aria-label="Machine group hierarchy" class="space-y-3">
           <MachineGroupTreeNode

@@ -384,7 +384,10 @@ export const useAuthSession = () => {
   const switchOrganization = async (organizationId: string) => {
     isSwitchingOrg.value = true
     try {
-      await authClient.organization.setActive({ organizationId })
+      // Better-Auth answers a refusal (not a member, unknown organisation) as `{ error }`, not by throwing: a refused
+      // switch must not read as done.
+      const res = await authClient.organization.setActive({ organizationId })
+      if (res?.error) throw new Error(res.error.message || 'The organisation could not be activated.')
     } finally {
       isSwitchingOrg.value = false
     }

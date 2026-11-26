@@ -22,6 +22,7 @@ import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
 import InventoryTable from '~/components/dashboard/InventoryTable.vue'
+import ListEmptyState from '~/components/common/ListEmptyState.vue'
 import InventoryCardGrid from '~/components/inventory/InventoryCardGrid.vue'
 import StationPhysicalView from '~/components/inventory/StationPhysicalView.vue'
 import AssetDetailInspector from '~/components/inventory/AssetDetailInspector.vue'
@@ -142,6 +143,10 @@ const registryRows = registry.rows
 // The table and card grid show their skeletons in the server render and until the first page settles.
 const { showSkeleton: registryFirstLoad, track: trackInitialLoad } = useInitialLoad(() => registryRows.value.length > 0)
 const loading = computed(() => registry.loading.value || registryFirstLoad.value)
+// A search, class, rollup or "installed" filter narrows the list; the default "in stock" view does not count, so a
+// new organisation's empty registry says what to do next instead of "no match".
+const hasRegistryFilters = computed(() => !!debouncedSearch.value.trim() || classification.value !== 'all' || activeRollup.value !== 'all' || placement.value === 'in_machine')
+const registryEmpty = computed(() => !loading.value && !registry.error.value && registry.total.value === 0 && !hasRegistryFilters.value)
 
 /** The whole part (supplier, catalogue template, metadata): registry rows carry what the table shows. */
 const loadFullPart = async (id: string): Promise<InventoryPart | null> => {
@@ -564,9 +569,18 @@ onInventoryUpdate((change) => {
           class="transition-colors duration-200"
           :class="selectedPart ? 'col-span-12 lg:col-span-7 xl:col-span-8' : 'col-span-12'"
         >
+          <!-- Nothing in the registry yet (new organisation, or none): the next step -->
+          <ListEmptyState
+            v-if="registryEmpty && layoutMode !== 'schematic'"
+            noun="parts"
+            next-step="Take in the first part with Ingest & Intake Asset (spare parts, tools, controllers). Parts installed in stations are listed under the All placement."
+          >
+            <Button as-child size="sm" class="h-8 text-xs"><NuxtLink to="/dashboard/inventory/new">Ingest & Intake Asset</NuxtLink></Button>
+          </ListEmptyState>
+
           <!-- 1. Physical Cell Schematic Mode -->
           <StationPhysicalView
-            v-if="layoutMode === 'schematic'"
+            v-else-if="layoutMode === 'schematic'"
             :active-component-id="selectedPart?.id"
             @select-component="handleSchematicComponentSelect"
           />

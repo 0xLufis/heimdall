@@ -28,6 +28,7 @@ import { useOrganizationMachineTypes } from '~/composables/useOrganizationMachin
 import { parseMachinesQuery, filterMachineDirectory, machinesRedirect, queryText } from '~/utils/deepLinkQueries'
 import { controllerPath, machinePath } from '~/utils/entityLinks'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
+import ListEmptyState from '~/components/common/ListEmptyState.vue'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -220,6 +221,17 @@ onMounted(() => {
 
     <!-- Until the first load settles (and in the server render) every view shows the table skeleton -->
     <SkeletonTable v-if="!machinesLoaded" />
+
+    <!-- No station at all (a new organisation, or no organisation): the next step instead of a filter message -->
+    <ListEmptyState
+      v-else-if="machines.length === 0"
+      noun="stations"
+      :icon="Factory"
+      next-step="Stations come from the plant map and from registered client PCs: pin a machine block on the plant map, or register the station's controller."
+    >
+      <Button as-child size="sm" class="h-8 text-xs"><NuxtLink to="/dashboard/map">Open the plant map</NuxtLink></Button>
+      <Button as-child size="sm" variant="outline" class="h-8 text-xs"><NuxtLink to="/dashboard/clients">Client PCs</NuxtLink></Button>
+    </ListEmptyState>
 
     <!-- View: table grouped by line (default) -->
     <MachineTable

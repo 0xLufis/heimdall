@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { controllerPath, machinePath } from '~/utils/entityLinks'
 import { relativeTimeLabel } from '~/utils/dateFormat'
+import ListEmptyState from '~/components/common/ListEmptyState.vue'
 import { ref, computed, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -408,17 +409,14 @@ const filteredCatalog = computed(() => {
       </div>
 
       <!-- No stations at all -->
-      <div
+      <ListEmptyState
         v-if="!stationsLoading && !stationsFirstLoad && stations.length === 0 && !stationKpisError"
-        class="p-10 rounded-lg border border-dashed border-border text-center space-y-2"
+        noun="stations"
+        :icon="Factory"
+        next-step="Live values appear once the organisation has stations whose controllers report: add stations first."
       >
-        <Factory class="w-8 h-8 mx-auto text-muted-foreground/50" />
-        <p class="text-sm font-semibold text-foreground">No stations are registered for this organization</p>
-        <p class="text-xs text-muted-foreground">
-          Stations appear here once they exist in the machine directory.
-          <NuxtLink to="/dashboard/machines" class="text-primary hover:underline">Open machines</NuxtLink>
-        </p>
-      </div>
+        <Button as-child size="sm" variant="outline" class="h-8 text-xs"><NuxtLink to="/dashboard/machines">Open machines</NuxtLink></Button>
+      </ListEmptyState>
 
       <div v-else class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <!-- Station directory -->
