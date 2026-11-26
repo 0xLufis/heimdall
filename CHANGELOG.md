@@ -601,6 +601,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Shared stations: no 3D-model or telemetry-binding editors for organisation users** (follow-up to security review r9 B-1; `USER_GUIDE.md` 6): the backend answers 403 when a tenant replaces a shared station's 3D model or telemetry bindings; `StationTwinPanel` (station page and quick view) offered both editors to every endpoint manager. It now shows `ReadOnlyNotice` instead (`rowChangeRefusal`). The station's controllers panel (remote view, SSH) and sub-station list change nothing, and the web app has no sub-station editor. Tests: `StationTwinSharedReadOnly.test.ts`.
+
 - **Shared inventory items are read-only on the part page** (follow-up to security review r9 A-5; `USER_GUIDE.md` 5.4): the backend answers 403 to a tenant's update, use, restock, serialize, lifecycle, stock adjustment and installation of an item without an organisation; the part page offered *Dispatch / Use Part*, *Adjust stock*, *Install on a station* and *Edit Asset* (with restock and lifecycle) anyway. It now shows `ReadOnlyNotice` and leaves them out (`rowChangeRefusal`); the BFF's part mapping (`toInventoryPart`) keeps `organizationId`. Tests: `InventoryPartFlows.test.ts`.
 
 - **Linked tasks: unblock and unlink of an open blocking task only for leads** (follow-up to security review r9 A-6; `USER_GUIDE.md` 4.1.2): the backend refuses (403) to stop a blocking task that is not done from blocking, or to unlink it, unless the caller holds `DelegationManagement`; the ticket's *Linked tasks* panel offered both to everyone. They are now disabled for other roles, with the roles that may as the tooltip (`closureGateLiftRefusal` in `utils/taskTracking.ts`). Tests: `TicketTaskLinks.test.ts`.

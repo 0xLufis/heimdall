@@ -1,7 +1,9 @@
 <script setup lang="ts">
 /**
  * The station's 3D model with the installed parts bound to its CAD slots, plus (for endpoint
- * managers) the model link and component telemetry binding editors. Shared by the station page
+ * managers) the model link and component telemetry binding editors. On a shared station (no organisation) the
+ * editors are left out for viewers without plant-wide access, with the reason (`rowChangeRefusal`): the backend
+ * answers 403 to a tenant's model or telemetry-binding change there. Shared by the station page
  * ("3D & schematic" tab) and the station quick view.
  *
  * Props: machine, tree (`useStationTopology`), height (CSS height of the viewport).
@@ -14,6 +16,8 @@ import StationModelLinkEditor from '~/components/cad/StationModelLinkEditor.vue'
 import ComponentTelemetryBindingEditor from '~/components/cad/ComponentTelemetryBindingEditor.vue'
 import PageSection from '~/components/common/PageSection.vue'
 import { useRbacPermission } from '~/composables/useRbacPermission'
+import { useRowWriteAccess } from '~/composables/useRowWriteAccess'
+import ReadOnlyNotice from '~/components/common/ReadOnlyNotice.vue'
 import type { StationTree } from '~/composables/useStationTopology'
 
 const props = withDefaults(defineProps<{
@@ -25,6 +29,9 @@ const props = withDefaults(defineProps<{
 defineEmits<{ 'model-saved': [url: string | null] }>()
 
 const { canManageEndpoints } = useRbacPermission()
+const { refusal } = useRowWriteAccess()
+const readOnlyReason = computed(() => (props.machine ? refusal(props.machine, 'station') : null))
+const canEdit = computed(() => !!canManageEndpoints.value && !!props.machine?.id && !readOnlyReason.value)
 const selectedSlot = ref<string | null>(null)
 // Only real installed parts bind to CAD meshes; an empty list leaves meshes unbound rather than
 // presenting a fabricated bill of materials.
@@ -55,13 +62,14 @@ watch(() => props.tree?.stationId, () => { selectedSlot.value = null })
           </div>
         </template>
       </ClientOnly>
+      <ReadOnlyNotice v-if="canManageEndpoints && readOnlyReason" :message="readOnlyReason" />
       <StationModelLinkEditor
-        v-if="canManageEndpoints && machine?.id"
+        v-if="canEdit"
         :station-id="machine.id"
         :model-url="tree?.model3dUrl || null"
         @saved="$emit('model-saved', $event)"
       />
-      <ComponentTelemetryBindingEditor v-if="canManageEndpoints && machine?.id" :station-id="machine.id" />
+      <ComponentTelemetryBindingEditor v-if="canEdit" :station-id="machine.id" />
     </div>
 
     <PageSection title="CAD slots" :count="boundParts.length" description="Pick a part to focus it in the model." flush>
