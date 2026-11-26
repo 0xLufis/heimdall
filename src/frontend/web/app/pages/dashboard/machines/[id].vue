@@ -47,6 +47,9 @@ import { useTabQuery } from '~/composables/useTabQuery'
 import { useStationTopology, stationParts } from '~/composables/useStationTopology'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import { useOrganizationNames } from '~/composables/useOrganizationNames'
+import { useAuthSession } from '~/composables/useAuthSession'
+import { isGlobalRowReadOnly } from '~/utils/tenantRows'
+import { hasPlantWideAccess } from '~/utils/roles'
 import { findMachineByRef, stationAliases, ticketMatchesStation } from '~/utils/deepLinkQueries'
 import { controllerPath, machinePath, type MachinePageTab } from '~/utils/entityLinks'
 import { ticketIsOpen, stationStatus, ticketPriorityTone, ticketStatus } from '~/utils/stationStatus'
@@ -66,6 +69,7 @@ const stationRef = computed(() => {
 })
 
 const { canManageEndpoints } = useRbacPermission()
+const { userRole } = useAuthSession()
 // Organisation names instead of ids; a machine without one is visible to every organisation.
 const { organizationLabel } = useOrganizationNames()
 
@@ -110,6 +114,9 @@ const stationId = computed(() => String(machine.value?.id || ''))
 const title = computed(() => machine.value?.displayName || machine.value?.name || machine.value?.customIdentifier || 'Station')
 const shortName = computed(() => machine.value?.name || machine.value?.customIdentifier || title.value)
 const status = computed(() => stationStatus(machine.value?.status))
+// A station without an organisation is read-only for organisation users: the backend answers 403 to its writes.
+const SHARED_STATION_READ_ONLY = 'Shared station (no organisation): read-only for organisation users, only platform administrators change it.'
+const sharedReadOnly = computed(() => isGlobalRowReadOnly(machine.value, hasPlantWideAccess(userRole.value)))
 const isRetired = computed(() => ['decommissioned', 'dismantled'].includes(String(machine.value?.status || '').toLowerCase()))
 
 usePageBreadcrumb(() => (machine.value ? shortName.value : ''), { title: () => (machine.value ? `${shortName.value} · Machines` : 'Machines') })
@@ -432,12 +439,12 @@ onUnmounted(() => {
           <Button v-if="machine.pinnedObjectHandle" as-child size="sm" variant="outline" class="h-8 gap-1.5">
             <NuxtLink :to="{ path: '/dashboard/map', query: { stationId: machine.pinnedObjectHandle } }"><MapPin class="size-3.5" />Show on map</NuxtLink>
           </Button>
-          <RbacTooltip v-if="!isRetired" :disabled="!canManageEndpoints" :tooltip="RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT || 'Requires endpoint management rights.'">
+          <RbacTooltip v-if="!isRetired" :disabled="!canManageEndpoints || sharedReadOnly" :tooltip="sharedReadOnly ? SHARED_STATION_READ_ONLY : (RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT || 'Requires endpoint management rights.')">
             <Button
               size="sm"
               variant="outline"
               class="h-8 gap-1.5 cursor-pointer"
-              :disabled="!canManageEndpoints || statusBusy"
+              :disabled="!canManageEndpoints || sharedReadOnly || statusBusy"
               data-testid="machine-toggle-maintenance"
               @click="setStatus(machine.status === 'maintenance' ? 'active' : 'maintenance')"
             >
@@ -652,6 +659,7 @@ onUnmounted(() => {
           <RbacTooltip v-else-if="!canManageEndpoints" :disabled="true" :tooltip="RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT || 'Requires endpoint management rights.'">
             <p class="text-sm text-muted-foreground">Decommissioning a station requires endpoint management rights.</p>
           </RbacTooltip>
+          <p v-else-if="sharedReadOnly" class="text-sm text-muted-foreground" data-testid="machine-shared-read-only">{{ SHARED_STATION_READ_ONLY }}</p>
           <StationLifecyclePanel v-else :machine="machine" @refresh="refresh" />
         </div>
 

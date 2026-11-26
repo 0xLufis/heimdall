@@ -247,6 +247,22 @@ describe('station page /dashboard/machines/<id>', () => {
     expect(call[1].body).toEqual({ status: 'maintenance' })
   })
 
+  it('a shared station (no organisation) is read-only for an organisation user: no status change, no decommission form', async () => {
+    const { useAuthSession } = await import('~/composables/useAuthSession')
+    const session = useAuthSession() as any
+    session.userRole.value = 'engineer'
+    try {
+      const shared = { ...machines[0], id: 'shared-1', customIdentifier: 'LINE-G-OP010', organizationId: null }
+      machinesAnswer = async () => [shared]
+      const { wrapper } = await mountAt('machines', '/dashboard/machines/shared-1?tab=lifecycle')
+      expect(wrapper.find('[data-testid="machine-toggle-maintenance"]').attributes('disabled')).toBeDefined()
+      expect(wrapper.find('[data-testid="machine-shared-read-only"]').text()).toContain('only platform administrators change it')
+      expect(wrapper.find('[data-lifecyclepanel]').exists()).toBe(false)
+    } finally {
+      session.userRole.value = 'system_admin'
+    }
+  })
+
   it('an unknown reference is a not-found page that names it and links back to the list', async () => {
     const { wrapper } = await mountAt('machines', '/dashboard/machines/OP-999')
     expect(wrapper.find('[data-page-state="not-found"]').text()).toContain('OP-999')
