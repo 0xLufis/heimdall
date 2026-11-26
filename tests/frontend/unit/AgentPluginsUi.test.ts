@@ -291,7 +291,9 @@ describe('where plugins appear', () => {
   it('the sidebar entry needs plugin management, which the plant director does not hold', () => {
     const item = navMenu.flatMap(g => g.items).find(i => i.link === '/dashboard/plugins') as { requiredCapability?: string; requiredTooltip?: string }
     expect(item.requiredCapability).toBe('canManagePlugins')
-    expect(item.requiredTooltip).toMatch(/Plant Director does not/)
+    // The roles of the PluginManagement policy, named (UI review r8 B4: the sentence about the Plant Director confused other roles).
+    expect(item.requiredTooltip).toMatch(/^Requires one of these roles to register and push agent plugins: System Administrator/)
+    expect(item.requiredTooltip).not.toMatch(/Plant Director/)
   })
 
   it('the plugins page lists the declared confinement and decides access in the browser', () => {

@@ -22,6 +22,9 @@ import {
 import { Button } from '@/components/ui/button'
 import { toast } from 'vue-sonner'
 import RbacButton from '~/components/common/RbacButton.vue'
+import ReadOnlyNotice from '~/components/common/ReadOnlyNotice.vue'
+import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
+import { usePageAccess } from '~/composables/usePageAccess'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -49,6 +52,10 @@ const {
 // The probe preview fills the recipe with random sample values (nothing is read from a device), so it
 // is a dev aid: dev builds with dev features on only.
 const { enableDevFeatures } = useFeatureFlags()
+// Everyone may read the templates; changing them needs EndpointConfigManagement. Without it the edit buttons
+// stay locked (RbacButton) and a notice above says why.
+const { canManageEndpoints } = useRbacPermission()
+const { denied: editDenied } = usePageAccess(canManageEndpoints)
 const simulatorAvailable = computed(() => __HEIMDALL_DEV__ && enableDevFeatures.value)
 
 const selectedTemplateId = ref<string>('tpl-motion-beckhoff-01')
@@ -300,6 +307,8 @@ function handleImportJson(event: Event) {
         </RbacButton>
       </div>
     </div>
+
+    <ReadOnlyNotice v-if="editDenied" :message="RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT" />
 
     <template v-if="showSkeleton">
       <SkeletonCardGrid :count="3" grid-class="grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" card-class="h-44" data-testid="telemetry-templates-skeleton" />

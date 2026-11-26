@@ -5,7 +5,7 @@ import type {
   LuaUiTargetZone,
   LuaExecutionResult
 } from '~/types/lua'
-import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage, isAccessRefused } from '~/utils/fetchError'
 
 export function useLuaExtensions() {
   const extensions = ref<LuaUiExtension[]>([])
@@ -13,6 +13,8 @@ export function useLuaExtensions() {
   const loading = ref(false)
   const executing = ref(false)
   const error = ref<string | null>(null)
+  /** The script list was refused (401 / 403): the caller's role may not read scripts. */
+  const listRefused = ref(false)
   const lastExecutionResult = ref<LuaExecutionResult | null>(null)
 
   const fetchExtensions = async (zone?: LuaUiTargetZone) => {
@@ -66,7 +68,9 @@ export function useLuaExtensions() {
     try {
       const data = await $fetch<LuaScriptRecord[]>('/api/v1/lua/scripts')
       scripts.value = data || []
+      listRefused.value = false
     } catch (caught) {
+      listRefused.value = isAccessRefused(caught)
       error.value = fetchErrorMessage(caught, 'Failed to fetch Lua scripts')
     } finally {
       loading.value = false
@@ -182,6 +186,7 @@ export function useLuaExtensions() {
     loading,
     executing,
     error,
+    listRefused,
     lastExecutionResult,
     machineExtensions,
     ticketExtensions,

@@ -3,7 +3,7 @@ import { apiV1 } from '~/utils/apiV1'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import RbacButton from '@/components/common/RbacButton.vue'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -34,7 +34,7 @@ import { useInitialLoad } from '~/composables/useInitialLoad'
  * issue / revoke keys, integration snippets and a sandbox that calls the automation API with a key
  * generated in this session. Page notices go through `error` / `successMsg`.
  */
-defineProps<{
+const props = defineProps<{
   /** IT / system administrators may issue keys. */
   canManage: boolean
 }>()
@@ -224,8 +224,15 @@ async function executeAutomationTest() {
 // Skeleton rows in the server render and until the first key load settles; Refresh keeps the rows.
 const { showSkeleton: keysFirstLoad, track: trackKeysLoad } = useInitialLoad(() => apiKeys.value.length > 0)
 
+// Load once the caller may manage keys: the session role can arrive after mount, and a role without the right
+// (the page then shows its access-denied state) must not request keys only to be refused.
+let keysRequested = false
 onMounted(() => {
-  trackKeysLoad(fetchApiKeys())
+  watch(() => props.canManage, (allowed) => {
+    if (!allowed || keysRequested) return
+    keysRequested = true
+    trackKeysLoad(fetchApiKeys())
+  }, { immediate: true })
 })
 </script>
 

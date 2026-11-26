@@ -46,7 +46,10 @@ import {
   type HostAssignmentEvaluation,
   type PaginationResult
 } from '~/utils/ouTagRuleEngine'
-import { fetchErrorMessage } from '~/utils/fetchError'
+import { fetchErrorMessage, isAccessRefused } from '~/utils/fetchError'
+import PageState from '~/components/common/PageState.vue'
+import ReadOnlyNotice from '~/components/common/ReadOnlyNotice.vue'
+import { RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 
@@ -58,7 +61,7 @@ const { controllers, fetchControllers } = useControllers()
 const { allTemplates, fetchTemplates } = useTelemetryTemplates()
 // Only system administrators may change an agent's trust and transport anchors remotely (backend
 // AgentConfigUpdatePolicy): the policy's security settings are theirs to see and to push.
-const { canAdministerSystem } = useAuthSession()
+const { canAdministerSystem, canManageEndpoints } = useAuthSession()
 const isSavingPolicy = ref(false)
 const saveSuccess = ref(false)
 const dispatchingHostId = ref<string | null>(null)
@@ -277,6 +280,8 @@ onMounted(() => trackInitialLoad(loadConfiguration()))
 
 /** Set when the stored policy could not be loaded; saving is then refused. */
 const policyLoadError = ref('')
+/** The backend refused the policy (SystemAdministration): the page shows the access-denied state, not the defaults. */
+const policyAccessDenied = ref(false)
 
 async function loadConfiguration() {
   await Promise.all([fetchControllers(), fetchTemplates()])
@@ -294,10 +299,12 @@ async function loadConfiguration() {
       }
     }
     policyLoadError.value = ''
+    policyAccessDenied.value = false
   } catch (caught) {
     // Not loaded (refused, unavailable): the defaults on screen are not the stored policy, so they are not saved over it.
+    // A refusal replaces the page with the access-denied state; any other failure shows inline above the rules.
+    policyAccessDenied.value = isAccessRefused(caught)
     policyLoadError.value = fetchErrorMessage(caught, 'The fleet telemetry policy could not be loaded.')
-    toast.error(policyLoadError.value)
   }
 }
 
@@ -577,7 +584,16 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
 </script>
 
 <template>
-  <div class="space-y-6">
+  <PageState
+    v-if="policyAccessDenied && !canManageEndpoints"
+    kind="forbidden"
+    entity="page"
+    :message="`The fleet telemetry policy is a system setting. ${RBAC_TOOLTIPS.SYSTEM_GOVERNANCE}`"
+    back-to="/dashboard/telemetry"
+    back-label="Back to telemetry"
+    data-testid="telemetry-configure-forbidden"
+  />
+  <div v-else class="space-y-6">
     <!-- Header Section -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
       <div class="flex items-center gap-3">
@@ -594,8 +610,10 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
 
       <div class="flex items-center gap-3">
         <Button
+          v-if="!policyAccessDenied"
           @click="saveFleetPolicy"
-          :disabled="isSavingPolicy"
+          :disabled="isSavingPolicy || !!policyLoadError"
+          :title="policyLoadError ? 'The stored policy was not loaded, so it cannot be saved over. Reload the page.' : undefined"
           class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-3.5 h-8 text-xs font-medium transition-colors"
         >
           <RefreshCw v-if="isSavingPolicy" class="size-3.5 mr-1.5 animate-spin" />
@@ -606,6 +624,14 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
     </div>
 
     <!-- Alert / Status Notifications -->
+    <ReadOnlyNotice
+      v-if="policyAccessDenied && !showSkeleton"
+      :message="`The OU and tag rules are part of the fleet policy, a system setting. ${RBAC_TOOLTIPS.SYSTEM_GOVERNANCE} Pushing configuration to nodes stays available below.`"
+      data-testid="telemetry-policy-read-only"
+    />
+    <div v-else-if="policyLoadError && !showSkeleton" role="alert" class="p-3.5 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-xs font-medium" data-testid="telemetry-policy-load-error">
+      {{ policyLoadError }} The OU and tag rules are hidden and saving is off until the stored policy loads: reload the page.
+    </div>
     <div v-if="saveSuccess" class="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-medium flex items-center gap-2.5">
       <CheckCircle2 class="size-4 shrink-0" />
       <span>Fleet Master Policy and OU & asset tag rules saved successfully.</span>
@@ -635,8 +661,8 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
 
     <SkeletonCardGrid v-if="showSkeleton" :count="3" grid-class="grid-cols-1 gap-6" card-class="h-80" data-testid="telemetry-configure-skeleton" />
     <template v-else>
-      <!-- Section 1: OU & Asset Tag Recipe Rules -->
-      <Card class="bg-card border-border rounded-lg">
+      <!-- Section 1: OU & Asset Tag Recipe Rules (only once the stored policy is loaded: never edit built-in defaults over it) -->
+      <Card v-if="!policyLoadError" class="bg-card border-border rounded-lg" data-testid="telemetry-rules">
         <CardHeader class="p-5 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div class="flex items-center gap-2">
@@ -766,6 +792,7 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
                   @mousedown.stop
                   class="size-4 rounded border-border text-indigo-600 focus:ring-indigo-500 mr-2"
                   title="Enable / Disable Rule"
+                  :aria-label="`Rule ${rule.name} enabled`"
                 />
                 <Button variant="ghost" size="sm" @click.stop="openEditRuleModal(rule)" @mousedown.stop class="text-muted-foreground hover:text-foreground hover:bg-muted text-xs rounded-lg h-8">
                   <Edit2 class="size-3.5 mr-1" />
@@ -795,8 +822,9 @@ const pushToAllHosts = () => pushToHosts(controllers.value, 'fleet controllers')
           <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
             <!-- Operational agent settings: every endpoint manager pushes these -->
             <div v-for="{ field, setting } in FLEET_POLICY_AGENT_SETTINGS" :key="field" class="space-y-1.5">
-              <Label class="text-xs font-medium text-muted-foreground">{{ setting.label }}</Label>
+              <Label :for="`fleet-setting-input-${field}`" class="text-xs font-medium text-muted-foreground">{{ setting.label }}</Label>
               <Input
+                :id="`fleet-setting-input-${field}`"
                 v-model.number="fleetPolicy[field]"
                 type="number"
                 step="1"

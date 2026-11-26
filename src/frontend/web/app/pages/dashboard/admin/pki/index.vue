@@ -11,6 +11,7 @@ import { useMounted } from '@vueuse/core'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
+import PageState from '~/components/common/PageState.vue'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import { useOrganizationNames } from '~/composables/useOrganizationNames'
 
@@ -47,7 +48,16 @@ const stopAccessWatch = watch(accessKnown, (known) => {
 </script>
 
 <template>
-  <div class="space-y-6 pb-12">
+  <PageState
+    v-if="accessKnown && !isItAdmin"
+    kind="forbidden"
+    entity="page"
+    :message="RBAC_TOOLTIPS.IT_ADMIN"
+    back-to="/dashboard"
+    back-label="Back to the dashboard"
+    data-testid="pki-forbidden"
+  />
+  <div v-else class="space-y-6 pb-12">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-5">
       <div>
         <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
@@ -63,35 +73,30 @@ const stopAccessWatch = watch(accessKnown, (known) => {
       </Button>
     </div>
 
-    <div v-if="accessKnown && !isItAdmin" class="rounded-lg border border-border bg-muted/40 p-6 text-sm text-muted-foreground" data-testid="pki-forbidden">
-      {{ RBAC_TOOLTIPS.IT_ADMIN }}
-    </div>
-    <template v-else>
-      <div v-if="error" class="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">{{ error }}</div>
-      <span v-if="showSkeleton" class="sr-only" role="status">Loading certificates...</span>
-      <SkeletonCardGrid v-if="showSkeleton" :count="1" grid-class="grid-cols-1" card-class="h-56" data-testid="pki-ca-skeleton" />
-      <HeimdallCaPanel
-        v-else
-        :ca="ca"
-        :pending="pending"
-        :create-self-signed-root="pki.createSelfSignedRoot"
-        :create-subordinate-csr="pki.createSubordinateCsr"
-        :complete-subordinate="pki.completeSubordinate"
-        :fetch-trust-bundle="pki.fetchTrustBundle"
-      />
-      <SkeletonTable v-if="showSkeleton" :rows="3" :columns="5" :toolbar="false" data-testid="pki-trust-store-skeleton" />
-      <TrustStoreTable
-        v-else
-        :rows="trustStore"
-        :organizations="organizationNames"
-        :import-trusted-ca="pki.importTrustedCa"
-        :set-trust="pki.setTrust"
-        :set-trust-organization="pki.setTrustOrganization"
-        :remove-trusted-ca="pki.removeTrustedCa"
-      />
-      <TrustBundlePushPanel />
-      <SkeletonTable v-if="showSkeleton" :rows="3" :columns="5" :toolbar="false" data-testid="pki-certificates-skeleton" />
-      <IssuedCertificatesPanel v-else :certificates="certificates" :issue="pki.issue" :revoke="pki.revoke" />
-    </template>
+    <div v-if="error" class="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">{{ error }}</div>
+    <span v-if="showSkeleton" class="sr-only" role="status">Loading certificates...</span>
+    <SkeletonCardGrid v-if="showSkeleton" :count="1" grid-class="grid-cols-1" card-class="h-56" data-testid="pki-ca-skeleton" />
+    <HeimdallCaPanel
+      v-else
+      :ca="ca"
+      :pending="pending"
+      :create-self-signed-root="pki.createSelfSignedRoot"
+      :create-subordinate-csr="pki.createSubordinateCsr"
+      :complete-subordinate="pki.completeSubordinate"
+      :fetch-trust-bundle="pki.fetchTrustBundle"
+    />
+    <SkeletonTable v-if="showSkeleton" :rows="3" :columns="5" :toolbar="false" data-testid="pki-trust-store-skeleton" />
+    <TrustStoreTable
+      v-else
+      :rows="trustStore"
+      :organizations="organizationNames"
+      :import-trusted-ca="pki.importTrustedCa"
+      :set-trust="pki.setTrust"
+      :set-trust-organization="pki.setTrustOrganization"
+      :remove-trusted-ca="pki.removeTrustedCa"
+    />
+    <TrustBundlePushPanel />
+    <SkeletonTable v-if="showSkeleton" :rows="3" :columns="5" :toolbar="false" data-testid="pki-certificates-skeleton" />
+    <IssuedCertificatesPanel v-else :certificates="certificates" :issue="pki.issue" :revoke="pki.revoke" />
   </div>
 </template>

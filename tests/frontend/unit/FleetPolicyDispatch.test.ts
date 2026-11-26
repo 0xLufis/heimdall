@@ -75,6 +75,7 @@ describe('the agent configuration of a fleet-policy push', () => {
 describe('the telemetry configuration page', () => {
   let fetchMock: ReturnType<typeof vi.fn>
   let dispatchAnswer: (clientPcId: string) => Promise<unknown>
+  let configAnswer: () => Promise<unknown>
   const hosts = [
     { id: 'pc-1', hostname: 'IPC-L1-01', macAddress: '02:00:00:00:00:01', lastOnline: new Date().toISOString() },
     { id: 'pc-2', hostname: 'IPC-L1-02', macAddress: '02:00:00:00:00:02', lastOnline: new Date().toISOString() }
@@ -88,9 +89,10 @@ describe('the telemetry configuration page', () => {
       return states.get(key)
     })
     dispatchAnswer = async () => ({ success: true })
+    configAnswer = async () => (auth.role === 'system_admin' ? { ...POLICY } : null)
     fetchMock = vi.fn(async (url: string, options?: any) => {
       if (url === '/api/v1/ClientPc') return hosts
-      if (url === '/api/telemetry/config') return auth.role === 'system_admin' ? { ...POLICY } : null
+      if (url === '/api/telemetry/config') return configAnswer()
       if (url === '/api/telemetry/dispatch') return dispatchAnswer(options.body.clientPcId)
       return []
     })
@@ -162,5 +164,35 @@ describe('the telemetry configuration page', () => {
     expect(dispatches().map(d => d.clientPcId)).toEqual(['pc-1', 'pc-2'])
     expect(wrapper.text()).toContain('Queued UPDATE_CONFIG for 1 of 2 fleet controllers.')
     expect(wrapper.get('[data-testid="fleet-push-failures"]').text()).toContain('1 of 2 fleet controllers were not queued. First refusal - IPC-L1-02: You are not allowed to send this command to agents.')
+  })
+
+  describe('when the stored policy does not load', () => {
+    const refused = () => Promise.reject(Object.assign(new Error('Forbidden'), { statusCode: 403 }))
+
+    it('shows a technician the access-denied state instead of editable defaults', { timeout: 30000 }, async () => {
+      configAnswer = refused
+      const wrapper = await page('technician')
+      expect(wrapper.find('[data-testid="telemetry-configure-forbidden"]').text()).toMatch(/You do not have access to this page.*system setting/)
+      expect(wrapper.find('[data-testid="telemetry-rules"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('Save Fleet Policy')
+    })
+
+    it('keeps node pushes for an endpoint manager but locks the rules with the reason', { timeout: 30000 }, async () => {
+      configAnswer = refused
+      const wrapper = await page('engineer')
+      expect(wrapper.get('[data-testid="telemetry-policy-read-only"]').text()).toMatch(/Read only\..*system setting/)
+      expect(wrapper.find('[data-testid="telemetry-rules"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('Save Fleet Policy')
+      expect(wrapper.findAll('button').some(b => b.text().includes('Push Config'))).toBe(true)
+    })
+
+    it('says so inline on any other failure and does not offer the defaults for saving', { timeout: 30000 }, async () => {
+      configAnswer = () => Promise.reject(Object.assign(new Error('boom'), { statusCode: 502, data: { statusMessage: 'Backend unavailable' } }))
+      const wrapper = await page('system_admin')
+      expect(wrapper.get('[data-testid="telemetry-policy-load-error"]').text()).toContain('Backend unavailable')
+      expect(wrapper.find('[data-testid="telemetry-rules"]').exists()).toBe(false)
+      const save = wrapper.findAll('button').find(b => b.text().includes('Save Fleet Policy'))!
+      expect(save.attributes('disabled')).toBeDefined()
+    })
   })
 })

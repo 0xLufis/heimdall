@@ -186,3 +186,28 @@ export function isRequestRefused(caught: unknown): boolean {
   const status = fetchErrorStatus(caught)
   return status !== undefined && status >= 400 && status < 500 && !RETRYABLE_CLIENT_STATUSES.has(status)
 }
+
+/** True when the server refused the caller's identity or role (401 / 403): a page shows "no access", not "error". */
+export function isAccessRefused(caught: unknown): boolean {
+  const status = fetchErrorStatus(caught)
+  return status === 401 || status === 403
+}
+
+/** A failed page load as `PageState` shows it (`kind`, `message`). */
+export interface PageLoadFailure {
+  kind: 'forbidden' | 'error'
+  message: string
+}
+
+/**
+ * The page-level state of a failed load: a refusal (401 / 403) is `forbidden` with the page's own
+ * sentence naming who may use it (`forbidden`, e.g. an `RBAC_TOOLTIPS` entry), never the bare
+ * "Forbidden" status text; any other failure is `error` with the server's message or `fallback`.
+ * Render it with `components/common/PageState.vue` in place of the page body, so nothing editable
+ * is shown for data that was never loaded.
+ */
+export function pageLoadFailure(caught: unknown, texts: { forbidden: string; fallback: string }): PageLoadFailure {
+  return isAccessRefused(caught)
+    ? { kind: 'forbidden', message: texts.forbidden }
+    : { kind: 'error', message: fetchErrorMessage(caught, texts.fallback) }
+}

@@ -29,6 +29,8 @@ import { hasPlantWideAccess, roleSatisfies } from '~/utils/roles'
 import { isGlobalRowReadOnly } from '~/utils/tenantRows'
 import LuaRunAsNote from '~/components/lua/LuaRunAsNote.vue'
 import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
+import PageState from '~/components/common/PageState.vue'
+import { RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import { useLuaAccess, useLuaApprovalCount } from '~/composables/useLuaAccess'
 import { invalidatedByEdit, rightLabel } from '~/utils/lua/access'
 import {
@@ -58,6 +60,7 @@ const {
   loading,
   executing,
   error,
+  listRefused,
   lastExecutionResult,
   fetchScripts,
   saveScript,
@@ -327,7 +330,17 @@ function handleRan(run: LuaScriptRun) {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <!-- The backend refused the script list (RemoteExecution): no editor, no actions, the reason instead. -->
+  <PageState
+    v-if="listRefused"
+    kind="forbidden"
+    entity="page"
+    :message="RBAC_TOOLTIPS.LUA_SCRIPTS"
+    back-to="/dashboard"
+    back-label="Back to the dashboard"
+    data-testid="scripts-forbidden"
+  />
+  <div v-else class="space-y-6">
     <!-- Header -->
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div>

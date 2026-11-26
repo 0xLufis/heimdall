@@ -16,7 +16,9 @@ export const RBAC_TOOLTIPS = {
   REMOTE_EXECUTION: policyRolesTooltip('RemoteExecution', 'open remote access or send remote commands'),
   LINE_STOP: 'Requires Operative Planner, Plant Director, or Plant Engineering Manager privilege to initiate line stops.',
   ORGANIZATION_MANAGEMENT: 'Requires a platform administrator, the Plant Director, a manager role or the "Manage organizations" permission.',
-  PLUGIN_MANAGEMENT: 'Requires an engineering role or a platform administrator. The Plant Director does not sign or push agent plugins.',
+  PLUGIN_MANAGEMENT: policyRolesTooltip('PluginManagement', 'register and push agent plugins'),
+  // The backend's RemoteExecution policy guards reading and running Lua scripts.
+  LUA_SCRIPTS: policyRolesTooltip('RemoteExecution', 'read and run Lua scripts'),
   DEDICATION_TIER_SELF: 'Technicians can only manage self-dedication rules.',
   DEDICATION_TIER_SHIFT: 'Shift Leaders can only assign shift-level technician dedications.',
   DEDICATION_TIER_GROUP: 'Group Leaders can assign group and shift technician dedications.',
