@@ -37,6 +37,13 @@ Heimdall groups features into 4 distinct functional domains:
   * **Governance & Access Control**: Better-Auth security groups, user management, and organizational hierarchy.
   * **Help & Documentation**: Integrated platform developer and user manuals.
 
+### 1.2.1 How pages show dates, names and access
+
+* **Dates and times** read the same everywhere, in your browser's time zone with a 24-hour clock: `2026-11-22` for a day, `2026-11-22 17:34` for a moment, `17:34` (or `17:34:08`) where only the time matters. Places that already say "5 min ago" keep doing so. Charts keep their compact axis labels, and day headings in calendars and heat maps keep the weekday.
+* **Names, not identifiers**: roles show their catalogue name ("Plant Engineering Manager", not `plant_engineering_manager`), status and type values read as words ("In progress", "CNC machining", "Hand off"). Where the data only carries an id (for example the line of a station in the launcher), it is shown shortened and labelled as an id (`Line id de30de30…`, the full id as tooltip) rather than passed off as a name.
+* **No access**: when your role may not open a page, the page says so with the roles that may, and offers the way back, instead of showing empty or default data. Where you may read but not change something, a *Read only* note says why, and the edit buttons are locked with the same reason as tooltip. On *Users* you see a role either as a badge (you cannot change it, the tooltip says why) or as a picker.
+* **On a phone** the breadcrumb shows a back arrow and the current page only; tables such as *Users* stack each row into a labelled block; the template studio stacks its three panels and the page scrolls.
+
 ### 1.3 Universal Keyboard Shortcuts
 
 Heimdall includes global keyboard shortcuts accessible from any dashboard screen:
