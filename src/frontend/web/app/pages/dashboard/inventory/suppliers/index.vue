@@ -6,6 +6,7 @@
  *
  * Data: `GET / POST /api/inventory/suppliers` (backend `/api/v1/parts-catalogue/suppliers`).
  */
+import { apiV1 } from '~/utils/apiV1'
 import { computed, onMounted, ref } from 'vue'
 import { Plus, RefreshCw, Search, Truck } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
@@ -36,7 +37,7 @@ const { showSkeleton, track } = useInitialLoad()
 
 async function load() {
   try {
-    const rows = await $fetch<SupplierRow[]>('/api/inventory/suppliers')
+    const rows = await apiV1<SupplierRow[]>('parts-catalogue/suppliers')
     suppliers.value = Array.isArray(rows) ? rows : []
     loadError.value = ''
   } catch (caught) {

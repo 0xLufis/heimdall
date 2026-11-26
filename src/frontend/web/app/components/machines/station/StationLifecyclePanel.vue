@@ -6,6 +6,7 @@
  *
  * Props: machine. Emits `refresh` after the disposition was applied.
  */
+import { apiV1 } from '~/utils/apiV1'
 import { ref, watch } from 'vue'
 import { Archive, RefreshCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
@@ -32,7 +33,7 @@ const submit = async () => {
   submitting.value = true
   feedback.value = null
   try {
-    await $fetch<any>(`/api/machines/${props.machine.id}/decommission`, {
+    await apiV1(`machine/${encodeURIComponent(props.machine.id)}/decommission`, {
       method: 'POST',
       body: {
         reason: reason.value.trim(),

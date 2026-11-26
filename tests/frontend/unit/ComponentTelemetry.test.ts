@@ -7,9 +7,6 @@ vi.mock('~~/server/utils/auth', () => ({
 }))
 vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no database in this test') } }))
 
-import telemetryGet from '~~/server/api/machines/[id]/component-telemetry/index.get'
-import bindingsGet from '~~/server/api/machines/[id]/component-telemetry/bindings.get'
-import bindingsPut from '~~/server/api/machines/[id]/component-telemetry/bindings.put'
 import { componentTelemetryForNode, formatComponentValue, normalizeComponentTelemetryBindings } from '~/utils/componentTelemetry'
 
 const ID = '80808080-8080-4080-8080-808080808080'
@@ -28,26 +25,6 @@ beforeEach(() => {
   vi.stubGlobal('$fetch', vi.fn(async (url: string, opts: any) => { calls.push({ url, opts }); return opts.method === 'PUT' ? opts.body.bindings : { stationId: ID, components: [] } }))
 })
 afterEach(() => vi.unstubAllGlobals())
-
-describe('component telemetry BFF routes', () => {
-  it('reads values and bindings as the caller', async () => {
-    await telemetryGet(ev('GET'))
-    await bindingsGet(ev('GET'))
-    expect(calls.map(c => c.url)).toEqual([`http://backend.test/api/v1/machine/${ID}/component-telemetry`, `http://backend.test/api/v1/machine/${ID}/component-telemetry/bindings`])
-    expect(calls[0].opts.headers).toEqual({ Authorization: 'Bearer tok', 'X-Organization-Id': 'org-a' })
-    await expect(telemetryGet(ev('GET', undefined, 'OP20'))).rejects.toMatchObject({ statusCode: 404 })
-  })
-
-  it('replaces bindings with a cleaned body, endpoint managers only', async () => {
-    const res = await bindingsPut(ev('PUT', { bindings: [{ componentId: COMP, metric: ' temperature_c ', label: 'Motor', unit: '°C' }, { componentId: COMP, metric: 'temperature_c' }, { componentId: '', metric: '' }] }))
-    expect(calls[0].opts).toMatchObject({ method: 'PUT', body: { bindings: [{ componentId: COMP, metric: 'temperature_c', label: 'Motor', unit: '°C' }] } })
-    expect(res).toHaveLength(1)
-    await expect(bindingsPut(ev('PUT', { bindings: [{ componentId: COMP, metric: 'bad metric!' }] }))).rejects.toMatchObject({ statusCode: 400 })
-    await expect(bindingsPut(ev('PUT', {}))).rejects.toMatchObject({ statusCode: 400 })
-    state.role = 'technician'
-    await expect(bindingsPut(ev('PUT', { bindings: [] }))).rejects.toMatchObject({ statusCode: 403 })
-  })
-})
 
 describe('component telemetry helpers', () => {
   const telemetry = {

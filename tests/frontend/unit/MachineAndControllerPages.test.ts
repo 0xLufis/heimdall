@@ -243,7 +243,7 @@ describe('station page /dashboard/machines/<id>', () => {
     const { wrapper } = await mountAt('machines', `/dashboard/machines/${ACTIVE}`)
     await wrapper.find('[data-testid="machine-toggle-maintenance"]').trigger('click')
     await flushPromises()
-    const call = fetchMock.mock.calls.find(([url, opts]) => String(url).endsWith(`/api/machines/${ACTIVE}/status`) && opts?.method === 'PATCH')!
+    const call = fetchMock.mock.calls.find(([url, opts]) => String(url).endsWith(`/api/v1/machine/${ACTIVE}/status`) && opts?.method === 'PUT')!
     expect(call[1].body).toEqual({ status: 'maintenance' })
   })
 

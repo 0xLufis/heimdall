@@ -190,7 +190,7 @@ async function loadServiceLogs() {
   if (!id) return
   serviceLogsFor.value = id
   try {
-    const rows = await $fetch<ServiceLog[]>(`/api/machines/${encodeURIComponent(id)}/service-logs`, { query: { limit: 100 } })
+    const rows = await apiV1<ServiceLog[]>(`Machine/${encodeURIComponent(id)}/service-logs`, { query: { limit: 100 } })
     if (serviceLogsFor.value === id) serviceLogs.value = Array.isArray(rows) ? rows : []
   } catch {
     if (serviceLogsFor.value === id) serviceLogs.value = []
@@ -267,7 +267,7 @@ async function setStatus(next: 'active' | 'maintenance') {
   statusBusy.value = true
   statusError.value = ''
   try {
-    await $fetch(`/api/machines/${encodeURIComponent(stationId.value)}/status`, { method: 'PATCH', body: { status: next } })
+    await apiV1(`machine/${encodeURIComponent(stationId.value)}/status`, { method: 'PUT', body: { status: next } })
     await refresh()
   } catch (caught) {
     statusError.value = fetchErrorMessage(caught, 'The status could not be changed.')

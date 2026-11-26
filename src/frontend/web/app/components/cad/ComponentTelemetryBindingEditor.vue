@@ -2,7 +2,7 @@
 import { apiV1 } from '~/utils/apiV1'
 import { NativeSelect } from '~/components/ui/native-select'
 /**
- * Binds station metrics to the station's components (`GET/PUT /api/machines/{id}/component-telemetry/bindings`),
+ * Binds station metrics to the station's components (`GET/PUT /api/v1/machine/{id}/component-telemetry/bindings`),
  * so the 3D twin shows them on the component's node. Saving replaces every binding of the station.
  * Endpoint managers only (the BFF and the backend check EndpointConfigManagement).
  */
@@ -32,7 +32,7 @@ async function load() {
   error.value = ''
   try {
     const [bindings, comps] = await Promise.all([
-      $fetch<ComponentTelemetryBinding[]>(`/api/machines/${encodeURIComponent(props.stationId)}/component-telemetry/bindings`),
+      apiV1<ComponentTelemetryBinding[]>(`machine/${encodeURIComponent(props.stationId)}/component-telemetry/bindings`),
       apiV1<any[]>(`Component/machine/${encodeURIComponent(props.stationId)}`).catch(() => [])
     ])
     rows.value = (bindings ?? []).map(b => ({ componentId: b.componentId, metric: b.metric, label: b.label ?? '', unit: b.unit ?? '' }))
@@ -61,7 +61,7 @@ async function save() {
   }
   saving.value = true
   try {
-    const saved = await $fetch<ComponentTelemetryBinding[]>(`/api/machines/${encodeURIComponent(props.stationId)}/component-telemetry/bindings`, {
+    const saved = await apiV1<ComponentTelemetryBinding[]>(`machine/${encodeURIComponent(props.stationId)}/component-telemetry/bindings`, {
       method: 'PUT',
       body: { bindings: check.bindings }
     })

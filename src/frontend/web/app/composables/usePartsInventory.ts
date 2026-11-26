@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { ref, computed } from 'vue'
 import type {
   InventoryPart,
@@ -292,11 +293,11 @@ export function usePartsInventory() {
       body: { updates, actor: getActor() }
     }), fetchTemplates)).template
 
-  const deleteTemplate = async (templateId: string) =>
-    (await tracked(() => $fetch<{ success: boolean }>(`/api/inventory/templates/${templateId}`, {
-      method: 'DELETE',
-      body: { actor: getActor() }
-    }), fetchTemplates)).success
+  /** Deletes a template in the backend (204; a refusal, e.g. 409 while parts use it, is thrown). */
+  const deleteTemplate = async (templateId: string) => {
+    await tracked(() => apiV1(`parts-catalogue/asset-templates/${encodeURIComponent(templateId)}`, { method: 'DELETE' }), fetchTemplates)
+    return true
+  }
 
   // -------------------------------------------------------------------------
   // Machine Spare Parts & Policies
@@ -334,22 +335,6 @@ export function usePartsInventory() {
       method: 'POST',
       body: payload
     }), payload.dryRun ? undefined : refreshLoadedParts)
-
-  // -------------------------------------------------------------------------
-  // Code Scan Lookup (QR / Barcode / RFID)
-  // -------------------------------------------------------------------------
-  const lookupCode = async (code: string): Promise<InventoryPart | null> => {
-    if (!code || !code.trim()) return null
-    try {
-      const res = await $fetch<{ part?: InventoryPart | null }>('/api/inventory/lookup', {
-        method: 'GET',
-        params: { code: code.trim(), currency: activeCurrency.value }
-      })
-      return res.part || null
-    } catch {
-      return null
-    }
-  }
 
   // -------------------------------------------------------------------------
   // Audit History
@@ -409,7 +394,6 @@ export function usePartsInventory() {
     fetchSpareParts,
     updateSparePartPolicy,
     importMachineDocument,
-    lookupCode,
     fetchAuditLogs,
     formatCurrency
   }

@@ -7,17 +7,11 @@ vi.mock('~~/server/utils/auth', () => ({
 }))
 vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no database in this test') } }))
 
-import suppliersGet from '~~/server/api/inventory/suppliers.get'
-import suppliersPost from '~~/server/api/inventory/suppliers.post'
-import supplierPut from '~~/server/api/inventory/suppliers/[id].put'
-import supplierDelete from '~~/server/api/inventory/suppliers/[id].delete'
 import treeGet from '~~/server/api/inventory/templates/tree.get'
 import templatePost from '~~/server/api/inventory/templates/index.post'
 import templatePatch from '~~/server/api/inventory/templates/[id].patch'
-import templateDelete from '~~/server/api/inventory/templates/[id].delete'
 import sparesGet from '~~/server/api/inventory/spare-parts/index.get'
 import policyPost from '~~/server/api/inventory/spare-parts/policies.post'
-import policyDelete from '~~/server/api/inventory/spare-parts/policies/[id].delete'
 import { convertCurrency, sparePartsReporting, withCoverage } from '~~/server/utils/partsCatalogueBackend'
 
 const B = 'http://backend.test/api/v1/parts-catalogue'
@@ -57,28 +51,6 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-describe('suppliers', () => {
-  it('list, create, replace and delete through the backend as the caller', async () => {
-    await suppliersGet(ev('GET'))
-    await suppliersPost(ev('POST', { body: { name: 'Phoenix Contact', leadTimeDays: 7 } }))
-    await supplierPut(ev('PUT', { params: { id: 'supp-phoenix' }, body: { name: 'Phoenix Contact', leadTimeDays: 5 } }))
-    await supplierDelete(ev('DELETE', { params: { id: 'supp-phoenix' } }))
-    expect(calls.map(c => `${c.method} ${c.url}`)).toEqual([
-      `GET ${B}/suppliers`, `POST ${B}/suppliers`, `PUT ${B}/suppliers/supp-phoenix`, `DELETE ${B}/suppliers/supp-phoenix`
-    ])
-    expect(calls[2]!.body).toEqual({ name: 'Phoenix Contact', leadTimeDays: 5, id: 'supp-phoenix' })
-    expect(calls[0]!.headers).toEqual({ Authorization: 'Bearer tok', 'X-Organization-Id': 'org-a' })
-    await expect(supplierDelete(ev('DELETE', { params: { id: '../x' } }))).rejects.toMatchObject({ statusCode: 400 })
-  })
-
-  it('needs ComponentManagement for writes', async () => {
-    state.role = 'operator'
-    await expect(suppliersPost(ev('POST', { body: { name: 'X' } }))).rejects.toMatchObject({ statusCode: 403 })
-    await expect(supplierDelete(ev('DELETE', { params: { id: 'supp-x' } }))).rejects.toMatchObject({ statusCode: 403 })
-    expect(calls).toHaveLength(0)
-  })
-})
-
 describe('asset templates', () => {
   it('lists backend templates with the backend parts instantiated from each (the BFF holds no parts)', async () => {
     const res: any = await treeGet(ev('GET'))
@@ -93,10 +65,6 @@ describe('asset templates', () => {
     expect(calls[1]).toMatchObject({ method: 'PATCH', url: `${B}/asset-templates/tmpl-free`, body: { description: 'x' } })
   })
 
-  it('deletes through the backend, which refuses a template still in use', async () => {
-    await expect(templateDelete(ev('DELETE', { params: { id: 'tmpl-free' } }))).resolves.toMatchObject({ success: true })
-    expect(calls[0]).toMatchObject({ method: 'DELETE', url: `${B}/asset-templates/tmpl-free` })
-  })
 })
 
 describe('spare-part policies', () => {
@@ -110,7 +78,7 @@ describe('spare-part policies', () => {
     expect(res.reporting.totalDefinedSpareParts).toBe(2)
   })
 
-  it('updates by reading, merging and replacing; creates without an id; deletes', async () => {
+  it('updates by reading, merging and replacing; creates without an id', async () => {
     const res: any = await policyPost(ev('POST', { body: { id: 'sp-101', activeMachinesInProduction: '12', upperBoundQuantity: 2 } }))
     expect(calls.map(c => `${c.method} ${c.url}`)).toEqual([`GET ${B}/spare-part-policies/sp-101`, `PUT ${B}/spare-part-policies/sp-101`])
     expect(calls[1]!.body).toMatchObject({ id: 'sp-101', machineId: 'L01-OP010', activeMachinesInProduction: 12, upperBoundQuantity: 2, fractionalRatio: 0.3333 })
@@ -119,8 +87,6 @@ describe('spare-part policies', () => {
     await policyPost(ev('POST', { body: { machineId: 'M', partId: 'P', fractionalRatio: 0.5 } }))
     expect(calls.at(-1)).toMatchObject({ method: 'POST', url: `${B}/spare-part-policies` })
     await expect(policyPost(ev('POST', { body: { id: 'sp-101', fractionalRatio: 'abc' } }))).rejects.toMatchObject({ statusCode: 400 })
-    await policyDelete(ev('DELETE', { params: { id: 'sp-101' } }))
-    expect(calls.at(-1)).toMatchObject({ method: 'DELETE', url: `${B}/spare-part-policies/sp-101` })
   })
 })
 

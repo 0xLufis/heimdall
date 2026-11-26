@@ -6,6 +6,7 @@
  * Data: `GET /api/inventory/suppliers` (the visible list; the supplier is looked up by id),
  * `PUT / DELETE /api/inventory/suppliers/{id}`.
  */
+import { apiV1 } from '~/utils/apiV1'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
@@ -47,7 +48,7 @@ usePageBreadcrumb(() => supplier.value?.name ?? '', { title: () => (supplier.val
 
 async function load() {
   try {
-    const rows = await $fetch<SupplierRow[]>('/api/inventory/suppliers')
+    const rows = await apiV1<SupplierRow[]>('parts-catalogue/suppliers')
     supplier.value = (Array.isArray(rows) ? rows : []).find(s => s.id === supplierId.value) ?? null
     loadError.value = ''
   } catch (caught) {
@@ -87,7 +88,7 @@ async function remove() {
   deleting.value = false
   if (!s) return
   try {
-    await $fetch(`/api/inventory/suppliers/${encodeURIComponent(s.id)}`, { method: 'DELETE' })
+    await apiV1(`parts-catalogue/suppliers/${encodeURIComponent(s.id)}`, { method: 'DELETE' })
     toast.success(`Supplier "${s.name}" deleted`)
     await router.push('/dashboard/inventory/suppliers')
   } catch (caught) {

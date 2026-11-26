@@ -3,6 +3,7 @@
  * Creates a supplier (`POST /api/inventory/suppliers`) or replaces one's fields (`PUT /api/inventory/suppliers/{id}`).
  * ComponentManagement; the backend's refusals (400 with the reason, 403 for a shared supplier) are shown in the dialog.
  */
+import { apiV1 } from '~/utils/apiV1'
 import { ref, watch } from 'vue'
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogScrollContent, DialogTitle } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
@@ -40,8 +41,8 @@ async function save() {
   problems.value = []
   try {
     const saved = props.supplier
-      ? await $fetch<SupplierRow>(`/api/inventory/suppliers/${encodeURIComponent(props.supplier.id)}`, { method: 'PUT', body: checked.body })
-      : await $fetch<SupplierRow>('/api/inventory/suppliers', { method: 'POST', body: checked.body })
+      ? await apiV1<SupplierRow>(`parts-catalogue/suppliers/${encodeURIComponent(props.supplier.id)}`, { method: 'PUT', body: { ...checked.body, id: props.supplier.id } })
+      : await apiV1<SupplierRow>('parts-catalogue/suppliers', { method: 'POST', body: checked.body })
     emit('saved', saved)
     emit('update:open', false)
   } catch (caught) {

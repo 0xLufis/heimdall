@@ -166,19 +166,19 @@ describe('ticket routes read as the caller', () => {
 })
 
 describe('organisation scope of catalogue reads', () => {
-  it('reads suppliers, skills and ticket templates from the backend as the session organisation, never a client header', async () => {
-    // These catalogues moved from per-organisation BFF stores to the backend, which applies the tenant filter.
-    const { default: suppliersGet } = await import('~~/server/api/inventory/suppliers.get')
+  it('reads ticket templates from the backend as the session organisation, never a client header', async () => {
+    // These catalogues moved from per-organisation BFF stores to the backend, which applies the tenant filter
+    // (suppliers are now read by the browser from /api/v1/parts-catalogue/suppliers directly).
     const { default: templatesGet } = await import('~~/server/api/tickets/templates.get')
     const fetchMock = vi.fn(async (url: string) => (url.includes('ticket-templates') ? { templates: [], total: 0, categories: [], errorGroups: [] } : []))
     vi.stubGlobal('$fetch', fetchMock)
-    for (const handler of [suppliersGet, templatesGet]) {
+    for (const handler of [templatesGet]) {
       const event = requestAs(ORG_A)
       event.headers.set('x-organization-id', ORG_B)
       event.node.req.headers['x-organization-id'] = ORG_B
       await handler(event)
     }
-    expect(fetchMock.mock.calls.map(c => (c as any[])[0])).toEqual(['http://backend:5099/api/v1/parts-catalogue/suppliers', 'http://backend:5099/api/v1/ticket-templates'])
+    expect(fetchMock.mock.calls.map(c => (c as any[])[0])).toEqual(['http://backend:5099/api/v1/ticket-templates'])
     for (const call of fetchMock.mock.calls) expect((call as any[])[1].headers).toEqual({ Authorization: `Bearer tok-${ORG_A}`, 'X-Organization-Id': ORG_A })
   })
 

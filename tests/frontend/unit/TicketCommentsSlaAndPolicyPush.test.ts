@@ -8,7 +8,6 @@ vi.mock('~~/server/utils/db', () => ({ useDb: () => { throw new Error('no databa
 
 import commentHandler from '~~/server/api/tickets/[id]/comments.post'
 import ticketGetHandler from '~~/server/api/tickets/[id].get'
-import machineServiceLogsHandler from '~~/server/api/machines/[id]/service-logs.get'
 import { mergeTicketComments, backendCommentContent } from '~~/server/utils/ticketCommentsBackend'
 import { findCachedTicket, resetTicketsStore, SYSTEM_TICKET_SCOPE } from '~~/server/utils/ticketsStore'
 import { serverSlaFromFleetSummary, withServerSla } from '~/utils/ticketSla'
@@ -98,16 +97,6 @@ describe('ticket comments are stored by the backend', () => {
   it('gives attachment-only and empty comments a readable content or refuses them', () => {
     expect(backendCommentContent('  ', undefined, [{ fileName: 'a.pdf' }])).toBe('Attached a.pdf')
     expect(backendCommentContent('')).toBe('')
-  })
-})
-
-describe('service logs', () => {
-  // A ticket's journal is read from the backend directly (GET /api/v1/tickets/{id}/service-logs).
-  it('reads a machine\'s service journal from the backend as the caller', async () => {
-    await machineServiceLogsHandler(ev('/api/machines/OP10/service-logs?limit=9999&before=nope', { params: { id: 'OP10' } }))
-    const machineCall = calls.find(c => c.url === '/api/v1/Machine/OP10/service-logs')!
-    expect(machineCall.query).toEqual({ limit: 500 })
-    expect(machineCall.headers.Authorization).toBe('Bearer tok')
   })
 })
 

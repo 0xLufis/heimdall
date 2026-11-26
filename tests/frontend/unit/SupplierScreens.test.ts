@@ -7,7 +7,7 @@ import { isRegisteredSkeletonRoute } from '~/utils/pageSkeleton'
 
 /**
  * Suppliers screen (TODO "No supplier list screen"): /dashboard/inventory/suppliers lists the parts catalogue's
- * suppliers (own and shared), /dashboard/inventory/suppliers/<id> shows one; create / edit / delete through the BFF
+ * suppliers (own and shared), /dashboard/inventory/suppliers/<id> shows one; create / edit / delete against the backend (`/api/v1/parts-catalogue/suppliers`)
  * routes with ComponentManagement, shared suppliers read-only for tenants.
  */
 vi.mock('~/components/ui/dialog', () => {
@@ -69,7 +69,7 @@ describe('SupplierFormDialog', () => {
     await wrapper.get('[data-testid="supplier-form"]').trigger('submit')
     await flushPromises()
     const [url, options] = fetchMock.mock.calls[0]!
-    expect(url).toBe('/api/inventory/suppliers')
+    expect(url).toBe('/api/v1/parts-catalogue/suppliers')
     expect(options.method).toBe('POST')
     expect(options.body).toMatchObject({ name: 'Bosch Rexroth', leadTimeDays: 10 })
     expect(wrapper.emitted('saved')).toHaveLength(1)
@@ -81,7 +81,7 @@ describe('SupplierFormDialog', () => {
     expect((wrapper.get('input[data-testid="supplier-name"]').element as HTMLInputElement).value).toBe('Siemens Spares')
     await wrapper.get('[data-testid="supplier-form"]').trigger('submit')
     await flushPromises()
-    expect(fetchMock.mock.calls[0]![0]).toBe('/api/inventory/suppliers/supp-shared')
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/v1/parts-catalogue/suppliers/supp-shared')
     expect(fetchMock.mock.calls[0]![1].method).toBe('PUT')
     expect(wrapper.get('[data-testid="supplier-problems"]').text()).toContain('platform administrators')
     expect(wrapper.emitted('saved')).toBeUndefined()

@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { ref, watch, onUnmounted, type Ref } from 'vue'
 import type { StationComponentTelemetry } from '~/utils/componentTelemetry'
 import { asFetchError } from '~/utils/fetchError'
@@ -21,7 +22,7 @@ export function useComponentTelemetry(stationId: Ref<string | null | undefined>,
       return
     }
     try {
-      telemetry.value = await $fetch<StationComponentTelemetry>(`/api/machines/${encodeURIComponent(id)}/component-telemetry`)
+      telemetry.value = await apiV1<StationComponentTelemetry>(`machine/${encodeURIComponent(id)}/component-telemetry`)
       error.value = null
     } catch (caught) {
       const err = asFetchError(caught)
