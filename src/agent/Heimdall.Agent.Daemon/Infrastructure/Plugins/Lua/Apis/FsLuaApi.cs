@@ -55,7 +55,9 @@ public static class FsLuaApi
             if (!Directory.Exists(path)) return LuaApiContext.Refuse("no such directory");
             var list = new Table(script);
             int i = 1;
-            foreach (var entry in new DirectoryInfo(path).EnumerateFileSystemInfos().OrderBy(e => e.Name, StringComparer.Ordinal).Take(LuaLimits.MaxListEntries))
+            // Enumeration stops after the limit before sorting (security review r9 N10: a directory with millions of
+            // entries was read whole); a larger directory lists the first entries the file system returns, sorted.
+            foreach (var entry in new DirectoryInfo(path).EnumerateFileSystemInfos().Take(LuaLimits.MaxListEntries).OrderBy(e => e.Name, StringComparer.Ordinal))
             {
                 var row = new Table(script);
                 row["name"] = entry.Name;
@@ -392,6 +394,10 @@ public static class FsLuaApi
             string normal = path.Replace('/', '\\');
             if (normal.StartsWith(@"\\?\", StringComparison.Ordinal) || normal.StartsWith(@"\\.\", StringComparison.Ordinal) || normal.StartsWith(@"\??\", StringComparison.Ordinal))
                 return "device and extended-length paths (\\\\?\\, \\\\.\\) are not accepted";
+            // The local volumes under another name (\\localhost\C$, \\127.0.0.1\C$, \\<this machine>\...) are not
+            // reparse points, so neither the link check nor the prefix checks see them (security review r9 N8).
+            if (normal.StartsWith(@"\\", StringComparison.Ordinal) && IsLocalHost(normal[2..].Split('\\')[0]))
+                return "a UNC path to this machine is not accepted; use the local path";
             int start = normal.Length >= 2 && normal[1] == ':' ? 2 : 0;
             if (normal.IndexOf(':', start) >= 0) return "a ':' after the drive (an alternate data stream) is not accepted";
             // Names: in the script's own text (a relative path is below the agent's data directory, whose own path the
@@ -406,6 +412,21 @@ public static class FsLuaApi
             }
         }
         return null;
+    }
+
+    /// <summary>Whether a UNC host names this machine: <c>localhost</c>, a loopback or unspecified address, or the machine's own name.</summary>
+    public static bool IsLocalHost(string host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        string name = host.Trim().TrimEnd('.');
+        if (name.Length == 0 || name == ".") return true;
+        if (name.Equals("localhost", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)) return true;
+        string machine = Environment.MachineName;
+        if (name.Equals(machine, StringComparison.OrdinalIgnoreCase) || name.StartsWith(machine + ".", StringComparison.OrdinalIgnoreCase)) return true;
+        // An IPv6 literal in a UNC name is written with '-' for ':' and ends in .ipv6-literal.net.
+        string literal = name.EndsWith(".ipv6-literal.net", StringComparison.OrdinalIgnoreCase) ? name[..^".ipv6-literal.net".Length].Replace('-', ':') : name;
+        return System.Net.IPAddress.TryParse(literal, out var address)
+               && (System.Net.IPAddress.IsLoopback(address) || address.Equals(System.Net.IPAddress.Any) || address.Equals(System.Net.IPAddress.IPv6Any));
     }
 
     /// <summary>
@@ -423,7 +444,7 @@ public static class FsLuaApi
             return new[]
             {
                 "/etc", "/proc", "/sys", "/dev", "/boot", "/root", "/home", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64",
-                "/libx32", "/run", "/var/run", "/var/spool/cron", "/var/lib/systemd", "/snap"
+                "/libx32", "/run", "/var/run", "/var/spool", "/var/lib", "/var/log", "/opt", "/srv", "/snap"
             };
         }
         string systemDrive = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) is { Length: > 0 } drive ? drive : @"C:\";
@@ -433,6 +454,7 @@ public static class FsLuaApi
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Beckhoff"),
             Path.Combine(systemDrive, "Users"),
             Path.Combine(systemDrive, "TwinCAT"),
             Path.Combine(systemDrive, "System Volume Information"),
@@ -463,7 +485,8 @@ public static class FsLuaApi
             string granted;
             try { granted = Path.TrimEndingDirectorySeparator(Path.GetFullPath(scope)); }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { continue; }
-            if (IsWithin(granted, system) && IsWithin(full, granted)) return true;
+            // Strictly inside: fs.write:/etc names the system directory itself, not a directory inside it (r9 N7).
+            if (IsWithin(granted, system) && !IsWithin(system, granted) && IsWithin(full, granted)) return true;
         }
         return false;
     }

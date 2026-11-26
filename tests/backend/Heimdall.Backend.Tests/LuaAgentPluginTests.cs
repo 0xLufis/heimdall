@@ -595,6 +595,27 @@ public class LuaAgentPluginTests : IDisposable
     }
 
     [Fact]
+    public async Task MoreSystemDirectories_StayClosed_AndNamingTheSystemDirectoryItself_DoesNotOpenIt()
+    {
+        // Security review r9 N6 / N7: /var/lib, /opt and the like were open inside a wide scope (overwriting a package
+        // script runs it as root later), and a policy entry naming the system directory itself (fs.read:/proc) opened all of it.
+        if (OperatingSystem.IsWindows()) return;
+        var caps = new[] { "fs.read:/proc", "fs.write:/var", "fs.write:/opt", "fs.write:/srv" };
+        var rig = NewRig(c => c.AllowedPluginCapabilities = caps.ToList());
+        var result = await Run(rig, """
+            local r = {}
+            local v, why = fs.read('/proc/1/environ'); r.environ = why
+            v, why = fs.write('/var/lib/dpkg/info/heimdall-test.postinst', 'x'); r.dpkg = why
+            v, why = fs.write('/opt/vendor/bin/run.sh', 'x'); r.opt = why
+            v, why = fs.write('/var/log/heimdall-test.log', 'x'); r.log = why
+            return r
+            """, capabilities: caps);
+        var json = ReturnedJson(result)!;
+        foreach (string key in new[] { "environ", "dpkg", "opt", "log" })
+            Assert.Contains("system directory", json[key]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task FsWrite_DoesNotOverwriteAnExecutableFile()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -839,6 +860,10 @@ public class LuaAgentPluginTests : IDisposable
     [InlineData(@"\\?\C:\ProgramData\Heimdall\state", "device and extended-length")]
     [InlineData(@"\\.\C:\ProgramData\Heimdall\state", "device and extended-length")]
     [InlineData(@"//?/C:/ProgramData/Heimdall/state", "device and extended-length")]
+    [InlineData(@"\\localhost\C$\ProgramData\Heimdall\state", "UNC path to this machine")]
+    [InlineData(@"\\127.0.0.1\c$\Windows\System32", "UNC path to this machine")]
+    [InlineData(@"//LOCALHOST./C$/TwinCAT", "UNC path to this machine")]
+    [InlineData(@"\\0--1.ipv6-literal.net\C$\Windows", "UNC path to this machine")]
     [InlineData(@"\??\C:\ProgramData\Heimdall", "device and extended-length")]
     [InlineData(@"\\.\pipe\heimdall", "device and extended-length")]
     [InlineData(@"C:\ProgramData\Heimdall.\state\local-api.key", "dot or a space")]
@@ -860,6 +885,7 @@ public class LuaAgentPluginTests : IDisposable
     [InlineData(@"C:\recipes\my~file.txt", @"C:\recipes\my~file.txt")]
     [InlineData(@"C:\recipes\console.log", @"C:\recipes\console.log")]
     [InlineData(@"D:\data\x", @"D:\data\x")]
+    [InlineData(@"\\fileserver\recipes\a.txt", @"\\fileserver\recipes\a.txt")]
     public void OrdinaryWindowsPaths_AreAccepted(string raw, string full)
     {
         Assert.Null(Heimdall.Agent.Daemon.Infrastructure.Plugins.Lua.Apis.FsLuaApi.WindowsPathRefusal(raw, full));

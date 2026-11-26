@@ -357,7 +357,7 @@ Files.
 | `fs.write(path, text)` | `text`: a string (a number is written as its text), at most 1 MiB | `true` (replaces the file, creates missing directories) | not a string; too large; a directory; not a regular file (a FIFO, socket or device; Linux opens non-blocking); an executable file (Linux: any execute bit); refused path; I/O error | own data directory: none; else `fs.write:<dir>` |
 | `fs.append(path, text)` | as `fs.write` | `true` (the file may grow to 16 MiB) | as `fs.write`; the file would grow beyond 16 MiB | as `fs.write` |
 | `fs.exists(path)` | | `true` / `false` (file or directory) | refused path | as `fs.read` |
-| `fs.list([dir])` | default: the data directory | array of `{ name, type = "file" \| "dir" \| "link", size, modified }`, sorted, at most 1,000 (`size` nil for directories and links) | no such directory; refused path | as `fs.read` |
+| `fs.list([dir])` | default: the data directory | array of `{ name, type = "file" \| "dir" \| "link", size, modified }`, sorted, at most 1,000 (of a larger directory, the first 1,000 the file system returns, sorted; the rest is not read) (`size` nil for directories and links) | no such directory; refused path | as `fs.read` |
 | `fs.remove(path)` | | `true`; `false` when there was no file (files only) | refused path; I/O error | as `fs.write` |
 
 * A **relative path** is inside the plugin's own data directory (`<state>/plugins/<id>/data`), which is always allowed;
@@ -373,17 +373,22 @@ Files.
   installed, not started. `fs.write:<dir>` in the policy does not cover a declared `fs.read:<dir>`: list both when the
   plugin declares both.
 * **System directories stay closed** even inside a granted scope: on Linux `/etc`, `/proc`, `/sys`, `/dev`, `/boot`,
-  `/root`, `/home`, `/usr`, `/bin`, `/sbin`, `/lib*`, `/run`, `/var/run`, `/var/spool/cron`, `/var/lib/systemd`,
-  `/snap`; on Windows the Windows directory, `Program Files` (both), `ProgramData\Microsoft`, `<system drive>\Users`,
+  `/root`, `/home`, `/usr`, `/bin`, `/sbin`, `/lib*`, `/run`, `/var/run`, `/var/spool`, `/var/lib`, `/var/log`, `/opt`,
+  `/srv`, `/snap`; on Windows the Windows directory, `Program Files` (both), `ProgramData\Microsoft`,
+  `ProgramData\Beckhoff` (TwinCAT 3.1.4026 boot project and configuration), `<system drive>\Users`,
   `\TwinCAT`, `\System Volume Information`, `\$Recycle.Bin`, `\Recovery`, `\Boot`. A path in one of them is open only
   below a directory **inside** it that the policy itself names (`fs.read:/etc/recipes` in `AllowedPluginCapabilities`
-  opens `/etc/recipes`; a wider grant such as `fs.read:/` never opens `/etc`).
+  opens `/etc/recipes`; a wider grant such as `fs.read:/` never opens `/etc`, and neither does an entry naming the
+  system directory itself, `fs.read:/proc`). Example: `fs.write:/var/lib/recipes` in both the policy and the
+  manifest opens `/var/lib/recipes`.
 * The agent's own directories stay closed whatever a scope or the policy covers: its configuration directory
   (`agent.json`), its state directory (keys, identity, other plugins' data), the spool and the install directory.
 * **Windows path forms** that name a file other than they read are refused before any check (security review r8 F8):
   a `:` after the drive (alternate data streams, `Heimdall::$INDEX_ALLOCATION`), a segment that looks like an 8.3
   short name (`PROGRA~3`, any `~` followed by a digit), device and extended-length paths (`\\?\`, `\\.\`, `\??\`),
-  reserved device names (`NUL`, `COM1.txt`, `CONOUT$`) and a segment ending in a dot or a space (Windows drops it).
+  reserved device names (`NUL`, `COM1.txt`, `CONOUT$`), a segment ending in a dot or a space (Windows drops it), and a
+  UNC path to this machine (`\\localhost\C$\...`, `\\127.0.0.1\...`, `\\<own machine name>\...`; r9 N8). A
+  `subst` or mapped drive letter for a local folder is not detected: do not name one in a scope.
   Use the long, plain name. (A real file whose name contains `~` and a digit cannot be addressed.)
 * No **link** is followed: below the data directory, no component below it may be a link; for any other path, no
   component from the volume root on (`/srv/recipes` that is itself a link to `/etc` is refused). Configure the real
