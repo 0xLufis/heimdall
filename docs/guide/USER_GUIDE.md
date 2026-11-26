@@ -259,13 +259,14 @@ current page (full screen on phones) and closes with `Esc`.
 ### 7.1 What it finds
 
 Type and results appear at once for pages, commands and calculations; stations, controllers,
-tickets, people and inventory stream in a moment later from the server (only rows of your
+tickets, tasks, people and inventory stream in a moment later from the server (only rows of your
 organisation). Results are grouped; the best hit is pre-selected.
 
 * **Stations** by name, station id, CAD handle, type or line (`L01-OP030`, `7F40`).
 * **Controllers** by hostname, IP or MAC address.
 * **Tickets** by number, title, station or assignee. A full ticket number (`TKT-000042`, or just `42`
   while searching tickets) always comes first. Pasting a scanned Heimdall QR link opens what it points to.
+* **Tasks** of the task board by key (`TASK-000025`) or a word of the title; Enter opens the task page.
 * **People** by name or e-mail, **inventory** by name, serial number, manufacturer or location.
 * **Pages** of the sidebar and **commands** (create a ticket, raise a line stop, open telemetry or the
   plant map for a station, toggle the theme, sign out, Lua actions of your plant ...).
@@ -285,6 +286,7 @@ Start the input with a keyword to search one kind only; it turns into a chip in 
 | Keyword | Searches |
 | --- | --- |
 | `t ` | Tickets |
+| `k ` | Tasks |
 | `s ` | Stations |
 | `c ` | Controllers |
 | `i ` | Inventory |

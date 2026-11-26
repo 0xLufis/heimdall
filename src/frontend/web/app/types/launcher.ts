@@ -11,6 +11,7 @@
 /** Scopes a query can be narrowed to with a keyword (`t `, `s `, `>` ...). */
 export type LauncherScopeId =
   | 'tickets'
+  | 'tasks'
   | 'stations'
   | 'controllers'
   | 'inventory'
@@ -46,6 +47,7 @@ export type LauncherResultKind =
   | 'station'
   | 'controller'
   | 'ticket'
+  | 'task'
   | 'user'
   | 'inventory'
   | 'page'

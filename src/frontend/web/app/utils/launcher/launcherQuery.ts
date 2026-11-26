@@ -11,6 +11,7 @@ import type { LauncherQuery, LauncherScope, LauncherScopeId } from '~/types/laun
 
 export const LAUNCHER_SCOPES: readonly LauncherScope[] = [
   { id: 'tickets', keyword: 't', label: 'Tickets', placeholder: 'Search tickets by number, title, station or assignee...', icon: 'i-lucide-ticket' },
+  { id: 'tasks', keyword: 'k', label: 'Tasks', placeholder: 'Search tasks by key (TASK-000025) or title...', icon: 'i-lucide-list-checks' },
   { id: 'stations', keyword: 's', label: 'Stations', placeholder: 'Search stations by name, id, CAD handle or line...', icon: 'i-lucide-factory' },
   { id: 'controllers', keyword: 'c', label: 'Controllers', placeholder: 'Search controllers by hostname, IP or MAC...', icon: 'i-lucide-cpu' },
   { id: 'inventory', keyword: 'i', label: 'Inventory', placeholder: 'Search parts by name, serial, manufacturer or location...', icon: 'i-lucide-package' },

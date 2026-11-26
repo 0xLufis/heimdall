@@ -290,6 +290,7 @@ const KIND_ICONS: Partial<Record<LauncherResultKind, string>> = {
   station: 'i-lucide-factory',
   controller: 'i-lucide-cpu',
   ticket: 'i-lucide-ticket',
+  task: 'i-lucide-list-checks',
   user: 'i-lucide-user',
   inventory: 'i-lucide-package',
   page: 'i-lucide-file',

@@ -8,6 +8,8 @@ import { useLauncherFrecency } from '~/composables/useLauncherFrecency'
 import { useLauncherProviders } from '~/composables/useLauncherProviders'
 import { createEntitySearchClient } from '~/utils/launcher/entitySearch'
 import { createEntityProviders } from '~/utils/launcher/entityProviders'
+import { createTasksProvider } from '~/utils/launcher/tasksProvider'
+import { taskBoardApi } from '~/utils/taskTracking'
 import {
   builtInCommands, createCalculatorProvider, createCommandsProvider, createHelpProvider, createPageContextProvider,
   createPagesProvider, createRecentProvider, launcherPagesFromNav
@@ -32,6 +34,8 @@ export function useLauncherBuiltIns() {
   const client = createEntitySearchClient((url, { signal }) => fetchJson(url, { signal }))
   const providers: LauncherProvider[] = [
     ...createEntityProviders(client),
+    // Tasks are not in the global search: the mention picker's endpoint finds them by key and title.
+    createTasksProvider((q, limit) => taskBoardApi.mentionTargets(q, ['task'], limit)),
     createPagesProvider(() => launcherPagesFromNav(navMenu, navMenuBottom, {
       isModuleEnabled: m => isModuleEnabled(m as Parameters<typeof isModuleEnabled>[0]),
       can: c => checkCapability(c)
