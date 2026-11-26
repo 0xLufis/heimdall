@@ -504,6 +504,9 @@ public static class LuaPatterns
         {
             l = CheckCapture(l);
             int len = _captureLen[l];
+            // A position capture '()' has no text: Lua 5.2 compares (size_t)-2 characters there, which never fits, so
+            // '%n' of it does not match (security review r9 R1: the negative length threw ArgumentOutOfRangeException).
+            if (len < 0) return -1;
             if (Source.Length - s >= len && string.CompareOrdinal(Source, _captureInit[l], Source, s, len) == 0) return s + len;
             return -1;
         }

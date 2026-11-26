@@ -1296,7 +1296,9 @@ the others come from `docs/TODO/`.
 * Pattern matching is the sandbox's own port of Lua 5.2's matcher (`LuaPatterns`), not MoonSharp's, so that it can be
   bounded (security review r8 F2 / F3). Character classes (`%a`, `%l`, `%w`, `%p`, ...) keep MoonSharp's meaning, .NET's
   character categories (`é` is a letter, `=` is not punctuation), unlike C Lua's ASCII classes; a test compares both
-  matchers on about 4,300 cases.
+  matchers on about 4,300 cases, and a seeded fuzz test over 6,000 random patterns of captures, back references,
+  anchors, sets and quantifiers checks that the matcher only ever ends with a Lua error, never a .NET exception
+  (`%1` after a position capture `()` does not match, as in Lua 5.2; security review r9 R1).
 * A single built-in call is still not interrupted by the per-instruction memory check; it is bounded by the sizes in
   [section 2](#2-the-three-runtimes) instead (`string.rep`, `table.concat`, `string.gsub`, `unpack`, `string.byte`).
 

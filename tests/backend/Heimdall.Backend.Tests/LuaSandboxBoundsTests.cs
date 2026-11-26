@@ -251,6 +251,101 @@ public class LuaSandboxBoundsTests
         Assert.True(mismatches.Count == 0, string.Join("\n", mismatches.GetRange(0, Math.Min(40, mismatches.Count))) + $"\n({mismatches.Count} of {count})");
     }
 
+    [Theory]
+    [InlineData("return string.find('abc', '()%1')", "nil")]
+    [InlineData("return string.match('abc', '(a)()%2')", "nil")]
+    [InlineData("return (string.gsub('abc', '()%1', 'x'))", "abc")]
+    [InlineData("return (string.find('abc', '()b'))", "2")]
+    public void BackReference_ToAPositionCapture_DoesNotMatch_AsInLua(string code, string expected)
+    {
+        // Security review r9 R1: '%1' of a position capture compared a negative length: ArgumentOutOfRangeException, a CLR
+        // exception instead of Lua 5.2's no-match.
+        var options = new LuaSandboxOptions();
+        var script = LuaSandbox.CreateScript(options, _ => { });
+        var guard = new LuaSandboxGuard(options, CancellationToken.None);
+        guard.Attach(script);
+        guard.Begin();
+        Assert.Equal(expected, script.DoString(code).ToPrintString());
+    }
+
+    [Fact]
+    public void RandomCapturePatterns_NeverThrowAClrException_AndGiveMoonSharpsResults()
+    {
+        // Fuzz-style differential (r9 R1): patterns built from capture forms, back references, anchors, sets and
+        // quantifiers. The sandbox's matcher may only end with a Lua error (InterpreterException); where MoonSharp's own
+        // matcher ends normally too, both give the same result.
+        string[] tokens =
+        {
+            "(", ")", "()", "%1", "%2", "%3", "%0", "a", "b", ".", "%a", "%w", "*", "-", "+", "?", "[ab]", "[^a]", "[%a]", "%b()",
+            "%bab", "%f[a]", "%f[%w]", "^", "$", "%", "[", "]", "%(", "%)"
+        };
+        const string subjectChars = "ab()a ";
+        var random = new Random(20261126);
+        var options = new LuaSandboxOptions { MaxExecutionTime = TimeSpan.FromSeconds(30) };
+        var sandboxed = LuaSandbox.CreateScript(options, _ => { });
+        var guard = new LuaSandboxGuard(options, CancellationToken.None);
+        guard.Attach(sandboxed);
+        sandboxed.DoString(Driver);
+        var reference = new Script(CoreModules.Preset_HardSandbox);
+        reference.DoString(Driver);
+        string[] kinds = { "find", "match", "gmatch", "gsub", "gsubf" };
+
+        var clrExceptions = new List<string>();
+        var mismatches = new List<string>();
+        int compared = 0;
+        for (int n = 0; n < 6000; n++)
+        {
+            var pattern = new System.Text.StringBuilder();
+            int length = random.Next(1, 8);
+            for (int t = 0; t < length; t++) pattern.Append(tokens[random.Next(tokens.Length)]);
+            var subject = new System.Text.StringBuilder();
+            int subjectLength = random.Next(0, 7);
+            for (int c = 0; c < subjectLength; c++) subject.Append(subjectChars[random.Next(subjectChars.Length)]);
+            string kind = kinds[random.Next(kinds.Length)];
+            var args = new[]
+            {
+                DynValue.NewString(kind), DynValue.NewString(subject.ToString()), DynValue.NewString(pattern.ToString()),
+                kind == "gsub" ? DynValue.NewString("<%1>") : DynValue.Nil, DynValue.Nil
+            };
+            string label = $"{kind}({Show(subject.ToString())}, {Show(pattern.ToString())})";
+
+            string ours;
+            guard.Begin();
+            try
+            {
+                ours = sandboxed.Call(sandboxed.Globals.Get("run"), args).ToPrintString();
+            }
+            catch (InterpreterException)
+            {
+                ours = "error";
+            }
+            catch (Exception ex)
+            {
+                clrExceptions.Add($"{label}: {ex.GetType().Name}: {ex.Message}");
+                continue;
+            }
+
+            string theirs;
+            try
+            {
+                theirs = reference.Call(reference.Globals.Get("run"), args).ToPrintString();
+            }
+            catch (InterpreterException)
+            {
+                theirs = "error";
+            }
+            catch (Exception)
+            {
+                continue; // MoonSharp's own matcher failed outside Lua: nothing to compare with
+            }
+            compared++;
+            if (ours != theirs) mismatches.Add($"{label}: sandbox {Show(ours)}, MoonSharp {Show(theirs)}");
+        }
+        Assert.True(clrExceptions.Count == 0, string.Join("\n", clrExceptions.GetRange(0, Math.Min(40, clrExceptions.Count))) + $"\n({clrExceptions.Count})");
+        Assert.True(compared > 4000, $"only {compared} cases compared");
+        Assert.True(mismatches.Count == 0, string.Join("\n", mismatches.GetRange(0, Math.Min(40, mismatches.Count))) + $"\n({mismatches.Count} of {compared})");
+    }
+
     private static string Show(object? value) => value switch
     {
         null => "nil",
