@@ -735,6 +735,32 @@ public class LuaAgentPluginTests : IDisposable
         Assert.Null(Heimdall.Agent.Daemon.Infrastructure.Plugins.Lua.Apis.FsLuaApi.WindowsPathRefusal(raw, full));
     }
 
+    // ---------------------------------------------------------------- security review r8 F10: telemetry.latest
+
+    [Fact]
+    public void TelemetryLatest_OnePluginCannotEvictAnothersValues_WhateverTimestampsItChooses()
+    {
+        var hub = new LuaTelemetryHub();
+        var past = DateTimeOffset.Parse("2020-01-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var future = DateTimeOffset.FromUnixTimeSeconds(4_000_000_000);
+        hub.Record(new LuaMetricValue("quiet", "spindle_kw", 4.2, "kW", past));
+        for (int i = 0; i < 25_000; i++) hub.Record(new LuaMetricValue("flood", "k" + i, i, null, future));
+
+        Assert.Equal(4.2, hub.Latest("quiet", "spindle_kw")!.Value);
+        Assert.Equal(24_999, hub.Latest("flood", "k24999")!.Value);    // its newest values stay
+        Assert.Null(hub.Latest("flood", "k0"));                        // its oldest were evicted, by arrival
+        Assert.True(hub.Count <= LuaTelemetryHub.MaxKeysPerSource + 1);
+
+        // The global bound: many plugins together; eviction takes from the one holding the most keys.
+        var shared = new LuaTelemetryHub();
+        for (int p = 0; p < 12; p++)
+            for (int i = 0; i < LuaTelemetryHub.MaxKeysPerSource; i++) shared.Record(new LuaMetricValue("p" + p, "k" + i, i, null, past));
+        Assert.Equal(LuaTelemetryHub.MaxKeys, shared.Count);
+        shared.Record(new LuaMetricValue("late", "only", 1, null, past));
+        Assert.Equal(1, shared.Latest("late", "only")!.Value);
+        Assert.Equal(LuaTelemetryHub.MaxKeys, shared.Count);
+    }
+
     // ---------------------------------------------------------------- http
 
     [Fact]

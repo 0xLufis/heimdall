@@ -675,6 +675,8 @@ OS confinement, so the agent's checks are the only boundary. After the security 
   on a Windows host.
 * **PLC write audit** (F9): a write is refused, before anything is sent, when the durable audit outbox has less than
   16 KiB left; a full outbox refuses a new record instead of dropping a queued one.
+* **`telemetry.latest`** (F10): per-plugin quota (1,000 keys) and eviction by arrival order, not by the
+  plugin-chosen timestamp.
 
 ## 12. Direct Browser Access to the Backend: Module Gating and Cross-Site Requests
 

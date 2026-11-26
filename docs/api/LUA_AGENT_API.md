@@ -315,7 +315,10 @@ end
   **Rate limit** per plugin: 50 points per second, bursts of 500.
 * Unlike the backend's `telemetry.emit(machine_id, metric, value, metadata)` there is no machine argument: the agent is
   the machine.
-* `telemetry.latest(key)`: in memory only (forgotten when the agent restarts), at most 10,000 keys.
+* `telemetry.latest(key)`: in memory only (forgotten when the agent restarts), at most 10,000 keys in all and 1,000
+  per plugin. A new key beyond its plugin's 1,000 replaces that plugin's least recently written key; beyond 10,000 in
+  all, the least recently written key of the plugin holding the most. The order is the agent's receipt, never
+  `meta.timestamp`, so no plugin can push another's values out.
 * `moving_average` and `detect_spike` give the backend's result for arrays of numbers (and of `{ value = n }`). With
   other entries mixed in, the agent skips them before taking the window, the backend counts the window over array
   positions. The agent's `window` and `sensitivity` are optional; the backend's must be passed (`0` for the default).
