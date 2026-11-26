@@ -71,9 +71,10 @@ organisation, use a tenant-scoped role (for example `manager`).
   account only for an address with a waiting invitation. User administrators can also create accounts
   directly (Identity Studio, `/api/auth/admin/create-user`).
 - **Global rows are read-only for tenants**: OU certificate rules, AD OU approvals, generic templates,
-  delegation recipes, component recipes, technician rules, absences and personnel groups without an
-  organisation can only be changed by platform administrators (tenants get 403); a tenant's own row of the
-  same key takes precedence. What a tenant creates in these catalogues belongs to its organisation and is
+  delegation recipes, component recipes, technician rules, absences, personnel groups, maintenance tickets and
+  inventory items without an organisation can only be changed by platform administrators (tenants get 403); a
+  tenant's own row of the same key takes precedence. A user without an organisation sees the global rows only and
+  changes or creates none. What a tenant creates in these catalogues belongs to its organisation and is
   invisible to other organisations. Catalogue entries that existed before 2026-11-13 became global, except
   machine dedications (technician rules of a machine), which took their machine's organisation; a platform
   administrator can recreate an entry for an organisation (body `organizationId`) if it should be that

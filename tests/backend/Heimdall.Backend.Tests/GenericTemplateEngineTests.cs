@@ -667,25 +667,22 @@ public class GenericTemplateEngineTests
             service.UpdateTemplateAsync(template.Id, new UpdateGenericTemplateDto { ExtendsTemplateId = Guid.NewGuid() }));
     }
 
-    private sealed class FixedAuthorizationService(bool allow) : IAuthorizationService
+    /// <summary>
+    /// The controller as a request reaches it: <c>TenantScopeMiddleware</c> has scoped the context (platform
+    /// administrators unscoped, a user without an organisation to the sentinel) and the session names the organisation.
+    /// </summary>
+    private static GenericTemplatesController CreateController(AppDbContext context, string? orgId, bool platformAdmin)
     {
-        public Task<AuthorizationResult> AuthorizeAsync(ClaimsPrincipal user, object? resource, IEnumerable<IAuthorizationRequirement> requirements)
-            => Task.FromResult(allow ? AuthorizationResult.Success() : AuthorizationResult.Failed());
-        public Task<AuthorizationResult> AuthorizeAsync(ClaimsPrincipal user, object? resource, string policyName)
-            => Task.FromResult(allow ? AuthorizationResult.Success() : AuthorizationResult.Failed());
-    }
-
-    private static GenericTemplatesController CreateController(AppDbContext context, string orgId, bool platformAdmin)
-    {
+        context.CurrentOrganizationId = platformAdmin ? null : orgId ?? TenantWriteScope.NoOrganizationScope;
         var controller = new GenericTemplatesController(
             new GenericTemplateService(context, NullLogger<GenericTemplateService>.Instance),
-            context,
-            new FixedAuthorizationService(platformAdmin));
+            context);
+        var claims = orgId == null ? Array.Empty<Claim>() : new[] { new Claim("OrgId", orgId) };
         controller.ControllerContext = new ControllerContext
         {
             HttpContext = new DefaultHttpContext
             {
-                User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("OrgId", orgId) }, "Test"))
+                User = new ClaimsPrincipal(new ClaimsIdentity(claims, "Test"))
             }
         };
         return controller;
@@ -706,10 +703,9 @@ public class GenericTemplateEngineTests
         Assert.IsType<NotFoundObjectResult>((await controller.GetTemplateById(foreign.Id)).Result);
         Assert.IsType<NotFoundObjectResult>((await controller.UpdateTemplate(foreign.Id, new UpdateGenericTemplateDto { Name = "x" })).Result);
 
-        var update = await controller.UpdateTemplate(global.Id, new UpdateGenericTemplateDto { Name = "Hijacked" });
-        var forbidden = Assert.IsType<ObjectResult>(update.Result);
-        Assert.Equal(StatusCodes.Status403Forbidden, forbidden.StatusCode);
-        Assert.IsType<ObjectResult>(await controller.DeleteTemplate(global.Id));
+        // Global templates: 403 (TenantWriteDeniedException, answered by the exception filter).
+        await Assert.ThrowsAsync<TenantWriteDeniedException>(() => controller.UpdateTemplate(global.Id, new UpdateGenericTemplateDto { Name = "Hijacked" }));
+        await Assert.ThrowsAsync<TenantWriteDeniedException>(() => controller.DeleteTemplate(global.Id));
 
         var created = await controller.CreateTemplate(new CreateGenericTemplateDto { Code = "ORG-A-NEW", Name = "New" });
         var dto = Assert.IsType<GenericTemplateDto>(Assert.IsType<CreatedAtActionResult>(created.Result).Value);
@@ -718,6 +714,33 @@ public class GenericTemplateEngineTests
         // Platform administrators may maintain the shared catalog.
         var admin = CreateController(context, "Plant-A", platformAdmin: true);
         Assert.IsType<OkObjectResult>((await admin.UpdateTemplate(global.Id, new UpdateGenericTemplateDto { Name = "Curated" })).Result);
+    }
+
+    /// <summary>
+    /// Review r9 A-1: a caller without an organisation used to be made unscoped by the controller (every organisation's
+    /// templates, writable, and new templates global). It now keeps the middleware's sentinel scope: global rows only,
+    /// read-only, nothing created.
+    /// </summary>
+    [Fact]
+    public async Task Controller_CallerWithoutOrganisation_SeesGlobalOnly_AndWritesNothing()
+    {
+        using var context = CreateContext();
+        var foreign = NewTemplate("ORG-B-PRIVATE", "Plant-B");
+        var global = NewTemplate("GLOBAL-SHARED", null);
+        context.GenericTemplates.AddRange(foreign, global);
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var orphan = CreateController(context, null, platformAdmin: false);
+
+        var listed = Assert.IsAssignableFrom<IReadOnlyList<GenericTemplateDto>>(Assert.IsType<OkObjectResult>((await orphan.GetTemplates()).Result).Value);
+        Assert.DoesNotContain(listed, t => t.Code == "ORG-B-PRIVATE");
+        Assert.All(listed, t => Assert.Null(t.OrganizationId));
+        Assert.IsType<NotFoundObjectResult>((await orphan.UpdateTemplate(foreign.Id, new UpdateGenericTemplateDto { Name = "x" })).Result);
+        Assert.IsType<NotFoundObjectResult>(await orphan.DeleteTemplate(foreign.Id));
+        await Assert.ThrowsAsync<TenantWriteDeniedException>(() => orphan.UpdateTemplate(global.Id, new UpdateGenericTemplateDto { Name = "Hijacked" }));
+        await Assert.ThrowsAsync<TenantWriteDeniedException>(() => orphan.CreateTemplate(new CreateGenericTemplateDto { Code = "PLANTED", Name = "Planted" }));
+        Assert.Null(await context.GenericTemplates.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Code == "PLANTED"));
     }
 
     [Fact]
