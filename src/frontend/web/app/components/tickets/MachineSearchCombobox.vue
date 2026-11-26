@@ -1,7 +1,16 @@
 <script setup lang="ts">
+/**
+ * Station picker of the ticket forms. The value (`v-model`) is the station's machine id, the only thing the
+ * backend stores (`machineId`); the input shows the station's identifier and `stationName` carries its display
+ * name. A value that is not the id of a listed station (a link's `?stationId=` with a custom identifier or
+ * floor-plan handle, a scanned QR code, typed text) is resolved against the station list (`findStationByRef`):
+ * one match selects that station (`update:modelValue` with its id, then `select`), none or several clear the value
+ * and say so under the input. Free text never becomes a station.
+ */
 import { apiV1 } from '~/utils/apiV1'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Search, Cpu, X, Check, ChevronsUpDown } from 'lucide-vue-next'
+import { findStationByRef } from '~/utils/deepLinkQueries'
 
 export interface FoundMachine {
   id: string
@@ -9,6 +18,9 @@ export interface FoundMachine {
   displayName?: string
   organizationId?: string
   customIdentifier?: string
+  pinnedObjectHandle?: string
+  machineType?: string
+  groupId?: string
   controllers?: Array<{
     id: string
     hostname: string
@@ -17,6 +29,7 @@ export interface FoundMachine {
 }
 
 const props = withDefaults(defineProps<{
+  /** The selected station's machine id, or a reference to resolve (see the component comment). */
   modelValue?: string
   stationName?: string
   placeholder?: string
@@ -45,29 +58,83 @@ const highlightedIndex = ref(-1)
 const rootRef = ref<HTMLElement | null>(null)
 const machines = ref<FoundMachine[]>([])
 const loading = ref(false)
+const loaded = ref(false)
 
-// Set when the machine list could not be loaded: the dropdown says so (free text still works). The
-// component used to show six invented machines instead, which could be picked into a ticket.
+// Set when the machine list could not be loaded: the dropdown says so. The component used to show six invented
+// machines instead, which could be picked into a ticket.
 const loadError = ref(false)
+/** Why the last reference or typed text selected no station (shown under the input), or null. */
+const unmatched = ref<string | null>(null)
 
-async function loadMachines() {
-  if (machines.value.length > 0) return
+/** The text shown for a station: its identifier, as on the floor and its QR label. */
+const identifierOf = (m: FoundMachine): string => m.customIdentifier || m.name || m.id
+
+let loadPromise: Promise<void> | null = null
+function loadMachines(): Promise<void> {
+  if (loaded.value) return Promise.resolve()
+  if (loadPromise) return loadPromise
   loading.value = true
   loadError.value = false
-  try {
-    const data = await apiV1('Machine')
-    machines.value = Array.isArray(data) ? data : []
-  } catch (err) {
-    console.warn('[MachineSearchCombobox] machine list unavailable:', err)
-    machines.value = []
-    loadError.value = true
-  } finally {
-    loading.value = false
-  }
+  loadPromise = (async () => {
+    try {
+      const data = await apiV1('Machine')
+      machines.value = Array.isArray(data) ? data : []
+      loaded.value = true
+    } catch (err) {
+      console.warn('[MachineSearchCombobox] machine list unavailable:', err)
+      machines.value = []
+      loadError.value = true
+    } finally {
+      loading.value = false
+      loadPromise = null
+    }
+  })()
+  return loadPromise
 }
 
+/** The listed station whose id is the current value, if any. */
+const selected = computed(() => (props.modelValue ? machines.value.find(m => m.id === props.modelValue) ?? null : null))
+
+/**
+ * Turns a value that is not a listed station's id into one (or clears it). Runs when the value changes and when
+ * the list arrives; a value that already is a listed id is left alone, so the emitted id does not loop.
+ */
+async function resolveValue(value: string) {
+  // An empty value keeps the note: it is what a refused reference leaves behind (cleared on the next pick).
+  if (!value) return
+  await loadMachines()
+  if (value !== props.modelValue) return // changed meanwhile
+  if (machines.value.some(m => m.id === value)) {
+    unmatched.value = null
+    return
+  }
+  const match = findStationByRef(machines.value, value)
+  if (match) {
+    selectMachine(match)
+    return
+  }
+  // Fail closed: an unverified reference is no station. Only when the list itself failed is an id-shaped value
+  // kept (the station page links with its machine id; the backend refuses an unknown one).
+  if (loadError.value && GUID.test(value)) return
+  unmatched.value = loadError.value
+    ? `The station list could not be loaded, so "${value}" could not be checked.`
+    : `No registered station is known as "${value}".`
+  emit('update:modelValue', '')
+  emit('update:stationName', '')
+}
+
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+watch(() => props.modelValue, (value) => {
+  if (!isEditing.value) searchQuery.value = selected.value ? identifierOf(selected.value) : ''
+  void resolveValue(value || '')
+})
+
 onMounted(() => {
-  loadMachines()
+  void loadMachines().then(() => {
+    if (!isEditing.value && selected.value) searchQuery.value = identifierOf(selected.value)
+  })
+  void resolveValue(props.modelValue || '')
   if (typeof window !== 'undefined') {
     window.addEventListener('click', handleClickOutside)
   }
@@ -79,22 +146,19 @@ onUnmounted(() => {
   }
 })
 
+/** The input's text when the user is not typing: the selected station's identifier. */
+const shownText = computed(() => (selected.value ? identifierOf(selected.value) : ''))
+
 function handleClickOutside(event: MouseEvent) {
   if (rootRef.value && event.target instanceof Node && !rootRef.value.contains(event.target)) {
     isOpen.value = false
     isEditing.value = false
-    searchQuery.value = props.modelValue || ''
+    searchQuery.value = shownText.value
   }
 }
 
-const searchQuery = ref(props.modelValue || '')
+const searchQuery = ref('')
 const isEditing = ref(false)
-
-watch(() => props.modelValue, (newVal) => {
-  if (!isEditing.value) {
-    searchQuery.value = newVal || ''
-  }
-})
 
 function handleInput(e: Event) {
   const val = (e.target as HTMLInputElement).value
@@ -106,7 +170,7 @@ function handleInput(e: Event) {
 
 const filteredMachines = computed(() => {
   const query = (searchQuery.value || '').trim().toLowerCase()
-  if (!query) {
+  if (!query || (!isEditing.value && selected.value)) {
     return machines.value.slice(0, 8)
   }
   return machines.value
@@ -122,24 +186,30 @@ const filteredMachines = computed(() => {
 })
 
 function selectMachine(machine: FoundMachine) {
-  const identifier = machine.customIdentifier || machine.name || machine.id
+  const identifier = identifierOf(machine)
   const name = machine.displayName || machine.name || identifier
   searchQuery.value = identifier
   isEditing.value = false
-  emit('update:modelValue', identifier)
+  unmatched.value = null
+  emit('update:modelValue', machine.id)
   emit('update:stationName', name)
   emit('select', machine)
   isOpen.value = false
 }
 
-function selectCustomText() {
-  const customStr = (searchQuery.value || '').trim()
-  if (customStr) {
-    emit('update:modelValue', customStr)
-    emit('update:stationName', customStr)
-  }
+/** Typed text without a picked row: selects the one station it names exactly, else says none matches. */
+function selectTypedText() {
+  const typed = (searchQuery.value || '').trim()
   isEditing.value = false
   isOpen.value = false
+  if (!typed) return
+  const match = findStationByRef(machines.value, typed)
+  if (match) {
+    selectMachine(match)
+    return
+  }
+  unmatched.value = `No registered station is known as "${typed}".`
+  searchQuery.value = shownText.value
 }
 
 function onKeyDown(e: KeyboardEvent) {
@@ -170,7 +240,7 @@ function onKeyDown(e: KeyboardEvent) {
     } else if (firstMachine) {
       selectMachine(firstMachine)
     } else if (searchQuery.value.trim()) {
-      selectCustomText()
+      selectTypedText()
     } else {
       isOpen.value = false
       isEditing.value = false
@@ -178,13 +248,14 @@ function onKeyDown(e: KeyboardEvent) {
   } else if (e.key === 'Escape') {
     isOpen.value = false
     isEditing.value = false
-    searchQuery.value = props.modelValue || ''
+    searchQuery.value = shownText.value
   }
 }
 
 function clear() {
   searchQuery.value = ''
   isEditing.value = false
+  unmatched.value = null
   emit('update:modelValue', '')
   emit('update:stationName', '')
 }
@@ -197,7 +268,7 @@ function clear() {
 
       <input
         :id="inputId"
-        :value="isEditing ? searchQuery : (modelValue || '')"
+        :value="isEditing ? searchQuery : shownText"
         type="text"
         :aria-invalid="invalid ? 'true' : undefined"
         :aria-describedby="describedBy"
@@ -233,6 +304,10 @@ function clear() {
       </div>
     </div>
 
+    <p v-if="unmatched && !modelValue" class="mt-1 text-xs text-amber-700 dark:text-amber-400" role="status" data-testid="machine-ref-unmatched">
+      {{ unmatched }}
+    </p>
+
     <!-- Floating Dropdown -->
     <div
       v-if="isOpen"
@@ -249,14 +324,7 @@ function clear() {
         <p v-if="loadError" data-testid="machine-list-error">The machine list could not be loaded.</p>
         <p v-else-if="machines.length === 0 && !loading">No machines are registered.</p>
         <p v-else>No matching registered machines.</p>
-        <p class="text-2xs text-muted-foreground">Press Enter or click below to use free-text.</p>
-        <button
-          type="button"
-          @click="selectCustomText"
-          class="mt-1 px-3 py-1 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 rounded-lg text-xs font-semibold cursor-pointer"
-        >
-          Use "{{ searchQuery }}"
-        </button>
+        <p class="text-2xs text-muted-foreground">A ticket names a registered station: pick one from the list.</p>
       </div>
 
       <ul v-else class="p-1 space-y-0.5">
@@ -268,7 +336,7 @@ function clear() {
           class="px-3 py-2 rounded-lg text-xs flex items-center justify-between cursor-pointer transition-colors"
           :class="[
             highlightedIndex === idx ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-200' : 'hover:bg-muted/60 text-foreground',
-            (modelValue && (machine.customIdentifier === modelValue || machine.name === modelValue)) ? 'border border-indigo-500/30 font-semibold' : ''
+            (modelValue && machine.id === modelValue) ? 'border border-indigo-500/30 font-semibold' : ''
           ]"
         >
           <div class="flex items-center gap-2.5 min-w-0 flex-1 pr-2">
@@ -292,7 +360,7 @@ function clear() {
             <span v-if="machine.controllers?.[0]?.hostname" class="text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded">
               {{ machine.controllers[0].hostname }}
             </span>
-            <Check v-if="modelValue && (machine.customIdentifier === modelValue || machine.name === modelValue)" class="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+            <Check v-if="modelValue && machine.id === modelValue" class="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
           </div>
         </li>
       </ul>

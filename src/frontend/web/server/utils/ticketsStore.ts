@@ -301,7 +301,8 @@ export function mapBackendTicketToStore(t: any): MaintenanceTicket {
     escalatedBy: t.escalatedBy || t.EscalatedBy || null,
     telemetrySnapshot: parseJsonColumn(pick(t, 'telemetrySnapshot', 'TelemetrySnapshot'), null as any),
     ...machineAlarmFields(t),
-    reportedByUserId: t.reportedByUserId || t.createdBy || t.CreatedBy || '',
+    // The backend keeps the reporter's display name only (createdBy); it is not a user id, so it never fills this.
+    reportedByUserId: t.reportedByUserId || '',
     reportedByUserName: t.reportedByUserName || t.createdBy || t.CreatedBy || 'Operator',
     assignedTechnicianId: t.assignedTechnicianId || t.assignedTo || t.AssignedTo || '',
     assignedTechnicianName: t.assignedTechnicianName || t.assignedTo || t.AssignedTo || 'Unassigned',
@@ -393,7 +394,11 @@ export function toBackendTicketPayload(t: Partial<MaintenanceTicket>): Record<st
     reportedCatalogRevision: Number.isInteger(t.reportedCatalogRevision) ? t.reportedCatalogRevision : null,
     controllerSource: t.controllerSource ?? null,
     // No createdBy: the backend takes the reporter from the authenticated caller and ignores a body value.
-    // assignedTo must name an existing user (id, name or e-mail), else the backend answers 400.
+    // assignedTo must name a member of the ticket's organisation (id, name or e-mail), else the backend answers 400.
+    // It is stored as sent and shown as the assignee everywhere (ticket lists, search, terminal, Lua `assigned_to`,
+    // like the technician name /reserve stores), so the name travels, not the id; the BFF keeps the picked user's
+    // id beside it (assignedTechnicianId). NOTE: an assignee user-id column would let the backend show the
+    // current name and match exactly; it needs a migration and is listed in the ticket TODO.
     assignedTo: t.assignedTechnicianName || null
   }
   // The entity stores the snapshot as a JSON string; only a snapshot the caller actually sent.

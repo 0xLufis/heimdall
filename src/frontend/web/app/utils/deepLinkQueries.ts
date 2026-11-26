@@ -202,6 +202,24 @@ export function stationIdentifiers(station: StationRecordLike | null | undefined
 }
 
 /**
+ * The one station a reference names (a link's `?stationId=`, a scanned QR code, typed text): matched exactly,
+ * ignoring case, by machine id first, then custom identifier, floor-plan handle and name. A reference that
+ * matches several stations at the first level that matches at all names none (null), so an ambiguous name
+ * never picks a station by list order.
+ */
+export function findStationByRef<T extends StationRecordLike>(stations: readonly T[] | null | undefined, ref: unknown): T | null {
+  const wanted = lower(ref)
+  if (!wanted) return null
+  const levels: Array<(s: T) => unknown> = [s => s.id, s => s.customIdentifier, s => s.pinnedObjectHandle, s => s.name]
+  for (const field of levels) {
+    const hits = (stations || []).filter(s => lower(field(s)) === wanted)
+    if (hits.length === 1) return hits[0]!
+    if (hits.length > 1) return null
+  }
+  return null
+}
+
+/**
  * Identifiers a ticket of the requested station can carry: the given values plus, when the
  * station directory knows a station by one of them, all identifiers of that station.
  */

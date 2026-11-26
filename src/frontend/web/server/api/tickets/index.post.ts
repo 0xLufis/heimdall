@@ -47,8 +47,10 @@ export default defineEventHandler(async (event) => {
   // Everything the caller asked for, in BFF-store terms. No id (the backend assigns the GUID) and
   // no invented telemetry: only a snapshot the caller actually sent is kept.
   const requested: Partial<MaintenanceTicket> = {
-    stationId: body.stationId || 'GENERAL-FACTORY',
-    stationName: body.stationName || body.stationId || 'General Factory Station',
+    // The station is its machine id (the backend's machineId; anything else is not sent to it). No invented
+    // stand-in station: a ticket without one stays without one.
+    stationId: typeof body.stationId === 'string' ? body.stationId.trim() : '',
+    stationName: typeof body.stationName === 'string' ? body.stationName : '',
     machineType: body.machineType,
     groupId: body.groupId,
     controllerId: body.controllerId,
@@ -83,7 +85,8 @@ export default defineEventHandler(async (event) => {
     telemetrySnapshot: body.telemetrySnapshot || undefined,
     reportedByUserId: sessionUser.id,
     reportedByUserName: sessionUser.name || sessionUser.email || sessionUser.id,
-    assignedTechnicianId: body.assignedTechnicianId,
+    // The picked user's id (kept in the cache for "my tickets"); the backend stores the name it is sent.
+    assignedTechnicianId: typeof body.assignedTechnicianId === 'string' && body.assignedTechnicianId.trim() ? body.assignedTechnicianId.trim() : undefined,
     assignedTechnicianName: body.assignedTechnicianName,
     // Files are uploaded to the backend afterwards (POST /api/tickets/{id}/attachments); a create
     // body's inline attachments (data URLs) are not kept in the BFF.

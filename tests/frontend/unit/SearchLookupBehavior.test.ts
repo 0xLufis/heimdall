@@ -93,9 +93,38 @@ describe('Search Functions - Lookup Behavior & Premature Save Prevention', () =>
 
       // Select first item
       await list[0].trigger('click')
-      expect(wrapper.emitted('update:modelValue')).toBeDefined()
-      expect(wrapper.emitted('update:stationName')).toBeDefined()
+      // The value is the machine id (what the backend stores), the name travels separately (ui-review A1).
+      expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['m-1'])
+      expect(wrapper.emitted('update:stationName')?.at(-1)).toEqual(['Line 01 Station 10'])
       vi.unstubAllGlobals()
+    })
+
+    it('resolves an identifier, handle or id given as value to the machine id, and clears an unknown one', async () => {
+      vi.stubGlobal('$fetch', vi.fn(async () => [
+        { id: 'm-1', name: 'L01-OP10', displayName: 'Line 01 Station 10', customIdentifier: 'L01-OP10' },
+        { id: 'm-2', name: 'Cell 20', customIdentifier: 'L02-OP20', pinnedObjectHandle: 'node-op20' }
+      ]))
+      try {
+        const byIdentifier = mount(MachineSearchCombobox, { props: { modelValue: 'l02-op20' } })
+        await flush()
+        expect(byIdentifier.emitted('update:modelValue')?.at(-1)).toEqual(['m-2'])
+        expect((byIdentifier.emitted('select')?.at(-1)?.[0] as any)?.id).toBe('m-2')
+
+        const byHandle = mount(MachineSearchCombobox, { props: { modelValue: 'node-op20' } })
+        await flush()
+        expect(byHandle.emitted('update:modelValue')?.at(-1)).toEqual(['m-2'])
+
+        const byId = mount(MachineSearchCombobox, { props: { modelValue: 'm-1' } })
+        await flush()
+        expect(byId.emitted('update:modelValue')).toBeUndefined()
+        expect((byId.find('input').element as HTMLInputElement).value).toBe('L01-OP10')
+
+        const unknown = mount(MachineSearchCombobox, { props: { modelValue: 'NOPE-1' } })
+        await flush()
+        expect(unknown.emitted('update:modelValue')?.at(-1)).toEqual([''])
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
 
     it('says the machine list failed instead of offering invented machines', async () => {

@@ -126,3 +126,12 @@ Tests: `tests/backend/Heimdall.Backend.Tests/ErrorCatalogVersioningTests.cs` (on
   unique index statement by statement; rename through a temporary name or make the index deferrable.
 - [ ] The edge agent has no alarm-to-ticket path of its own; when it gets one, send `errorNumber` + `catalogVersion`.
 - [ ] Ticket list and search read `alarmCode` only; filtering by resolved definition (`errorDefinitionId`) is not wired.
+
+## Ticket assignee and reporter identity (2026-11-26)
+
+`MaintenanceTicket.AssignedTo` and `CreatedBy` are display text: the assignee as sent (checked against the ticket's
+organisation by id, name or e-mail), the reporter's name. The web app sends the assignee's name and keeps the picked
+user id in the BFF cache only (`assignedTechnicianId`).
+
+- [ ] An `AssignedToUserId` / `CreatedByUserId` column (migration): exact "my tickets", the current name after a
+  rename, and no ambiguity between two members of the same name.

@@ -32,7 +32,8 @@ import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Badge } from '~/components/ui/badge'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '~/components/ui/card'
-import MachineSearchCombobox from '~/components/tickets/MachineSearchCombobox.vue'
+import MachineSearchCombobox, { type FoundMachine } from '~/components/tickets/MachineSearchCombobox.vue'
+import { candidatePickerItems } from '~/utils/technicianCandidates'
 import ImageAttachmentUploader from '~/components/tickets/ImageAttachmentUploader.vue'
 import SearchableTargetCombobox, { type TargetItem } from '~/components/common/SearchableTargetCombobox.vue'
 
@@ -46,7 +47,6 @@ import {
   getTemplateById
 } from '~/utils/errorTemplateEngine'
 import { resolvePreferredTechnician } from '~/utils/technicianInheritance'
-import { authClient } from '~/utils/auth-client'
 import type {
   TicketAttachment,
   TechnicianRule,
@@ -63,8 +63,7 @@ definePageMeta({
 
 const router = useRouter()
 const route = useRoute()
-// Subscribe once at setup; calling useSession() in a handler re-subscribes and reads before the session loaded.
-const authSession = authClient.useSession?.()
+// No reporter fields: the backend records the signed-in caller as the reporter and ignores a body value.
 const { queueOfflineTicket } = useOfflineTickets()
 const { fetchTickets } = useMaintenance()
 
@@ -88,6 +87,8 @@ const form = ref({
   errorCode: '',
   tags: [] as string[],
   sfc: '',
+  /** User id of the assignee (the picked candidate); the name is for display only. */
+  assignedTechnicianId: '',
   assignedTechnicianName: '',
   isLineStop: false,
   lineStopDurationMinutes: 0,
@@ -174,30 +175,38 @@ function useSuggestedTechnician() {
       ? suggestedTech.value.backupTechnicianName
       : suggestedTech.value.technicianName
     form.value.assignedTechnicianName = techName
+    // The suggestion names the dedicated person by user id; the backup only by name (the backend matches it).
+    form.value.assignedTechnicianId = suggestedTech.value.isAbsent && suggestedTech.value.backupTechnicianName
+      ? ''
+      : suggestedTech.value.technicianId || ''
     toast.success(`Assigned to ${techName}`)
   }
 }
 
+// Technicians and engineers of the caller's organisation (the backend scopes the list); the assignee must be one.
 async function queryCandidateTechnicians(_q: string): Promise<TargetItem[]> {
   try {
-    const cands = await apiV1<any[]>('Technician/candidates')
-    return cands.map(c => ({
-      id: c.id,
-      label: c.name,
-      sublabel: `${c.department} • ${c.specialization || ''}`,
-      badge: c.role ? c.role.replace('_', ' ') : 'Technician',
-      isOutOfOffice: c.isOutOfOffice,
-      raw: c
-    }))
+    return candidatePickerItems(await apiV1<unknown>('Technician/candidates', { query: { role: 'engineer_technician' } }))
   } catch {
     return []
   }
 }
 
+/** A picked candidate carries its user id; typed text keeps only the name (the backend resolves or refuses it). */
+function onTechnicianPicked(item: { id?: string, isCustom?: boolean }) {
+  form.value.assignedTechnicianId = item && !item.isCustom && item.id ? item.id : ''
+}
+
+function onTechnicianCleared() {
+  form.value.assignedTechnicianId = ''
+}
+
 // ── Machine Selection & QR Scans ────────────────────────────────────────────
-function onMachineSelected(m: any) {
-  form.value.stationId = m.customIdentifier || m.name || m.id
-  form.value.stationName = m.displayName || m.name || form.value.stationId
+// `form.stationId` is the station's machine id (what the backend stores and the station page, the overview and the
+// escalation matrix look tickets up by); the picker resolves links, QR codes and typed identifiers to it.
+function onMachineSelected(m: FoundMachine) {
+  form.value.stationId = m.id
+  form.value.stationName = m.displayName || m.name || m.customIdentifier || ''
   form.value.machineType = m.machineType || ''
   form.value.groupId = m.groupId || ''
   form.value.controllerId = m.controllers?.[0]?.hostname || ''
@@ -205,9 +214,9 @@ function onMachineSelected(m: any) {
 
 function onQrScanned(code: string) {
   showScanner.value = false
-  form.value.stationId = code
-  form.value.stationName = `Station ${code}`
-  toast.success(`Scanned equipment target: ${code}`)
+  // The picker resolves the code (machine id, identifier or floor-plan handle) or says no station matches.
+  form.value.stationId = code.trim()
+  form.value.stationName = ''
 }
 
 // ── Draft Preservation ──────────────────────────────────────────────────────
@@ -264,6 +273,7 @@ function clearDraft() {
     errorCode: '',
     tags: [],
     sfc: '',
+    assignedTechnicianId: '',
     assignedTechnicianName: '',
     isLineStop: false,
     lineStopDurationMinutes: 0,
@@ -293,8 +303,9 @@ onMounted(async () => {
 
   const q = route.query
   if (q.stationId) {
-    form.value.stationId = q.stationId as string
-    form.value.stationName = (q.stationName as string) || `Station ${q.stationId}`
+    // A machine id, identifier or handle: the station picker resolves it to the machine id (or clears it).
+    form.value.stationId = String(q.stationId).trim()
+    form.value.stationName = ''
   }
   if (q.machineType) {
     form.value.machineType = q.machineType as string
@@ -356,12 +367,9 @@ async function handleSubmit() {
 
   isSubmitting.value = true
 
-  const currentUserName = authSession?.value?.data?.user?.name || 'Floor Operator'
-  const currentUserId = authSession?.value?.data?.user?.id || 'usr-operator'
-
   const payload = {
-    stationId: form.value.stationId || 'UNKNOWN-STATION',
-    stationName: form.value.stationName || (form.value.stationId ? `Station ${form.value.stationId}` : 'Plant Floor Cell'),
+    stationId: form.value.stationId,
+    stationName: form.value.stationName,
     machineType: form.value.machineType || undefined,
     groupId: form.value.groupId || undefined,
     controllerId: form.value.controllerId || undefined,
@@ -373,9 +381,8 @@ async function handleSubmit() {
     errorCode: form.value.errorCode || undefined,
     tags: form.value.tags,
     sfc: form.value.sfc.trim() || undefined,
+    assignedTechnicianId: form.value.assignedTechnicianName.trim() ? (form.value.assignedTechnicianId || undefined) : undefined,
     assignedTechnicianName: form.value.assignedTechnicianName.trim() || undefined,
-    reportedByUserId: currentUserId,
-    reportedByUserName: currentUserName,
     isLineStop: form.value.isLineStop,
     lineStopDurationMinutes: form.value.isLineStop ? Number(form.value.lineStopDurationMinutes || 0) : 0,
     responsibleDepartment: (form.value.responsibleDepartment as any) || undefined,
@@ -636,7 +643,7 @@ function addTagFromInput(e: KeyboardEvent) {
               <p v-if="fieldErrors.stationId" id="new-ticket-station-error" class="mt-1.5 text-xs text-destructive" data-testid="new-ticket-station-error">
                 {{ fieldErrors.stationId }}
               </p>
-              <div v-if="form.stationName && form.stationName !== form.stationId" class="mt-1.5 text-xs text-muted-foreground flex items-center gap-1.5">
+              <div v-if="form.stationId && form.stationName" class="mt-1.5 text-xs text-muted-foreground flex items-center gap-1.5">
                 <span class="text-indigo-600 dark:text-indigo-400 font-semibold">Identified:</span>
                 <span class="text-foreground font-medium">{{ form.stationName }}</span>
                 <span v-if="form.machineType" class="text-muted-foreground font-mono">({{ form.machineType }})</span>
@@ -973,10 +980,12 @@ function addTagFromInput(e: KeyboardEvent) {
             <div>
               <SearchableTargetCombobox
                 v-model="form.assignedTechnicianName"
-                placeholder="Search candidate technician or type name..."
+                placeholder="Search a technician or engineer of your organisation..."
                 category-label="Floor Technicians & Engineers"
                 icon-type="user"
                 :query-fn="queryCandidateTechnicians"
+                @select="onTechnicianPicked"
+                @clear="onTechnicianCleared"
               />
             </div>
           </CardContent>

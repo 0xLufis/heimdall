@@ -255,6 +255,43 @@ describe('POST /api/tickets creates in the backend first', () => {
     expect(res.ticket.reportedByUserId).toBe('u1')
   })
 
+  it('sends the picked station as machineId and keeps the assignee id beside the name (ui-review A1)', async () => {
+    const stationId = '3a9d5c1e-7b2f-4e8a-9c6d-0f1e2d3c4b5a'
+    const calls: Array<{ url: string; opts: any }> = []
+    vi.stubGlobal('$fetch', vi.fn(async (url: string, opts: any = {}) => {
+      calls.push({ url, opts })
+      // The backend answers its entity: machineId, assignedTo as sent, createdBy the caller's name.
+      return { ...opts.body, id: backendId, createdBy: 'Tess Tech', createdAt: '2026-11-26T10:00:00Z' }
+    }))
+    const res: any = await createTicketHandler(createEvent({
+      title: 'Dispenser clogged',
+      description: 'Resin nozzle blocked',
+      stationId,
+      stationName: 'Trickle Resin Dispensing Cell',
+      assignedTechnicianId: 'demo-usr-ada',
+      assignedTechnicianName: 'Ada Ampere (Demo)'
+    }))
+    const sent = calls[0]!.opts.body
+    expect(sent.machineId).toBe(stationId)
+    expect(sent.assignedTo).toBe('Ada Ampere (Demo)')
+    expect(res.ticket.stationId).toBe(stationId)
+    expect(res.ticket.stationName).toBe('Trickle Resin Dispensing Cell')
+    expect(res.ticket.assignedTechnicianId).toBe('demo-usr-ada')
+    expect(res.ticket.assignedTechnicianName).toBe('Ada Ampere (Demo)')
+    expect(res.ticket.reportedByUserId).toBe('u1')
+  })
+
+  it('invents no station and takes no reporter id from the backend name', async () => {
+    vi.stubGlobal('$fetch', vi.fn(async (_url: string, opts: any = {}) => ({ ...opts.body, id: backendId, createdBy: 'Tess Tech' })))
+    const res: any = await createTicketHandler(createEvent({ title: 'A', description: 'B' }))
+    expect(res.ticket.stationId).toBe('')
+    expect(res.ticket.stationName).toBe('')
+    // A re-read of the backend ticket keeps the reporter's name, never as a user id.
+    const mapped = mapBackendTicketToStore({ id: backendId, title: 'A', createdBy: 'Tess Tech' })
+    expect(mapped.reportedByUserId).toBe('')
+    expect(mapped.reportedByUserName).toBe('Tess Tech')
+  })
+
   it('stores nothing when the backend rejects or is down', async () => {
     const before = listCachedTickets(SYSTEM_TICKET_SCOPE).length
     vi.stubGlobal('$fetch', vi.fn(async () => { throw Object.assign(new Error('bad'), { statusCode: 400, data: { title: 'One or more validation errors occurred.' } }) }))

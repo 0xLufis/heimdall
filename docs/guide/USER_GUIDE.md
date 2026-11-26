@@ -142,6 +142,8 @@ The maintenance module coordinates repairs, parts replacements, safety escalatio
 * **De-escalate**: ending a ticket's escalation (the card's and the side panel's *De-escalate*) asks for confirmation first.
 * **Report Incident** on a list narrowed to one station (e.g. from the overview's *Stations with open issues*) starts the new ticket on that station.
 * **New ticket form**: *Dispatch Incident Ticket* checks the station, the title and the description together, marks every missing one under its field and moves the focus to the first; nothing is sent until they are filled in.
+* **The station of a new ticket** is a registered station: pick it from the list, type its identifier and press Enter, scan its QR code or arrive from a link (station page, floor plan, ticket list). The form finds the station by its id, identifier, floor-plan handle or (when unique) name; when none matches it says *No registered station is known as …* and the ticket cannot be sent. The ticket then appears on the station's page and the overview, and its escalation reaches the station's responsible engineer.
+* **Technician Assignment** lists the technicians and engineers of your organisation (name, e-mail, role); the ticket is assigned to the person picked. A typed name must be a member of your organisation, else the server refuses the ticket and the form shows its message.
 
 ### 4.1.2 The ticket page
 

@@ -38,6 +38,7 @@ import { formatCalendarDate } from '~/utils/dateFormat'
 import { hasPlantWideAccess, roleLabel } from '~/utils/roles'
 import { isGlobalRowReadOnly, type OrganizationOwnedRow } from '~/utils/tenantRows'
 import { useInitialLoad } from '~/composables/useInitialLoad'
+import { candidatePickerItems } from '~/utils/technicianCandidates'
 import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
 
@@ -367,22 +368,15 @@ async function queryTechnicians(_q: string): Promise<TargetItem[]> {
     } else if (dedicationTier.value === 'group') {
       url += '?role=engineer_technician'
     }
-    const cands = await apiV1<any[]>(url)
-    return cands.map(c => ({
-      id: c.id,
-      label: c.name,
-      sublabel: `${c.department} • ${c.specialization || ''}`,
-      badge: c.role.replace('_', ' '),
+    return candidatePickerItems(await apiV1<unknown>(url)).map(c => ({
+      ...c,
       badgeColor: c.role === 'manager'
         ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
         : c.role === 'group_leader'
           ? 'border-border bg-muted text-muted-foreground'
           : c.role === 'shift_leader'
             ? 'border-cyan-500/30 bg-cyan-500/10 text-cyan-400'
-            : 'border-indigo-500/30 bg-indigo-500/10 text-indigo-400',
-      role: c.role,
-      isOutOfOffice: c.isOutOfOffice,
-      raw: c
+            : 'border-indigo-500/30 bg-indigo-500/10 text-indigo-400'
     }))
   } catch {
     return []
@@ -391,15 +385,7 @@ async function queryTechnicians(_q: string): Promise<TargetItem[]> {
 
 async function queryBackupTechnicians(_q: string): Promise<TargetItem[]> {
   try {
-    const cands = await apiV1<any[]>('Technician/candidates')
-    return cands.map(c => ({
-      id: c.id,
-      label: c.name,
-      sublabel: `${c.department} • Availability: ${c.isOutOfOffice ? 'OOO' : 'On-Duty'}`,
-      badge: c.role.replace('_', ' '),
-      isOutOfOffice: c.isOutOfOffice,
-      raw: c
-    }))
+    return candidatePickerItems(await apiV1<unknown>('Technician/candidates'))
   } catch {
     return []
   }
