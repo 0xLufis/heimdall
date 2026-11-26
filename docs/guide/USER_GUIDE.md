@@ -127,6 +127,10 @@ The maintenance module coordinates repairs, parts replacements, safety escalatio
 * **`Closed Unresolved`**: Ticket retired without corrective action (e.g., duplicate, obsolete equipment).
 * **A Closed ticket is reopened before anyone takes it again**: reserving (*Reserve*, *Claim / Self-Assign*), the QR pick-up (*Scan & Pickup*, *Log Scene Arrival*, the kiosk's *Check in* code) and *Pending* are not offered on a Closed ticket; the ticket page says *The ticket is closed. Reopen it to claim it or log an arrival.*, and the kiosk's QR code of a closed ticket only opens it on a phone. If someone closes the ticket while you act on it, the refusal says to reopen it first (status change, e.g. *Reopen*).
 
+### 4.1.1 Reporting tickets
+
+* **New ticket form**: *Dispatch Incident Ticket* checks the station, the title and the description together, marks every missing one under its field and moves the focus to the first; nothing is sent until they are filled in.
+
 ### 4.2 Error Template Catalog
 
 Operators can select from predefined error templates covering:

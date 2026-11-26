@@ -6,7 +6,8 @@ import { priorityOptions } from '~/utils/levelOptions'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
-import { ref, computed, watch, onMounted, defineAsyncComponent } from 'vue'
+import { ref, computed, watch, onMounted, nextTick, defineAsyncComponent } from 'vue'
+import { validateNewTicket, firstInvalidField, type NewTicketErrors, type NewTicketField } from '~/utils/ticketFormValidation'
 import { normalizeTicketTag } from '~/utils/ticketTags'
 import { useRouter, useRoute } from 'vue-router'
 import {
@@ -320,14 +321,36 @@ onMounted(async () => {
   }
 })
 
+// ── Validation ──────────────────────────────────────────────────────────────
+// Every missing required field is marked inline at once (aria-invalid plus the text under it); the
+// focus moves to the first one. An error clears as soon as its field is filled in.
+const fieldErrors = ref<NewTicketErrors>({})
+const FIELD_INPUT_IDS: Record<NewTicketField, string> = {
+  stationId: 'new-ticket-station',
+  title: 'new-ticket-title',
+  description: 'new-ticket-description'
+}
+
+watch(
+  () => [form.value.stationId, form.value.title, form.value.description],
+  () => {
+    if (Object.keys(fieldErrors.value).length === 0) return
+    const now = validateNewTicket(form.value)
+    const kept: NewTicketErrors = {}
+    for (const key of Object.keys(fieldErrors.value) as NewTicketField[]) {
+      if (now[key]) kept[key] = fieldErrors.value[key]
+    }
+    fieldErrors.value = kept
+  }
+)
+
 // ── Submission Handler ──────────────────────────────────────────────────────
 async function handleSubmit() {
-  if (!form.value.title.trim()) {
-    toast.error('Please enter an incident title.')
-    return
-  }
-  if (!form.value.description.trim()) {
-    toast.error('Please describe the observed symptoms and failure.')
+  fieldErrors.value = validateNewTicket(form.value)
+  const firstInvalid = firstInvalidField(fieldErrors.value)
+  if (firstInvalid) {
+    await nextTick()
+    if (typeof document !== 'undefined') document.getElementById(FIELD_INPUT_IDS[firstInvalid])?.focus()
     return
   }
 
@@ -586,13 +609,16 @@ function addTagFromInput(e: KeyboardEvent) {
           </CardHeader>
           <CardContent class="space-y-4">
             <div>
-              <label class="block text-2xs font-semibold text-muted-foreground mb-1.5">
-                Station / Machine Target <span class="text-rose-500">*</span>
+              <label for="new-ticket-station" class="block text-2xs font-semibold text-muted-foreground mb-1.5">
+                Station / Machine Target <span class="text-rose-500" aria-hidden="true">*</span>
               </label>
               <div class="flex gap-2">
                 <MachineSearchCombobox
                   v-model="form.stationId"
                   v-model:station-name="form.stationName"
+                  input-id="new-ticket-station"
+                  :invalid="!!fieldErrors.stationId"
+                  :described-by="fieldErrors.stationId ? 'new-ticket-station-error' : undefined"
                   placeholder="Type machine ID, barcode, or search from discovered fleet..."
                   class="flex-1"
                   @select="onMachineSelected"
@@ -607,6 +633,9 @@ function addTagFromInput(e: KeyboardEvent) {
                   <span>Scan QR</span>
                 </Button>
               </div>
+              <p v-if="fieldErrors.stationId" id="new-ticket-station-error" class="mt-1.5 text-xs text-destructive" data-testid="new-ticket-station-error">
+                {{ fieldErrors.stationId }}
+              </p>
               <div v-if="form.stationName && form.stationName !== form.stationId" class="mt-1.5 text-xs text-muted-foreground flex items-center gap-1.5">
                 <span class="text-indigo-600 dark:text-indigo-400 font-semibold">Identified:</span>
                 <span class="text-foreground font-medium">{{ form.stationName }}</span>
@@ -662,26 +691,38 @@ function addTagFromInput(e: KeyboardEvent) {
           </CardHeader>
           <CardContent class="space-y-4">
             <div>
-              <label class="block text-2xs font-semibold text-muted-foreground mb-1.5">
-                Incident Title <span class="text-rose-500">*</span>
+              <label for="new-ticket-title" class="block text-2xs font-semibold text-muted-foreground mb-1.5">
+                Incident Title <span class="text-rose-500" aria-hidden="true">*</span>
               </label>
               <Input
+                id="new-ticket-title"
                 v-model="form.title"
+                :aria-invalid="fieldErrors.title ? 'true' : undefined"
+                :aria-describedby="fieldErrors.title ? 'new-ticket-title-error' : undefined"
                 placeholder="e.g. Spindle Overheating & Abnormal Vibration on Axis 3"
                 class="bg-background border-border rounded-lg text-xs font-medium text-foreground"
               />
+              <p v-if="fieldErrors.title" id="new-ticket-title-error" class="mt-1.5 text-xs text-destructive" data-testid="new-ticket-title-error">
+                {{ fieldErrors.title }}
+              </p>
             </div>
 
             <div>
-              <label class="block text-2xs font-semibold text-muted-foreground mb-1.5">
-                Observed Symptoms & Fault Description <span class="text-rose-500">*</span>
+              <label for="new-ticket-description" class="block text-2xs font-semibold text-muted-foreground mb-1.5">
+                Observed Symptoms & Fault Description <span class="text-rose-500" aria-hidden="true">*</span>
               </label>
               <textarea
+                id="new-ticket-description"
                 v-model="form.description"
+                :aria-invalid="fieldErrors.description ? 'true' : undefined"
+                :aria-describedby="fieldErrors.description ? 'new-ticket-description-error' : undefined"
                 rows="4"
                 placeholder="Describe what occurred, any PLC error codes on the HMI, thermal readings, abnormal noise, or cycle interruption..."
-                class="w-full bg-background border border-border rounded-lg p-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
+                class="w-full bg-background border border-border rounded-lg p-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-1 focus:ring-primary aria-invalid:border-destructive"
               ></textarea>
+              <p v-if="fieldErrors.description" id="new-ticket-description-error" class="mt-1.5 text-xs text-destructive" data-testid="new-ticket-description-error">
+                {{ fieldErrors.description }}
+              </p>
             </div>
 
             <!-- SFC Batch Serial Tracking -->
@@ -796,6 +837,7 @@ function addTagFromInput(e: KeyboardEvent) {
               <label class="flex items-center gap-2 cursor-pointer font-bold text-xs">
                 <input
                   type="checkbox"
+                  aria-label="Line stop (active downtime)"
                   v-model="form.isLineStop"
                   class="rounded size-4 text-rose-600 focus:ring-rose-500 cursor-pointer"
                 />

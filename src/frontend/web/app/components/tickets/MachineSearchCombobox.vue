@@ -21,6 +21,12 @@ const props = withDefaults(defineProps<{
   stationName?: string
   placeholder?: string
   disabled?: boolean
+  /** Id of the text input, so a page `<label for>` names it. */
+  inputId?: string
+  /** Marks the input `aria-invalid` (the page shows the error text under it). */
+  invalid?: boolean
+  /** Id of the element holding the error text (`aria-describedby`). */
+  describedBy?: string
 }>(), {
   modelValue: '',
   stationName: '',
@@ -190,14 +196,17 @@ function clear() {
       <Search class="absolute left-3 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
 
       <input
+        :id="inputId"
         :value="isEditing ? searchQuery : (modelValue || '')"
         type="text"
+        :aria-invalid="invalid ? 'true' : undefined"
+        :aria-describedby="describedBy"
         :placeholder="placeholder"
         :disabled="disabled"
         @input="handleInput"
         @focus="isOpen = true; loadMachines()"
         @keydown="onKeyDown"
-        class="w-full bg-background border border-input rounded-lg pl-9 pr-14 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 disabled:opacity-50 transition-colors"
+        class="w-full bg-background border border-input rounded-lg pl-9 pr-14 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 disabled:opacity-50 transition-colors aria-invalid:border-destructive"
       />
 
       <div class="absolute right-2 flex items-center gap-1">
