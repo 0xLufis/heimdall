@@ -120,6 +120,17 @@ public sealed class LuaApiContext
         return false;
     }
 
+    /// <summary>
+    /// Whether one more log line of this plugin may be written now (the plugin's log rate limit, shared with <c>log.*</c>);
+    /// a refused line is counted as dropped. For lines whose text or frequency the script controls (security review r9 N4).
+    /// </summary>
+    public bool TryLog()
+    {
+        if (LogLimiter.TryTake()) return true;
+        Stats.RecordDroppedLogLine();
+        return false;
+    }
+
     /// <summary><paramref name="text"/> cut to <paramref name="max"/> characters, control characters as spaces (for a log line).</summary>
     public static string Printable(string? text, int max)
     {

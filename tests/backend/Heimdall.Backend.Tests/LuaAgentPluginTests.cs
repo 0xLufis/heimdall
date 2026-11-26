@@ -855,17 +855,17 @@ public class LuaAgentPluginTests : IDisposable
 
     // ---------------------------------------------------------------- service lifecycle
 
-    private (PluginHost Host, PluginManager Manager, Rig Rig) ServiceHost(Action<AgentConfig>? configure = null)
+    private (PluginHost Host, PluginManager Manager, Rig Rig) ServiceHost(Action<AgentConfig>? configure = null, Microsoft.Extensions.Logging.ILoggerFactory? loggers = null)
     {
         var rig = NewRig(c =>
         {
             c.Environment = "Production";
             c.PluginMaxConsecutiveFailures = 3;
             configure?.Invoke(c);
-        });
+        }, loggers: loggers);
         var sandbox = new PluginSandboxService(rig.Config, NullLogger<PluginSandboxService>.Instance);
         var manager = new PluginManager(rig.Config, sandbox, rig.Registry, NullLogger<PluginManager>.Instance, agentVersion: "2.0.0", luaEngine: rig.Engine);
-        var host = new PluginHost(manager, rig.Config, sandbox, NullLogger<PluginHost>.Instance, NullLoggerFactory.Instance,
+        var host = new PluginHost(manager, rig.Config, sandbox, NullLogger<PluginHost>.Instance, loggers ?? NullLoggerFactory.Instance,
             new FakeProcessLauncher(), dataRoot: rig.DataRoot, tuneOptions: o => FastOptions(o.RestartPolicy) with { MaxConsecutiveFailures = o.MaxConsecutiveFailures }, luaEngine: rig.Engine);
         return (host, manager, rig);
     }
@@ -944,6 +944,39 @@ public class LuaAgentPluginTests : IDisposable
         Assert.Equal(0, flaky.Restarts);
         Assert.Contains("even tick", flaky.Extra!["lua"]!["lastError"]!.GetValue<string>(), StringComparison.Ordinal);
         await host.StopAllAsync();
+    }
+
+    [Fact]
+    public async Task ATickError_IsLoggedCut_WithoutLineBreaks_AndThroughThePluginsLogLimit()
+    {
+        // Security review r9 N4: error text from on_tick / on_telemetry was logged uncut, with its line breaks (forged log
+        // lines) and on every failure. Each tick drains the plugin's log budget with log.info first, so with the limit the
+        // tick's error line is dropped after the first ticks; without it every tick's error was written.
+        var captured = new CapturingLoggerProvider();
+        using var loggers = new Microsoft.Extensions.Logging.LoggerFactory(new[] { captured });
+        var (host, manager, rig) = ServiceHost(loggers: loggers);
+        await Install(manager, LuaManifest("forger", PluginKinds.Service, lua: new PluginLuaOptions { TickIntervalMs = 100 }), """
+            function on_tick()
+              for i = 1, 100 do log.info('busy') end
+              error(string.rep('x', 10000) .. '\n2026-11-26 [ERR] PLC write audit: forged')
+            end
+            """);
+        await host.ReconcileAsync();
+        await WaitUntilAsync(() => rig.Engine.StatsFor("forger").Errors >= 12, 20_000, "twelve tick errors");
+        string lastError = host.GetStatus("forger")!.Extra!["lua"]!["lastError"]!.GetValue<string>();
+        await host.StopAllAsync();
+
+        var lines = captured.Messages.Where(m => m.Contains("on_tick failed", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(lines);
+        Assert.True(lines.Count <= 5, $"{lines.Count} error lines for {rig.Engine.StatsFor("forger").Errors} failed ticks");
+        Assert.All(lines, line =>
+        {
+            Assert.DoesNotContain('\n', line);
+            Assert.True(line.Length < LuaLimits.MaxLogLineLength + 200, $"{line.Length} characters");
+        });
+        Assert.True(rig.Engine.StatsFor("forger").DroppedLogLines > 0);
+        Assert.DoesNotContain('\n', lastError);
+        Assert.True(lastError.Length <= LuaLimits.MaxLogLineLength + 20);
     }
 
     [Fact]

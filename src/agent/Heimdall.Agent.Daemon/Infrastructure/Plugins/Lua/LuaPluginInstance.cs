@@ -206,7 +206,9 @@ public sealed class LuaPluginInstance
         }
         catch (InterpreterException ex)
         {
-            string error = "Lua error: " + (ex.DecoratedMessage ?? ex.Message);
+            // The script chooses this text (error("...")): cut and without control characters, so it cannot forge log
+            // lines or write a megabyte per line wherever it goes (log, status, command output; security review r9 N4).
+            string error = "Lua error: " + LuaApiContext.Printable(ex.DecoratedMessage ?? ex.Message, LuaLimits.MaxLogLineLength);
             _ctx.Stats.RecordCall(watch.Elapsed);
             _ctx.Stats.RecordError(error, _ctx.Services.Time.GetUtcNow());
             return LuaCallResult.Failed(error);
@@ -221,7 +223,7 @@ public sealed class LuaPluginInstance
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            string error = $"Host error: {ex.GetType().Name}: {ex.Message}";
+            string error = $"Host error: {ex.GetType().Name}: {LuaApiContext.Printable(ex.Message, LuaLimits.MaxLogLineLength)}";
             _dead ??= error;
             _ctx.Stats.RecordError(error, _ctx.Services.Time.GetUtcNow());
             _ctx.Logger.LogError(ex, "Lua plugin '{PluginId}' failed in a host call.", _ctx.PluginId);

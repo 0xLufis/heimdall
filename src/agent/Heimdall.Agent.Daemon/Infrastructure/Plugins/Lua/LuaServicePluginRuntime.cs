@@ -105,7 +105,7 @@ public sealed class LuaServicePluginRuntime : IPluginRuntime, IPluginActionHandl
             {
                 var stopBudget = _budget < LuaLimits.StopBudget ? _budget : LuaLimits.StopBudget;
                 var stopped = await instance.CallAsync("on_stop", stopBudget, CancellationToken.None).ConfigureAwait(false);
-                if (!stopped.Success) _ctx.Logger.LogWarning("Lua plugin '{PluginId}': on_stop failed: {Error}", _ctx.PluginId, stopped.Error);
+                if (!stopped.Success && _ctx.TryLog()) _ctx.Logger.LogWarning("Lua plugin '{PluginId}': on_stop failed: {Error}", _ctx.PluginId, stopped.Error);
             }
             throw;
         }
@@ -121,7 +121,8 @@ public sealed class LuaServicePluginRuntime : IPluginRuntime, IPluginActionHandl
         if (result.Cancelled || stoppingToken.IsCancellationRequested) throw new OperationCanceledException(stoppingToken);
         string message = $"{what}: {result.Error}";
         if (result.BudgetExceeded || fatal || _instance?.Dead != null) throw new LuaPluginException(message);
-        _ctx.Logger.LogWarning("Lua plugin '{PluginId}' {What} failed: {Error}", _ctx.PluginId, what, result.Error);
+        // on_tick / on_telemetry fail again on every tick or sample: through the plugin's log rate limit (r9 N4).
+        if (_ctx.TryLog()) _ctx.Logger.LogWarning("Lua plugin '{PluginId}' {What} failed: {Error}", _ctx.PluginId, what, result.Error);
     }
 
     /// <summary>Remembers the current samples, so on_telemetry sees changes from the start on, not every point once.</summary>

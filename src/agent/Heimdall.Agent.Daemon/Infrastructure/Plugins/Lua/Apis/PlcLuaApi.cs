@@ -174,7 +174,7 @@ public static class PlcLuaApi
         if (cannotAudit != null)
         {
             // Fail closed: a write that cannot be audited durably is not made.
-            ctx.Logger.LogWarning("Lua plugin '{PluginId}': {Function} refused: {Reason}", ctx.PluginId, attempt.Function, cannotAudit);
+            if (ctx.TryLog()) ctx.Logger.LogWarning("Lua plugin '{PluginId}': {Function} refused: {Reason}", ctx.PluginId, attempt.Function, cannotAudit);
             return LuaApiContext.Refuse("PLC writes are refused: " + cannotAudit);
         }
         if (!ctx.PlcWriteLimiter.TryTake())
