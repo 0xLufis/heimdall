@@ -201,6 +201,33 @@ public class MqttTopicAclTests
     }
 
     [Fact]
+    public async Task Agents_CannotLeaveRetainedMessages_OrRetainedWills()
+    {
+        // Security review r10 C-2: retained agent publishes (and wills) were stored by the broker without a limit and
+        // replayed to the ingestion client on every (re)subscription.
+        await using var broker = await StartBrokerAsync();
+        var (agent, r1) = await ConnectAsync(broker, MqttUserNames.AgentUserName("HW-A"), AgentKey,
+            b => b.WithWillTopic(MqttTopics.Events("HW-A")).WithWillPayload([9]).WithWillRetain(true).WithWillQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce));
+        Assert.Equal(MqttClientConnectResultCode.Success, r1);
+        try
+        {
+            await agent.PublishAsync(new MqttApplicationMessageBuilder().WithTopic(MqttTopics.Telemetry("HW-A")).WithPayload([1])
+                .WithRetainFlag().WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce).Build());
+        }
+        catch (Exception)
+        {
+            // Refused and disconnected: nothing was retained.
+        }
+        agent.Dispose(); // no DISCONNECT: the broker would publish the (retained) will
+
+        await Task.Delay(500);
+        var (backend, received) = await BackendSubscriberAsync(broker);
+        using var _ = backend;
+        await Task.Delay(1000);
+        Assert.Empty(received);
+    }
+
+    [Fact]
     public async Task LastWill_OnAnotherDevicesTopic_IsNotDelivered()
     {
         await using var broker = await StartBrokerAsync();

@@ -237,14 +237,18 @@ public class MqttBrokerService : IMqttBrokerService
         if (string.IsNullOrEmpty(args.ClientId)) return Task.CompletedTask;
 
         var identity = IdentityOf(args.SessionItems);
-        if (MqttTopicAuthorization.MayPublish(identity, args.ApplicationMessage?.Topic)) return Task.CompletedTask;
+        // Agents never leave retained messages (security review r10 C-2): the broker would keep every one in memory
+        // without a limit and replay it to the ingestion client on each (re)subscription. No agent publish or will needs
+        // retain; the backend's own client is exempt.
+        var retainedByAgent = args.ApplicationMessage?.Retain == true && identity?.Kind != MqttClientKind.Backend;
+        if (!retainedByAgent && MqttTopicAuthorization.MayPublish(identity, args.ApplicationMessage?.Topic)) return Task.CompletedTask;
 
         args.ProcessPublish = false;
         args.CloseConnection = true;
         args.Response.ReasonCode = MQTTnet.Protocol.MqttPubAckReasonCode.NotAuthorized;
         Interlocked.Increment(ref _refusedPublishes);
-        _logger.LogWarning("MQTT publish refused: client {ClientId} (device {Device}) may not publish on {Topic}; disconnecting it",
-            args.ClientId, identity?.MachineTopicId ?? identity?.Kind.ToString() ?? "unknown", args.ApplicationMessage?.Topic);
+        _logger.LogWarning("MQTT publish refused: client {ClientId} (device {Device}) may not publish {Retained}on {Topic}; disconnecting it",
+            args.ClientId, identity?.MachineTopicId ?? identity?.Kind.ToString() ?? "unknown", retainedByAgent ? "a retained message " : string.Empty, args.ApplicationMessage?.Topic);
         return Task.CompletedTask;
     }
 
