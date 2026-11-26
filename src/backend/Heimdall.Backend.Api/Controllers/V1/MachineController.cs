@@ -341,6 +341,22 @@ public class MachineController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Statuses <see cref="UpdateMachineStatus"/> sets for a role in <c>MaintenanceOperations</c> (maintenance on / off).</summary>
+    public static readonly IReadOnlySet<string> OperationalStatuses = new HashSet<string>(StringComparer.Ordinal) { "active", "maintenance" };
+
+    /// <summary>Statuses <see cref="UpdateMachineStatus"/> sets only with <c>EndpointConfigManagement</c> (taking a station out of use).</summary>
+    public static readonly IReadOnlySet<string> ConfigurationStatuses = new HashSet<string>(StringComparer.Ordinal) { "inactive" };
+
+    /// <summary>Retired statuses: set only by <see cref="DecommissionMachine"/> (with its reason), never by the status endpoint.</summary>
+    public static readonly IReadOnlySet<string> RetiredStatuses = new HashSet<string>(StringComparer.Ordinal) { "decommissioned", "dismantled" };
+
+    /// <summary>
+    /// Sets a station's operational status (any case; stored lower-case). <c>active</c> and <c>maintenance</c> need
+    /// <c>MaintenanceOperations</c>; <c>inactive</c>, and any change of a retired station, need
+    /// <c>EndpointConfigManagement</c> (403). <c>decommissioned</c> / <c>dismantled</c> are refused (400): retiring a
+    /// station goes through <c>POST {id}/decommission</c>, which records the reason (alert sweeps and predictive
+    /// maintenance skip retired stations). Any other value is 400.
+    /// </summary>
     [HttpPut("{id}/status")]
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> UpdateMachineStatus(Guid id, [FromBody] Heimdall.Backend.Api.Dtos.MachineStatusUpdateDto update)
@@ -350,10 +366,38 @@ public class MachineController : ControllerBase
         {
             return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.MissingRequiredField, "A status is required."));
         }
-        var machine = await _stationRepository.UpdateStatusAsync(id, update.Status);
+        var status = update.Status.Trim().ToLowerInvariant();
+        if (RetiredStatuses.Contains(status))
+        {
+            return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput,
+                $"A station is retired with POST /api/v1/Machine/{{id}}/decommission (with a reason), not with the status endpoint."));
+        }
+        if (!OperationalStatuses.Contains(status) && !ConfigurationStatuses.Contains(status))
+        {
+            return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput,
+                $"Unknown status '{update.Status.Trim()}': one of {string.Join(", ", OperationalStatuses.Concat(ConfigurationStatuses))}."));
+        }
+
+        var current = _context == null
+            ? (await _stationRepository.GetByIdAsync(id))?.Status
+            : await _context.Machines.AsNoTracking().Where(m => m.Id == id).Select(m => m.Status).FirstOrDefaultAsync();
+        var retired = current != null && RetiredStatuses.Contains(current.Trim().ToLowerInvariant());
+        if ((ConfigurationStatuses.Contains(status) || retired) && !await HasPolicyAsync(AuthorizationPolicies.EndpointConfigManagement))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.AccessDenied,
+                retired
+                    ? "Only roles that configure stations bring a retired station back into use."
+                    : $"Only roles that configure stations set the status '{status}'."));
+        }
+
+        var machine = await _stationRepository.UpdateStatusAsync(id, status);
         if (machine == null) return NotFound();
         return Ok(new { machine.Id, machine.Status });
     }
+
+    /// <summary>True when the caller satisfies <paramref name="policy"/>; false without an authorization service (fail closed).</summary>
+    private async Task<bool> HasPolicyAsync(string policy) =>
+        _authorizationService != null && User != null && (await _authorizationService.AuthorizeAsync(User, policy)).Succeeded;
 
     [HttpPost("{id}/decommission")]
     [Authorize(Policy = AuthorizationPolicies.EndpointConfigManagement)]

@@ -683,6 +683,15 @@ A hierarchy change needs write access to both stations: `PUT /api/v1/Machine/{id
 shared station, or detaching a sub-station from a shared parent, is `403` for a tenant too. Another organisation's
 station is `404` as before.
 
+#### `PUT /api/v1/Machine/{id}/status`
+
+`{ "status": "<value>" }`, any case, stored lower case. `active` and `maintenance` (maintenance on / off) need
+`MaintenanceOperations`; `inactive`, and any status change of a retired (`decommissioned` / `dismantled`) station, need
+`EndpointConfigManagement` (`403` `AccessDenied` otherwise). `decommissioned` and `dismantled` are refused (`400`
+`InvalidInput`): a station is retired with `POST /api/v1/Machine/{id}/decommission` (`EndpointConfigManagement`, a
+reason is required), because alert sweeps and predictive maintenance skip retired stations. Any other value is `400`.
+A missing status is `400` (`MissingRequiredField`). Answers `{ id, status }`.
+
 #### `GET /api/v1/machine/by-technology`
 
 Retrieves machines and production stations grouped by engineering technology discipline: `Assembly`, `Test`, `SMT`, `Welding`, `Fastening`, `Dispensing`, and `Robotics`.
