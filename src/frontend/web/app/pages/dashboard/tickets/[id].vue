@@ -43,7 +43,7 @@ import { useMaintenance } from '~/composables/useMaintenance'
 import { authClient } from '~/utils/auth-client'
 import { ANDON_STYLES, getAndonColorForStatus, getAndonPriorityStyle } from '~/utils/andonColors'
 import type { MaintenanceTicket, PendingReason, TicketAttachment } from '~/types/maintenance'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import DynamicUiExtensions from '~/components/lua/DynamicUiExtensions.vue'
 
 definePageMeta({
@@ -209,8 +209,8 @@ async function handleConfirmPending() {
     showPendingForm.value = false
     pendingDetails.value = ''
     await loadTicket()
-  } catch {
-    toast.error('Failed to put ticket in Pending state.')
+  } catch (err) {
+    toast.error(fetchErrorMessage(err, 'Failed to put ticket in Pending state.'))
   } finally {
     isChangingStatus.value = false
   }
@@ -280,8 +280,9 @@ async function handleSelfAssign() {
     await reserveTicket(localTicket.value.id, currentUser.value)
     toast.success(`Assigned to ${currentUser.value}`)
     await loadTicket()
-  } catch {
-    toast.error('Failed to reserve ticket.')
+  } catch (err) {
+    // A Closed ticket answers 409 TicketAlreadyClosed, whose message says to reopen it first.
+    toast.error(fetchErrorMessage(err, 'Failed to reserve ticket.'))
   }
 }
 
@@ -291,8 +292,8 @@ async function handleQrPickup() {
     await qrPickup(localTicket.value.id, currentUser.value)
     toast.success(`QR Pickup logged: ${currentUser.value} responded to scene`)
     await loadTicket()
-  } catch {
-    toast.error('Failed to log QR pickup.')
+  } catch (err) {
+    toast.error(fetchErrorMessage(err, 'Failed to log QR pickup.'))
   }
 }
 
@@ -920,8 +921,11 @@ async function handleAddComment() {
                 </div>
               </div>
 
-              <!-- Quick Assignment Actions -->
-              <div class="space-y-2">
+              <!-- Quick Assignment Actions: a Closed ticket is reopened first (the backend refuses them, 409 TicketAlreadyClosed). -->
+              <p v-if="localTicket.status === 'Closed'" class="text-xs text-muted-foreground" data-testid="ticket-closed-actions-note">
+                The ticket is closed. Reopen it to claim it or log an arrival.
+              </p>
+              <div v-else class="space-y-2">
                 <Button
                   v-if="!localTicket.assignedTechnicianName || localTicket.assignedTechnicianName !== currentUser"
                   size="sm"

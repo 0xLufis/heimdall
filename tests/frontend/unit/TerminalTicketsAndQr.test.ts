@@ -175,6 +175,23 @@ describe('kiosk read-only ticket view', () => {
   })
 })
 
+describe('kiosk QR code of a Closed ticket (409 TicketAlreadyClosed on pick-up)', () => {
+  it('offers no check-in, only opening the ticket on a phone, and says why', async () => {
+    const wrapper = mount(TerminalTicketDetail, { props: { ticket: toTerminalTicketView(ticket({ status: 'Closed' })), station } })
+    await wrapper.get('[data-testid="terminal-ticket-qr"]').trigger('click')
+    expect(wrapper.find('[data-testid="terminal-qr-action-check-in"]').exists()).toBe(false)
+    expect(qrParams(wrapper).params).toEqual({ action: 'view-ticket', stationId: 'OP060', ticketId: 't-1' })
+    expect(wrapper.get('[data-testid="terminal-qr-closed"]').text()).toContain('closed')
+  })
+
+  it('drops the check-in when the shown ticket is closed meanwhile', async () => {
+    const wrapper = mount(TerminalQrCard, { props: { station, ticket: { id: 't-1', ticketNumber: 'TKT-1001', status: 'InProgress' } } })
+    expect(qrParams(wrapper).params.action).toBe('check-in')
+    await wrapper.setProps({ ticket: { id: 't-1', ticketNumber: 'TKT-1001', status: 'Closed' } })
+    expect(qrParams(wrapper).params.action).toBe('view-ticket')
+  })
+})
+
 describe('kiosk station QR code', () => {
   it('opens incident reporting for the station on a phone, or the station page', async () => {
     const wrapper = mount(TerminalQrCard, { props: { station } })

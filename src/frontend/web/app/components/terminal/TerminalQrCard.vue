@@ -3,7 +3,8 @@
  * Inline QR card for the station kiosk (a panel in the page, not a modal overlay).
  * For a ticket the code lets a technician check in at the station, which the backend records as the
  * ticket's QR pickup (arrival time), or open the ticket on a phone. For the station it opens incident
- * reporting or the station page on a phone. The code is a /mobile/action link on this origin.
+ * reporting or the station page on a phone. The code is a /mobile/action link on this origin. A Closed ticket offers
+ * no check-in: the backend refuses a pick-up of it (409 `TicketAlreadyClosed`) until it is reopened.
  */
 import { computed, ref, watch } from 'vue'
 import { QrCode } from 'lucide-vue-next'
@@ -13,7 +14,7 @@ import type { TerminalStation, TerminalTicket } from '~/utils/terminalTicketView
 
 const props = defineProps<{
   station: TerminalStation
-  ticket?: Pick<TerminalTicket, 'id' | 'ticketNumber'> | null
+  ticket?: (Pick<TerminalTicket, 'id' | 'ticketNumber'> & Partial<Pick<TerminalTicket, 'status'>>) | null
   /** Smaller code for the compact overlay window. */
   compact?: boolean
 }>()
@@ -26,9 +27,10 @@ interface QrChoice {
   hint: string
 }
 
+const ticketClosed = computed(() => props.ticket?.status === 'Closed')
 const choices = computed<QrChoice[]>(() => props.ticket
   ? [
-      { action: 'check-in', label: 'Check in', hint: 'Technician on site: scan to register your arrival for this ticket.' },
+      ...(ticketClosed.value ? [] : [{ action: 'check-in' as const, label: 'Check in', hint: 'Technician on site: scan to register your arrival for this ticket.' }]),
       { action: 'view-ticket', label: 'Open on phone', hint: 'Scan to open this ticket on your phone.' }
     ]
   : [
@@ -37,7 +39,7 @@ const choices = computed<QrChoice[]>(() => props.ticket
     ])
 
 const selected = ref<QrAction>(choices.value[0]!.action)
-watch(() => props.ticket?.id, () => { selected.value = choices.value[0]!.action })
+watch(() => [props.ticket?.id, props.ticket?.status], () => { selected.value = choices.value[0]!.action })
 
 const qr = useActionQr({ qrWidth: props.compact ? 200 : 260 })
 const { qrDataUrl, activeUri, renderError } = qr
@@ -76,6 +78,9 @@ const size = computed(() => (props.compact ? 200 : 260))
           <span class="truncate">{{ title }}</span>
         </div>
         <p class="text-sm text-slate-300 mt-1" data-testid="terminal-qr-hint">{{ hint }}</p>
+        <p v-if="ticketClosed" class="text-xs text-slate-400 mt-1" data-testid="terminal-qr-closed">
+          This ticket is closed: there is no check-in until it is reopened.
+        </p>
       </div>
       <button
         type="button"

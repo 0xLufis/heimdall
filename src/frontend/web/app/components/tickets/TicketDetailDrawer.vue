@@ -39,6 +39,7 @@ import ImageAttachmentUploader from '~/components/tickets/ImageAttachmentUploade
 import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
 import { toast } from 'vue-sonner'
 import { statusChangeErrorMessage } from '~/utils/taskTracking'
+import { fetchErrorMessage } from '~/utils/fetchError'
 import { historyFieldLabel, historyValueText } from '~/utils/ticketHistory'
 import { authClient } from '~/utils/auth-client'
 import { generateQrDataUrl } from '~/utils/qrSvgRenderer'
@@ -310,7 +311,8 @@ async function handleQrPickup() {
       emit('updated', res.ticket)
     }
   } catch (err) {
-    console.error('Error during QR pickup:', err)
+    // A Closed ticket answers 409 TicketAlreadyClosed with a message that says to reopen it first.
+    toast.error(fetchErrorMessage(err, 'The QR pickup could not be logged.'))
   } finally {
     isClaimingQr.value = false
   }

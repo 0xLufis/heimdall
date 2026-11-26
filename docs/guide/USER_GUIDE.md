@@ -125,6 +125,7 @@ The maintenance module coordinates repairs, parts replacements, safety escalatio
 * **`Closure Pending`**: Maintenance complete, awaiting formal calibration verification or outside AOK sign-off.
 * **`Resolved`**: Verified operational, fully documented, and cleared for production.
 * **`Closed Unresolved`**: Ticket retired without corrective action (e.g., duplicate, obsolete equipment).
+* **A Closed ticket is reopened before anyone takes it again**: reserving (*Reserve*, *Claim / Self-Assign*), the QR pick-up (*Scan & Pickup*, *Log Scene Arrival*, the kiosk's *Check in* code) and *Pending* are not offered on a Closed ticket; the ticket page says *The ticket is closed. Reopen it to claim it or log an arrival.*, and the kiosk's QR code of a closed ticket only opens it on a phone. If someone closes the ticket while you act on it, the refusal says to reopen it first (status change, e.g. *Reopen*).
 
 ### 4.2 Error Template Catalog
 

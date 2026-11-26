@@ -62,6 +62,7 @@ import { parseQrUri } from '~/utils/qrActionGenerator'
 import { authClient } from '~/utils/auth-client'
 import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/maintenance'
 import { toast } from 'vue-sonner'
+import { fetchErrorMessage } from '~/utils/fetchError'
 import { TICKET_SERVER_PAGING_THRESHOLD } from '~/composables/useTicketPages'
 
 definePageMeta({
@@ -331,13 +332,22 @@ function onResolveEscalation(ticketId: string) {
 
 async function onReserveTicket(ticketId: string) {
   const techName = authSession?.value?.data?.user?.name || 'On-Duty Tech'
-  await reserveTicket(ticketId, techName)
+  try {
+    await reserveTicket(ticketId, techName)
+  } catch (err) {
+    // E.g. 409 TicketAlreadyClosed when the ticket was closed in the meantime; the list then shows its real state.
+    toast.error(fetchErrorMessage(err, 'The ticket could not be reserved.'))
+  }
   await fetchTickets()
 }
 
 async function onPickupTicket(ticketId: string) {
   const techName = authSession?.value?.data?.user?.name || 'On-Duty Tech'
-  await qrPickup(ticketId, techName)
+  try {
+    await qrPickup(ticketId, techName)
+  } catch (err) {
+    toast.error(fetchErrorMessage(err, 'The ticket could not be picked up.'))
+  }
   await fetchTickets()
 }
 
