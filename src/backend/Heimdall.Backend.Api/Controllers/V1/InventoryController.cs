@@ -490,8 +490,21 @@ public class InventoryController : ControllerBase
                 "The machine import is invalid; nothing was imported.", string.Join("\n", problems)));
         }
 
-        // The caller's organisation (Better-Auth active organisation), as for machine creation.
-        var organizationId = User?.FindFirst(Heimdall.Backend.Api.Security.TenantScopeMiddleware.OrgClaimType)?.Value ?? "default";
+        // The caller's organisation: the tenant scope, or a platform administrator's active organisation. Never a
+        // made-up "default" one (review r9 A-9): a user without an organisation imports nothing (403), and a platform
+        // administrator selects the organisation first (400).
+        var scope = Heimdall.Backend.Api.Security.TenantScopeMiddleware.RequestScope(HttpContext);
+        if (scope == Heimdall.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.AccessDenied,
+                "Your account has no organisation; machines are imported into an organisation."));
+        }
+        var organizationId = scope ?? Heimdall.Backend.Api.Security.TenantScopeMiddleware.SessionOrganization(User);
+        if (organizationId == null)
+        {
+            return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.MissingRequiredField,
+                "Select the organisation to import into (no active organisation)."));
+        }
         MachineImportResultDto result;
         try
         {

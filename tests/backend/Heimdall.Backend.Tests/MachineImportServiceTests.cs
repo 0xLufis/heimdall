@@ -305,6 +305,27 @@ public sealed class MachineImportServiceTests
         Assert.Equal(1, await db.InventoryItems.CountAsync());
     }
 
+    /// <summary>Review r9 A-9: no import into a made-up "default" organisation.</summary>
+    [Fact]
+    public async Task Endpoint_RefusesACallerWithoutOrganisation()
+    {
+        await using var db = Db(null);
+        var importer = new MachineImportService(db);
+        Heimdall.Backend.Api.Controllers.V1.InventoryController Controller(string? org, string? scope)
+        {
+            var controller = new Heimdall.Backend.Api.Controllers.V1.InventoryController(new Heimdall.Infrastructure.Repositories.AssetRepository(db), new FakeControllerRepository(), new FakeMemoryCacheService())
+                .As(TestSupport.Caller(org, "u-eng", Heimdall.Contracts.Security.HeimdallRoles.Technician));
+            if (scope != null) controller.HttpContext.Items[Heimdall.Backend.Api.Security.TenantScopeMiddleware.ScopeItemKey] = scope;
+            return controller;
+        }
+
+        var orphan = await Controller(null, Heimdall.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel).ImportMachines(Targeting(Guid.NewGuid()), importer, CancellationToken.None);
+        Assert.Equal(403, Assert.IsType<Microsoft.AspNetCore.Mvc.ObjectResult>(orphan.Result).StatusCode);
+        var unselected = await Controller(null, null).ImportMachines(Targeting(Guid.NewGuid()), importer, CancellationToken.None);
+        Assert.IsType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>(unselected.Result);
+        Assert.Equal(0, await db.InventoryItems.IgnoreQueryFilters().CountAsync());
+    }
+
     [Fact]
     public void Endpoint_IsPostMachineImport_UnderComponentManagement()
     {
