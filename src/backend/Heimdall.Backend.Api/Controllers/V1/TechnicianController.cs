@@ -287,12 +287,15 @@ public class TechnicianController : ControllerBase
     {
         await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-        // organizationId: only that organisation's members (the people an organisation's personnel group accepts,
-        // see DelegationRecipeService.AddPersonnelGroupMemberAsync). The user directory itself stays global.
+        // The people the caller may dedicate (review r9 C-5): a tenant gets its own organisation's members whatever
+        // organizationId says (a user without an organisation: nobody); a platform administrator everybody, or the
+        // members of organizationId (the people an organisation's personnel group accepts, see
+        // DelegationRecipeService.AddPersonnelGroupMemberAsync).
+        var scope = TenantScopeMiddleware.RequestScope(HttpContext);
+        var org = scope ?? (string.IsNullOrWhiteSpace(organizationId) ? null : organizationId.Trim());
         var usersQuery = db.AuthUsers.AsNoTracking();
-        if (!string.IsNullOrWhiteSpace(organizationId))
+        if (org != null)
         {
-            var org = organizationId.Trim();
             usersQuery = usersQuery.Where(u => db.AuthMembers.Any(m => m.UserId == u.Id && m.OrganizationId == org));
         }
         var users = await usersQuery.ToListAsync(cancellationToken);
