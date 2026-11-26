@@ -39,6 +39,11 @@ import { asFetchError, fetchErrorMessage, pageLoadFailure, type PageLoadFailure 
 import PageState from '~/components/common/PageState.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
+import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
+import { useConfirmDialog } from '~/composables/useConfirmDialog'
+
+/** In-app confirmations (the browser's confirm() cannot be styled and is blocked by some kiosk browsers). */
+const confirmDialog = useConfirmDialog()
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -245,7 +250,7 @@ const importMessage = ref<string | null>(null)
 
 /** Loads the standard catalogue into the organisation (backend upsert by error code; existing codes are updated). */
 async function importStandardCatalogue() {
-  if (!confirm('Import the standard error template catalogue into this organisation? Templates with the same error code are overwritten.')) return
+  if (!(await confirmDialog.ask({ title: 'Import the standard error template catalogue?', description: 'The templates are imported into this organisation. Templates with the same error code are overwritten.', confirmLabel: 'Import catalogue', variant: 'default' }))) return
   isImporting.value = true
   importMessage.value = null
   try {
@@ -264,7 +269,7 @@ async function importStandardCatalogue() {
 
 async function handleDeleteTemplate() {
   if (!editingTemplateId.value) return
-  if (!confirm(`Delete template ${form.value.errorCode}?`)) return
+  if (!(await confirmDialog.ask({ title: `Delete template ${form.value.errorCode}?`, description: 'The ticket template is deleted; tickets already raised with it keep their text. This cannot be undone.', confirmLabel: 'Delete template' }))) return
   isSubmitting.value = true
   formError.value = null
   try {
@@ -841,5 +846,6 @@ onMounted(async () => {
         </ol>
       </div>
     </div>
+    <ConfirmActionDialog v-bind="confirmDialog.props.value" @confirm="confirmDialog.confirm" @update:open="confirmDialog.setOpen" />
   </div>
 </template>

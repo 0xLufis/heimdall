@@ -21,8 +21,7 @@ describe('native dialogs', () => {
       const src = code(fs.readFileSync(f, 'utf8'))
       return /(^|[^.\w])(window\.)?(confirm|alert|prompt)\(/m.test(src.replace(/(async )?function (confirm|alert|prompt)\(/g, ''))
     }).map(f => path.relative(app, f))
-    // tickets/templates/index.vue belongs to the ticket pages' stream (listed in its report).
-    expect(offenders.filter(f => f !== 'pages/dashboard/tickets/templates/index.vue')).toEqual([])
+    expect(offenders).toEqual([])
   })
 
   it('useConfirmDialog answers true on confirm, false on close, and false for a question asked over', async () => {
