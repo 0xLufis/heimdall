@@ -94,8 +94,9 @@ call was deleted; one whose check the backend lacked was deleted after the check
 | `/api/dashboard/summary` | Cross-module aggregation (tickets, client PCs, stock) with the organisation's time zone. |
 | `/api/integrations/teams/ooo` | Simulated Teams presence (dev builds). |
 
-The module gate of these routes is `server/middleware/02.moduleGating.ts`; calls on `/api/v1` are gated by the
-backend.
+Paths with dot segments or encoded separators are refused with 400 first (`server/middleware/01.requestPath.ts`,
+`SECURITY_AND_COMPLIANCE.md` 12.1). The module gate of these routes is `server/middleware/02.moduleGating.ts`; calls
+on `/api/v1` are gated by the backend.
 
 ### 1.3 Tenancy of the BFF's in-process stores
 

@@ -746,3 +746,11 @@ have to be in Nitro (security review r8 C2, L1, L2, I1):
   is decoded on its own, so decoding never moves a segment boundary; an encoded `/` or `\` (`%2F`, `%5C`) is refused
   with 400 (an id `a/b` in `AgentCommand/${encodeURIComponent(id)}/update-config` used to become two segments), as
   are `.`, `..`, double encoding and anything outside `[A-Za-z0-9._~@:+-]` after decoding.
+* **One path for the router and the guards** (`server/middleware/01.requestPath.ts`, `server/utils/requestPath.ts`).
+  The session guard (`03.apiAuth`) and the module gate (`02.moduleGating`) decided on `getRequestURL().pathname`,
+  which `new URL()` normalises (`..`, `%2e%2e`, `\`), while the router matches h3's `event.path`, where those stay
+  literal: `GET /api/organizations/%2e%2e/invitations` reached `organizations/[id]/invitations` while the guard saw
+  the public `/api/invitations` (the handlers' own `requireUser` still refused it). Now every `/api` and `/hubs`
+  request with a `.` or `..` segment (encoded or not), a backslash, an encoded `/` or `\` (except the OCSP GET path,
+  whose base64 needs `%2F`) or broken percent-encoding is answered 400 before routing, and both middlewares decide on
+  `event.path`. A path with such a segment is never public in `isPublicApiPath`.

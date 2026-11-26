@@ -1,5 +1,6 @@
-import { defineEventHandler, getRequestURL } from 'h3'
+import { defineEventHandler } from 'h3'
 import { getAuthenticatedUser } from '~~/server/utils/authHelper'
+import { routedPath, unsafeRoutedPathReason } from '~~/server/utils/requestPath'
 
 /**
  * Deny by default: every BFF route under `/api/` needs a signed-in caller (401 otherwise), unless
@@ -23,8 +24,13 @@ export const PUBLIC_API_ROUTES: ReadonlyArray<{ prefix: string; exact?: boolean;
     : [])
 ]
 
-/** True when the path is one of the {@link PUBLIC_API_ROUTES} (case-insensitive, trailing slash ignored). */
+/**
+ * True when the path is one of the {@link PUBLIC_API_ROUTES} (case-insensitive, trailing slash ignored). Never for a
+ * path with dot segments or encoded separators (`/api/terminal/../tickets`): such a path is not public whatever
+ * its prefix says (01.requestPath refuses it before this guard runs).
+ */
 export function isPublicApiPath(pathname: string): boolean {
+  if (unsafeRoutedPathReason(pathname)) return false
   const p = pathname.toLowerCase().replace(/\/+$/, '')
   return PUBLIC_API_ROUTES.some(r => p === r.prefix || (!r.exact && p.startsWith(`${r.prefix}/`)))
 }
@@ -35,8 +41,11 @@ export function isApiPath(pathname: string): boolean {
   return p === '/api' || p.startsWith('/api/')
 }
 
+// SECURITY: the decision is made on the path the router matches (server/utils/requestPath.ts; paths with dot segments
+// were refused with 400 by 01.requestPath). A URL-normalised path let `/api/organizations/%2e%2e/invitations` reach
+// `organizations/[id]/invitations` while this guard saw the public `/api/invitations` (security review r8 L1).
 export default defineEventHandler(async (event) => {
-  const pathname = getRequestURL(event).pathname
+  const pathname = routedPath(event)
   if (!isApiPath(pathname) || isPublicApiPath(pathname)) return
   const user = await getAuthenticatedUser(event, true)
   // Later lookups in the same request (requireUser / requirePolicy) reuse the resolved user.

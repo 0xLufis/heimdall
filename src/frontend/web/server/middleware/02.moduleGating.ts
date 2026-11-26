@@ -1,13 +1,14 @@
-import { defineEventHandler, getRequestURL } from 'h3'
+import { defineEventHandler } from 'h3'
 import { assertModuleEnabled } from '~~/server/utils/featureFlags'
+import { routedPath } from '~~/server/utils/requestPath'
 
 /**
  * 503 for the BFF's own routes of a disabled module. Calls the browser makes to the backend's `/api/v1/*` directly
  * (server/api/v1/[...path].ts) are gated by the backend itself (`ModuleGateMiddleware`, 503 `ModuleDisabled`).
+ * Decides on the path the router matches (server/utils/requestPath.ts), not on a normalised URL.
  */
 export default defineEventHandler((event) => {
-  const url = getRequestURL(event)
-  const pathname = url.pathname.toLowerCase()
+  const pathname = routedPath(event).toLowerCase()
 
   // Only prefixes of BFF routes that still exist (docs/architecture/FRONTEND_AND_PWA.md, "What Nitro still serves").
   if (
