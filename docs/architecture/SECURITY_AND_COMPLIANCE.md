@@ -880,3 +880,34 @@ have to be in Nitro (security review r8 C2, L1, L2, I1):
     dev administrator, so it gets the backend's dev-administrator rule: without any browser header (curl, tests, the
     e2e global setup) it passes; with one, only an `Origin` (else `Referer`) on the allowed list counts, not
     `same-origin` (DNS rebinding).
+
+## 13. Sign-in and Identity Studio
+
+### 13.1 Identity Studio (`/admin/studio`)
+
+Identity Studio (better-auth-studio, mounted in Nitro by `server/utils/studioHandler.ts`) reads and writes the whole
+`auth` schema of every organisation, so it is a platform tool (security review r10 E1):
+
+* **Who:** platform administrators only (`system_admin`, `heimdall_admin`, `admin`), signed in to Heimdall itself.
+  The caller is the user of the request's Heimdall session cookie, with role and suspension read from the database
+  on every request, reads included (`studioWriteGuard.ts` `authorizeStudioRequest`). A tenant `it_admin`, everyone
+  else and a suspended administrator get 403; a request without a Heimdall session 401 (a browser navigation is sent
+  to `/auth/login`). A ban, a demotion, a revoked session or a sign-out therefore ends Studio access at once.
+* **No Studio sign-in of its own:** Studio's password sign-in (`/api/auth/sign-in`) and OAuth start are closed with
+  one answer for everybody (404, the same body for a right password, a wrong one and an unknown account). It checked
+  no ban, no MFA and no rate limit, and its 403 / 401 told a right password from a wrong one. The BFF issues Studio's
+  own cookie (1 hour) for the Heimdall caller instead; a Studio cookie without a Heimdall session, or of another
+  user, is never accepted.
+* **No secrets in answers:** every Studio JSON answer is scrubbed before it leaves (`scrubStudioSecrets`): session
+  `token` (the backend takes a raw session token as a bearer, so a session listing was a way to act as any
+  administrator), password hashes, OAuth access, refresh and ID tokens, client secrets, MFA secrets and backup codes,
+  API keys and private keys become `[redacted]`, and a password inside a URL (the database URL in `/api/config`) is
+  replaced. Answers are sent with `Cache-Control: no-store`.
+* **Tools only in development builds:** Studio's tools and seeding (`/api/tools/*`, `/api/seed/*`, `seed-*`: `.env`
+  writers, migrations, table exports, token minting, test data) answer 404 unless the build has dev features and
+  `HEIMDALL_ENABLE_DEV=true`; there they are for `system_admin` only.
+* **Writes** pass the admin-endpoint rules as before (rank rule, no own role change, organisations for platform
+  administrators, unknown writes `system_admin` only).
+* **`STUDIO_ALLOWED_IPS`** is matched on the client address the BFF determines (`forwardedFor.ts`
+  `trustedClientAddress`: the socket peer, or the right-most address a proxy in `HEIMDALL_TRUSTED_PROXIES` forwarded);
+  the client's own `X-Forwarded-For`, `X-Real-IP`, `Forwarded` and similar headers are removed before Studio sees them.

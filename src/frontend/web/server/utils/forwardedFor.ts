@@ -1,4 +1,5 @@
 import type { H3Event } from 'h3'
+import { containsAddress, parseAddressList } from './addressList'
 
 /**
  * `X-Forwarded-For` for calls the BFF makes to the backend on behalf of a request.
@@ -46,4 +47,25 @@ export function clientForwardedFor(event: H3Event | null | undefined): string | 
 export function forwardedForHeaders(event: H3Event | null | undefined): Record<string, string> {
   const value = clientForwardedFor(event)
   return value ? { 'X-Forwarded-For': value } : {}
+}
+
+/**
+ * The address of the client a request comes from, for per-client limits and allow-lists: the socket peer, or,
+ * when the peer is a trusted proxy (`HEIMDALL_TRUSTED_PROXIES`), the right-most `X-Forwarded-For` entry that is
+ * not itself a trusted proxy. A value the client put into the header is therefore never taken unless every hop
+ * to its right is a listed proxy (the proxy appends the address it saw). `null` without a socket.
+ */
+export function trustedClientAddress(event: H3Event | null | undefined): string | null {
+  const req = event?.node?.req
+  const peer = normalizePeerAddress(req?.socket?.remoteAddress)
+  if (!peer || !ADDRESS_SHAPE.test(peer)) return null
+  const proxies = parseAddressList(process.env.HEIMDALL_TRUSTED_PROXIES, { setting: 'HEIMDALL_TRUSTED_PROXIES' })
+  const trusted = (address: string) => containsAddress(proxies, address.toLowerCase())
+  if (!trusted(peer)) return peer
+  const chain = forwardedChain(req?.headers?.['x-forwarded-for'])
+  for (let i = chain.length - 1; i >= 0; i--) {
+    const hop = normalizePeerAddress(chain[i])
+    if (!trusted(hop)) return hop
+  }
+  return chain.length ? normalizePeerAddress(chain[0]) : peer
 }

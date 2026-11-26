@@ -34,6 +34,12 @@ rank, and only users ranked below the administrator can be changed or suspended 
 `heimdall_admin` may act at their own rank). The users page offers only the roles you may grant. The
 same rule applies in Better-Auth Studio (`/admin/studio`), whose writes pass `studioWriteGuard.ts`.
 
+**Identity Studio** (`/admin/studio`, *Administration* menu) is for the platform administrators (`system_admin`,
+`heimdall_admin`, `admin`). Sign in to Heimdall first, then open it: it uses your Heimdall session and has no
+sign-in of its own (a signed-out browser is sent to the Heimdall sign-in). It shows no session tokens, password
+hashes or other secrets. Suspending or demoting an administrator, or signing out of Heimdall, ends their Studio
+access at once. Studio's tools and test-data seeding exist only in development builds.
+
 **Admin Role Delegation** (*System Settings*): two switches, both off unless saved as on.
 *Heimdall admins act as IT admins* grants the ItAdministration policy to Heimdall administrators;
 *Engineering admins may manage accounts* lets `engineering_admin` use the user-administration endpoints.

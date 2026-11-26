@@ -78,7 +78,7 @@ call was deleted; one whose check the backend lacked was deleted after the check
 
 | Routes | Why they stay in Nitro |
 | --- | --- |
-| `/api/auth/**` (Better-Auth, SSO status), `/admin/studio/**` (Identity Studio) | Nitro owns sign-in, SSO providers, session issuing and the `auth` schema (better-auth). |
+| `/api/auth/**` (Better-Auth, SSO status), `/admin/studio/**` (Identity Studio) | Nitro owns sign-in, SSO providers, session issuing and the `auth` schema (better-auth). Identity Studio admits platform administrators with a Heimdall session only, and its answers carry no secrets (`SECURITY_AND_COMPLIANCE.md` 13.1). |
 | `/api/organizations/**`, `/api/invitations/{token}`, `/api/users`, `/api/users/{id}/permissions`, `/api/user/mfa/**`, `/api/user/preferences/**`, `/api/security-groups/evaluate` | Drizzle-owned data in the `auth` schema (organisations, members, invitations, MFA enrolment with field encryption, preferences). |
 | `/api/terminal/**` | Kiosk authentication (terminal tokens, mTLS certificate header, the BFF service key). |
 | `/api/remote-desktop/{controllerId}` (WebSocket) | The noVNC relay. |

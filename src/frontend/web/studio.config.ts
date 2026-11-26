@@ -36,7 +36,9 @@ const config: StudioConfig = {
     theme: 'dark'
   },
   access: {
-    roles: ['system_admin', 'heimdall_admin', 'admin', 'it_admin'],
+    // The platform administrators. Studio's own role check only guards its `verify` path; who may reach Studio
+    // at all is decided by server/utils/studioWriteGuard.ts (`mayUseStudio`) on the Heimdall session.
+    roles: ['system_admin', 'heimdall_admin', 'admin'],
     ...(process.env.STUDIO_ALLOWED_IPS ? {
       allowIpAddresses: process.env.STUDIO_ALLOWED_IPS.split(',').map(s => s.trim())
     } : {})

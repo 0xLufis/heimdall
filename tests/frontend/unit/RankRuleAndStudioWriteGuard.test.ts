@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 // The real cookie format of the installed better-auth-studio (not re-implemented here).
 import { createStudioSession, encryptSession } from '~~/node_modules/better-auth-studio/dist/utils/session.js'
 import { canAdministerUser, canGrantRole, grantableRoles, HEIMDALL_ROLES } from '~~/shared/roles'
-import { authorizeStudioRequest, classifyStudioRequest, decryptStudioSession, evaluateStudioWrite } from '~~/server/utils/studioWriteGuard'
+import { authorizeStudioRequest, classifyStudioRequest, decryptStudioSession, evaluateStudioWrite, loadStudioCaller } from '~~/server/utils/studioWriteGuard'
 import { useDb } from '~~/server/utils/db'
 import * as hbSchema from '~~/server/database/drizzle/schema'
 import { openTestDatabase, TEST_DATABASE_STARTUP_TIMEOUT_MS } from '~~/vitest.database'
@@ -49,8 +49,8 @@ describe('Identity Studio write guard', () => {
   const SECRET = 'studio-guard-test-secret-0123456789'
   const cookieFor = (id: string, role = 'system_admin') =>
     encryptSession(createStudioSession({ id, email: `${id}@factory.test`, name: id, role }), SECRET)
-  const request = (method: string, path: string, body: unknown, userId?: string) =>
-    authorizeStudioRequest({ method, path, body, sessionCookie: userId ? cookieFor(userId) : undefined, secret: SECRET })
+  const request = async (method: string, path: string, body: unknown, userId?: string) =>
+    authorizeStudioRequest({ method, path, body, wantsHtml: false, caller: await loadStudioCaller(userId) })
 
   beforeAll(async () => {
     await openTestDatabase()
@@ -92,20 +92,22 @@ describe('Identity Studio write guard', () => {
 
   it('reserves seeding and tools for system administrators and organisations for Heimdall administrators', async () => {
     expect((await request('POST', '/api/tools/write-env-secret', {}, 'st-platform')).status).toBe(403)
-    expect((await request('POST', '/api/seed/users', {}, 'st-eng')).status).toBe(403)
+    expect((await request('POST', '/api/seed/users', {}, 'st-platform')).status).toBe(403)
     expect((await request('POST', '/api/tools/write-env-secret', {}, 'st-root')).status).toBe(200)
-    expect((await request('POST', '/api/organizations', {}, 'st-it')).status).toBe(403)
     expect((await request('POST', '/api/organizations', {}, 'st-platform')).status).toBe(200)
   })
 
-  it('needs a Studio session for writes only, and uses the current database role', async () => {
+  it('admits platform administrators only, reads included, with the current database role', async () => {
     expect((await request('PUT', '/api/users/st-tech', { role: 'engineer' })).status).toBe(401)
-    expect((await request('GET', '/api/users', undefined)).status).toBe(200)
-    expect((await request('POST', '/api/auth/sign-in', { email: 'a', password: 'b' })).status).toBe(200)
-    // The cookie claims system_admin; the database says it_admin.
-    const stale = encryptSession(createStudioSession({ id: 'st-it', email: 'st-it@factory.test', name: 'IT', role: 'system_admin' }), SECRET)
-    const decision = await authorizeStudioRequest({ method: 'PUT', path: '/api/users/st-tech', body: { role: 'it_admin' }, sessionCookie: stale, secret: SECRET })
-    expect(decision.status).toBe(403)
+    expect((await request('GET', '/api/users', undefined)).status).toBe(401)
+    expect((await request('GET', '/api/users', undefined, 'st-it')).status).toBe(403)
+    expect((await request('GET', '/api/users', undefined, 'st-eng')).status).toBe(403)
+    expect((await request('GET', '/api/users', undefined, 'st-platform')).status).toBe(200)
+    // Studio's own sign-in is closed for everybody with one answer.
+    expect((await request('POST', '/api/auth/sign-in', { email: 'a', password: 'b' })).status).toBe(404)
+    expect((await request('POST', '/auth/sign-in', { email: 'a', password: 'b' }, 'st-root')).status).toBe(404)
+    // Aliases Studio routes as API calls are decided as API calls.
+    expect((await request('GET', '/users', undefined, 'st-it')).status).toBe(403)
   })
 
   it('classifies unknown writes as system-only', () => {

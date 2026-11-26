@@ -147,7 +147,7 @@ only together with a valid key. Metric: counter `heimdall.rate_limit.rejections`
 | `AZURE_AD_CLIENT_ID`, `AZURE_AD_CLIENT_SECRET`, `AZURE_AD_TENANT_ID` (aliases `MICROSOFT_ENTRA_ID_*`, `AZURE_*`) | — | Entra ID single sign-on. |
 | `HEIMDALL_DIRECTORY_MAPPING_API_KEY` | — | Automation API key (`hmd_auto_…`, scope `security_groups:evaluate`) the frontend uses to map the directory groups of a new single-tenant Entra ID account to its role and organisations at its first sign-in (`docs/guide/ADMIN_GUIDE.md` section 4). Unset: such accounts start as `user`. |
 | `GITHUB_CLIENT_ID/SECRET`, `GOOGLE_CLIENT_ID/SECRET` | — | Optional social sign-in providers. |
-| `STUDIO_BASE_PATH`, `STUDIO_ALLOWED_IPS` | `/admin/studio`, — | Better-Auth Studio path and IP allow-list (writes also pass `studioWriteGuard.ts`). |
+| `STUDIO_BASE_PATH`, `STUDIO_ALLOWED_IPS` | `/admin/studio`, — | Identity Studio path and IP allow-list. The allow-list is matched on the socket peer, or on the client a proxy in `HEIMDALL_TRUSTED_PROXIES` forwarded; a client's own `X-Forwarded-For` is ignored. Studio admits platform administrators signed in to Heimdall only (`SECURITY_AND_COMPLIANCE.md` 13.1). |
 | `HEIMDALL_NUXT_DEVTOOLS` | off | Nuxt DevTools in development (opt-in: they grow the dev server's memory). |
 | `TEST_DATABASE_URL` | — | Unit tests only: a real database to use instead of the per-file PGlite one. |
 
