@@ -318,6 +318,10 @@ The Telemetry Policy Engine governs which telemetry collection recipes are autom
 * **Policy Persistence**: Reordered policies are automatically persisted to the database and pushed to connected edge nodes.
 * **Deterministic Conflict Resolution**: Higher priority rules (`#1` evaluated first) supersede lower priority rules when a controller satisfies multiple conditions.
 
+### 8.3 Custom telemetry metrics (alert rule editor)
+
+Custom metrics (*Add metric* in the alert rule editor) belong to your organisation and are shared by everyone who edits them. If someone else changed the list after you opened it, your save or delete is refused with *Someone else changed the metric list since it was loaded. It has been reloaded: check it and apply your change again.*; nothing is overwritten, and the list shown is the current one.
+
 ---
 
 ## 9. Governance, System Roles & User Settings

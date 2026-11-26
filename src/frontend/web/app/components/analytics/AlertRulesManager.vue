@@ -12,9 +12,9 @@ import { Button } from '~/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '~/components/ui/dialog'
 import { useAlertRules } from '~/composables/useAlertRules'
 import { listItemContext } from '~/utils/contextMenuActions'
-import { useTelemetryMetrics } from '~/composables/useTelemetryMetrics'
+import { metricChangeErrorMessage, useTelemetryMetrics } from '~/composables/useTelemetryMetrics'
 import { toast } from 'vue-sonner'
-import { fetchErrorMessage, asFetchError } from '~/utils/fetchError'
+import { asFetchError } from '~/utils/fetchError'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import type { AlertRule, RuleCategory, RuleOperator, AlertSeverity, AlertConditionType } from '~/types/alertRules'
 import type { UserTelemetryMetric, CreateTelemetryMetricInput } from '~/types/telemetryMetrics'
@@ -175,7 +175,8 @@ const handleCreateCustomMetric = async () => {
     await createCustomMetric({ ...newMetricForm.value })
   } catch (caught) {
     // Not saved: the dialog stays open with the refusal.
-    toast.error(fetchErrorMessage(caught, 'The metric was not saved.'))
+    // A 412: someone else changed the list; it has been reloaded and the user re-applies the change.
+    toast.error(metricChangeErrorMessage(caught, 'The metric was not saved.'))
     return
   }
   isAddMetricOpen.value = false
@@ -197,7 +198,7 @@ const handleDeleteCustomMetric = async (key: string) => {
   try {
     await deleteCustomMetric(key)
   } catch (caught) {
-    toast.error(fetchErrorMessage(caught, 'The metric was not deleted.'))
+    toast.error(metricChangeErrorMessage(caught, 'The metric was not deleted.'))
   }
 }
 

@@ -1,5 +1,14 @@
 import { ref, computed } from 'vue'
 import type { UserTelemetryMetric, CreateTelemetryMetricInput } from '~/types/telemetryMetrics'
+import { fetchErrorMessage, fetchErrorStatus } from '~/utils/fetchError'
+
+/** Shown when a metric change was refused because the list changed since it was loaded (412 `ConcurrencyConflict`). */
+export const METRIC_LIST_CHANGED_MESSAGE = 'Someone else changed the metric list since it was loaded. It has been reloaded: check it and apply your change again.'
+
+/** The message for a failed metric save or delete: the list-changed notice for a 412, else the server's message. */
+export function metricChangeErrorMessage(caught: unknown, fallback: string): string {
+  return fetchErrorStatus(caught) === 412 ? METRIC_LIST_CHANGED_MESSAGE : fetchErrorMessage(caught, fallback)
+}
 
 // Default fallback catalog if network is unavailable
 const defaultBuiltinMetrics: UserTelemetryMetric[] = [
@@ -187,6 +196,14 @@ const defaultBuiltinMetrics: UserTelemetryMetric[] = [
 
 const globalMetrics = ref<UserTelemetryMetric[]>(defaultBuiltinMetrics)
 const isMetricsLoading = ref(false)
+/** The version (`ETag`) of the organisation's list as last loaded or saved; sent as `If-Match` with every change. */
+const metricsVersion = ref<string | null>(null)
+/** ofetch hook keeping {@link metricsVersion} current from a successful answer. */
+const rememberVersion = ({ response }: { response: Response }) => {
+  const etag = response.ok ? response.headers.get('etag') : null
+  if (etag) metricsVersion.value = etag
+}
+const ifMatch = () => (metricsVersion.value ? { 'If-Match': metricsVersion.value } : undefined)
 
 export const useTelemetryMetrics = () => {
   const metrics = globalMetrics
@@ -203,7 +220,7 @@ export const useTelemetryMetrics = () => {
   const fetchMetrics = async () => {
     isLoading.value = true
     try {
-      const data = await $fetch<UserTelemetryMetric[]>('/api/telemetry/metrics')
+      const data = await $fetch<UserTelemetryMetric[]>('/api/telemetry/metrics', { onResponse: rememberVersion })
       if (Array.isArray(data) && data.length > 0) {
         metrics.value = data
       }
@@ -211,6 +228,16 @@ export const useTelemetryMetrics = () => {
       // Retain in-memory defaults if API unavailable
     } finally {
       isLoading.value = false
+    }
+  }
+
+  /** Runs a change; on 412 (the list changed since it was loaded) reloads the list, then rethrows. */
+  async function reloadOnConflict<T>(change: () => Promise<T>): Promise<T> {
+    try {
+      return await change()
+    } catch (err) {
+      if (fetchErrorStatus(err) === 412) await fetchMetrics()
+      throw err
     }
   }
 
@@ -223,11 +250,14 @@ export const useTelemetryMetrics = () => {
       isUserDefined: true
     }
 
-    // Stored by the backend for the organisation; a refusal or failure is thrown (no local-only metric).
-    const res = await $fetch<{ success: boolean; metric: UserTelemetryMetric }>('/api/telemetry/metrics', {
+    // Stored by the backend for the organisation; a refusal or failure is thrown (no local-only metric). The list
+    // version goes along: a list someone else changed meanwhile is reloaded, and the 412 thrown, never overwritten.
+    const res = await reloadOnConflict(() => $fetch<{ success: boolean; metric: UserTelemetryMetric }>('/api/telemetry/metrics', {
       method: 'POST',
-      body: payload
-    })
+      body: payload,
+      headers: ifMatch(),
+      onResponse: rememberVersion
+    }))
     const idx = metrics.value.findIndex(m => m.key === res.metric.key)
     if (idx !== -1) {
       metrics.value[idx] = res.metric
@@ -238,11 +268,13 @@ export const useTelemetryMetrics = () => {
   }
 
   const deleteCustomMetric = async (key: string): Promise<boolean> => {
-    // Removed from the list only once the backend removed it; a failure is thrown.
-    await $fetch('/api/telemetry/metrics', {
+    // Removed from the list only once the backend removed it; a failure (or a 412 after a reload) is thrown.
+    await reloadOnConflict(() => $fetch('/api/telemetry/metrics', {
       method: 'DELETE',
-      query: { key }
-    })
+      query: { key },
+      headers: ifMatch(),
+      onResponse: rememberVersion
+    }))
     metrics.value = metrics.value.filter(m => m.key !== key)
     return true
   }

@@ -315,15 +315,42 @@ export const BUILTIN_METRICS: TelemetryMetricDefinition[] = [
  * setting per organisation; any signed-in member). A refusal or failure is thrown (`backendError`).
  */
 export async function loadUserMetrics(event: H3Event): Promise<TelemetryMetricDefinition[]> {
-  const rows = await backendFetch<Array<Partial<TelemetryMetricDefinition>>>(event, USER_METRICS_PATH)
-  return (Array.isArray(rows) ? rows : []).map(r => ({ ...r, isUserDefined: true }) as TelemetryMetricDefinition)
+  return (await loadUserMetricsVersion(event)).metrics
 }
 
-/** Replaces the organisation's user-defined metrics in the backend (EndpointConfigManagement there). */
-export async function saveUserMetrics(event: H3Event, metrics: TelemetryMetricDefinition[]): Promise<void> {
+/** The organisation's user-defined metrics and the backend's version tag of that list (`ETag`), for {@link saveUserMetrics}. */
+export interface UserMetricsVersion {
+  metrics: TelemetryMetricDefinition[]
+  /** The `ETag` of the list as read; null when the backend sent none. */
+  etag: string | null
+}
+
+/** {@link loadUserMetrics} with the list's `ETag`. */
+export async function loadUserMetricsVersion(event: H3Event): Promise<UserMetricsVersion> {
+  let etag: string | null = null
+  const rows = await backendFetch<Array<Partial<TelemetryMetricDefinition>>>(event, USER_METRICS_PATH, {
+    onResponseHeaders: (headers) => { etag = headers.get('etag') }
+  })
+  return { metrics: (Array.isArray(rows) ? rows : []).map(r => ({ ...r, isUserDefined: true }) as TelemetryMetricDefinition), etag }
+}
+
+/**
+ * Replaces the organisation's user-defined metrics in the backend (EndpointConfigManagement there). With `ifMatch`
+ * (the `ETag` the list was read with) the backend replaces it only while it is still that version, else 412
+ * `ConcurrencyConflict` (thrown, status kept): a read-change-replace never drops another editor's change. Returns
+ * the `ETag` of the saved list (null when the backend sent none).
+ */
+export async function saveUserMetrics(event: H3Event, metrics: TelemetryMetricDefinition[], ifMatch?: string | null): Promise<string | null> {
   // The flag is implied by where they are stored; the backend list holds only user-defined metrics.
   const body = metrics.map(({ isUserDefined: _userDefined, ...m }) => m)
-  await backendFetch(event, USER_METRICS_PATH, { method: 'PUT', body })
+  let etag: string | null = null
+  await backendFetch(event, USER_METRICS_PATH, {
+    method: 'PUT',
+    body,
+    ...(ifMatch ? { headers: { 'If-Match': ifMatch } } : {}),
+    onResponseHeaders: (headers) => { etag = headers.get('etag') }
+  })
+  return etag
 }
 
 /** Built-in metrics followed by the organisation's user-defined ones. */

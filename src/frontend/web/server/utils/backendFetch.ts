@@ -22,6 +22,10 @@ export interface BackendRequestOptions {
   rejectedMessage?: string
   /** Message of a 502 (`BackendErrorContext.unavailableMessage`). */
   unavailableMessage?: string
+  /** Extra request headers (e.g. `If-Match`); the caller's credential headers win over them. */
+  headers?: Record<string, string>
+  /** Receives the backend's response headers of a successful call (e.g. its `ETag`). */
+  onResponseHeaders?: (headers: Headers) => void
 }
 
 /**
@@ -46,7 +50,8 @@ export async function backendRequest<T = unknown>(
       method: options.method || 'GET',
       body: options.body as any,
       query: options.query,
-      headers,
+      headers: { ...options.headers, ...headers },
+      ...(options.onResponseHeaders ? { onResponse: ({ response }: { response: Response }) => { if (response.ok) options.onResponseHeaders!(response.headers) } } : {}),
       ...(options.responseType ? { responseType: options.responseType } : {}),
       ...(options.retry !== undefined ? { retry: options.retry } : {}),
       redirect: 'manual',
