@@ -3,9 +3,13 @@ using System.Security.Claims;
 using System.Text.Json;
 using Heimdall.Backend.Api.Security;
 using Heimdall.Backend.Api.Security.RateLimiting;
+using Heimdall.Contracts.Security;
+using Heimdall.Shared.Data;
+using Heimdall.Shared.Entities;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -22,7 +26,13 @@ namespace Heimdall.Backend.Tests;
 public class CrossSiteRequestGuardTests : IClassFixture<CustomWebApplicationFactory>
 {
     private const string AllowedOrigin = "http://localhost:3000";
-    private const string Cookie = BetterAuthHandler.SessionCookieName + "=tok-unknown.c2lnbmF0dXJl";
+    private const string SessionToken = "tok-csrf-session";
+
+    // A signed-in session's cookie (seeded below): the session cookie, not the dev administrator, authenticates it.
+    private const string Cookie = BetterAuthHandler.SessionCookieName + "=" + SessionToken + ".c2lnbmF0dXJl";
+
+    // A cookie no session matches: the handler falls back to the dev administrator (dev builds, the test host).
+    private const string UnknownCookie = BetterAuthHandler.SessionCookieName + "=tok-unknown.c2lnbmF0dXJl";
 
     // An unsafe endpoint any caller of the test host reaches (unknown group: 404 once past the guard).
     private static string UnsafeUrl => $"/api/v1/MachineGroup/{Guid.NewGuid()}";
@@ -39,8 +49,19 @@ public class CrossSiteRequestGuardTests : IClassFixture<CustomWebApplicationFact
         }));
     }
 
+    private async Task EnsureSessionAsync()
+    {
+        var factory = _host.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
+        await using var db = await factory.CreateDbContextAsync();
+        if (await db.AuthSessions.AnyAsync(s => s.Token == SessionToken)) return;
+        db.AuthUsers.Add(new AuthUser { Id = "u-csrf", Name = "Csrf Admin", Email = "csrf@factory.test", Role = HeimdallRoles.SystemAdmin });
+        db.AuthSessions.Add(new AuthSession { Id = "sess-csrf", Token = SessionToken, UserId = "u-csrf", ExpiresAt = DateTimeOffset.UtcNow.AddHours(1) });
+        await db.SaveChangesAsync();
+    }
+
     private async Task<(HttpStatusCode Status, string? CodeName)> SendAsync(string method, string url, params (string Name, string Value)[] headers)
     {
+        await EnsureSessionAsync();
         using var request = new HttpRequestMessage(new HttpMethod(method), url);
         foreach (var (name, value) in headers) request.Headers.TryAddWithoutValidation(name, value);
         using var response = await _host.CreateClient().SendAsync(request);
@@ -80,7 +101,7 @@ public class CrossSiteRequestGuardTests : IClassFixture<CustomWebApplicationFact
         // The test server's own origin (http://localhost), by Origin or by Referer.
         await AssertPassesAsync("DELETE", UnsafeUrl, ("Cookie", Cookie), ("Origin", "http://localhost"), ("Sec-Fetch-Site", "same-site"));
         await AssertPassesAsync("DELETE", UnsafeUrl, ("Cookie", Cookie), ("Referer", "http://localhost/dashboard/machine-groups"));
-        await AssertPassesAsync("DELETE", UnsafeUrl, ("Cookie", BetterAuthHandler.SecureSessionCookieName + "=t.s"), ("Origin", "HTTP://LOCALHOST:80"));
+        await AssertPassesAsync("DELETE", UnsafeUrl, ("Cookie", BetterAuthHandler.SecureSessionCookieName + "=" + SessionToken + ".s"), ("Origin", "HTTP://LOCALHOST:80"));
     }
 
     [Fact]
@@ -126,13 +147,39 @@ public class CrossSiteRequestGuardTests : IClassFixture<CustomWebApplicationFact
     [Fact]
     public async Task ExplicitCredentials_AreExempt()
     {
-        // The BFF (bearer), automation and extension keys: a page cannot send these cross-origin without a preflight.
-        await AssertPassesAsync("DELETE", UnsafeUrl, ("Authorization", "Bearer tok-unknown"), ("Origin", "https://evil.example"));
-        await AssertPassesAsync("DELETE", UnsafeUrl, ("Authorization", "Bearer tok-unknown"), ("Cookie", Cookie));
+        // The BFF's bearer token (a real session, no cookie): a page cannot send it cross-origin without a preflight.
+        await AssertPassesAsync("DELETE", UnsafeUrl, ("Authorization", "Bearer " + SessionToken), ("Origin", "https://evil.example"));
+        // A database automation key is left to its own scheme on the endpoints that accept it.
         var (_, apiKey) = await SendAsync("POST", "/api/v1/automation/security-groups/sync", ("X-Api-Key", "hmd_auto_x"), ("Cookie", Cookie), ("Origin", "https://evil.example"));
         Assert.NotEqual("CrossSiteRequestRejected", apiKey);
-        var (_, extension) = await SendAsync("DELETE", UnsafeUrl, ("X-Extension-Key", "abc"), ("Cookie", Cookie));
-        Assert.NotEqual("CrossSiteRequestRejected", extension);
+    }
+
+    [Fact]
+    public async Task CredentialHeaders_DoNotExempt_ARequestTheCookieAuthenticated()
+    {
+        // The handler reads the cookie first: an added header does not change which credential the request runs on.
+        await AssertRefusedAsync("DELETE", UnsafeUrl, ("Cookie", Cookie), ("Authorization", "x"), ("Origin", "https://evil.example"), ("Sec-Fetch-Site", "cross-site"));
+        await AssertRefusedAsync("DELETE", UnsafeUrl, ("Cookie", Cookie), ("Authorization", "Bearer tok-unknown"), ("Origin", "https://evil.example"));
+        await AssertRefusedAsync("DELETE", UnsafeUrl, ("Cookie", Cookie), ("X-Api-Key", "garbage"), ("Origin", "https://evil.example"));
+        await AssertRefusedAsync("DELETE", UnsafeUrl, ("Cookie", Cookie), ("X-Extension-Key", "abc"));
+        // The same request from the own origin still works.
+        await AssertPassesAsync("DELETE", UnsafeUrl, ("Cookie", Cookie), ("Authorization", "x"), ("Sec-Fetch-Site", "same-origin"));
+    }
+
+    [Fact]
+    public async Task CredentialThatFallsBackToTheDevAdministrator_GetsTheDevAdministratorRule()
+    {
+        // DNS rebinding: a hostile page whose name now resolves to the backend is "same origin"; it adds a credential
+        // that does not resolve, the handler runs the request as the dev administrator, so only an allowed origin counts.
+        await AssertRefusedAsync("DELETE", UnsafeUrl, ("Authorization", "Bearer tok-unknown"), ("Origin", "https://evil.example"));
+        await AssertRefusedAsync("DELETE", UnsafeUrl, ("Authorization", "x"), ("Origin", "http://localhost"), ("Sec-Fetch-Site", "same-origin"));
+        await AssertRefusedAsync("DELETE", UnsafeUrl, ("X-Api-Key", "x"), ("Sec-Fetch-Site", "same-origin"));
+        await AssertRefusedAsync("DELETE", UnsafeUrl, ("X-Extension-Key", "x"), ("Sec-Fetch-Site", "same-origin"));
+        // Its own forged cookie: same-origin is not enough either.
+        await AssertRefusedAsync("DELETE", UnsafeUrl, ("Cookie", UnknownCookie), ("Sec-Fetch-Site", "same-origin"));
+        await AssertRefusedAsync("DELETE", UnsafeUrl, ("Cookie", UnknownCookie), ("Origin", "http://localhost"), ("Sec-Fetch-Site", "same-origin"));
+        // From an allowed origin (the dev web server) it still works, as without any credential.
+        await AssertPassesAsync("DELETE", UnsafeUrl, ("Authorization", "Bearer tok-unknown"), ("Origin", AllowedOrigin));
     }
 
     [Fact]
@@ -249,9 +296,16 @@ public class CrossSiteRequestGuardTests : IClassFixture<CustomWebApplicationFact
         var user = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, "u1") }, "BetterAuth"));
 
         Assert.Equal(CrossSiteRequestGuard.AmbientCredential.SessionCookie, CrossSiteRequestGuard.Classify(Request(r => r.Headers.Cookie = Cookie), user));
-        Assert.Equal(CrossSiteRequestGuard.AmbientCredential.None, CrossSiteRequestGuard.Classify(Request(r => { r.Headers.Cookie = Cookie; r.Headers.Authorization = "Bearer t"; }), user));
+        // The cookie authenticated the session (the handler reads it first); the added bearer does not exempt it.
+        Assert.Equal(CrossSiteRequestGuard.AmbientCredential.SessionCookie, CrossSiteRequestGuard.Classify(Request(r => { r.Headers.Cookie = Cookie; r.Headers.Authorization = "Bearer t"; }), user));
+        Assert.Equal(CrossSiteRequestGuard.AmbientCredential.None, CrossSiteRequestGuard.Classify(Request(r => r.Headers.Authorization = "Bearer t"), user));
         Assert.Equal(CrossSiteRequestGuard.AmbientCredential.DevAdministrator, CrossSiteRequestGuard.Classify(Request(_ => { }), devAdmin));
+        // The dev administrator wins over whatever credential headers or cookies the request carries.
+        Assert.Equal(CrossSiteRequestGuard.AmbientCredential.DevAdministrator, CrossSiteRequestGuard.Classify(Request(r => { r.Headers.Cookie = Cookie; r.Headers.Authorization = "x"; r.Headers["X-Api-Key"] = "k"; }), devAdmin));
         Assert.Equal(CrossSiteRequestGuard.AmbientCredential.None, CrossSiteRequestGuard.Classify(Request(_ => { }), new ClaimsPrincipal()));
+        // Not authenticated by the default scheme: an explicit key is the endpoint scheme's business, a cookie stays guarded.
+        Assert.Equal(CrossSiteRequestGuard.AmbientCredential.None, CrossSiteRequestGuard.Classify(Request(r => { r.Headers.Cookie = Cookie; r.Headers["X-Api-Key"] = "hmd_auto_x"; }), new ClaimsPrincipal()));
+        Assert.Equal(CrossSiteRequestGuard.AmbientCredential.SessionCookie, CrossSiteRequestGuard.Classify(Request(r => r.Headers.Cookie = Cookie), new ClaimsPrincipal()));
         Assert.True(CrossSiteRequestGuard.IsUnsafe("POST") && CrossSiteRequestGuard.IsUnsafe("DELETE") && !CrossSiteRequestGuard.IsUnsafe("GET") && !CrossSiteRequestGuard.IsUnsafe("TRACE"));
     }
 

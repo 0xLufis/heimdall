@@ -663,7 +663,10 @@ Better-Auth session cookie itself (`BetterAuthHandler`). Two checks therefore li
   `Sec-Fetch-Site: none` is not enough on its own: no legitimate unsafe API call is made outside a page.
   * Exempt, because they are not ambient: `Authorization` (the BFF's bearer token), `X-Api-Key` (automation keys) and
     `X-Extension-Key`; a page cannot add them to a cross-origin request without a CORS preflight that only allowed
-    origins pass. Requests without the cookie (agent key, BFF service key, webhook signatures) are not guarded.
+    origins pass. Requests without the cookie (agent key, BFF service key, webhook signatures) are not guarded. The
+    guard runs after authentication and judges by the credential that authenticated the request: a request the
+    session cookie authenticated stays a cookie request when it also carries one of those headers (the handler reads
+    the cookie first), and a request that runs as the dev administrator gets the dev-administrator rule below.
   * The SignalR WebSocket upgrade is checked the same way (cross-site WebSocket hijacking); negotiate is a POST and
     passes from the web app's origin (dev: `http://localhost:3000` → `:5099`, an allowed dev origin; production: same
     origin). A hub GET without any browser header (the .NET SignalR client) passes.
@@ -672,6 +675,10 @@ Better-Auth session cookie itself (`BetterAuthHandler`). Two checks therefore li
     `Origin`, `Referer`) is accepted only from an origin on the allowed list (the dev servers, Swagger UI on the
     backend); `same-origin` and the own origin do not count there, because DNS rebinding makes a hostile page "same
     origin" with a backend that needs no credential (a cookie is bound to its host name, so cookie requests are not
-    affected). Without browser headers (curl, tests, scripts) it passes.
+    affected). The rule follows the principal, not the headers: a presented credential that does not resolve (any
+    `Authorization` that is not a known bearer token, a forged session cookie, a non-`hmd_` `X-Api-Key`) also runs
+    as the dev administrator, so such a request is judged by this rule too (review r8 C1: those headers used to
+    exempt it or turn it into a "cookie request" accepted as same-origin). Without browser headers (curl, tests,
+    scripts) it passes.
 * **Tenant from the session only.** No endpoint reads a client `X-Organization-Id`; a platform administrator's task
   board task or task tracker connection belongs to the session's active organisation (or the one named in the body).
