@@ -187,30 +187,93 @@ public class TechnicianController : ControllerBase
         return Ok(absence);
     }
 
+    /// <summary>
+    /// Records an absence (<see cref="ShiftAbsenceWriteDto"/>): the absent person and the backup are users of the
+    /// caller's organisation, the caller may manage the absent person (<see cref="DedicationChecks"/>; 400 / 403), and
+    /// <c>markedBy</c> is the caller.
+    /// </summary>
     [HttpPost("absences")]
     [Authorize(Policy = "MaintenanceOperations")]
-    public async Task<ActionResult<ShiftAbsence>> CreateAbsence([FromBody] ShiftAbsence absence, CancellationToken cancellationToken)
+    public async Task<ActionResult<ShiftAbsence>> CreateAbsence([FromBody] ShiftAbsenceWriteDto absence, CancellationToken cancellationToken)
     {
-        var created = await _repository.CreateAbsenceAsync(absence, cancellationToken);
+        var (entity, refusal) = await CheckAbsenceAsync(absence, cancellationToken);
+        if (refusal != null) return refusal;
+        var created = await _repository.CreateAbsenceAsync(entity!, cancellationToken);
         return CreatedAtAction(nameof(GetAbsenceById), new { id = created.Id }, created);
     }
 
+    /// <summary>Changes an absence the caller may manage (stored and new absent person), with the checks of <see cref="CreateAbsence"/>.</summary>
     [HttpPut("absences/{id}")]
     [Authorize(Policy = "MaintenanceOperations")]
-    public async Task<ActionResult<ShiftAbsence>> UpdateAbsence(Guid id, [FromBody] ShiftAbsence updates, CancellationToken cancellationToken)
+    public async Task<ActionResult<ShiftAbsence>> UpdateAbsence(Guid id, [FromBody] ShiftAbsenceWriteDto updates, CancellationToken cancellationToken)
     {
-        var updated = await _repository.UpdateAbsenceAsync(id, updates, cancellationToken);
+        var existing = await _repository.GetAbsenceByIdAsync(id, cancellationToken);
+        if (existing == null) return NotFound();
+        if (await CheckStoredAbsenceAsync(existing, cancellationToken) is { } current) return current;
+        var (entity, refusal) = await CheckAbsenceAsync(updates, cancellationToken);
+        if (refusal != null) return refusal;
+        var updated = await _repository.UpdateAbsenceAsync(id, entity!, cancellationToken);
         if (updated == null) return NotFound();
         return Ok(updated);
     }
 
+    /// <summary>Deletes an absence the caller may manage (403 otherwise: nobody removes a colleague's absence they could not have recorded).</summary>
     [HttpDelete("absences/{id}")]
     [Authorize(Policy = "MaintenanceOperations")]
     public async Task<IActionResult> DeleteAbsence(Guid id, CancellationToken cancellationToken)
     {
+        var existing = await _repository.GetAbsenceByIdAsync(id, cancellationToken);
+        if (existing == null) return NotFound();
+        if (await CheckStoredAbsenceAsync(existing, cancellationToken) is { } current) return current;
         var success = await _repository.DeleteAbsenceAsync(id, cancellationToken);
         if (!success) return NotFound();
         return NoContent();
+    }
+
+    /// <summary>The entity for an absence body, or the refusal (unknown or foreign user 400, governance 403).</summary>
+    private async Task<(ShiftAbsence? Entity, ActionResult? Refusal)> CheckAbsenceAsync(ShiftAbsenceWriteDto absence, CancellationToken cancellationToken)
+    {
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext, cancellationToken);
+        var organization = TenantScopeMiddleware.RequestScope(HttpContext);
+        // The backup is not marked absent: only its existence and membership are checked (the absent person is governed).
+        ActionResult? refusal = await DedicationChecks.CheckAsync(db, User, "absence", new[] { ("technicianId", (string?)absence.TechnicianId) }, organization, cancellationToken: cancellationToken);
+        if (refusal == null && !string.IsNullOrWhiteSpace(absence.BackupTechnicianId))
+        {
+            refusal = await BackupRefusalAsync(db, absence.BackupTechnicianId, organization, cancellationToken);
+        }
+        if (refusal != null) return (null, refusal);
+        if (absence.EndDate == default) return (null, BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput, "endDate is required.")));
+        var name = string.IsNullOrWhiteSpace(absence.TechnicianName)
+            ? await db.AuthUsers.AsNoTracking().Where(u => u.Id == absence.TechnicianId).Select(u => u.Name).FirstOrDefaultAsync(cancellationToken)
+            : absence.TechnicianName.Trim();
+        return (new ShiftAbsence
+        {
+            TechnicianId = absence.TechnicianId,
+            TechnicianName = name ?? absence.TechnicianId,
+            Reason = absence.Reason,
+            StartDate = absence.StartDate ?? DateTimeOffset.UtcNow,
+            EndDate = absence.EndDate,
+            BackupTechnicianId = string.IsNullOrWhiteSpace(absence.BackupTechnicianId) ? null : absence.BackupTechnicianId,
+            BackupTechnicianName = absence.BackupTechnicianName,
+            Active = absence.Active,
+            MarkedBy = User.DisplayNameOrId() ?? "unknown"
+        }, null);
+    }
+
+    /// <summary>400 when the backup is not a user of the organisation; null otherwise.</summary>
+    private async Task<ActionResult?> BackupRefusalAsync(AppDbContext db, string backupId, string? organization, CancellationToken cancellationToken)
+    {
+        var exists = await db.AuthUsers.AsNoTracking().AnyAsync(u => u.Id == backupId, cancellationToken);
+        var member = organization == null || await db.AuthMembers.AsNoTracking().AnyAsync(m => m.UserId == backupId && m.OrganizationId == organization, cancellationToken);
+        return exists && member ? null : BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput,
+            $"backupTechnicianId '{backupId}' is not a user of the organisation."));
+    }
+
+    /// <summary>403 unless the caller could have recorded the stored absence (its absent person may since have left).</summary>
+    private async Task<ActionResult?> CheckStoredAbsenceAsync(ShiftAbsence existing, CancellationToken cancellationToken)
+    {
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext, cancellationToken);
+        return await DedicationChecks.CheckAsync(db, User, "absence", new[] { ("technicianId", (string?)existing.TechnicianId) }, null, checkUsersExist: false, cancellationToken);
     }
 
     // --- Candidates Endpoint ---

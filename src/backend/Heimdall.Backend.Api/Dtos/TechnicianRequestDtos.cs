@@ -60,3 +60,39 @@ public class TechnicianRuleWriteDto
     [System.ComponentModel.DataAnnotations.MaxLength(255)]
     public string? BackupTechnicianName { get; set; }
 }
+
+/// <summary>
+/// Body of <c>POST</c> / <c>PUT api/v1/Technician/absences</c> (review r9 C-4): who is absent, why and when. Id,
+/// organisation and <c>markedBy</c> (the caller) are the server's. The absent person and the backup must be users of
+/// the caller's organisation (400), and the caller must be allowed to manage the absent person
+/// (<see cref="Heimdall.Backend.Api.Security.DedicationGovernance"/>: everyone marks themselves; shift leaders their
+/// technicians; group leaders anyone but plant management; managers and administrators anyone; 403 otherwise).
+/// </summary>
+public class ShiftAbsenceWriteDto
+{
+    /// <summary>The absent person's user id.</summary>
+    [System.ComponentModel.DataAnnotations.Required]
+    [System.ComponentModel.DataAnnotations.MaxLength(128)]
+    public string TechnicianId { get; set; } = string.Empty;
+
+    /// <summary>Display name; the user's name when empty.</summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(255)]
+    public string? TechnicianName { get; set; }
+
+    [System.ComponentModel.DataAnnotations.Required]
+    [System.ComponentModel.DataAnnotations.MaxLength(64)]
+    public string Reason { get; set; } = "Sick";
+
+    /// <summary>Start of the absence; now when omitted.</summary>
+    public DateTimeOffset? StartDate { get; set; }
+
+    public DateTimeOffset EndDate { get; set; }
+
+    [System.ComponentModel.DataAnnotations.MaxLength(128)]
+    public string? BackupTechnicianId { get; set; }
+
+    [System.ComponentModel.DataAnnotations.MaxLength(255)]
+    public string? BackupTechnicianName { get; set; }
+
+    public bool Active { get; set; } = true;
+}

@@ -106,6 +106,8 @@ const techSearch = ref('')
 // The technician candidates of the backend (`/api/v1/technician/candidates`); empty until they load
 // or when there are none. It used to start with eight invented names that stayed when the list failed.
 const knownTechnicians = ref<string[]>([])
+/** User id per candidate name: an absence names the absent person (and backup) by user id. */
+const technicianIds = ref<Record<string, string>>({})
 
 function technicianStatus(name: string): 'Available' | 'Absent' | 'Teams OOO' {
   if (absences.value.some(a => a.technicianName === name)) return 'Absent'
@@ -133,17 +135,25 @@ async function submitAbsence() {
     absenceError.value = 'Reason and end date are required.'
     return
   }
+  const technicianId = absenceFormTarget.value ? technicianIds.value[absenceFormTarget.value] : undefined
+  if (!technicianId) {
+    absenceError.value = 'This person is not a user of your organisation; an absence can only be recorded for one.'
+    return
+  }
   absenceSubmitting.value = true
   absenceError.value = null
   try {
+    // The backend records the caller as `markedBy` and checks who may mark whom absent.
+    const backup = absenceForm.backupTechnician || undefined
     await apiV1('Technician/absences', {
       method: 'POST',
       body: {
+        technicianId,
         technicianName: absenceFormTarget.value,
         reason: absenceForm.reason,
         endDate: absenceForm.endDate,
-        backupTechnician: absenceForm.backupTechnician || undefined,
-        markedBy: user.value?.name || 'Shift Leader'
+        backupTechnicianId: backup ? technicianIds.value[backup] : undefined,
+        backupTechnicianName: backup
       }
     })
     closeAbsenceForm()
@@ -186,7 +196,7 @@ async function loadAttendanceData() {
     const [absData, oooData, candData] = await Promise.all([
       apiV1<AbsenceRecord[]>('Technician/absences').catch(() => []),
       $fetch<any>('/api/integrations/teams/ooo').catch(() => []),
-      apiV1<Array<{ name?: string }>>('Technician/candidates').catch((): Array<{ name?: string }> => [])
+      apiV1<Array<{ id?: string, name?: string }>>('Technician/candidates').catch((): Array<{ id?: string, name?: string }> => [])
     ])
     absences.value = Array.isArray(absData) ? absData : []
     const statusList = Array.isArray(oooData) ? oooData : (oooData?.statuses ?? [])
@@ -197,8 +207,10 @@ async function loadAttendanceData() {
         oooToggles[key] = !!t.isOutOfOffice
       }
     }
-    const names = (Array.isArray(candData) ? candData : []).map(c => c.name).filter((n): n is string => Boolean(n))
+    const candidates = Array.isArray(candData) ? candData : []
+    const names = candidates.map(c => c.name).filter((n): n is string => Boolean(n))
     knownTechnicians.value = [...new Set(names)]
+    technicianIds.value = Object.fromEntries(candidates.filter(c => c.id && c.name).map(c => [c.name!, c.id!]))
   } finally {
     attendanceLoading.value = false
   }

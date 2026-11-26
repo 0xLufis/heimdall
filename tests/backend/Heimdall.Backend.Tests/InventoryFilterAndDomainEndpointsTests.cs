@@ -291,7 +291,7 @@ public class InventoryFilterAndDomainEndpointsTests
         Assert.NotEqual(Guid.Empty, createdRule.Id);
 
         // 2. Create Absence
-        var absence = new ShiftAbsence
+        var absence = new ShiftAbsenceWriteDto
         {
             TechnicianId = "tech-alice",
             TechnicianName = "Alice Smith",
