@@ -3,6 +3,7 @@ import { canAdministerUser, canGrantRole, canManageOrganizations, isKnownRole, i
 import { mayAdministerUsers, userAdministrationNeedsDelegation, type AdminRoleDelegation } from '../../app/utils/adminRoleDelegation'
 import { fetchAdminRoleDelegation } from './adminRoleDelegation'
 import { mayInviteUsers } from './invitationRules'
+import { checkSignUpInvitation } from './invitationStore'
 
 /**
  * Privilege-escalation guard for Better-Auth's admin endpoints (`/api/auth/admin/*`).
@@ -156,6 +157,9 @@ export const OTHER_ORGANIZATION_REFUSAL = 'You can only administer users of your
 /** `hooks.before` middleware enforcing {@link evaluateAdminAction} on the admin endpoints. */
 export const adminEscalationGuard = createAuthMiddleware(async (ctx: any) => {
   const path: string = ctx?.path || ''
+  // Not an admin path, but Better-Auth has one `hooks.before`: the invitation check of a sign-up runs before the
+  // address is looked up, so the answer does not tell whether an account exists (invitationStore.ts).
+  if (path === '/sign-up/email') return checkSignUpInvitation(ctx)
   if (!path.startsWith('/admin/') && !ORGANIZATION_MUTATION_PATHS.includes(path)) return
 
   const session = await getSessionFromCtx(ctx)

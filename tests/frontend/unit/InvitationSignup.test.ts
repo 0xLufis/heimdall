@@ -171,6 +171,25 @@ describe('sign-up through Better-Auth (server/utils/auth.ts) over HTTP', () => {
     expect(await userByEmail('walk.in@factory.test')).toBeUndefined()
   })
 
+  it('answers an existing address and an unknown one alike without a valid invitation (security review r10 B-4)', async () => {
+    // The inviter's address exists; Better-Auth used to answer 422 "user already exists" for it.
+    for (const body of [{}, { invitationToken: generateInvitationToken() }]) {
+      const existing = await signUp({ email: 'inviter@factory.test', ...body })
+      const unknown = await signUp({ email: 'nobody.here@factory.test', ...body })
+      expect(existing.status).toBe(unknown.status)
+      expect(await existing.json()).toEqual(await unknown.json())
+    }
+  })
+
+  it('does not answer whether a user name is taken', async () => {
+    const res = await auth.handler(new Request('http://localhost:3000/api/auth/is-username-available', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'http://localhost:3000' },
+      body: JSON.stringify({ username: 'inviter' })
+    }))
+    expect(res.status).toBe(404)
+  })
+
   it('refuses an unknown token, another address, an expired and a withdrawn invitation', async () => {
     expect((await signUp({ email: 'a@factory.test', invitationToken: generateInvitationToken() })).status).toBe(403)
 

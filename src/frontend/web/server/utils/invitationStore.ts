@@ -234,3 +234,20 @@ export async function redeemInvitationFor(userId: string | null | undefined, ctx
   }
   await evictBackendSessionCacheForUser(userId)
 }
+
+/**
+ * `hooks.before` part for `POST /sign-up/email` over HTTP: the invitation check of {@link gateAccountCreation}, run
+ * before Better-Auth looks the address up. Better-Auth answers 422 "user already exists" before any database hook,
+ * so an existing address and an unknown one got different answers without an invitation (security review r10 B-4:
+ * account enumeration without signing in). Now both get the same invitation refusal; only the holder of a valid
+ * invitation for that address reaches the existence check.
+ */
+export async function checkSignUpInvitation(ctx: EndpointContext): Promise<void> {
+  if (ctx?.path !== '/sign-up/email' || !ctx?.request) return
+  const route = classifyAccountCreation({ path: ctx.path, viaHttp: true, devMode: isExplicitDevMode() })
+  if (route !== 'invitation-token') return
+  const token = ctx?.body?.invitationToken
+  if (!token) refuse(INVITATION_USE_MESSAGES.missing)
+  const refusal = evaluateInvitationUse(await findInvitationByToken(token) as InvitationRecord | null, { email: ctx?.body?.email ?? '', tokenPresented: true })
+  if (refusal) refuse(INVITATION_USE_MESSAGES[refusal])
+}

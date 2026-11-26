@@ -264,6 +264,8 @@ export const auth = betterAuth({
     // in production; `__HEIMDALL_DEV__` drops the plugin from production bundles).
     ...(__HEIMDALL_DEV__ && isSsoSimulationEnabled() ? [ssoSimulation()] : [])
   ],
+  // Answered whether a user name is taken, to anybody and unused by the app (security review r10 B-4).
+  disabledPaths: ['/is-username-available'],
   emailAndPassword: {
     // Password sign-in. Sign-up stays enabled as the endpoint invited people register through; the
     // `user.create.before` hook above refuses every sign-up without a valid invitation token.

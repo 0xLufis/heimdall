@@ -957,3 +957,18 @@ read `banned`, so a banned user kept the app and `/api/v1` (security review r10 
   oldest failure leaves the window. A successful sign-in clears the account's count. In memory per BFF instance.
   Someone who knows an address can keep that account's password sign-in locked for 15 minutes at a time; single
   sign-on is not counted.
+
+### 13.6 No account enumeration before sign-in
+
+What the public `/api/auth` and `/api/invitations` routes answer does not depend on whether an account exists
+(security review r10 B-4):
+
+* **Sign-up** (`/sign-up/email`): the invitation check runs in `hooks.before`, before Better-Auth looks the address
+  up (`invitationStore.ts` `checkSignUpInvitation`), so an existing and an unknown address without a valid invitation
+  for that address get the same 403 `INVITATION_REQUIRED`. Before, Better-Auth answered 422 "user already exists" for
+  an existing one.
+* **User names:** `/is-username-available` is disabled (404); the app never used it.
+* **Sign-in** answers 401 alike for an unknown account and a wrong password, and Better-Auth hashes a dummy password
+  for unknown accounts, so the timing matches; the per-account limit (13.5) counts unknown accounts the same way.
+* **Password reset** is not configured: the endpoint refuses every address alike.
+* **Invitation lookup** needs the 256-bit token; **SSO status** names no account.
