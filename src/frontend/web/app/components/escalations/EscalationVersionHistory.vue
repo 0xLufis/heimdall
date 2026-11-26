@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { apiV1 } from '~/utils/apiV1'
+import { formatDateTime } from '~/utils/dateFormat'
 import { computed, ref, watch } from 'vue'
 import { History, RotateCcw } from 'lucide-vue-next'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '~/components/ui/sheet'
@@ -57,7 +58,7 @@ watch(() => props.open, (open) => {
 })
 
 const changes = computed(() => selected.value && props.current ? diffMatrices(props.current, selected.value.definition) : [])
-const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+const when = (iso: string) => formatDateTime(iso)
 </script>
 
 <template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate } from '~/utils/dateFormat'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
@@ -326,7 +327,7 @@ function onDrop(status: TaskBoardStatus, event: DragEvent) {
 
 function dueText(task: TaskBoardTask) {
   if (!task.dueAt) return null
-  return { text: new Date(task.dueAt).toLocaleDateString(), overdue: isOverdue(task, now.value) }
+  return { text: formatDate(task.dueAt), overdue: isOverdue(task, now.value) }
 }
 
 function patchAssignee(task: TaskBoardTask, value: string) {

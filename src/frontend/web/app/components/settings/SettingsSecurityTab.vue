@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { apiV1 } from '~/utils/apiV1'
+import { formatDate } from '~/utils/dateFormat'
 import { ref, onMounted, watch } from 'vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
@@ -696,7 +697,7 @@ onMounted(() => {
               <div class="p-3.5 rounded-lg border border-border/60 bg-muted/20">
                 <div class="text-xs font-medium text-muted-foreground">Enrolled Since</div>
                 <div class="text-xs font-bold mt-1 text-foreground">
-                  {{ mfaState.enrolledAt ? new Date(mfaState.enrolledAt).toLocaleDateString() : 'Active' }}
+                  {{ mfaState.enrolledAt ? formatDate(mfaState.enrolledAt) : 'Active' }}
                 </div>
               </div>
 
@@ -767,7 +768,7 @@ onMounted(() => {
                 <div class="text-muted-foreground font-mono text-2xs">{{ s?.ipAddress }}</div>
               </div>
               <div class="text-muted-foreground text-2xs">
-                Started: {{ s?.createdAt ? new Date(s.createdAt).toLocaleDateString() : 'Active' }}
+                Started: {{ s?.createdAt ? formatDate(s.createdAt) : 'Active' }}
               </div>
             </div>
           </div>

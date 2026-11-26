@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatTime } from '~/utils/dateFormat'
 import { computed } from 'vue'
 import {
   UserCheck,
@@ -159,7 +160,7 @@ function getStatusBadge(status: string) {
         <div class="flex items-center justify-between pt-1 border-t border-border/50 text-2xs text-muted-foreground">
           <span class="flex items-center gap-1 font-mono">
             <Clock class="size-3" />
-            {{ new Date(tkt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}
+            {{ formatTime(tkt.createdAt) }}
           </span>
 
           <div class="flex items-center gap-1" @click.stop>

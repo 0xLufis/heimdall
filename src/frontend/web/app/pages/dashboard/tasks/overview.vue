@@ -6,6 +6,7 @@
  * organisation. Only tasks the viewer can already see on the board are counted (`GET /api/tasks/overview`).
  * Scope and grouping are kept in the URL (`?scope=team&groupBy=personnelGroup`).
  */
+import { formatDate, formatDateTime } from '~/utils/dateFormat'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AlertTriangle, BarChart3, CalendarClock, Lock, RefreshCw } from 'lucide-vue-next'
@@ -70,7 +71,7 @@ const live = useTaskBoardLive(() => { void load() }, { delayMs: 1500 })
 onMounted(() => { void track(load()) })
 onBeforeUnmount(() => live.stop())
 
-const due = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : null)
+const due = (iso: string | null) => (iso ? formatDate(iso) : null)
 const groupNoun = computed(() => ({ assignee: 'person', personnelGroup: 'personnel group', status: 'column' })[choice.value.groupBy])
 </script>
 
@@ -123,7 +124,7 @@ const groupNoun = computed(() => ({ assignee: 'person', personnelGroup: 'personn
             >{{ overview.totals[c.key] }}</dd>
           </div>
         </dl>
-        <p class="text-2xs text-muted-foreground">Due soon: within {{ overview.dueSoonDays }} day{{ overview.dueSoonDays === 1 ? '' : 's' }}. Generated {{ new Date(overview.generatedAt).toLocaleString() }}.</p>
+        <p class="text-2xs text-muted-foreground">Due soon: within {{ overview.dueSoonDays }} day{{ overview.dueSoonDays === 1 ? '' : 's' }}. Generated {{ formatDateTime(overview.generatedAt) }}.</p>
 
         <p v-if="overview.totals.total === 0" class="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground" data-testid="task-overview-empty">
           {{ choice.scope === 'mine' ? 'No task is assigned to you.' : choice.scope === 'team' ? 'Neither you nor anyone sharing a personnel group with you has a task.' : 'The board has no tasks yet.' }}

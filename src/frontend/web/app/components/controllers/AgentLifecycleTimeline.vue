@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from '~/utils/dateFormat'
 import { computed } from 'vue'
 import { Power, PowerOff, Plug, Unplug, History, LifeBuoy } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
@@ -58,7 +59,7 @@ function icon(phase: string) {
 }
 
 function when(at: string | null) {
-  return at ? new Date(at).toLocaleString() : 'time unknown'
+  return at ? formatDateTime(at) : 'time unknown'
 }
 
 function by(initiator: string | null, initiatedBy: string | null) {

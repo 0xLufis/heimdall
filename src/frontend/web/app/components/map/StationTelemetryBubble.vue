@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatTime } from '~/utils/dateFormat'
 import { computed, useId } from 'vue'
 import { CheckCircle2, X, Plus, ArrowUpRight, Clock, Cpu, Radio } from 'lucide-vue-next'
 import { useStationTelemetry, type StationTelemetryKpi, type StationSlaSummary, type StationOscillationData } from '~/composables/useStationTelemetry'
@@ -55,7 +56,7 @@ const gradientId = `station-spark-${useId() ?? ''}-${(props.handle || '').replac
 const lastSampleText = computed(() => {
   const ts = activeOscillation.value?.timestamp
   if (!ts || !Number.isFinite(ts)) return null
-  return new Date(ts).toLocaleTimeString()
+  return formatTime(ts, true)
 })
 
 const partsRatePct = computed(() => {

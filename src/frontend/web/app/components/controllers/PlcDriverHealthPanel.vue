@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Cable } from 'lucide-vue-next'
-import { relativeTimeLabel } from '~/utils/dateFormat'
+import { formatDateTime, relativeTimeLabel } from '~/utils/dateFormat'
 import { plcDriversFromSystemMetadata, plcDriverTone, type PlcDriverTone } from '~/utils/plcDrivers'
 
 /**
@@ -23,7 +23,7 @@ const toneClass: Record<PlcDriverTone, string> = {
 }
 
 const at = (iso: string | null) => (iso ? relativeTimeLabel(iso) : 'never')
-const exact = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : undefined)
+const exact = (iso: string | null) => (iso ? formatDateTime(iso) : undefined)
 </script>
 
 <template>

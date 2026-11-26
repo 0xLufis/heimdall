@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate } from '~/utils/dateFormat'
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { Download, FileKey2, RefreshCcw, ShieldCheck, Upload } from 'lucide-vue-next'
@@ -48,7 +49,7 @@ const expiryClass = computed(() => ({
 }[expiry.value]))
 
 function fmt(date: string | null | undefined) {
-  return date ? new Date(date).toLocaleDateString() : '-'
+  return date ? formatDate(date) : '-'
 }
 
 function downloadCa() {

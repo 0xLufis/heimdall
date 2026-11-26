@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime, formatTime } from '~/utils/dateFormat'
 import { ChipGroup } from '~/components/ui/chip'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
@@ -459,9 +460,9 @@ async function handleAddComment() {
           <div class="flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
             <span>Reported by <strong class="text-foreground">{{ localTicket.reportedByUserName || 'Operator' }}</strong></span>
             <span>•</span>
-            <span>Created {{ new Date(localTicket.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) }}</span>
+            <span>Created {{ formatDateTime(localTicket.createdAt) }}</span>
             <span v-if="localTicket.updatedAt && localTicket.updatedAt !== localTicket.createdAt">
-              • Updated {{ new Date(localTicket.updatedAt).toLocaleTimeString([], { timeStyle: 'short' }) }}
+              • Updated {{ formatTime(localTicket.updatedAt) }}
             </span>
           </div>
         </div>
@@ -813,7 +814,7 @@ async function handleAddComment() {
                       </Badge>
                     </div>
                     <span class="text-muted-foreground text-2xs font-mono">
-                      {{ new Date(cmt.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) }}
+                      {{ formatDateTime(cmt.createdAt) }}
                     </span>
                   </div>
                   <p class="text-xs text-foreground whitespace-pre-wrap pl-8">

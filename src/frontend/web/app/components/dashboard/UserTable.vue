@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate } from '~/utils/dateFormat'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { Button } from '~/components/ui/button'
@@ -45,14 +46,6 @@ function onRoleMenuOpenChange(userId: string, open: boolean) {
   // The Select (and the trigger it returned focus to) is gone: focus the row's button instead.
   void nextTick(() => {
     document.querySelector<HTMLElement>(`[data-role-trigger="${CSS.escape(userId)}"]`)?.focus()
-  })
-}
-
-function formatDate(date: string | Date) {
-  return new Date(date).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric'
   })
 }
 </script>

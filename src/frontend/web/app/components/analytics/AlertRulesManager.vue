@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from '~/utils/dateFormat'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
@@ -484,7 +485,7 @@ function ruleContext(rule: AlertRule) {
             <div class="text-2xs text-muted-foreground flex items-center gap-3 flex-wrap font-mono">
               <span class="flex items-center gap-1">
                 <Clock class="w-3 h-3" />
-                {{ new Date(alert.triggeredAt).toLocaleString() }}
+                {{ formatDateTime(alert.triggeredAt) }}
               </span>
               <span v-if="alert.acknowledgedBy" class="text-muted-foreground font-sans">
                 Ack by: {{ alert.acknowledgedBy }}

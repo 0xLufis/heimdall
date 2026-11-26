@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatTime } from '~/utils/dateFormat'
 import { enumLabel } from '~/utils/enumLabels'
 import { computed, ref } from 'vue'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -69,7 +70,7 @@ const filtered = computed(() => (filter.value === 'all' ? props.scripts : props.
         </p>
         <div class="mt-2 flex items-center justify-between text-2xs text-muted-foreground/70">
           <span>{{ s.isActive ? 'Active' : 'Disabled' }}</span>
-          <span v-if="s.lastExecutedAt">Ran {{ new Date(s.lastExecutedAt).toLocaleTimeString() }}</span>
+          <span v-if="s.lastExecutedAt">Ran {{ formatTime(s.lastExecutedAt, true) }}</span>
         </div>
       </div>
     </CardContent>

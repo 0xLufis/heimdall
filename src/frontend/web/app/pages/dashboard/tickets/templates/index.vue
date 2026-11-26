@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { apiV1 } from '~/utils/apiV1'
+import { formatDateTime } from '~/utils/dateFormat'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, watch, onMounted } from 'vue'
@@ -405,7 +406,7 @@ onMounted(async () => {
               variant="outline"
               class="text-xs"
               data-testid="templates-catalog-revision"
-              :title="catalog.revisions[0] ? `Last change: ${catalog.revisions[0].source}, ${catalog.revisions[0].changedDefinitions} definition(s), ${new Date(catalog.revisions[0].createdAt).toLocaleString()}` : 'No changes recorded yet'"
+              :title="catalog.revisions[0] ? `Last change: ${catalog.revisions[0].source}, ${catalog.revisions[0].changedDefinitions} definition(s), ${formatDateTime(catalog.revisions[0].createdAt)}` : 'No changes recorded yet'"
             >
               Catalog rev. {{ catalog.revision }}
             </Badge>
@@ -789,7 +790,7 @@ onMounted(async () => {
             </div>
             <p class="text-foreground">{{ v.shortDescription }}</p>
             <p class="text-2xs text-muted-foreground">
-              Catalog rev. {{ v.catalogRevision }} - {{ new Date(v.validFrom).toLocaleString() }}<span v-if="v.createdBy"> - {{ v.createdBy }}</span>
+              Catalog rev. {{ v.catalogRevision }} - {{ formatDateTime(v.validFrom) }}<span v-if="v.createdBy"> - {{ v.createdBy }}</span>
               <span class="font-mono" :title="v.contentHash"> - {{ v.contentHash.slice(0, 10) }}</span>
             </p>
           </li>

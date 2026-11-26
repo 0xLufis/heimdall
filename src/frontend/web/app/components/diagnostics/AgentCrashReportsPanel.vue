@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { apiV1 } from '~/utils/apiV1'
+import { formatDateTime } from '~/utils/dateFormat'
 import { ref, watch } from 'vue'
 import { RefreshCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
@@ -55,8 +56,8 @@ watch(() => props.clientPcId, () => {
 }, { immediate: true })
 
 const formatTime = (value: string) => {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+  const text = formatDateTime(value, true)
+  return text === '—' ? value : text
 }
 </script>
 

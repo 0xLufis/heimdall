@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { apiV1 } from '~/utils/apiV1'
+import { formatDate } from '~/utils/dateFormat'
 import { machinePath } from '~/utils/entityLinks'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { SearchableSelect } from '~/components/ui/searchable-select'
@@ -168,7 +169,6 @@ async function deleteGroup() {
   if (ok) router.push('/dashboard/personnel-groups')
 }
 
-const formatDate = (iso?: string) => iso ? new Date(iso).toLocaleDateString() : '–'
 const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role === 'escalation' ? 'Escalation' : 'Maintenance team'
 </script>
 

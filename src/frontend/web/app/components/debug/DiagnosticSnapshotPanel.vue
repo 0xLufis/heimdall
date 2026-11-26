@@ -5,6 +5,7 @@
  * it) and shown there with HEIMDALL_ENABLE_DEBUG.
  */
 import { apiV1 } from '~/utils/apiV1'
+import { formatDateTime } from '~/utils/dateFormat'
 import { computed, ref } from 'vue'
 import { Zap, AlertTriangle, CheckCircle2, Download, Eye, History, Loader2, Copy, Check, FileText, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
@@ -161,7 +162,7 @@ async function copyHash(hash: string) {
           <div>
             <span class="text-xs font-bold text-emerald-600 dark:text-emerald-400">Diagnostic Snapshot Captured</span>
             <span class="text-2xs text-muted-foreground ml-2">
-              {{ new Date(latestSnapshot.capturedAtUtc).toLocaleString() }}
+              {{ formatDateTime(latestSnapshot.capturedAtUtc) }}
             </span>
           </div>
         </div>
@@ -223,7 +224,7 @@ async function copyHash(hash: string) {
             <div>
               <DialogTitle class="text-base font-bold text-foreground">Diagnostic Snapshot Payload</DialogTitle>
               <DialogDescription class="text-xs text-muted-foreground">
-                Node: {{ latestSnapshot?.hostname }} (Captured: {{ latestSnapshot ? new Date(latestSnapshot.capturedAtUtc).toLocaleString() : '' }})
+                Node: {{ latestSnapshot?.hostname }} (Captured: {{ latestSnapshot ? formatDateTime(latestSnapshot.capturedAtUtc) : '' }})
               </DialogDescription>
             </div>
           </div>
@@ -290,7 +291,7 @@ async function copyHash(hash: string) {
           >
             <div class="space-y-1">
               <div class="flex items-center gap-2">
-                <span class="text-xs font-semibold text-foreground font-mono">{{ new Date(s.capturedAtUtc).toLocaleString() }}</span>
+                <span class="text-xs font-semibold text-foreground font-mono">{{ formatDateTime(s.capturedAtUtc) }}</span>
                 <Badge variant="outline" class="text-2xs font-mono border-indigo-500/30 text-indigo-600 dark:text-indigo-400 bg-indigo-500/10">
                   SHA-256: {{ s.payloadHashSha256.substring(0, 10) }}...
                 </Badge>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { apiV1 } from '~/utils/apiV1'
+import { formatDate, formatDateTime } from '~/utils/dateFormat'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
@@ -442,16 +443,16 @@ onMounted(() => {
                 </div>
               </td>
               <td class="px-4 py-3 text-xs text-muted-foreground">
-                <div>{{ new Date(k.createdAt).toLocaleDateString() }}</div>
+                <div>{{ formatDate(k.createdAt) }}</div>
                 <div v-if="k.expiresAt" class="text-2xs text-amber-500 font-mono">
-                  Exp: {{ new Date(k.expiresAt).toLocaleDateString() }}
+                  Exp: {{ formatDate(k.expiresAt) }}
                 </div>
                 <div v-else class="text-2xs text-emerald-500 font-mono">
                   Never Expires
                 </div>
               </td>
               <td class="px-4 py-3 text-xs text-muted-foreground font-mono">
-                {{ k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString() : 'Never used' }}
+                {{ k.lastUsedAt ? formatDateTime(k.lastUsedAt) : 'Never used' }}
               </td>
               <td class="px-4 py-3">
                 <Badge

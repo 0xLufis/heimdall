@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatTime } from '~/utils/dateFormat'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
@@ -529,7 +530,7 @@ async function dispatchConfigToHost(controller: any, silent: boolean = false): P
     dispatchedLogs.value.unshift({
       id: `log-${Date.now()}-${Math.random()}`,
       hostname: controller.hostname,
-      time: new Date().toLocaleTimeString(),
+      time: formatTime(new Date(), true),
       // Queued is all that is known here: the agent's outcome shows in the client PC's command list.
       status: 'Queued',
       settings: summary

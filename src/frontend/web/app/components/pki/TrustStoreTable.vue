@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate } from '~/utils/dateFormat'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
@@ -105,7 +106,7 @@ function statusClass(row: TrustedCa) {
 }
 
 function fmt(date: string | null) {
-  return date ? new Date(date).toLocaleDateString() : '-'
+  return date ? formatDate(date) : '-'
 }
 
 async function handleImport() {

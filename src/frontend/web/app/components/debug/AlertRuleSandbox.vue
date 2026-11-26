@@ -4,6 +4,7 @@
  * dev builds (`__HEIMDALL_DEV__`; AlertRulesManager loads it lazily and a production build drops it) and shown
  * there with HEIMDALL_ENABLE_DEBUG or HEIMDALL_ENABLE_DEV. Nothing is raised or stored.
  */
+import { formatTime } from '~/utils/dateFormat'
 import { ref } from 'vue'
 import { Play, Flame, Zap, Wind, Activity } from 'lucide-vue-next'
 import type { AlertRule, TelemetryMetricSample } from '~/types/alertRules'
@@ -27,20 +28,20 @@ const SANDBOX_SAMPLES: Record<'thermal' | 'jitter' | 'pressure' | 'vibration', T
 const handleRunSandbox = async (preset: 'thermal' | 'jitter' | 'pressure' | 'vibration' = 'thermal') => {
   const sample = SANDBOX_SAMPLES[preset]
   sandboxLogs.value.unshift({
-    timestamp: new Date().toLocaleTimeString(),
+    timestamp: formatTime(new Date(), true),
     message: `Previewing ${preset} sample against the stored rules (nothing is raised or stored)...`,
     type: 'info'
   })
   const matches = props.preview(sample)
   for (const rule of matches) {
     sandboxLogs.value.unshift({
-      timestamp: new Date().toLocaleTimeString(),
+      timestamp: formatTime(new Date(), true),
       message: `Would trip "${rule.name}" (${rule.metricKey} ${sample.metrics[rule.metricKey]} ${rule.condition} ${rule.threshold}${rule.unit ? ` ${rule.unit}` : ''}, ${rule.severity}; backend cooldown ${rule.cooldownMinutes} min)`,
       type: 'alert'
     })
   }
   if (matches.length === 0) {
-    sandboxLogs.value.unshift({ timestamp: new Date().toLocaleTimeString(), message: 'No enabled metric rule matches this sample.', type: 'info' })
+    sandboxLogs.value.unshift({ timestamp: formatTime(new Date(), true), message: 'No enabled metric rule matches this sample.', type: 'info' })
   }
 }
 </script>

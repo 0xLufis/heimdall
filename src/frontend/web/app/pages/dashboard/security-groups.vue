@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { apiV1 } from '~/utils/apiV1'
+import { formatDateTime } from '~/utils/dateFormat'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, defineAsyncComponent } from 'vue'
@@ -723,7 +724,7 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
                   <td class="px-4 py-3 text-xs text-muted-foreground">
                     <div v-if="ou.isApproved">
                       <div>By: <span class="font-semibold text-foreground">{{ ou.approvedBy || 'it_admin' }}</span></div>
-                      <div v-if="ou.approvedAt" class="text-2xs">{{ new Date(ou.approvedAt).toLocaleString() }}</div>
+                      <div v-if="ou.approvedAt" class="text-2xs">{{ formatDateTime(ou.approvedAt) }}</div>
                     </div>
                     <div v-else class="italic text-2xs">Pending IT Approval</div>
                   </td>

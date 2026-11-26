@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { apiV1 } from '~/utils/apiV1'
+import { formatDate } from '~/utils/dateFormat'
 import { ref, onMounted } from 'vue'
 import { Button } from '@/components/ui/button'
 import RbacButton from '@/components/common/RbacButton.vue'
@@ -220,7 +221,7 @@ onMounted(() => {
               <div>
                 <span class="text-muted-foreground">Validity Window:</span>
                 <div class="text-foreground text-2xs mt-0.5">
-                  Until {{ new Date(rootCa.validTo).toLocaleDateString() }}
+                  Until {{ formatDate(rootCa.validTo) }}
                 </div>
               </div>
             </div>
@@ -347,7 +348,7 @@ onMounted(() => {
                     <div v-if="c.adOuPath" class="text-2xs font-mono text-muted-foreground/80 truncate max-w-[200px]">{{ c.adOuPath }}</div>
                   </td>
                   <td class="px-4 py-3 font-mono text-xs text-muted-foreground">{{ c.thumbprint }}</td>
-                  <td class="px-4 py-3 text-xs text-muted-foreground">Until {{ new Date(c.validTo).toLocaleDateString() }}</td>
+                  <td class="px-4 py-3 text-xs text-muted-foreground">Until {{ formatDate(c.validTo) }}</td>
                   <td class="px-4 py-3">
                     <Badge :class="c.status === 'Active' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' : 'bg-muted text-muted-foreground'">
                       {{ c.status }}

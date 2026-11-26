@@ -38,3 +38,39 @@ describe('absolute date forms', () => {
     expect(formatCalendarDate(local)).toBe('2026-11-14')
   })
 })
+
+describe('dates on screen go through utils/dateFormat.ts', () => {
+  // Pages and components format instants with formatDate / formatDateTime / formatTime (one date order, 24-hour
+  // clock). Exceptions, each a label that is not an instant's date: chart axes and tooltips (compact "Nov 20, 14:00"
+  // ticks), day-bucket headings with a weekday (ticket trend, escalation heat map), the Operations greeting, and the
+  // shop-floor terminal, which has its own fixed en-GB clock.
+  const ALLOWED = new Set([
+    'components/charts/TimeSeriesChart.vue',
+    'components/analytics/TelemetryTrendVisualizer.vue',
+    'components/dashboard/TicketTrendChart.vue',
+    'pages/dashboard/escalations/index.vue',
+    'pages/dashboard/overview.vue',
+    'pages/terminal/machine/[id].vue'
+  ])
+  it('no page or component calls toLocaleDateString / toLocaleTimeString or a date\'s toLocaleString', async () => {
+    const fs = await import('node:fs')
+    const path = await import('node:path')
+    const root = path.resolve(__dirname, '../../../src/frontend/web/app')
+    const offenders: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) walk(full)
+        else if (entry.name.endsWith('.vue')) {
+          const rel = path.relative(root, full).split(path.sep).join('/')
+          if (!rel.startsWith('pages/') && !rel.startsWith('components/')) continue
+          if (ALLOWED.has(rel)) continue
+          const text = fs.readFileSync(full, 'utf-8')
+          if (/\.toLocale(Date|Time)String\(|new Date\([^)]*\)\.toLocaleString\(/.test(text)) offenders.push(rel)
+        }
+      }
+    }
+    walk(root)
+    expect(offenders).toEqual([])
+  })
+})

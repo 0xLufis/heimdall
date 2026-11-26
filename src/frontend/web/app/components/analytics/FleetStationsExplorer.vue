@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatTime } from '~/utils/dateFormat'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 /**
@@ -85,8 +86,8 @@ const filterCount = computed(() => activeFleetFilterCount(view.value.filters))
 
 const windowLabel = computed(() => WINDOW_OPTIONS.find(o => o.days === view.value.windowDays)?.label ?? `${view.value.windowDays} d`)
 const generatedAtText = computed(() => {
-  const at = meta.value?.generatedAt ? new Date(meta.value.generatedAt) : null
-  return at && !Number.isNaN(at.getTime()) ? at.toLocaleTimeString() : null
+  const text = formatTime(meta.value?.generatedAt, true)
+  return text === '—' ? null : text
 })
 
 // ── KPI tiles ──────────────────────────────────────────────────────────────

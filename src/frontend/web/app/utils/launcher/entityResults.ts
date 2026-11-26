@@ -1,3 +1,4 @@
+import { formatDateTime } from '../dateFormat'
 import type { ContextMenuAction, ContextMenuActionKey, ContextMenuContextData } from '~/types/contextMenu'
 import type { LauncherAction, LauncherPreviewField, LauncherResult, LauncherResultKind } from '~/types/launcher'
 import { buildContextMenuActions, contextCopyValue, primaryLink } from '../contextMenuActions'
@@ -215,7 +216,7 @@ export function controllerResult(hit: any, env: EntityResultEnv, now: number = D
       subtitle: text(hit.name) && text(hit.name) !== hostname ? text(hit.name) : undefined,
       fields: fields(
         field('Health', state, statusTone(state)),
-        field('Last seen', text(hit.lastOnline) ? new Date(text(hit.lastOnline)).toLocaleString() : ''),
+        field('Last seen', text(hit.lastOnline) ? formatDateTime(text(hit.lastOnline)) : ''),
         field('IP address', hit.ipAddress),
         field('MAC address', hit.macAddress),
         field('Machine ID', hit.machineIdentifier),
@@ -303,8 +304,8 @@ export function ticketResult(hit: any, env: EntityResultEnv): LauncherResult | n
         hit.isLineStop ? field('Line stop', 'Yes', 'bad') : null,
         field('Station', hit.stationName),
         field('Assignee', assignee || 'Unassigned', assignee ? undefined : 'muted'),
-        field('Created', text(hit.createdAt) ? new Date(text(hit.createdAt)).toLocaleString() : ''),
-        field('SLA due', sla ? new Date(sla).toLocaleString() : '')
+        field('Created', text(hit.createdAt) ? formatDateTime(text(hit.createdAt)) : ''),
+        field('SLA due', sla ? formatDateTime(sla) : '')
       )
     }
   })

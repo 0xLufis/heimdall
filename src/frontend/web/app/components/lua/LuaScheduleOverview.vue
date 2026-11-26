@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from '~/utils/dateFormat'
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { Button } from '@/components/ui/button'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
@@ -98,7 +99,7 @@ defineExpose({ refresh })
             <td class="px-3 py-2 tabular-nums">{{ s.nextRunAt ? formatInZone(s.nextRunAt, s.timeZone) : '—' }}</td>
             <td class="px-3 py-2">
               <span v-if="s.lastRunAt" :class="LAST_CLASSES[s.lastRunStatus ?? ''] ?? ''">{{ s.lastRunStatus }}</span>
-              <span v-if="s.lastRunAt" class="ml-1 text-muted-foreground">{{ new Date(s.lastRunAt).toLocaleString() }}</span>
+              <span v-if="s.lastRunAt" class="ml-1 text-muted-foreground">{{ formatDateTime(s.lastRunAt) }}</span>
               <span v-else class="text-muted-foreground">never</span>
             </td>
           </tr>

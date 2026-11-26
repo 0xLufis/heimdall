@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { apiV1 } from '~/utils/apiV1'
+import { formatDateTime, formatTime } from '~/utils/dateFormat'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { priorityOptions } from '~/utils/levelOptions'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -187,8 +188,8 @@ const previewSteps = computed(() => (preview.value?.ladder ?? []).filter(s => s.
 })))
 const previewCreatedAt = computed(() => previewNow.value ? new Date(previewNow.value - previewElapsed.value * 60_000).toISOString() : null)
 
-const updatedLabel = computed(() => doc.value?.updatedAt ? new Date(doc.value.updatedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '')
-const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? new Date(doc.value.runnerLastRunAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null)
+const updatedLabel = computed(() => doc.value?.updatedAt ? formatDateTime(doc.value.updatedAt) : '')
+const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? formatTime(doc.value.runnerLastRunAt) : null)
 </script>
 
 <template>

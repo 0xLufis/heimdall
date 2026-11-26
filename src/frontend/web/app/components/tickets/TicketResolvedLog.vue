@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from '~/utils/dateFormat'
 import { ref, computed } from 'vue'
 import {
   ArrowUpDown,
@@ -62,10 +63,7 @@ function formatMttr(mins: number): string {
 }
 
 function formatDate(iso: string | undefined): string {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleString(undefined, {
-    month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit'
-  })
+  return formatDateTime(iso)
 }
 
 const sortedTickets = computed(() => {

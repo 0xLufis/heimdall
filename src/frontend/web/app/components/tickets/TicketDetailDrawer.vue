@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime, formatTime } from '~/utils/dateFormat'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
@@ -547,7 +548,7 @@ async function addComment() {
             <ExternalLink class="size-3" />
           </button>
           <span class="text-xs text-muted-foreground font-mono">
-            {{ new Date(localTicket.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }}
+            {{ formatDateTime(localTicket.createdAt) }}
           </span>
 
           <!-- Line Stop Header Badge -->
@@ -1050,7 +1051,7 @@ async function addComment() {
           >
             <div class="flex items-center justify-between text-2xs text-muted-foreground">
               <span class="font-bold text-foreground">{{ chg.changedBy }}</span>
-              <span>{{ new Date(chg.timestamp).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }}</span>
+              <span>{{ formatDateTime(chg.timestamp) }}</span>
             </div>
             <div class="text-xs font-mono">
               <strong class="text-indigo-600 dark:text-indigo-400">{{ historyFieldLabel(chg.field) }}:</strong>
@@ -1164,7 +1165,7 @@ async function addComment() {
             <div class="flex items-center justify-between text-xs">
               <span class="font-bold text-indigo-600 dark:text-indigo-400">{{ cmt.authorName }}</span>
               <span class="text-muted-foreground font-mono">
-                {{ new Date(cmt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}
+                {{ formatTime(cmt.createdAt) }}
               </span>
             </div>
 

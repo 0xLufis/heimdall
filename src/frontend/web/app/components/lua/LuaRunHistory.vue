@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from '~/utils/dateFormat'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
@@ -78,7 +79,7 @@ function formatDuration(ms: number) {
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`
   return `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`
 }
-const formatTime = (iso: string) => new Date(iso).toLocaleString()
+const formatTime = (iso: string) => formatDateTime(iso, true)
 </script>
 
 <template>

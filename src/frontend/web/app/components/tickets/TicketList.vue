@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate, formatTime } from '~/utils/dateFormat'
 import { handoverLabel, levelBadge } from '~/utils/escalationMatrix'
 import { ChipGroup } from '~/components/ui/chip'
 import { SearchableSelect } from '~/components/ui/searchable-select'
@@ -729,14 +730,14 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
 
               <!-- Raised At -->
               <TableCell v-if="isColVisible('raisedAt')" class="py-3 px-3 text-xs font-mono text-muted-foreground whitespace-nowrap">
-                {{ new Date(tkt.createdAt).toLocaleDateString([], { month: 'numeric', day: 'numeric' }) }}
-                {{ new Date(tkt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}
+                {{ formatDate(tkt.createdAt) }}
+                {{ formatTime(tkt.createdAt) }}
               </TableCell>
 
               <!-- Started At -->
               <TableCell v-if="isColVisible('startedAt')" class="py-3 px-3 text-xs font-mono text-muted-foreground whitespace-nowrap">
                 <span v-if="tkt.startedAt || tkt.qrScannedAt" class="text-blue-600 dark:text-blue-400 font-medium">
-                  {{ new Date(tkt.startedAt || tkt.qrScannedAt!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}
+                  {{ formatTime(tkt.startedAt || tkt.qrScannedAt!) }}
                   <span v-if="tkt.reactionTimeMinutes !== undefined" class="text-2xs text-muted-foreground ml-1">
                     ({{ tkt.reactionTimeMinutes }}m RT)
                   </span>

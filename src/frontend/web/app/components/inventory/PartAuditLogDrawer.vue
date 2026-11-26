@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from '~/utils/dateFormat'
 import { ref, computed, watch } from 'vue'
 import {
   X,
@@ -51,19 +52,7 @@ const filteredLogs = computed(() => {
   return list.filter(l => l.action === filterAction.value)
 })
 
-const formatDate = (iso: string) => {
-  try {
-    const d = new Date(iso)
-    return d.toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    })
-  } catch {
-    return iso
-  }
-}
+const formatDate = (iso: string) => formatDateTime(iso)
 </script>
 
 <template>

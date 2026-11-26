@@ -38,6 +38,7 @@ import {
 } from '../../../src/frontend/web/app/utils/telemetryOverlayPlacement'
 import StationTelemetryBubble from '../../../src/frontend/web/app/components/map/StationTelemetryBubble.vue'
 import type { MaintenanceTicket } from '../../../src/frontend/web/app/types/maintenance'
+import { formatTime } from '../../../src/frontend/web/app/utils/dateFormat'
 
 /** Backend `StationKpiDto` as serialized by ASP.NET Core (camelCase). */
 const backendKpiDto = (handle: string, overrides: Record<string, unknown> = {}) => ({
@@ -623,7 +624,8 @@ describe('Station Telemetry & Plant Map Overlay Suite', () => {
       })
 
       expect(wrapper.text()).toContain('Live Machine Dynamics')
-      expect(wrapper.text()).toContain(new Date(ts).toLocaleTimeString())
+      // 24-hour clock with seconds from the shared helper (utils/dateFormat.ts), not the browser locale's form.
+      expect(wrapper.text()).toContain(formatTime(ts, true))
       expect(wrapper.text()).toContain('1.62')
       expect(wrapper.text()).toContain('2840')
       expect(wrapper.text()).toContain('4.8')

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatTime } from '~/utils/dateFormat'
 import { ChipGroup } from '~/components/ui/chip'
 import { ref, computed } from 'vue'
 import {
@@ -509,7 +510,7 @@ async function onSubmitComment() {
             <div class="flex justify-between font-medium">
               <span class="font-bold text-foreground">{{ cmt.authorName }}</span>
               <span class="text-muted-foreground text-2xs font-mono">
-                {{ new Date(cmt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}
+                {{ formatTime(cmt.createdAt) }}
               </span>
             </div>
             <p class="text-muted-foreground">{{ cmt.content }}</p>

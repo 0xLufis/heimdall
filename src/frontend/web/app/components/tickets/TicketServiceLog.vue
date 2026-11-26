@@ -4,6 +4,7 @@
  * `GET /api/v1/tickets/{id}/service-logs`). Read-only; newest first.
  */
 import { apiV1 } from '~/utils/apiV1'
+import { formatDateTime } from '~/utils/dateFormat'
 import { ref, watch } from 'vue'
 import { Wrench } from 'lucide-vue-next'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '~/components/ui/card'
@@ -67,7 +68,7 @@ defineExpose({ reload: load })
             <span class="font-medium text-foreground truncate">{{ entry.summary }}</span>
           </div>
           <span class="text-2xs font-mono text-muted-foreground shrink-0">
-            {{ new Date(entry.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) }}
+            {{ formatDateTime(entry.timestamp) }}
           </span>
         </div>
         <p v-if="entry.details" class="text-xs text-muted-foreground whitespace-pre-wrap">{{ entry.details }}</p>

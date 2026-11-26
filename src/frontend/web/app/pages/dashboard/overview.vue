@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatTime } from '~/utils/dateFormat'
 import { controllerPath } from '~/utils/entityLinks'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
@@ -41,7 +42,7 @@ const tickets = computed(() => summary.value?.tickets ?? null)
 const controllers = computed(() => summary.value?.controllers ?? null)
 const spares = computed(() => summary.value?.spares ?? null)
 
-const updatedAt = computed(() => summary.value ? new Date(summary.value.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')
+const updatedAt = computed(() => summary.value ? formatTime(summary.value.generatedAt) : '')
 const today = ref('')
 onMounted(() => { today.value = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) })
 

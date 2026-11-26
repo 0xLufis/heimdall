@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate, formatTime } from '~/utils/dateFormat'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
@@ -371,7 +372,7 @@ watch(() => props.part, (newP) => {
           </div>
           <div class="py-1.5 flex justify-between">
             <dt class="text-muted-foreground">Last Recorded Sync</dt>
-            <dd class="font-mono text-muted-foreground">{{ part.updatedAt ? new Date(part.updatedAt).toLocaleDateString() : 'Active' }}</dd>
+            <dd class="font-mono text-muted-foreground">{{ part.updatedAt ? formatDate(part.updatedAt) : 'Active' }}</dd>
           </div>
         </dl>
       </div>
@@ -590,7 +591,7 @@ watch(() => props.part, (newP) => {
               {{ log.action }}
             </Badge>
             <span class="text-2xs font-mono text-muted-foreground">
-              {{ new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) }}
+              {{ formatTime(log.timestamp, true) }}
             </span>
           </div>
 

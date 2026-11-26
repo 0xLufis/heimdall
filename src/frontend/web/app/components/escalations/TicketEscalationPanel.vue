@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { apiV1 } from '~/utils/apiV1'
+import { formatDateTime } from '~/utils/dateFormat'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AlarmClock, Bot, ChevronDown, Grid3x3, PauseCircle, ShieldAlert, ShieldCheck, User } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
@@ -84,7 +85,7 @@ function openEscalate() {
 }
 defineExpose({ openEscalate, reload: load })
 
-const when = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
+const when = (iso: string | null | undefined) => iso ? formatDateTime(iso) : ''
 const ACTION_LABEL: Record<string, string> = { Escalated: 'Escalated', Deescalated: 'De-escalated', Closed: 'Closed (ticket resolved)' }
 </script>
 

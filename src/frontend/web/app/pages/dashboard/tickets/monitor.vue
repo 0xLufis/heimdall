@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatTime } from '~/utils/dateFormat'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import {
   Tv,
@@ -113,10 +114,10 @@ const currentTime = ref('')
 let clockInterval: ReturnType<typeof setInterval> | undefined
 
 onMounted(async () => {
-  currentTime.value = new Date().toLocaleTimeString()
+  currentTime.value = formatTime(new Date(), true)
   await fetchTickets()
   clockInterval = setInterval(() => {
-    currentTime.value = new Date().toLocaleTimeString()
+    currentTime.value = formatTime(new Date(), true)
   }, 1000)
 
   timerInterval = setInterval(() => {

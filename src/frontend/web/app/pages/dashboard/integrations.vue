@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from '~/utils/dateFormat'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { computed, onMounted, ref } from 'vue'
@@ -181,7 +182,7 @@ async function copy(text: string) {
 }
 
 function when(value: string | null) {
-  return value ? new Date(value).toLocaleString() : 'never'
+  return value ? formatDateTime(value) : 'never'
 }
 </script>
 

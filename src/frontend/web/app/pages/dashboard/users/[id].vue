@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from '~/utils/dateFormat'
 import { enumLabel } from '~/utils/enumLabels'
 import { NativeSelect } from '~/components/ui/native-select'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
@@ -177,13 +178,7 @@ async function handleBan() {
 }
 
 function formatDate(date: string | Date) {
-  return new Date(date).toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
+  return formatDateTime(date)
 }
 
 function parseUserAgent(ua: string) {

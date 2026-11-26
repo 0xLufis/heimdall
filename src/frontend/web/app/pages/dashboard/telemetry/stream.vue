@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatTime } from '~/utils/dateFormat'
 import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -456,7 +457,7 @@ onMounted(async () => {
                     class="hover:bg-muted/40 cursor-pointer"
                     tabindex="0"
                     role="link"
-                    :title="row.at ? `Last sample ${new Date(row.at).toLocaleTimeString()}` : undefined"
+                    :title="row.at ? `Last sample ${formatTime(row.at, true)}` : undefined"
                     @click="router.push({ path: '/dashboard/telemetry', query: { station: row.stationId } })"
                     @keydown.enter="router.push({ path: '/dashboard/telemetry', query: { station: row.stationId } })"
                   >

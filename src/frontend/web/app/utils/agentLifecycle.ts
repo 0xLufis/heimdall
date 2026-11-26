@@ -1,3 +1,4 @@
+import { formatDateTime } from './dateFormat'
 import type { AgentLifecycleInfo, IndustrialController } from '~/types/domain'
 import type { AgentLifecycleEvent } from '~/types/maintenance'
 import { pickField } from './backendTicketFields'
@@ -74,7 +75,7 @@ export function agentStatusLabel(controller: Pick<IndustrialController, 'telemet
 /** One-line description of the last lifecycle report, for a tooltip. */
 export function agentLifecycleSummary(lifecycle: AgentLifecycleInfo | undefined): string {
   if (!lifecycle) return ''
-  const parts = [lifecycle.phase, lifecycle.message, lifecycle.stopReason && `reason: ${lifecycle.stopReason}`, lifecycle.at && new Date(lifecycle.at).toLocaleString()]
+  const parts = [lifecycle.phase, lifecycle.message, lifecycle.stopReason && `reason: ${lifecycle.stopReason}`, lifecycle.at && formatDateTime(lifecycle.at)]
   return parts.filter(Boolean).join(' - ')
 }
 
