@@ -45,6 +45,9 @@ import { ANDON_STYLES, getAndonColorForStatus, getAndonPriorityStyle } from '~/u
 import type { MaintenanceTicket, PendingReason, TicketAttachment } from '~/types/maintenance'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import DynamicUiExtensions from '~/components/lua/DynamicUiExtensions.vue'
+import MentionTextarea from '~/components/tasks/MentionTextarea.vue'
+import { mentionsAsPlainText } from '~/utils/taskMentions'
+import { ticketTimeline } from '~/utils/ticketHistory'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -74,6 +77,12 @@ const pendingReason = ref<PendingReason>('Parts')
 const pendingDetails = ref('')
 
 const escalationPanel = ref<InstanceType<typeof TicketEscalationPanel> | null>(null)
+/**
+ * What the escalation panel reloads on: the ticket's status, priority, line stop and escalation as the server
+ * last answered them. Status actions change the ticket optimistically first; a revision built from that local
+ * copy made the panel reload before the server had applied the change and show the previous step (r9 C1).
+ */
+const serverRevision = ref('')
 
 const showResolveForm = ref(false)
 const resolutionNote = ref('')
@@ -107,6 +116,7 @@ async function loadTicket() {
     const res = await $fetch<{ ticket: MaintenanceTicket }>(`/api/tickets/${encodeURIComponent(ticketId.value)}`)
     if (res && res.ticket) {
       localTicket.value = res.ticket
+      serverRevision.value = `${res.ticket.status}|${res.ticket.priority}|${res.ticket.isLineStop}|${res.ticket.isEscalated}|${res.ticket.updatedAt}`
       // Sync into global state if missing
       const idx = tickets.value.findIndex(t => t.id === res.ticket.id)
       if (idx !== -1) {
@@ -146,6 +156,9 @@ watch(
   },
   { deep: true }
 )
+
+// ── Activity timeline ───────────────────────────────────────────────────────
+const timeline = computed(() => (localTicket.value ? ticketTimeline(localTicket.value) : []))
 
 // ── SLA Formatting ──────────────────────────────────────────────────────────
 const slaDisplay = computed(() => {
@@ -391,7 +404,7 @@ async function handleAddComment() {
       <TicketEscalationPanel
         ref="escalationPanel"
         :ticket-id="localTicket.id"
-        :revision="`${localTicket.status}|${localTicket.priority}|${localTicket.isLineStop}|${localTicket.isEscalated}`"
+        :revision="serverRevision"
         :can-act="localTicket.status !== 'Closed'"
         @changed="loadTicket()"
       />
@@ -422,9 +435,9 @@ async function handleAddComment() {
                 class="size-2 rounded-full"
                 :class="ANDON_STYLES[getAndonColorForStatus(localTicket.status)].dotClass"
               />
-              <span>{{ localTicket.status }}</span>
+              <span>{{ enumLabel(localTicket.status) }}</span>
               <span v-if="localTicket.status === 'Pending' && localTicket.pendingReason" class="font-normal opacity-80">
-                ({{ localTicket.pendingReason }})
+                ({{ enumLabel(localTicket.pendingReason) }})
               </span>
             </Badge>
 
@@ -457,6 +470,14 @@ async function handleAddComment() {
           <h1 class="text-2xl font-bold tracking-tight text-foreground">
             {{ localTicket.title }}
           </h1>
+
+          <p
+            v-if="localTicket.status === 'Pending' && localTicket.pendingDetails"
+            class="text-xs text-amber-800 dark:text-amber-300"
+            data-testid="ticket-pending-details"
+          >
+            Pending: {{ localTicket.pendingDetails }}
+          </p>
 
           <div class="flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
             <span>Reported by <strong class="text-foreground">{{ localTicket.reportedByUserName || 'Operator' }}</strong></span>
@@ -790,51 +811,69 @@ async function handleAddComment() {
               </CardDescription>
             </CardHeader>
             <CardContent class="space-y-4">
-              <!-- Chronological Comments Stream -->
-              <div class="space-y-3">
+              <!-- Notes and the events the ticket records (reported, started, resolved, escalation, history), oldest first -->
+              <div class="space-y-3" data-testid="ticket-timeline">
                 <div
                   v-if="!localTicket.comments || localTicket.comments.length === 0"
                   class="text-xs text-muted-foreground italic py-2"
                 >
-                  No comments logged yet. Post an update below.
+                  No notes logged yet. Post an update below.
                 </div>
 
-                <div
-                  v-for="cmt in localTicket.comments"
-                  :key="cmt.id"
-                  class="p-3.5 rounded-lg border border-border bg-muted/20 space-y-1.5"
-                >
-                  <div class="flex items-center justify-between text-xs">
-                    <div class="flex items-center gap-2">
-                      <div class="size-6 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-xs">
-                        {{ cmt.authorName ? cmt.authorName.charAt(0).toUpperCase() : 'U' }}
-                      </div>
-                      <span class="font-bold text-foreground">{{ cmt.authorName }}</span>
-                      <Badge v-if="cmt.transition" variant="outline" class="text-xs font-mono">
-                        {{ cmt.transition.fromStatus }} -> {{ cmt.transition.toStatus }}
-                      </Badge>
-                    </div>
-                    <span class="text-muted-foreground text-2xs font-mono">
-                      {{ formatDateTime(cmt.createdAt) }}
+                <template v-for="entry in timeline" :key="entry.id">
+                  <div
+                    v-if="entry.kind === 'event'"
+                    class="flex items-baseline justify-between gap-3 px-3.5 py-1.5 text-xs text-muted-foreground border-l-2 border-border"
+                    data-testid="ticket-timeline-event"
+                  >
+                    <span class="min-w-0">
+                      <strong class="text-foreground font-semibold">{{ entry.title }}</strong>
+                      <span v-if="entry.by"> · {{ entry.by }}</span>
+                      <span v-if="entry.detail" class="block truncate" :title="entry.detail">{{ entry.detail }}</span>
                     </span>
+                    <span class="shrink-0 text-2xs font-mono">{{ formatDateTime(entry.at) }}</span>
                   </div>
-                  <p class="text-xs text-foreground whitespace-pre-wrap pl-8">
-                    {{ cmt.content }}
-                  </p>
-                </div>
+                  <div
+                    v-else
+                    class="p-3.5 rounded-lg border border-border bg-muted/20 space-y-1.5"
+                  >
+                    <div class="flex items-center justify-between text-xs">
+                      <div class="flex items-center gap-2">
+                        <div class="size-6 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-xs">
+                          {{ entry.comment.authorName ? entry.comment.authorName.charAt(0).toUpperCase() : 'U' }}
+                        </div>
+                        <span class="font-bold text-foreground">{{ entry.comment.authorName }}</span>
+                        <Badge v-if="entry.comment.transition" variant="outline" class="text-xs font-mono">
+                          {{ enumLabel(entry.comment.transition.fromStatus) }} → {{ enumLabel(entry.comment.transition.toStatus) }}
+                        </Badge>
+                      </div>
+                      <span class="text-muted-foreground text-2xs font-mono">
+                        {{ formatDateTime(entry.comment.createdAt) }}
+                      </span>
+                    </div>
+                    <!-- Mentions are kept as written but not resolved for ticket notes: shown as plain @name -->
+                    <p class="text-xs text-foreground whitespace-pre-wrap pl-8" data-testid="ticket-comment-text">
+                      {{ mentionsAsPlainText(entry.comment.content) }}
+                    </p>
+                  </div>
+                </template>
               </div>
 
               <!-- New Comment Box -->
               <div class="pt-3 border-t border-border space-y-3">
-                <label class="block text-2xs font-semibold text-muted-foreground">
+                <label for="ticket-note" class="block text-2xs font-semibold text-muted-foreground">
                   Post Diagnostic Finding / Progress Note
                 </label>
-                <textarea
+                <MentionTextarea
+                  id="ticket-note"
                   v-model="commentText"
-                  rows="3"
-                  placeholder="Record symptoms checked, voltage readings, mechanical adjustments, or parts ordered..."
-                  class="w-full bg-background border border-border rounded-lg p-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
-                ></textarea>
+                  :rows="3"
+                  :disabled="isSubmittingComment"
+                  placeholder="Record symptoms checked, readings, adjustments or parts ordered. Type @ to mention a person, station, part or task."
+                  class="text-xs"
+                  data-testid="ticket-note-input"
+                  @submit="handleAddComment"
+                />
 
                 <div class="flex items-center justify-between">
                   <div class="flex items-center gap-2 text-xs text-muted-foreground">
@@ -849,7 +888,7 @@ async function handleAddComment() {
                     class="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs h-8 px-4 rounded-lg gap-1.5 cursor-pointer"
                   >
                     <Send class="size-3.5" />
-                    <span>Post Note</span>
+                    <span>{{ isSubmittingComment ? 'Posting…' : 'Post Note' }}</span>
                   </Button>
                 </div>
               </div>

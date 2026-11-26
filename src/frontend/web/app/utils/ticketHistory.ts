@@ -21,3 +21,54 @@ export function historyValueText(value: unknown): string {
   if (value === null || value === undefined || value === '') return 'none'
   return typeof value === 'string' ? value : String(value)
 }
+
+/** One entry of the ticket page's activity timeline: a note, or an event the ticket's own data records. */
+export type TicketTimelineEntry<C extends TimelineComment = TimelineComment> =
+  | { kind: 'comment'; at: string; id: string; comment: C }
+  | { kind: 'event'; at: string; id: string; title: string; by: string | null; detail: string | null }
+
+export interface TimelineComment { id: string; createdAt: string }
+
+export interface TimelineTicket<C extends TimelineComment = TimelineComment> {
+  createdAt: string
+  reportedByUserName?: string | null
+  startedAt?: string | null
+  resolvedAt?: string | null
+  status?: string | null
+  escalatedAt?: string | null
+  escalatedBy?: string | null
+  escalationReason?: string | null
+  escalationClosedAt?: string | null
+  escalationClosedBy?: string | null
+  comments?: C[] | null
+  changeHistory?: Array<{ id?: string; timestamp?: string; changedBy?: string; field?: string; oldValue?: unknown; newValue?: unknown; note?: string }> | null
+}
+
+/**
+ * The ticket's notes and the events its own data records, oldest first: reported (`createdAt`), work started
+ * (`startedAt`), last resolved or closed (`resolvedAt`), the current escalation and its end, and every change
+ * history entry (status changes the backend recorded, task links). Nothing is inferred: a status change the backend
+ * did not record does not appear.
+ */
+export function ticketTimeline<C extends TimelineComment>(ticket: TimelineTicket<C>): Array<TicketTimelineEntry<C>> {
+  const entries: Array<TicketTimelineEntry<C>> = []
+  const event = (id: string, at: string | null | undefined, title: string, by?: string | null, detail?: string | null) => {
+    if (at && Number.isFinite(Date.parse(at))) entries.push({ kind: 'event', id, at, title, by: by || null, detail: detail || null })
+  }
+  event('created', ticket.createdAt, 'Reported', ticket.reportedByUserName)
+  event('started', ticket.startedAt, 'Work started')
+  event('resolved', ticket.resolvedAt, ticket.status === 'Closed' ? 'Closed' : ticket.status === 'Resolved' ? 'Resolved' : 'Last resolved or closed')
+  event('escalated', ticket.escalatedAt, 'Escalated', ticket.escalatedBy, ticket.escalationReason)
+  event('deescalated', ticket.escalationClosedAt, 'Escalation ended', ticket.escalationClosedBy)
+  for (const [i, change] of (ticket.changeHistory ?? []).entries()) {
+    const field = historyFieldLabel(change.field)
+    const title = change.field === 'status'
+      ? `Status ${historyValueText(change.oldValue)} → ${historyValueText(change.newValue)}`
+      : `Changed ${field}: ${historyValueText(change.oldValue)} → ${historyValueText(change.newValue)}`
+    event(`change-${change.id ?? i}`, change.timestamp, title, change.changedBy, change.note)
+  }
+  for (const comment of ticket.comments ?? []) {
+    if (comment.createdAt) entries.push({ kind: 'comment', id: `comment-${comment.id}`, at: comment.createdAt, comment })
+  }
+  return entries.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+}

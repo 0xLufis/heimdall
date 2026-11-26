@@ -195,6 +195,15 @@ function parseMentionsUnbounded(text: string): MentionToken[] {
 }
 
 /**
+ * A text with its mention tokens as plain `@label` text, for places whose server does not resolve mentions (ticket
+ * notes): the token stays stored, the reader sees the name without a link.
+ */
+export function mentionsAsPlainText(text: string | null | undefined): string {
+  if (!text || !text.includes('@[')) return text ?? ''
+  return text.replace(new RegExp(TOKEN_SOURCE, 'g'), (_token, label: string) => `@${label.trim()}`)
+}
+
+/**
  * Unresolved mentions as the server lists them, for a "could not be linked" hint. A record without the list
  * (a comment pushed by an older backend, a partial test fixture) has none.
  */

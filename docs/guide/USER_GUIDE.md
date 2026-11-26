@@ -138,6 +138,12 @@ The maintenance module coordinates repairs, parts replacements, safety escalatio
 * **Report Incident** on a list narrowed to one station (e.g. from the overview's *Stations with open issues*) starts the new ticket on that station.
 * **New ticket form**: *Dispatch Incident Ticket* checks the station, the title and the description together, marks every missing one under its field and moves the focus to the first; nothing is sent until they are filled in.
 
+### 4.1.2 The ticket page
+
+* **Timeline & Collaboration Log** lists the notes together with what the ticket records, oldest first: reported (by whom), work started, last resolved or closed, the escalation and its end, and every change-history entry (for example an automatic close or a linked task). A plain status change through *Start*, *Pending* or *Reopen* is not recorded by the server with its time and author, so it does not appear as its own entry. The reason and details of a Pending ticket are shown under its title.
+* **Mentions in notes**: typing `@` and two characters in the note box offers people, tickets, stations, parts, tasks, controllers and groups, as in task comments; Ctrl+Enter posts. Ticket notes keep the mention as written and show it as plain *@name*: unlike task comments they are not linked and the mentioned person is not notified.
+* **Escalation panel**: it reloads once the server has applied a status change, so it no longer shows the previous step (for example *held while Pending* right after *Resolve*).
+
 ### 4.2 Error Template Catalog
 
 Operators can select from predefined error templates covering:
