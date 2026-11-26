@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref as stateRef } from 'vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { createChangeCoalescer, normalizeTaskBoardChange, type TaskBoardChangeBatch } from '~/utils/taskBoardLive'
 import { isPersonGroup, overviewGroupLink, parseOverviewQuery } from '~/utils/taskOverview'
@@ -125,6 +125,8 @@ describe('overview page /dashboard/tasks/overview', () => {
   beforeEach(() => {
     hub.listeners.clear()
     vi.stubGlobal('definePageMeta', vi.fn())
+    // useOrganizationNames (organisation names on the task page) keeps its cache in useState.
+    vi.stubGlobal('useState', (_key: string, init?: () => unknown) => stateRef(init ? init() : undefined))
     vi.stubGlobal('useHead', vi.fn())
     answer = async () => overviewAnswer()
     fetchMock = vi.fn(async (url: string, options?: { query?: any }) => {
@@ -194,6 +196,8 @@ describe('live updates of the board and the task page', () => {
   beforeEach(() => {
     hub.listeners.clear()
     vi.stubGlobal('definePageMeta', vi.fn())
+    // useOrganizationNames (organisation names on the task page) keeps its cache in useState.
+    vi.stubGlobal('useState', (_key: string, init?: () => unknown) => stateRef(init ? init() : undefined))
     vi.stubGlobal('useHead', vi.fn())
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) })

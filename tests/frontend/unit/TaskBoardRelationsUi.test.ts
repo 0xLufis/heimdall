@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref as stateRef } from 'vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { blockerCandidates, emptyFilters, isMine, isTaskBlocked, matchesFilters } from '~/utils/taskBoardView'
 import { doneRefusalReason, taskBlockedError, taskMoveErrorMessage, type TaskBoardTask, type TaskRef } from '~/utils/taskTracking'
@@ -79,6 +79,8 @@ describe('task page: blockers', () => {
 
   beforeEach(() => {
     vi.stubGlobal('definePageMeta', vi.fn())
+    // useOrganizationNames (organisation names on the task page) keeps its cache in useState.
+    vi.stubGlobal('useState', (_key: string, init?: () => unknown) => stateRef(init ? init() : undefined))
     vi.stubGlobal('useHead', vi.fn())
     board = [
       task(1, { status: 'InProgress', blocks: [ref(2)] }),
@@ -149,6 +151,8 @@ describe('task board: blocked tasks', () => {
   let fetchMock: ReturnType<typeof vi.fn>
   beforeEach(() => {
     vi.stubGlobal('definePageMeta', vi.fn())
+    // useOrganizationNames (organisation names on the task page) keeps its cache in useState.
+    vi.stubGlobal('useState', (_key: string, init?: () => unknown) => stateRef(init ? init() : undefined))
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) })
     fetchMock = vi.fn(async (url: string, options?: { method?: string; query?: any }) => {
@@ -214,6 +218,8 @@ describe('shared tasks (no organisation) for an organisation user (review r8 C3)
   const shared = () => task(5, { organizationId: null, blockedBy: [ref(6)], description: 'Plant-wide check' })
   beforeEach(() => {
     vi.stubGlobal('definePageMeta', vi.fn())
+    // useOrganizationNames (organisation names on the task page) keeps its cache in useState.
+    vi.stubGlobal('useState', (_key: string, init?: () => unknown) => stateRef(init ? init() : undefined))
     vi.stubGlobal('useHead', vi.fn())
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) })

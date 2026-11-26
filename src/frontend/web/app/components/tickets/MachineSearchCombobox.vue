@@ -8,9 +8,10 @@
  * and say so under the input. Free text never becomes a station.
  */
 import { apiV1 } from '~/utils/apiV1'
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, useId } from 'vue'
 import { Search, Cpu, X, Check, ChevronsUpDown } from 'lucide-vue-next'
 import { findStationByRef } from '~/utils/deepLinkQueries'
+import { enumLabel } from '~/utils/enumLabels'
 
 export interface FoundMachine {
   id: string
@@ -21,6 +22,10 @@ export interface FoundMachine {
   pinnedObjectHandle?: string
   machineType?: string
   groupId?: string
+  lineGroupId?: string | null
+  lineGroupName?: string | null
+  subLineGroupId?: string | null
+  subLineGroupName?: string | null
   controllers?: Array<{
     id: string
     hostname: string
@@ -54,6 +59,7 @@ const emit = defineEmits<{
 }>()
 
 const isOpen = ref(false)
+const listId = `station-list-${useId()}`
 const highlightedIndex = ref(-1)
 const rootRef = ref<HTMLElement | null>(null)
 const machines = ref<FoundMachine[]>([])
@@ -104,8 +110,14 @@ async function resolveValue(value: string) {
   if (!value) return
   await loadMachines()
   if (value !== props.modelValue) return // changed meanwhile
-  if (machines.value.some(m => m.id === value)) {
+  const listed = machines.value.find(m => m.id === value)
+  if (listed) {
     unmatched.value = null
+    // A value the page set itself (a link's `?stationId=<machine id>`) comes without the name and context: fill them.
+    if (!props.stationName) {
+      emit('update:stationName', listed.displayName || listed.name || identifierOf(listed))
+      emit('select', listed)
+    }
     return
   }
   const match = findStationByRef(machines.value, value)
@@ -178,9 +190,9 @@ const filteredMachines = computed(() => {
       const matchName = m.name?.toLowerCase().includes(query)
       const matchDisplay = m.displayName?.toLowerCase().includes(query)
       const matchCustom = m.customIdentifier?.toLowerCase().includes(query)
-      const matchOrg = m.organizationId?.toLowerCase().includes(query)
+      const matchType = m.machineType?.toLowerCase().includes(query)
       const matchCtrl = m.controllers?.some(c => c.hostname?.toLowerCase().includes(query))
-      return matchName || matchDisplay || matchCustom || matchOrg || matchCtrl
+      return matchName || matchDisplay || matchCustom || matchType || matchCtrl
     })
     .slice(0, 10)
 })
@@ -270,6 +282,10 @@ function clear() {
         :id="inputId"
         :value="isEditing ? searchQuery : shownText"
         type="text"
+        role="combobox"
+        :aria-expanded="isOpen"
+        :aria-controls="isOpen ? listId : undefined"
+        aria-autocomplete="list"
         :aria-invalid="invalid ? 'true' : undefined"
         :aria-describedby="describedBy"
         :placeholder="placeholder"
@@ -327,10 +343,12 @@ function clear() {
         <p class="text-2xs text-muted-foreground">A ticket names a registered station: pick one from the list.</p>
       </div>
 
-      <ul v-else class="p-1 space-y-0.5">
+      <ul v-else :id="listId" role="listbox" aria-label="Stations" class="p-1 space-y-0.5">
         <li
           v-for="(machine, idx) in filteredMachines"
           :key="machine.id || machine.name"
+          role="option"
+          :aria-selected="!!modelValue && machine.id === modelValue"
           @click="selectMachine(machine)"
           @mouseenter="highlightedIndex = idx"
           class="px-3 py-2 rounded-lg text-xs flex items-center justify-between cursor-pointer transition-colors"
@@ -346,8 +364,8 @@ function clear() {
                 <span class="font-bold text-foreground truncate">
                   {{ machine.customIdentifier || machine.name }}
                 </span>
-                <span v-if="machine.organizationId" class="px-1.5 py-0.5 text-2xs font-semibold rounded bg-muted text-muted-foreground">
-                  {{ machine.organizationId }}
+                <span v-if="machine.machineType" class="px-1.5 py-0.5 text-2xs font-semibold rounded bg-muted text-muted-foreground">
+                  {{ enumLabel(machine.machineType) }}
                 </span>
               </div>
               <p v-if="machine.displayName && machine.displayName !== machine.name" class="text-2xs text-muted-foreground truncate">

@@ -25,7 +25,8 @@ import { authClient } from '~/utils/auth-client'
 import { ANDON_STYLES, getAndonColorForStatus, getAndonPriorityStyle } from '~/utils/andonColors'
 import type { MaintenanceTicket, PendingReason } from '~/types/maintenance'
 import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.vue'
-import { levelBadge, type TicketEscalationState } from '~/utils/escalationMatrix'
+import { HANDOVER_LABELS, levelBadge, type HandoverMode, type TicketEscalationState } from '~/utils/escalationMatrix'
+import { shortId } from '~/utils/entityLinks'
 import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
 import { statusChangeErrorMessage } from '~/utils/taskTracking'
 import ReadOnlyNotice from '~/components/common/ReadOnlyNotice.vue'
@@ -310,7 +311,7 @@ async function onSubmitComment() {
                 <template v-if="levelBadge(ticket.escalationLevel, ticket.isEscalated) !== 'Esc'">{{ levelBadge(ticket.escalationLevel, ticket.isEscalated) }} · </template>ESCALATED TO {{ ticket.escalationTarget || 'ENGINEERING' }}
               </span>
               <Badge v-if="ticket.escalationHandoverState" variant="outline" class="text-xs border-rose-500/30">
-                {{ ticket.escalationHandoverState }}
+                {{ HANDOVER_LABELS[ticket.escalationHandoverState as HandoverMode] ?? enumLabel(ticket.escalationHandoverState) }}
               </Badge>
             </div>
             <p class="text-xs font-medium text-foreground truncate mt-0.5">
@@ -461,18 +462,26 @@ async function onSubmitComment() {
         @ticket-changed="onTasksChangedTicket"
       />
 
-      <!-- Station & Machine Metadata -->
+      <!-- Station & Machine Metadata: names only; an unknown value is a dash, never a placeholder -->
       <div class="p-3 bg-muted/20 border border-border rounded-lg space-y-2">
-        <div class="flex items-center justify-between text-muted-foreground text-2xs">
-          <span class="font-bold">Equipment Node</span>
-          <span class="font-mono text-foreground font-semibold">{{ ticket.stationId }}</span>
-        </div>
-        <div v-if="ticket.stationName" class="text-foreground font-medium">
-          {{ ticket.stationName }}
+        <div class="flex items-center justify-between gap-2 text-muted-foreground text-2xs">
+          <span class="font-bold">Station</span>
+          <span
+            v-if="ticket.stationName"
+            class="text-foreground font-medium truncate"
+            data-testid="workbench-station-name"
+          >{{ ticket.stationName }}</span>
+          <span
+            v-else-if="ticket.stationId"
+            class="font-mono text-foreground"
+            :title="ticket.stationId"
+            data-testid="workbench-station-name"
+          >id {{ shortId(ticket.stationId) }}</span>
+          <span v-else data-testid="workbench-station-name">—</span>
         </div>
         <div class="grid grid-cols-2 gap-2 text-2xs text-muted-foreground pt-1 border-t border-border">
-          <div>Controller: <span class="text-foreground font-mono font-medium">{{ ticket.controllerId || 'Local IPC' }}</span></div>
-          <div>Machine: <span class="text-foreground font-medium">{{ ticket.machineType || 'Standard' }}</span></div>
+          <div>Controller: <span class="text-foreground font-medium" data-testid="workbench-controller">{{ ticket.controllerName || ticket.controllerId || '—' }}</span></div>
+          <div>Machine type: <span class="text-foreground font-medium" data-testid="workbench-machine-type">{{ enumLabel(ticket.machineType) }}</span></div>
         </div>
       </div>
 

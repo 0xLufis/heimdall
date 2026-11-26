@@ -43,6 +43,7 @@ import { LIVE_RELOAD_THRESHOLD, type TaskBoardChangeBatch } from '~/utils/taskBo
 import { assigneeChange, assigneeValue } from '~/utils/taskAssignee'
 import { TASK_BOARD_COLUMNS, blockerList, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage, taskReadOnlyReason, type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity } from '~/utils/taskTracking'
 import { formatDateTime } from '~/utils/dateFormat'
+import { useOrganizationNames } from '~/composables/useOrganizationNames'
 import { asFetchError, fetchErrorMessage, fetchErrorStatus } from '~/utils/fetchError'
 
 definePageMeta({ layout: 'shadcn-dashboard' })
@@ -205,6 +206,8 @@ async function remove() {
   }
 }
 
+// The organisation by name (the id only when the caller cannot see the organisation's record).
+const { organizationLabel } = useOrganizationNames()
 const overdue = computed(() => (task.value ? isOverdue(task.value) : false))
 const facts = computed<PropertyItem[]>(() => {
   const t = task.value
@@ -214,7 +217,7 @@ const facts = computed<PropertyItem[]>(() => {
     { key: 'created', label: 'Created', value: formatDateTime(t.createdAt), hint: t.createdBy },
     { key: 'updated', label: 'Updated', value: formatDateTime(t.updatedAt) },
     { key: 'completed', label: 'Completed', value: t.completedAt ? formatDateTime(t.completedAt) : '', hidden: !t.completedAt },
-    { key: 'organisation', label: 'Organisation', value: t.organizationId },
+    { key: 'organisation', label: 'Organisation', value: organizationLabel(t.organizationId) },
     { key: 'id', label: 'Record id', value: t.id, mono: true }
   ]
 })

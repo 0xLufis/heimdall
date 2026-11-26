@@ -15,7 +15,7 @@
 
 /** Words kept upper case wherever they appear in an identifier. */
 const ACRONYMS = new Set([
-  'AD', 'AOI', 'API', 'CAD', 'CNC', 'CPU', 'CSV', 'DXF', 'HMI', 'HTTP', 'ID', 'IO', 'IP', 'IPC', 'IT', 'JSON', 'KPI', 'LDAP',
+  'AD', 'AOI', 'API', 'CAD', 'CNC', 'CPU', 'CSV', 'DXF', 'EOL', 'HMI', 'HTTP', 'ID', 'IO', 'IP', 'IPC', 'IT', 'JSON', 'KPI', 'LDAP',
   'MES', 'MFA', 'OOO', 'OPC', 'OT', 'OU', 'PC', 'PKI', 'PLC', 'QR', 'RFID', 'SCADA', 'SLA', 'SMT', 'SQL', 'SSO', 'UA', 'UI',
   'URL', 'USB', 'VNC', 'VPN'
 ])

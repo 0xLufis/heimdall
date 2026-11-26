@@ -65,8 +65,8 @@ const dotClass = computed(() => LEVEL_DOT[props.depth % LEVEL_DOT.length])
         <Badge v-if="group.groupType" variant="outline" class="text-xs font-bold py-0 px-1.5 shrink-0">
           {{ enumLabel(group.groupType) }}
         </Badge>
-        <Badge v-if="group.machineIds?.length" variant="outline" class="text-xs font-mono py-0 px-1.5 shrink-0" :title="`${group.machineIds.length} member machines`">
-          {{ group.machineIds.length }} m
+        <Badge v-if="group.machineIds?.length" variant="outline" class="text-xs py-0 px-1.5 shrink-0" data-testid="group-machine-count">
+          {{ group.machineIds.length }} {{ group.machineIds.length === 1 ? 'machine' : 'machines' }}
         </Badge>
         <Badge v-if="group.leadEngineerName" variant="outline" class="text-xs border-primary/30 text-primary py-0 px-1.5 bg-primary/10 shrink-0 hidden sm:inline-flex">
           Lead: {{ group.leadEngineerName }}
@@ -109,8 +109,9 @@ const dotClass = computed(() => LEVEL_DOT[props.depth % LEVEL_DOT.length])
       <span
         v-for="mt in group.machineTypes"
         :key="mt"
-        class="text-2xs font-mono px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground border border-border"
-      >{{ mt }}</span>
+        class="text-2xs px-1.5 py-0.5 rounded-md bg-muted text-muted-foreground border border-border"
+        data-testid="group-machine-type"
+      >{{ enumLabel(mt) }}</span>
     </div>
 
     <ul v-if="children.length > 0" role="group" class="space-y-1.5">

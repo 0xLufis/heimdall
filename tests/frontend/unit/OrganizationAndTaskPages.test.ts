@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref as stateRef } from 'vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 
 /**
@@ -102,6 +102,8 @@ const taskPage = (start: string) => mountPage(() => import('~/pages/dashboard/ta
 beforeEach(() => {
   sessionRole.value = 'system_admin'
   vi.stubGlobal('definePageMeta', vi.fn())
+  // useOrganizationNames (organisation names on the task page) keeps its cache in useState.
+  vi.stubGlobal('useState', (_key: string, init?: () => unknown) => stateRef(init ? init() : undefined))
   vi.stubGlobal('useHead', vi.fn())
   membersAnswer = () => Promise.resolve({ success: true, members: members.map(m => ({ ...m })) })
   fetchMock = vi.fn((url: string, options?: any) => {

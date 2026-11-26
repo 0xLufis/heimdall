@@ -221,7 +221,7 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
                   <NuxtLink :to="machinePath(m.id)" class="text-sm font-medium hover:underline truncate block">{{ machineLabel(m) }}</NuxtLink>
                   <div class="text-xs text-muted-foreground">
                     <span :class="statusTone(m.status)">{{ m.status || 'active' }}</span>
-                    <span v-if="m.machineType"> · {{ m.machineType }}</span>
+                    <span v-if="m.machineType"> · {{ enumLabel(m.machineType) }}</span>
                     <span v-if="!m.isDirectMember"> · in a sub-group</span>
                   </div>
                 </div>

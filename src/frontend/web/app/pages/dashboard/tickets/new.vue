@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { apiV1 } from '~/utils/apiV1'
 import { enumLabel } from '~/utils/enumLabels'
+import { shortId } from '~/utils/entityLinks'
 import { ChipGroup } from '~/components/ui/chip'
 import { priorityOptions } from '~/utils/levelOptions'
 import { SearchableSelect } from '~/components/ui/searchable-select'
@@ -79,6 +80,8 @@ const form = ref({
   stationName: '',
   machineType: '',
   groupId: '',
+  /** Display name of the station's line (sub-line first); the id goes to the backend, the name only to the screen. */
+  lineName: '',
   controllerId: '',
   title: '',
   description: '',
@@ -208,9 +211,19 @@ function onMachineSelected(m: FoundMachine) {
   form.value.stationId = m.id
   form.value.stationName = m.displayName || m.name || m.customIdentifier || ''
   form.value.machineType = m.machineType || ''
-  form.value.groupId = m.groupId || ''
+  form.value.groupId = m.subLineGroupId || m.lineGroupId || m.groupId || ''
+  form.value.lineName = m.subLineGroupName || m.lineGroupName || ''
   form.value.controllerId = m.controllers?.[0]?.hostname || ''
 }
+
+// A cleared station clears what came from it: the station context fields are read-only copies of the station.
+watch(() => form.value.stationId, (id) => {
+  if (id) return
+  form.value.machineType = ''
+  form.value.groupId = ''
+  form.value.lineName = ''
+  form.value.controllerId = ''
+})
 
 function onQrScanned(code: string) {
   showScanner.value = false
@@ -264,6 +277,7 @@ function clearDraft() {
     stationName: '',
     machineType: '',
     groupId: '',
+    lineName: '',
     controllerId: '',
     title: '',
     description: '',
@@ -646,45 +660,27 @@ function addTagFromInput(e: KeyboardEvent) {
               <div v-if="form.stationId && form.stationName" class="mt-1.5 text-xs text-muted-foreground flex items-center gap-1.5">
                 <span class="text-indigo-600 dark:text-indigo-400 font-semibold">Identified:</span>
                 <span class="text-foreground font-medium">{{ form.stationName }}</span>
-                <span v-if="form.machineType" class="text-muted-foreground font-mono">({{ form.machineType }})</span>
+                <span v-if="form.machineType" class="text-muted-foreground">({{ enumLabel(form.machineType) }})</span>
               </div>
             </div>
 
-            <!-- Controller & Line Sub-grid -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <!-- Station context: read-only, filled from the picked station (names, never raw ids) -->
+            <dl class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs" data-testid="new-ticket-station-context">
               <div>
-                <label class="block text-2xs font-semibold text-muted-foreground mb-1">
-                  Controller Node / Hostname
-                </label>
-                <Input
-                  v-model="form.controllerId"
-                  placeholder="e.g. CPC-OP10-CX"
-                  class="h-8 text-xs font-mono bg-background"
-                />
+                <dt class="text-2xs font-semibold text-muted-foreground mb-1">Controller</dt>
+                <dd class="text-foreground font-medium truncate" data-testid="new-ticket-controller">{{ form.controllerId || '—' }}</dd>
               </div>
-
               <div>
-                <label class="block text-2xs font-semibold text-muted-foreground mb-1">
-                  Machine Type / Class
-                </label>
-                <Input
-                  v-model="form.machineType"
-                  placeholder="e.g. CNC Milling"
-                  class="h-8 text-xs bg-background"
-                />
+                <dt class="text-2xs font-semibold text-muted-foreground mb-1">Machine type</dt>
+                <dd class="text-foreground font-medium truncate" data-testid="new-ticket-machine-type">{{ enumLabel(form.machineType) }}</dd>
               </div>
-
               <div>
-                <label class="block text-2xs font-semibold text-muted-foreground mb-1">
-                  Line / Cluster Group
-                </label>
-                <Input
-                  v-model="form.groupId"
-                  placeholder="e.g. grp-line06"
-                  class="h-8 text-xs font-mono bg-background"
-                />
+                <dt class="text-2xs font-semibold text-muted-foreground mb-1">Line</dt>
+                <dd class="text-foreground font-medium truncate" data-testid="new-ticket-line" :title="form.lineName ? undefined : form.groupId || undefined">
+                  {{ form.lineName || (form.groupId ? `id ${shortId(form.groupId)}` : '—') }}
+                </dd>
               </div>
-            </div>
+            </dl>
           </CardContent>
         </Card>
 

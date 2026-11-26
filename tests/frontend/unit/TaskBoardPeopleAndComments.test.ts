@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h, ref as vueRef } from 'vue'
+import { defineComponent, h, ref as vueRef, ref as stateRef } from 'vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { FREE_TEXT_PREFIX, assigneeChange, assigneeLabel, assigneeOptions, assigneeValue, initialsOf, type DirectoryUser } from '~/utils/taskAssignee'
 import { resetTaskAssignees } from '~/composables/useTaskAssignees'
@@ -89,6 +89,8 @@ describe('assignee as a person on the board and the task page', () => {
   beforeEach(() => {
     resetTaskAssignees()
     vi.stubGlobal('definePageMeta', vi.fn())
+    // useOrganizationNames (organisation names on the task page) keeps its cache in useState.
+    vi.stubGlobal('useState', (_key: string, init?: () => unknown) => stateRef(init ? init() : undefined))
     vi.stubGlobal('useHead', vi.fn())
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) })
@@ -165,6 +167,8 @@ describe('task comments', () => {
   beforeEach(() => {
     resetTaskAssignees()
     vi.stubGlobal('definePageMeta', vi.fn())
+    // useOrganizationNames (organisation names on the task page) keeps its cache in useState.
+    vi.stubGlobal('useState', (_key: string, init?: () => unknown) => stateRef(init ? init() : undefined))
     vi.stubGlobal('useHead', vi.fn())
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) })

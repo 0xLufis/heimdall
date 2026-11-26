@@ -8,7 +8,7 @@
  *
  * Keyboard: ArrowDown / Enter opens; arrows move; Enter picks the highlighted row (or the typed text); Escape reverts.
  */
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, useId } from 'vue'
 import { Search, X, Check, ChevronsUpDown, User, Cpu, GitBranch, Layers, Lock, PlusCircle } from 'lucide-vue-next'
 import { roleLabel } from '~/utils/roles'
 
@@ -44,7 +44,7 @@ const props = withDefaults(defineProps<{
   categoryLabel: 'Targets',
   iconType: 'default',
   allowCustom: true,
-  customNotice: 'Undefined / Custom Target'
+  customNotice: 'Not in the list'
 })
 
 const emit = defineEmits<{
@@ -56,7 +56,7 @@ const emit = defineEmits<{
 const isOpen = ref(false)
 const highlightedIndex = ref(-1)
 const rootRef = ref<HTMLElement | null>(null)
-const listId = `target-combobox-${Math.random().toString(36).slice(2, 9)}`
+const listId = `target-combobox-${useId()}`
 const internalOptions = ref<TargetItem[]>([])
 const isLoading = ref(false)
 
@@ -378,9 +378,6 @@ function clear() {
           </div>
 
           <div class="flex items-center gap-1.5 shrink-0 text-2xs font-mono text-muted-foreground">
-            <span v-if="item.id && item.id !== item.label" class="max-w-28 truncate">
-              {{ item.id }}
-            </span>
             <Check v-if="isCurrent(item)" class="size-3.5 text-foreground" />
           </div>
         </li>

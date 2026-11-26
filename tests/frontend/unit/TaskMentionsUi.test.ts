@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h, nextTick } from 'vue'
+import { defineComponent, h, nextTick, ref as stateRef } from 'vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import MentionText from '~/components/tasks/MentionText.vue'
 import MentionTextarea from '~/components/tasks/MentionTextarea.vue'
@@ -152,6 +152,8 @@ describe('mentions on the board and the task page', () => {
   })
   beforeEach(() => {
     vi.stubGlobal('definePageMeta', vi.fn())
+    // useOrganizationNames (organisation names on the task page) keeps its cache in useState.
+    vi.stubGlobal('useState', (_key: string, init?: () => unknown) => stateRef(init ? init() : undefined))
     vi.stubGlobal('useHead', vi.fn())
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) })
