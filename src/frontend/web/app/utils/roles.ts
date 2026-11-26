@@ -38,6 +38,11 @@ export {
   canGrantRole,
   canAdministerUser,
   grantableRoles,
+  DIRECTORY_MAPPING_PLATFORM_ONLY_ROLES,
+  DIRECTORY_MAPPING_PLATFORM_ONLY_REASON,
+  isPlatformOnlyMappingRole,
+  mappableDirectoryRoles,
+  isDirectoryMappingReadOnly,
   roleLabel,
   roleDescription
 } from '../../shared/roles'

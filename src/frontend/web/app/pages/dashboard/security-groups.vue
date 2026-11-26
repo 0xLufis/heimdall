@@ -40,9 +40,17 @@ import {
   DropdownMenuLabel
 } from '@/components/ui/dropdown-menu'
 import { toast } from 'vue-sonner'
-import { HEIMDALL_ROLES, isPlatformAdminRole } from '~/utils/roles'
+import {
+  DIRECTORY_MAPPING_PLATFORM_ONLY_REASON,
+  isDirectoryMappingReadOnly,
+  isPlatformAdminRole,
+  mappableDirectoryRoles,
+  roleLabel
+} from '~/utils/roles'
+import ReadOnlyNotice from '~/components/common/ReadOnlyNotice.vue'
 import { isGlobalOuApprovalReadOnly } from '~/utils/pki'
 import { listItemContext } from '~/utils/contextMenuActions'
+import type { ContextMenuCommand } from '~/types/contextMenu'
 import type { SecurityGroupMapping } from '~/types/securityGroups'
 import AutomationApiKeysPanel from '~/components/admin/AutomationApiKeysPanel.vue'
 import SkeletonTableRows from '~/components/skeletons/SkeletonTableRows.vue'
@@ -174,7 +182,11 @@ function handleCopyOuPath(ouPath: string) {
   }
 }
 
-const rolesList = [...HEIMDALL_ROLES]
+// A tenant IT administrator maps groups only to roles below IT and engineering administration (backend
+// `SecurityGroupMappingRules.PlatformOnlyRoles`); existing mappings to such roles are read-only for them.
+const rolesList = computed(() => mappableDirectoryRoles(userRole.value))
+const mappingReadOnly = (m: SecurityGroupMapping) => isDirectoryMappingReadOnly(m, userRole.value)
+const hasReadOnlyMappings = computed(() => mappings.value.some(mappingReadOnly))
 
 async function fetchOus() {
   loadingOus.value = true
@@ -252,14 +264,15 @@ async function createMapping() {
     newOrgId.value = ''
     await fetchMappings()
   } catch (caught) {
-    const err = asFetchError(caught)
-    error.value = err.data?.message || 'Failed to save security group mapping.'
+    error.value = fetchErrorMessage(caught, 'Failed to save security group mapping.')
   } finally {
     loading.value = false
   }
 }
 
 async function toggleMapping(mapping: SecurityGroupMapping) {
+  if (mappingReadOnly(mapping)) return
+  error.value = ''
   try {
     await apiV1(`SecurityGroupMapping/${encodeURIComponent(mapping.id)}`, {
       method: 'PUT',
@@ -269,8 +282,9 @@ async function toggleMapping(mapping: SecurityGroupMapping) {
       }
     })
     mapping.isEnabled = !mapping.isEnabled
-  } catch (err) {
-    mapping.isEnabled = !mapping.isEnabled
+  } catch (caught) {
+    // The state stays as stored; say why the server refused.
+    error.value = fetchErrorMessage(caught, 'Failed to change the mapping.')
   }
 }
 
@@ -280,9 +294,11 @@ function copyText(text: string) {
 
 /** Right-click menu of a mapping row. */
 function mappingContext(m: SecurityGroupMapping) {
+  const copy: ContextMenuCommand = { id: 'copy-group', label: 'Copy Group Identifier', icon: 'copy', run: () => copyText(m.groupIdentifier) }
+  if (mappingReadOnly(m)) return listItemContext('Security group', { id: m.id, name: m.displayName, code: m.groupIdentifier }, [copy])
   return listItemContext('Security group', { id: m.id, name: m.displayName, code: m.groupIdentifier }, [
     { id: 'toggle', label: m.isEnabled ? 'Disable Mapping' : 'Enable Mapping', icon: 'toggle', run: () => toggleMapping(m) },
-    { id: 'copy-group', label: 'Copy Group Identifier', icon: 'copy', run: () => copyText(m.groupIdentifier) },
+    copy,
     { id: 'delete', label: 'Remove Mapping', icon: 'delete', danger: true, run: () => deleteMapping(m.id) }
   ])
 }
@@ -294,9 +310,9 @@ async function deleteMapping(id: string) {
     })
     mappings.value = mappings.value.filter(m => m.id !== id)
     toast.success('Security group mapping removed')
-  } catch {
-    error.value = 'Failed to delete mapping.'
-    toast.error('Failed to delete mapping')
+  } catch (caught) {
+    error.value = fetchErrorMessage(caught, 'Failed to delete mapping.')
+    toast.error(error.value)
   }
 }
 
@@ -457,7 +473,7 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
             <SearchableSelect
               v-model="newMappedRole"
               aria-label="Mapped Heimdall Role"
-              :options="rolesList.map(r => ({ id: r, label: r }))"
+              :options="rolesList.map(r => ({ id: r, label: roleLabel(r) }))"
               class="mt-1"
             />
           </div>
@@ -492,6 +508,7 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
         </CardTitle>
       </CardHeader>
       <CardContent class="p-0">
+        <ReadOnlyNotice v-if="hasReadOnlyMappings" class="m-4" :message="DIRECTORY_MAPPING_PLATFORM_ONLY_REASON" />
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left">
             <thead class="bg-muted/50 text-muted-foreground text-xs border-b border-border">
@@ -538,7 +555,7 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
                     :variant="m.mappedRole.includes('admin') ? 'destructive' : m.mappedRole.includes('engineer') ? 'default' : 'secondary'"
                     class="capitalize"
                   >
-                    {{ m.mappedRole }}
+                    {{ roleLabel(m.mappedRole) }}
                   </Badge>
                 </td>
                 <td class="px-4 py-3 text-xs text-muted-foreground">
@@ -547,7 +564,9 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
                 <td class="px-4 py-3">
                   <button
                     @click="toggleMapping(m)"
-                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium cursor-pointer transition-colors"
+                    :disabled="mappingReadOnly(m)"
+                    :title="mappingReadOnly(m) ? DIRECTORY_MAPPING_PLATFORM_ONLY_REASON : undefined"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium cursor-pointer transition-colors disabled:cursor-not-allowed disabled:opacity-70"
                     :class="m.isEnabled ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-muted text-muted-foreground'"
                   >
                     <span class="h-1.5 w-1.5 rounded-full" :class="m.isEnabled ? 'bg-emerald-500' : 'bg-muted-foreground'" />
@@ -556,8 +575,8 @@ const { denied: accessDenied } = usePageAccess(canApproveOus, () => {
                 </td>
                 <td class="px-4 py-3 text-right">
                   <RbacButton
-                    :has-permission="canApproveOus"
-                    :tooltip="RBAC_TOOLTIPS.IT_ADMIN"
+                    :has-permission="canApproveOus && !mappingReadOnly(m)"
+                    :tooltip="mappingReadOnly(m) ? DIRECTORY_MAPPING_PLATFORM_ONLY_REASON : RBAC_TOOLTIPS.IT_ADMIN"
                     variant="ghost"
                     size="icon"
                     class="h-8 w-8 text-destructive hover:text-destructive"

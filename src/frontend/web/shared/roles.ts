@@ -337,6 +337,44 @@ export function grantableRoles(actorRole: unknown): HeimdallRole[] {
   return HEIMDALL_ROLES.filter(role => canGrantRole(actorRole, role))
 }
 
+/**
+ * Roles only a platform administrator (`SystemAdministration`) may map a directory group to: the platform-wide
+ * roles and the IT and engineering administration roles. Mirrors the backend's
+ * `SecurityGroupMappingRules.PlatformOnlyRoles` exactly (`DirectoryMappingTenantRoles.test.ts` compares them): a
+ * tenant IT administrator maps groups only to roles below IT and engineering administration (400) and changes or
+ * deletes no mapping that grants one of these (403).
+ */
+export const DIRECTORY_MAPPING_PLATFORM_ONLY_ROLES = [
+  'system_admin',
+  'heimdall_admin',
+  'admin',
+  'plant_director',
+  'it_admin',
+  'it_site_admin',
+  'engineering_admin',
+  'plant_engineering_manager',
+  'senior_engineering_manager'
+] as const satisfies readonly HeimdallRole[]
+
+/** Why a tenant cannot pick, change or remove an administrative directory group mapping (tooltip and notice). */
+export const DIRECTORY_MAPPING_PLATFORM_ONLY_REASON =
+  'Only platform administrators map a directory group to IT or engineering administration or above, and change or remove such a mapping.'
+
+/** True when `role` is one only a platform administrator may map a directory group to (unknown roles: false). */
+export function isPlatformOnlyMappingRole(role: unknown): boolean {
+  return (DIRECTORY_MAPPING_PLATFORM_ONLY_ROLES as readonly string[]).includes(normalizeRole(role))
+}
+
+/** The roles the actor may map a directory group to, in catalogue order: every role for platform administrators. */
+export function mappableDirectoryRoles(actorRole: unknown): HeimdallRole[] {
+  return isPlatformAdminRole(actorRole) ? [...HEIMDALL_ROLES] : HEIMDALL_ROLES.filter(role => !isPlatformOnlyMappingRole(role))
+}
+
+/** True when the actor may only read `mapping`: a non-platform administrator and a mapping to a platform-only role. */
+export function isDirectoryMappingReadOnly(mapping: { mappedRole?: string | null } | null | undefined, actorRole: unknown): boolean {
+  return !!mapping && !isPlatformAdminRole(actorRole) && isPlatformOnlyMappingRole(mapping.mappedRole)
+}
+
 export function roleLabel(role: unknown): string {
   const r = normalizeRole(role)
   return isKnownRole(r) ? ROLE_LABELS[r] : (r || ROLE_LABELS[DEFAULT_ROLE])

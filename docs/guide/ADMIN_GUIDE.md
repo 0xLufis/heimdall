@@ -133,7 +133,10 @@ change is audited. Neither automation nor a tenant IT administrator can map a gr
 platform-administration role. A tenant IT administrator (and an organisation's automation key) maps
 groups only to roles below IT and engineering administration: `it_admin`, `it_site_admin`,
 `engineering_admin`, `plant_engineering_manager` and `senior_engineering_manager` mappings are stored
-by platform administrators (a platform automation key may store them too).
+by platform administrators (a platform automation key may store them too). On *Security Groups* a tenant
+IT administrator's role picker offers only the roles it may map; an existing mapping to one of the others
+is shown read-only (its toggle and delete are locked, with the reason), and a refused save shows the
+server's message.
 
 **What a mapping does at single sign-on.** When Entra ID is bound to your tenant (section 2) and a
 directory account signs in for the first time, Heimdall reads the `groups` claim of the ID token
