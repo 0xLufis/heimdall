@@ -660,7 +660,8 @@ OS confinement, so the agent's checks are the only boundary. After the security 
   `applied: false` for its confinement. Rules: `docs/api/LUA_AGENT_API.md` 4.10.
 * **Secrets** (F7): `agent.secret(name)` reads `HEIMDALL_PLUGIN_SECRET_<NAME>`, a namespace of its own; the agent's
   keys and the kiosk terminal token (`HEIMDALL_TERMINAL_TOKEN`, granted by the default policy entry
-  `secret:terminal-token` for the built-in kiosk plugin) are never returned to a Lua plugin.
+  `secret:terminal-token` for the built-in kiosk plugin) are never returned to a Lua plugin. A process plugin's
+  environment carries no plugin secret except those its granted `secret:<name>` capabilities name (r9 N2).
 * **PLC commands** (F4): only `plc.command` writes the command hand-over (`fParam[0..3]`, `nCommand`, `nRequestId`, in
   one call under the driver's lock); `plc.write` refuses those members, so no writer can combine its command with
   another's parameters or replay the previous command.

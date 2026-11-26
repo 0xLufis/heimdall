@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
@@ -171,7 +172,13 @@ public static class WindowsServiceAccountProcess
             if (value == null) variables.Remove(name);
             else if (!inherited.TryGetValue(name, out var before) || !string.Equals(before, value, StringComparison.Ordinal)) variables[name] = value;
         }
-        foreach (string name in PluginSandboxService.ScrubbedEnvironmentVariables) variables.Remove(name);
+        // Agent and plugin secrets go whatever their source; a plugin secret the start info names (granted to this
+        // plugin, PluginSandboxService.GrantSecrets) is set again, even when its value equals the agent's.
+        foreach (string name in variables.Keys.Where(PluginSandboxService.IsScrubbed).ToList()) variables.Remove(name);
+        foreach (var (name, value) in given)
+        {
+            if (value != null && name.StartsWith(LuaPluginSecretProvider.Prefix, StringComparison.OrdinalIgnoreCase)) variables[name] = value;
+        }
         return variables;
     }
 

@@ -83,6 +83,24 @@ public class WindowsServiceAccountProcessTests
     }
 
     [Fact]
+    public void LocalServiceEnvironment_KeepsOnlyThePluginSecretsTheStartInfoGranted()
+    {
+        // Security review r9 N2: a machine-wide plugin secret reached the account block whatever the plugin was granted.
+        var account = new Dictionary<string, string>
+        {
+            ["HEIMDALL_PLUGIN_SECRET_OTHER"] = "machine-wide",
+            ["HEIMDALL_PLUGIN_SECRET_API_TOKEN"] = "machine-wide-too"
+        };
+        var agent = new System.Collections.Hashtable { ["HEIMDALL_PLUGIN_SECRET_API_TOKEN"] = "granted" };
+        var startInfo = new Dictionary<string, string?> { ["HEIMDALL_PLUGIN_SECRET_API_TOKEN"] = "granted" }; // unchanged from the agent's
+
+        var merged = WindowsServiceAccountProcess.MergeEnvironment(account, agent, startInfo);
+
+        Assert.Equal("granted", merged["HEIMDALL_PLUGIN_SECRET_API_TOKEN"]);
+        Assert.False(merged.ContainsKey("HEIMDALL_PLUGIN_SECRET_OTHER"));
+    }
+
+    [Fact]
     public void RunAsLocalService_IsOnByDefault_AndCanBeTurnedOff()
     {
         var problems = new List<string>();

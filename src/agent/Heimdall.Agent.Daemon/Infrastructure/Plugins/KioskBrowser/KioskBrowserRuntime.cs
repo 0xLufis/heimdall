@@ -140,7 +140,7 @@ public sealed class KioskBrowserRuntime : IPluginRuntime, IPluginActionHandler, 
             WorkingDirectory = _context.DataDirectory
         };
         foreach (var argument in arguments) startInfo.ArgumentList.Add(argument);
-        foreach (var variable in PluginSandboxService.ScrubbedEnvironmentVariables) startInfo.Environment.Remove(variable);
+        PluginSandboxService.ScrubSecrets(startInfo.Environment);
 
         // A Windows service (LocalSystem) cannot run the browser itself: Edge / Chrome exit with code 1002 when
         // started as LocalSystem. Headless mode then starts it as LocalService, which may write the profile.

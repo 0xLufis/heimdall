@@ -104,7 +104,7 @@ after signing, also not by editing the stored bundle.
 | `localapi` | The local extension API: the process receives `HEIMDALL_AGENT_URL` and `HEIMDALL_EXTENSION_KEY`. Telemetry and events posted there are forwarded to the backend on the device's MQTT topics, from bounded queues that drop the oldest entries first (10,000 points / 1,000 events, 4 MiB each; `docs/api/API_REFERENCE.md` §6.1). |
 | `display` | Windows / UI on the interactive desktop. |
 | `process` | Start further processes. |
-| `secret:<name>` | A named agent secret (`HEIMDALL_<NAME>` from the agent's environment, e.g. `secret:terminal-token` = `HEIMDALL_TERMINAL_TOKEN`; used by the built-in kiosk plugin). A Lua plugin's `agent.secret(name)` reads `HEIMDALL_PLUGIN_SECRET_<NAME>` instead, never the agent's own secrets. |
+| `secret:<name>` | A named agent secret (`HEIMDALL_<NAME>` from the agent's environment, e.g. `secret:terminal-token` = `HEIMDALL_TERMINAL_TOKEN`; used by the built-in kiosk plugin). A Lua plugin's `agent.secret(name)` reads `HEIMDALL_PLUGIN_SECRET_<NAME>` instead, never the agent's own secrets; a process plugin gets `HEIMDALL_PLUGIN_SECRET_<NAME>` in its environment (and no other plugin secret). |
 
 Schema-1 manifests get the **legacy set** `network`, `fs.read`, `fs.write`, `process` - what an unrestricted
 child process could always do. They do not get the extension key, PLC access or secrets.
@@ -126,8 +126,10 @@ Enforcement points:
 3. **Plugin context** (built-in plugins): `PluginContext.GetSecret`, `.Processes`, `MayRead` / `MayWrite`
    and `Require(...)` throw `PluginCapabilityException` for anything not granted.
 4. **Process plugins**: the environment is scrubbed (`HEIMDALL_AGENT_KEY`, `HEIMDALL_MASTER_PRIVATE_KEY`,
-   `HEIMDALL_ENCRYPTION_KEY`, `HEIMDALL_LOCAL_API_KEY`, `HEIMDALL_EXTENSION_KEY`, `HEIMDALL_TERMINAL_TOKEN`);
-   the extension key is handed over only with `localapi`.
+   `HEIMDALL_ENCRYPTION_KEY`, `HEIMDALL_LOCAL_API_KEY`, `HEIMDALL_EXTENSION_KEY`, `HEIMDALL_TERMINAL_TOKEN`, and
+   every plugin secret `HEIMDALL_PLUGIN_SECRET_*`); the extension key is handed over only with `localapi`, and a
+   plugin secret only for a granted `secret:<name>`: `secret:api-token` passes `HEIMDALL_PLUGIN_SECRET_API_TOKEN`,
+   no other.
 5. **Lua plugins**: every function of the Lua API checks the granted capabilities at the call and answers `nil, reason`
    without one (section 7).
 

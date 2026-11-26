@@ -1,8 +1,10 @@
 namespace Heimdall.Agent.Daemon.Infrastructure.Plugins;
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -206,6 +208,40 @@ public class PluginSandboxService : IPluginSandboxService
     };
 
     /// <summary>
+    /// Whether <paramref name="name"/> is never inherited by a plugin process: the agent's own secrets
+    /// (<see cref="ScrubbedEnvironmentVariables"/>) and every Lua plugin secret (<c>HEIMDALL_PLUGIN_SECRET_*</c>). A
+    /// process plugin gets back only the plugin secrets its granted <c>secret:&lt;name&gt;</c> capabilities name
+    /// (<see cref="GrantSecrets"/>; security review r9 N2: every process plugin read every Lua plugin's secret).
+    /// </summary>
+    public static bool IsScrubbed(string name) =>
+        Array.Exists(ScrubbedEnvironmentVariables, v => string.Equals(v, name, StringComparison.OrdinalIgnoreCase))
+        || name.StartsWith(LuaPluginSecretProvider.Prefix, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Removes every <see cref="IsScrubbed"/> variable from <paramref name="environment"/>.</summary>
+    public static void ScrubSecrets(IDictionary<string, string?> environment)
+    {
+        foreach (string name in environment.Keys.Where(IsScrubbed).ToList()) environment.Remove(name);
+    }
+
+    /// <summary>
+    /// Sets <c>HEIMDALL_PLUGIN_SECRET_&lt;NAME&gt;</c> in <paramref name="environment"/> for each <c>secret:&lt;name&gt;</c>
+    /// in <paramref name="grantedCapabilities"/> (declared by the signed manifest and allowed by the agent's policy) whose
+    /// variable is set in the agent's environment. Only explicit names count: <c>*</c> or an unscoped <c>secret</c> grants none.
+    /// </summary>
+    public static void GrantSecrets(IDictionary<string, string?> environment, IEnumerable<string> grantedCapabilities, Func<string, string?>? getEnvironmentVariable = null)
+    {
+        var read = getEnvironmentVariable ?? Environment.GetEnvironmentVariable;
+        foreach (string capability in grantedCapabilities)
+        {
+            var (name, scope) = PluginCapabilityNames.Parse(capability);
+            if (name != PluginCapabilityNames.Secret || string.IsNullOrWhiteSpace(scope)) continue;
+            if (LuaPluginSecretProvider.VariableFor(scope) is not { } variable) continue;
+            string? value = read(variable);
+            if (!string.IsNullOrWhiteSpace(value)) environment[variable] = value.Trim();
+        }
+    }
+
+    /// <summary>
     /// The process start info for a staged plugin: interpreter by entrypoint type, sanitized arguments, secrets
     /// scrubbed from the environment, <c>HEIMDALL_SANDBOXED</c> / <c>HEIMDALL_PLUGIN_ID</c> set.
     /// </summary>
@@ -247,8 +283,8 @@ public class PluginSandboxService : IPluginSandboxService
             }
         }
 
-        // Secret Scrubbing: Strip agent keys and master secrets from child environment
-        foreach (var variable in ScrubbedEnvironmentVariables) startInfo.Environment.Remove(variable);
+        // Secret scrubbing: the agent's keys and every plugin secret; a runtime adds back what the plugin was granted.
+        ScrubSecrets(startInfo.Environment);
         startInfo.Environment["HEIMDALL_SANDBOXED"] = "true";
         startInfo.Environment["HEIMDALL_PLUGIN_ID"] = safePluginId;
         return startInfo;

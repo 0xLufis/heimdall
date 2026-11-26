@@ -268,6 +268,67 @@ public class PluginConfinementTests : IDisposable
     }
 
     [Fact]
+    public async Task ProcessRuntime_PassesOnlyThePluginSecretsItWasGranted()
+    {
+        // Security review r9 N2: the scrub list was fixed, so every process plugin inherited every Lua plugin secret
+        // (HEIMDALL_PLUGIN_SECRET_*) through systemd-run --setenv. Unique names: the test process's environment is shared.
+        string granted = "HEIMDALL_PLUGIN_SECRET_N2_GRANTED_" + Guid.NewGuid().ToString("N").ToUpperInvariant();
+        string other = "HEIMDALL_PLUGIN_SECRET_N2_OTHER_" + Guid.NewGuid().ToString("N").ToUpperInvariant();
+        string grantedName = granted.Substring(LuaPluginSecretProvider.Prefix.Length).ToLowerInvariant().Replace('_', '-');
+        Environment.SetEnvironmentVariable(granted, "granted-value");
+        Environment.SetEnvironmentVariable(other, "someone-elses-token");
+        try
+        {
+            var config = new InMemoryConfigService(new AgentConfig { Environment = "Development", SandboxesDirectory = Path.Combine(_root, "sb") });
+            var launcher = new FakeProcessLauncher();
+            var sandbox = new PluginSandboxService(config, NullLogger<PluginSandboxService>.Instance, LinuxRoot, new RecordingOwnership(), new RecordingUnits());
+            string capability = "secret:" + grantedName;
+            var manifest = Manifest("standard", capability) with { Entrypoint = "run.sh" };
+            var bundle = new PluginPackageBundle { Manifest = manifest, Files = new Dictionary<string, string> { ["run.sh"] = "sleep 100" } };
+            var context = new PluginContext(manifest, new[] { capability }, new System.Text.Json.Nodes.JsonObject(), Path.Combine(_root, "data"), NullLogger.Instance);
+            var runtime = new ProcessPluginRuntime(bundle, sandbox, context, launcher);
+
+            using var stop = new CancellationTokenSource();
+            var run = runtime.RunAsync(stop.Token);
+            await PluginTestDoubles.WaitUntilAsync(() => launcher.Last != null);
+
+            var started = launcher.Last!.StartInfo;
+            Assert.Equal("granted-value", started.Environment[granted]);
+            Assert.Contains("--setenv=" + granted, started.ArgumentList);
+            Assert.False(started.Environment.ContainsKey(other));
+            Assert.DoesNotContain(started.ArgumentList, a => a.Contains(other, StringComparison.Ordinal));
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(granted, null);
+            Environment.SetEnvironmentVariable(other, null);
+        }
+    }
+
+    [Fact]
+    public void StartInfo_NeverCarriesAPluginSecret_AndGrantsNeedAnExplicitName()
+    {
+        string variable = "HEIMDALL_PLUGIN_SECRET_N2_START_" + Guid.NewGuid().ToString("N").ToUpperInvariant();
+        Environment.SetEnvironmentVariable(variable, "value");
+        try
+        {
+            var sandbox = new PluginSandboxService(new InMemoryConfigService(new AgentConfig()), NullLogger<PluginSandboxService>.Instance);
+            var startInfo = sandbox.CreateStartInfo(Manifest("standard"), _root, Path.Combine(_root, "main.py"), null);
+            Assert.False(startInfo.Environment.ContainsKey(variable));
+
+            var environment = new Dictionary<string, string?>();
+            PluginSandboxService.GrantSecrets(environment, new[] { "*", "secret", "secret:../x", "process" }, _ => "leaked");
+            Assert.Empty(environment);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, null);
+        }
+    }
+
+    [Fact]
     public async Task EveryStart_UsesThePluginsOwnUnitName_AndStopsALeftoverOfIt_First()
     {
         // Review main-22: each start had a random unit name, so the unit of an agent that crashed kept running next to

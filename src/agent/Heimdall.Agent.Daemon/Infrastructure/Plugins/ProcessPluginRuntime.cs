@@ -16,7 +16,8 @@ using Heimdall.Contracts.Plugins;
 /// <list type="bullet">
 /// <item><c>HEIMDALL_PLUGIN_ID</c>, <c>HEIMDALL_SANDBOXED</c>, <c>HEIMDALL_PLUGIN_CAPABILITIES</c> (comma-separated),</item>
 /// <item><c>HEIMDALL_PLUGIN_DATA_DIR</c> (its writable directory) and <c>HEIMDALL_PLUGIN_CONFIG_FILE</c> (effective configuration, JSON, owner-only),</item>
-/// <item>with <c>localapi</c> only: <c>HEIMDALL_AGENT_URL</c> and <c>HEIMDALL_EXTENSION_KEY</c>.</item>
+/// <item>with <c>localapi</c> only: <c>HEIMDALL_AGENT_URL</c> and <c>HEIMDALL_EXTENSION_KEY</c>,</item>
+/// <item>for each granted <c>secret:&lt;name&gt;</c>: <c>HEIMDALL_PLUGIN_SECRET_&lt;NAME&gt;</c> when the agent has it; no other plugin secret.</item>
 /// </list>
 /// </summary>
 public sealed class ProcessPluginRuntime : IPluginRuntime
@@ -57,6 +58,8 @@ public sealed class ProcessPluginRuntime : IPluginRuntime
         startInfo.Environment["HEIMDALL_PLUGIN_CAPABILITIES"] = string.Join(",", _context.GrantedCapabilities);
         startInfo.Environment["HEIMDALL_PLUGIN_DATA_DIR"] = _context.DataDirectory;
         startInfo.Environment["HEIMDALL_PLUGIN_CONFIG_FILE"] = configFile;
+        // Only the plugin secrets its granted secret:<name> capabilities name (security review r9 N2).
+        PluginSandboxService.GrantSecrets(startInfo.Environment, _context.GrantedCapabilities);
         if (_context.Has(PluginCapabilityNames.LocalApi))
         {
             if (_agentUrl != null) startInfo.Environment["HEIMDALL_AGENT_URL"] = _agentUrl;
