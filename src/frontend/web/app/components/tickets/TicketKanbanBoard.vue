@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useTicketPages } from '~/composables/useTicketPages'
 import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/maintenance'
 import { setDragImageAtClickPoint } from '~/utils/reorderList'
 import { closeBlockedByLinkedTasks } from '~/utils/taskTracking'
+import { ticketMatchesText } from '~/utils/deepLinkQueries'
+import { ticketSlaCountdown } from '~/utils/ticketSla'
+import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
+import { Input } from '~/components/ui/input'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import {
@@ -15,7 +19,9 @@ import {
   AlertTriangle,
   X,
   Package,
-  Link2
+  Link2,
+  Search,
+  CalendarClock
 } from 'lucide-vue-next'
 import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.vue'
 import { levelBadge, type TicketEscalationState } from '~/utils/escalationMatrix'
@@ -96,6 +102,25 @@ const columns: {
   }
 ]
 
+// ── Text search ──────────────────────────────────────────────────────────────
+// Bound to the page's `?q=` (v-model:search): number, title, station, assignee, error code and tags.
+const search = defineModel<string>('search', { default: '' })
+const SEARCH_DEBOUNCE_MS = 250
+const serverSearch = ref(search.value)
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+watch(search, (q) => {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => { serverSearch.value = q }, SEARCH_DEBOUNCE_MS)
+})
+const searchedTickets = computed(() =>
+  search.value.trim() ? props.tickets.filter(t => ticketMatchesText(t, search.value)) : props.tickets)
+
+// The SLA countdown on the cards follows the clock (a minute is its resolution).
+const now = ref(Date.now())
+let clockTimer: ReturnType<typeof setInterval> | null = null
+onMounted(() => { clockTimer = setInterval(() => { now.value = Date.now() }, 60_000) })
+const slaOf = (ticket: MaintenanceTicket) => ticketSlaCountdown(ticket, now.value)
+
 // ── State ────────────────────────────────────────────────────────────────────
 const draggedTicketId = ref<string | null>(null)
 const dragOverColumn = ref<string | null>(null)
@@ -112,7 +137,7 @@ const escalateDraftReason = ref<string>('')
 
 // ── Filtering ────────────────────────────────────────────────────────────────
 const getTicketsByColumn = (colId: TicketStatus) => {
-  return props.tickets.filter((t) => {
+  return searchedTickets.value.filter((t) => {
     if (t.status !== colId) return false
     if (colId === 'Pending' && pendingSubFilter.value !== 'All') {
       return (t.pendingReason || 'None') === pendingSubFilter.value
@@ -139,7 +164,7 @@ const showMoreInColumn = (colId: TicketStatus) => {
 
 // Server pages per column (only requested while `paged`).
 const serverColumns = Object.fromEntries(columns.map(col => [col.id, useTicketPages(
-  () => ({ status: col.id }),
+  () => ({ status: col.id, q: serverSearch.value.trim() || undefined }),
   { pageSize: KANBAN_COLUMN_PAGE, enabled: () => props.paged }
 )])) as Record<TicketStatus, ReturnType<typeof useTicketPages>>
 // The Pending sub-filter (reason) is not a server filter: that column slices the full list then.
@@ -165,7 +190,11 @@ watch(() => props.tickets, () => {
     for (const col of columns) void serverColumns[col.id].reload()
   }, LIVE_REFRESH_DELAY_MS)
 })
-onBeforeUnmount(() => { if (liveTimer) clearTimeout(liveTimer) })
+onBeforeUnmount(() => {
+  if (liveTimer) clearTimeout(liveTimer)
+  if (searchTimer) clearTimeout(searchTimer)
+  if (clockTimer) clearInterval(clockTimer)
+})
 
 const getPendingCountByReason = (reason: PendingReason | 'All') => {
   const pendingTickets = props.tickets.filter(t => t.status === 'Pending')
@@ -311,16 +340,38 @@ function handleEscalated(state: TicketEscalationState) {
   activeEscalateTicket.value = null
 }
 
-function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
+// ── De-escalation (confirmed) ────────────────────────────────────────────────
+// Ending an escalation stops the escalation ladder for the ticket: it asks first, it never happens on a stray click.
+const deescalateTicket = ref<MaintenanceTicket | null>(null)
+
+function askDeescalate(event: Event, ticket: MaintenanceTicket) {
   event.stopPropagation()
+  deescalateTicket.value = ticket
+}
+
+function confirmDeescalate() {
+  const ticket = deescalateTicket.value
+  deescalateTicket.value = null
+  if (!ticket) return
   emit('resolveEscalation', ticket.id)
-  ticket.isEscalated = false
-  ticket.escalationReason = null
 }
 </script>
 
 <template>
   <div class="space-y-4">
+    <div class="flex items-center gap-2">
+      <div class="relative w-full sm:w-72">
+        <Search class="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
+        <Input
+          v-model="search"
+          aria-label="Search tickets"
+          placeholder="Search tickets, stations, people, tags..."
+          class="pl-9 h-9 text-xs bg-muted/30 border-border rounded-lg"
+          data-testid="kanban-search"
+        />
+      </div>
+    </div>
+
     <!-- Horizontal scrolling container for 5 Canonical Columns -->
     <div class="flex gap-4 overflow-x-auto pb-4 items-start min-h-[600px] custom-scrollbar">
       <div
@@ -422,9 +473,13 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
             :key="ticket.id"
             v-ctx:ticket="ticket"
             draggable="true"
+            tabindex="0"
+            :aria-label="`${ticket.ticketNumber}: ${ticket.title}`"
+            data-testid="kanban-card"
             @dragstart="onDragStart($event, ticket.id)"
             @dragend="draggedTicketId = null"
             @click="emit('selectTicket', ticket)"
+            @keydown.enter.self.prevent="emit('selectTicket', ticket)"
             class="relative rounded-lg border transition-colors duration-200 cursor-grab active:cursor-grabbing group flex flex-col justify-between gap-3 select-none overflow-hidden"
             :class="[
               ticket.isEscalated ? 'border-rose-500/80 ring-2 ring-rose-500/40 bg-rose-500/[0.03]' : ANDON_STYLES[getAndonColorForStatus(ticket.status)].borderClass,
@@ -477,11 +532,12 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
                 </div>
                 <button
                   type="button"
-                  @click.stop="handleResolveEscalation($event, ticket)"
-                  class="text-xs underline hover:text-white shrink-0 font-medium cursor-pointer"
-                  title="Resolve this escalation"
+                  @click.stop="askDeescalate($event, ticket)"
+                  class="text-xs underline hover:text-foreground shrink-0 font-medium cursor-pointer"
+                  :aria-label="`De-escalate ${ticket.ticketNumber}`"
+                  data-testid="kanban-deescalate"
                 >
-                  Clear
+                  De-escalate
                 </button>
               </div>
 
@@ -498,6 +554,17 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
                 <span v-if="ticket.machineType" class="text-2xs font-mono px-1 rounded bg-muted text-muted-foreground border border-border">
                   {{ ticket.machineType }}
                 </span>
+              </div>
+
+              <!-- SLA due / overdue (server-set due date) -->
+              <div
+                v-if="slaOf(ticket)"
+                class="flex items-center gap-1 text-xs font-mono"
+                :class="slaOf(ticket)!.overdue ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-muted-foreground'"
+                data-testid="kanban-sla"
+              >
+                <CalendarClock class="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>{{ slaOf(ticket)!.text }}</span>
               </div>
 
               <!-- SFC Workpiece Serial Badge -->
@@ -720,6 +787,16 @@ function handleResolveEscalation(event: Event, ticket: MaintenanceTicket) {
         </Button>
       </div>
     </div>
+
+    <!-- Ending an escalation is confirmed -->
+    <ConfirmActionDialog
+      :open="Boolean(deescalateTicket)"
+      :title="`De-escalate ${deescalateTicket?.ticketNumber ?? 'the ticket'}?`"
+      description="The ticket's escalation ends. The ticket itself keeps its status and assignee."
+      confirm-label="De-escalate"
+      @update:open="(open: boolean) => { if (!open) deescalateTicket = null }"
+      @confirm="confirmDeescalate"
+    />
 
     <!-- Manual escalation onto a matrix level -->
     <TicketEscalateDialog

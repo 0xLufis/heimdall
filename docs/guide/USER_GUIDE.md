@@ -127,8 +127,15 @@ The maintenance module coordinates repairs, parts replacements, safety escalatio
 * **`Closed Unresolved`**: Ticket retired without corrective action (e.g., duplicate, obsolete equipment).
 * **A Closed ticket is reopened before anyone takes it again**: reserving (*Reserve*, *Claim / Self-Assign*), the QR pick-up (*Scan & Pickup*, *Log Scene Arrival*, the kiosk's *Check in* code) and *Pending* are not offered on a Closed ticket; the ticket page says *The ticket is closed. Reopen it to claim it or log an arrival.*, and the kiosk's QR code of a closed ticket only opens it on a phone. If someone closes the ticket while you act on it, the refusal says to reopen it first (status change, e.g. *Reopen*).
 
-### 4.1.1 Reporting tickets
+### 4.1.1 Finding, opening and reporting tickets
 
+* **The list comes first**: the summary is one line (open, critical, pending, escalated, SLA); *Show tiles & analytics* opens the metric tiles and the stoppage analytics, and the page remembers the choice in this browser. The tag filter sits on one line above the list.
+* **The page keeps its state in the address**: the view (List, Kanban, Resolved Log), the search, the selected tags, the metric tile filter, Split and the ticket open in the side panel. Back from a ticket, a reload or a shared link returns to the same board.
+* **Search**: the list and the kanban board have the same search box (number, title, station, assignee, error code, tags); switching views keeps it. The tag filter finds a tag with or without its `#`.
+* **Side panel**: on the kanban board a card opens the ticket in a side panel beside the board; in the list, *Split* does the same (without Split a row opens the ticket page). The panel takes the keyboard focus; Escape or the close button closes it and the focus returns to the card or row. Cards can be reached with Tab and opened with Enter.
+* **SLA on the cards**: an open card shows *SLA due in …* or, in red, *SLA overdue …* from the ticket's due date; resolved and closed tickets show none.
+* **De-escalate**: ending a ticket's escalation (the card's and the side panel's *De-escalate*) asks for confirmation first.
+* **Report Incident** on a list narrowed to one station (e.g. from the overview's *Stations with open issues*) starts the new ticket on that station.
 * **New ticket form**: *Dispatch Incident Ticket* checks the station, the title and the description together, marks every missing one under its field and moves the focus to the first; nothing is sent until they are filled in.
 
 ### 4.2 Error Template Catalog

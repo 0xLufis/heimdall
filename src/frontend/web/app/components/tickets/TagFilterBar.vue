@@ -14,10 +14,13 @@ const emit = defineEmits<{
 
 const searchQuery = ref('')
 
+// Tags are stored with a leading `#`; the filter matches with or without it ("uirev2" finds "#uirev2").
+const tagKey = (value: string) => value.toLowerCase().trim().replace(/^#+/, '')
+
 const filteredTags = computed(() => {
-  const q = searchQuery.value.toLowerCase().trim()
+  const q = tagKey(searchQuery.value)
   if (!q) return props.availableTags
-  return props.availableTags.filter(tag => tag.toLowerCase().includes(q))
+  return props.availableTags.filter(tag => tagKey(tag).includes(q))
 })
 
 function toggleTag(tag: string) {
@@ -40,13 +43,14 @@ function isSelected(tag: string): boolean {
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
-    <!-- Top Row: search + clear -->
-    <div class="flex items-center gap-2">
-      <div class="relative flex-1 max-w-[220px]">
+  <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+    <!-- Search + clear, then the chips on the same row -->
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="relative w-[200px]">
         <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
         <Input
           v-model="searchQuery"
+          aria-label="Filter tags"
           placeholder="Filter tags…"
           class="pl-8 h-7 text-xs bg-background border-border text-foreground placeholder:text-muted-foreground focus:border-primary"
         />
@@ -54,6 +58,7 @@ function isSelected(tag: string): boolean {
 
       <button
         v-if="selectedTags.length > 0"
+        type="button"
         class="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-500/10 rounded-lg transition-colors"
         @click="clearAll"
       >
@@ -66,11 +71,13 @@ function isSelected(tag: string): boolean {
     <!-- Tag Chips Row (horizontal scroll) -->
     <div
       v-if="filteredTags.length > 0"
-      class="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin scrollbar-thumb-muted-foreground/30 scrollbar-track-transparent"
+      class="flex items-center gap-1.5 overflow-x-auto min-w-0 flex-1 pb-1 scrollbar-thin scrollbar-thumb-muted-foreground/30 scrollbar-track-transparent"
     >
       <button
         v-for="tag in filteredTags"
         :key="tag"
+        type="button"
+        :aria-pressed="isSelected(tag)"
         class="flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-bold transition-colors whitespace-nowrap shrink-0 select-none"
         :class="isSelected(tag)
           ? 'bg-indigo-500/15 border-indigo-500/60 text-indigo-700 dark:text-indigo-300'

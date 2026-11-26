@@ -66,7 +66,8 @@ const emit = defineEmits<{
 const activeStatusTab = ref<string>('all')
 const activePriorityFilter = ref<string>('all')
 const activeGroupFilter = ref<string>('all')
-const searchQuery = ref<string>('')
+// Bound to the page's `?q=` (v-model:search) so Back and reload keep it; local when unbound.
+const searchQuery = defineModel<string>('search', { default: '' })
 const pendingSubFilter = ref<'All' | PendingReason>('All')
 const sortMode = ref<'timeFirst' | 'priorityFirst'>('timeFirst')
 
@@ -376,7 +377,7 @@ const {
 // The pending reason is no server filter: with it the list slices the full list as before.
 const usesServer = computed(() => props.paged && !(activeStatusTab.value === 'Pending' && pendingSubFilter.value !== 'All'))
 const SEARCH_DEBOUNCE_MS = 250
-const serverSearch = ref('')
+const serverSearch = ref(searchQuery.value)
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 watch(searchQuery, (q) => {
   if (searchTimer) clearTimeout(searchTimer)
@@ -461,6 +462,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
           <Search class="absolute left-3 top-2.5 size-4 text-muted-foreground" />
           <Input
             v-model="searchQuery"
+            aria-label="Search tickets"
             placeholder="Search tickets, hosts, tags..."
             class="pl-9 h-9 text-xs bg-muted/30 border-border rounded-lg"
           />

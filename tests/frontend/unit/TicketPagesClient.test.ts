@@ -44,7 +44,7 @@ describe('useTicketPages', () => {
     expect(page).toMatch(/tickets\.value\.length > TICKET_SERVER_PAGING_THRESHOLD/)
     expect(page.match(/:paged="serverPaging"/g)).toHaveLength(2)
     const board = readFileSync(resolve(web, 'app/components/tickets/TicketKanbanBoard.vue'), 'utf8')
-    expect(board).toMatch(/useTicketPages\(\s*\(\) => \(\{ status: col\.id \}\)/)
+    expect(board).toMatch(/useTicketPages\(\s*\(\) => \(\{ status: col\.id, q: serverSearch\.value\.trim\(\) \|\| undefined \}\)/)
     expect(board).toMatch(/serverColumns\[colId\]\.countsByStatus\.value\[colId\]/)
   })
 })

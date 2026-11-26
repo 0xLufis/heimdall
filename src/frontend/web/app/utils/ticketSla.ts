@@ -1,4 +1,5 @@
 import type { TicketMetrics } from '~/types/maintenance'
+import { countdown } from './escalationMatrix'
 
 /**
  * Ticket SLA figures come from the backend: due dates are set on creation (`TicketSlaPolicy` by
@@ -53,4 +54,19 @@ export function withServerSla(metrics: TicketMetrics, sla: ServerSlaSummary | nu
   if (sla) return { ...metrics, slaCompliancePercent: sla.compliancePercentage, overdueCount: sla.breachedOpenCount }
   const overdue = tickets.filter(t => t.slaDueAt && Date.parse(t.slaDueAt) < now && t.status !== 'Resolved' && t.status !== 'Closed').length
   return { ...metrics, slaCompliancePercent: null, overdueCount: overdue }
+}
+
+/**
+ * The SLA line of a ticket card: "due in 23 h" / "overdue 2 d 17 h" from the server-set `slaDueAt`.
+ * Null for a ticket without a due date and for resolved or closed tickets (their SLA is settled).
+ */
+export function ticketSlaCountdown(
+  ticket: { slaDueAt?: string | null; status: string },
+  now = Date.now()
+): { text: string; overdue: boolean } | null {
+  if (!ticket.slaDueAt || ticket.status === 'Resolved' || ticket.status === 'Closed') return null
+  const c = countdown(ticket.slaDueAt, now)
+  if (!c.text) return null
+  if (c.text === 'due now') return { text: 'SLA due now', overdue: c.overdue }
+  return { text: c.overdue ? `SLA ${c.text}` : `SLA due ${c.text}`, overdue: c.overdue }
 }

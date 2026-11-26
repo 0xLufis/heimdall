@@ -2,6 +2,8 @@
 import { formatTime } from '~/utils/dateFormat'
 import { ChipGroup } from '~/components/ui/chip'
 import { ref, computed } from 'vue'
+import { enumLabel } from '~/utils/enumLabels'
+import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
 import {
   X,
   ExternalLink,
@@ -141,7 +143,21 @@ async function onSelfAssign() {
   }
 }
 
+// Ending an escalation asks first (no one-click de-escalation).
+const confirmDeescalate = ref(false)
+
+// ── Panel keyboard: the page focuses the panel when it opens; Escape closes it ──
+const rootRef = ref<HTMLElement | null>(null)
+defineExpose({ focus: () => rootRef.value?.focus() })
+
+function onPanelEscape(event: KeyboardEvent) {
+  // A dialog or a dropdown inside the panel handles its own Escape first.
+  if (event.defaultPrevented) return
+  emit('close')
+}
+
 async function onResolveEscalation() {
+  confirmDeescalate.value = false
   if (!props.ticket) return
   try {
     const updated = await resolveEscalation(props.ticket.id, currentUser.value)
@@ -191,7 +207,15 @@ async function onSubmitComment() {
 </script>
 
 <template>
-  <div v-if="ticket" class="flex flex-col h-full bg-card border border-border rounded-lg overflow-hidden animate-in fade-in duration-200">
+  <div
+    v-if="ticket"
+    ref="rootRef"
+    role="region"
+    tabindex="-1"
+    :aria-label="`Ticket ${ticket.ticketNumber}`"
+    data-testid="ticket-workbench"
+    @keydown.esc="onPanelEscape"
+    class="flex flex-col h-full outline-none focus-visible:ring-2 focus-visible:ring-ring bg-card border border-border rounded-lg overflow-hidden animate-in fade-in duration-200">
     <!-- Header -->
     <div class="p-4 border-b border-border bg-muted/30 flex items-center justify-between gap-3">
       <div class="space-y-1 min-w-0">
@@ -213,7 +237,7 @@ async function onSubmitComment() {
             ]"
           >
             <span class="size-1.5 rounded-full" :class="ANDON_STYLES[getAndonColorForStatus(ticket.status)].dotClass" />
-            <span>{{ ticket.status }}</span>
+            <span>{{ enumLabel(ticket.status) }}</span>
           </Badge>
 
           <Badge
@@ -255,7 +279,8 @@ async function onSubmitComment() {
           size="icon"
           class="size-7 rounded-lg text-muted-foreground hover:text-foreground"
           @click="emit('close')"
-          title="Close Inspector"
+          aria-label="Close the side panel"
+          title="Close (Escape)"
         >
           <X class="size-3.5" />
         </Button>
@@ -292,10 +317,11 @@ async function onSubmitComment() {
         <Button
           size="sm"
           variant="outline"
-          @click="onResolveEscalation"
+          @click="confirmDeescalate = true"
+          data-testid="workbench-deescalate"
           class="border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 text-xs font-semibold h-7 px-2 shrink-0 cursor-pointer"
         >
-          Clear
+          De-escalate
         </Button>
       </div>
 
@@ -539,5 +565,13 @@ async function onSubmitComment() {
 
     <!-- Manual escalation onto a matrix level -->
     <TicketEscalateDialog v-model:open="showEscalateDrawer" :ticket-id="ticket?.id ?? null" @escalated="handleEscalated" />
+
+    <ConfirmActionDialog
+      v-model:open="confirmDeescalate"
+      :title="`De-escalate ${ticket.ticketNumber}?`"
+      description="The ticket's escalation ends. The ticket itself keeps its status and assignee."
+      confirm-label="De-escalate"
+      @confirm="onResolveEscalation"
+    />
   </div>
 </template>

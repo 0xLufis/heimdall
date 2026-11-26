@@ -245,10 +245,17 @@ describe('Maintenance Ticketing UI Components', () => {
     expect(wrapper.text()).toContain('Investigation Actions')
 
     // Verify closing emits close event
-    const closeBtn = wrapper.find('button[title="Close Inspector"]')
+    const closeBtn = wrapper.find('button[aria-label="Close the side panel"]')
     expect(closeBtn.exists()).toBe(true)
     await closeBtn.trigger('click')
     expect(wrapper.emitted('close')).toBeTruthy()
+
+    // Escape in the panel closes it too; the panel is a named region the page can focus (r9 F2).
+    const panel = wrapper.find('[data-testid="ticket-workbench"]')
+    expect(panel.attributes('role')).toBe('region')
+    expect(panel.attributes('aria-label')).toBe('Ticket TKT-2026-0001')
+    await panel.trigger('keydown', { key: 'Escape' })
+    expect(wrapper.emitted('close')).toHaveLength(2)
   })
 })
 

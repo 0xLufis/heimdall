@@ -322,6 +322,23 @@ export function describeStationFilter(link: Pick<TicketsDeepLink, 'stationId' | 
   return link.handle || link.stationId
 }
 
+/**
+ * Where "Report Incident" on the Tickets page leads: with the list narrowed to one station, the new ticket
+ * starts on that station (its machine id and name when the station directory knows it, otherwise the
+ * identifier from the URL), as the station page's own "New ticket" link does.
+ */
+export function newTicketLocation(link: Pick<TicketsDeepLink, 'stationId' | 'handle'>, stations: readonly StationRecordLike[] | null | undefined = []): { path: string; query?: Record<string, string> } {
+  const path = '/dashboard/tickets/new'
+  const refs = [link.stationId, link.handle].map(lower).filter(Boolean)
+  if (refs.length === 0) return { path }
+  const station = (stations || []).find(s => stationIdentifiers(s).some(id => refs.includes(id)))
+  if (!station) return link.stationId ? { path, query: { stationId: link.stationId } } : { path }
+  const query: Record<string, string> = { stationId: station.id || station.customIdentifier || link.stationId || link.handle }
+  const name = station.displayName || station.name
+  if (name) query.stationName = name
+  return { path, query }
+}
+
 // ── Plant map ───────────────────────────────────────────────────────────────
 
 export interface PinnedRecordLike {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, defineAsyncComponent, onMounted } from 'vue'
+import { ref, computed, watch, defineAsyncComponent, onMounted, nextTick } from 'vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
@@ -21,7 +21,9 @@ import {
   Tv,
   SlidersHorizontal,
   Palette,
-  Columns2
+  Columns2,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -56,8 +58,10 @@ import {
   parseTicketsQuery,
   normalizeTicketsDeepLink,
   filterTicketsByDeepLink,
-  describeStationFilter
+  describeStationFilter,
+  newTicketLocation
 } from '~/utils/deepLinkQueries'
+import { parseTicketsViewState, ticketsViewQuery, sameQuery, type TicketsMetricFilter } from '~/utils/ticketsViewState'
 import { parseQrUri } from '~/utils/qrActionGenerator'
 import { authClient } from '~/utils/auth-client'
 import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/maintenance'
@@ -91,9 +95,40 @@ const {
 } = useMaintenance()
 
 // ── View Modes & Layout ────────────────────────────────────────────────────
-const activeViewMode = ref<'list' | 'kanban' | 'resolved'>('list')
+// View, search, tags, metric filter and split mode start from the URL and are written back to it
+// (`router.replace`), so Back from a ticket, a reload or a shared link returns to the same board.
+const initialView = parseTicketsViewState(route.query)
+const activeViewMode = ref<'list' | 'kanban' | 'resolved'>(initialView.view)
 const fillMode = ref<'outline' | 'semi-filled' | 'filled'>('semi-filled')
-const splitView = ref(false)
+const splitView = ref(initialView.split)
+const searchText = ref(initialView.search)
+/**
+ * The side panel opens on a ticket click in Split mode and always on the kanban board (a card opens
+ * beside the board instead of leaving it); the list without Split opens the full ticket page.
+ */
+const panelMode = computed(() => splitView.value || activeViewMode.value === 'kanban')
+
+// ── Summary (metric tiles and stoppage analytics) ──────────────────────────
+// Collapsed to one line by default so the list starts near the top; the choice is remembered per browser.
+const SUMMARY_STORAGE_KEY = 'heimdall.tickets.summaryOpen'
+const showSummary = ref(false)
+onMounted(() => {
+  try {
+    showSummary.value = localStorage.getItem(SUMMARY_STORAGE_KEY) === '1'
+  } catch {
+    // Blocked storage: the summary stays collapsed.
+  }
+})
+function toggleSummary() {
+  showSummary.value = !showSummary.value
+  try {
+    localStorage.setItem(SUMMARY_STORAGE_KEY, showSummary.value ? '1' : '0')
+  } catch {
+    // The choice just does not survive a reload.
+  }
+}
+const summaryOpenCount = computed(() =>
+  (metrics.value?.openCount || 0) + (metrics.value?.inProgressCount || 0) + (metrics.value?.pendingCount || 0))
 
 // ── Feature Flags ──────────────────────────────────────────────────────────
 
@@ -102,10 +137,10 @@ const showQrScanner = ref(false)
 const showQrGeneratorModal = ref(false)
 
 // ── Tag Filtering ──────────────────────────────────────────────────────────
-const selectedTags = ref<string[]>([])
+const selectedTags = ref<string[]>(initialView.tags)
 
 // ── Metric Filter from Hero Cards ──────────────────────────────────────────
-const activeMetricFilter = ref<'open' | 'critical' | 'pending' | 'escalated' | 'overdue' | 'resolved' | 'sla' | null>(null)
+const activeMetricFilter = ref<TicketsMetricFilter | null>(initialView.metric)
 
 const activeMetricFilterLabel = computed(() => {
   switch (activeMetricFilter.value) {
@@ -140,6 +175,7 @@ const clearMetricFilter = () => {
 const resetPageFilters = () => {
   activeMetricFilter.value = null
   selectedTags.value = []
+  searchText.value = ''
   activeViewMode.value = 'list'
   selectedTicket.value = null
   router.push('/dashboard/tickets')
@@ -172,12 +208,42 @@ watch(() => [route.query, tickets.value], () => {
     const match = tickets.value.find(t => t.id === q.ticketId)
     if (match) {
       selectedTicket.value = match
-      if (!splitView.value) {
-        router.push(`/dashboard/tickets/${q.ticketId}`)
+      if (!panelMode.value) {
+        // replace: Back from the ticket must not land on ?ticketId= and bounce forward again
+        router.replace(`/dashboard/tickets/${q.ticketId}`)
       }
     }
   }
 }, { immediate: true })
+
+// ── View state <-> URL ─────────────────────────────────────────────────────
+const viewState = computed(() => ({
+  view: activeViewMode.value,
+  search: searchText.value,
+  tags: selectedTags.value,
+  metric: activeMetricFilter.value,
+  split: splitView.value
+}))
+
+watch([viewState, panelMode, () => selectedTicket.value?.id ?? null], ([state, panel, openId], [, wasPanel]) => {
+  const next = ticketsViewQuery(state, route.query)
+  // The ticket open in the side panel is part of the URL; leaving panel mode closes it.
+  if (panel && openId) next.ticketId = openId
+  else if (panel || wasPanel) delete next.ticketId
+  if (wasPanel && !panel) selectedTicket.value = null
+  if (!sameQuery(route.query, next)) router.replace({ query: next })
+})
+
+// Navigation to the page with another query (the sidebar link, Back between two states) applies it.
+watch(() => route.query, (query) => {
+  const wanted = parseTicketsViewState(query)
+  if (wanted.view !== activeViewMode.value) activeViewMode.value = wanted.view
+  if (wanted.search !== searchText.value) searchText.value = wanted.search
+  if (wanted.tags.join('\u0000') !== selectedTags.value.join('\u0000')) selectedTags.value = wanted.tags
+  if (wanted.metric !== activeMetricFilter.value) activeMetricFilter.value = wanted.metric
+  if (wanted.split !== splitView.value) splitView.value = wanted.split
+  if (panelMode.value && !query.ticketId && selectedTicket.value) selectedTicket.value = null
+})
 
 // ── URL filters (?query= ?stationId= ?handle= ?team= ?technician=) ─────────────
 // The station directory widens station / team matching to every identifier a station is known
@@ -203,6 +269,9 @@ const urlFilterChips = computed(() => {
   if (link.technician) chips.push({ key: 'technician', label: 'Technician', value: link.technician, params: ['technician'] })
   return chips
 })
+
+/** "Report Incident" starts on the station the list is narrowed to. */
+const reportIncidentLocation = computed(() => newTicketLocation(urlFilter.value, stations.value))
 
 const clearUrlFilter = (params: string[]) => {
   const query = { ...route.query }
@@ -267,11 +336,29 @@ const displayedTickets = computed(() => {
 })
 
 // ── Action Handlers ────────────────────────────────────────────────────────
+const workbenchRef = ref<{ focus: () => void } | null>(null)
+// The control that opened the side panel gets the focus back when the panel closes.
+let panelOpener: HTMLElement | null = null
+
 function onSelectTicket(tkt: MaintenanceTicket) {
   selectedTicket.value = tkt
-  if (!splitView.value) {
+  if (!panelMode.value) {
     router.push(`/dashboard/tickets/${tkt.id}`)
+    return
   }
+  if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
+    panelOpener = document.activeElement
+  }
+  nextTick(() => workbenchRef.value?.focus())
+}
+
+function closePanel() {
+  selectedTicket.value = null
+  const opener = panelOpener
+  panelOpener = null
+  nextTick(() => {
+    if (opener && opener.isConnected) opener.focus()
+  })
 }
 
 function onQrScanned(code: string) {
@@ -399,6 +486,7 @@ async function onResumeTicket(ticketId: string) {
         <div class="bg-muted p-0.5 rounded-lg border border-border flex items-center gap-0.5">
           <Button
             variant="ghost"
+            :aria-pressed="activeViewMode === 'list'"
             @click="activeViewMode = 'list'"
             :class="activeViewMode === 'list' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
             class="px-2.5 py-1 rounded-md text-xs font-medium h-7 transition-colors cursor-pointer"
@@ -409,6 +497,7 @@ async function onResumeTicket(ticketId: string) {
 
           <Button
             variant="ghost"
+            :aria-pressed="activeViewMode === 'kanban'"
             @click="activeViewMode = 'kanban'"
             :class="activeViewMode === 'kanban' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
             class="px-2.5 py-1 rounded-md text-xs font-medium h-7 transition-colors cursor-pointer"
@@ -419,6 +508,7 @@ async function onResumeTicket(ticketId: string) {
 
           <Button
             variant="ghost"
+            :aria-pressed="activeViewMode === 'resolved'"
             @click="activeViewMode = 'resolved'"
             :class="activeViewMode === 'resolved' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
             class="px-2.5 py-1 rounded-md text-xs font-medium h-7 transition-colors cursor-pointer"
@@ -427,19 +517,23 @@ async function onResumeTicket(ticketId: string) {
             Resolved Log
           </Button>
 
-          <div class="h-4 w-px bg-border mx-0.5" />
-
-          <Button
-            variant="ghost"
-            @click="splitView = !splitView"
-            :class="splitView ? 'bg-indigo-600 text-white font-bold' : 'text-muted-foreground hover:text-foreground'"
-            class="px-2.5 py-1 rounded-md text-xs font-medium h-7 transition-colors cursor-pointer"
-            title="Toggle split side workbench inspector"
-          >
-            <Columns2 class="w-3.5 h-3.5 mr-1" />
-            Split
-          </Button>
         </div>
+
+        <!-- Split: the list opens tickets in a side panel (the kanban board always does) -->
+        <Button
+          v-if="activeViewMode === 'list'"
+          variant="outline"
+          size="sm"
+          :aria-pressed="splitView"
+          data-testid="tickets-split-toggle"
+          @click="splitView = !splitView"
+          :class="splitView ? 'bg-indigo-600 text-white font-bold border-indigo-600 hover:bg-indigo-500 hover:text-white' : 'border-border bg-card text-muted-foreground hover:text-foreground'"
+          class="px-2.5 rounded-lg text-xs font-medium h-8 transition-colors cursor-pointer"
+          title="Open tickets in a side panel beside the list"
+        >
+          <Columns2 class="w-3.5 h-3.5 mr-1" />
+          Split
+        </Button>
 
         <!-- Compact Settings & Tools Menu -->
         <DropdownMenu>
@@ -535,7 +629,7 @@ async function onResumeTicket(ticketId: string) {
         </Button>
 
         <!-- Primary Action: Dedicated New Incident Page -->
-        <NuxtLink to="/dashboard/tickets/new">
+        <NuxtLink :to="reportIncidentLocation" data-testid="tickets-report-incident">
           <Button
             size="sm"
             class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg px-3.5 h-8 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
@@ -578,14 +672,43 @@ async function onResumeTicket(ticketId: string) {
       @select-ticket="onSelectTicket"
     />
 
+    <!-- Summary: one line by default (the list comes first); the tiles and analytics on request -->
+    <div
+      class="flex flex-wrap items-center gap-x-4 gap-y-1 px-3.5 py-2 bg-card border border-border rounded-lg text-xs"
+      data-testid="tickets-summary"
+    >
+      <template v-if="!ticketsFirstLoad && metrics">
+        <span><strong class="text-foreground">{{ summaryOpenCount }}</strong> <span class="text-muted-foreground">open</span></span>
+        <span><strong class="text-rose-600 dark:text-rose-400">{{ metrics.criticalCount || 0 }}</strong> <span class="text-muted-foreground">critical</span></span>
+        <span><strong class="text-amber-600 dark:text-amber-400">{{ metrics.pendingCount || 0 }}</strong> <span class="text-muted-foreground">pending</span></span>
+        <span><strong class="text-rose-600 dark:text-rose-400">{{ metrics.escalatedCount || 0 }}</strong> <span class="text-muted-foreground">escalated</span></span>
+        <span><span class="text-muted-foreground">SLA</span> <strong class="text-foreground">{{ metrics.slaCompliancePercent != null ? `${metrics.slaCompliancePercent}%` : '—' }}</strong></span>
+      </template>
+      <span v-else class="text-muted-foreground">Summary</span>
+      <button
+        type="button"
+        class="ml-auto inline-flex items-center gap-1 font-medium text-indigo-600 dark:text-indigo-300 hover:text-foreground px-2 py-0.5 rounded hover:bg-muted cursor-pointer"
+        :aria-expanded="showSummary"
+        aria-controls="tickets-summary-detail"
+        data-testid="tickets-summary-toggle"
+        @click="toggleSummary"
+      >
+        <span>{{ showSummary ? 'Hide tiles & analytics' : 'Show tiles & analytics' }}</span>
+        <ChevronUp v-if="showSummary" class="size-3.5" aria-hidden="true" />
+        <ChevronDown v-else class="size-3.5" aria-hidden="true" />
+      </button>
+    </div>
+
     <!-- Metrics Cards Overview -->
-    <SkeletonStatTiles v-if="ticketsFirstLoad" :count="6" grid-class="grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3" />
-    <TicketMetricsOverview
-      v-else
-      :metrics="metrics || undefined"
-      :active-filter="activeMetricFilter"
-      @filter-change="onMetricFilterChange"
-    />
+    <div v-if="showSummary" id="tickets-summary-detail">
+      <SkeletonStatTiles v-if="ticketsFirstLoad" :count="6" grid-class="grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3" />
+      <TicketMetricsOverview
+        v-else
+        :metrics="metrics || undefined"
+        :active-filter="activeMetricFilter"
+        @filter-change="onMetricFilterChange"
+      />
+    </div>
 
     <!-- Active Metric Filter Chip Bar -->
     <div
@@ -633,7 +756,7 @@ async function onResumeTicket(ticketId: string) {
     </div>
 
     <!-- Tag Cloud Filter Bar -->
-    <div v-if="availableTags.length > 0" class="p-3 bg-card border border-border rounded-lg">
+    <div v-if="availableTags.length > 0" class="px-3 py-2 bg-card border border-border rounded-lg">
       <TagFilterBar
         :available-tags="availableTags"
         :selected-tags="selectedTags"
@@ -646,11 +769,12 @@ async function onResumeTicket(ticketId: string) {
       <!-- Master View: List, Kanban, or Resolved Log -->
       <div
         class="transition-colors duration-200"
-        :class="selectedTicket && splitView ? 'col-span-12 lg:col-span-7 xl:col-span-8' : 'col-span-12'"
+        :class="selectedTicket && panelMode ? 'col-span-12 lg:col-span-7 xl:col-span-8' : 'col-span-12'"
       >
         <SkeletonTable v-if="ticketsFirstLoad" :columns="6" :toolbar="false" />
         <template v-else-if="activeViewMode === 'list'">
           <TicketList
+            v-model:search="searchText"
             :tickets="displayedTickets"
             :paged="serverPaging"
             :loading="isLoading"
@@ -662,6 +786,7 @@ async function onResumeTicket(ticketId: string) {
 
         <template v-else-if="activeViewMode === 'kanban'">
           <TicketKanbanBoard
+            v-model:search="searchText"
             :tickets="displayedTickets"
             :paged="serverPaging"
             :fill-mode="fillMode"
@@ -683,12 +808,13 @@ async function onResumeTicket(ticketId: string) {
 
       <!-- Detail Inspector Pane: Split Workbench Inspector (Zero Pop-ups, Zero Overlays) -->
       <div
-        v-if="selectedTicket && splitView"
+        v-if="selectedTicket && panelMode"
         class="col-span-12 lg:col-span-5 xl:col-span-4 sticky top-4"
       >
         <TicketDetailWorkbench
+          ref="workbenchRef"
           :ticket="selectedTicket"
-          @close="selectedTicket = null"
+          @close="closePanel"
           @updated="fetchTickets"
         />
       </div>
