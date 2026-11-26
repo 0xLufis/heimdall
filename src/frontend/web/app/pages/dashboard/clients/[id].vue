@@ -283,6 +283,13 @@ const pluginSort = ref<TableSort | null>({ key: 'name', dir: 'asc' })
 const pluginControlBlocked = computed(() => controller.value && !mayControlClientPc(controller.value.organizationId, canAdministerSystem.value)
   ? ORGANIZATIONLESS_CONTROL_HINT
   : '')
+// Send command follows the backend (AgentCommandController): EndpointConfigManagement, and on a client PC without an
+// organisation system administrators only. The button used to be enabled for a controls engineer on the shared PC,
+// where the backend refuses (review r10); the commands list answers such a tenant 404, so it is not asked.
+const commandBlockedReason = computed(() => {
+  if (!canManageEndpoints.value) return RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT
+  return pluginControlBlocked.value
+})
 const pluginColumnsShown = computed<DataTableColumn<ReportedPlugin>[]>(() => canManageEndpoints.value
   ? [...pluginColumns, { key: 'controls', label: 'Controls', class: 'whitespace-nowrap' }]
   : pluginColumns)
@@ -365,11 +372,12 @@ const eventEntries = computed<TimelineEntry[]>(() => events.value.map(e => ({
 })))
 
 // ── Commands queued for the agent (GET /api/v1/AgentCommand/{id}) ──────────
-// `available`: listed; `forbidden`: the role lacks endpoint configuration (403); `missing`: 404, a
-// backend without the route: the section is left out and the tab shows the events as before.
+// `available`: listed; `forbidden`: the role lacks endpoint configuration (403); `failed`: anything else, a 404
+// included (it used to hide the section silently, review r10: the list failed on a shared client PC with no message).
 const commands = ref<AgentCommandItem[]>([])
 const commandFilter = ref<CommandFilter>('all')
-const commandsState = ref<'loading' | 'available' | 'forbidden' | 'missing' | 'failed'>('loading')
+const commandsState = ref<'loading' | 'available' | 'forbidden' | 'failed'>('loading')
+const commandsError = ref('')
 let commandsSeq = 0
 async function loadCommands() {
   const id = controllerId.value
@@ -384,7 +392,11 @@ async function loadCommands() {
     if (seq !== commandsSeq) return
     const status = asFetchError(caught)?.statusCode
     commands.value = []
-    commandsState.value = status === 403 || status === 401 ? 'forbidden' : status === 404 ? 'missing' : 'failed'
+    commandsState.value = status === 403 || status === 401 ? 'forbidden' : 'failed'
+    // The backend answers a tenant 404 for a client PC without an organisation (it may belong to any organisation).
+    commandsError.value = status === 404 && controller.value && !controller.value.organizationId
+      ? 'This client PC has no organisation: its commands are listed for platform administrators only.'
+      : fetchErrorMessage(caught, 'The commands could not be loaded.')
   }
 }
 const commandRows = computed(() => sortCommands(commands.value))
@@ -553,8 +565,8 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
               <Eye class="size-3.5" />Remote view
             </Button>
           </RbacTooltip>
-          <RbacTooltip :disabled="!canManageEndpoints" :tooltip="RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT">
-            <Button size="sm" variant="outline" class="h-8 gap-1.5 cursor-pointer" :disabled="!canManageEndpoints" data-testid="controller-command" @click="commandOpen = true">
+          <RbacTooltip :disabled="!!commandBlockedReason" :tooltip="commandBlockedReason">
+            <Button size="sm" variant="outline" class="h-8 gap-1.5 cursor-pointer" :disabled="!!commandBlockedReason" data-testid="controller-command" @click="commandOpen = true">
               <Send class="size-3.5" />Send command
             </Button>
           </RbacTooltip>
@@ -734,12 +746,11 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
         <!-- Commands and events -->
         <div v-else id="controller-panel-commands" role="tabpanel" aria-labelledby="controller-tab-commands" class="space-y-6">
           <PageSection title="Send a command" description="Configuration updates and file checks are signed by the backend and delivered to the agent.">
-            <RbacTooltip :disabled="!canManageEndpoints" :tooltip="RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT">
-              <Button size="sm" class="h-8 gap-1.5 cursor-pointer" :disabled="!canManageEndpoints" @click="commandOpen = true"><Send class="size-3.5" />Send command</Button>
+            <RbacTooltip :disabled="!!commandBlockedReason" :tooltip="commandBlockedReason">
+              <Button size="sm" class="h-8 gap-1.5 cursor-pointer" :disabled="!!commandBlockedReason" @click="commandOpen = true"><Send class="size-3.5" />Send command</Button>
             </RbacTooltip>
           </PageSection>
           <PageSection
-            v-if="commandsState !== 'missing'"
             title="Commands"
             :count="commandsState === 'available' ? commandRows.length : null"
             description="Signed commands queued for this agent, queued ones first (latest 50). The agent picks a command up with its next contact and then reports whether it ran it; commands of an agent too old to report that stay Delivered."
@@ -753,7 +764,7 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
             <p v-else-if="commandsState === 'forbidden'" class="px-4 py-6 text-sm text-muted-foreground" data-testid="controller-commands-forbidden">
               Your role cannot see this agent's commands. The list needs endpoint configuration: engineering roles and platform administrators.
             </p>
-            <p v-else-if="commandsState === 'failed'" class="px-4 py-6 text-sm text-muted-foreground" data-testid="controller-commands-failed">The commands could not be loaded.</p>
+            <p v-else-if="commandsState === 'failed'" class="px-4 py-6 text-sm text-muted-foreground" data-testid="controller-commands-failed" role="alert">{{ commandsError || 'The commands could not be loaded.' }}</p>
             <DataTable
               v-else
               :columns="commandColumns"

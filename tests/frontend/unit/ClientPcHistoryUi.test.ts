@@ -23,13 +23,15 @@ vi.mock('~/components/controllers/ControllerCommandModal.vue', () => probe('Comm
 vi.mock('~/components/controllers/RemoteQuickViewModal.vue', () => probe('RemoteModal', ['controller', 'open']))
 vi.mock('~/components/diagnostics/AgentCrashReportsPanel.vue', () => probe('CrashReports', ['clientPcId']))
 vi.mock('~/components/dashboard/MapPinningDialog.vue', () => probe('PinDialog', ['open']))
+const authSession = vi.hoisted(() => ({ current: null as null | Record<string, { value: unknown }> }))
 vi.mock('~/composables/useAuthSession', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   const { ref: vueRef } = await import('vue')
   const session = {
     user: vueRef({ id: 'u-admin', name: 'Admin' }), userRole: vueRef('system_admin'), dedicationTier: vueRef('manager'), simulatedPersona: vueRef(null),
-    canManageEndpoints: vueRef(true), canExecuteRemote: vueRef(true), isAdmin: vueRef(true), isSystemAdmin: vueRef(true)
+    canManageEndpoints: vueRef(true), canExecuteRemote: vueRef(true), isAdmin: vueRef(true), isSystemAdmin: vueRef(true), canAdministerSystem: vueRef(true)
   }
+  authSession.current = session
   return { ...actual, useAuthSession: () => session }
 })
 vi.mock('~/services/maintenance', () => ({ getMaintenanceService: () => ({ subscribeToEvents: () => () => {} }) }))
@@ -305,7 +307,21 @@ describe('client PC page: history and commands', () => {
     expect(wrapper.get('[data-testid="controller-commands"]').text()).toContain('No queued command.')
   })
 
-  it('403 shows a no-access note, 404 leaves the section out; the events stay', async () => {
+  it('Send command follows the backend on a client PC without an organisation: system administrators only (review r10)', async () => {
+    controller.organizationId = null
+    authSession.current!.canAdministerSystem!.value = false
+    try {
+      const wrapper = await page(`/dashboard/clients/${CTRL}?tab=commands`)
+      expect(wrapper.get('[data-testid="controller-command"]').attributes('disabled')).toBeDefined()
+      commandsAnswer = notFound
+      const shared = await page(`/dashboard/clients/${CTRL}?tab=commands`)
+      expect(shared.get('[data-testid="controller-commands-failed"]').text()).toMatch(/no organisation/)
+    } finally {
+      authSession.current!.canAdministerSystem!.value = true
+    }
+  })
+
+  it('403 shows a no-access note, 404 an error message (no longer a silently missing section); the events stay', async () => {
     commandsAnswer = () => Promise.reject({ statusCode: 403, data: { message: 'Forbidden' } })
     const forbidden = await page(`/dashboard/clients/${CTRL}?tab=commands`)
     expect(forbidden.get('[data-testid="controller-commands-forbidden"]').text()).toMatch(/Your role cannot see this agent's commands/)
@@ -314,7 +330,8 @@ describe('client PC page: history and commands', () => {
 
     commandsAnswer = notFound
     const missing = await page(`/dashboard/clients/${CTRL}?tab=commands`)
-    expect(missing.find('[data-testid="controller-commands"]').exists()).toBe(false)
+    expect(missing.find('[data-testid="controller-commands"]').exists()).toBe(true)
+    expect(missing.get('[data-testid="controller-commands-failed"]').attributes('role')).toBe('alert')
     expect(missing.text()).toContain('Agent started')
   })
 })

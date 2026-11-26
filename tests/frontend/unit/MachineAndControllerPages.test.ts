@@ -33,7 +33,7 @@ vi.mock('~/composables/useAuthSession', async (importOriginal) => {
   const { ref: vueRef } = await import('vue')
   const session = {
     user: vueRef({ id: 'u-admin', name: 'Admin' }), userRole: vueRef('system_admin'), dedicationTier: vueRef('manager'), simulatedPersona: vueRef(null),
-    canManageEndpoints: vueRef(true), canExecuteRemote: vueRef(true), isAdmin: vueRef(true), isSystemAdmin: vueRef(true)
+    canManageEndpoints: vueRef(true), canExecuteRemote: vueRef(true), isAdmin: vueRef(true), isSystemAdmin: vueRef(true), canAdministerSystem: vueRef(true)
   }
   return { ...actual, useAuthSession: () => session }
 })

@@ -11,9 +11,9 @@ export const RBAC_TOOLTIPS = {
   SYSTEM_GOVERNANCE: 'Requires System Administrator or Platform Administrator privilege. The Plant Director has plant data access without system administration.',
   IT_ADMIN: 'Requires IT Infrastructure Administrator or System Administrator privilege.',
   USER_MANAGEMENT: 'Requires Engineering Administrator or System Administrator privilege.',
-  ENDPOINT_MANAGEMENT: 'Requires Engineering Administrator, Controls Engineer, or System Administrator privilege.',
+  ENDPOINT_MANAGEMENT: policyRolesTooltip('EndpointConfigManagement', 'change endpoint configuration or queue configuration commands'),
   // The backend's RemoteExecution policy (Program.cs): Controls Engineers do not hold it.
-  REMOTE_EXECUTION: policyRolesTooltip('RemoteExecution', 'open remote access or send remote commands'),
+  REMOTE_EXECUTION: policyRolesTooltip('RemoteExecution', 'open remote access or run file checks'),
   LINE_STOP: 'Requires Operative Planner, Plant Director, or Plant Engineering Manager privilege to initiate line stops.',
   ORGANIZATION_MANAGEMENT: 'Requires a platform administrator, the Plant Director, a manager role or the "Manage organizations" permission.',
   PLUGIN_MANAGEMENT: policyRolesTooltip('PluginManagement', 'register and push agent plugins'),
