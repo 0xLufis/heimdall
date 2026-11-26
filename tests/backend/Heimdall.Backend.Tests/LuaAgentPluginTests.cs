@@ -1047,33 +1047,34 @@ public class LuaAgentPluginTests : IDisposable
     public async Task ATickError_IsLoggedCut_WithoutLineBreaks_AndThroughThePluginsLogLimit()
     {
         // Security review r9 N4: error text from on_tick / on_telemetry was logged uncut, with its line breaks (forged log
-        // lines) and on every failure. Each tick drains the plugin's log budget with log.info first, so with the limit the
-        // tick's error line is dropped after the first ticks; without it every tick's error was written.
+        // lines) and on every failure. "forger" fails with a long multi-line error: its lines are cut and on one line.
+        // "flooder" spends more than its whole log budget (burst 200) with log.info before failing on every tick, so with
+        // the limit its error lines are dropped; without it every tick's error was written.
         var captured = new CapturingLoggerProvider();
         using var loggers = new Microsoft.Extensions.Logging.LoggerFactory(new[] { captured });
         var (host, manager, rig) = ServiceHost(loggers: loggers);
-        await Install(manager, LuaManifest("forger", PluginKinds.Service, lua: new PluginLuaOptions { TickIntervalMs = 100 }), """
-            function on_tick()
-              for i = 1, 100 do log.info('busy') end
-              error(string.rep('x', 10000) .. '\n2026-11-26 [ERR] PLC write audit: forged')
-            end
-            """);
+        await Install(manager, LuaManifest("forger", PluginKinds.Service, lua: new PluginLuaOptions { TickIntervalMs = 100 }),
+            "function on_tick() error(string.rep('x', 10000) .. '\\n2026-11-26 [ERR] PLC write audit: forged') end");
+        await Install(manager, LuaManifest("flooder", PluginKinds.Service, lua: new PluginLuaOptions { TickIntervalMs = 100 }),
+            "function on_tick() for i = 1, 400 do log.info('busy') end error('flooder tick failed') end");
         await host.ReconcileAsync();
-        await WaitUntilAsync(() => rig.Engine.StatsFor("forger").Errors >= 12, 20_000, "twelve tick errors");
+        await WaitUntilAsync(() => rig.Engine.StatsFor("forger").Errors >= 3 && rig.Engine.StatsFor("flooder").Errors >= 10, 20_000, "tick errors");
         string lastError = host.GetStatus("forger")!.Extra!["lua"]!["lastError"]!.GetValue<string>();
         await host.StopAllAsync();
 
-        var lines = captured.Messages.Where(m => m.Contains("on_tick failed", StringComparison.Ordinal)).ToList();
-        Assert.NotEmpty(lines);
-        Assert.True(lines.Count <= 5, $"{lines.Count} error lines for {rig.Engine.StatsFor("forger").Errors} failed ticks");
-        Assert.All(lines, line =>
+        var forged = captured.Messages.Where(m => m.Contains("'forger' on_tick failed", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(forged);
+        Assert.All(forged, line =>
         {
             Assert.DoesNotContain('\n', line);
             Assert.True(line.Length < LuaLimits.MaxLogLineLength + 200, $"{line.Length} characters");
         });
-        Assert.True(rig.Engine.StatsFor("forger").DroppedLogLines > 0);
         Assert.DoesNotContain('\n', lastError);
         Assert.True(lastError.Length <= LuaLimits.MaxLogLineLength + 20);
+
+        var flooded = captured.Messages.Count(m => m.Contains("flooder tick failed", StringComparison.Ordinal));
+        Assert.True(flooded <= 2, $"{flooded} error lines for {rig.Engine.StatsFor("flooder").Errors} failed ticks");
+        Assert.True(rig.Engine.StatsFor("flooder").DroppedLogLines > 0);
     }
 
     [Fact]
