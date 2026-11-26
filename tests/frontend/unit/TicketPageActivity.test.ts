@@ -25,11 +25,34 @@ describe('ticket timeline and mentions (E8, E10)', () => {
       comments: [{ id: 'c1', createdAt: '2026-11-26T08:15:00Z' }]
     })
     expect(entries.map(e => e.kind === 'event' ? e.title : 'note')).toEqual([
-      'Reported', 'Work started', 'note', 'Escalated', 'Status InProgress → Closed', 'Resolved'
+      'Reported', 'Work started', 'note', 'Escalated', 'Status In progress → Closed', 'Resolved'
     ])
     expect(entries[0]).toMatchObject({ by: 'Ada Ampere' })
     // Only what the ticket records: no started / resolved event without their timestamps.
     expect(ticketTimeline({ createdAt: '2026-11-26T08:00:00Z', comments: [] }).map(e => e.id)).toEqual(['created'])
+  })
+
+  it('lists the status changes the backend records, with time and author (E10)', async () => {
+    const { mapBackendTicketToStore } = await import('~~/server/utils/ticketsStore')
+    // The backend's ticket as GET /api/v1/tickets/{id} answers it: changeHistory is a JSON string (TicketAuditTrail).
+    const ticket = mapBackendTicketToStore({
+      id: 't-1',
+      title: 'Nozzle',
+      createdAt: '2026-11-26T08:00:00Z',
+      createdBy: 'Ada Ampere',
+      status: 'Pending',
+      changeHistory: JSON.stringify([
+        { id: 'a', timestamp: '2026-11-26T08:05:00Z', changedBy: 'Ada Ampere', field: 'status', oldValue: 'Open', newValue: 'InProgress', note: 'Status changed' },
+        { id: 'b', timestamp: '2026-11-26T08:30:00Z', changedBy: 'Hugo Hertz', field: 'status', oldValue: 'InProgress', newValue: 'Pending', note: 'Status changed' }
+      ])
+    })
+    const events = ticketTimeline({ ...ticket, comments: [] }).filter(e => e.kind === 'event') as Array<{ title: string, by: string | null, at: string, detail: string | null }>
+    expect(events.map(e => [e.title, e.by, e.at])).toEqual([
+      ['Reported', 'Ada Ampere', '2026-11-26T08:00:00Z'],
+      ['Status Open → In progress', 'Ada Ampere', '2026-11-26T08:05:00Z'],
+      ['Status In progress → Pending', 'Hugo Hertz', '2026-11-26T08:30:00Z']
+    ])
+    expect(events.every(e => e.detail === null)).toBe(true)
   })
 
   it('shows mention tokens as plain names', () => {

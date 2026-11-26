@@ -601,9 +601,12 @@ export function editTicketWithHistoryInStore(
   if (!ticket.changeHistory) ticket.changeHistory = []
 
   const now = new Date().toISOString()
+  // No 'status' and no line-stop duration: the backend records those changes itself, with the caller (PATCH
+  // /status, a line-stop correction through PUT), and the next read brings its entries; a local copy would show
+  // each change twice until then.
   const trackedFields = [
-    'title', 'description', 'responsibleDepartment', 'priority', 'status',
-    'isLineStop', 'lineStopDurationMinutes', 'createdAt', 'tags', 'pendingReason', 'pendingDetails'
+    'title', 'description', 'responsibleDepartment', 'priority',
+    'isLineStop', 'createdAt', 'tags', 'pendingReason', 'pendingDetails'
   ] as const
 
   for (const field of trackedFields) {

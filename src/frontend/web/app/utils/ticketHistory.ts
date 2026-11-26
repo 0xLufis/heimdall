@@ -5,6 +5,11 @@
  * linked one) and `linkedTaskBlocksClosure` (`blocking` / `not blocking`).
  */
 
+import { ticketStatus } from './stationStatus'
+
+/** The note the backend writes on every status change (`PATCH /status`); it says nothing the title does not. */
+const GENERIC_STATUS_NOTE = 'Status changed'
+
 const FIELD_LABELS: Record<string, string> = {
   linkedTask: 'linked task',
   linkedTaskBlocksClosure: 'linked task blocks closure'
@@ -47,8 +52,9 @@ export interface TimelineTicket<C extends TimelineComment = TimelineComment> {
 /**
  * The ticket's notes and the events its own data records, oldest first: reported (`createdAt`), work started
  * (`startedAt`), last resolved or closed (`resolvedAt`), the current escalation and its end, and every change
- * history entry (status changes the backend recorded, task links). Nothing is inferred: a status change the backend
- * did not record does not appear.
+ * history entry. The backend records every status change (`PATCH /status`, the closing endpoints, auto-close) with
+ * the caller and the time, so Start, Pending, Resolve, Close and Reopen each appear with their author; statuses are
+ * shown by their labels (`ticketStatus`). Nothing is inferred: a change the backend did not record does not appear.
  */
 export function ticketTimeline<C extends TimelineComment>(ticket: TimelineTicket<C>): Array<TicketTimelineEntry<C>> {
   const entries: Array<TicketTimelineEntry<C>> = []
@@ -62,10 +68,13 @@ export function ticketTimeline<C extends TimelineComment>(ticket: TimelineTicket
   event('deescalated', ticket.escalationClosedAt, 'Escalation ended', ticket.escalationClosedBy)
   for (const [i, change] of (ticket.changeHistory ?? []).entries()) {
     const field = historyFieldLabel(change.field)
-    const title = change.field === 'status'
-      ? `Status ${historyValueText(change.oldValue)} → ${historyValueText(change.newValue)}`
+    const isStatus = change.field === 'status'
+    const statusText = (value: unknown) => (value === null || value === undefined || value === '' ? 'none' : ticketStatus(String(value)).label)
+    const title = isStatus
+      ? `Status ${statusText(change.oldValue)} → ${statusText(change.newValue)}`
       : `Changed ${field}: ${historyValueText(change.oldValue)} → ${historyValueText(change.newValue)}`
-    event(`change-${change.id ?? i}`, change.timestamp, title, change.changedBy, change.note)
+    const detail = isStatus && change.note === GENERIC_STATUS_NOTE ? null : change.note
+    event(`change-${change.id ?? i}`, change.timestamp, title, change.changedBy, detail)
   }
   for (const comment of ticket.comments ?? []) {
     if (comment.createdAt) entries.push({ kind: 'comment', id: `comment-${comment.id}`, at: comment.createdAt, comment })
