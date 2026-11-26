@@ -77,6 +77,7 @@ const filterOptions: ChoiceOption<string>[] = [
             :model-value="activeView"
             :options="viewOptions"
             aria-label="View"
+            compact-on-phone
             class="w-max"
             @update:model-value="emit('update:activeView', $event)"
           />

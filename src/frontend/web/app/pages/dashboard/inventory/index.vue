@@ -291,7 +291,8 @@ onInventoryUpdate((change) => {
         </p>
       </div>
 
-      <div class="flex items-center gap-2.5">
+      <!-- Wraps on a phone instead of pushing the last actions off-screen. -->
+      <div class="flex flex-wrap items-center gap-2.5">
         <!-- Currency Selector -->
         <div class="flex items-center p-0.5 bg-muted/40 border border-border rounded-lg">
           <button

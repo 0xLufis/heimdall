@@ -376,14 +376,15 @@ function handleImportJson(event: Event) {
       <!-- Main Workspace: Split Tabs for Designer, JSON Recipe, and Live Simulator -->
       <Card class="bg-card border-border rounded-lg">
         <CardHeader class="p-4 sm:p-5 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div class="flex items-center gap-3">
-            <div class="bg-muted/60 p-1 rounded-lg border border-border flex gap-1">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="bg-muted/60 p-1 rounded-lg border border-border flex flex-wrap gap-1">
               <Button
                 variant="ghost"
                 size="sm"
                 @click="activeTab = 'designer'"
                 :class="activeTab === 'designer' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
-                class="rounded-md text-xs font-medium px-3 h-8"
+                :aria-pressed="activeTab === 'designer'"
+                class="rounded-md text-xs font-medium px-2 sm:px-3 h-8"
               >
                 <Sliders class="size-3.5 mr-1.5" />
                 Recipe Designer
@@ -393,7 +394,8 @@ function handleImportJson(event: Event) {
                 size="sm"
                 @click="activeTab = 'json'"
                 :class="activeTab === 'json' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
-                class="rounded-md text-xs font-medium px-3 h-8"
+                :aria-pressed="activeTab === 'json'"
+                class="rounded-md text-xs font-medium px-2 sm:px-3 h-8"
               >
                 <Code class="size-3.5 mr-1.5" />
                 JSON Schema
@@ -405,7 +407,8 @@ function handleImportJson(event: Event) {
                 data-testid="template-simulator-tab"
                 @click="activeTab = 'simulator'; if (!simulationOutput) runSimulation()"
                 :class="activeTab === 'simulator' ? 'bg-indigo-600 text-white' : 'text-muted-foreground hover:text-foreground'"
-                class="rounded-md text-xs font-medium px-3 h-8"
+                :aria-pressed="activeTab === 'simulator'"
+                class="rounded-md text-xs font-medium px-2 sm:px-3 h-8"
               >
                 <Play class="size-3.5 mr-1.5" />
                 Live Simulator

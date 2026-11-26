@@ -25,6 +25,11 @@ const props = withDefaults(defineProps<{
   block?: boolean
   /** Render icons only; each option then needs `title` (or its label is used) for the accessible name. */
   iconOnly?: boolean
+  /**
+   * Icons only below the `sm` breakpoint (a phone), labels from `sm` up. The label stays in the DOM as screen-reader
+   * text and becomes the tooltip, so every segment keeps its name. Options need icons.
+   */
+  compactOnPhone?: boolean
   disabled?: boolean
   ariaLabel?: string
   class?: HTMLAttributes['class']
@@ -32,6 +37,7 @@ const props = withDefaults(defineProps<{
   size: 'md',
   block: false,
   iconOnly: false,
+  compactOnPhone: false,
   disabled: false
 })
 
@@ -98,7 +104,7 @@ const sizeClass = computed(() => ({
       data-slot="segmented-control-item"
       :aria-checked="option.value === modelValue"
       :aria-label="iconOnly ? (option.title || option.label) : undefined"
-      :title="option.title || (iconOnly ? option.label : undefined)"
+      :title="option.title || (iconOnly || compactOnPhone ? option.label : undefined)"
       :data-state="option.value === modelValue ? 'on' : 'off'"
       :data-testid="option.testId"
       :disabled="disabled || option.disabled"
@@ -118,7 +124,7 @@ const sizeClass = computed(() => ({
     >
       <slot name="option" :option="option" :active="option.value === modelValue">
         <component :is="option.icon" v-if="option.icon" class="size-3.5 shrink-0" aria-hidden="true" />
-        <span v-if="!iconOnly" class="truncate">{{ option.label }}</span>
+        <span v-if="!iconOnly" :class="compactOnPhone ? 'truncate max-sm:sr-only' : 'truncate'">{{ option.label }}</span>
       </slot>
     </button>
   </div>

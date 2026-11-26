@@ -10,7 +10,7 @@ import { ChipGroup } from '@/components/ui/chip'
 import { RefreshCcwIcon, UserPlusIcon, SearchIcon, ShieldAlertIcon, FingerprintIcon, Users } from 'lucide-vue-next'
 import { useRbacPermission } from '~/composables/useRbacPermission'
 import { useAuthSession } from '~/composables/useAuthSession'
-import { HEIMDALL_ROLES, grantableRoles } from '~/utils/roles'
+import { HEIMDALL_ROLES, grantableRoles, roleLabel } from '~/utils/roles'
 import { parseUsersQuery } from '~/utils/deepLinkQueries'
 import { asFetchError } from '~/utils/fetchError'
 import { useInitialLoad } from '~/composables/useInitialLoad'
@@ -185,13 +185,14 @@ onMounted(() => {
           <Input
             v-model="searchQuery"
             placeholder="Search by name, email, or identifier..."
+            aria-label="Search users"
             class="w-full pl-9 pr-3 h-8 bg-background border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground"
           />
         </div>
-        <div class="flex items-center gap-2 w-full md:w-auto">
+        <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <SearchableSelect
             v-model="roleFilter"
-            :options="[{ id: 'all', label: 'All Roles' }, ...availableRoles.map(role => ({ id: role, label: role }))]"
+            :options="[{ id: 'all', label: 'All Roles' }, ...availableRoles.map(role => ({ id: role, label: roleLabel(role) }))]"
             size="sm"
             class="w-full md:w-44"
             aria-label="Role"

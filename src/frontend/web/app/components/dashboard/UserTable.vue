@@ -60,9 +60,11 @@ function onRoleMenuOpenChange(userId: string, open: boolean) {
       </div>
     </div>
 
-    <div class="overflow-x-auto">
-      <Table>
-        <TableHeader class="bg-muted/50 border-b border-border">
+    <!-- Below 640 px each user is a block (identity first, then labelled role, status, metadata and actions), as
+         DataTable stacks: the five columns did not fit a phone and the role and actions were out of reach. -->
+    <div class="sm:overflow-x-auto">
+      <Table class="max-sm:block">
+        <TableHeader class="bg-muted/50 border-b border-border max-sm:hidden">
           <TableRow class="border-b border-border hover:bg-transparent">
             <TableHead class="px-4 py-3 text-xs text-muted-foreground uppercase tracking-wide font-semibold">Identity</TableHead>
             <TableHead class="px-4 py-3 text-xs text-muted-foreground uppercase tracking-wide font-semibold">Access Level</TableHead>
@@ -71,12 +73,13 @@ function onRoleMenuOpenChange(userId: string, open: boolean) {
             <TableHead class="px-4 py-3 text-xs text-muted-foreground uppercase tracking-wide font-semibold text-right">Actions</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody class="divide-y divide-border">
-          <TableRow v-for="user in users" :key="user.id" v-ctx:user="user" class="group hover:bg-muted/50 transition-colors border-b border-border">
-            <TableCell class="px-4 py-3">
+        <TableBody class="divide-y divide-border max-sm:block">
+          <TableRow v-for="user in users" :key="user.id" v-ctx:user="user" class="group hover:bg-muted/50 transition-colors border-b border-border max-sm:block max-sm:px-3 max-sm:py-2.5">
+            <TableCell class="px-4 py-3 max-sm:block max-sm:px-0 max-sm:py-1">
               <DashboardUserAvatar :name="user.name" :email="user.email" />
             </TableCell>
-            <TableCell class="px-4 py-3">
+            <TableCell class="px-4 py-3 max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 max-sm:px-0 max-sm:py-1">
+              <span class="sm:hidden text-2xs font-medium uppercase tracking-wide text-muted-foreground">Access level</span>
               <!-- One role display per row: the picker where the signed-in user may change the role, else the badge
                    with the reason as a tooltip. -->
               <div class="flex items-center gap-2">
@@ -117,7 +120,8 @@ function onRoleMenuOpenChange(userId: string, open: boolean) {
                 </template>
               </div>
             </TableCell>
-            <TableCell class="px-4 py-3 text-xs font-medium">
+            <TableCell class="px-4 py-3 text-xs font-medium max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 max-sm:px-0 max-sm:py-1">
+              <span class="sm:hidden text-2xs font-medium uppercase tracking-wide text-muted-foreground">Account health</span>
               <div v-if="user.banned" class="text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
                 <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
                 Suspended
@@ -127,11 +131,11 @@ function onRoleMenuOpenChange(userId: string, open: boolean) {
                 Active
               </div>
             </TableCell>
-            <TableCell class="px-4 py-3">
-              <div class="text-2xs text-muted-foreground font-medium">Active since</div>
+            <TableCell class="px-4 py-3 max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 max-sm:px-0 max-sm:py-1">
+              <div class="text-2xs text-muted-foreground font-medium max-sm:uppercase max-sm:tracking-wide">Active since</div>
               <div class="text-xs text-foreground font-medium">{{ formatDate(user.createdAt) }}</div>
             </TableCell>
-            <TableCell class="px-4 py-3 text-right">
+            <TableCell class="px-4 py-3 text-right max-sm:block max-sm:px-0 max-sm:py-1">
               <div class="flex items-center justify-end gap-1">
                 <Button
                   variant="ghost"
@@ -139,6 +143,7 @@ function onRoleMenuOpenChange(userId: string, open: boolean) {
                   @click="navigateTo(`/dashboard/users/${user.id}`)"
                   class="size-8 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg"
                   title="View User Profile"
+                  :aria-label="`View the profile of ${user.name || user.email}`"
                 >
                   <Eye class="size-4" />
                 </Button>
@@ -151,6 +156,7 @@ function onRoleMenuOpenChange(userId: string, open: boolean) {
                     @click="canManageUsers && $emit('ban-user', user.id)"
                     class="size-8 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 rounded-lg disabled:opacity-40 disabled:pointer-events-none"
                     title="Suspend Account"
+                    :aria-label="`Suspend the account of ${user.name || user.email}`"
                   >
                     <Ban class="size-4" />
                   </Button>
@@ -162,6 +168,7 @@ function onRoleMenuOpenChange(userId: string, open: boolean) {
                     @click="canManageUsers && $emit('unban-user', user.id)"
                     class="size-8 text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg disabled:opacity-40 disabled:pointer-events-none"
                     title="Restore Access"
+                    :aria-label="`Restore access for ${user.name || user.email}`"
                   >
                     <CheckCircle2 class="size-4" />
                   </Button>

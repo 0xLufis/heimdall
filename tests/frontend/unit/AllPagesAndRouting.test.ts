@@ -131,6 +131,10 @@ describe('All Pages, Components, and Table Selectors Test Suite', () => {
     expect(rows[1]!.find('[data-role]').exists()).toBe(false)
     expect(rows[1]!.find('[data-role-trigger="u-2"]').text()).toBe('Plant Engineering Manager')
     expect(wrapper.text()).not.toContain('plant_engineering_manager')
+    // Phone width: rows stack into labelled blocks (UI review r8 G5) and the icon buttons have names.
+    expect(wrapper.get('table').classes()).toContain('max-sm:block')
+    expect(rows[1]!.text()).toContain('Access level')
+    expect(rows[1]!.find('[aria-label="View the profile of Jane"]').exists()).toBe(true)
   })
 
   it('renders ControllerGrid with DXF Tag link buttons and emits pinning events', async () => {

@@ -351,7 +351,7 @@ onMounted(() => trackInitialLoad((async () => {
 </script>
 
 <template>
-  <div class="h-full flex flex-col bg-background text-foreground">
+  <div class="lg:h-full flex flex-col bg-background text-foreground">
     <!-- Top Action Ribbon -->
     <header class="border-b bg-card/60 px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 shrink-0">
       <div class="flex items-center gap-3">
@@ -436,12 +436,14 @@ onMounted(() => trackInitialLoad((async () => {
     <!-- A panel narrower than its content's minimum width (min-w on the scrollers' children) scrolls sideways
          instead of squeezing the content. -->
     <!-- 3-panel studio: side by side on a wide screen, stacked below `lg`; the user drags the dividers and each
-         panel scrolls its own content. Sizes are remembered per direction (localStorage). -->
+         panel scrolls its own content. Sizes are remembered per direction (localStorage). Stacked, the group is three
+         viewport heights tall and the page scrolls, so the default split gives each panel most of a screen and the
+         smallest allowed panel (14 %) still about 40 % of one. -->
     <ResizablePanelGroup
       :key="panelDirection"
       :direction="panelDirection"
       :auto-save-id="`heimdall-template-studio-${panelDirection}`"
-      class="flex-1 min-h-0"
+      class="lg:flex-1 lg:min-h-0 max-lg:h-[300dvh]"
       data-testid="template-studio-panels"
     >
       <!-- PANEL 1: Library / Navigator -->
@@ -664,7 +666,7 @@ onMounted(() => trackInitialLoad((async () => {
             </div>
 
             <!-- Designer Tab Content -->
-            <div class="flex-1 min-h-0 overflow-auto p-4 [&>*]:min-w-[26rem]">
+            <div class="flex-1 min-h-0 overflow-auto p-4 lg:[&>*]:min-w-[26rem]">
               <!-- TAB 1: SCHEMA BUILDER -->
               <div v-if="designerTab === 'schema'">
                 <TemplateSchemaBuilder
