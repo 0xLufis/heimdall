@@ -111,13 +111,15 @@ public static class FsLuaApi
     /// so a local user who swapped a directory for a link in between redirected a root write, e.g. into
     /// <c>/etc/cron.d</c>): each directory is opened with <c>O_NOFOLLOW</c> relative to the one above it
     /// (<c>openat</c>), and the file with <c>O_NOFOLLOW | O_NONBLOCK</c>; a link, a FIFO or another non-regular file is
-    /// refused. Elsewhere the path is opened as checked (see <c>docs/api/LUA_AGENT_API.md</c> 4.10 for what remains).
+    /// refused. On Windows the opened handle's final path is verified before anything is written (<see cref="WindowsHandles"/>,
+    /// security review r10 [E] A1; not run on Windows yet). On macOS and FreeBSD the path is opened as checked (see
+    /// <c>docs/api/LUA_AGENT_API.md</c> 4.10 for what remains).
     /// </summary>
     public static string? WriteText(string root, string full, string content, bool append)
     {
         ArgumentNullException.ThrowIfNull(content);
         var encoding = new UTF8Encoding(false);
-        if (!OperatingSystem.IsLinux())
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
         {
             if (append && File.Exists(full) && new FileInfo(full).Length + encoding.GetByteCount(content) > LuaLimits.MaxAppendedFileBytes)
                 return $"the file would grow beyond {LuaLimits.MaxAppendedFileBytes} bytes";
@@ -128,11 +130,13 @@ public static class FsLuaApi
             return null;
         }
 
-        using var parent = NoFollow.OpenParent(root, full, create: true, out string leaf);
-        using var stream = NoFollow.OpenFile(parent, leaf, full, write: true);
+        // Windows: overwriting a program, library or script the system runs is code execution as SYSTEM (the analogue
+        // of the execute bit below, security review r10 [E] A1).
+        if (OperatingSystem.IsWindows() && WindowsHandles.ExecutableExtensionRefusal(full) is { } executable) return executable;
+        using var stream = OpenForWrite(root, full);
         if (!stream.CanSeek) return "not a regular file (a FIFO, socket or device is not written)";
         // Overwriting a program or script the system runs later is code execution as root (security review r9 N6).
-        if ((File.GetUnixFileMode(stream.SafeFileHandle) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0)
+        if (OperatingSystem.IsLinux() && (File.GetUnixFileMode(stream.SafeFileHandle) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0)
             return "an executable file is not written";
         byte[] bytes = encoding.GetBytes(content);
         if (append)
@@ -148,9 +152,21 @@ public static class FsLuaApi
         return null;
     }
 
-    /// <summary>Removes the file <paramref name="full"/> (Linux: <c>unlinkat</c> in the directory opened without following links).</summary>
+    /// <summary>The file to write, opened without following a link (Linux) or verified by its final path (Windows).</summary>
+    private static FileStream OpenForWrite(string root, string full)
+    {
+        if (OperatingSystem.IsWindows()) return WindowsHandles.Open(root, full, WindowsHandles.Access.Write);
+        using var parent = NoFollow.OpenParent(root, full, create: true, out string leaf);
+        return NoFollow.OpenFile(parent, leaf, full, write: true);
+    }
+
+    /// <summary>
+    /// Removes the file <paramref name="full"/> (Linux: <c>unlinkat</c> in the directory opened without following links;
+    /// Windows: through a handle whose final path was verified, see <see cref="WindowsHandles"/>).
+    /// </summary>
     private static bool RemoveFile(string root, string full)
     {
+        if (OperatingSystem.IsWindows()) return WindowsHandles.Delete(root, full);
         if (!OperatingSystem.IsLinux())
         {
             File.Delete(full);
@@ -185,6 +201,7 @@ public static class FsLuaApi
 
     private static FileStream OpenForRead(string root, string path)
     {
+        if (OperatingSystem.IsWindows()) return WindowsHandles.Open(root, path, WindowsHandles.Access.Read);
         if (!OperatingSystem.IsLinux()) return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
         using var parent = NoFollow.OpenParent(root, path, create: false, out string leaf);
         return NoFollow.OpenFile(parent, leaf, path, write: false);
@@ -300,6 +317,276 @@ public static class FsLuaApi
 
         [DllImport("libc", EntryPoint = "unlinkat", SetLastError = true)]
         private static extern int LinuxUnlinkAt(SafeFileHandle dirfd, [MarshalAs(UnmanagedType.LPStr)] string pathname, int flags);
+    }
+
+    /// <summary>
+    /// Windows: the check-then-open race of security review r10 [E] A1 (r9 N5 covered Linux only). On Windows an
+    /// unprivileged user creates an NTFS junction in any directory they can write, or an object-manager link under
+    /// <c>\RPC Control</c>, so a directory or file in a granted scope swapped for a link after <see cref="Resolve"/> would
+    /// redirect a write made as SYSTEM. Every file is therefore opened as follows, and the I/O goes through the handle:
+    /// <list type="number">
+    /// <item>the trusted root (the plugin's data directory or the volume root) is opened and its final path read
+    /// (<c>GetFinalPathNameByHandle</c>), so a short name or a mount in the agent's own root does not count as a
+    /// redirection;</item>
+    /// <item>each directory below it is opened with <c>FILE_FLAG_OPEN_REPARSE_POINT</c> (a junction is opened as itself,
+    /// not followed) and kept open without <c>FILE_SHARE_DELETE</c> until the file is done, so it cannot be renamed or
+    /// deleted in between; a missing one is created first (for a write); a reparse point is refused, and so is a final
+    /// path other than the root's final path plus the expected relative path;</item>
+    /// <item>the file is opened (created for a write) with <c>FILE_FLAG_OPEN_REPARSE_POINT</c>, and refused when it is a
+    /// reparse point or its final path is not the expected one. A file created by this open at the wrong place is
+    /// deleted through its handle before the refusal; nothing is written or truncated before the check.</item>
+    /// </list>
+    /// What remains: an empty directory created at a redirected place is not removed; hard links are not detected.
+    /// The decision (<see cref="FinalPathRefusal"/>, <see cref="NormalizeFinalPath"/>,
+    /// <see cref="ExecutableExtensionRefusal"/>) is pure and unit-tested on every OS. <b>The Win32 calls were written
+    /// against the documented API and have NOT been run on Windows</b> (no Windows host in the development or CI
+    /// environment of this change); the Windows agent tests must exercise them before a release relies on them.
+    /// </summary>
+    public static class WindowsHandles
+    {
+        /// <summary>What a file is opened for.</summary>
+        public enum Access { Read, Write, Delete }
+
+        private const uint GenericRead = 0x80000000, GenericWrite = 0x40000000, DeleteAccess = 0x10000, ReadAttributes = 0x80;
+        private const uint ShareRead = 1, ShareWrite = 2, ShareDelete = 4;
+        private const uint CreateNew = 1, OpenExisting = 3;
+        private const uint BackupSemantics = 0x02000000, OpenReparsePoint = 0x00200000;
+        private const int ErrFileNotFound = 2, ErrPathNotFound = 3, ErrFileExists = 80, ErrAlreadyExists = 183;
+        private const int FileDispositionInfo = 4;
+
+        private static readonly string[] ExecutableExtensions =
+        {
+            ".exe", ".dll", ".sys", ".drv", ".ocx", ".cpl", ".scr", ".com", ".msi", ".msp", ".ps1", ".psm1", ".psd1", ".bat",
+            ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".lnk", ".pif", ".reg", ".inf"
+        };
+
+        /// <summary>
+        /// Why a write to <paramref name="full"/> is refused because Windows runs or loads such a file (the analogue of the
+        /// Linux execute-bit refusal, r9 N6: a plugin running as SYSTEM that overwrites a DLL or script next to a service
+        /// executes code), or null. Pure: unit-tested on every OS.
+        /// </summary>
+        public static string? ExecutableExtensionRefusal(string full)
+        {
+            ArgumentNullException.ThrowIfNull(full);
+            string name = full.Replace('/', '\\');
+            name = name[(name.LastIndexOf('\\') + 1)..];
+            int dot = name.LastIndexOf('.');
+            if (dot < 0) return null;
+            string extension = name[dot..];
+            return ExecutableExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
+                ? $"a '{extension}' file (a program, library or script Windows runs) is not written"
+                : null;
+        }
+
+        /// <summary>
+        /// A path as <c>GetFinalPathNameByHandle</c> (<c>VOLUME_NAME_DOS</c>) returns it, in the form <see cref="Resolve"/>
+        /// works with: <c>\\?\C:\a</c> is <c>C:\a</c>, <c>\\?\UNC\server\share\a</c> is <c>\\server\share\a</c>; a trailing
+        /// separator is dropped except on a drive root (<c>C:\</c>). Pure.
+        /// </summary>
+        public static string NormalizeFinalPath(string finalPath)
+        {
+            ArgumentNullException.ThrowIfNull(finalPath);
+            string path = finalPath.Replace('/', '\\');
+            if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) path = @"\\" + path[8..];
+            else if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) path = path[4..];
+            string trimmed = path.TrimEnd('\\');
+            return trimmed.Length == 2 && trimmed[1] == ':' ? trimmed + @"\" : trimmed.Length == 0 ? path : trimmed;
+        }
+
+        /// <summary>
+        /// Why the object opened for <paramref name="full"/> is not the one checked, or null: its final path
+        /// (<paramref name="openedFinalPath"/>) must be the final path of the trusted <paramref name="root"/>
+        /// (<paramref name="rootFinalPath"/>) followed by the part of <paramref name="full"/> below <paramref name="root"/>,
+        /// compared without case. Any junction, symbolic link or mount point on the way changes the final path. Pure.
+        /// </summary>
+        public static string? FinalPathRefusal(string root, string full, string rootFinalPath, string openedFinalPath)
+        {
+            ArgumentNullException.ThrowIfNull(root);
+            ArgumentNullException.ThrowIfNull(full);
+            ArgumentNullException.ThrowIfNull(rootFinalPath);
+            ArgumentNullException.ThrowIfNull(openedFinalPath);
+            string rootText = NormalizeFinalPath(root), fullText = NormalizeFinalPath(full);
+            string rootPrefix = rootText.EndsWith('\\') ? rootText : rootText + @"\";
+            if (!fullText.Equals(rootText, StringComparison.OrdinalIgnoreCase) && !fullText.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                return $"'{full}' is not below '{root}'";
+            string relative = fullText.Length > rootPrefix.Length ? fullText[rootPrefix.Length..] : string.Empty;
+            string rootFinal = NormalizeFinalPath(rootFinalPath);
+            string expected = relative.Length == 0 ? rootFinal : (rootFinal.EndsWith('\\') ? rootFinal : rootFinal + @"\") + relative;
+            string actual = NormalizeFinalPath(openedFinalPath);
+            return actual.Equals(expected, StringComparison.OrdinalIgnoreCase)
+                ? null
+                : $"'{full}' leads to '{actual}' (a link, junction or mount point on the way); links are not followed";
+        }
+
+        /// <summary>Opens <paramref name="full"/> below <paramref name="root"/> as described on the class (Windows only).</summary>
+        public static FileStream Open(string root, string full, Access access)
+        {
+            var held = new List<SafeFileHandle>();
+            SafeFileHandle? file = null;
+            try
+            {
+                file = OpenVerified(root, full, access, held);
+                var stream = new FileStream(file, access == Access.Read ? FileAccess.Read : FileAccess.Write, 1);
+                file = null;   // the stream owns it now
+                return stream;
+            }
+            finally
+            {
+                file?.Dispose();
+                foreach (var handle in held) handle.Dispose();
+            }
+        }
+
+        /// <summary>Deletes the file <paramref name="full"/> through a verified handle (Windows only); false when there is none.</summary>
+        public static bool Delete(string root, string full)
+        {
+            var held = new List<SafeFileHandle>();
+            try
+            {
+                using SafeFileHandle file = OpenVerified(root, full, Access.Delete, held);
+                if ((File.GetAttributes(file) & FileAttributes.Directory) != 0) return false;
+                MarkForDeletion(file, full);
+                return true;
+            }
+            catch (FileNotFoundException)
+            {
+                return false;
+            }
+            finally
+            {
+                foreach (var handle in held) handle.Dispose();
+            }
+        }
+
+        private static SafeFileHandle OpenVerified(string root, string full, Access access, List<SafeFileHandle> held)
+        {
+            string rootFinal;
+            using (var rootHandle = CreateFile(Win32Path(root), ReadAttributes, ShareRead | ShareWrite | ShareDelete, OpenExisting, BackupSemantics, root))
+                rootFinal = FinalPath(rootHandle, root);
+            string rootText = NormalizeFinalPath(root);
+            string relative = NormalizeFinalPath(full)[(rootText.EndsWith('\\') ? rootText.Length : rootText.Length + 1)..];
+            string[] segments = relative.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length == 0 || segments.Any(s => s is "." or "..")) throw new IOException($"'{full}' is not below '{root}'");
+
+            string current = rootText;
+            foreach (string segment in segments[..^1])
+            {
+                current = current.EndsWith('\\') ? current + segment : current + @"\" + segment;
+                if (access == Access.Write && !Directory.Exists(current)) Directory.CreateDirectory(current);
+                // Kept open without FILE_SHARE_DELETE: the directory cannot be renamed or deleted (and so not replaced by
+                // a junction) until the file is done.
+                var directory = CreateFile(Win32Path(current), ReadAttributes, ShareRead | ShareWrite, OpenExisting, BackupSemantics | OpenReparsePoint, current);
+                held.Add(directory);
+                Verify(directory, root, current, rootFinal);
+            }
+
+            SafeFileHandle file;
+            bool created = false;
+            switch (access)
+            {
+                case Access.Read:
+                    file = CreateFile(Win32Path(full), GenericRead, ShareRead | ShareWrite | ShareDelete, OpenExisting, OpenReparsePoint, full);
+                    break;
+                case Access.Delete:
+                    file = CreateFile(Win32Path(full), DeleteAccess | ReadAttributes, ShareRead | ShareWrite | ShareDelete, OpenExisting, OpenReparsePoint, full);
+                    break;
+                default:
+                    // An existing file is opened without DELETE (another program may hold it without FILE_SHARE_DELETE); a
+                    // new one with DELETE, so it can be removed again if it landed at the wrong place.
+                    file = TryCreateFile(Win32Path(full), GenericWrite | ReadAttributes, ShareRead, OpenExisting, OpenReparsePoint, out int error);
+                    if (file.IsInvalid && error == ErrFileNotFound)
+                    {
+                        file.Dispose();
+                        file = CreateFile(Win32Path(full), GenericWrite | ReadAttributes | DeleteAccess, ShareRead, CreateNew, OpenReparsePoint, full);
+                        created = true;
+                    }
+                    else if (file.IsInvalid)
+                    {
+                        file.Dispose();
+                        throw Failure(error, full);
+                    }
+                    break;
+            }
+            try
+            {
+                Verify(file, root, full, rootFinal);
+                return file;
+            }
+            catch
+            {
+                if (created)
+                {
+                    try { MarkForDeletion(file, full); } catch (IOException) { /* the refusal below is what matters */ }
+                }
+                file.Dispose();
+                throw;
+            }
+        }
+
+        private static void Verify(SafeFileHandle handle, string root, string path, string rootFinal)
+        {
+            if ((File.GetAttributes(handle) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException($"'{path}' is a link (a junction or symbolic link); links are not followed");
+            if (FinalPathRefusal(root, path, rootFinal, FinalPath(handle, path)) is { } refusal) throw new IOException(refusal);
+        }
+
+        private static string FinalPath(SafeFileHandle handle, string shown)
+        {
+            var buffer = new char[1024];
+            while (true)
+            {
+                uint length = GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Length, 0);   // FILE_NAME_NORMALIZED | VOLUME_NAME_DOS
+                if (length == 0) throw new IOException($"the final path of '{shown}' cannot be read (error {Marshal.GetLastPInvokeError()})");
+                if (length < buffer.Length) return new string(buffer, 0, (int)length);
+                buffer = new char[length + 1];
+            }
+        }
+
+        private static void MarkForDeletion(SafeFileHandle handle, string shown)
+        {
+            byte delete = 1;   // FILE_DISPOSITION_INFO.DeleteFile
+            if (!SetFileInformationByHandle(handle, FileDispositionInfo, ref delete, 1))
+                throw new IOException($"'{shown}' cannot be removed (error {Marshal.GetLastPInvokeError()})");
+        }
+
+        /// <summary>The extended-length form, so a long path opens and Win32 does not re-normalise a checked path.</summary>
+        private static string Win32Path(string full)
+        {
+            string path = full.Replace('/', '\\');
+            return path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path[2..] : @"\\?\" + path;
+        }
+
+        private static SafeFileHandle CreateFile(string path, uint access, uint share, uint disposition, uint flags, string shown)
+        {
+            var handle = TryCreateFile(path, access, share, disposition, flags, out int error);
+            if (!handle.IsInvalid) return handle;
+            handle.Dispose();
+            throw Failure(error, shown);
+        }
+
+        private static SafeFileHandle TryCreateFile(string path, uint access, uint share, uint disposition, uint flags, out int error)
+        {
+            var handle = CreateFileW(path, access, share, IntPtr.Zero, disposition, flags, IntPtr.Zero);
+            error = handle.IsInvalid ? Marshal.GetLastPInvokeError() : 0;
+            return handle;
+        }
+
+        private static Exception Failure(int error, string shown) => error switch
+        {
+            ErrFileNotFound or ErrPathNotFound => new FileNotFoundException($"'{shown}' does not exist"),
+            ErrFileExists or ErrAlreadyExists => new IOException($"'{shown}' was created by someone else in between; try again"),
+            _ => new IOException($"'{shown}' cannot be opened (error {error})")
+        };
+
+        [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern SafeFileHandle CreateFileW(string lpFileName, uint dwDesiredAccess, uint dwShareMode, IntPtr lpSecurityAttributes, uint dwCreationDisposition, uint dwFlagsAndAttributes, IntPtr hTemplateFile);
+
+        [DllImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern uint GetFinalPathNameByHandle(SafeFileHandle hFile, [Out] char[] lpszFilePath, uint cchFilePath, uint dwFlags);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetFileInformationByHandle(SafeFileHandle hFile, int fileInformationClass, ref byte lpFileInformation, uint dwBufferSize);
     }
 
     /// <summary>Runs a file operation; an I/O failure answers <c>nil, reason</c> (nothing raises into the script).</summary>

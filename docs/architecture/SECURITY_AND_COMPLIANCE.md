@@ -723,8 +723,11 @@ OS confinement, so the agent's checks are the only boundary. After the security 
 * **Retained bytes of `telemetry.latest`** (r9 N3): the unit is cut to 32 characters before the hub keeps it.
 * **Check, then open** (r9 N5): on Linux the file functions open every path component with `O_NOFOLLOW` relative to
   the directory above it (`openat`), so a link swapped in after the check is refused, not followed; a FIFO or other
-  non-regular file and an executable file are not written. On Windows, macOS and FreeBSD the path is still opened as
-  checked (the race remains there; `docs/api/LUA_AGENT_API.md` 4.10).
+  non-regular file and an executable file are not written. On Windows (r10 A1) each directory is opened as itself
+  (`FILE_FLAG_OPEN_REPARSE_POINT`) and held open, and the file's handle must have the checked final path
+  (`GetFinalPathNameByHandle`) before anything is written; programs, libraries and scripts (`.exe`, `.dll`, `.ps1`,
+  ...) are not written. That Windows code has not been run on Windows yet. On macOS and FreeBSD the path is still
+  opened as checked (the race remains there; `docs/api/LUA_AGENT_API.md` 4.10).
 * **More closed directories** (r9 N6-N8): `/var/lib`, `/var/spool`, `/var/log`, `/opt`, `/srv` and
   `C:\ProgramData\Beckhoff` joined the system directories; a policy entry naming a system directory itself no longer
   opens it (only a directory strictly inside it does); UNC paths to the machine itself are refused on Windows.

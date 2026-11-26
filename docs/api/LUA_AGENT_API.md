@@ -410,8 +410,17 @@ Files.
   `fs.remove` open each directory relative to the one above it with `O_NOFOLLOW` (`openat`), create missing
   directories the same way (`mkdirat`) and open the file with `O_NOFOLLOW`, so a directory swapped for a link
   between the check and the open (by a local user or a process plugin writing in the same scope) is refused, not
-  followed. **What remains:** on Windows, macOS and FreeBSD the path is checked and then opened by path, so that race
-  stays open there (a local user who can write in a granted scope can redirect one write); `fs.exists` and `fs.list`
+  followed. On **Windows** (security review r10 A1; an unprivileged user can create a junction, or an object-manager
+  link under `\RPC Control`, in any directory they can write) every directory from the root is opened with
+  `FILE_FLAG_OPEN_REPARSE_POINT` and held open without delete sharing (so it cannot be renamed or replaced), a reparse
+  point is refused, and the file's handle is accepted only when its final path (`GetFinalPathNameByHandle`) is the
+  checked path; nothing is written or truncated before that, and a file created at a redirected place is deleted
+  again. `fs.write` / `fs.append` also refuse programs, libraries and scripts Windows runs (`.exe`, `.dll`, `.sys`,
+  `.ps1`, `.bat`, `.cmd`, `.vbs`, `.js`, `.msi`, `.lnk`, `.reg`, `.inf`, ...), the analogue of the Linux execute-bit
+  refusal. **The Windows path has not been run on Windows yet** (written against the documented Win32 API; its
+  decision logic is unit-tested on Linux). **What remains:** on macOS and FreeBSD the path is checked and then opened
+  by path, so that race stays open there (a local user who can write in a granted scope can redirect one write); on
+  Windows an empty directory created at a redirected place is not removed; `fs.exists` and `fs.list`
   check by path on every system (they read names and sizes, never contents); a hard link to another file placed in a
   scope is not detected (Linux `fs.protected_hardlinks`, on by default in the common distributions, stops a user
   linking a file they do not own).
