@@ -33,7 +33,6 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('vue-sonner', () => ({ toast }))
 
 import trustImportHandler from '../../../src/frontend/web/server/api/pki/trust-store.post'
-import trustOrganizationHandler from '../../../src/frontend/web/server/api/pki/trust-store/[id]/organization.put'
 import TrustStoreTable from '~/components/pki/TrustStoreTable.vue'
 import { canBindTrustOrganization, normalizeTrustedCa, PLATFORM_TRUST_LABEL, trustOrganizationInput, trustOrganizationLabel } from '~/utils/pki'
 
@@ -104,36 +103,6 @@ describe('trust-store organisation BFF routes', () => {
     expect(backendFetch).toHaveBeenCalledTimes(2)
   })
 
-  it('binds and unbinds a CA by GUID through PUT trust-store/{id}/organization', async () => {
-    backendFetch.mockResolvedValueOnce({ Id: ID, Subject: 'CN=Root', Source: 'ad', Status: 'Active', OrganizationId: 'org-a' })
-    expect(await trustOrganizationHandler(ev({ organizationId: 'org-a' }, ID, 'PUT'))).toMatchObject({ id: ID, organizationId: 'org-a' })
-    expect(backendFetch.mock.calls[0]!.slice(1)).toEqual([`certificatemanagement/trust-store/${ID}/organization`, { method: 'PUT', body: { organizationId: 'org-a' } }])
-
-    backendFetch.mockResolvedValueOnce({ id: ID, subject: 'CN=Root', source: 'ad', status: 'Active', organizationId: null })
-    expect(await trustOrganizationHandler(ev({ organizationId: '' }, ID, 'PUT'))).toMatchObject({ organizationId: null })
-    expect(backendFetch.mock.calls[1]![2]).toEqual({ method: 'PUT', body: { organizationId: null } })
-
-    await expect(trustOrganizationHandler(ev({ organizationId: 'org-a' }, '../root-ca', 'PUT'))).rejects.toMatchObject({ statusCode: 400 })
-    await expect(trustOrganizationHandler(ev({ organizationId: ['x'] }, ID, 'PUT'))).rejects.toMatchObject({ statusCode: 400 })
-    expect(backendFetch).toHaveBeenCalledTimes(2)
-  })
-
-  it('needs SystemAdministration before the backend', async () => {
-    requirePolicy.mockImplementation(async (_e: unknown, policy: string) => {
-      if (policy === 'SystemAdministration') throw Object.assign(new Error('Forbidden'), { statusCode: 403 })
-      return { id: 'u', role: 'it_admin' }
-    })
-    await expect(trustOrganizationHandler(ev({ organizationId: 'org-a' }, ID, 'PUT'))).rejects.toMatchObject({ statusCode: 403 })
-    expect(requirePolicy).toHaveBeenCalledWith(expect.anything(), 'SystemAdministration')
-    expect(backendFetch).not.toHaveBeenCalled()
-  })
-
-  it('passes the backend refusal through (400 with its reason, 404)', async () => {
-    backendFetch.mockRejectedValueOnce(Object.assign(new Error('x'), { statusCode: 400, statusMessage: "Heimdall's own CAs serve every organisation" }))
-    await expect(trustOrganizationHandler(ev({ organizationId: 'org-a' }, ID, 'PUT'))).rejects.toMatchObject({ statusCode: 400, statusMessage: expect.stringContaining('every organisation') })
-    backendFetch.mockRejectedValueOnce(Object.assign(new Error('x'), { statusCode: 404 }))
-    await expect(trustOrganizationHandler(ev({ organizationId: 'org-a' }, ID, 'PUT'))).rejects.toMatchObject({ statusCode: 404 })
-  })
 })
 
 describe('the trust store table', () => {

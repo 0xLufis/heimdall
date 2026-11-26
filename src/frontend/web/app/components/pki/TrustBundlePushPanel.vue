@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { ref, computed } from 'vue'
 import { toast } from 'vue-sonner'
 import { Send } from 'lucide-vue-next'
@@ -8,6 +9,7 @@ import RbacButton from '~/components/common/RbacButton.vue'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { isPlatformAdminRole } from '~/utils/roles'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
+import { describeTrustBundlePush, trustBundlePushRequest, type TrustBundlePushResult } from '~/utils/agentTrustBundle'
 
 /**
  * Re-pushes the current trust bundle to the agents (`POST /api/pki/trust-bundle/push` → the backend's
@@ -27,11 +29,12 @@ async function push() {
   pushing.value = true
   result.value = ''
   try {
-    const body = platformAdmin.value
+    const body: { allOrganizations?: boolean; organizationId?: string } = platformAdmin.value
       ? (allOrganizations.value ? { allOrganizations: true } : organizationId.value.trim() ? { organizationId: organizationId.value.trim() } : {})
       : {}
-    const res = await $fetch<{ message?: string }>('/api/pki/trust-bundle/push', { method: 'POST', body })
-    result.value = res?.message || 'Trust bundle queued for the agents.'
+    // The backend refuses another organisation (or all) for anyone but a platform administrator.
+    const res = await apiV1<TrustBundlePushResult>('certificatemanagement/trust-bundle/push', { method: 'POST', body: trustBundlePushRequest(body) })
+    result.value = describeTrustBundlePush(res, body.allOrganizations === true)
     toast.success(result.value)
   } catch (caught) {
     const e = asFetchError(caught)

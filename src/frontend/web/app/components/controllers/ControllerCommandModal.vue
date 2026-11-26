@@ -57,7 +57,7 @@ const loadTrustBundle = async () => {
   loadingBundle.value = true
   errorMessage.value = ''
   try {
-    trustBundlePem.value = await $fetch<string>('/api/pki/trust-bundle', { responseType: 'text' })
+    trustBundlePem.value = await apiV1<string>('certificatemanagement/trust-bundle', { responseType: 'text' })
     setTrustBundle.value = true
   } catch (err) {
     errorMessage.value = describeAgentCommandError(err, 'The trust bundle could not be loaded.')

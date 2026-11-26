@@ -120,9 +120,9 @@ beforeEach(() => {
     if (/\/alerts\/al-1\/acknowledge$/.test(url)) return Promise.resolve({ ...backendAlerts[0], acknowledgedAt: '2026-11-16T09:00:00Z', acknowledgedBy: 'Admin' })
     if (url === `/api/v1/alert-rules/${RULE}` && method === 'PUT') return Promise.resolve({ ...backendRules[0], isEnabled: options.body.isEnabled })
     if (url === '/api/machines') return Promise.resolve([{ id: STATION, displayName: 'L01-OP100 – Cover Fastener' }])
-    if (url === '/api/pki/certificates') return Promise.resolve(certificates)
-    if (url === '/api/pki/ca') return Promise.resolve(caRecord)
-    if (url === '/api/pki/trust-store') return Promise.resolve([trust({})])
+    if (url === '/api/v1/certificatemanagement') return Promise.resolve(certificates)
+    if (url === '/api/v1/certificatemanagement/root-ca') return Promise.resolve(caRecord)
+    if (url === '/api/v1/certificatemanagement/trust-store') return Promise.resolve([trust({})])
     if (/\/api\/pki\/certificates\/.+\/revoke$/.test(url)) { certificates = certificates.map(c => c.id === CERT ? { ...c, status: 'Revoked', revokedAt: '2026-11-16T09:00:00Z', revocationReason: options.body.reason, revokedBy: 'Admin' } : c); return Promise.resolve({}) }
     return Promise.resolve([])
   })
@@ -311,7 +311,7 @@ describe('certificate page /dashboard/admin/pki/certificates/<id>', () => {
     session.role = 'plant_director'
     const { wrapper } = await page(CERT)
     expect(wrapper.get('[data-testid="certificate-forbidden"]').exists()).toBe(true)
-    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/pki'))).toBe(false)
+    expect(fetchMock.mock.calls.some(([url]) => /^\/api\/(pki|v1\/certificatemanagement)/.test(String(url)))).toBe(false)
     wrapper.unmount()
   })
 })

@@ -2,24 +2,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 
-// PKI administration: /api/pki/* routes check ItAdministration, validate input like the browser and
+// PKI administration: the remaining /api/pki/* routes (writes the backend does not validate as strictly) check
+// ItAdministration, validate input like the browser and
 // call backend certificatemanagement/* as the caller.
 const backendFetch = vi.hoisted(() => vi.fn())
 const requirePolicy = vi.hoisted(() => vi.fn(async () => ({ id: 'u', role: 'it_admin' })))
 vi.mock('../../../src/frontend/web/server/utils/backendFetch', () => ({ backendFetch }))
 vi.mock('../../../src/frontend/web/server/utils/authz', () => ({ requirePolicy }))
 
-import caHandler from '../../../src/frontend/web/server/api/pki/ca.get'
 import selfSignedHandler from '../../../src/frontend/web/server/api/pki/ca/self-signed.post'
 import csrHandler from '../../../src/frontend/web/server/api/pki/ca/csr.post'
-import completeHandler from '../../../src/frontend/web/server/api/pki/ca/complete.post'
-import trustStoreHandler from '../../../src/frontend/web/server/api/pki/trust-store.get'
 import trustImportHandler from '../../../src/frontend/web/server/api/pki/trust-store.post'
-import disableHandler from '../../../src/frontend/web/server/api/pki/trust-store/[id]/disable.post'
-import enableHandler from '../../../src/frontend/web/server/api/pki/trust-store/[id]/enable.post'
-import trustBundleHandler from '../../../src/frontend/web/server/api/pki/trust-bundle.get'
-import trustRemoveHandler from '../../../src/frontend/web/server/api/pki/trust-store/[id].delete'
-import certificatesHandler from '../../../src/frontend/web/server/api/pki/certificates.get'
 import issueHandler from '../../../src/frontend/web/server/api/pki/certificates.post'
 import revokeHandler from '../../../src/frontend/web/server/api/pki/certificates/[id]/revoke.post'
 import {
@@ -99,7 +92,7 @@ describe('PKI helpers', () => {
 describe('PKI BFF routes', () => {
   it('every route checks ItAdministration before calling the backend', async () => {
     requirePolicy.mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { statusCode: 403 }))
-    await expect(trustStoreHandler(ev())).rejects.toMatchObject({ statusCode: 403 })
+    await expect(issueHandler(ev({ kind: 'computer', hostname: 'ipc-1', machineIdentifier: 'MID-1' }))).rejects.toMatchObject({ statusCode: 403 })
     expect(backendFetch).not.toHaveBeenCalled()
     expect(requirePolicy).toHaveBeenCalledWith(expect.anything(), 'ItAdministration')
   })
@@ -112,12 +105,8 @@ describe('PKI BFF routes', () => {
     })
     const writes: Array<[string, () => Promise<unknown>]> = [
       ['trust-store import', () => trustImportHandler(ev({ pem: PEM, source: 'ad' }))],
-      ['trust-store disable', () => disableHandler(ev({}, ID))],
-      ['trust-store enable', () => enableHandler(ev({}, ID))],
-      ['trust-store delete', () => trustRemoveHandler(ev({}, ID))],
       ['self-signed root', () => selfSignedHandler(ev({ subject: 'CN=Heimdall Root' }))],
-      ['subordinate CSR', () => csrHandler(ev({ subject: 'CN=Heimdall Issuing CA' }))],
-      ['subordinate completion', () => completeHandler(ev({ certificatePem: PEM }))]
+      ['subordinate CSR', () => csrHandler(ev({ subject: 'CN=Heimdall Issuing CA' }))]
     ]
     for (const [name, call] of writes) {
       requirePolicy.mockClear()
@@ -125,10 +114,6 @@ describe('PKI BFF routes', () => {
       expect(requirePolicy, name).toHaveBeenCalledWith(expect.anything(), 'SystemAdministration')
     }
     expect(backendFetch).not.toHaveBeenCalled()
-
-    // Reading stays ItAdministration.
-    backendFetch.mockResolvedValueOnce([])
-    await expect(trustStoreHandler(ev())).resolves.toEqual([])
   })
 
   it('the PKI page offers trust and CA changes to system administrators only', () => {
@@ -136,18 +121,6 @@ describe('PKI BFF routes', () => {
     const capabilities = (file: string) => [...fs.readFileSync(path.join(root, file), 'utf-8').matchAll(/<RbacButton[^>]*capability="(\w+)"/g)].map(m => m[1])
     expect(capabilities('components/pki/TrustStoreTable.vue')).toEqual(['canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem'])
     expect(capabilities('components/pki/HeimdallCaPanel.vue')).toEqual(['canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem', 'canAdministerSystem'])
-  })
-
-  it('reads the CA status, trust store and issued certificates', async () => {
-    backendFetch.mockImplementation(async (_e: unknown, p: string) => {
-      if (p === 'certificatemanagement/root-ca') return { Id: ID, CommonName: 'CN=Heimdall', ProfileName: 'heimdall-self-signed', RawPem: PEM }
-      if (p === 'certificatemanagement/trust-store') return [{ id: ID, subject: 'CN=Root', source: 'ad', status: 'Active' }]
-      if (p === 'certificatemanagement') return [{ id: ID, commonName: 'ipc-1', status: 'Active' }]
-      throw new Error(p)
-    })
-    expect(await caHandler(ev())).toMatchObject({ commonName: 'CN=Heimdall', profileName: 'heimdall-self-signed', rawPem: PEM })
-    expect(await trustStoreHandler(ev())).toEqual([expect.objectContaining({ subject: 'CN=Root' })])
-    expect(await certificatesHandler(ev())).toEqual([expect.objectContaining({ commonName: 'ipc-1' })])
   })
 
   it('imports trusted CAs with a valid source only', async () => {
@@ -161,24 +134,11 @@ describe('PKI BFF routes', () => {
     expect(backendFetch).toHaveBeenCalledTimes(1)
   })
 
-  it('disables and enables a trusted CA by GUID only', async () => {
-    backendFetch.mockResolvedValue({ id: ID, subject: 'CN=Root', status: 'Disabled' })
-    expect(await disableHandler(ev({}, ID))).toMatchObject({ status: 'Disabled' })
-    expect(backendFetch.mock.calls[0]![1]).toBe(`certificatemanagement/trust-store/${ID}/disable`)
-    await enableHandler(ev({}, ID))
-    expect(backendFetch.mock.calls[1]![1]).toBe(`certificatemanagement/trust-store/${ID}/enable`)
-    await expect(disableHandler(ev({}, '../root-ca'))).rejects.toMatchObject({ statusCode: 400 })
-  })
-
-  it('runs the subordinate CA flow: CSR, then the signed certificate with its chain', async () => {
+  // The signed certificate is completed by the browser on /api/v1 directly (HeimdallCaPanel checks the PEM first).
+  it('runs the subordinate CA flow: the CSR, and a self-signed root', async () => {
     backendFetch.mockResolvedValueOnce({ Id: ID, Subject: 'CN=Heimdall Issuing CA', Status: 'PendingSignature', CsrPem: CSR })
     expect(await csrHandler(ev({ subject: 'CN=Heimdall Issuing CA' }))).toEqual({ id: ID, subject: 'CN=Heimdall Issuing CA', status: 'PendingSignature', csrPem: CSR })
     await expect(csrHandler(ev({ subject: 'O=Missing CN' }))).rejects.toMatchObject({ statusCode: 400 })
-
-    backendFetch.mockResolvedValueOnce({ id: ID, commonName: 'CN=Heimdall Issuing CA', profileName: 'heimdall-subordinate' })
-    await completeHandler(ev({ certificatePem: PEM, chainPem: PEM }))
-    expect(backendFetch.mock.calls.at(-1)!.slice(1)).toEqual(['certificatemanagement/root-ca/subordinate/complete', { method: 'POST', body: { certificatePem: PEM, chainPem: PEM } }])
-    await expect(completeHandler(ev({ certificatePem: '' }))).rejects.toMatchObject({ statusCode: 400 })
 
     backendFetch.mockResolvedValueOnce({ id: ID, commonName: 'CN=Heimdall Root' })
     await selfSignedHandler(ev({ subject: '' }))
@@ -199,11 +159,6 @@ describe('PKI BFF routes', () => {
     expect(backendFetch.mock.calls.at(-1)![1]).toBe(`certificatemanagement/${ID}/revoke`)
   })
 
-  it('serves the trust bundle as PEM text', async () => {
-    backendFetch.mockResolvedValueOnce(PEM)
-    expect(await trustBundleHandler(ev())).toBe(PEM)
-    expect(backendFetch.mock.calls[0]![2]).toEqual({ responseType: 'text' })
-  })
 })
 
 describe('PKI page', () => {
@@ -213,11 +168,12 @@ describe('PKI page', () => {
     expect(item).toMatchObject({ title: 'Certificates & Trust', requiredCapability: 'canManageActiveDirectory' })
   })
 
-  it('the page and its components use only the policy-checked /api/pki routes', () => {
+  it('the page and its components call the backend on /api/v1 or the remaining validated /api/pki routes', () => {
     const root = path.resolve(__dirname, '../../../src/frontend/web/app')
     const sources = ['composables/usePki.ts', 'pages/dashboard/admin/pki/index.vue', 'components/pki/HeimdallCaPanel.vue', 'components/pki/TrustStoreTable.vue', 'components/pki/IssuedCertificatesPanel.vue']
       .map(f => fs.readFileSync(path.join(root, f), 'utf-8'))
     for (const s of sources) expect(s).not.toContain('/api/proxy')
-    expect(sources[0]).toContain('/api/pki/trust-store')
+    expect(sources[0]).toContain("apiV1<any[]>('certificatemanagement/trust-store')")
+    expect(sources[0]).toContain("'/api/pki/trust-store', { method: 'POST'")
   })
 })

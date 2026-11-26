@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { computed, ref } from 'vue'
 import {
   normalizeIssuedCertificate,
@@ -25,13 +26,13 @@ export function usePki() {
   const pending = computed(() => pendingSubordinate(trustStore.value))
 
   async function loadCa() {
-    ca.value = normalizeIssuedCertificate(await $fetch('/api/pki/ca'))
+    ca.value = normalizeIssuedCertificate(await apiV1('certificatemanagement/root-ca'))
   }
   async function loadTrustStore() {
-    trustStore.value = (await $fetch<any[]>('/api/pki/trust-store')).map(normalizeTrustedCa)
+    trustStore.value = (await apiV1<any[]>('certificatemanagement/trust-store')).map(normalizeTrustedCa)
   }
   async function loadCertificates() {
-    certificates.value = (await $fetch<any[]>('/api/pki/certificates')).map(normalizeIssuedCertificate)
+    certificates.value = (await apiV1<any[]>('certificatemanagement')).map(normalizeIssuedCertificate)
   }
 
   /** Loads everything; one failing part does not hide the others (the first error is kept). */
@@ -52,19 +53,19 @@ export function usePki() {
   }
 
   async function setTrust(id: string, enabled: boolean) {
-    await $fetch(`/api/pki/trust-store/${encodeURIComponent(id)}/${enabled ? 'enable' : 'disable'}`, { method: 'POST' })
+    await apiV1(`certificatemanagement/trust-store/${encodeURIComponent(id)}/${enabled ? 'enable' : 'disable'}`, { method: 'POST' })
     await loadTrustStore()
   }
 
   /** Binds an external CA to an organisation, or makes it a platform CA again (null); platform administrators. */
   async function setTrustOrganization(id: string, organizationId: string | null) {
-    await $fetch(`/api/pki/trust-store/${encodeURIComponent(id)}/organization`, { method: 'PUT', body: { organizationId } })
+    await apiV1(`certificatemanagement/trust-store/${encodeURIComponent(id)}/organization`, { method: 'PUT', body: { organizationId: organizationId?.trim() || null } })
     await loadTrustStore()
   }
 
   /** Removes a CA from the trust store (platform administrators; 409 for the active Heimdall CA). */
   async function removeTrustedCa(id: string) {
-    await $fetch(`/api/pki/trust-store/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    await apiV1(`certificatemanagement/trust-store/${encodeURIComponent(id)}`, { method: 'DELETE' })
     await loadTrustStore()
   }
 
@@ -80,7 +81,7 @@ export function usePki() {
   }
 
   async function completeSubordinate(certificatePem: string, chainPem: string) {
-    ca.value = normalizeIssuedCertificate(await $fetch('/api/pki/ca/complete', { method: 'POST', body: { certificatePem, chainPem } }))
+    ca.value = normalizeIssuedCertificate(await apiV1('certificatemanagement/root-ca/subordinate/complete', { method: 'POST', body: { certificatePem, chainPem: chainPem || null } }))
     await loadTrustStore()
   }
 
@@ -96,7 +97,7 @@ export function usePki() {
   }
 
   async function fetchTrustBundle(): Promise<string> {
-    return await $fetch<string>('/api/pki/trust-bundle', { responseType: 'text' })
+    return await apiV1<string>('certificatemanagement/trust-bundle', { responseType: 'text' })
   }
 
   return {
