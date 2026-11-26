@@ -3,7 +3,8 @@
  * Dependencies of one board task: "Blocked by" (tasks that have to be done first) and "Blocks" (tasks waiting for
  * this one); in both lists a dependency is removed, or added through a searchable picker of the board's tasks.
  * A change on the "Blocks" side is a change of the other task, so this task is re-read afterwards. Refusals of the server
- * (loop, duplicate, another organisation's task, unknown task) are shown with its message.
+ * (loop, duplicate, another organisation's task, unknown task) are shown with its message. With `readOnlyReason`
+ * (a shared task the viewer may not change, `taskReadOnlyReason`) the lists show without add and remove actions.
  */
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
@@ -22,6 +23,8 @@ const props = defineProps<{
   task: TaskBoardTask
   /** The board's tasks: the picker offers those of the same organisation. */
   tasks: readonly TaskBoardTask[]
+  /** Why the dependencies cannot be changed here, or null. */
+  readOnlyReason?: string | null
 }>()
 const emit = defineEmits<{ updated: [task: TaskBoardTask] }>()
 
@@ -33,6 +36,7 @@ const columns: DataTableColumn<TaskRef>[] = [
   { key: 'assignee', label: 'Assignee', hideBelow: 'md' }
 ]
 const blockerColumns: DataTableColumn<TaskRef>[] = [...columns, { key: 'actions', label: '', align: 'right' }]
+const shownColumns = computed(() => (props.readOnlyReason ? columns : blockerColumns))
 const refTo = (r: TaskRef) => taskPath(r.key || r.id)
 
 const open = computed(() => openBlockers(props.task))
@@ -107,10 +111,14 @@ async function remove(blocker: TaskRef) {
         <Lock class="size-3.5 mt-0.5 shrink-0" aria-hidden="true" />
         <span>Blocked: waiting for {{ blockerList(open) }}.</span>
       </p>
+      <p v-if="readOnlyReason" class="flex items-start gap-1.5 text-xs text-muted-foreground" data-testid="task-blockers-read-only">
+        <Lock class="size-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+        <span>{{ readOnlyReason }}</span>
+      </p>
 
       <div class="space-y-2">
         <h3 class="text-xs font-semibold text-muted-foreground">Blocked by</h3>
-        <DataTable :columns="blockerColumns" :rows="task.blockedBy" row-key="id" :row-to="refTo" caption="Blocked by" empty="Nothing blocks this task." dense data-testid="task-blocked-by">
+        <DataTable :columns="shownColumns" :rows="task.blockedBy" row-key="id" :row-to="refTo" caption="Blocked by" empty="Nothing blocks this task." dense data-testid="task-blocked-by">
           <template #cell-key="{ row }"><span class="font-mono text-xs text-muted-foreground">{{ row.key ?? '—' }}</span></template>
           <template #cell-title="{ row }"><NuxtLink :to="refTo(row)" class="font-medium hover:underline">{{ row.title }}</NuxtLink></template>
           <template #cell-status="{ row }"><StatusBadge plain :tone="STATUS_TONE[row.status] ?? 'neutral'" :label="statusCategoryLabel(row.status)" /></template>
@@ -124,7 +132,7 @@ async function remove(blocker: TaskRef) {
             ><X class="size-3.5" /></Button>
           </template>
         </DataTable>
-        <div class="flex flex-wrap items-center gap-2" data-testid="task-blocker-add">
+        <div v-if="!readOnlyReason" class="flex flex-wrap items-center gap-2" data-testid="task-blocker-add">
           <div class="w-80 max-w-full">
             <SearchableSelect
               v-model="picked"
@@ -144,7 +152,7 @@ async function remove(blocker: TaskRef) {
 
       <div class="space-y-2">
         <h3 class="text-xs font-semibold text-muted-foreground">Blocks</h3>
-        <DataTable :columns="blockerColumns" :rows="task.blocks" row-key="id" :row-to="refTo" caption="Blocks" empty="No task waits for this one." dense data-testid="task-blocks">
+        <DataTable :columns="shownColumns" :rows="task.blocks" row-key="id" :row-to="refTo" caption="Blocks" empty="No task waits for this one." dense data-testid="task-blocks">
           <template #cell-key="{ row }"><span class="font-mono text-xs text-muted-foreground">{{ row.key ?? '—' }}</span></template>
           <template #cell-title="{ row }"><NuxtLink :to="refTo(row)" class="font-medium hover:underline">{{ row.title }}</NuxtLink></template>
           <template #cell-status="{ row }"><StatusBadge plain :tone="STATUS_TONE[row.status] ?? 'neutral'" :label="statusCategoryLabel(row.status)" /></template>
@@ -158,7 +166,7 @@ async function remove(blocker: TaskRef) {
             ><X class="size-3.5" /></Button>
           </template>
         </DataTable>
-        <div class="flex flex-wrap items-center gap-2" data-testid="task-blocked-add">
+        <div v-if="!readOnlyReason" class="flex flex-wrap items-center gap-2" data-testid="task-blocked-add">
           <div class="w-80 max-w-full">
             <SearchableSelect
               v-model="pickedBlocked"

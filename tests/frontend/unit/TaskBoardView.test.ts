@@ -13,7 +13,7 @@ const TICKET = '11111111-2222-4333-8444-555555555555'
 function task(key: string, overrides: Partial<TaskBoardTask> = {}): TaskBoardTask {
   return {
     id: `id-${key}`, taskKey: key, title: `Task ${key}`, description: null, status: 'ToDo', priority: 'Medium', severity: 'Moderate',
-    assignee: null, dueAt: null, sortOrder: 1, organizationId: null, createdBy: 'tech', createdAt: '2026-11-14T08:00:00Z',
+    assignee: null, dueAt: null, sortOrder: 1, organizationId: 'org-1', createdBy: 'tech', createdAt: '2026-11-14T08:00:00Z',
     updatedAt: '2026-11-14T08:00:00Z', completedAt: null, linkedTickets: [], assigneeUserId: null, blockedBy: [], blocks: [], isBlocked: false,
     mentions: [], unresolvedMentions: [], commentCount: 0, ...overrides
   }

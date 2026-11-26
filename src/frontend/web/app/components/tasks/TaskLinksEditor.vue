@@ -8,6 +8,10 @@
  * missing right) is shown with its message. The task is then re-read and emitted, so the caller shows the server's
  * state, never a local guess. A ticket link is a `TicketTaskLink` owned by the ticket: the task payload does not
  * carry its id, so unlinking and the blocking switch read the ticket's links first to find it.
+ *
+ * `readOnlyReason` (a shared task the viewer may not change, `taskReadOnlyReason`): the dependencies are listed
+ * without the add and remove actions, and the reason is shown instead; the ticket links stay editable (a ticket
+ * link belongs to the ticket).
  */
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
@@ -30,8 +34,11 @@ const props = withDefaults(defineProps<{
   /** The board's tasks: the pickers offer those of the same organisation that are not linked yet. */
   tasks: readonly TaskBoardTask[]
   sections?: readonly TaskLinkSection[]
+  /** Why the dependencies cannot be changed here, or null. */
+  readOnlyReason?: string | null
 }>(), {
-  sections: () => ['tickets', 'blockedBy', 'blocks']
+  sections: () => ['tickets', 'blockedBy', 'blocks'],
+  readOnlyReason: null
 })
 const emit = defineEmits<{ updated: [task: TaskBoardTask] }>()
 
@@ -39,6 +46,7 @@ const busy = ref(false)
 const shows = (section: TaskLinkSection) => props.sections.includes(section)
 // A single section sits under its caller's own heading.
 const headings = computed(() => props.sections.length > 1)
+const dependenciesReadOnly = computed(() => !!props.readOnlyReason && (shows('blockedBy') || shows('blocks')))
 const taskRef = (r: TaskRef) => taskPath(r.key || r.id)
 const ticketPath = (t: LinkedTicketRef) => `/dashboard/tickets/${encodeURIComponent(t.ticketId)}`
 
@@ -139,6 +147,9 @@ const removeBlocked = (blocked: TaskRef) => change(() => taskBoardApi.removeBloc
 
 <template>
   <div class="space-y-4 text-xs" data-testid="task-links-editor">
+    <p v-if="dependenciesReadOnly" class="flex items-start gap-1.5 text-muted-foreground" data-testid="task-links-read-only">
+      <Lock class="size-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>{{ readOnlyReason }}</span>
+    </p>
     <section v-if="shows('tickets')" class="space-y-1.5" data-testid="task-links-tickets">
       <h3 v-if="headings" class="font-semibold text-muted-foreground">Linked tickets</h3>
       <ul v-if="task.linkedTickets.length" class="space-y-1">
@@ -197,6 +208,7 @@ const removeBlocked = (blocked: TaskRef) => change(() => taskBoardApi.removeBloc
             <span class="font-mono text-muted-foreground">{{ b.key }}</span> {{ b.title }} <span class="text-muted-foreground">({{ statusCategoryLabel(b.status) }})</span>
           </NuxtLink>
           <Button
+            v-if="!readOnlyReason"
             variant="ghost" size="sm" class="h-6 w-6 p-0 shrink-0" :disabled="busy"
             :aria-label="`Remove blocker ${b.key ?? b.title}`" :title="`Remove blocker ${b.key ?? b.title}`"
             :data-testid="`task-link-blocker-remove-${b.key}`"
@@ -204,7 +216,8 @@ const removeBlocked = (blocked: TaskRef) => change(() => taskBoardApi.removeBloc
           ><X class="size-3.5" /></Button>
         </li>
       </ul>
-      <div class="flex items-center gap-2">
+      <p v-else-if="readOnlyReason" class="text-muted-foreground">Nothing blocks this task.</p>
+      <div v-if="!readOnlyReason" class="flex items-center gap-2">
         <SearchableSelect
           v-model="pickedBlocker" :options="candidates" size="sm" clearable class="min-w-0 flex-1"
           placeholder="Add a blocker…" search-placeholder="Key or title" empty-message="No other task of this organisation"
@@ -222,6 +235,7 @@ const removeBlocked = (blocked: TaskRef) => change(() => taskBoardApi.removeBloc
             <span class="font-mono text-muted-foreground">{{ b.key }}</span> {{ b.title }} <span class="text-muted-foreground">({{ statusCategoryLabel(b.status) }})</span>
           </NuxtLink>
           <Button
+            v-if="!readOnlyReason"
             variant="ghost" size="sm" class="h-6 w-6 p-0 shrink-0" :disabled="busy"
             :aria-label="`${b.key ?? b.title} no longer waits for this task`" :title="`${b.key ?? b.title} no longer waits for this task`"
             :data-testid="`task-link-blocked-remove-${b.key}`"
@@ -229,7 +243,8 @@ const removeBlocked = (blocked: TaskRef) => change(() => taskBoardApi.removeBloc
           ><X class="size-3.5" /></Button>
         </li>
       </ul>
-      <div class="flex items-center gap-2">
+      <p v-else-if="readOnlyReason" class="text-muted-foreground">No task waits for this one.</p>
+      <div v-if="!readOnlyReason" class="flex items-center gap-2">
         <SearchableSelect
           v-model="pickedBlocked" :options="candidates" size="sm" clearable class="min-w-0 flex-1"
           placeholder="Add a task that waits for this one…" search-placeholder="Key or title" empty-message="No other task of this organisation"

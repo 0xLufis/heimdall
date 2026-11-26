@@ -190,3 +190,68 @@ describe('task board: blocked tasks', () => {
     expect((wrapper.find('[data-testid="task-card-TASK-000002"] select').element as HTMLSelectElement).value).toBe('ToDo')
   })
 })
+
+describe('shared tasks (no organisation) for an organisation user (review r8 C3)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  const shared = () => task(5, { organizationId: null, blockedBy: [ref(6)], description: 'Plant-wide check' })
+  beforeEach(() => {
+    vi.stubGlobal('definePageMeta', vi.fn())
+    vi.stubGlobal('useHead', vi.fn())
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) })
+    fetchMock = vi.fn(async (url: string, options?: { method?: string }) => {
+      const method = options?.method ?? 'GET'
+      if (url === '/api/v1/tasks' && method === 'GET') return [shared(), task(6, { organizationId: null, blocks: [ref(5)] }), task(3)]
+      if (url === '/api/users') return { success: true, users: [] }
+      if (url === `/api/v1/tasks/${ID(5)}/comments`) return []
+      throw new Error(`unexpected ${method} ${url}`)
+    })
+    vi.stubGlobal('$fetch', fetchMock)
+    toast.error.mockClear()
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('the task page shows why the task is read-only and offers no edit, move, delete or dependency action', { timeout: 30000 }, async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/dashboard/tasks/:id', component: { render: () => null } }, { path: '/:p(.*)*', component: { render: () => null } }] })
+    await router.push('/dashboard/tasks/TASK-000005')
+    await router.isReady()
+    const page = (await import('~/pages/dashboard/tasks/[id].vue')).default
+    const wrapper = mount(page, { global: { plugins: [router], stubs: { NuxtLink, Icon: true } } })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="task-read-only"]').text()).toContain('Shared task (no organisation)')
+    expect(wrapper.find('[data-testid="task-delete"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="task-description-edit"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="task-form"] fieldset').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="task-blockers-read-only"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="task-blocker-remove-TASK-000006"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="task-blocker-add"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="task-blocked-add"]').exists()).toBe(false)
+
+    await wrapper.find('[data-testid="task-move"]').findAll('[role="radio"]').find(b => b.text() === 'Done')!.trigger('click')
+    await flushPromises()
+    expect(fetchMock.mock.calls.some(([, o]) => (o as { method?: string } | undefined)?.method && (o as { method?: string }).method !== 'GET')).toBe(false)
+  })
+
+  it('the board disables the state select and the side panel\'s edit actions of a shared task, not of the organisation\'s own', { timeout: 30000 }, async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+    await router.push('/dashboard/tasks')
+    const page = (await import('~/pages/dashboard/tasks/index.vue')).default
+    const wrapper = mount(page, { global: { plugins: [router], stubs: { NuxtLink } } })
+    await flushPromises()
+
+    const sharedCard = wrapper.get('[data-testid="task-card-TASK-000005"]')
+    expect(sharedCard.attributes('draggable')).toBe('false')
+    expect(sharedCard.get('select').attributes('disabled')).toBeDefined()
+    expect(sharedCard.get('select').attributes('title')).toContain('Shared task')
+    expect(wrapper.get('[data-testid="task-card-TASK-000003"] select').attributes('disabled')).toBeUndefined()
+
+    await sharedCard.trigger('click')
+    await flushPromises()
+    const panel = wrapper.get('[data-testid="task-detail"]')
+    expect(panel.get('[data-testid="task-detail-read-only"]').text()).toContain('Shared task (no organisation)')
+    expect(panel.findAll('button').some(b => b.text().includes('Delete') || b.text() === 'Save')).toBe(false)
+    expect(panel.find('[data-testid="task-links-read-only"]').exists()).toBe(true)
+    expect(panel.find('[data-testid="task-link-blocker-picker"]').exists()).toBe(false)
+  })
+})

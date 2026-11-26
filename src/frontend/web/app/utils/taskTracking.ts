@@ -1,5 +1,6 @@
 import { apiV1 } from '~/utils/apiV1'
 import { asFetchError, fetchErrorMessage, fetchErrorStatus } from './fetchError'
+import { isGlobalRowReadOnly } from './tenantRows'
 
 /**
  * Task tracking: tasks linked to maintenance (SLA) tickets on the built-in task board, in Jira or in
@@ -353,6 +354,19 @@ export function openBlockers(task: Pick<TaskBoardTask, 'blockedBy'>): TaskRef[] 
 /** "TASK-000011 (In progress), TASK-000014 (To do)": open blockers named for a tooltip or a toast. */
 export function blockerList(blockers: readonly TaskRef[]): string {
   return blockers.map(b => `${b.key ?? b.title} (${statusCategoryLabel(b.status)})`).join(', ')
+}
+
+/** Shown instead of the edit, move, delete and dependency actions of a shared task the viewer may not change. */
+export const SHARED_TASK_READ_ONLY_REASON = 'Shared task (no organisation): read-only for organisation users, only platform administrators change it. You can still comment.'
+
+/**
+ * Why the viewer may not change `task`, or null when they may: a shared task (no organisation) is read-only for
+ * everyone but platform administrators and the plant director (`plantWideAccess`, `hasPlantWideAccess`), as the
+ * backend answers 403 `AccessDenied` to a tenant's edit, move, delete and blocker changes (review r8 C3). Comments and
+ * ticket links are not affected.
+ */
+export function taskReadOnlyReason(task: Pick<TaskBoardTask, 'organizationId'> | null | undefined, plantWideAccess: boolean): string | null {
+  return isGlobalRowReadOnly(task, plantWideAccess) ? SHARED_TASK_READ_ONLY_REASON : null
 }
 
 /**

@@ -10,7 +10,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
-import { ListTodo, Pencil, RefreshCw, Trash2 } from 'lucide-vue-next'
+import { ListTodo, Lock, Pencil, RefreshCw, Trash2 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
@@ -37,9 +37,11 @@ import TaskAssigneeSelect from '~/components/tasks/TaskAssigneeSelect.vue'
 import TaskAssigneeAvatar from '~/components/tasks/TaskAssigneeAvatar.vue'
 import { useTaskAssignees } from '~/composables/useTaskAssignees'
 import { useTaskBoardLive } from '~/composables/useTaskBoardLive'
+import { useAuthSession } from '~/composables/useAuthSession'
+import { hasPlantWideAccess } from '~/utils/roles'
 import { LIVE_RELOAD_THRESHOLD, type TaskBoardChangeBatch } from '~/utils/taskBoardLive'
 import { assigneeChange, assigneeValue } from '~/utils/taskAssignee'
-import { TASK_BOARD_COLUMNS, blockerList, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage, type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity } from '~/utils/taskTracking'
+import { TASK_BOARD_COLUMNS, blockerList, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage, taskReadOnlyReason, type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity } from '~/utils/taskTracking'
 import { formatDateTime } from '~/utils/dateFormat'
 import { asFetchError, fetchErrorMessage, fetchErrorStatus } from '~/utils/fetchError'
 
@@ -59,6 +61,9 @@ const task = computed(() => {
   return tasks.value.find(t => t.id.toLowerCase() === wanted) ?? tasks.value.find(t => (t.taskKey ?? '').toLowerCase() === wanted) ?? null
 })
 const { showSkeleton, track } = useInitialLoad(() => !!task.value)
+const { userRole } = useAuthSession()
+/** Why the viewer may not edit, move or delete this task (a shared task for an organisation user), or null. */
+const readOnly = computed(() => taskReadOnlyReason(task.value, hasPlantWideAccess(userRole.value)))
 
 usePageBreadcrumb(() => task.value?.taskKey ?? (task.value ? 'Task' : ''), {
   title: () => (task.value ? `${task.value.taskKey ?? 'Task'} ${task.value.title} · Task Board` : 'Task Board')
@@ -141,7 +146,7 @@ function onBlockersChanged(updated: TaskBoardTask) {
 const saving = ref(false)
 async function save() {
   const t = task.value
-  if (!t || !edit.value.title.trim()) return
+  if (!t || readOnly.value || !edit.value.title.trim()) return
   saving.value = true
   try {
     const updated = await taskBoardApi.update(t.id, {
@@ -165,7 +170,7 @@ async function save() {
 
 async function move(status: TaskBoardStatus) {
   const t = task.value
-  if (!t || t.status === status) return
+  if (!t || t.status === status || readOnly.value) return
   // A blocked task cannot be done: say why before asking (the server's 409 stays the authority).
   const refusal = status === 'Done' ? doneRefusalReason(t) : null
   if (refusal) {
@@ -274,11 +279,14 @@ onMounted(() => { void track(load()) })
             :model-value="task.status"
             :options="STATUS_OPTIONS"
             size="sm"
+            :disabled="!!readOnly"
+            :title="readOnly ?? undefined"
             aria-label="Status"
             data-testid="task-move"
             @update:model-value="move($event as TaskBoardStatus)"
           />
           <Button
+            v-if="!readOnly"
             size="sm" variant="outline" class="h-8 gap-1.5 text-rose-700 dark:text-rose-300 cursor-pointer"
             :disabled="task.linkedTickets.length > 0"
             :title="task.linkedTickets.length ? 'Unlink the task from its tickets first' : undefined"
@@ -293,55 +301,61 @@ onMounted(() => { void track(load()) })
 
       <DetailLayout>
         <PageSection title="Task">
-          <form class="space-y-4" data-testid="task-form" @submit.prevent="save">
-            <div class="space-y-1.5">
-              <Label for="task-title" class="text-xs text-muted-foreground">Title</Label>
-              <Input id="task-title" v-model="edit.title" class="h-9 text-sm bg-background" />
-            </div>
-            <div class="space-y-1.5">
-              <div class="flex items-center justify-between gap-2">
-                <Label for="task-description" class="text-xs text-muted-foreground">Description</Label>
-                <Button v-if="!editingDescription" type="button" size="sm" variant="ghost" class="h-7 gap-1 text-xs" data-testid="task-description-edit" @click="editingDescription = true">
-                  <Pencil class="size-3" />Edit
-                </Button>
-              </div>
-              <MentionTextarea
-                v-if="editingDescription"
-                id="task-description"
-                v-model="edit.description"
-                :rows="7"
-                placeholder="What has to be done? Type @ to mention a person, ticket, station, part, task, controller or group."
-                data-testid="task-description-input"
-                @submit="save"
-              />
-              <div v-else class="rounded-md border border-border bg-background px-3 py-2 text-sm min-h-16" data-testid="task-description">
-                <MentionText :text="edit.description" :mentions="task.mentions" empty="No description." />
-              </div>
-              <p v-if="!editingDescription && unresolvedSummary(task.unresolvedMentions)" class="text-xs text-muted-foreground" data-testid="task-unresolved-mentions">{{ unresolvedSummary(task.unresolvedMentions) }}</p>
-            </div>
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div class="space-y-1.5 min-w-0">
-                <Label class="text-xs text-muted-foreground">Priority</Label>
-                <div class="overflow-x-auto"><SegmentedControl v-model="edit.priority" :options="PRIORITY_OPTIONS" aria-label="Priority" data-testid="task-priority" /></div>
-              </div>
-              <div class="space-y-1.5 min-w-0">
-                <Label class="text-xs text-muted-foreground">Severity</Label>
-                <div class="overflow-x-auto"><SegmentedControl v-model="edit.severity" :options="SEVERITY_OPTIONS" aria-label="Severity" data-testid="task-severity" /></div>
-                <p class="text-xs text-muted-foreground">{{ SEVERITY_HINTS[edit.severity] }}.</p>
+          <form data-testid="task-form" @submit.prevent="save">
+            <!-- A shared task the viewer may not change: every control below is disabled at once. -->
+            <fieldset :disabled="!!readOnly" class="min-w-0 space-y-4">
+              <p v-if="readOnly" class="flex items-start gap-1.5 text-xs text-muted-foreground" data-testid="task-read-only">
+                <Lock class="size-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>{{ readOnly }}</span>
+              </p>
+              <div class="space-y-1.5">
+                <Label for="task-title" class="text-xs text-muted-foreground">Title</Label>
+                <Input id="task-title" v-model="edit.title" class="h-9 text-sm bg-background" />
               </div>
               <div class="space-y-1.5">
-                <Label for="task-assignee" class="text-xs text-muted-foreground">Assignee</Label>
-                <TaskAssigneeSelect id="task-assignee" v-model="edit.assignee" :organization-id="task.organizationId" :current="task" data-testid="task-assignee-select" />
+                <div class="flex items-center justify-between gap-2">
+                  <Label for="task-description" class="text-xs text-muted-foreground">Description</Label>
+                  <Button v-if="!editingDescription && !readOnly" type="button" size="sm" variant="ghost" class="h-7 gap-1 text-xs" data-testid="task-description-edit" @click="editingDescription = true">
+                    <Pencil class="size-3" />Edit
+                  </Button>
+                </div>
+                <MentionTextarea
+                  v-if="editingDescription"
+                  id="task-description"
+                  v-model="edit.description"
+                  :rows="7"
+                  placeholder="What has to be done? Type @ to mention a person, ticket, station, part, task, controller or group."
+                  data-testid="task-description-input"
+                  @submit="save"
+                />
+                <div v-else class="rounded-md border border-border bg-background px-3 py-2 text-sm min-h-16" data-testid="task-description">
+                  <MentionText :text="edit.description" :mentions="task.mentions" empty="No description." />
+                </div>
+                <p v-if="!editingDescription && unresolvedSummary(task.unresolvedMentions)" class="text-xs text-muted-foreground" data-testid="task-unresolved-mentions">{{ unresolvedSummary(task.unresolvedMentions) }}</p>
               </div>
-              <div class="space-y-1.5">
-                <Label for="task-due" class="text-xs text-muted-foreground">Due date</Label>
-                <Input id="task-due" v-model="edit.dueAt" type="date" class="h-9 text-sm bg-background" />
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="space-y-1.5 min-w-0">
+                  <Label class="text-xs text-muted-foreground">Priority</Label>
+                  <div class="overflow-x-auto"><SegmentedControl v-model="edit.priority" :options="PRIORITY_OPTIONS" aria-label="Priority" data-testid="task-priority" /></div>
+                </div>
+                <div class="space-y-1.5 min-w-0">
+                  <Label class="text-xs text-muted-foreground">Severity</Label>
+                  <div class="overflow-x-auto"><SegmentedControl v-model="edit.severity" :options="SEVERITY_OPTIONS" aria-label="Severity" data-testid="task-severity" /></div>
+                  <p class="text-xs text-muted-foreground">{{ SEVERITY_HINTS[edit.severity] }}.</p>
+                </div>
+                <div class="space-y-1.5">
+                  <Label for="task-assignee" class="text-xs text-muted-foreground">Assignee</Label>
+                  <TaskAssigneeSelect id="task-assignee" v-model="edit.assignee" :organization-id="task.organizationId" :current="task" data-testid="task-assignee-select" />
+                </div>
+                <div class="space-y-1.5">
+                  <Label for="task-due" class="text-xs text-muted-foreground">Due date</Label>
+                  <Input id="task-due" v-model="edit.dueAt" type="date" class="h-9 text-sm bg-background" />
+                </div>
               </div>
-            </div>
-            <div class="flex items-center gap-2">
-              <Button type="submit" size="sm" class="h-9" :disabled="saving || !dirty || !edit.title.trim()" data-testid="task-save">{{ saving ? 'Saving…' : 'Save changes' }}</Button>
-              <Button v-if="dirty" type="button" size="sm" variant="ghost" class="h-9" @click="fill(task)">Discard</Button>
-            </div>
+              <div class="flex items-center gap-2">
+                <Button type="submit" size="sm" class="h-9" :disabled="saving || !dirty || !edit.title.trim()" data-testid="task-save">{{ saving ? 'Saving…' : 'Save changes' }}</Button>
+                <Button v-if="dirty" type="button" size="sm" variant="ghost" class="h-9" @click="fill(task)">Discard</Button>
+              </div>
+            </fieldset>
           </form>
         </PageSection>
 
@@ -351,7 +365,7 @@ onMounted(() => { void track(load()) })
           </div>
         </PageSection>
 
-        <TaskBlockersPanel :task="task" :tasks="tasks" @updated="onBlockersChanged" />
+        <TaskBlockersPanel :task="task" :tasks="tasks" :read-only-reason="readOnly" @updated="onBlockersChanged" />
 
         <TaskComments ref="commentsPanel" :task-id="task.id" @count="onCommentCount" />
 

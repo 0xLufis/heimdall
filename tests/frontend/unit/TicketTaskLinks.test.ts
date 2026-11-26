@@ -177,7 +177,8 @@ describe('TicketLinkedTasksPanel', () => {
 describe('task board page', () => {
   const task = (id: string, key: string, status: 'ToDo' | 'InProgress' | 'Done', linked = false) => ({
     id, taskKey: key, title: `Task ${key}`, description: null, status, assignee: 'ada', dueAt: null, sortOrder: 1,
-    organizationId: null, createdBy: 'tech', createdAt: '2026-11-14T08:00:00Z', updatedAt: '2026-11-14T08:00:00Z', completedAt: null,
+    // An organisation's task: a shared one (null) is read-only for the default (organisation) role.
+    organizationId: 'org-1', createdBy: 'tech', createdAt: '2026-11-14T08:00:00Z', updatedAt: '2026-11-14T08:00:00Z', completedAt: null,
     linkedTickets: linked ? [{ ticketId: TICKET, ticketNumber: 'TKT-000042', title: 'Gripper', status: 'Resolved', blocksClosure: true }] : []
   })
 

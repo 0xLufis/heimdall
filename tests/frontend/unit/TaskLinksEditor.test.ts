@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import TaskLinksEditor from '~/components/tasks/TaskLinksEditor.vue'
-import type { TaskBoardTask, TaskRef } from '~/utils/taskTracking'
+import { SHARED_TASK_READ_ONLY_REASON, taskReadOnlyReason, type TaskBoardTask, type TaskRef } from '~/utils/taskTracking'
 
 /**
  * Linking from the task's side (board side panel, task page): tickets are linked, switched between blocking and not
@@ -94,5 +94,31 @@ describe('TaskLinksEditor', () => {
     expect(wrapper.find('[data-testid="task-links-blocked-by"]').exists()).toBe(false)
     expect(wrapper.find('h3').exists()).toBe(false)
     expect(wrapper.text()).toContain('Not linked to a ticket.')
+  })
+
+  it('lists a shared task\'s dependencies without add or remove actions for a viewer who may not change it (review r8 C3)', async () => {
+    const shared = task(1, { organizationId: null, blockedBy: [ref(2)], blocks: [ref(3)], linkedTickets: [linked] })
+    const wrapper = mount(TaskLinksEditor, {
+      props: { task: shared, tasks: [shared], readOnlyReason: SHARED_TASK_READ_ONLY_REASON },
+      global: { stubs: { NuxtLink } }
+    })
+    expect(wrapper.get('[data-testid="task-links-read-only"]').text()).toBe(SHARED_TASK_READ_ONLY_REASON)
+    expect(wrapper.text()).toContain('Task 2')
+    expect(wrapper.text()).toContain('Task 3')
+    for (const id of ['task-link-blocker-remove-TASK-000002', 'task-link-blocked-remove-TASK-000003', 'task-link-blocker-picker', 'task-link-blocked-picker', 'task-link-blocker-submit', 'task-link-blocked-submit']) {
+      expect(wrapper.find(`[data-testid="${id}"]`).exists(), id).toBe(false)
+    }
+    // A ticket link belongs to the ticket: it stays editable.
+    expect(wrapper.find('[data-testid="task-link-ticket-remove-TKT-000007"]').exists()).toBe(true)
+  })
+})
+
+describe('taskReadOnlyReason', () => {
+  it('makes a shared task read-only for organisation users only', () => {
+    expect(taskReadOnlyReason({ organizationId: null }, false)).toBe(SHARED_TASK_READ_ONLY_REASON)
+    expect(taskReadOnlyReason({ organizationId: '' }, false)).toBe(SHARED_TASK_READ_ONLY_REASON)
+    expect(taskReadOnlyReason({ organizationId: null }, true)).toBeNull()
+    expect(taskReadOnlyReason({ organizationId: 'org-1' }, false)).toBeNull()
+    expect(taskReadOnlyReason(null, false)).toBeNull()
   })
 })

@@ -18,6 +18,7 @@ import SkeletonPageHeader from '~/components/skeletons/SkeletonPageHeader.vue'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { useAuthSession } from '~/composables/useAuthSession'
+import { hasPlantWideAccess } from '~/utils/roles'
 import { useTaskAssignees } from '~/composables/useTaskAssignees'
 import { useTaskBoardLive } from '~/composables/useTaskBoardLive'
 import { LIVE_RELOAD_THRESHOLD, type TaskBoardChangeBatch } from '~/utils/taskBoardLive'
@@ -32,7 +33,7 @@ import MentionTextarea from '~/components/tasks/MentionTextarea.vue'
 import { MENTION_KIND_LABELS, parseMentionFilter } from '~/utils/taskMentions'
 import { fetchErrorMessage, fetchErrorStatus } from '~/utils/fetchError'
 import {
-  TASK_BOARD_COLUMNS, blockerList, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage,
+  TASK_BOARD_COLUMNS, blockerList, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage, taskReadOnlyReason,
   type TaskBoardStatus, type TaskBoardTask, type TaskBoardTaskInput, type TaskPriority, type TaskSeverity
 } from '~/utils/taskTracking'
 import {
@@ -73,7 +74,9 @@ const edit = ref({ title: '', description: '', assignee: '', dueAt: '', priority
 const saving = ref(false)
 // Assignee pickers: the user directory; "My tasks": the signed-in user.
 const { userIds } = useTaskAssignees()
-const { user: viewer, activeOrg } = useAuthSession()
+const { user: viewer, activeOrg, userRole } = useAuthSession()
+/** Why the viewer may not edit, move or delete a task (a shared task for an organisation user), or null. */
+const readOnlyReason = (task: TaskBoardTask | null | undefined) => taskReadOnlyReason(task, hasPlantWideAccess(userRole.value))
 
 // The URL wins (shared links); otherwise the browser's last choice (applied on mount, the server cannot read it).
 const queryPrefs = () => ({ view: route.query.view, sort: route.query.sort, dir: route.query.dir })
@@ -94,6 +97,7 @@ const columns = computed(() => TASK_BOARD_COLUMNS.map((c) => {
 }))
 
 const selected = computed(() => tasks.value.find(t => t.id === selectedId.value) ?? null)
+const selectedReadOnly = computed(() => readOnlyReason(selected.value))
 const sortLabel = computed(() => TASK_SORT_OPTIONS.find(o => o.id === prefs.value.sort)?.label ?? 'Manual order')
 
 const VIEW_OPTIONS = [
@@ -271,6 +275,13 @@ const resetStateSelects = ref(0)
 
 async function move(task: TaskBoardTask, status: TaskBoardStatus) {
   if (task.status === status) return
+  // A shared task cannot be dragged or re-stated by an organisation user; refuse here rather than with a 403.
+  const readOnly = readOnlyReason(task)
+  if (readOnly) {
+    toast.error(readOnly)
+    resetStateSelects.value++
+    return
+  }
   // A blocked task cannot be done: say why before asking (the server's 409 TaskBlocked stays the authority).
   const refusal = status === 'Done' ? doneRefusalReason(task) : null
   if (refusal) {
@@ -296,6 +307,7 @@ async function move(task: TaskBoardTask, status: TaskBoardStatus) {
  * assignee shows once the server has resolved it (a typed e-mail can become a person).
  */
 async function patch(task: TaskBoardTask, body: Pick<TaskBoardTaskInput, 'priority' | 'severity' | 'assignee' | 'assigneeUserId'>) {
+  if (readOnlyReason(task)) return
   const before = task
   if (body.priority || body.severity) replace({ ...task, ...(body.priority ? { priority: body.priority } : {}), ...(body.severity ? { severity: body.severity } : {}) })
   try {
@@ -401,7 +413,7 @@ async function createTask() {
 
 async function saveEdit() {
   const task = selected.value
-  if (!task || !edit.value.title.trim()) return
+  if (!task || selectedReadOnly.value || !edit.value.title.trim()) return
   saving.value = true
   try {
     const updated = await taskBoardApi.update(task.id, {
@@ -616,9 +628,9 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
               <li
                 v-for="task in column.tasks"
                 :key="task.id"
-                draggable="true"
-                class="rounded-lg border bg-card p-2.5 space-y-1.5 cursor-grab active:cursor-grabbing"
-                :class="selectedId === task.id ? 'border-primary ring-1 ring-primary' : 'border-border'"
+                :draggable="!readOnlyReason(task)"
+                class="rounded-lg border bg-card p-2.5 space-y-1.5"
+                :class="[selectedId === task.id ? 'border-primary ring-1 ring-primary' : 'border-border', readOnlyReason(task) ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing']"
                 :data-testid="`task-card-${task.taskKey}`"
                 @dragstart="onDragStart(task, $event)"
                 @click="select(task)"
@@ -630,6 +642,8 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                     :model-value="task.status"
                     size="xs"
                     aria-label="Move task"
+                    :disabled="!!readOnlyReason(task)"
+                    :title="readOnlyReason(task) ?? undefined"
                     @click.stop
                     @update:model-value="move(task, $event as TaskBoardStatus)"
                   >
@@ -764,6 +778,8 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                     :model-value="task.status"
                     size="xs"
                     :aria-label="`State of ${task.taskKey}`"
+                    :disabled="!!readOnlyReason(task)"
+                    :title="readOnlyReason(task) ?? undefined"
                     data-testid="task-row-status"
                     @update:model-value="move(task, $event as TaskBoardStatus)"
                   >
@@ -776,6 +792,8 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                     size="xs"
                     :class="priorityBadge(task.priority).className"
                     :aria-label="`Priority of ${task.taskKey}`"
+                    :disabled="!!readOnlyReason(task)"
+                    :title="readOnlyReason(task) ?? undefined"
                     data-testid="task-row-priority"
                     @update:model-value="patch(task, { priority: $event as TaskPriority })"
                   >
@@ -788,7 +806,8 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                     size="xs"
                     :class="severityBadge(task.severity).className"
                     :aria-label="`Severity of ${task.taskKey}`"
-                    :title="severityBadge(task.severity).title"
+                    :title="readOnlyReason(task) ?? severityBadge(task.severity).title"
+                    :disabled="!!readOnlyReason(task)"
                     data-testid="task-row-severity"
                     @update:model-value="patch(task, { severity: $event as TaskSeverity })"
                   >
@@ -803,6 +822,8 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
                     size="sm"
                     class="w-40"
                     :aria-label="`Assignee of ${task.taskKey}`"
+                    :disabled="!!readOnlyReason(task)"
+                    :title="readOnlyReason(task) ?? undefined"
                     data-testid="task-row-assignee"
                     @update:model-value="patchAssignee(task, $event)"
                   />
@@ -841,9 +862,13 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
               <Button variant="ghost" size="sm" class="h-6 w-6 p-0" aria-label="Close" @click="closeDetail"><X class="size-3.5" /></Button>
             </span>
           </div>
-          <Input v-model="edit.title" class="h-8 text-sm font-medium" aria-label="Title" />
+          <p v-if="selectedReadOnly" class="flex items-start gap-1.5 rounded-md border border-border bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground" data-testid="task-detail-read-only">
+            <Lock class="size-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>{{ selectedReadOnly }}</span>
+          </p>
+          <Input v-model="edit.title" class="h-8 text-sm font-medium" aria-label="Title" :disabled="!!selectedReadOnly" />
           <MentionTextarea
             v-model="edit.description"
+            :disabled="!!selectedReadOnly"
             :rows="5"
             placeholder="Description (type @ to mention)"
             aria-label="Description"
@@ -857,21 +882,21 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
           <div class="grid grid-cols-2 gap-2">
             <div class="col-span-2 space-y-1">
               <span class="text-xs text-muted-foreground">Priority</span>
-              <SegmentedControl v-model="edit.priority" :options="PRIORITY_OPTIONS" block aria-label="Priority" data-testid="task-detail-priority" />
+              <SegmentedControl v-model="edit.priority" :options="PRIORITY_OPTIONS" block :disabled="!!selectedReadOnly" aria-label="Priority" data-testid="task-detail-priority" />
             </div>
             <div class="col-span-2 space-y-1">
               <span class="text-xs text-muted-foreground">Severity</span>
-              <SegmentedControl v-model="edit.severity" :options="SEVERITY_OPTIONS" block aria-label="Severity" data-testid="task-detail-severity" />
+              <SegmentedControl v-model="edit.severity" :options="SEVERITY_OPTIONS" block :disabled="!!selectedReadOnly" aria-label="Severity" data-testid="task-detail-severity" />
             </div>
-            <TaskAssigneeSelect v-model="edit.assignee" :organization-id="selected.organizationId" :current="selected" size="sm" data-testid="task-detail-assignee" />
-            <Input v-model="edit.dueAt" type="date" class="h-8 text-xs" aria-label="Due date" />
+            <TaskAssigneeSelect v-model="edit.assignee" :organization-id="selected.organizationId" :current="selected" size="sm" :disabled="!!selectedReadOnly" data-testid="task-detail-assignee" />
+            <Input v-model="edit.dueAt" type="date" class="h-8 text-xs" aria-label="Due date" :disabled="!!selectedReadOnly" />
           </div>
           <p class="text-2xs text-muted-foreground">Severity {{ edit.severity }}: {{ SEVERITY_HINTS[edit.severity] }}.</p>
           <!-- Links are edited here directly: tickets, the tasks this one waits for and the tasks waiting for it. -->
           <div ref="linksPanel" class="border-t border-border pt-3" data-testid="task-detail-blockers">
-            <TaskLinksEditor :task="selected" :tasks="tasks" @updated="onLinksChanged" />
+            <TaskLinksEditor :task="selected" :tasks="tasks" :read-only-reason="selectedReadOnly" @updated="onLinksChanged" />
           </div>
-          <div class="flex items-center justify-between pt-1">
+          <div v-if="!selectedReadOnly" class="flex items-center justify-between pt-1">
             <Button
               variant="ghost" size="sm" class="h-7 text-xs text-rose-600 gap-1"
               :disabled="selected.linkedTickets.length > 0"

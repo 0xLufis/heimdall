@@ -127,7 +127,8 @@ These describe the board's behaviour; the REST contract is in the
    notification channel); see `docs/TODO/ticketing.TODO.md`.
 7. **Shared tasks.** A platform administrator without an active organization creates tasks without an organization.
    Every organization sees them and may comment on them, but only platform administrators (platform-wide roles)
-   edit, move, delete them or change their blockers; an organization user gets 403.
+   edit, move, delete them or change their blockers; an organization user gets 403. The web app shows such a task
+   read-only to that user, with the reason, instead of offering those actions (`taskReadOnlyReason`).
 
 **In the web app** (`/dashboard/tasks`, a task's page `/dashboard/tasks/<key>`, `/dashboard/tasks/overview`):
 

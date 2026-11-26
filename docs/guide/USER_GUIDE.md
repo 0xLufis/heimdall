@@ -165,6 +165,7 @@ Follow-up work outside the SLA ticket lives on the task board (setup and rules: 
 * **Comments**: the task page has a comment thread (mentions as in descriptions, Ctrl+Enter sends). You can edit or delete your own comments; moderators (administrators, plant director, engineering management, group, shift leaders and managers) can edit or delete any. Cards show the number of comments.
 * **Overview** (`/dashboard/tasks/overview`, *Overview* next to *Board*): counts per person, personnel group or column the open, to do, in progress, done, overdue, due soon (three days), blocked and unassigned tasks, with each group's most pressing open tasks. *Mine* = your tasks, *Team* = yours and those of everyone who shares a personnel group with you (keep crews in personnel groups), *Organisation* = every task you can see.
 * **Live**: the board, a task's page and the overview update by themselves when someone changes a task (also from Lua scripts); an edit you have not saved is never overwritten.
+* **Shared tasks** (tasks without an organisation, created by platform administrators): everyone reads and comments on them, but only platform administrators and the plant director change them. For anyone else such a task's card cannot be dragged, its state, priority, severity and assignee selectors are greyed out, and the side panel and the task page say *Shared task (no organisation): read-only…* instead of offering *Save*, *Delete* or the *Blocked by* / *Blocks* changes. Linking a ticket to it is still possible (the link belongs to the ticket).
 
 ---
 
