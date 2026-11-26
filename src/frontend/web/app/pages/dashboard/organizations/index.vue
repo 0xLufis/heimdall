@@ -1,14 +1,15 @@
 <script setup lang="ts">
 /**
  * The organisations the caller may see, as a table; each opens on its own page
- * (/dashboard/organizations/<id>) with its member roster. Create and edit (name, time zone) stay here in a drawer.
+ * (/dashboard/organizations/<id>) with its member roster. Create and edit (name, time zone) stay here in a side sheet.
  */
 import { ref, computed, watch, onMounted } from 'vue'
 import { toast } from 'vue-sonner'
-import { Plus, Pencil, Trash2, Building2, X } from 'lucide-vue-next'
+import { Plus, Pencil, Trash2, Building2 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import RbacButton from '~/components/common/RbacButton.vue'
 import { Input } from '~/components/ui/input'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '~/components/ui/sheet'
 import PageHeader from '~/components/common/PageHeader.vue'
 import DataTable, { type DataTableColumn } from '~/components/common/DataTable.vue'
 import EmptyState from '~/components/common/EmptyState.vue'
@@ -224,76 +225,67 @@ onMounted(() => {
       @confirm="handleDeleteOrg(deleting)"
     />
 
-    <!-- Create/Edit Org Drawer (Zero Overlays) -->
-    <div
-      v-if="showCreateModal"
-      class="fixed inset-y-0 right-0 z-40 w-full max-w-md bg-card border-l border-border shadow-2xl flex flex-col animate-in slide-in-from-right duration-200"
-    >
-      <div class="p-6 border-b border-border flex items-center justify-between bg-muted/20">
-        <div>
-          <h3 class="text-base font-bold text-foreground flex items-center gap-2.5">
+    <!-- Create / edit drawer: the shared Sheet (overlay, focus trap, Escape and outside click close it). -->
+    <Sheet v-model:open="showCreateModal">
+      <SheetContent side="right" class="w-full sm:max-w-md gap-0 p-0 bg-card" data-testid="organization-sheet">
+        <SheetHeader class="p-6 border-b border-border bg-muted/20">
+          <SheetTitle class="text-base font-bold text-foreground flex items-center gap-2.5">
             <Building2 class="size-4 shrink-0 text-muted-foreground" />
             {{ editingOrg ? 'Edit Organization' : 'Create Organization' }}
-          </h3>
-          <p class="text-xs text-muted-foreground mt-1">
+          </SheetTitle>
+          <SheetDescription class="text-xs text-muted-foreground">
             Define operational boundaries and plant identity.
-          </p>
-        </div>
-        <button
-          type="button"
-          @click="showCreateModal = false"
-          class="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-          title="Close drawer"
-        >
-          <X class="size-4" />
-        </button>
-      </div>
+          </SheetDescription>
+        </SheetHeader>
 
-      <form @submit.prevent="handleSubmitOrg" class="p-6 space-y-4 flex-1 overflow-y-auto">
-        <div class="space-y-1.5">
-          <label class="text-xs font-medium text-muted-foreground">Organization Name</label>
-          <Input
-            v-model="newOrgName"
-            required
-            placeholder="e.g. Assembly Line Operations"
-            class="rounded-lg h-9 border-input bg-background text-foreground text-xs"
-          />
-        </div>
-        <div class="space-y-1.5">
-          <label class="text-xs font-medium text-muted-foreground">System Slug (Generated)</label>
-          <Input
-            v-model="newOrgSlug"
-            disabled
-            class="rounded-lg h-9 border-input bg-muted/50 text-muted-foreground font-mono text-xs cursor-not-allowed"
-          />
-        </div>
+        <form @submit.prevent="handleSubmitOrg" class="p-6 space-y-4 flex-1 overflow-y-auto">
+          <div class="space-y-1.5">
+            <label for="org-form-name" class="text-xs font-medium text-muted-foreground">Organization Name</label>
+            <Input
+              id="org-form-name"
+              v-model="newOrgName"
+              required
+              placeholder="e.g. Assembly Line Operations"
+              class="rounded-lg h-9 border-input bg-background text-foreground text-xs"
+            />
+          </div>
+          <div class="space-y-1.5">
+            <label for="org-form-slug" class="text-xs font-medium text-muted-foreground">System Slug (Generated)</label>
+            <Input
+              id="org-form-slug"
+              v-model="newOrgSlug"
+              disabled
+              class="rounded-lg h-9 border-input bg-muted/50 text-muted-foreground font-mono text-xs cursor-not-allowed"
+            />
+          </div>
 
-        <div class="space-y-1.5">
-          <label for="org-form-time-zone" class="text-xs font-medium text-muted-foreground">Time zone</label>
-          <TimeZoneSelect id="org-form-time-zone" v-model="newOrgTimeZone" />
-          <p class="text-xs text-muted-foreground">Ticket and escalation day counts use this zone; so do Lua schedules saved without their own.</p>
-        </div>
+          <div class="space-y-1.5">
+            <label for="org-form-time-zone" class="text-xs font-medium text-muted-foreground">Time zone</label>
+            <TimeZoneSelect id="org-form-time-zone" v-model="newOrgTimeZone" />
+            <p class="text-xs text-muted-foreground">Ticket and escalation day counts use this zone; so do Lua schedules saved without their own.</p>
+          </div>
 
-        <div class="flex justify-end gap-2.5 pt-4 border-t border-border">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            @click="showCreateModal = false"
-            class="rounded-lg h-8 text-xs font-medium text-muted-foreground hover:text-foreground"
-          >
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            size="sm"
-            :disabled="creating"
-            class="rounded-lg h-8 text-xs font-medium px-4"
-          >
-            {{ creating ? 'Saving...' : (editingOrg ? 'Update Organization' : 'Create Organization') }}
-          </Button>
-        </div>
-      </form>
-    </div>
+          <div class="flex justify-end gap-2.5 pt-4 border-t border-border">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              @click="showCreateModal = false"
+              class="rounded-lg h-8 text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              :disabled="creating"
+              class="rounded-lg h-8 text-xs font-medium px-4"
+            >
+              {{ creating ? 'Saving...' : (editingOrg ? 'Update Organization' : 'Create Organization') }}
+            </Button>
+          </div>
+        </form>
+      </SheetContent>
+    </Sheet>
   </div>
 </template>

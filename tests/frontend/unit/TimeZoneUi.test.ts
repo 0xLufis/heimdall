@@ -163,12 +163,30 @@ describe('organisation pages', () => {
     const table = wrapper.get('[data-testid="organizations-table"]').text()
     expect(table).toMatch(/Europe\/Budapest \(UTC\+0[12]:00\)/)
     await wrapper.findAll('button').find(b => b.text().includes('Create Organization'))!.trigger('click')
-    await wrapper.get('input[placeholder^="e.g."]').setValue('Paint Shop')
+    await flushPromises()
+    // The form lives in the shared Sheet, teleported to <body>.
+    const name = document.body.querySelector<HTMLInputElement>('#org-form-name')!
+    name.value = 'Paint Shop'
+    name.dispatchEvent(new Event('input'))
     wrapper.findComponent(TimeZoneSelect).vm.$emit('update:modelValue', 'Europe/Berlin')
     await flushPromises()
-    await wrapper.get('form').trigger('submit')
+    document.body.querySelector('[data-testid="organization-sheet"] form')!.dispatchEvent(new Event('submit'))
     await flushPromises()
     expect(fetchMock).toHaveBeenCalledWith('/api/organizations', { method: 'POST', body: { name: 'Paint Shop', slug: 'paint-shop', timeZone: 'Europe/Berlin' } })
+    wrapper.unmount()
+  })
+
+  it('the create sheet is a dialog that Escape closes', async () => {
+    const wrapper = await mountAt(() => import('~/pages/dashboard/organizations/index.vue'), '/dashboard/organizations')
+    await wrapper.findAll('button').find(b => b.text().includes('Create Organization'))!.trigger('click')
+    await flushPromises()
+    const sheet = document.body.querySelector<HTMLElement>('[data-testid="organization-sheet"]')!
+    expect(sheet.getAttribute('role')).toBe('dialog')
+    expect(sheet.getAttribute('aria-labelledby')).toBeTruthy()
+    sheet.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    await new Promise(r => setTimeout(r, 350))
+    expect(document.body.querySelector('[data-testid="organization-sheet"]')).toBeNull()
     wrapper.unmount()
   })
 })
