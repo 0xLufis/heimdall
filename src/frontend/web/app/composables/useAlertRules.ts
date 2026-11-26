@@ -4,6 +4,7 @@ import type { AlertRule, AlertEvent, TelemetryMetricSample } from '~/types/alert
 import { getMaintenanceService } from '~/services/maintenance'
 import { fromBackendAlert, fromBackendRule, previewRuleMatches, toBackendRule, withTriggerStats } from '~/utils/alertRules'
 import { asFetchError } from '~/utils/fetchError'
+import { useTelemetryMetrics } from '~/composables/useTelemetryMetrics'
 
 /**
  * Alert rules and raised alerts from the backend (`/api/v1/alert-rules`, `/api/v1/alerts`, called
@@ -30,7 +31,19 @@ const lastEvaluationTime = ref<string>(new Date().toISOString())
 let loaded = false
 let unsubscribeHub: (() => void) | null = null
 
-const rules = computed(() => withTriggerStats(rawRules.value, alerts.value))
+// One name per metric: a threshold rule shows the telemetry metric catalogue's display name and unit (the name the
+// rule dialog offers), on the rule card, the rule page and the alerts alike. Before, the card showed whatever label the
+// dialog had at creation and the rule page the raw key. The key stays the fallback for a metric not in the catalogue.
+const { metrics: metricCatalogue } = useTelemetryMetrics()
+const rules = computed(() => {
+  const byKey = new Map(metricCatalogue.value.map(m => [m.key, m]))
+  const named = rawRules.value.map((r) => {
+    if (r.conditionType !== 'MetricThreshold') return r
+    const m = byKey.get(r.metricKey)
+    return m ? { ...r, metricLabel: m.name, unit: m.unit || r.unit } : { ...r, metricLabel: r.metricKey }
+  })
+  return withTriggerStats(named, alerts.value)
+})
 
 async function loadStationNames() {
   try {

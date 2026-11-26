@@ -374,7 +374,11 @@ The Telemetry Policy Engine governs which telemetry collection recipes are autom
 * **Policy Persistence**: Reordered policies are automatically persisted to the database and pushed to connected edge nodes.
 * **Deterministic Conflict Resolution**: Higher priority rules (`#1` evaluated first) supersede lower priority rules when a controller satisfies multiple conditions.
 
-### 8.3 Custom telemetry metrics (alert rule editor)
+### 8.3 Alert rules (*Fleet Analytics* → *Rules & Alerts*)
+
+*New rule* opens the rule dialog; the pencil on a rule card (or *Edit* on the rule's page) opens the same dialog filled with the rule, and *Save changes* stores it. The station is picked from the station list; leave it empty to watch every station. A threshold rule names its metric by the metric catalogue's name everywhere (dialog, card, rule page); the rule page also lists the metric key. The trash icon (or *Delete* on the rule's page) asks for confirmation naming the rule; every save, enable, disable and delete ends in a toast. The rule page's switch is labelled *Rule enabled*; the badge next to the title says *Enabled* or *Disabled*. An empty catalogue says what a rule does and offers *New rule*.
+
+### 8.4 Custom telemetry metrics (alert rule editor)
 
 Custom metrics (*Add metric* in the alert rule editor) belong to your organisation and are shared by everyone who edits them. If someone else changed the list after you opened it, your save or delete is refused with *Someone else changed the metric list since it was loaded. It has been reloaded: check it and apply your change again.*; nothing is overwritten, and the list shown is the current one.
 

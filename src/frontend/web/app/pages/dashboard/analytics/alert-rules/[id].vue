@@ -11,8 +11,8 @@
  */
 import { enumLabel } from '~/utils/enumLabels'
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { Bell, RefreshCw } from 'lucide-vue-next'
+import { useRoute, useRouter } from 'vue-router'
+import { Bell, Pencil, RefreshCw, Trash2 } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Button } from '~/components/ui/button'
 import { Switch } from '~/components/ui/switch'
@@ -25,6 +25,7 @@ import DataTable, { type DataTableColumn } from '~/components/common/DataTable.v
 import StatusBadge, { type StatusTone } from '~/components/common/StatusBadge.vue'
 import EntityLink from '~/components/common/EntityLink.vue'
 import EmptyState from '~/components/common/EmptyState.vue'
+import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
 import SkeletonPage from '~/components/skeletons/SkeletonPage.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
@@ -44,7 +45,8 @@ const ruleRef = computed(() => {
   return String(Array.isArray(raw) ? raw[0] : raw ?? '')
 })
 
-const { rules, alerts, loadError, refresh: reloadRules, fetchRuleAlerts, toggleRule, acknowledgeAlert } = useAlertRules()
+const router = useRouter()
+const { rules, alerts, loadError, refresh: reloadRules, fetchRuleAlerts, toggleRule, deleteRule, acknowledgeAlert } = useAlertRules()
 const { canManageEndpoints } = useRbacPermission()
 const rule = computed<AlertRule | null>(() => rules.value.find(r => r.id === ruleRef.value) ?? null)
 const { showSkeleton, track } = useInitialLoad(() => !!rule.value)
@@ -69,7 +71,7 @@ const definition = computed<PropertyItem[]>(() => {
   return [
     { key: 'condition', label: 'Fires when', value: conditionText.value },
     { key: 'kind', label: 'Kind', value: words(r.conditionType), hint: r.conditionType === 'MetricThreshold' ? 'checked when telemetry is ingested' : 'checked by the alert sweep' },
-    { key: 'metric', label: 'Metric', value: r.conditionType === 'MetricThreshold' ? r.metricKey : '', mono: true },
+    { key: 'metric', label: 'Metric key', value: r.conditionType === 'MetricThreshold' ? r.metricKey : '', mono: true },
     { key: 'scope', label: 'Watches', value: r.targetType === 'all' ? 'Every station' : (r.targetName || r.targetId || ''), to: r.targetType === 'machine' && r.targetId ? buildEntityLink('machine', r.targetId) : null },
     { key: 'severity', label: 'Severity', value: r.severity },
     { key: 'cooldown', label: 'Cooldown', value: `${r.cooldownMinutes} min`, hint: 'no second alert for the same station within it' }
@@ -150,12 +152,36 @@ const toggling = ref(false)
 async function toggle() {
   if (!rule.value) return
   toggling.value = true
+  const { name, enabled } = rule.value
   try {
     await toggleRule(rule.value.id)
+    toast.success(enabled ? `Rule "${name}" disabled.` : `Rule "${name}" enabled.`)
   } catch (caught) {
     toast.error(fetchErrorMessage(caught, 'The rule could not be changed.'))
   } finally {
     toggling.value = false
+  }
+}
+
+// Edit opens the rule dialog of the Rules & Alerts tab, filled with this rule (one form for new and edit).
+const editLink = computed(() => ({ path: '/dashboard/analytics', query: { tab: 'rules-alerts', editRule: ruleRef.value } }))
+
+const deleteOpen = ref(false)
+const deleteTitle = computed(() => `Delete rule "${rule.value?.name ?? ''}"?`)
+const deleting = ref(false)
+async function confirmDelete() {
+  if (!rule.value) return
+  const { id, name } = rule.value
+  deleting.value = true
+  try {
+    await deleteRule(id)
+    deleteOpen.value = false
+    toast.success(`Rule "${name}" deleted.`)
+    await router.push('/dashboard/analytics?tab=rules-alerts')
+  } catch (caught) {
+    toast.error(fetchErrorMessage(caught, 'The rule could not be deleted.'))
+  } finally {
+    deleting.value = false
   }
 }
 
@@ -201,8 +227,22 @@ onMounted(() => { void track(reload()) })
         <template #actions>
           <label class="flex items-center gap-2 text-[13px] text-foreground" :title="canManageEndpoints ? '' : RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT">
             <Switch :model-value="rule.enabled" :disabled="!canManageEndpoints || toggling" aria-label="Rule enabled" data-testid="alert-rule-toggle" @update:model-value="toggle" />
-            <span>Enabled</span>
+            <span>Rule enabled</span>
           </label>
+          <NuxtLink v-if="canManageEndpoints" :to="editLink" data-action="edit-rule">
+            <Button size="sm" variant="outline" class="h-8 gap-1.5"><Pencil class="size-3.5" />Edit</Button>
+          </NuxtLink>
+          <Button
+            v-if="canManageEndpoints"
+            size="sm"
+            variant="outline"
+            class="h-8 gap-1.5 text-destructive"
+            data-action="delete-rule"
+            :aria-label="`Delete rule ${rule.name}`"
+            @click="deleteOpen = true"
+          >
+            <Trash2 class="size-3.5" />Delete
+          </Button>
           <Button size="sm" variant="ghost" class="h-8 gap-1.5 cursor-pointer" :disabled="refreshing" aria-label="Refresh" @click="refresh">
             <RefreshCw class="size-3.5" :class="{ 'animate-spin': refreshing }" />
           </Button>
@@ -260,6 +300,14 @@ onMounted(() => { void track(reload()) })
           </PageSection>
         </template>
       </DetailLayout>
+      <ConfirmActionDialog
+        v-model:open="deleteOpen"
+        :busy="deleting"
+        :title="deleteTitle"
+        description="The rule stops raising alerts. This cannot be undone."
+        confirm-label="Delete rule"
+        @confirm="confirmDelete"
+      />
     </div>
   </div>
 </template>

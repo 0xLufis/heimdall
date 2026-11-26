@@ -121,3 +121,78 @@ describe('AlertRulesManager', () => {
     expect(wrapper.find('[data-testid="rule-condition-type"]').exists()).toBe(true)
   })
 })
+
+describe('AlertRulesManager: edit, delete, one metric name (round 3 UI review)', () => {
+  const stubs = {
+    Dialog: { props: ['open'], template: '<div v-if="open"><slot /></div>' },
+    DialogContent: { template: '<div><slot /></div>' },
+    DialogHeader: { template: '<div><slot /></div>' },
+    DialogTitle: { template: '<div data-dialog-title><slot /></div>' },
+    DialogDescription: { template: '<div><slot /></div>' },
+    DialogFooter: { template: '<div><slot /></div>' },
+    Card: { template: '<div><slot /></div>' },
+    Badge: { template: '<span><slot /></span>' },
+    Button: { template: '<button><slot /></button>' },
+    NuxtLink: { template: '<a><slot /></a>' }
+  }
+  const openRulesTab = async () => {
+    const wrapper = mount(AlertRulesManager, { global: { stubs } })
+    await flushPromises()
+    await wrapper.findAll('button').find(b => b.text().startsWith('Rule Catalog'))!.trigger('click')
+    return wrapper
+  }
+
+  beforeEach(async () => {
+    calls.length = 0
+    await useAlertRules().refresh()
+  })
+
+  it('names a threshold rule\'s metric by the catalogue name everywhere, the key only when the catalogue lacks it', async () => {
+    const { rules, addRule } = useAlertRules()
+    await addRule({
+      name: 'Motor hot', description: '', conditionType: 'MetricThreshold', targetType: 'all', metricKey: 'motor_temp_c', metricLabel: 'Core Bearing Temp',
+      condition: '>', threshold: 90, unit: '°C', severity: 'Warning', enabled: true, cooldownMinutes: 5
+    })
+    expect(rules.value.find(r => r.name === 'Motor hot')!.metricLabel).toBe('Spindle / Motor Temperature Drift')
+    expect(rules.value.find(r => r.id === 'r-1')!.metricLabel).toBe('temperature_c')
+  })
+
+  it('edits a rule in the same dialog, prefilled, and saves it with PUT and a toast', async () => {
+    const wrapper = await openRulesTab()
+    await wrapper.get('[data-action="edit-rule"]').trigger('click')
+    expect(wrapper.text()).toContain('Edit alert rule')
+    const name = wrapper.get('input[placeholder^="e.g., High-Voltage"]')
+    expect((name.element as HTMLInputElement).value).toBe('Spindle hot')
+    await name.setValue('Spindle very hot')
+    await wrapper.get('[data-testid="alert-rule-save"]').trigger('click')
+    await flushPromises()
+    const put = calls.find(c => c.opts.method === 'PUT')!
+    expect(put.url).toBe('/api/v1/alert-rules/r-1')
+    expect(put.opts.body).toMatchObject({ name: 'Spindle very hot', metric: 'temperature_c', threshold: 72 })
+    expect(calls.some(c => c.opts.method === 'POST')).toBe(false)
+  })
+
+  it('deletes only after a confirmation that names the rule; the trash icon has an accessible name', async () => {
+    const wrapper = await openRulesTab()
+    const trash = wrapper.get('[data-action="delete-rule"]')
+    expect(trash.attributes('aria-label')).toMatch(/^Delete rule /)
+    await trash.trigger('click')
+    expect(calls.some(c => c.opts.method === 'DELETE')).toBe(false)
+    expect(wrapper.text()).toMatch(/Delete rule ".+"\?/)
+    await wrapper.get('[data-testid="confirm-action"]').trigger('click')
+    await flushPromises()
+    expect(calls.some(c => c.opts.method === 'DELETE')).toBe(true)
+  })
+
+  it('an empty catalogue says what a rule is and offers "New rule"; the station is a picker, not a GUID field', async () => {
+    const { rules, deleteRule } = useAlertRules()
+    for (const r of [...rules.value]) await deleteRule(r.id)
+    const wrapper = await openRulesTab()
+    const empty = wrapper.get('[data-testid="alert-rules-empty"]')
+    expect(empty.text()).toContain('No alert rules yet')
+    await empty.get('button').trigger('click')
+    expect(wrapper.text()).toContain('New alert rule')
+    expect(wrapper.html()).not.toContain('Station GUID')
+    expect(wrapper.find('#alert-rule-station').exists()).toBe(true)
+  })
+})

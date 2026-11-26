@@ -4,8 +4,8 @@ import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { priorityOptions } from '~/utils/levelOptions'
-import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted, watch, defineAsyncComponent } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { Card } from '~/components/ui/card'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
@@ -16,6 +16,9 @@ import { metricChangeErrorMessage, useTelemetryMetrics } from '~/composables/use
 import { toast } from 'vue-sonner'
 import { asFetchError } from '~/utils/fetchError'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
+import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
+import EmptyState from '~/components/common/EmptyState.vue'
+import MachineSearchCombobox from '~/components/tickets/MachineSearchCombobox.vue'
 import type { AlertRule, RuleCategory, RuleOperator, AlertSeverity, AlertConditionType } from '~/types/alertRules'
 import type { UserTelemetryMetric, CreateTelemetryMetricInput } from '~/types/telemetryMetrics'
 import {
@@ -26,6 +29,7 @@ import {
   Ticket,
   Plus,
   Trash2,
+  Pencil,
   Clock,
   Activity,
   Cpu,
@@ -38,6 +42,7 @@ import {
 } from 'lucide-vue-next'
 
 const router = useRouter()
+const route = useRoute()
 const {
   rules,
   alerts,
@@ -49,18 +54,23 @@ const {
   toggleRule,
   deleteRule,
   addRule,
+  updateRule,
   previewTelemetry
 } = useAlertRules()
 
 /** Backend refusals (EndpointConfigManagement for rule writes, MaintenanceOperations to acknowledge). */
 const actionError = ref('')
-async function runAction(action: () => Promise<unknown>) {
+async function runAction(action: () => Promise<unknown>, success?: string): Promise<boolean> {
   actionError.value = ''
   try {
     await action()
+    if (success) toast.success(success)
+    return true
   } catch (caught) {
     const err = asFetchError(caught)
     actionError.value = err?.data?.message || err?.statusMessage || 'The backend refused the change.'
+    toast.error(actionError.value)
+    return false
   }
 }
 
@@ -120,8 +130,10 @@ const metricOptions = computed(() => {
   }))
 })
 
-// New Rule Modal State
+// Rule dialog state: one dialog for a new rule and for editing one (`editingRuleId` set).
 const isAddRuleOpen = ref(false)
+const editingRuleId = ref<string | null>(null)
+const defaultMetric = () => metricOptions.value.find(m => m.key === 'motor_temp_c') ?? metricOptions.value[0]
 const newRuleForm = ref({
   name: '',
   description: '',
@@ -131,7 +143,7 @@ const newRuleForm = ref({
   targetId: '',
   targetName: '',
   metricKey: 'motor_temp_c',
-  metricLabel: 'Core Bearing Temp',
+  metricLabel: '',
   condition: '>' as RuleOperator,
   threshold: 72.0,
   unit: '°C',
@@ -203,6 +215,7 @@ const handleDeleteCustomMetric = async (key: string) => {
 }
 
 const openCreateRuleForMetric = (m: UserTelemetryMetric) => {
+  openNewRule()
   newRuleForm.value.metricKey = m.key
   newRuleForm.value.metricLabel = m.name
   newRuleForm.value.unit = m.unit
@@ -212,11 +225,39 @@ const openCreateRuleForMetric = (m: UserTelemetryMetric) => {
   isAddRuleOpen.value = true
 }
 
+/** Opens the dialog empty for a new rule. */
+const openNewRule = () => {
+  editingRuleId.value = null
+  const m = defaultMetric()
+  Object.assign(newRuleForm.value, {
+    name: '', description: '', conditionType: 'MetricThreshold', targetType: 'all', targetId: '', targetName: '',
+    metricKey: m?.key ?? 'motor_temp_c', metricLabel: m?.label ?? '', unit: m?.unit ?? '', category: (m?.category ?? 'thermal') as RuleCategory,
+    threshold: m?.defaultThreshold ?? 0, condition: '>', staleAfterSeconds: 300, openTicketThreshold: 3, ticketPriority: '',
+    severity: 'Warning', enabled: true, cooldownMinutes: 5
+  })
+  isAddRuleOpen.value = true
+}
+
+/** Opens the dialog filled with an existing rule; Save sends the whole rule (`PUT /api/v1/alert-rules/<id>`). */
+const openEditRule = (rule: AlertRule) => {
+  editingRuleId.value = rule.id
+  Object.assign(newRuleForm.value, {
+    name: rule.name, description: rule.description, conditionType: rule.conditionType, category: rule.category,
+    targetType: rule.targetId ? 'machine' : 'all', targetId: rule.targetId ?? '', targetName: rule.targetName ?? '',
+    metricKey: rule.metricKey, metricLabel: rule.metricLabel, condition: rule.condition, threshold: rule.threshold, unit: rule.unit,
+    staleAfterSeconds: rule.staleAfterSeconds ?? (rule.conditionType === 'TelemetryStale' ? rule.threshold : 300),
+    openTicketThreshold: rule.openTicketThreshold ?? (rule.conditionType === 'OpenTickets' ? rule.threshold : 3),
+    ticketPriority: rule.ticketPriority ?? '', severity: rule.severity, enabled: rule.enabled, cooldownMinutes: rule.cooldownMinutes
+  })
+  isAddRuleOpen.value = true
+}
+
 const handleCreateRule = async () => {
   if (!newRuleForm.value.name) return
   const f = newRuleForm.value
+  const editing = editingRuleId.value ? rules.value.find(r => r.id === editingRuleId.value) : null
   await runAction(async () => {
-    await addRule({
+    const fields = {
       name: f.name,
       description: f.description,
       conditionType: f.conditionType,
@@ -234,11 +275,41 @@ const handleCreateRule = async () => {
       severity: f.severity,
       enabled: f.enabled,
       cooldownMinutes: Number(f.cooldownMinutes)
-    })
+    }
+    if (editing) await updateRule({ ...editing, ...fields })
+    else await addRule(fields)
     isAddRuleOpen.value = false
-    f.name = ''
-    f.description = ''
-  })
+  }, editing ? `Rule "${f.name}" saved.` : `Rule "${f.name}" created.`)
+}
+
+// Delete asks first (the trash icon used to delete on one click, without feedback).
+const ruleToDelete = ref<AlertRule | null>(null)
+const deleteRuleOpen = ref(false)
+const deletingRule = ref(false)
+const askDeleteRule = (rule: AlertRule) => {
+  ruleToDelete.value = rule
+  deleteRuleOpen.value = true
+}
+// `?editRule=<id>` (the Edit button of the rule page): open that rule's dialog once the rules are loaded, then drop
+// the parameter so a reload does not reopen it.
+watch([() => route?.query?.editRule, () => rules.value.length], ([id]) => {
+  if (typeof id !== 'string' || !id) return
+  const rule = rules.value.find(r => r.id === id)
+  if (!rule) return
+  activeSubTab.value = 'rules'
+  openEditRule(rule)
+  const { editRule: _editRule, ...rest } = route.query
+  router?.replace({ query: rest }).catch(() => {})
+}, { immediate: true })
+
+const deleteRuleTitle = computed(() => (ruleToDelete.value ? `Delete rule "${ruleToDelete.value.name}"?` : 'Delete rule?'))
+const confirmDeleteRule = async () => {
+  const rule = ruleToDelete.value
+  if (!rule) return
+  deletingRule.value = true
+  const ok = await runAction(() => deleteRule(rule.id), `Rule "${rule.name}" deleted.`)
+  deletingRule.value = false
+  if (ok) deleteRuleOpen.value = false
 }
 
 const navigateToTickets = (ticketNumber?: string) => {
@@ -272,11 +343,15 @@ const getSeverityClass = (sev: AlertSeverity) => {
 const conditionTypeLabel = (t: AlertConditionType) =>
   t === 'TelemetryStale' ? 'Telemetry stale' : t === 'OpenTickets' ? 'Open tickets' : 'Metric threshold'
 
+const toggleWithFeedback = (rule: AlertRule) =>
+  runAction(() => toggleRule(rule.id), rule.enabled ? `Rule "${rule.name}" disabled.` : `Rule "${rule.name}" enabled.`)
+
 /** Right-click menu of a rule card: the card's own actions. */
 function ruleContext(rule: AlertRule) {
   return listItemContext('Alert rule', { id: rule.id, name: rule.name }, [
-    { id: 'toggle', label: rule.enabled ? 'Disable Rule' : 'Enable Rule', icon: 'toggle', run: () => runAction(() => toggleRule(rule.id)) },
-    { id: 'delete', label: 'Delete Rule', icon: 'delete', danger: true, run: () => runAction(() => deleteRule(rule.id)) }
+    { id: 'edit', label: 'Edit Rule', icon: 'edit', run: () => openEditRule(rule) },
+    { id: 'toggle', label: rule.enabled ? 'Disable Rule' : 'Enable Rule', icon: 'toggle', run: () => { void toggleWithFeedback(rule) } },
+    { id: 'delete', label: 'Delete Rule', icon: 'delete', danger: true, run: () => askDeleteRule(rule) }
   ])
 }
 </script>
@@ -403,10 +478,10 @@ function ruleContext(rule: AlertRule) {
 
       <!-- Right Action Button -->
       <div class="flex items-center gap-2">
-        <Button v-if="activeSubTab === 'rules'" size="sm" @click="isAddRuleOpen = true"
+        <Button v-if="activeSubTab === 'rules'" size="sm" @click="openNewRule" data-testid="alert-rule-new"
                 class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs h-9 cursor-pointer">
           <Plus class="w-3.5 h-3.5 mr-1.5" />
-          <span>Define New Rule</span>
+          <span>New rule</span>
         </Button>
         <Button v-if="activeSubTab === 'metrics'" size="sm" @click="isAddMetricOpen = true"
                 class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs h-9 cursor-pointer">
@@ -522,8 +597,21 @@ function ruleContext(rule: AlertRule) {
         </button>
       </div>
 
+      <EmptyState
+        v-if="filteredRules.length === 0"
+        :icon="Sliders"
+        :title="rules.length === 0 ? 'No alert rules yet' : 'No rule in this category'"
+        :description="rules.length === 0 ? 'A rule raises an alert when a metric crosses a threshold, a station stops sending telemetry, or open tickets pile up.' : 'Pick another category or All.'"
+        data-testid="alert-rules-empty"
+      >
+        <Button v-if="rules.length === 0" size="sm" @click="openNewRule">
+          <Plus class="w-3.5 h-3.5 mr-1.5" />
+          New rule
+        </Button>
+      </EmptyState>
+
       <!-- Rules Grid -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div v-for="rule in filteredRules" :key="rule.id" v-ctx="ruleContext(rule)"
              :class="rule.enabled ? 'border-border bg-card' : 'border-border/60 bg-muted/20 opacity-60'"
              class="p-5 rounded-lg border flex flex-col justify-between space-y-4 transition-colors">
@@ -570,16 +658,21 @@ function ruleContext(rule: AlertRule) {
           <!-- Bottom rule actions -->
           <div class="flex items-center justify-between pt-2 border-t border-border text-xs">
             <div class="flex items-center gap-2">
-              <button type="button" @click="runAction(() => toggleRule(rule.id))"
+              <button type="button" @click="toggleWithFeedback(rule)"
                       :class="rule.enabled ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' : 'bg-muted text-muted-foreground border-border'"
                       class="px-2.5 py-1 rounded border text-xs font-medium cursor-pointer transition-colors">
                 {{ rule.enabled ? 'Active' : 'Disabled' }}
               </button>
             </div>
             <div class="flex items-center gap-1">
-              <button type="button" @click="runAction(() => deleteRule(rule.id))"
-                      class="p-1.5 rounded hover:bg-rose-500/10 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
-                      title="Delete rule">
+              <button type="button" @click="openEditRule(rule)" data-action="edit-rule"
+                      class="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                      :aria-label="`Edit rule ${rule.name}`" :title="`Edit rule ${rule.name}`">
+                <Pencil class="w-3.5 h-3.5" />
+              </button>
+              <button type="button" @click="askDeleteRule(rule)" data-action="delete-rule"
+                      class="p-1.5 rounded hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
+                      :aria-label="`Delete rule ${rule.name}`" :title="`Delete rule ${rule.name}`">
                 <Trash2 class="w-3.5 h-3.5" />
               </button>
             </div>
@@ -697,7 +790,7 @@ function ruleContext(rule: AlertRule) {
         <DialogHeader>
           <DialogTitle class="text-base font-semibold text-foreground flex items-center gap-2">
             <Sliders class="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-            <span>Configure New Telemetry Alert Rule</span>
+            <span>{{ editingRuleId ? 'Edit alert rule' : 'New alert rule' }}</span>
           </DialogTitle>
           <DialogDescription class="text-xs text-muted-foreground">
             Stored in the backend for your active organisation and evaluated on ingestion (metric) or in the alert sweep.
@@ -730,9 +823,14 @@ function ruleContext(rule: AlertRule) {
               />
             </div>
             <div>
-              <label class="block text-foreground font-medium mb-1">Station (optional)</label>
-              <input v-model="newRuleForm.targetId" type="text" placeholder="Station GUID; empty = all stations"
-                     class="w-full bg-background border border-input rounded-lg px-3 py-1.5 text-xs text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-ring" />
+              <label for="alert-rule-station" class="block text-foreground font-medium mb-1">Station (optional)</label>
+              <MachineSearchCombobox
+                v-model="newRuleForm.targetId"
+                v-model:station-name="newRuleForm.targetName"
+                input-id="alert-rule-station"
+                placeholder="All stations"
+              />
+              <p class="mt-1 text-2xs text-muted-foreground">Leave empty to watch every station.</p>
             </div>
           </div>
 
@@ -818,13 +916,22 @@ function ruleContext(rule: AlertRule) {
                   class="border-border bg-card text-muted-foreground hover:text-foreground text-xs cursor-pointer">
             Cancel
           </Button>
-          <Button size="sm" @click="handleCreateRule" :disabled="!newRuleForm.name"
+          <Button size="sm" @click="handleCreateRule" :disabled="!newRuleForm.name" data-testid="alert-rule-save"
                   class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs disabled:opacity-40 cursor-pointer">
-            Save Alert Rule
+            {{ editingRuleId ? 'Save changes' : 'Create rule' }}
           </Button>
         </div>
       </DialogContent>
     </Dialog>
+
+    <ConfirmActionDialog
+      v-model:open="deleteRuleOpen"
+      :busy="deletingRule"
+      :title="deleteRuleTitle"
+      description="The rule stops raising alerts. This cannot be undone."
+      confirm-label="Delete rule"
+      @confirm="confirmDeleteRule"
+    />
 
     <!-- REGISTER CUSTOM METRIC MODAL -->
     <Dialog :open="isAddMetricOpen" @update:open="isAddMetricOpen = $event">
