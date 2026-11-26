@@ -191,7 +191,7 @@ let gate: Promise<void> = Promise.resolve()
 
 /** Answers each API call once the gate opens, so a test sees the loading state first. */
 function respond(url: string): unknown {
-  if (url.startsWith('/api/technicians/rules')) return [{ id: 'r-1', scopeType: 'Technology', target: 'Milling', technicianName: 'István Kovács', role: 'Manager' }]
+  if (url.startsWith('/api/v1/Technician/rules')) return [{ id: 'r-1', scopeType: 'Technology', target: 'Milling', technicianName: 'István Kovács', role: 'Manager' }]
   if (url.startsWith('/api/machine-groups/overview')) return { groups: [{ id: 'g-1', name: 'Battery Plant 01', parentId: null, groupType: 'Plant' }], rollups: {}, machineCount: 0, openTicketCount: 0, overdueTicketCount: 0, ticketsAvailable: true, dedications: null }
   if (url.startsWith('/api/machine-groups')) return [{ id: 'g-1', name: 'Battery Plant 01', parentId: null, machineTypes: ['Milling'] }]
   if (url.startsWith('/api/tickets/templates/catalog')) return { revision: 3, revisions: [] }

@@ -26,10 +26,10 @@ describe('Frontend Reorganization: Delegations and Machine Groups', () => {
   beforeEach(() => {
     vi.stubGlobal('$fetch', vi.fn((url: string) => {
       if (url === '/api/machine-groups') return Promise.resolve(mockGroups)
-      if (url === '/api/technicians/rules') return Promise.resolve(mockRules)
-      if (url === '/api/technicians/absences') return Promise.resolve([])
+      if (url === '/api/v1/Technician/rules') return Promise.resolve(mockRules)
+      if (url === '/api/v1/Technician/absences') return Promise.resolve([])
       if (url === '/api/integrations/teams/ooo') return Promise.resolve([])
-      if (url === '/api/technicians/candidates') return Promise.resolve([
+      if (url === '/api/v1/Technician/candidates') return Promise.resolve([
         { id: 'c-1', name: 'István Kovács', department: 'Maintenance', role: 'technician' }
       ])
       return Promise.resolve([])
@@ -53,7 +53,7 @@ describe('Frontend Reorganization: Delegations and Machine Groups', () => {
 
   it('shows only real technicians and no invented scope targets when the lists are empty or fail', async () => {
     vi.stubGlobal('$fetch', vi.fn((url: string) => {
-      if (url === '/api/technicians/candidates') return Promise.resolve([])
+      if (url === '/api/v1/Technician/candidates') return Promise.resolve([])
       if (url === '/api/machine-groups' || url === '/api/v1/Machine') return Promise.reject(new Error('502'))
       return Promise.resolve([])
     }))
@@ -142,10 +142,10 @@ describe('Frontend Reorganization: Delegations and Machine Groups', () => {
     vi.stubGlobal('$fetch', vi.fn((url: string, opts?: any) => {
       if (url === '/api/machine-groups' && (!opts || opts.method === 'GET')) return Promise.resolve(mockGroups)
       if (url.startsWith('/api/machine-groups/') && opts?.method === 'PATCH') return patchMock()
-      if (url === '/api/technicians/rules') return Promise.resolve(mockRules)
-      if (url === '/api/technicians/absences') return Promise.resolve([])
+      if (url === '/api/v1/Technician/rules') return Promise.resolve(mockRules)
+      if (url === '/api/v1/Technician/absences') return Promise.resolve([])
       if (url === '/api/integrations/teams/ooo') return Promise.resolve([])
-      if (url === '/api/technicians/candidates') return Promise.resolve([])
+      if (url === '/api/v1/Technician/candidates') return Promise.resolve([])
       return Promise.resolve([])
     }))
 
@@ -218,7 +218,7 @@ describe('Frontend Reorganization: Delegations and Machine Groups', () => {
     vi.stubGlobal('$fetch', vi.fn((url: string) => {
       if (url === '/api/machines') return Promise.resolve([{ id: 'm-1', machineType: 'Laser Marker' }, { id: 'm-2', machineType: 'Milling' }, { id: 'm-3' }])
       if (url === '/api/machine-groups') return Promise.resolve(mockGroups)
-      if (url === '/api/technicians/rules') return Promise.resolve(mockRules)
+      if (url === '/api/v1/Technician/rules') return Promise.resolve(mockRules)
       return Promise.resolve([])
     }))
     const wrapper = mount(DelegationsManager, {

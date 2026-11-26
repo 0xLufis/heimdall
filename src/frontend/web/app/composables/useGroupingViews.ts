@@ -1,3 +1,4 @@
+import { apiV1 } from '~/utils/apiV1'
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import type {
@@ -7,7 +8,7 @@ import { useAuthSession } from '~/composables/useAuthSession'
 import { roleSatisfies } from '~/utils/roles'
 import { asFetchError } from '~/utils/fetchError'
 
-/** A person who can be added to a team (`GET /api/technicians/candidates`). */
+/** A person who can be added to a team (`GET /api/v1/technician/candidates`). */
 export interface TeamCandidate {
   id: string
   name: string
@@ -38,16 +39,16 @@ export function useGroupingViews() {
   const busy = ref(false)
 
   async function loadGroups() {
-    groups.value = await $fetch<PersonnelGroup[]>('/api/personnel/groups')
+    groups.value = await apiV1<PersonnelGroup[]>('Delegation/groups')
   }
 
   async function loadMatrix() {
-    matrix.value = await $fetch<DedicationMatrix>('/api/dedications/matrix')
+    matrix.value = await apiV1<DedicationMatrix>('Delegation/dedications/matrix')
   }
 
   /** organizationId: only people of that organisation (an organisation's team accepts no one else). */
   async function loadCandidates(organizationId?: string | null) {
-    const list = await $fetch<TeamCandidate[]>('/api/technicians/candidates', { query: organizationId ? { organizationId } : undefined })
+    const list = await apiV1<TeamCandidate[]>('Technician/candidates', { query: organizationId ? { organizationId } : undefined })
       .catch(() => [] as TeamCandidate[])
     candidates.value = Array.isArray(list) ? list : []
   }
@@ -84,30 +85,30 @@ export function useGroupingViews() {
   }
 
   const createGroup = (body: { name: string; description?: string; discipline: number; shiftPattern?: string; memberUserIds?: string[] }) =>
-    run(() => $fetch<PersonnelGroup>('/api/personnel/groups', { method: 'POST', body }), 'Personnel group created', 'Could not create the group')
+    run(() => apiV1<PersonnelGroup>('Delegation/groups', { method: 'POST', body }), 'Personnel group created', 'Could not create the group')
 
   const updateGroup = (id: string, body: { name: string; description?: string | null; discipline: number; shiftPattern?: string | null }) =>
-    run(() => $fetch<PersonnelGroup>(`/api/personnel/groups/${encodeURIComponent(id)}`, { method: 'PUT', body }), 'Personnel group saved', 'Could not save the group')
+    run(() => apiV1<PersonnelGroup>(`Delegation/groups/${encodeURIComponent(id)}`, { method: 'PUT', body }), 'Personnel group saved', 'Could not save the group')
 
   const deleteGroup = (id: string) =>
-    run(() => $fetch(`/api/personnel/groups/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => true), 'Personnel group deleted', 'Could not delete the group')
+    run(() => apiV1(`Delegation/groups/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => true), 'Personnel group deleted', 'Could not delete the group')
 
   const addMember = (groupId: string, userId: string, userName?: string) =>
-    run(() => $fetch<PersonnelGroupDetail>(`/api/personnel/groups/${encodeURIComponent(groupId)}/members`, { method: 'POST', body: { userId, userName } }),
+    run(() => apiV1<PersonnelGroupDetail>(`Delegation/groups/${encodeURIComponent(groupId)}/members`, { method: 'POST', body: { userId, userName } }),
       'Member added', 'Could not add the member')
 
   const removeMember = (groupId: string, userId: string) =>
-    run(() => $fetch<PersonnelGroupDetail>(`/api/personnel/groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
+    run(() => apiV1<PersonnelGroupDetail>(`Delegation/groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
       'Member removed', 'Could not remove the member')
 
   const dedicate = (machineGroupId: string, targetType: DedicationTargetType, targetId: string, targetName?: string) =>
     // true once added (callers only test it). Returning the untyped $fetch result instead made TypeScript compare Nitro's
     // response types of every route ("excessive stack depth").
-    run(() => $fetch('/api/dedications/machine-group', { method: 'POST', body: { machineGroupId, targetType, targetId, targetName } }).then(() => true),
+    run(() => apiV1('Delegation/dedications/machine-group', { method: 'POST', body: { machineGroupId, targetType, targetId, targetName } }).then(() => true),
       'Dedication added', 'Could not add the dedication')
 
   const undedicate = (machineGroupId: string, targetType: DedicationTargetType, targetId: string) =>
-    run(() => $fetch(`/api/dedications/machine-group/${encodeURIComponent(machineGroupId)}`, { method: 'DELETE', query: { targetType, targetId } }).then(() => true),
+    run(() => apiV1(`Delegation/dedications/machine-group/${encodeURIComponent(machineGroupId)}`, { method: 'DELETE', query: { targetType, targetId } }).then(() => true),
       'Dedication removed', 'Could not remove the dedication')
 
   return {

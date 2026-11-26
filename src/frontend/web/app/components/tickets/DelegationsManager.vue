@@ -102,7 +102,7 @@ const teamsOoo = ref<TeamsOooRecord[]>([])
 const attendanceLoading = ref(false)
 const techSearch = ref('')
 
-// The technician candidates of the backend (`/api/technicians/candidates`); empty until they load
+// The technician candidates of the backend (`/api/v1/technician/candidates`); empty until they load
 // or when there are none. It used to start with eight invented names that stayed when the list failed.
 const knownTechnicians = ref<string[]>([])
 
@@ -135,7 +135,7 @@ async function submitAbsence() {
   absenceSubmitting.value = true
   absenceError.value = null
   try {
-    await $fetch('/api/technicians/absences', {
+    await apiV1('Technician/absences', {
       method: 'POST',
       body: {
         technicianName: absenceFormTarget.value,
@@ -157,7 +157,7 @@ async function submitAbsence() {
 
 async function resolveAbsence(absence: AbsenceRecord) {
   try {
-    await $fetch(`/api/technicians/absences/${absence.id}`, { method: 'DELETE' })
+    await apiV1(`Technician/absences/${encodeURIComponent(absence.id)}`, { method: 'DELETE' })
     await loadAttendanceData()
   } catch (err) {
     toast.error(fetchErrorMessage(err, 'The absence could not be closed.'))
@@ -183,9 +183,9 @@ async function loadAttendanceData() {
   attendanceLoading.value = true
   try {
     const [absData, oooData, candData] = await Promise.all([
-      $fetch<AbsenceRecord[]>('/api/technicians/absences').catch(() => []),
+      apiV1<AbsenceRecord[]>('Technician/absences').catch(() => []),
       $fetch<any>('/api/integrations/teams/ooo').catch(() => []),
-      $fetch<Array<{ name?: string }>>('/api/technicians/candidates').catch((): Array<{ name?: string }> => [])
+      apiV1<Array<{ name?: string }>>('Technician/candidates').catch((): Array<{ name?: string }> => [])
     ])
     absences.value = Array.isArray(absData) ? absData : []
     const statusList = Array.isArray(oooData) ? oooData : (oooData?.statuses ?? [])
@@ -350,13 +350,13 @@ function openAddRule() {
 
 async function queryTechnicians(_q: string): Promise<TargetItem[]> {
   try {
-    let url = '/api/technicians/candidates'
+    let url = 'Technician/candidates'
     if (dedicationTier.value === 'shift') {
       url += '?role=technician'
     } else if (dedicationTier.value === 'group') {
       url += '?role=engineer_technician'
     }
-    const cands = await $fetch<any[]>(url)
+    const cands = await apiV1<any[]>(url)
     return cands.map(c => ({
       id: c.id,
       label: c.name,
@@ -380,7 +380,7 @@ async function queryTechnicians(_q: string): Promise<TargetItem[]> {
 
 async function queryBackupTechnicians(_q: string): Promise<TargetItem[]> {
   try {
-    const cands = await $fetch<any[]>('/api/technicians/candidates')
+    const cands = await apiV1<any[]>('Technician/candidates')
     return cands.map(c => ({
       id: c.id,
       label: c.name,
@@ -480,7 +480,7 @@ async function saveRule() {
 
 async function deleteRule(rule: DedicationRule) {
   try {
-    await $fetch(`/api/technicians/rules/${rule.id}`, { method: 'DELETE' })
+    await apiV1(`Technician/rules/${encodeURIComponent(rule.id)}`, { method: 'DELETE' })
     await loadRules()
   } catch (err) {
     // 403 for a global rule (platform-owned), 404 when it is gone.
@@ -505,7 +505,7 @@ function technicianContext(name: string) {
 async function loadRules() {
   rulesLoading.value = true
   try {
-    const data = await $fetch<DedicationRule[]>('/api/technicians/rules').catch(() => [])
+    const data = await apiV1<DedicationRule[]>('Technician/rules').catch(() => [])
     rules.value = data ?? []
   } finally { rulesLoading.value = false }
 }

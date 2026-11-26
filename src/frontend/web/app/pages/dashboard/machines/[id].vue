@@ -233,8 +233,8 @@ async function loadCoverage() {
   if (!id || coverageLoadedFor.value === id) return
   coverageLoadedFor.value = id
   try {
-    const res = await $fetch<{ resolved: Resolution | null }>(`/api/dedications/coverage/${encodeURIComponent(id)}`)
-    if (coverageLoadedFor.value === id) resolution.value = res?.resolved ?? null
+    const resolved = await apiV1<Resolution | null>(`Delegation/resolve/${encodeURIComponent(id)}`, { query: { discipline: 99, scheduleType: 1 } })
+    if (coverageLoadedFor.value === id) resolution.value = resolved ?? null
   } catch {
     if (coverageLoadedFor.value === id) resolution.value = null
   }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -61,9 +62,14 @@ async function lookup() {
   loading.value = true
   error.value = null
   try {
-    result.value = await $fetch<{ resolved: Resolved; dedications: MachineDedications | null }>(
-      `/api/dedications/coverage/${encodeURIComponent(machineId.value)}`,
-      { query: { discipline: discipline.value, scheduleType: scheduleType.value } })
+    // Who covers the station (the answer), and its dedications as context: a station without readable
+    // dedications still shows its coverage.
+    const id = encodeURIComponent(machineId.value)
+    const [resolved, dedications] = await Promise.all([
+      apiV1<Resolved>(`Delegation/resolve/${id}`, { query: { discipline: discipline.value || 99, scheduleType: scheduleType.value || 1 } }),
+      apiV1<MachineDedications>(`Delegation/machine/${id}/dedications`).catch(() => null)
+    ])
+    result.value = { resolved, dedications }
   } catch (caught) {
     result.value = null
     error.value = errorText(caught, 'Could not resolve who covers this station')

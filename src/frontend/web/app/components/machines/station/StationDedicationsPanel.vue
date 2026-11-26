@@ -8,6 +8,7 @@
  * Emits `refresh` after an assignment changed.
  * The user and group pickers are station-independent and are fetched once per mounted panel.
  */
+import { apiV1 } from '~/utils/apiV1'
 import { computed, ref, watch } from 'vue'
 import { Check, RefreshCw, Trash2, Users } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
@@ -59,7 +60,7 @@ const load = async () => {
       needPickers
         ? $fetch<{ success: boolean; users: any[] }>('/api/users').catch(() => ({ success: false, users: [] }))
         : Promise.resolve(null),
-      needPickers ? $fetch<any[]>('/api/personnel/groups').catch(() => []) : Promise.resolve(null)
+      needPickers ? apiV1<any[]>('Delegation/groups').catch(() => []) : Promise.resolve(null)
     ])
     if (loadedFor !== id) return
     data.value = deds

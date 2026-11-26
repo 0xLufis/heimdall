@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { ChipGroup } from '~/components/ui/chip'
 import { priorityOptions } from '~/utils/levelOptions'
 import { SearchableSelect } from '~/components/ui/searchable-select'
@@ -145,8 +146,8 @@ const absences = ref<ShiftAbsenceRecord[]>([])
 async function fetchRulesAndAbsences() {
   try {
     const [r, a] = await Promise.all([
-      $fetch<TechnicianRule[]>('/api/technicians/rules').catch(() => []),
-      $fetch<ShiftAbsenceRecord[]>('/api/technicians/absences').catch(() => [])
+      apiV1<TechnicianRule[]>('Technician/rules').catch(() => []),
+      apiV1<ShiftAbsenceRecord[]>('Technician/absences').catch(() => [])
     ])
     rules.value = r
     absences.value = a
@@ -177,7 +178,7 @@ function useSuggestedTechnician() {
 
 async function queryCandidateTechnicians(_q: string): Promise<TargetItem[]> {
   try {
-    const cands = await $fetch<any[]>('/api/technicians/candidates')
+    const cands = await apiV1<any[]>('Technician/candidates')
     return cands.map(c => ({
       id: c.id,
       label: c.name,

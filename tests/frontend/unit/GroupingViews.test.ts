@@ -65,12 +65,12 @@ beforeEach(() => {
   routeState.params = {}
   routeState.query = {}
   fetchMock = vi.fn(async (url: string, opts?: any) => {
-    if (url === '/api/personnel/groups' && !opts) return GROUPS
-    if (url === '/api/dedications/matrix') return MATRIX
-    if (url === '/api/technicians/candidates') return [{ id: 'u-1', name: 'Anna Kiss' }, { id: 'u-3', name: 'Csaba Tóth', role: 'technician' }]
-    if (url === '/api/personnel/groups/pg-1' && !opts) return { ...GROUPS[0], recipeDedications: [{ recipeId: 'r-1', recipeName: 'Controls A → Line 06', discipline: 2, isActive: true, role: 'primary', machineGroups: [{ id: 'line', name: 'Line 06', groupType: 'Line' }] }], machineDedications: [] }
-    if (url === '/api/personnel/groups/pg-1/members') return { ...GROUPS[0], members: [...GROUPS[0]!.members, { userId: 'u-3', userName: 'Csaba Tóth' }], memberUserIds: ['u-1', 'u-3'], recipeDedications: [], machineDedications: [] }
-    if (url.startsWith('/api/personnel/groups/pg-1/members/')) return { ...GROUPS[0], members: [], memberUserIds: [], recipeDedications: [], machineDedications: [] }
+    if (url === '/api/v1/Delegation/groups' && !opts) return GROUPS
+    if (url === '/api/v1/Delegation/dedications/matrix') return MATRIX
+    if (url === '/api/v1/Technician/candidates') return [{ id: 'u-1', name: 'Anna Kiss' }, { id: 'u-3', name: 'Csaba Tóth', role: 'technician' }]
+    if (url === '/api/v1/Delegation/groups/pg-1' && !opts) return { ...GROUPS[0], recipeDedications: [{ recipeId: 'r-1', recipeName: 'Controls A → Line 06', discipline: 2, isActive: true, role: 'primary', machineGroups: [{ id: 'line', name: 'Line 06', groupType: 'Line' }] }], machineDedications: [] }
+    if (url === '/api/v1/Delegation/groups/pg-1/members') return { ...GROUPS[0], members: [...GROUPS[0]!.members, { userId: 'u-3', userName: 'Csaba Tóth' }], memberUserIds: ['u-1', 'u-3'], recipeDedications: [], machineDedications: [] }
+    if (url.startsWith('/api/v1/Delegation/groups/pg-1/members/')) return { ...GROUPS[0], members: [], memberUserIds: [], recipeDedications: [], machineDedications: [] }
     if (url === '/api/machine-groups/overview') return {
       groups: [{ id: 'line', name: 'Line 06', groupType: 'Line', parentId: null }, { id: 'cell', name: 'Cell 2', groupType: 'SubLine', parentId: 'line' }],
       rollups: {
@@ -217,12 +217,12 @@ describe('personnel groups pages', () => {
     await flushPromises()
     await wrapper.find('[data-testid="add-member"]').trigger('click')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith('/api/personnel/groups/pg-1/members', { method: 'POST', body: { userId: 'u-3', userName: 'Csaba Tóth' } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/Delegation/groups/pg-1/members', { method: 'POST', body: { userId: 'u-3', userName: 'Csaba Tóth' } })
     expect(wrapper.findAll('[data-testid="member-row"]')).toHaveLength(2)
 
     await wrapper.find('button[aria-label="Remove Anna Kiss"]').trigger('click')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith('/api/personnel/groups/pg-1/members/u-1', { method: 'DELETE' })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/Delegation/groups/pg-1/members/u-1', { method: 'DELETE' })
   })
 })
 
@@ -234,9 +234,9 @@ describe('dedications page', () => {
     const empty = wrapper.findAll('[data-testid="board-row"]')[0]!.find('button[data-state="empty"]')
     await empty.trigger('click')
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith('/api/dedications/machine-group', { method: 'POST', body: { machineGroupId: 'aoi', targetType: 'group', targetId: 'pg-1', targetName: 'Controls A' } })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/Delegation/dedications/machine-group', { method: 'POST', body: { machineGroupId: 'aoi', targetType: 'group', targetId: 'pg-1', targetName: 'Controls A' } })
     // The board reloads after the change.
-    expect(fetchMock.mock.calls.filter(c => c[0] === '/api/dedications/matrix')).toHaveLength(2)
+    expect(fetchMock.mock.calls.filter(c => c[0] === '/api/v1/Delegation/dedications/matrix')).toHaveLength(2)
   })
 })
 

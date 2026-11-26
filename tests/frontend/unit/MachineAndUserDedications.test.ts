@@ -117,7 +117,7 @@ describe('Machine and User Dedications UI & Composable', () => {
           ]
         })
       }
-      if (url === '/api/personnel/groups') {
+      if (url === '/api/v1/Delegation/groups') {
         return Promise.resolve([
           { id: 'grp-laser', name: 'Precision Laser Maintenance Crew', discipline: 'Laser' },
           { id: 'grp-controls', name: 'Automation Controls Crew', discipline: 'Controls' }

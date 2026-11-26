@@ -23,7 +23,7 @@ beforeEach(() => {
   })
   fetchMock = vi.fn(async (url: string) => {
     if (url === '/api/users') return { success: true, users: [] }
-    if (url === '/api/personnel/groups') return []
+    if (url === '/api/v1/Delegation/groups') return []
     if (String(url).includes('station-tree')) return { controllers: [] }
     if (String(url).includes('/dedications')) return { directDedications: [], technologies: [] }
     return []
@@ -81,7 +81,7 @@ describe('StationDetailWorkbench', () => {
     await flushPromises()
     expect(calls('/dedications')).toBe(1)
     expect(calls('/api/users')).toBe(1)
-    expect(calls('/api/personnel/groups')).toBe(1)
+    expect(calls('/api/v1/Delegation/groups')).toBe(1)
 
     // Switching tabs back and forth does not refetch.
     await wrapper.findAll('button').find(b => b.text().includes('Tree') || b.text().includes('Topology'))?.trigger('click')

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-// Grouping-view BFF routes: thin calls to the delegation API through backendFetch (session bearer +
+// Grouping-view BFF routes: the personnel group and dedication routes are gone (the browser calls
+// /api/v1/Delegation directly); what remains is the machine-group overview that joins groups, machines,
+// tickets and dedications. Formerly: thin calls to the delegation API through backendFetch (session bearer +
 // organisation), plus the machine-group overview that joins groups, machines, tickets and dedications.
 const backendFetch = vi.hoisted(() => vi.fn())
 const tickets = vi.hoisted(() => ({ list: [] as any[] }))
@@ -12,14 +14,6 @@ vi.mock('../../../src/frontend/web/server/utils/ticketAccess', () => ({
 }))
 vi.mock('../../../src/frontend/web/server/utils/featureFlags', () => ({ getFeatureFlags: () => flags, assertModuleEnabled: vi.fn() }))
 
-import groupGet from '../../../src/frontend/web/server/api/personnel/groups/[id].get'
-import groupPut from '../../../src/frontend/web/server/api/personnel/groups/[id].put'
-import memberPost from '../../../src/frontend/web/server/api/personnel/groups/[id]/members.post'
-import memberDelete from '../../../src/frontend/web/server/api/personnel/groups/[id]/members/[userId].delete'
-import matrixGet from '../../../src/frontend/web/server/api/dedications/matrix.get'
-import dedicatePost from '../../../src/frontend/web/server/api/dedications/machine-group.post'
-import dedicateDelete from '../../../src/frontend/web/server/api/dedications/machine-group/[id].delete'
-import coverageGet from '../../../src/frontend/web/server/api/dedications/coverage/[machineId].get'
 import overviewGet from '../../../src/frontend/web/server/api/machine-groups/overview.get'
 import groupOverviewGet from '../../../src/frontend/web/server/api/machine-groups/[id]/overview.get'
 
@@ -67,60 +61,6 @@ beforeEach(() => {
     if (path === 'machine') return MACHINES
     if (path === 'delegation/dedications/matrix') return MATRIX
     return { ok: path }
-  })
-})
-
-describe('personnel group routes', () => {
-  it('reads one group by id', async () => {
-    await groupGet(ev('GET', { id: 'pg 1' }))
-    expect(backendFetch.mock.calls[0]![1]).toBe('delegation/groups/pg%201')
-  })
-
-  it('updates only the editable fields and refuses an empty name', async () => {
-    await groupPut(ev('PUT', { id: 'pg-1' }, { name: ' Night ', discipline: 2, shiftPattern: 'Shift 3', organizationId: 'org-victim', id: 'x' }))
-    const [, path, opts] = backendFetch.mock.calls[0]!
-    expect(path).toBe('delegation/groups/pg-1')
-    expect(opts).toEqual({ method: 'PUT', body: { name: 'Night', description: null, discipline: 2, shiftPattern: 'Shift 3' } })
-    await expect(groupPut(ev('PUT', { id: 'pg-1' }, { name: '  ' }))).rejects.toMatchObject({ statusCode: 400 })
-    expect(backendFetch).toHaveBeenCalledTimes(1)
-  })
-
-  it('adds and removes members', async () => {
-    await memberPost(ev('POST', { id: 'pg-1' }, { userId: 'u-7', userName: 'Anna' }))
-    expect(backendFetch.mock.calls[0]!.slice(1)).toEqual(['delegation/groups/pg-1/members', { method: 'POST', body: { userId: 'u-7', userName: 'Anna' } }])
-    await memberDelete(ev('DELETE', { id: 'pg-1', userId: 'u/7' }))
-    expect(backendFetch.mock.calls[1]!.slice(1)).toEqual(['delegation/groups/pg-1/members/u%2F7', { method: 'DELETE' }])
-    await expect(memberPost(ev('POST', { id: 'pg-1' }, {}))).rejects.toMatchObject({ statusCode: 400 })
-  })
-})
-
-describe('dedication routes', () => {
-  it('reads the board', async () => {
-    expect(await matrixGet(ev('GET', {}))).toBe(MATRIX)
-  })
-
-  it('dedicates a team or a technician to a machine group', async () => {
-    await dedicatePost(ev('POST', {}, { machineGroupId: 'line', targetType: 'person', targetId: 'u-1', targetName: 'Anna' }))
-    expect(backendFetch.mock.calls[0]!.slice(1)).toEqual(['delegation/dedications/machine-group', {
-      method: 'POST', body: { machineGroupId: 'line', targetType: 'person', targetId: 'u-1', targetName: 'Anna' }
-    }])
-    await dedicatePost(ev('POST', {}, { machineGroupId: 'line', targetType: 'anything', targetId: 'pg-1' }))
-    expect((backendFetch.mock.calls[1]![2] as any).body.targetType).toBe('group')
-    await expect(dedicatePost(ev('POST', {}, { machineGroupId: 'line' }))).rejects.toMatchObject({ statusCode: 400 })
-  })
-
-  it('removes a dedication with the target in the query', async () => {
-    await dedicateDelete(ev('DELETE', { id: 'line' }, undefined, '/api/dedications/machine-group/line?targetType=group&targetId=pg-1'))
-    expect(backendFetch.mock.calls[0]!.slice(1)).toEqual(['delegation/dedications/machine-group/line', { method: 'DELETE', query: { targetType: 'group', targetId: 'pg-1' } }])
-    await expect(dedicateDelete(ev('DELETE', { id: 'line' }, undefined, '/api/dedications/machine-group/line'))).rejects.toMatchObject({ statusCode: 400 })
-  })
-
-  it('answers "who covers" with the backend resolution and the station dedications', async () => {
-    const res: any = await coverageGet(ev('GET', { machineId: 'm-1' }, undefined, '/api/dedications/coverage/m-1?discipline=2&scheduleType=4'))
-    const paths = backendFetch.mock.calls.map(c => c[1])
-    expect(paths).toEqual(['delegation/resolve/m-1', 'delegation/machine/m-1/dedications'])
-    expect(backendFetch.mock.calls[0]![2]).toEqual({ query: { discipline: 2, scheduleType: 4 } })
-    expect(res.resolved).toEqual({ ok: 'delegation/resolve/m-1' })
   })
 })
 

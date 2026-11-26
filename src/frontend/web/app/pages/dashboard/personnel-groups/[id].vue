@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { machinePath } from '~/utils/entityLinks'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { SearchableSelect } from '~/components/ui/searchable-select'
@@ -36,7 +37,7 @@ usePageBreadcrumb(() => detail.value?.name ?? '', { title: () => (detail.value ?
 
 async function loadDetail() {
   try {
-    detail.value = await $fetch<PersonnelGroupDetail>(`/api/personnel/groups/${encodeURIComponent(groupId.value)}`)
+    detail.value = await apiV1<PersonnelGroupDetail>(`Delegation/groups/${encodeURIComponent(groupId.value)}`)
     notFound.value = false
     loadError.value = null
   } catch (caught) {
