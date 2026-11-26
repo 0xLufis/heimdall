@@ -3,8 +3,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from '~/components/ui/button'
 
 /**
- * Confirmation for destructive actions (delete, revoke). Replaces `window.confirm`, which cannot
- * be styled, blocks the page and is suppressed by some kiosk browsers.
+ * Confirmation for destructive actions (delete, revoke) and for consequential changes that are not destructive
+ * (a role change, a hand-over: `confirmVariant="default"`, so red stays reserved for deletes). Replaces
+ * `window.confirm`, which cannot be styled, blocks the page and is suppressed by some kiosk browsers.
  */
 const props = withDefaults(defineProps<{
   open: boolean
@@ -13,10 +14,13 @@ const props = withDefaults(defineProps<{
   confirmLabel?: string
   /** Disables the buttons while the action runs. */
   busy?: boolean
+  /** The confirm button's style: red for deletes and revocations, the primary style for other changes. */
+  confirmVariant?: 'destructive' | 'default'
 }>(), {
   description: '',
   confirmLabel: 'Delete',
-  busy: false
+  busy: false,
+  confirmVariant: 'destructive'
 })
 
 const emit = defineEmits<{
@@ -35,7 +39,7 @@ const emit = defineEmits<{
       <slot />
       <DialogFooter class="gap-2">
         <Button variant="outline" size="sm" :disabled="props.busy" @click="emit('update:open', false)">Cancel</Button>
-        <Button variant="destructive" size="sm" :disabled="props.busy" data-testid="confirm-action" @click="emit('confirm')">
+        <Button :variant="props.confirmVariant" size="sm" :disabled="props.busy" data-testid="confirm-action" @click="emit('confirm')">
           {{ props.confirmLabel }}
         </Button>
       </DialogFooter>
