@@ -3,7 +3,7 @@ import { apiV1 } from '~/utils/apiV1'
 import { formatDateTime } from '~/utils/dateFormat'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
-import { ref, watch, onMounted } from 'vue'
+import { computed, ref, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   FileText,
@@ -17,8 +17,10 @@ import {
   Edit2,
   ArrowLeft,
   CheckCircle2,
-  History
+  History,
+  FileWarning
 } from 'lucide-vue-next'
+import EmptyState from '~/components/common/EmptyState.vue'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Badge } from '~/components/ui/badge'
@@ -48,6 +50,15 @@ const selectedMachineType = ref<string>('All')
 const selectedTechnology = ref<string>('All')
 const searchQuery = ref('')
 const isLoading = ref(false)
+/** A filter or search is narrowing the list (an empty list then means "no match", not "no templates"). */
+const filtersActive = computed(() => activeCategory.value !== 'All' || selectedMachineType.value !== 'All'
+  || selectedTechnology.value !== 'All' || searchQuery.value.trim() !== '')
+function clearFilters() {
+  activeCategory.value = 'All'
+  selectedMachineType.value = 'All'
+  selectedTechnology.value = 'All'
+  searchQuery.value = ''
+}
 const templates = ref<ErrorTemplate[]>([...ERROR_TEMPLATES])
 
 // Create / Edit modal state
@@ -516,6 +527,38 @@ onMounted(async () => {
 
     <!-- Template Grid -->
     <SkeletonCardGrid v-if="showSkeleton" :count="6" grid-class="grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" card-class="h-72" data-testid="templates-skeleton" />
+    <EmptyState
+      v-else-if="templates.length === 0 && filtersActive"
+      :icon="FileWarning"
+      title="No templates match these filters"
+      description="Change the category, technology or search, or clear the filters."
+      data-testid="templates-empty-filtered"
+    >
+      <Button size="sm" variant="outline" class="h-8 text-xs" @click="clearFilters">Clear filters</Button>
+    </EmptyState>
+    <EmptyState
+      v-else-if="templates.length === 0"
+      :icon="FileWarning"
+      title="No ticket templates yet"
+      description="Templates describe known faults (error code, category, recommended actions) so tickets start filled in. Import the standard catalogue or create one."
+      data-testid="templates-empty"
+    >
+      <RbacButton
+        size="sm"
+        variant="outline"
+        capability="canManageFunctionalSettings"
+        :disabled="isImporting"
+        class="h-8 text-xs gap-1.5"
+        @click="importStandardCatalogue"
+      >
+        <RefreshCw class="size-3.5" :class="{ 'animate-spin': isImporting }" />
+        <span>Import standard catalogue</span>
+      </RbacButton>
+      <RbacButton size="sm" capability="canManageFunctionalSettings" class="h-8 text-xs gap-1.5" @click="openCreateForm">
+        <Plus class="size-3.5" />
+        <span>New template</span>
+      </RbacButton>
+    </EmptyState>
     <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 transition-opacity" :class="{ 'opacity-70': isLoading }" :aria-busy="isLoading">
       <Card
         v-for="tmpl in templates"
