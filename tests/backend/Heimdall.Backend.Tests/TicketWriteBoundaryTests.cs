@@ -191,4 +191,22 @@ public class TicketWriteBoundaryTests
         Assert.Equal(AuthorizationPolicies.PlantWideAccess, Policy(nameof(MaintenanceTicketController.DeleteTicket)));
         Assert.Equal(Policy(nameof(MaintenanceTicketController.ForceCloseTicket)), Policy(nameof(MaintenanceTicketController.DeleteTicket)));
     }
+
+    /// <summary>A-7: a ticket is assigned only to a member of its organisation (the check used the global directory).</summary>
+    [Fact]
+    public async Task Assignee_MustBeAMemberOfTheTicketsOrganisation()
+    {
+        var (factory, _, controller) = Host();
+        await using (var seed = factory.CreateDbContext())
+        {
+            seed.AuthUsers.AddRange(new AuthUser { Id = "u-a", Name = "Ann A", Email = "ann@a.test" }, new AuthUser { Id = "u-b", Name = "Bob B", Email = "ceo@b.test" });
+            seed.AuthMembers.AddRange(new AuthMember { Id = "m-a", OrganizationId = "org-a", UserId = "u-a" }, new AuthMember { Id = "m-b", OrganizationId = "org-b", UserId = "u-b" });
+            await seed.SaveChangesAsync();
+        }
+
+        Assert.IsType<BadRequestObjectResult>((await controller.CreateTicket(new CreateTicketRequest { Title = "t", AssignedTo = "ceo@b.test" })).Result);
+        var created = Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>((await controller.CreateTicket(new CreateTicketRequest { Title = "t", AssignedTo = "ann@a.test" })).Result).Value);
+        Assert.IsType<BadRequestObjectResult>(await controller.UpdateTicket(created.Id, new UpdateTicketRequest { Title = "t", AssignedTo = "u-b" }));
+        Assert.Equal("ann@a.test", (await StoredAsync(factory, created.Id)).AssignedTo);
+    }
 }

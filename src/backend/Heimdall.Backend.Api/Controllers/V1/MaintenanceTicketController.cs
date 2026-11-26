@@ -244,12 +244,12 @@ public class MaintenanceTicketController : ControllerBase
         // StartedAt to the creation time).
         if (ticket.Status == TicketStatuses.InProgress) ticket.ReactionTimeMinutes = 0;
 
-        // The assignee must be an existing user: an unknown name is refused, never created as an account
-        // (users are created through user administration only).
-        if (!string.IsNullOrWhiteSpace(ticket.AssignedTo) && !await UserExistsAsync(ticket.AssignedTo))
+        // The assignee must be an existing user of the ticket's organisation: an unknown name is refused, never
+        // created as an account (users are created through user administration only).
+        if (!string.IsNullOrWhiteSpace(ticket.AssignedTo) && !await MayBeAssignedAsync(ticket.AssignedTo, ticket.OrganizationId))
         {
             return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput,
-                $"assignedTo '{ticket.AssignedTo}' is not a known user."));
+                $"assignedTo '{ticket.AssignedTo}' is not a known user of the ticket's organisation."));
         }
 
         // The telemetry snapshot is what the caller captured, or nothing: a ticket without one has no snapshot (it
@@ -328,13 +328,19 @@ public class MaintenanceTicketController : ControllerBase
         CreatedAt = request.CreatedAt ?? default
     };
 
-    /// <summary>Whether a user with this id, name or e-mail exists (false when no database factory is available).</summary>
-    private async Task<bool> UserExistsAsync(string user)
+    /// <summary>
+    /// Whether a user with this id, name or e-mail exists and, for a ticket of an organisation, is a member of it (review
+    /// r9 A-7: a ticket is not assigned to another organisation's people). False when no database factory is available.
+    /// </summary>
+    private async Task<bool> MayBeAssignedAsync(string user, string? organizationId)
     {
         if (_dbContextFactory == null) return false;
         await using var db = await _dbContextFactory.CreateDbContextAsync();
         var value = user.Trim();
-        return await db.AuthUsers.AsNoTracking().AnyAsync(u => u.Id == value || u.Name == value || u.Email == value);
+        var ids = db.AuthUsers.AsNoTracking().Where(u => u.Id == value || u.Name == value || u.Email == value).Select(u => u.Id);
+        return string.IsNullOrEmpty(organizationId)
+            ? await ids.AnyAsync()
+            : await db.AuthMembers.AsNoTracking().AnyAsync(m => m.OrganizationId == organizationId && ids.Contains(m.UserId));
     }
 
     [HttpPut("{id}")]
@@ -346,10 +352,10 @@ public class MaintenanceTicketController : ControllerBase
         if (current == null) return NotFound(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.TicketNotFound));
         // A new assignee must exist, as on create (an unchanged one is kept as stored).
         if (!string.IsNullOrWhiteSpace(request.AssignedTo) && !string.Equals(request.AssignedTo, current.AssignedTo, StringComparison.Ordinal)
-            && !await UserExistsAsync(request.AssignedTo))
+            && !await MayBeAssignedAsync(request.AssignedTo, current.OrganizationId))
         {
             return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput,
-                $"assignedTo '{request.AssignedTo}' is not a known user."));
+                $"assignedTo '{request.AssignedTo}' is not a known user of the ticket's organisation."));
         }
         var ticket = new MaintenanceTicket
         {
