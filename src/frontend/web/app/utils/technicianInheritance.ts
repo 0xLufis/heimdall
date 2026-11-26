@@ -1,4 +1,5 @@
 import type { TechnicianRule, ShiftAbsenceRecord } from '~/types/maintenance'
+import { absenceState } from './absences'
 
 export interface ResolvedTechnician {
   technicianId: string
@@ -9,6 +10,8 @@ export interface ResolvedTechnician {
   isAbsent?: boolean
   absenceReason?: string
   backupTechnicianName?: string
+  /** User id of the absence's backup, when the absence names one. */
+  backupTechnicianId?: string
 }
 
 export interface PreferredTechnicianOptions {
@@ -89,9 +92,9 @@ export function resolvePreferredTechnician(
 
   if (!resolved) return null
 
-  // Check shift absences
+  // Check shift absences: only one that is current now (an ended or future absence does not reroute).
   const absence = absences.find(
-    a => a.active && (a.technicianId === resolved!.technicianId || a.technicianName === resolved!.technicianName)
+    a => absenceState(a) === 'current' && (a.technicianId === resolved!.technicianId || a.technicianName === resolved!.technicianName)
   )
 
   return {
@@ -102,6 +105,7 @@ export function resolvePreferredTechnician(
     sourceLabel,
     isAbsent: !!absence,
     absenceReason: absence?.reason,
-    backupTechnicianName: absence?.backupTechnicianName ?? resolved.backupTechnicianName
+    backupTechnicianName: absence?.backupTechnicianName ?? resolved.backupTechnicianName,
+    ...(absence?.backupTechnicianId ? { backupTechnicianId: absence.backupTechnicianId } : {})
   }
 }

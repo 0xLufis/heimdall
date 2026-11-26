@@ -35,6 +35,7 @@ describe('global (platform-owned) rows', () => {
     expect(manager).toMatch(/readOnlyRow\(rule\) \? \[\] :/)
     expect(manager).toMatch(/v-if="readOnlyRow\(rule\)"/)
     expect(manager).toMatch(/toast\.error\(fetchErrorMessage\(err, 'The rule could not be deleted\.'\)\)/)
-    expect(manager).toMatch(/toast\.error\(fetchErrorMessage\(err, 'The absence could not be closed\.'\)\)/)
+    expect(manager).toMatch(/toast\.error\(fetchErrorMessage\(err, 'The absence could not be removed\.'\)\)/)
+    expect(manager).toMatch(/v-if="absenceOfTech\(tech\) && !readOnlyRow\(absenceOfTech\(tech\)\)"/)
   })
 })

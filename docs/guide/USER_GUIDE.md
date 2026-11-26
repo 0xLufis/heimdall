@@ -170,7 +170,7 @@ The *Ticket templates* page (`/dashboard/tickets/templates`) lists the templates
 
 ### 4.4 Technician Delegation & Shift Attendance
 
-* **Shift Attendance**: Shift leaders can mark technicians absent (`Sick`, `Emergency`, `Vacation`, `Training`) and designate backup personnel.
+* **Shift Attendance**: Shift leaders can mark technicians absent (`Sick`, `Emergency`, `Vacation`, `Training`) and designate backup personnel. *Mark Absent* takes a reason, the last day absent (today or later; the person counts as absent through that whole day) and optionally a backup picked from your organisation's people. A person is *Absent* only while an absence runs: one that has ended shows its note (*ended …*) and the person as available, one that starts later shows *from … until …*. *Return to Work* ends a running absence now, *Edit* changes reason, last day or backup, *Remove* deletes an absence (also an ended one). Who may mark whom follows the dedication rules (everyone themselves, shift leaders their technicians, group leaders anyone below management, managers anyone); a refusal shows the server's reason in the form. Absences without an organisation are read-only for organisation users.
 * **Technician Dedication**: Group leaders and engineering managers dedicate engineers to specific technologies (`Milling`, `Pressing`, `AOI`), lines, or individual machines.
 * **Attendance Inheritance**: Tickets auto-assign to preferred technicians, seamlessly routing to backups when primary personnel are marked absent or out of office.
 

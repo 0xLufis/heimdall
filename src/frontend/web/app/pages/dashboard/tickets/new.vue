@@ -175,9 +175,8 @@ function useSuggestedTechnician() {
       ? suggestedTech.value.backupTechnicianName
       : suggestedTech.value.technicianName
     form.value.assignedTechnicianName = techName
-    // The suggestion names the dedicated person by user id; the backup only by name (the backend matches it).
     form.value.assignedTechnicianId = suggestedTech.value.isAbsent && suggestedTech.value.backupTechnicianName
-      ? ''
+      ? suggestedTech.value.backupTechnicianId || ''
       : suggestedTech.value.technicianId || ''
     toast.success(`Assigned to ${techName}`)
   }
