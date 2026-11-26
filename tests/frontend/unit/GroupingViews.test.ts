@@ -212,7 +212,7 @@ describe('personnel groups pages', () => {
     await flushPromises()
     const listId = wrapper.find('[data-testid="member-picker"]').attributes('aria-controls')
     const options = Array.from(document.querySelectorAll(`[id="${listId}"] [role="option"]`)).map(o => o.textContent?.trim())
-    expect(options).toEqual(['Csaba Tóthtechnician'])
+    expect(options).toEqual(['Csaba TóthMaintenance Technician'])
     ;(document.querySelector(`[id="${listId}"] [role="option"]`) as HTMLElement).click()
     await flushPromises()
     await wrapper.find('[data-testid="add-member"]').trigger('click')

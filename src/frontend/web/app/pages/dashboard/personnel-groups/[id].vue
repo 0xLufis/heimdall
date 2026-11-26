@@ -20,6 +20,7 @@ import { useInitialLoad } from '~/composables/useInitialLoad'
 import { listItemContext } from '~/utils/contextMenuActions'
 import { DISCIPLINE_OPTIONS, SHIFT_PATTERN_SUGGESTIONS, disciplineName, initials, matrixRows } from '~/utils/dedicationMatrix'
 import type { PersonnelGroupDetail, PersonnelGroupMember } from '~/types/groups'
+import { roleLabel as heimdallRoleLabel } from '~/utils/roles'
 
 definePageMeta({ layout: 'shadcn-dashboard' })
 
@@ -246,7 +247,7 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
             <Input v-model="memberSearch" placeholder="Filter people" class="sm:w-48" aria-label="Filter people" />
             <SearchableSelect
               v-model="newMemberId"
-              :options="availableCandidates.map(c => ({ id: c.id, label: c.name, sublabel: [c.role, c.isOutOfOffice ? 'out of office' : ''].filter(Boolean).join(' · ') || undefined }))"
+              :options="availableCandidates.map(c => ({ id: c.id, label: c.name, sublabel: [c.role ? heimdallRoleLabel(c.role) : '', c.isOutOfOffice ? 'out of office' : ''].filter(Boolean).join(' · ') || undefined }))"
               placeholder="Choose a person…"
               clearable
               empty-value=""
@@ -264,7 +265,7 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
               <span class="inline-flex size-8 items-center justify-center rounded-full bg-muted text-foreground text-xs font-bold">{{ initials(m.userName || m.userId) }}</span>
               <div class="min-w-0 flex-1">
                 <NuxtLink :to="`/dashboard/users/${encodeURIComponent(m.userId)}`" class="text-sm font-medium hover:underline truncate block">{{ m.userName || m.userId }}</NuxtLink>
-                <div class="text-xs text-muted-foreground truncate">{{ m.email || m.userId }}<span v-if="m.role"> · {{ m.role }}</span></div>
+                <div class="text-xs text-muted-foreground truncate">{{ m.email || m.userId }}<span v-if="m.role"> · {{ heimdallRoleLabel(m.role) }}</span></div>
               </div>
               <span class="hidden sm:block text-xs text-muted-foreground">since {{ formatDate(m.joinedAt) }}</span>
               <Button v-if="canManage" variant="ghost" size="icon" class="size-8" :aria-label="`Remove ${m.userName || m.userId}`" :disabled="views.busy.value" @click="removeMember(m)">

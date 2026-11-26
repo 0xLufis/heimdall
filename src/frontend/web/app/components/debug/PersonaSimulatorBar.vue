@@ -6,6 +6,7 @@
  */
 import { Badge } from '~/components/ui/badge'
 import { useAuthSession, DEMO_PERSONAS } from '~/composables/useAuthSession'
+import { roleLabel } from '~/utils/roles'
 
 const { user, dedicationTier, setSimulatedPersona } = useAuthSession()
 </script>
@@ -30,7 +31,7 @@ const { user, dedicationTier, setSimulatedPersona } = useAuthSession()
           ]"
         >
           <span>{{ p.name.replace(' (Plant Manager)', '') }}</span>
-          <span class="text-2xs opacity-70">({{ p.role.replace('_', ' ') }})</span>
+          <span class="text-2xs opacity-70">({{ roleLabel(p.role) }})</span>
         </button>
       </div>
     </div>

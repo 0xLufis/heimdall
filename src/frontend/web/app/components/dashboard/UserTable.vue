@@ -2,12 +2,13 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { Button } from '~/components/ui/button'
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { Eye, Ban, CheckCircle2, Users, ChevronDown } from 'lucide-vue-next'
 import DashboardUserAvatar from './UserAvatar.vue'
 import DashboardRoleBadge from './RoleBadge.vue'
 import RbacTooltip from '~/components/common/RbacTooltip.vue'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
+import { roleLabel } from '~/utils/roles'
 
 const { canManageUsers } = useRbacPermission()
 
@@ -23,6 +24,11 @@ function canChangeRoleOf(user: any): boolean {
   return canManageUsers.value && props.roles.includes(user.role || 'user')
 }
 
+/** Why a row shows the role as a badge instead of the picker. */
+const roleLockedReason = computed(() => canManageUsers.value
+  ? 'Your role cannot change the role of a user at or above your own rank.'
+  : RBAC_TOOLTIPS.USER_MANAGEMENT)
+
 defineEmits(['update-role', 'ban-user', 'unban-user'])
 
 /**
@@ -31,7 +37,7 @@ defineEmits(['update-role', 'ban-user', 'unban-user'])
  * a button styled as the Select's trigger, and clicking it mounts that row's Select already open.
  */
 const roleMenuUserId = ref<string | null>(null)
-const ROLE_TRIGGER = 'flex h-7 w-full max-w-[130px] items-center justify-between rounded-md border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1'
+const ROLE_TRIGGER = 'flex h-7 w-full max-w-[220px] gap-1 items-center justify-between rounded-md border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1'
 
 function onRoleMenuOpenChange(userId: string, open: boolean) {
   if (open || roleMenuUserId.value !== userId) return
@@ -78,23 +84,26 @@ function formatDate(date: string | Date) {
               <DashboardUserAvatar :name="user.name" :email="user.email" />
             </TableCell>
             <TableCell class="px-4 py-3">
+              <!-- One role display per row: the picker where the signed-in user may change the role, else the badge
+                   with the reason as a tooltip. -->
               <div class="flex items-center gap-2">
-                <DashboardRoleBadge :role="user.role" />
-                <RbacTooltip :disabled="!canManageUsers" :tooltip="RBAC_TOOLTIPS.USER_MANAGEMENT">
+                <RbacTooltip v-if="!canChangeRoleOf(user)" :disabled="true" :tooltip="roleLockedReason">
+                  <DashboardRoleBadge :role="user.role" />
+                </RbacTooltip>
+                <template v-else>
                   <Select
                     v-if="roleMenuUserId === user.id"
                     :open="true"
-                    :disabled="!canChangeRoleOf(user)"
                     :model-value="user.role || 'user'"
                     @update:open="(open: boolean) => onRoleMenuOpenChange(user.id, open)"
                     @update:model-value="(val) => canChangeRoleOf(user) && $emit('update-role', user.id, val)"
                   >
-                    <SelectTrigger :disabled="!canChangeRoleOf(user)" class="h-7 w-full max-w-[130px] text-xs bg-background border-border font-medium text-foreground hover:bg-muted rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                    <SelectTrigger class="h-7 w-full max-w-[220px] text-xs bg-background border-border font-medium text-foreground hover:bg-muted rounded-md transition-colors">
                       <SelectValue placeholder="Select Role" />
                     </SelectTrigger>
                     <SelectContent class="bg-popover border-border text-popover-foreground">
                       <SelectItem v-for="role in roles" :key="role" :value="role" class="text-xs focus:bg-accent focus:text-accent-foreground">
-                        {{ role }}
+                        {{ roleLabel(role) }}
                       </SelectItem>
                     </SelectContent>
                   </Select>
@@ -106,14 +115,13 @@ function formatDate(date: string | Date) {
                     aria-haspopup="listbox"
                     :aria-label="`Role of ${user.name || user.email}`"
                     :data-role-trigger="user.id"
-                    :disabled="!canChangeRoleOf(user)"
                     :class="ROLE_TRIGGER"
                     @click="roleMenuUserId = user.id"
                   >
-                    <span>{{ user.role || 'user' }}</span>
+                    <span>{{ roleLabel(user.role) }}</span>
                     <ChevronDown class="h-4 w-4 opacity-50" />
                   </button>
-                </RbacTooltip>
+                </template>
               </div>
             </TableCell>
             <TableCell class="px-4 py-3 text-xs font-medium">

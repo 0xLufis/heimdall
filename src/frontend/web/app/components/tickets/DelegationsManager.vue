@@ -35,7 +35,7 @@ import { listItemContext } from '~/utils/contextMenuActions'
 import { useFleetMachineTypes } from '~/composables/useFleetMachineTypes'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import { formatCalendarDate } from '~/utils/dateFormat'
-import { hasPlantWideAccess } from '~/utils/roles'
+import { hasPlantWideAccess, roleLabel } from '~/utils/roles'
 import { isGlobalRowReadOnly, type OrganizationOwnedRow } from '~/utils/tenantRows'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
@@ -1188,7 +1188,7 @@ const scopeColor: Record<string, string> = {
                   </td>
                   <td class="py-3 px-4">
                     <Badge variant="outline" class="text-xs font-semibold border-border text-foreground bg-muted">
-                      {{ (rule.assignedByRole || rule.role || 'System').replace('_', ' ') }}
+                      {{ rule.assignedByRole || rule.role ? roleLabel(rule.assignedByRole || rule.role) : 'System' }}
                     </Badge>
                   </td>
                   <td class="py-3 px-4 text-right">

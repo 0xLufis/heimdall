@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Badge } from '~/components/ui/badge'
+import { roleLabel, splitRoles } from '~/utils/roles'
 
 const props = defineProps<{
   role: string | null | undefined
 }>()
+
+// The catalogue name ("Plant Engineering Manager"), never the stored identifier; an unknown role stays as stored.
+const label = computed(() => {
+  const roles = splitRoles(props.role)
+  return roles.length ? roles.map(roleLabel).join(', ') : roleLabel(props.role)
+})
 
 const roleConfig = computed(() => {
   switch (props.role?.toLowerCase()) {
@@ -48,10 +55,12 @@ const roleConfig = computed(() => {
 <template>
   <Badge
     variant="outline"
-    class="gap-2 px-3 py-1.5 text-2xs font-semibold rounded-full transition-colors"
+    class="max-w-full gap-2 px-3 py-1.5 text-2xs font-semibold rounded-full transition-colors"
     :class="roleConfig.class"
+    :title="label"
+    :data-role="role || 'user'"
   >
     <div class="w-1.5 h-1.5 rounded-full shrink-0" :class="roleConfig.dot"></div>
-    {{ role || 'user' }}
+    <span class="truncate">{{ label }}</span>
   </Badge>
 </template>

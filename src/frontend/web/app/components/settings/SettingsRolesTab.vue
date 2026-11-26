@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useAuthSession } from '~/composables/useAuthSession'
-import { roleDescription as describeRole } from '~/utils/roles'
+import { roleDescription as describeRole, roleLabel } from '~/utils/roles'
 import RoleBadge from '~/components/dashboard/RoleBadge.vue'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -46,7 +46,7 @@ const roleDescription = computed(() => describeRole(userRole.value))
       <CardContent class="space-y-6">
         <div class="p-4 rounded-lg bg-muted/30 border border-border/50">
           <div class="text-xs font-medium text-muted-foreground mb-1">Active Assignment</div>
-          <div class="text-sm font-bold text-foreground">{{ userRole }}</div>
+          <div class="text-sm font-bold text-foreground">{{ roleLabel(userRole) }}</div>
           <p class="text-xs text-muted-foreground mt-1">{{ roleDescription }}</p>
         </div>
 

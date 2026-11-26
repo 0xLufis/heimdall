@@ -100,7 +100,7 @@ describe('All Pages, Components, and Table Selectors Test Suite', () => {
     })
     const triggers = wrapper.findAll('[data-role-trigger]')
     expect(triggers).toHaveLength(40)
-    expect(triggers[0]!.text()).toBe('engineer')
+    expect(triggers[0]!.text()).toBe('Engineer')
     // No reka Select (its trigger carries no data-role-trigger) until a row asks for one.
     expect(wrapper.findAll('button[role="combobox"]:not([data-role-trigger])')).toHaveLength(0)
 
@@ -109,6 +109,28 @@ describe('All Pages, Components, and Table Selectors Test Suite', () => {
     expect(wrapper.findAll('[data-role-trigger]')).toHaveLength(39)
     expect(wrapper.findAll('button[role="combobox"]:not([data-role-trigger])')).toHaveLength(1)
     wrapper.unmount()
+  })
+
+  it('shows a role either as the picker or as the labelled badge, never both', () => {
+    nuxtStates.set('auth_user_session', ref({ authenticated: true, user: { id: 'admin', name: 'Admin', email: 'admin@heimdall.dev', role: 'system_admin' } }))
+    const wrapper = mount(UserTable, {
+      props: {
+        users: [
+          { id: 'u-1', name: 'Root', email: 'root@heimdall.dev', role: 'system_admin', banned: false },
+          { id: 'u-2', name: 'Jane', email: 'jane@heimdall.dev', role: 'plant_engineering_manager', banned: false }
+        ],
+        roles: ['plant_engineering_manager', 'technician'],
+        loading: false
+      }
+    })
+    const rows = wrapper.findAll('tbody tr')
+    // Not grantable by the actor: the badge alone, with the catalogue name.
+    expect(rows[0]!.find('[data-role-trigger]').exists()).toBe(false)
+    expect(rows[0]!.find('[data-role="system_admin"]').text()).toBe('System Administrator')
+    // Grantable: the picker alone, also with the catalogue name.
+    expect(rows[1]!.find('[data-role]').exists()).toBe(false)
+    expect(rows[1]!.find('[data-role-trigger="u-2"]').text()).toBe('Plant Engineering Manager')
+    expect(wrapper.text()).not.toContain('plant_engineering_manager')
   })
 
   it('renders ControllerGrid with DXF Tag link buttons and emits pinning events', async () => {
