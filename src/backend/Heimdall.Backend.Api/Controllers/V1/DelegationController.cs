@@ -111,6 +111,15 @@ public class DelegationController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.DelegationManagement)]
     public async Task<ActionResult<DelegationRecipeDto>> CreateOrUpdateRecipe([FromBody] DelegationRecipeDto dto)
     {
+        // The people a recipe dedicates go through the dedication checks of every other dedication route (security review
+        // r10 A3-8): members of the recipe's organisation whom the caller may dedicate (400 / 403).
+        var scope = TenantScopeMiddleware.RequestScope(HttpContext);
+        if (await DedicationChecks.CheckAsync(_context, User, "machine-group",
+                new[] { ("primaryUserId", dto.PrimaryUserId), ("onCallFallbackUserId", dto.OnCallFallbackUserId) },
+                DedicationChecks.MemberOrganization(scope == TenantScopeMiddleware.NoOrganizationSentinel ? null : scope, dto.OrganizationId)) is { } refused)
+        {
+            return refused;
+        }
         try
         {
             var saved = await _delegationService.CreateOrUpdateRecipeAsync(dto);
@@ -175,6 +184,11 @@ public class DelegationController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.DelegationManagement)]
     public async Task<ActionResult<PersonnelGroupDetailDto>> AddPersonnelGroupMember(Guid id, [FromBody] PersonnelGroupMemberRequest request)
     {
+        // A personnel group's members inherit its dedications: adding one is a dedication (security review r10 A3-8).
+        if (await DedicationChecks.CheckAsync(_context, User, "machine-group", new[] { ("userId", (string?)request.UserId) }, null, checkUsersExist: false) is { } refused)
+        {
+            return refused;
+        }
         PersonnelGroupMembershipResult result;
         try
         {
@@ -215,6 +229,19 @@ public class DelegationController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.DelegationManagement)]
     public async Task<ActionResult<DedicationMatrixCellDto>> DedicateToMachineGroup([FromBody] MachineGroupDedicationRequest request)
     {
+        // A person dedicated to a machine group: the dedication checks of the machine routes (security review r10 A3-8:
+        // the recipe path checked membership only, not the dedication governance).
+        if (!string.Equals(request.TargetType, "group", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(request.TargetId))
+        {
+            var groupOrganization = await _context.MachineGroups.AsNoTracking().Where(g => g.Id == request.MachineGroupId)
+                .Select(g => g.OrganizationId).FirstOrDefaultAsync();
+            var scope = TenantScopeMiddleware.RequestScope(HttpContext);
+            if (await DedicationChecks.CheckAsync(_context, User, "machine-group", new[] { ("targetId", (string?)request.TargetId.Trim()) },
+                    DedicationChecks.MemberOrganization(scope == TenantScopeMiddleware.NoOrganizationSentinel ? null : scope, groupOrganization)) is { } refused)
+            {
+                return refused;
+            }
+        }
         try
         {
             return Ok(await _delegationService.DedicateToMachineGroupAsync(request));
@@ -235,6 +262,12 @@ public class DelegationController : ControllerBase
     public async Task<ActionResult> RemoveMachineGroupDedication(Guid machineGroupId, [FromQuery] string targetType, [FromQuery] string targetId)
     {
         if (string.IsNullOrWhiteSpace(targetId)) return BadRequest(new ApiError(ErrorCode.InvalidInput, "targetId is required."));
+        // Removing a person's dedication needs the right to make it (as on the machine routes; security review r10 A3-8).
+        if (!string.Equals(targetType, "group", StringComparison.OrdinalIgnoreCase)
+            && await DedicationChecks.CheckAsync(_context, User, "machine-group", new[] { ("targetId", (string?)targetId.Trim()) }, null, checkUsersExist: false) is { } refused)
+        {
+            return refused;
+        }
         return await _delegationService.RemoveMachineGroupDedicationAsync(machineGroupId, targetType, targetId) > 0 ? NoContent() : NotFound();
     }
 

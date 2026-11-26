@@ -95,4 +95,32 @@ public class DedicationEndpointChecksTests
         var global = await db.InventoryItems.OfType<Machine>().AsNoTracking().IgnoreQueryFilters().SingleAsync(m => m.Id == seed.GlobalMachine);
         Assert.Equal("u-keep", global.PreferredTechnicianId);
     }
+
+    [Fact]
+    public async Task RecipeBasedDedications_RunTheDedicationGovernance()
+    {
+        // Security review r10 A3-8: dedications through a machine group, a recipe's primary user and personnel-group
+        // membership checked membership only, so a group leader dedicated the plant director, which the machine routes refuse.
+        var (controller, db, _) = await HostAsync();
+        var line = new MachineGroup { Id = Guid.NewGuid(), Name = "Line A", GroupType = Heimdall.Contracts.Enums.MachineGroupType.Line, OrganizationId = "org-a", MachineIdsJson = "[]" };
+        var team = new PersonnelGroup { Id = Guid.NewGuid(), Name = "Team A", OrganizationId = "org-a" };
+        db.MachineGroups.Add(line);
+        db.PersonnelGroups.Add(team);
+        await db.SaveChangesAsync();
+
+        var viaGroup = await controller.DedicateToMachineGroup(new MachineGroupDedicationRequest { MachineGroupId = line.Id, TargetType = "person", TargetId = "u-director" });
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(viaGroup.Result).StatusCode);
+        var viaRecipe = await controller.CreateOrUpdateRecipe(new DelegationRecipeDto { Name = "r", PrimaryUserId = "u-director", MachineGroupIds = { line.Id } });
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(viaRecipe.Result).StatusCode);
+        var foreignFallback = await controller.CreateOrUpdateRecipe(new DelegationRecipeDto { Name = "r2", OnCallFallbackUserId = "u-tech-b", MachineGroupIds = { line.Id } });
+        Assert.IsType<BadRequestObjectResult>(foreignFallback.Result);
+        var viaTeam = await controller.AddPersonnelGroupMember(team.Id, new PersonnelGroupMemberRequest { UserId = "u-director" });
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(viaTeam.Result).StatusCode);
+        Assert.Empty(await db.DelegationRecipes.AsNoTracking().ToListAsync());
+        Assert.Empty(await db.PersonnelGroupMembers.AsNoTracking().ToListAsync());
+
+        // An own technician is fine on every path.
+        Assert.IsType<OkObjectResult>((await controller.DedicateToMachineGroup(new MachineGroupDedicationRequest { MachineGroupId = line.Id, TargetType = "person", TargetId = "u-tech-a" })).Result);
+        Assert.IsType<OkObjectResult>((await controller.AddPersonnelGroupMember(team.Id, new PersonnelGroupMemberRequest { UserId = "u-tech-a" })).Result);
+    }
 }

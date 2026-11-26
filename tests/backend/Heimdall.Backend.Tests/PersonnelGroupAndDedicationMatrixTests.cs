@@ -37,7 +37,12 @@ public class PersonnelGroupAndDedicationMatrixTests
     {
         ControllerContext = new ControllerContext
         {
-            HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, "u-admin") }, "Test")) }
+            HttpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, "u-admin"),
+                // A DelegationManagement role: adding a member is a dedication, under the governance (security review r10 A3-8).
+                new Claim(ClaimTypes.Role, Heimdall.Contracts.Security.HeimdallRoles.GroupLeader) }, "Test"))
+            }
         }
     };
 
