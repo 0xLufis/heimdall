@@ -82,9 +82,12 @@ it again only when a level it has not announced yet becomes due. Changed tickets
 
 ## Acknowledging an escalation
 
-* `POST /api/v1/tickets/{id}/escalation/acknowledge` (whoever may work the ticket) records who saw the current level
-  and when. It is idempotent (the first acknowledgement stays) and refused on a closed ticket or one without an active
-  escalation. The change history gets an entry.
+* *Acknowledge* in the ticket page's escalation panel (`POST /api/v1/tickets/{id}/escalation/acknowledge`, whoever may
+  work the ticket) records who saw the current level and when; the panel then shows "Acknowledged by X, 5 min ago
+  (L2)" instead of "Not acknowledged yet". It is idempotent (the first acknowledgement stays) and refused on a closed
+  ticket or one without an active escalation. The change history and the ticket's timeline get an entry.
+* On the kanban cards and in the list's escalation column the level chip (`L2`) is filled while the level is
+  unacknowledged and outlined with a check once it is acknowledged; its tooltip names who acknowledged it and when.
 * Picking up the work acknowledges the current level as the person acting: *Start*, *Resume*, *Take over and resume*,
   reserving the ticket and the QR pick-up. Lua status changes, the runner and other automatic paths do not.
 * Reaching a level clears the acknowledgement: a higher level (or the same level again after a de-escalation) is

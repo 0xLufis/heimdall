@@ -3,6 +3,7 @@ import type { ErrorResolutionKind, TicketErrorDefinition, TicketTelemetryProbe }
 import { blockingTaskCountOf } from '../../app/utils/taskTracking'
 import {
   backendTicketNumber,
+  escalationAcknowledgementFields,
   escalationHandoverStateName,
   escalationHandoverStateNumber,
   machineAlarmFields,
@@ -126,6 +127,11 @@ export interface MaintenanceTicket {
   escalationLevelReachedAt?: string | null
   escalatedAt?: string | null
   escalatedBy?: string | null
+  /** Escalation acknowledgement (server-owned; never sent back to the backend). */
+  escalationAcknowledgedLevel?: number | null
+  escalationAcknowledgedBy?: string | null
+  escalationAcknowledgedAt?: string | null
+  escalationAcknowledged?: boolean
   reportedByUserId: string
   reportedByUserName: string
   assignedTechnicianId?: string
@@ -299,6 +305,7 @@ export function mapBackendTicketToStore(t: any): MaintenanceTicket {
     escalationLevelReachedAt: pick(t, 'escalationLevelReachedAt', 'EscalationLevelReachedAt') ?? null,
     escalatedAt: t.escalatedAt || t.EscalatedAt || null,
     escalatedBy: t.escalatedBy || t.EscalatedBy || null,
+    ...escalationAcknowledgementFields(t),
     telemetrySnapshot: parseJsonColumn(pick(t, 'telemetrySnapshot', 'TelemetrySnapshot'), null as any),
     ...machineAlarmFields(t),
     // The backend keeps the reporter's display name only (createdBy); it is not a user id, so it never fills this.

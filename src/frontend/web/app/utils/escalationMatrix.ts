@@ -216,6 +216,11 @@ export interface TicketEscalationState {
   target?: string | null
   handover: string
   source?: string | null
+  /** The current level is acknowledged; `acknowledgedLevel`/`By`/`At` are the last acknowledgement. */
+  acknowledged?: boolean
+  acknowledgedLevel?: number | null
+  acknowledgedBy?: string | null
+  acknowledgedAt?: string | null
   rowKey: string
   resolved: boolean
   suspended: boolean
@@ -653,6 +658,18 @@ export function diffMatrices(before: EscalationMatrix, after: EscalationMatrix):
 export function levelBadge(level: number | null | undefined, isEscalated: boolean | null | undefined): string {
   if (!isEscalated) return ''
   return level && level > 0 ? `L${level}` : 'Esc'
+}
+
+/**
+ * "Acknowledged by Anna Kovács, 5 min ago" for an acknowledged escalation; `''` without an acknowledgement. The time
+ * is relative to `now` (the panel's clock), "just now" under a minute.
+ */
+export function acknowledgementText(by: string | null | undefined, at: string | null | undefined, now: number = Date.now()): string {
+  if (!at) return ''
+  const minutes = (now - new Date(at).getTime()) / 60_000
+  const ago = !Number.isFinite(minutes) ? '' : minutes < 1 ? 'just now' : `${formatMinutes(minutes)} ago`
+  const who = by?.trim() ? ` by ${by.trim()}` : ''
+  return `Acknowledged${who}${ago ? `, ${ago}` : ''}`
 }
 
 export const SOURCE_LABELS: Record<string, string> = {

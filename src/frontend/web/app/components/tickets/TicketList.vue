@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { formatDate, formatTime } from '~/utils/dateFormat'
-import { handoverLabel, levelBadge } from '~/utils/escalationMatrix'
+import { handoverLabel } from '~/utils/escalationMatrix'
+import EscalationLevelChip from '~/components/escalations/EscalationLevelChip.vue'
 import { ChipGroup } from '~/components/ui/chip'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { priorityOptions } from '~/utils/levelOptions'
@@ -803,7 +804,14 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                   class="text-2xs bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 font-semibold px-1.5 py-0 flex items-center gap-1"
                 >
                   <AlertTriangle class="size-2.5" />
-                  <span data-testid="list-escalation-level">{{ levelBadge(tkt.escalationLevel, tkt.isEscalated) }}</span>
+                  <EscalationLevelChip
+                    data-testid="list-escalation-level"
+                    :level="tkt.escalationLevel"
+                    :is-escalated="tkt.isEscalated"
+                    :acknowledged="tkt.escalationAcknowledged"
+                    :acknowledged-by="tkt.escalationAcknowledgedBy"
+                    :acknowledged-at="tkt.escalationAcknowledgedAt"
+                  />
                   <span>Escalated{{ tkt.escalationHandoverState ? ` · ${handoverLabel(tkt.escalationHandoverState)}` : '' }}</span>
                 </Badge>
                 <span v-else class="text-2xs text-muted-foreground">-</span>

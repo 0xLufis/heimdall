@@ -25,7 +25,8 @@ import {
   CalendarClock
 } from 'lucide-vue-next'
 import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.vue'
-import { levelBadge, type TicketEscalationState } from '~/utils/escalationMatrix'
+import EscalationLevelChip from '~/components/escalations/EscalationLevelChip.vue'
+import type { TicketEscalationState } from '~/utils/escalationMatrix'
 import {
   ANDON_STYLES,
   getAndonColorForStatus,
@@ -534,7 +535,14 @@ function confirmDeescalate() {
               >
                 <div class="flex items-center gap-1 truncate">
                   <AlertTriangle class="size-3 shrink-0 text-rose-500" />
-                  <span class="shrink-0 rounded bg-rose-600 px-1 text-white" data-testid="kanban-escalation-level">{{ levelBadge(ticket.escalationLevel, ticket.isEscalated) }}</span>
+                  <EscalationLevelChip
+                    data-testid="kanban-escalation-level"
+                    :level="ticket.escalationLevel"
+                    :is-escalated="ticket.isEscalated"
+                    :acknowledged="ticket.escalationAcknowledged"
+                    :acknowledged-by="ticket.escalationAcknowledgedBy"
+                    :acknowledged-at="ticket.escalationAcknowledgedAt"
+                  />
                   <span class="truncate font-semibold">{{ ticket.escalationTarget || ticket.escalationReason || 'Escalated' }}</span>
                 </div>
                 <button

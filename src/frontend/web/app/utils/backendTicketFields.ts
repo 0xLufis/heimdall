@@ -98,6 +98,26 @@ export function machineAlarmFields(t: any): Pick<MaintenanceTicket, 'alarmCode' 
 }
 
 /**
+ * A backend ticket's escalation acknowledgement (either casing): the level a person acknowledged, by whom and when,
+ * and whether the current level is acknowledged (`escalationAcknowledged`, computed by the backend; derived here when
+ * an older payload lacks it).
+ */
+export function escalationAcknowledgementFields(t: any): Pick<MaintenanceTicket, 'escalationAcknowledgedLevel' | 'escalationAcknowledgedBy'
+  | 'escalationAcknowledgedAt' | 'escalationAcknowledged'> {
+  const level = numberOrNull(pickField(t, 'escalationAcknowledgedLevel', 'EscalationAcknowledgedLevel'))
+  const at = pickField(t, 'escalationAcknowledgedAt', 'EscalationAcknowledgedAt') ?? null
+  const stated = pickField(t, 'escalationAcknowledged', 'EscalationAcknowledged')
+  const isEscalated = Boolean(pickField(t, 'isEscalated', 'IsEscalated'))
+  const currentLevel = numberOrNull(pickField(t, 'escalationLevel', 'EscalationLevel')) ?? 0
+  return {
+    escalationAcknowledgedLevel: level,
+    escalationAcknowledgedBy: pickField(t, 'escalationAcknowledgedBy', 'EscalationAcknowledgedBy') ?? null,
+    escalationAcknowledgedAt: at,
+    escalationAcknowledged: typeof stated === 'boolean' ? stated : isEscalated && currentLevel > 0 && at !== null && level === currentLevel
+  }
+}
+
+/**
  * The ticket number the backend assigned (`TKT-000042`, sequential per organisation), from either
  * JSON casing; `''` when the payload carries none. The number is never derived from the id any
  * more: the old `TKT-<first eight id characters>` form matched nothing in the backend's search.

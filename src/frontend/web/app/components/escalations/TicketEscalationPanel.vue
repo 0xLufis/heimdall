@@ -1,22 +1,24 @@
 <script setup lang="ts">
-import { apiV1 } from '~/utils/apiV1'
+import { apiV1, apiV1Url } from '~/utils/apiV1'
 import { formatDateTime } from '~/utils/dateFormat'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { AlarmClock, Bot, ChevronDown, Grid3x3, PauseCircle, ShieldAlert, ShieldCheck, User } from 'lucide-vue-next'
+import { AlarmClock, Bot, Check, ChevronDown, Grid3x3, PauseCircle, ShieldAlert, ShieldCheck, User } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { Skeleton } from '~/components/ui/skeleton'
 import EscalationLadder from '~/components/escalations/EscalationLadder.vue'
 import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.vue'
 import { asFetchError, backendErrorMessage } from '~/utils/fetchError'
 import {
-  HANDOVER_LABELS, ROW_LABELS, SOURCE_LABELS, countdown, durationSince, escalationActorLabel, formatMinutes, isAutomaticSource, levelTone,
+  HANDOVER_LABELS, ROW_LABELS, SOURCE_LABELS, acknowledgementText, countdown, durationSince, escalationActorLabel, formatMinutes, isAutomaticSource, levelTone,
   type HandoverMode, type RowKey, type TicketEscalationState
 } from '~/utils/escalationMatrix'
 
 /**
  * A ticket's escalation on its page: the ladder of its matrix row to scale (levels reached with their times,
  * the current one ringed, "now"), the next level with a live countdown, the target of each level resolved to
- * people, the history, and the escalate / de-escalate actions.
+ * people, the history, and the acknowledge / escalate / de-escalate actions. *Acknowledge* records that the caller has
+ * seen the current level (`POST /api/v1/tickets/{id}/escalation/acknowledge`); it stops neither the SLA clock nor the
+ * next level, and a higher level is unacknowledged again.
  */
 const props = withDefaults(defineProps<{
   ticketId: string
@@ -75,6 +77,25 @@ async function deescalate() {
   }
 }
 
+const canAcknowledge = computed(() => !!state.value && state.value.isEscalated && !state.value.resolved && !state.value.acknowledged)
+const acknowledgedText = computed(() => state.value?.isEscalated && state.value.acknowledged
+  ? acknowledgementText(state.value.acknowledgedBy, state.value.acknowledgedAt, now.value)
+  : '')
+
+async function acknowledge() {
+  busy.value = true
+  try {
+    await apiV1(apiV1Url`tickets/${props.ticketId}/escalation/acknowledge`, { method: 'POST' })
+    await load()
+    toast.success('Escalation acknowledged. The next level still follows the matrix.')
+    emit('changed')
+  } catch (caught) {
+    toast.error(backendErrorMessage(asFetchError(caught)?.data, 'The escalation could not be acknowledged.'))
+  } finally {
+    busy.value = false
+  }
+}
+
 function onEscalated(next: TicketEscalationState) {
   state.value = next
   emit('changed')
@@ -120,6 +141,7 @@ const ACTION_LABEL: Record<string, string> = { Escalated: 'Escalated', Deescalat
         </span>
         <div class="ml-auto flex items-center gap-2">
           <NuxtLink to="/dashboard/escalations/matrix" class="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><Grid3x3 class="size-3.5" /> Matrix</NuxtLink>
+          <button v-if="canAct && canAcknowledge" type="button" class="h-8 px-3 rounded-md border border-orange-600 text-orange-700 dark:text-orange-300 text-xs font-semibold hover:bg-orange-500/10 cursor-pointer disabled:opacity-50" :disabled="busy" data-testid="acknowledge-escalation" @click="acknowledge">Acknowledge</button>
           <button v-if="canAct && state.isEscalated" type="button" class="h-8 px-3 rounded-md border border-border text-xs hover:bg-muted cursor-pointer disabled:opacity-50" :disabled="busy" data-testid="deescalate" @click="deescalate">De-escalate</button>
           <button v-if="canAct && !state.resolved" type="button" class="h-8 px-3 rounded-md bg-orange-600 text-white text-xs font-semibold hover:bg-orange-700 cursor-pointer" data-testid="escalate" @click="openEscalate">
             {{ state.isEscalated ? 'Escalate further' : 'Escalate' }}
@@ -137,6 +159,12 @@ const ACTION_LABEL: Record<string, string> = { Escalated: 'Escalated', Deescalat
     </div>
 
     <template v-if="state">
+      <p v-if="acknowledgedText" class="inline-flex items-center gap-1 text-xs text-muted-foreground" data-testid="escalation-acknowledged">
+        <Check class="size-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />{{ acknowledgedText }} (L{{ state.acknowledgedLevel }})
+      </p>
+      <p v-else-if="state.isEscalated && !state.resolved" class="text-xs font-medium text-orange-700 dark:text-orange-300" data-testid="escalation-unacknowledged">
+        Not acknowledged yet
+      </p>
       <p v-if="state.isEscalated && state.reason" class="text-xs"><span class="text-muted-foreground">Reason:</span> {{ state.reason }} <span v-if="state.escalatedBy" class="text-muted-foreground">({{ escalationActorLabel(state.escalatedBy) }})</span></p>
       <EscalationLadder :steps="steps" :created-at="state.resolved ? null : state.createdAt" :now="now" label="Ticket escalation ladder" />
       <ol class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">

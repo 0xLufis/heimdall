@@ -156,6 +156,7 @@ The maintenance module coordinates repairs, parts replacements, safety escalatio
 * **Linked tasks**: a task that blocks closing and is not done can be unblocked (lock icon) or unlinked only by group leaders, lead engineers, managers and administrators; for everyone else both buttons are disabled and their tooltip names who may. Finish the task, or ask one of them.
 * **Hand over**: *Assigned Specialist* → *Hand over to* lists the people of the ticket's organisation; picking one asks *Hand TKT-… over to …?* and, after *Hand over*, assigns the ticket to them (Cancel sends nothing), and the timeline records *Changed assignee: … → …* with who handed it over. A person outside the organisation is refused with the server's message.
 * **Escalation panel**: it reloads once the server has applied a status change, so it no longer shows the previous step (for example *held while Pending* right after *Resolve*).
+* **Acknowledging an escalation**: *Acknowledge* in the escalation panel says you have seen the current level; the panel then shows *Acknowledged by …, 5 min ago*, and the level chip on the kanban card and in the list changes from filled to outlined with a check. *Start*, *Resume*, *Take over and resume*, reserving and the QR pick-up acknowledge for you. Acknowledging does not stop the SLA clock or the next level: when the ticket reaches a higher level it is unacknowledged again (`ESCALATION_MATRIX.md`).
 
 ### 4.2 Error Template Catalog
 

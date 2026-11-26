@@ -2,7 +2,8 @@
  * Display helpers for a ticket's change history (`changeHistory`, written by the BFF and by the backend's
  * `TicketAuditTrail`). Most entries name a ticket property (`status`, `priority`, ...); the backend also writes
  * entries for task links (`TicketTaskLinkService`): `linkedTask` (old value: the unlinked task key, new value: the
- * linked one) and `linkedTaskBlocksClosure` (`blocking` / `not blocking`).
+ * linked one) and `linkedTaskBlocksClosure` (`blocking` / `not blocking`), and `escalationAcknowledged` (new value
+ * `L<level>`; its note says it all: "Escalation L2 acknowledged", or "...: work picked up").
  */
 
 import { ticketStatus } from './stationStatus'
@@ -16,6 +17,9 @@ const FIELD_LABELS: Record<string, string> = {
   linkedTask: 'linked task',
   linkedTaskBlocksClosure: 'linked task blocks closure'
 }
+
+/** Fields whose history note is the whole event (its title); their values are not repeated. */
+const NOTE_IS_TITLE_FIELDS = new Set(['escalationAcknowledged'])
 
 /** The label of a history entry's field (the field name itself when it has no label). */
 export function historyFieldLabel(field: string | null | undefined): string {
@@ -82,10 +86,13 @@ export function ticketTimeline<C extends TimelineComment>(ticket: TimelineTicket
     const field = historyFieldLabel(change.field)
     const isStatus = change.field === 'status'
     const statusText = (value: unknown) => (value === null || value === undefined || value === '' ? 'none' : ticketStatus(String(value)).label)
+    const noteIsTitle = NOTE_IS_TITLE_FIELDS.has(change.field ?? '') && !!change.note
     const title = isStatus
       ? `Status ${statusText(change.oldValue)} → ${statusText(change.newValue)}`
-      : `Changed ${field}: ${historyValueText(change.oldValue)} → ${historyValueText(change.newValue)}`
-    const note = isStatus && change.note === GENERIC_STATUS_NOTE ? null : change.note
+      : noteIsTitle
+        ? change.note!
+        : `Changed ${field}: ${historyValueText(change.oldValue)} → ${historyValueText(change.newValue)}`
+    const note = (isStatus && change.note === GENERIC_STATUS_NOTE) || noteIsTitle ? null : change.note
     const detail = i === currentHoldIndex && holdText ? [note, holdText].filter(Boolean).join(' · ') : note
     event(`change-${change.id ?? i}`, change.timestamp, title, change.changedBy, detail)
   }

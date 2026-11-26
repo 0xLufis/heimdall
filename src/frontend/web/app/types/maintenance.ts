@@ -431,6 +431,12 @@ export interface MaintenanceTicket {
   escalatedBy?: string | null
   escalationClosedAt?: string | null
   escalationClosedBy?: string | null
+  /** Level a person acknowledged ("I have seen this"), by whom and when; server-owned, cleared when a level is reached. */
+  escalationAcknowledgedLevel?: number | null
+  escalationAcknowledgedBy?: string | null
+  escalationAcknowledgedAt?: string | null
+  /** Escalated and the current level acknowledged (the backend's `escalationAcknowledged`). */
+  escalationAcknowledged?: boolean
   // Assignment & tracking
   reportedByUserId?: string
   reportedByUserName?: string

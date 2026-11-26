@@ -1,6 +1,6 @@
 import { apiV1 } from '~/utils/apiV1'
 import { normalizeAgentLifecycleEvent } from '~/utils/agentLifecycle'
-import { backendTicketNumber, escalationHandoverStateName, machineAlarmFields, parseJsonColumn, pendingReasonName } from '~/utils/backendTicketFields'
+import { backendTicketNumber, escalationAcknowledgementFields, escalationHandoverStateName, machineAlarmFields, parseJsonColumn, pendingReasonName } from '~/utils/backendTicketFields'
 import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { fetchErrorStatus } from '~/utils/fetchError'
 import { blockingTaskCountOf } from '~/utils/taskTracking'
@@ -341,6 +341,7 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       escalatedBy: raw.escalatedBy || raw.EscalatedBy || null,
       escalationClosedAt: raw.escalationClosedAt || raw.EscalationClosedAt || null,
       escalationClosedBy: raw.escalationClosedBy || raw.EscalationClosedBy || null,
+      ...escalationAcknowledgementFields(raw),
       reportedByUserId: raw.reportedByUserId || raw.createdBy,
       reportedByUserName: raw.reportedByUserName || raw.createdBy || 'Floor Operator',
       assignedTechnicianId: raw.assignedTechnicianId || raw.assignedTo,
