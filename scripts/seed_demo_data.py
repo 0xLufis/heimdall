@@ -95,41 +95,74 @@ TIME_PART_RE = re.compile(r"(\d+)([dhms])")
 # --------------------------------------------------------------------------------------
 TABLE_COLUMNS: dict[str, list[str]] = {
     "auth.organization": "id name slug logo created_at metadata".split(),
-    "auth.user": "id name email email_verified image created_at updated_at role username banned ban_reason ban_expires_at".split(),
+    "auth.user": "id name email email_verified image created_at updated_at role username display_username banned ban_reason ban_expires_at".split(),
     "auth.account": "id account_id provider_id user_id access_token refresh_token id_token access_token_expires_at refresh_token_expires_at scope password created_at updated_at issuer".split(),
     "auth.member": "id organization_id user_id role created_at".split(),
     "backend.manufacturers": "id name website support_contact".split(),
     "backend.suppliers": "id name website contact_person email phone_number lead_time_days address notes created_at".split(),
-    "backend.machine_groups": "id name description parent_id color icon lead_engineer_id lead_engineer_name machine_ids_json machine_types_json created_at updated_at group_type interface_contract technology_key".split(),
+    "backend.machine_groups": "id name description parent_id color icon lead_engineer_id lead_engineer_name machine_ids_json machine_types_json created_at updated_at group_type interface_contract technology_key organization_id".split(),
     "backend.client_pcs": "id name mac_address ip_address machine_identifier hostname last_online pinned_object_handle free_disk_space monitoring_config resource_averages alerting_limits system_metadata organization_id vlan_id vlan_name subnet ad_ou_path ou_tags certificate_thumbprint certificate_profile_name".split(),
-    "backend.inventory_items": "id name display_name organization_id cost_in_huf purchase_date serial_number manufacturer_id supplier_id client_pc_id parent_id metadata equipment_status is_stock_item machine_id min_stock_threshold stock_quantity storage_location technology".split(),
+    "backend.inventory_items": "id name display_name organization_id cost_in_huf purchase_date serial_number manufacturer_id supplier_id client_pc_id parent_id metadata equipment_status is_stock_item machine_id min_stock_threshold stock_quantity storage_location technology condition created_at updated_at".split(),
     "backend.stations": "id custom_identifier pinned_object_handle machine_type group_id preferred_technician_id preferred_technician_name status decommission_reason decommission_date decommission_disposition line_group_id technologies spoc spoc_user_id owner owner_user_id sub_line_group_id project_group_id business_unit_group_id parent_machine_id sub_machine_index cell_type".split(),
     "backend.hardware_assets": "id revision model_number".split(),
     "backend.StationControllers": "client_pc_id machine_id id created_at metadata role".split(),
     "backend.machine_components": "id machine_id name functional_slot_identifier category component_recipe_id current_part_id tags attributes_json eplan_cad_ref_json installed_at updated_at".split(),
     "backend.machine_group_memberships": "id group_id machine_id assigned_at assigned_by".split(),
-    "backend.skill_definitions": "id code name description category issuer validity_months created_at".split(),
-    "backend.personnel_skills": "id user_id skill_id certified_at expires_at certificate_number verified_by".split(),
+    "backend.skill_definitions": "id code name description category issuer validity_months created_at organization_id".split(),
+    "backend.personnel_skills": "id user_id skill_id certified_at expires_at certificate_number verified_by organization_id".split(),
     "backend.personnel_groups": "id name description discipline shift_pattern organization_id created_at".split(),
     "backend.personnel_group_members": "id personnel_group_id user_id user_name joined_at".split(),
-    "backend.delegation_recipes": "id name description discipline trigger_event_category allowed_schedules required_skill_ids_json required_skill_codes_json primary_personnel_group_id primary_user_id primary_user_name on_call_fallback_user_id on_call_fallback_user_name escalation_group_id escalation_timeout_minutes is_active created_at updated_at technology is_technology_primary is_complete_machine_dedication maintenance_group_ids_json machine_group_ids_json".split(),
-    "backend.delegation_maintenance_groups": "id delegation_recipe_id maintenance_group_id created_at".split(),
-    "backend.delegation_machine_groups": "id delegation_recipe_id machine_group_id created_at".split(),
+    "backend.delegation_recipes": "id name description discipline trigger_event_category allowed_schedules required_skill_ids_json required_skill_codes_json primary_personnel_group_id primary_user_id primary_user_name on_call_fallback_user_id on_call_fallback_user_name escalation_group_id escalation_timeout_minutes is_active created_at updated_at technology is_technology_primary is_complete_machine_dedication maintenance_group_ids_json machine_group_ids_json organization_id".split(),
+    "backend.delegation_maintenance_groups": "id delegation_recipe_id maintenance_group_id assigned_at".split(),
+    "backend.delegation_machine_groups": "id delegation_recipe_id machine_group_id assigned_at".split(),
     "backend.machine_delegation_bindings": "id machine_id delegation_recipe_id discipline is_active bound_at".split(),
     "backend.technician_rules": "id name technician_id technician_name technician_email scope_type target_id category_filter backup_technician_id backup_technician_name assigned_by_role created_at organization_id".split(),
     "backend.shift_absences": "id technician_id technician_name reason start_date end_date marked_by backup_technician_id backup_technician_name active organization_id".split(),
     "backend.generic_templates": "id template_type code name description category icon version extends_template_id tags schema_json default_values_json ui_config_json is_active is_builtin organization_id created_at updated_at".split(),
-    "backend.maintenance_tickets": "id title description status priority equipment_id client_pc_id machine_id assigned_to created_by created_at resolved_at metadata organization_id pending_reason pending_details is_escalated escalation_reason escalated_at escalated_by escalation_closed_at escalation_closed_by change_history escalation_handover_state escalation_target external_operator_id external_operator_name is_line_stop issue_type line_stop_duration_minutes originator_type qr_scanned_at reaction_time_minutes reserved_by responsible_department started_at tags telemetry_snapshot affected_component_ids_json alarm_code controller_source plc_error_id target_component_bmk target_component_id telemetry_probes_json".split(),
+    "backend.maintenance_tickets": "id title description status priority equipment_id client_pc_id machine_id assigned_to created_by created_at resolved_at metadata organization_id pending_reason pending_details is_escalated escalation_reason escalated_at escalated_by escalation_closed_at escalation_closed_by change_history escalation_handover_state escalation_target external_operator_id external_operator_name is_line_stop issue_type line_stop_duration_minutes originator_type qr_scanned_at reaction_time_minutes reserved_by responsible_department started_at tags telemetry_snapshot affected_component_ids_json alarm_code controller_source plc_error_id target_component_bmk target_component_id telemetry_probes_json sla_due_at escalation_level escalation_level_reached_at error_resolution".split(),
     "backend.ticket_comments": "id maintenance_ticket_id author content created_at".split(),
     "backend.machine_service_logs": "id machine_id timestamp author entry_type summary details linked_ticket_id".split(),
     # Added by migration 20261109211514_AddLuaScripts. Optional: loaded only when the table exists.
-    "backend.lua_scripts": "id name description trigger_type code is_active created_by created_at updated_at last_executed_at last_execution_success last_execution_error metadata_json run_as_user_id run_as_user_name".split(),
+    "backend.lua_scripts": "id name description trigger_type code is_active created_by created_at updated_at last_executed_at last_execution_success last_execution_error metadata_json run_as_user_id run_as_user_name organization_id".split(),
 }
 # The built-in identity premade scripts run as (Heimdall.Shared.Entities.LuaSystemUser: Id / DisplayName). Not an account.
 LUA_SYSTEM_USER_ID = "system:lua"
 LUA_SYSTEM_USER_NAME = "System"
 # Tables that may not exist yet on an older dev DB; skipped (with a notice) when absent.
 OPTIONAL_TABLES = {"backend.lua_scripts"}
+
+# Columns of the loaded tables the demo deliberately leaves to the database (default, NULL or trigger), with the
+# reason. The schema-drift check counts them as covered; a dataset row that writes one is an error, so a column moves
+# to TABLE_COLUMNS when the demo starts setting it. Any column in neither list is reported as drift.
+DB_DEFAULTED_COLUMNS: dict[str, dict[str, str]] = {
+    "auth.user": {"permissions": "no explicit grants: demo personas get their rights from their role"},
+    "backend.inventory_items": {
+        "external_id": "demo parts come from no external system (ERP import)",
+        "template_id": "demo parts were not created from a part template",
+    },
+    "backend.maintenance_tickets": {
+        "ticket_number": "assigned per organisation by the trg_maintenance_tickets_ticket_number trigger, from the same "
+        "ticket_number_counters the backend allocates from (TKT-000001 ...); kept on a reload, never reused after --reset",
+        "reported_error_number": "client-reported; demo tickets report only alarm_code",
+        "reported_error_name": "client-reported; demo tickets report only alarm_code",
+        "reported_catalog_revision": "client-reported; demo tickets report only alarm_code",
+        "reported_error_version": "client-reported; demo tickets report only alarm_code",
+        "error_definition_id": "the demo ships no error catalog, so no alarm code resolves to a definition (Unresolved)",
+        "error_definition_version": "the demo ships no error catalog, so no alarm code resolves to a definition (Unresolved)",
+        "error_catalog_revision": "the demo ships no error catalog, so no alarm code resolves to a definition (Unresolved)",
+    },
+}
+
+# Ticket fields the backend derives on create (MaintenanceTicketRepository.CreateAsync); the loader derives them the
+# same way so that demo tickets look like tickets the backend opened.
+# TicketSlaPolicy.Default (Heimdall.Infrastructure/Services/TicketSlaPolicy.cs): resolution window per priority.
+# The backend applies a stored TicketSlaPolicy system setting instead when there is one; a fresh demo DB has none.
+TICKET_SLA_HOURS = {"Critical": 12, "High": 24, "Medium": 72, "Low": 168}
+TICKET_SLA_DEFAULT_PRIORITY = "Medium"
+# First level of the built-in escalation matrix (EscalationMatrixDefaults) that a legacy escalation target escalates
+# to (EscalationMatrixEvaluator.DefaultManualLevel from level 0): L2 is the dedicated engineer, L3 the manager; any
+# other target goes one level up, to L1.
+ESCALATION_LEVEL_BY_TARGET = {"DedicatedEngineer": 2, "Management": 3}
 
 # Text columns that hold serialized JSON (the entity keeps them as string): the
 # dataset writes them as JSON objects/arrays, the loader serializes them.
@@ -186,10 +219,29 @@ LOAD_ORDER: list[tuple[str, str, list[str]]] = [
 
 # Values filled in when a row omits them (keeps reloads a true "reset to story").
 ROW_DEFAULTS: dict[str, dict[str, Any]] = {
-    "machine_items": {"organization_id": DEMO_ORG_ID, "equipment_status": "InMachine", "is_stock_item": False, "metadata": {}},
-    "part_items": {"organization_id": DEMO_ORG_ID, "equipment_status": "InStorage", "is_stock_item": False, "metadata": {}},
+    # condition: the entity's default (InventoryItem.Condition = "New"); the column's DB default is an empty string.
+    "machine_items": {
+        "organization_id": DEMO_ORG_ID,
+        "equipment_status": "InMachine",
+        "is_stock_item": False,
+        "metadata": {},
+        "condition": "New",
+    },
+    "part_items": {
+        "organization_id": DEMO_ORG_ID,
+        "equipment_status": "InStorage",
+        "is_stock_item": False,
+        "metadata": {},
+        "condition": "New",
+    },
     "stations": {"status": "active"},
-    "machine_groups": {"machine_ids_json": [], "group_type": "Manual"},
+    # Everything the demo creates belongs to the plant's organisation. A row without one is shared and read-only for
+    # the plant's own users (TenantWriteScope.EnsureMayChange): they could not edit their groups, skills, dedications
+    # or scripts.
+    "machine_groups": {"machine_ids_json": [], "group_type": "Manual", "organization_id": DEMO_ORG_ID},
+    "skill_definitions": {"organization_id": DEMO_ORG_ID},
+    "personnel_skills": {"organization_id": DEMO_ORG_ID},
+    "lua_scripts": {"organization_id": DEMO_ORG_ID},
     "maintenance_tickets": {
         "pending_reason": "None",
         "is_escalated": False,
@@ -201,6 +253,7 @@ ROW_DEFAULTS: dict[str, dict[str, Any]] = {
         "metadata": {},
     },
     "delegation_recipes": {
+        "organization_id": DEMO_ORG_ID,
         "allowed_schedules": 7,
         "required_skill_ids_json": [],
         "required_skill_codes_json": [],
@@ -265,7 +318,6 @@ ENUMS: dict[tuple[str, str], set[str]] = {
         "Note",
     },
 }
-SLA_HOURS = {"Critical": 2, "High": 4, "Medium": 8, "Low": 24}
 
 STATION_COLUMNS = set(TABLE_COLUMNS["backend.stations"])
 USER_ID_FIELDS = {
@@ -319,6 +371,21 @@ def parse_rel_time(token: str, now: datetime) -> str:
             n = int(amount)
             delta += {"d": timedelta(days=n), "h": timedelta(hours=n), "m": timedelta(minutes=n), "s": timedelta(seconds=n)}[unit]
     return iso(now - delta if sign == "-" else now + delta)
+
+
+def derive_ticket_fields(t: dict[str, Any]) -> None:
+    """Sets the server-owned ticket fields as MaintenanceTicketRepository.CreateAsync would (values in the row win)."""
+    created = datetime.fromisoformat(t["created_at"].replace("Z", "+00:00"))
+    hours = TICKET_SLA_HOURS.get(t.get("priority") or "", TICKET_SLA_HOURS[TICKET_SLA_DEFAULT_PRIORITY])
+    t.setdefault("sla_due_at", iso(created + timedelta(hours=hours)))
+    # A ticket that was escalated is on a matrix level, and keeps it after the escalation is closed (0 = never).
+    if t.get("escalated_at"):
+        t.setdefault("escalation_level", ESCALATION_LEVEL_BY_TARGET.get(t.get("escalation_target") or "", 1))
+        t.setdefault("escalation_level_reached_at", t["escalated_at"])
+    else:
+        t.setdefault("escalation_level", 0)
+    # ErrorCodeResolver: a reported alarm code that matches no definition opens the ticket as Unresolved.
+    t.setdefault("error_resolution", "Unresolved" if t.get("alarm_code") else None)
 
 
 def quote_ident(name: str) -> str:
@@ -688,6 +755,7 @@ class Dataset:
             org_role = u.pop("org_role", "member")
             u.pop("title", None)
             u.setdefault("email_verified", True)
+            u.setdefault("display_username", u.get("username"))  # as Better-Auth's username plugin writes it on sign-up
             users.append(u)
             members.append(
                 {"id": f"{DEMO_TEXT_ID_PREFIX}mem-{u['id']}", "organization_id": DEMO_ORG_ID, "user_id": u["id"], "role": org_role}
@@ -767,12 +835,7 @@ class Dataset:
         ]
 
         for t in p["maintenance_tickets"]:
-            meta = t.setdefault("metadata", {})
-            hours = meta.get("slaHours", SLA_HOURS.get(t.get("priority", ""), 8))
-            meta["slaHours"] = hours
-            if "created_at" in t:
-                created = datetime.fromisoformat(t["created_at"].replace("Z", "+00:00"))
-                meta["slaDueAt"] = iso(created + timedelta(hours=hours))
+            derive_ticket_fields(t)
 
         # defaults, auto timestamps, JSON/CSV serialization, uniform key sets
         for key, table, _ in LOAD_ORDER:
@@ -808,6 +871,9 @@ class Dataset:
                 unknown = set(row) - cols
                 if unknown:
                     self.errors.append(f"{key}[{i}] ({table}): unknown column(s) {sorted(unknown)}")
+                defaulted = set(row) & set(DB_DEFAULTED_COLUMNS.get(table, {}))
+                if defaulted:
+                    self.errors.append(f"{key}[{i}] ({table}): writes column(s) {sorted(defaulted)} listed as left to the database")
                 rid = row.get("id")
                 if rid in seen:
                     self.errors.append(f"{key}: duplicate id {rid}")
@@ -1127,6 +1193,28 @@ def better_auth_scrypt_hash(password: str) -> str:
 # ======================================================================================
 # SQL generation (static statements; data comes from the _demo_payload document)
 # ======================================================================================
+def schema_drift(live: dict[str, set[str]]) -> list[str]:
+    """
+    Differences between the live catalog and what the demo knows of each loaded table: columns it sets
+    (TABLE_COLUMNS) plus columns it leaves to the database on purpose (DB_DEFAULTED_COLUMNS).
+    """
+    drift = []
+    for table, cols in TABLE_COLUMNS.items():
+        have = live.get(table)
+        if have is None:
+            if table not in OPTIONAL_TABLES:
+                drift.append(f"{table}: table missing")
+            continue
+        known = set(cols) | set(DB_DEFAULTED_COLUMNS.get(table, {}))
+        extra = sorted(have - known)
+        missing = sorted(known - have)
+        if extra:
+            drift.append(f"{table}: new column(s) not covered by the demo allow-list {extra}")
+        if missing:
+            drift.append(f"{table}: column(s) gone from DB {missing}")
+    return drift
+
+
 def build_statements(ds: Dataset, live_columns: dict[str, set[str]] | None, reset: bool, unpin_conflicts: bool) -> list[str]:
     stmts: list[str] = []
     if reset:
@@ -1676,22 +1764,9 @@ def main(argv: list[str]) -> int:
             for e in ds.errors:
                 print(f"[demo-seed] INVALID (live schema): {e}", file=sys.stderr)
             return 2
-        drift = []
-        for table, cols in TABLE_COLUMNS.items():
-            have = live.get(table)
-            if have is None:
-                if table in OPTIONAL_TABLES:
-                    info(f"{table} not present in this DB (older schema) - skipped; use --push-runtime for Lua scripts")
-                else:
-                    drift.append(f"{table}: table missing")
-                continue
-            extra = sorted(have - set(cols))
-            missing = sorted(set(cols) - have)
-            if extra:
-                drift.append(f"{table}: new column(s) not covered by the demo allow-list {extra}")
-            if missing:
-                drift.append(f"{table}: column(s) gone from DB {missing}")
-        for d in drift:
+        for table in sorted(OPTIONAL_TABLES - set(live)):
+            info(f"{table} not present in this DB (older schema) - skipped; use --push-runtime for Lua scripts")
+        for d in schema_drift(live):
             warn("schema drift - " + d)
 
         handles = [s["pinned_object_handle"] for s in ds.payload["stations"] if s.get("pinned_object_handle")]

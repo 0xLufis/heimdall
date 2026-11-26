@@ -93,8 +93,9 @@ separately by the Nuxt dev plugin.
 2. Ada picked it up via the station QR code 20 min later, stopped the line (45 min line stop),
    cleaned the protective glass – power recovered to 5.92 kW – and restarted.
 3. The power is drifting again and the **protective glass temperature is 53–54 °C, ~20 min
-   from the 55 °C alarm**. The Critical SLA (2 h) is breached; Hugo escalated at ‑1 h to Iris
-   (`ParallelWork`).
+   from the 55 °C alarm**. The 2 h response target of the *SLA Risk Report* (`tickets.check_sla`) is
+   breached; Hugo escalated at ‑1 h to Iris (`ParallelWork`). The ticket's resolution due time follows the
+   backend's SLA policy (Critical 12 h by default), so it is still ahead.
 4. The replacement glass is a **Pending (Parts)** ticket: only 2 glasses left (minimum 10),
    both reserved for the twin cell on Line 1; PO with 2-day ETA.
 5. Meanwhile: resin flow on `NV-L1-OP030` just dropped below spec (Open, unassigned), the housing CNC spindle on Line 3 is slowly wearing toward its vibration alarm (Pending, OEM visit),
@@ -110,7 +111,9 @@ Before presenting: `just demo-seed` (refreshes all timers) and, with the backend
 `just demo-runtime`. Log in as `admin@heimdall.dev` (or as a persona above).
 
 1. **Plant map – `/dashboard/map`** (1 min). Switch the Telemetry HUD to *Alerts & SLA*.
-   `L02-OP060` is red (SLA breached), `L01-OP030` shows active tickets. Expand the bubble on
+   `L02-OP060` and `L01-OP030` show active tickets, `L02-OP060` a Critical one. The HUD's SLA colour
+   follows each ticket's resolution due time (backend SLA policy, Critical 12 h by default), so the -3 h
+   laser ticket is not shown as breached. Expand the bubble on
    `L02-OP060`: OEE, yield, oscillation sparkline. *"Something is wrong on Line 2."*
 2. **Tickets – `/dashboard/tickets`** (2 min). Filter by search `laser` / tag `#Drift`. Open
    *"Laser power drift – weld penetration below spec"*: Critical, InProgress, escalated
@@ -205,7 +208,19 @@ handover state, group types, disciplines, skill categories …), negative stock,
 ordering (no future `created_at`/`resolved_at`, comments after their ticket), state
 consistency (Pending ⇒ pending reason, Resolved/Closed ⇒ resolved_at) and that all e-mails
 use reserved example domains. Against a live DB it also diffs its column allow-list with
-`information_schema` and reports schema drift.
+`information_schema` and reports schema drift: every column of a loaded table is either set by the loader
+(`TABLE_COLUMNS`) or listed with its reason as left to the database (`DB_DEFAULTED_COLUMNS`, e.g. `ticket_number`,
+filled by the database trigger); any other column is reported, and a dataset row that writes a column of the second
+list is a validation error. A clean run against the current schema prints no drift warning.
+
+Tickets get the fields the backend derives when it opens a ticket: `sla_due_at` (creation time plus the
+`TicketSlaPolicy` default for the priority: Critical 12 h, High 24 h, Medium 72 h, Low 168 h; a stored policy setting
+is not applied), `escalation_level` (an escalated ticket is on the built-in matrix level of its target, L2 for
+`DedicatedEngineer`, kept after the escalation is closed; 0 otherwise) with `escalation_level_reached_at`, and
+`error_resolution` (`Unresolved` for a ticket with an alarm code, as the demo ships no error catalog). The database
+trigger numbers them per organisation (`TKT-000001` …); a reload keeps the numbers, and after `--reset` the
+re-inserted tickets get new ones, as numbers are never reused. No `ticket_escalation_events` history rows are
+written for the two escalated tickets.
 
 ## Known limitations
 
@@ -223,16 +238,17 @@ use reserved example domains. Against a live DB it also diffs its column allow-l
   restart → run `just demo-runtime` again. A series that already is the newest history of its metric is not
   sent again; once live values (fleet simulator) followed it, a repeated push appends it again (the buffer
   keeps the last 200 per metric). UI extensions are registered when the UiExtension script runs (on create/update).
-* **Tenant scoping:** demo rows carry `organization_id = demo-org-nordvik`. Platform admins
+* **Tenant scoping:** every demo row of a table with an `organization_id` column carries
+  `demo-org-nordvik` (machine groups, skills and personnel skills, dedications, Lua scripts, templates, tickets …),
+  so the plant's own managers can edit it: a row without an organisation is shared and read-only for tenant users.
+  What stays global in a demo DB comes from the backend (its built-in templates) or from agents and simulators
+  that report in, not from the loader. Platform admins
   (`admin@heimdall.dev`, `system_admin`) see every organization; other users only see their active
   organization's rows (`TenantScopeMiddleware`). Present as the admin, or make sure a persona's session
   has `demo-org-nordvik` as active organization.
 * There is no persistent telemetry-history table; history is persisted only inside tickets
   (`telemetry_probes_json` probe buffers, `telemetry_snapshot`). Station KPI tiles show the last
   telemetry the simulator reported (`GET /api/v1/analytics/station-kpis`).
-* Tickets have no SLA column; the loader stores `metadata.slaHours` and `metadata.slaDueAt`. The
-  BFF ticket mapper reads only a top-level `slaDueAt`, so DB tickets show no SLA due date in the UI
-  until the mapper falls back to `metadata.slaDueAt`.
 * The skills catalog / personnel-skills pages are served from an in-memory BFF store
   (`server/utils/skillsStore.ts`), not from `skill_definitions`.
 * On a dev DB whose delegation junction tables were created by the old `02-schema-patches.sh`

@@ -1,5 +1,5 @@
 {
-  "$comment": "Maintenance tickets covering all five lifecycle states (Open, InProgress, Pending, Resolved, Closed) for the Nordvik NV1 demo. SLA hours follow the Lua tickets.check_sla defaults (Critical 2h, High 4h, Medium 8h, Low 24h); the loader writes metadata.slaHours / metadata.slaDueAt. 'tags' always include the floor-plan handle (e.g. L02-OP060) so the plant-map HUD can correlate tickets to stations. '$fromTelemetry' blocks are expanded by the loader from telemetry.json.",
+  "$comment": "Maintenance tickets covering all five lifecycle states (Open, InProgress, Pending, Resolved, Closed) for the Nordvik NV1 demo. The loader sets the fields the backend derives on create: sla_due_at (TicketSlaPolicy defaults: Critical 12 h, High 24 h, Medium 72 h, Low 168 h), escalation_level and error_resolution; ticket_number comes from the database trigger (TKT-000001 ... per organisation). 'tags' always include the floor-plan handle (e.g. L02-OP060) so the plant-map HUD can correlate tickets to stations. '$fromTelemetry' blocks are expanded by the loader from telemetry.json.",
   "maintenance_tickets": [
     {
       "_key": "tkt:laser-drift",
@@ -42,7 +42,7 @@
         { "id": "ch-2", "timestamp": "~now-2h40m", "changedBy": "Ada Ampere (Demo)", "field": "status", "oldValue": "Open", "newValue": "InProgress", "note": "Picked up via station QR code" },
         { "id": "ch-3", "timestamp": "~now-1h", "changedBy": "Hugo Hertz (Demo)", "field": "isEscalated", "oldValue": false, "newValue": true, "note": "Escalated to dedicated engineer (parallel work)" }
       ],
-      "metadata": { "demo": true, "slaHours": 2, "template": { "code": "NV-TCK-LASER-DRIFT", "version": "1.0.0", "values": { "error_code": "ALM-LSR-217", "power_alarm_kw": 5.7, "first_action": "Inspect and clean protective glass", "escalate_after_minutes": 20 } } }
+      "metadata": { "demo": true, "template": { "code": "NV-TCK-LASER-DRIFT", "version": "1.0.0", "values": { "error_code": "ALM-LSR-217", "power_alarm_kw": 5.7, "first_action": "Inspect and clean protective glass", "escalate_after_minutes": 20 } } }
     },
     {
       "_key": "tkt:glass-parts",
@@ -64,7 +64,7 @@
       "created_by": "Ada Ampere (Demo)",
       "tags": ["L02-OP060", "NV-L2-OP060", "#Laser", "#SpareParts"],
       "organization_id": "demo-org-nordvik",
-      "metadata": { "demo": true, "slaHours": 4, "linkedSparePart": "SPARE Protective Glass D37x1.5" }
+      "metadata": { "demo": true, "linkedSparePart": "SPARE Protective Glass D37x1.5" }
     },
     {
       "_key": "tkt:resin-flow",
@@ -86,7 +86,7 @@
       "organization_id": "demo-org-nordvik",
       "telemetry_snapshot": { "$latestTelemetry": { "station": "NV-L1-OP030" } },
       "telemetry_probes_json": { "$fromTelemetry": { "station": "NV-L1-OP030", "metrics": ["resin_flow_ml_min"], "bufferPoints": 24 } },
-      "metadata": { "demo": true, "slaHours": 4 }
+      "metadata": { "demo": true }
     },
     {
       "_key": "tkt:spindle-bearing",
@@ -108,7 +108,7 @@
       "tags": ["L03-OP020", "NV-L3-OP020", "#CNC", "#Spindle", "#Vibration"],
       "organization_id": "demo-org-nordvik",
       "telemetry_probes_json": { "$fromTelemetry": { "station": "NV-L3-OP020", "metrics": ["spindle_vibration_mm_s"], "bufferPoints": 24 } },
-      "metadata": { "demo": true, "slaHours": 8 }
+      "metadata": { "demo": true }
     },
     {
       "_key": "tkt:press-fit",
@@ -127,7 +127,7 @@
       "created_by": "PLC NV-IPC-L2-MAIN",
       "tags": ["L02-OP040", "NV-L2-OP040", "#PressFit", "#Quality"],
       "organization_id": "demo-org-nordvik",
-      "metadata": { "demo": true, "slaHours": 8 }
+      "metadata": { "demo": true }
     },
     {
       "_key": "tkt:torque",
@@ -149,7 +149,7 @@
       "external_operator_name": "Mia Mohs (Demo)",
       "tags": ["L02-OP050", "NV-L2-OP050", "#Fastening", "#Torque"],
       "organization_id": "demo-org-nordvik",
-      "metadata": { "demo": true, "slaHours": 8 }
+      "metadata": { "demo": true }
     },
     {
       "_key": "tkt:magnet-adhesive",
@@ -169,7 +169,7 @@
       "created_by": "Hugo Hertz (Demo)",
       "tags": ["L02-OP030", "NV-L2-OP030", "#Dispensing", "#Process"],
       "organization_id": "demo-org-nordvik",
-      "metadata": { "demo": true, "slaHours": 8 }
+      "metadata": { "demo": true }
     },
     {
       "_key": "tkt:vision-recipe",
@@ -189,7 +189,7 @@
       "created_by": "Lars Lumen (Demo)",
       "tags": ["L03-OP090", "NV-L3-OP090", "#Vision", "#Recipe"],
       "organization_id": "demo-org-nordvik",
-      "metadata": { "demo": true, "slaHours": 24 }
+      "metadata": { "demo": true }
     },
     {
       "_key": "tkt:ring-light",
@@ -206,7 +206,7 @@
       "created_by": "Lars Lumen (Demo)",
       "tags": ["L01-OP090", "NV-L1-OP090", "#Vision"],
       "organization_id": "demo-org-nordvik",
-      "metadata": { "demo": true, "slaHours": 24 }
+      "metadata": { "demo": true }
     },
     {
       "_key": "tkt:fume-filter",
@@ -227,7 +227,7 @@
       "created_by": "PLC NV-IPC-L1-LASER",
       "tags": ["L01-OP060", "NV-L1-OP060", "#Laser", "#Filter"],
       "organization_id": "demo-org-nordvik",
-      "metadata": { "demo": true, "slaHours": 24 }
+      "metadata": { "demo": true }
     },
     {
       "_key": "tkt:leak-false-reject",
@@ -247,7 +247,7 @@
       "created_by": "Lars Lumen (Demo)",
       "tags": ["L03-OP070", "NV-L3-OP070", "#LeakTest", "#Quality"],
       "organization_id": "demo-org-nordvik",
-      "metadata": { "demo": true, "slaHours": 8 }
+      "metadata": { "demo": true }
     },
     {
       "_key": "tkt:glass-pm",
@@ -266,7 +266,7 @@
       "created_by": "Preventive maintenance scheduler",
       "tags": ["L02-OP060", "NV-L2-OP060", "#Laser", "#PM"],
       "organization_id": "demo-org-nordvik",
-      "metadata": { "demo": true, "slaHours": 24 }
+      "metadata": { "demo": true }
     },
     {
       "_key": "tkt:robot-collision",
@@ -297,7 +297,7 @@
       "escalation_closed_by": "Iris Joule (Demo)",
       "tags": ["L01-OP040", "NV-L1-OP040", "#Robotics", "#Collision", "#LineStop"],
       "organization_id": "demo-org-nordvik",
-      "metadata": { "demo": true, "slaHours": 4 }
+      "metadata": { "demo": true }
     },
     {
       "_key": "tkt:eol-calibration",
@@ -316,7 +316,7 @@
       "created_by": "Preventive maintenance scheduler",
       "tags": ["L02-OP070", "NV-L2-OP070", "#Calibration", "#PM"],
       "organization_id": "demo-org-nordvik",
-      "metadata": { "demo": true, "slaHours": 24 }
+      "metadata": { "demo": true }
     }
   ],
   "ticket_comments": [

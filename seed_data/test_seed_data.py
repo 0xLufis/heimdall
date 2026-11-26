@@ -12,6 +12,7 @@ import os
 import sys
 import unittest
 from datetime import datetime, UTC
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -87,6 +88,74 @@ class DemoDatasetTests(unittest.TestCase):
             rows = ds.payload[table]
             self.assertTrue(rows, table)
             self.assertEqual({r.get("organization_id") for r in rows}, {seed_demo_data.DEMO_ORG_ID}, table)
+
+    def test_every_row_of_a_tenant_table_belongs_to_the_plant(self):
+        # A row without an organisation is shared and read-only for the plant's own users (TenantWriteScope).
+        ds = self.build()
+        tenant_tables = [
+            (key, table) for key, table, _ in seed_demo_data.LOAD_ORDER if "organization_id" in seed_demo_data.TABLE_COLUMNS[table]
+        ]
+        for name in ("machine_groups", "skill_definitions", "personnel_skills", "delegation_recipes", "lua_scripts", "generic_templates"):
+            self.assertIn(name, [key for key, _ in tenant_tables])
+        for key, table in tenant_tables:
+            rows = ds.payload.get(key) or []
+            self.assertTrue(rows, key)
+            self.assertEqual({r.get("organization_id") for r in rows}, {seed_demo_data.DEMO_ORG_ID}, f"{key} ({table})")
+
+    def test_a_clean_schema_shows_no_drift_and_new_or_gone_columns_do(self):
+        live = {t: set(c) | set(seed_demo_data.DB_DEFAULTED_COLUMNS.get(t, {})) for t, c in seed_demo_data.TABLE_COLUMNS.items()}
+        self.assertEqual(seed_demo_data.schema_drift(live), [])
+        live["backend.machine_groups"].add("brand_new")
+        live["backend.maintenance_tickets"].discard("ticket_number")
+        drift = "\n".join(seed_demo_data.schema_drift(live))
+        self.assertIn("backend.machine_groups: new column(s) not covered by the demo allow-list ['brand_new']", drift)
+        self.assertIn("backend.maintenance_tickets: column(s) gone from DB ['ticket_number']", drift)
+        for table, cols in seed_demo_data.DB_DEFAULTED_COLUMNS.items():
+            self.assertEqual(set(cols) & set(seed_demo_data.TABLE_COLUMNS[table]), set(), table)
+
+    def test_delegation_junctions_write_assigned_at(self):
+        for table in ("backend.delegation_maintenance_groups", "backend.delegation_machine_groups"):
+            self.assertIn("assigned_at", seed_demo_data.TABLE_COLUMNS[table])
+            self.assertNotIn("created_at", seed_demo_data.TABLE_COLUMNS[table])
+        ds = self.build()
+        for key in ("delegation_maintenance_groups", "delegation_machine_groups"):
+            self.assertTrue(all(r.get("assigned_at") for r in ds.payload[key]), key)
+
+    def test_writing_a_column_left_to_the_database_is_an_error(self):
+        def mutate(name, doc):
+            if name == "tickets.json":
+                doc["maintenance_tickets"][0]["ticket_number"] = "TKT-999999"
+            return doc
+
+        self.assertIn("listed as left to the database", "\n".join(self.build(mutate).errors))
+
+    def test_tickets_carry_the_fields_the_backend_derives_on_create(self):
+        ds = self.build()
+        tickets = {t["title"]: t for t in ds.payload["maintenance_tickets"]}
+        for t in tickets.values():
+            created = datetime.fromisoformat(t["created_at"].replace("Z", "+00:00"))
+            due = datetime.fromisoformat(t["sla_due_at"].replace("Z", "+00:00"))
+            self.assertEqual((due - created).total_seconds() / 3600, seed_demo_data.TICKET_SLA_HOURS[t["priority"]], t["title"])
+            self.assertNotIn("slaHours", t["metadata"])
+            self.assertNotIn("slaDueAt", t["metadata"])
+            self.assertNotIn("ticket_number", t)  # the database trigger numbers them per organisation
+            self.assertEqual(t["error_resolution"], "Unresolved" if t.get("alarm_code") else None, t["title"])
+            if t.get("escalated_at"):
+                self.assertEqual(t["escalation_level"], 2, t["title"])  # DedicatedEngineer is L2 of the built-in matrix
+                self.assertEqual(t["escalation_level_reached_at"], t["escalated_at"])
+            else:
+                self.assertEqual((t["escalation_level"], t.get("escalation_level_reached_at")), (0, None), t["title"])
+        self.assertEqual(sum(1 for t in tickets.values() if t["escalation_level"]), 2)
+
+    def test_ticket_derivations_follow_the_backend_defaults(self):
+        root = os.path.join(HERE, "..", "src")
+        policy = Path(root, "backend", "Heimdall.Infrastructure", "Services", "TicketSlaPolicy.cs").read_text(encoding="utf-8")
+        for priority, hours in seed_demo_data.TICKET_SLA_HOURS.items():
+            self.assertIn(f"public double {priority}Hours {{ get; init; }} = {hours};", policy)
+        self.assertIn(f"_ => {seed_demo_data.TICKET_SLA_DEFAULT_PRIORITY}Hours", policy)
+        matrix = Path(root, "shared", "Heimdall.Shared", "Escalations", "EscalationMatrixDefinition.cs").read_text(encoding="utf-8")
+        self.assertIn('"l2" => (new EscalationTargetDefinition { Kind = EscalationTargetKinds.DedicatedEngineer }', matrix)
+        self.assertIn('"l3" => (new EscalationTargetDefinition { Kind = EscalationTargetKinds.Role, Value = HeimdallRoles.Manager', matrix)
 
     def test_valid_and_references_resolve(self):
         ds = self.build()
