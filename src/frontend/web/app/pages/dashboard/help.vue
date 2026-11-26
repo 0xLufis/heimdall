@@ -49,14 +49,14 @@ definePageMeta({
       </div>
     </div>
 
-    <!-- Section 1: Heimdall Search Heimdall Search & Global Navigation Global Navigation -->
+    <!-- Section 1: Heimdall Search & Global Navigation -->
     <Card class="bg-card border-border rounded-lg">
       <CardHeader class="p-5 border-b border-border">
         <div class="flex items-center gap-2.5">
           <Search class="size-4 shrink-0 text-muted-foreground" />
           <div>
             <CardTitle class="text-base font-semibold text-foreground">
-              Heimdall Search Heimdall Search & Global Navigation Global Navigation
+              Heimdall Search & Global Navigation
             </CardTitle>
             <CardDescription class="text-xs text-muted-foreground mt-0.5">
               High-throughput universal indexing across all fleet nodes, machine stations, and work orders
