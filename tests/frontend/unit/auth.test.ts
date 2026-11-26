@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { PUBLISHED_AUTH_SECRETS, productionAuthSecretProblem, productionAuthUrlProblem } from "~~/server/utils/authSecret";
+import { PUBLISHED_AUTH_SECRETS, productionAuthSecretProblem, productionAuthUrlProblem, productionTrustedOriginsProblem } from "~~/server/utils/authSecret";
 // Note: We mock the pool since we don't want to hit the DB in unit tests
 vi.mock("../server/utils/auth", async () => {
   return {
@@ -74,7 +74,10 @@ describe("Authentication Logic", () => {
       expect(productionAuthUrlProblem(local), local).toMatch(/localhost/);
     }
     expect(productionAuthUrlProblem("https://heimdall.plant.example")).toBeNull();
-    expect(productionAuthUrlProblem("http://10.20.0.5:3000")).toBeNull();
+    // Plain http only by an explicit operator decision (security review r10 B-8).
+    expect(productionAuthUrlProblem("http://10.20.0.5:3000", false)).toMatch(/plain http/);
+    expect(productionAuthUrlProblem("http://10.20.0.5:3000", true)).toBeNull();
+    expect(productionAuthUrlProblem("http://[::ffff:127.0.0.1]:3000", true)).toMatch(/localhost/);
 
     const root = resolve(__dirname, "../../..");
     for (const file of ["docker-compose.prod.yml", "docker-compose.staging.yml"]) {
@@ -84,6 +87,16 @@ describe("Authentication Logic", () => {
       expect(lines, file).toHaveLength(1);
       expect(lines[0], file).toMatch(/\$\{BETTER_AUTH_URL:\?/);
     }
+  });
+
+  it("refuses wildcard and plain-http trusted origins in production (security review r10 B-8)", () => {
+    expect(productionTrustedOriginsProblem(undefined, false)).toBeNull();
+    expect(productionTrustedOriginsProblem("https://a.example, https://b.example:8443", false)).toBeNull();
+    expect(productionTrustedOriginsProblem("*", false)).toMatch(/pattern/);
+    expect(productionTrustedOriginsProblem("https://*.example.com", false)).toMatch(/pattern/);
+    expect(productionTrustedOriginsProblem("http://plant.example", false)).toMatch(/plain http/);
+    expect(productionTrustedOriginsProblem("http://plant.example", true)).toBeNull();
+    expect(productionTrustedOriginsProblem("plant.example", false)).toMatch(/absolute/);
   });
 
   it("passes the dev origins through Better-Auth's real trustedOrigins option, not a dead one", () => {

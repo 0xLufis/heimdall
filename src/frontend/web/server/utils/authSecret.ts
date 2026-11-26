@@ -39,7 +39,16 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1', '0.0.0
  * refused `INVALID_ORIGIN`), the `__Secure-` prefix and `Secure` flag of the session cookie (only with an https URL)
  * and the redirect URIs of SSO. Unset, it fell back to `http://localhost:3000`, which a real deployment never is.
  */
-export function productionAuthUrlProblem(url: string | undefined | null): string | null {
+/**
+ * Plain `http:` origins in production only with `HEIMDALL_ALLOW_HTTP_ORIGIN=true` (security review r10 B-8): over
+ * http the session cookie has no `Secure` flag and no `__Secure-` prefix and travels in clear text. The switch is
+ * for an isolated plant network without TLS, by an explicit operator decision.
+ */
+export function httpOriginAllowed(env: Record<string, string | undefined> = process.env): boolean {
+  return env.HEIMDALL_ALLOW_HTTP_ORIGIN === 'true'
+}
+
+export function productionAuthUrlProblem(url: string | undefined | null, allowHttp = httpOriginAllowed()): string | null {
   const value = (url ?? '').trim()
   if (value === '') return 'BETTER_AUTH_URL is not set'
   let parsed: URL
@@ -50,8 +59,37 @@ export function productionAuthUrlProblem(url: string | undefined | null): string
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return 'BETTER_AUTH_URL must be an http(s) URL'
   const host = parsed.hostname.toLowerCase()
-  if (LOOPBACK_HOSTS.has(host) || host.endsWith('.localhost') || host.startsWith('127.')) {
+  if (isLoopbackHost(host)) {
     return 'BETTER_AUTH_URL names this machine (localhost); set the public origin users open'
+  }
+  if (parsed.protocol === 'http:' && !allowHttp) {
+    return 'BETTER_AUTH_URL is plain http (no Secure session cookie); use https, or set HEIMDALL_ALLOW_HTTP_ORIGIN=true for an isolated network without TLS'
+  }
+  return null
+}
+
+function isLoopbackHost(host: string): boolean {
+  return LOOPBACK_HOSTS.has(host) || host.endsWith('.localhost') || host.startsWith('127.')
+    || host.startsWith('[::ffff:127.') || host.startsWith('[::ffff:7f')
+}
+
+/**
+ * Why `BETTER_AUTH_TRUSTED_ORIGINS` (read by Better-Auth itself, comma-separated) cannot be used in production, or
+ * `null` (security review r10 B-8): every entry must be one absolute http(s) origin. Better-Auth accepts wildcard
+ * patterns there (`*`, `https://*.example.com`), which would trust sign-in requests from any matching site.
+ */
+export function productionTrustedOriginsProblem(value: string | undefined | null, allowHttp = httpOriginAllowed()): string | null {
+  const entries = (value ?? '').split(',').map(e => e.trim()).filter(Boolean)
+  for (const entry of entries) {
+    if (entry.includes('*') || entry.includes('?')) return `BETTER_AUTH_TRUSTED_ORIGINS entry '${entry.slice(0, 100)}' is a pattern; list exact origins`
+    let parsed: URL
+    try {
+      parsed = new URL(entry)
+    } catch {
+      return `BETTER_AUTH_TRUSTED_ORIGINS entry '${entry.slice(0, 100)}' is not an absolute URL`
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return `BETTER_AUTH_TRUSTED_ORIGINS entry '${entry.slice(0, 100)}' is not an http(s) origin`
+    if (parsed.protocol === 'http:' && !allowHttp) return `BETTER_AUTH_TRUSTED_ORIGINS entry '${entry.slice(0, 100)}' is plain http; use https or set HEIMDALL_ALLOW_HTTP_ORIGIN=true`
   }
   return null
 }

@@ -12,7 +12,7 @@ import { isExplicitDevMode, isSsoSimulationEnabled } from './devMode'
 import { getCurrentAuthContext } from '@better-auth/core/context'
 import { applyDirectoryMemberships, directoryGroupsFromProfile, directoryProvisioningOf, rememberDirectoryGroups } from './directoryRoleMapping'
 import { isSingleTenantDirectory } from './invitationRules'
-import { productionAuthSecretProblem, productionAuthUrlProblem } from './authSecret'
+import { productionAuthSecretProblem, productionAuthUrlProblem, productionTrustedOriginsProblem } from './authSecret'
 import { ssoSimulation } from '../dev/ssoSimulationPlugin'
 import { evictBackendSessionCache, evictBackendSessionCacheForUser, resolveDefaultOrganizationId } from './sessionSync'
 import { DEFAULT_ROLE, USER_ADMIN_ROLES, canManageOrganizations } from '../../shared/roles'
@@ -91,6 +91,8 @@ if (isProduction) {
   if (problem) {
     throw new Error(`CRITICAL SECURITY CONFIGURATION ERROR: ${problem}. Set BETTER_AUTH_URL to the public origin of the web app (e.g. https://heimdall.plant.example).`)
   }
+  const originsProblem = productionTrustedOriginsProblem(process.env.BETTER_AUTH_TRUSTED_ORIGINS)
+  if (originsProblem) throw new Error(`CRITICAL SECURITY CONFIGURATION ERROR: ${originsProblem}.`)
 }
 
 const authSecret = rawAuthSecret || 'heimdall-default-dev-secret-key-32-chars-min-security'
