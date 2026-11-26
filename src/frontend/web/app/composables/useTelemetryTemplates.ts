@@ -8,7 +8,7 @@ const customTemplates = ref<TelemetryTemplate[]>([])
 export const useTelemetryTemplates = () => {
   const isLoading = ref(false)
   const error = ref<string | null>(null)
-  /** The server refused the saved templates (401/403): they are a system setting (SystemAdministration). */
+  /** The server refused the saved templates (401/403). */
   const accessDenied = ref(false)
   const isSaving = ref(false)
 

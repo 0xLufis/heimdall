@@ -53,16 +53,15 @@ const {
 // The probe preview fills the recipe with random sample values (nothing is read from a device), so it
 // is a dev aid: dev builds with dev features on only.
 const { enableDevFeatures } = useFeatureFlags()
-// The saved templates are the backend system setting `TelemetryTemplates`: reading and changing them needs
-// SystemAdministration (SystemSettingsController), as for the fleet policy on the configure page. The page used to
-// check EndpointConfigManagement, so a controls engineer got an editable designer over a 403 (review r10). The edit
-// buttons follow the backend's role table and also lock when the server refused the read (the real answer wins).
-const { canAdministerSystem } = useRbacPermission()
-const canEditTemplates = computed(() => canAdministerSystem.value && !accessDenied.value)
+// The saved templates belong to the active organisation (`TelemetryTemplatesController`): every member reads them,
+// EndpointConfigManagement replaces them, so controls engineers edit them (owner decision 2026-11-26). The edit buttons
+// follow that role table and also lock when the server refused the read (the real answer wins).
+const { canManageEndpoints } = useRbacPermission()
+const canEditTemplates = computed(() => canManageEndpoints.value && !accessDenied.value)
 const { denied: editDenied } = usePageAccess(canEditTemplates)
 const editDeniedMessage = computed(() => accessDenied.value
-  ? `The server refused the saved telemetry templates: they are a system setting. ${RBAC_TOOLTIPS.SYSTEM_GOVERNANCE} Only the built-in recipes are shown, read only.`
-  : `Telemetry templates are a system setting. ${RBAC_TOOLTIPS.SYSTEM_GOVERNANCE}`)
+  ? `The server refused the saved telemetry templates. Only the built-in recipes are shown, read only.`
+  : RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT)
 const simulatorAvailable = computed(() => __HEIMDALL_DEV__ && enableDevFeatures.value)
 
 const selectedTemplateId = ref<string>('tpl-motion-beckhoff-01')

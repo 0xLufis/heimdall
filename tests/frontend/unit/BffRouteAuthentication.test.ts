@@ -93,22 +93,24 @@ describe('backend calls run as the caller', () => {
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer real-token')
   })
 
-  it('telemetry/templates passes a backend refusal on (never "nothing configured"), and stores a PUT body as valueJson', async () => {
+  it('telemetry/templates passes a backend refusal on (never "nothing configured"), and sends a PUT body to the per-organisation endpoint', async () => {
     const refused = vi.fn(async () => new Response(JSON.stringify({ message: 'Forbidden' }), { status: 403, headers: { 'content-type': 'application/json' } }))
     stubBackend(refused)
     await expect(telemetryTemplatesHandler(signedInAs('engineer', { method: 'GET' }))).rejects.toMatchObject({ statusCode: 403 })
     await expect(telemetryTemplatesHandler(signedInAs('engineer', { method: 'PUT', body: [] }))).rejects.toMatchObject({ statusCode: 403 })
 
-    const unset = vi.fn(async () => new Response(JSON.stringify({ key: 'TelemetryTemplates', valueJson: '{}' }), { status: 200, headers: { 'content-type': 'application/json' } }))
-    stubBackend(unset)
-    expect(await telemetryTemplatesHandler(signedInAs('system_admin', { method: 'GET' }))).toEqual([])
+    const listed = vi.fn(async () => new Response(JSON.stringify([{ recipeId: 't-1' }]), { status: 200, headers: { 'content-type': 'application/json' } }))
+    stubBackend(listed)
+    expect(await telemetryTemplatesHandler(signedInAs('controls_engineer', { method: 'GET' }))).toEqual([{ recipeId: 't-1' }])
+    expect((listed.mock.calls[0] as unknown as [string])[0]).toMatch(/\/api\/v1\/telemetry\/templates$/)
 
-    const stored = vi.fn(async () => new Response(JSON.stringify({ valueJson: '[]' }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    const stored = vi.fn(async () => new Response(JSON.stringify([{ recipeId: 't-1' }]), { status: 200, headers: { 'content-type': 'application/json' } }))
     stubBackend(stored)
-    expect(await telemetryTemplatesHandler(signedInAs('system_admin', { method: 'PUT', body: { id: 't-1' } }))).toEqual({ success: true, res: { valueJson: '[]' } })
+    // A raw JSON body, as the browser sends it (the test event hands a JS array to h3 as bytes).
+    expect(await telemetryTemplatesHandler(signedInAs('controls_engineer', { method: 'PUT', body: JSON.stringify([{ recipeId: 't-1' }]) }))).toEqual({ success: true, res: [{ recipeId: 't-1' }] })
     const [url, init] = stored.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toMatch(/\/api\/v1\/SystemSettings\/TelemetryTemplates$/)
+    expect(url).toMatch(/\/api\/v1\/telemetry\/templates$/)
     expect(init.method).toBe('PUT')
-    expect(JSON.parse(String(init.body))).toEqual({ valueJson: '{"id":"t-1"}' })
+    expect(JSON.parse(String(init.body))).toEqual([{ recipeId: 't-1' }])
   })
 })

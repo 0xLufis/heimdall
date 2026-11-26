@@ -17,7 +17,7 @@ The administration policies:
 | PlantWideAccess | the platform administrators and `plant_director` (unscoped, see section 2) | plant data of every organisation, read and write: machines, machine groups, tickets (including force close), tasks, inventory, escalation matrix, delegations, organisations, scripts, alert rules, templates |
 | ItAdministration | `system_admin`, `it_admin`, `it_site_admin` (+ Heimdall admins when *Admin Role Delegation* is on) | AD / Entra integration, OU approvals, security-group mappings, automation API keys, certificate issuance and revocation |
 | EngineeringAdministration | `system_admin`, `plant_director`, `engineering_admin`, `plant_engineering_manager`, `senior_engineering_manager` | functional settings, machine groups, Lua "run for real" |
-| EndpointConfigManagement | platform administrators, `plant_director` and the engineering roles (`engineering_admin` … `controls_engineer`, `group_leader`) | agent configuration and commands, PLC driver health, crash reports, station 3D models |
+| EndpointConfigManagement | platform administrators, `plant_director` and the engineering roles (`engineering_admin` … `controls_engineer`, `group_leader`) | agent configuration and commands, telemetry templates, metrics and component bindings, PLC driver health, crash reports, station 3D models |
 | PluginManagement | as EndpointConfigManagement, without `plant_director` | agent plugins: register (countersign), push, delete |
 | RemoteExecution | as EndpointConfigManagement, without `controls_engineer` | remote desktop, diagnostic snapshots |
 
