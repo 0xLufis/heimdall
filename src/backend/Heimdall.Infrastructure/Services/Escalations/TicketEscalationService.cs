@@ -377,6 +377,8 @@ public sealed class TicketEscalationService
     {
         var ticket = await _db.MaintenanceTickets.FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
         if (ticket == null) return null;
+        // Global (organisation-less) tickets are read-only for tenants (review r9 A-5).
+        Heimdall.Shared.Data.TenantWriteScope.EnsureMayChange(_db, ticket.OrganizationId);
         var (matrix, version) = await MatrixForAsync(ticket.OrganizationId, cancellationToken);
         var rowKey = EscalationMatrixEvaluator.RowKeyFor(matrix, ticket.Priority, ticket.IsLineStop);
         var target = targetOverride ?? LegacyTargetOverride(legacyTarget);
@@ -402,6 +404,8 @@ public sealed class TicketEscalationService
     {
         var ticket = await _db.MaintenanceTickets.FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken);
         if (ticket == null) return null;
+        // Global (organisation-less) tickets are read-only for tenants (review r9 A-5).
+        Heimdall.Shared.Data.TenantWriteScope.EnsureMayChange(_db, ticket.OrganizationId);
         if (ticket.IsEscalated)
         {
             CloseEscalation(ticket, TicketEscalationActions.Deescalated, TicketEscalationSources.Manual, actor, notes);

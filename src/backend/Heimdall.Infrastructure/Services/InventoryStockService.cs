@@ -114,6 +114,8 @@ public sealed class InventoryStockService : IInventoryStockService
         }
         var item = await _context.InventoryItems.FirstOrDefaultAsync(i => i.Id == itemId, cancellationToken);
         if (item == null || item is Machine) return new StockOperationResult(StockOperationStatus.NotFound, "Inventory item not found.");
+        // Global (organisation-less) stock is read-only for tenants (review r9 A-5).
+        Heimdall.Shared.Data.TenantWriteScope.EnsureMayChange(_context, item.OrganizationId);
 
         if (!item.IsStockItem)
         {
@@ -146,6 +148,8 @@ public sealed class InventoryStockService : IInventoryStockService
         }
         var item = await _context.InventoryItems.FirstOrDefaultAsync(i => i.Id == itemId, cancellationToken);
         if (item == null || item is Machine) return new StockOperationResult(StockOperationStatus.NotFound, "Inventory item not found.");
+        // Global (organisation-less) stock is read-only for tenants (review r9 A-5).
+        Heimdall.Shared.Data.TenantWriteScope.EnsureMayChange(_context, item.OrganizationId);
         if (!item.IsStockItem) return new StockOperationResult(StockOperationStatus.InvalidRequest, "Only bulk stock items can be restocked.");
         return await MoveBulkAsync(item, quantity, InventoryMovementKinds.Restock, context, null, cancellationToken);
     }
@@ -169,6 +173,8 @@ public sealed class InventoryStockService : IInventoryStockService
         }
         var bulk = await _context.InventoryItems.FirstOrDefaultAsync(i => i.Id == bulkItemId, cancellationToken);
         if (bulk == null || bulk is Machine) return new StockOperationResult(StockOperationStatus.NotFound, "Inventory item not found.");
+        // Global (organisation-less) stock is read-only for tenants (review r9 A-5).
+        Heimdall.Shared.Data.TenantWriteScope.EnsureMayChange(_context, bulk.OrganizationId);
         if (!bulk.IsStockItem) return new StockOperationResult(StockOperationStatus.InvalidRequest, "Only bulk stock items can be serialized.");
 
         var now = _clock.GetUtcNow();
@@ -199,6 +205,8 @@ public sealed class InventoryStockService : IInventoryStockService
         }
         var item = await _context.InventoryItems.FirstOrDefaultAsync(i => i.Id == itemId, cancellationToken);
         if (item == null || item is Machine) return new StockOperationResult(StockOperationStatus.NotFound, "Inventory item not found.");
+        // Global (organisation-less) stock is read-only for tenants (review r9 A-5).
+        Heimdall.Shared.Data.TenantWriteScope.EnsureMayChange(_context, item.OrganizationId);
 
         var now = _clock.GetUtcNow();
         item.Condition = normalized;

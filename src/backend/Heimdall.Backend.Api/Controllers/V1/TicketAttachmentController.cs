@@ -54,6 +54,8 @@ public class TicketAttachmentController : ControllerBase
     {
         var ticket = await _tickets.GetByIdAsync(ticketId);
         if (ticket == null) return TicketNotFound();
+        // Global (organisation-less) tickets are read-only for tenants (review r9 A-5).
+        Heimdall.Shared.Data.TenantWriteScope.EnsureMayChange(TenantScopeMiddleware.RequestScope(HttpContext), ticket.OrganizationId);
         if (file == null) return BadRequest(new ApiError(ErrorCode.MissingRequiredField, "A multipart field 'file' is required."));
         try
         {
@@ -83,7 +85,9 @@ public class TicketAttachmentController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> Delete(Guid ticketId, Guid fileId, CancellationToken cancellationToken)
     {
-        if (await _tickets.GetByIdAsync(ticketId) == null) return TicketNotFound();
+        var ticket = await _tickets.GetByIdAsync(ticketId);
+        if (ticket == null) return TicketNotFound();
+        Heimdall.Shared.Data.TenantWriteScope.EnsureMayChange(TenantScopeMiddleware.RequestScope(HttpContext), ticket.OrganizationId);
         return await _files.DeleteAsync(StoredFileKinds.TicketAttachment, ticketId, fileId, cancellationToken) ? NoContent() : NotFound();
     }
 }

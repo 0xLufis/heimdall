@@ -367,6 +367,9 @@ public class InventoryController : ControllerBase
     {
         var existing = await _assetRepository.GetByIdAsync(id);
         if (existing == null) return NotFound();
+        // Global (organisation-less) items are read-only for tenants (review r9 A-5).
+        Heimdall.Shared.Data.TenantWriteScope.EnsureMayChange(Heimdall.Backend.Api.Security.TenantScopeMiddleware.RequestScope(HttpContext), existing.OrganizationId);
+        var platformScope = Heimdall.Backend.Api.Security.TenantScopeMiddleware.RequestScope(HttpContext) == null;
 
         if (rawItem.TryGetProperty("name", out var nameProp) && nameProp.GetString() is string name && !string.IsNullOrWhiteSpace(name))
         {
@@ -401,11 +404,23 @@ public class InventoryController : ControllerBase
                 JsonValueKind.Object when manufacturerIdProp.TryGetProperty("name", out var mname) && mname.ValueKind == JsonValueKind.String => mname.GetString(),
                 _ => null
             };
+            // Manufacturers are shared by every organisation: a tenant picks an existing one, only the platform
+            // scope adds one by name (review r9 A-5).
+            if (!string.IsNullOrWhiteSpace(manufacturer) && !platformScope
+                && !(await _assetRepository.GetManufacturersAsync()).Any(m => SameReference(m.Id, m.Name, manufacturer)))
+            {
+                return BadRequest($"Unknown manufacturer '{manufacturer.Trim()}': choose an existing one (new manufacturers are added by platform administrators).");
+            }
             existing.ManufacturerId = string.IsNullOrWhiteSpace(manufacturer) ? null : (await _assetRepository.GetOrCreateManufacturerAsync(manufacturer.Trim())).Id;
         }
         if (rawItem.TryGetProperty("supplierId", out var supplierProp) && (supplierProp.ValueKind is JsonValueKind.String or JsonValueKind.Null))
         {
             var supplier = supplierProp.GetString();
+            if (!string.IsNullOrWhiteSpace(supplier) && !platformScope
+                && !(await _assetRepository.GetSuppliersAsync()).Any(x => SameReference(x.Id, x.Name, supplier)))
+            {
+                return BadRequest($"Unknown supplier '{supplier.Trim()}': choose an existing one (new suppliers are added by platform administrators).");
+            }
             existing.SupplierId = string.IsNullOrWhiteSpace(supplier) ? null : (await _assetRepository.GetOrCreateSupplierAsync(supplier.Trim())).Id;
         }
         if (rawItem.TryGetProperty("condition", out var conditionProp))
@@ -442,6 +457,13 @@ public class InventoryController : ControllerBase
         await NotifyItemsChangedAsync(InventoryChangeSources.Changed, existing.OrganizationId, existing.Id);
 
         return Ok(existing);
+    }
+
+    /// <summary>Whether <paramref name="value"/> names the row with this id or (case-insensitively) this name.</summary>
+    private static bool SameReference(Guid id, string name, string value)
+    {
+        var trimmed = value.Trim();
+        return (Guid.TryParse(trimmed, out var asId) && asId == id) || string.Equals(name, trimmed, StringComparison.OrdinalIgnoreCase);
     }
 
     // ------------------------------------------------------------------ machine import
@@ -578,7 +600,11 @@ public class InventoryController : ControllerBase
     [Authorize(Policy = "EndpointConfigManagement")]
     public async Task<IActionResult> DeleteItem(Guid id, [FromServices] Heimdall.Backend.Api.Services.Files.IFileStorageService? files = null)
     {
-        var organizationId = (await _assetRepository.GetByIdAsync(id))?.OrganizationId;
+        var item = await _assetRepository.GetByIdAsync(id);
+        if (item == null) return NotFound();
+        // Global (organisation-less) items are read-only for tenants (review r9 A-5).
+        Heimdall.Shared.Data.TenantWriteScope.EnsureMayChange(Heimdall.Backend.Api.Security.TenantScopeMiddleware.RequestScope(HttpContext), item.OrganizationId);
+        var organizationId = item.OrganizationId;
         var success = await _assetRepository.DeleteAsync(id);
         if (!success) return NotFound();
         if (files != null) await files.DeleteAllAsync(StoredFileKinds.StationModel, id);

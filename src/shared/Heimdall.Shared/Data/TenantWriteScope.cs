@@ -24,9 +24,14 @@ public static class TenantWriteScope
     }
 
     /// <summary>Throws <see cref="TenantWriteDeniedException"/> unless the scope may change a row of <paramref name="rowOrganizationId"/>.</summary>
-    public static void EnsureMayChange(AppDbContext db, string? rowOrganizationId)
+    public static void EnsureMayChange(AppDbContext db, string? rowOrganizationId) => EnsureMayChange(db.CurrentOrganizationId, rowOrganizationId);
+
+    /// <summary>
+    /// <see cref="EnsureMayChange(AppDbContext, string?)"/> for code that holds the request's tenant scope instead of a
+    /// scoped context (null = platform scope, <see cref="NoOrganizationScope"/> = a user without an organisation).
+    /// </summary>
+    public static void EnsureMayChange(string? scope, string? rowOrganizationId)
     {
-        var scope = db.CurrentOrganizationId;
         if (scope == null) return;
         if (string.IsNullOrEmpty(rowOrganizationId))
         {

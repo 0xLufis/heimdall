@@ -101,9 +101,17 @@ public sealed class TicketTaskLinkService
         return await query.OrderBy(l => l.CreatedAt).ToListAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// The ticket a link is written for: 404 when not visible, 403 (<see cref="TenantWriteDeniedException"/>) when it is a
+    /// global ticket and the caller a tenant (review r9 A-5).
+    /// </summary>
     private async Task<MaintenanceTicket> RequireTicketAsync(Guid ticketId, CancellationToken cancellationToken)
-        => await _db.MaintenanceTickets.AsNoTracking().FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken)
-           ?? throw new TaskLinkException(StatusCodes.Status404NotFound, ErrorCode.TicketNotFound, "Maintenance ticket was not found.");
+    {
+        var ticket = await _db.MaintenanceTickets.AsNoTracking().FirstOrDefaultAsync(t => t.Id == ticketId, cancellationToken)
+            ?? throw new TaskLinkException(StatusCodes.Status404NotFound, ErrorCode.TicketNotFound, "Maintenance ticket was not found.");
+        TenantWriteScope.EnsureMayChange(_db, ticket.OrganizationId);
+        return ticket;
+    }
 
     // ---------------------------------------------------------------- link management
 

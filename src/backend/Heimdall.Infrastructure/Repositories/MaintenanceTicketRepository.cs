@@ -143,7 +143,9 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
 
     public async Task<TicketComment?> AddCommentAsync(Guid ticketId, string author, string content)
     {
-        if (!await _context.MaintenanceTickets.AnyAsync(t => t.Id == ticketId)) return null;
+        var owner = await _context.MaintenanceTickets.Where(t => t.Id == ticketId).Select(t => new { t.OrganizationId }).FirstOrDefaultAsync();
+        if (owner == null) return null;
+        TenantWriteScope.EnsureMayChange(_context, owner.OrganizationId);
         var comment = new TicketComment
         {
             Id = Guid.NewGuid(),
@@ -170,6 +172,8 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
     {
         var existing = await _context.MaintenanceTickets.FindAsync(ticket.Id);
         if (existing == null) return null;
+        // Global (organisation-less) tickets are read-only for tenants (review r9 A-5).
+        TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
         await EnsureLinksVisibleAsync(ticket, existing);
         // The stored status, not the tracked one: a caller holding the tracked entity (Lua provider) may
         // already have changed it before calling here. A detached body's status is not copied (status changes
@@ -248,6 +252,8 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         status = TicketStatuses.Canonical(status) ?? throw new ArgumentException($"'{status}' is not a ticket status ({string.Join(", ", TicketStatuses.All)}).");
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
+        // Global (organisation-less) tickets are read-only for tenants (review r9 A-5).
+        TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
         if (TicketClosureGate.IsClosing(existing.Status, status))
         {
             await TicketClosureGate.EnsureCanCloseAsync(_context, existing.Id);
@@ -306,6 +312,8 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
+        // Global (organisation-less) tickets are read-only for tenants (review r9 A-5).
+        TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
         // A closed ticket is history: it is reopened explicitly (status change) before anyone works on it again.
         if (TicketClosureGate.IsClosed(existing.Status)) throw new TicketAlreadyClosedException(existing.Id);
 
@@ -321,6 +329,8 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
+        // Global (organisation-less) tickets are read-only for tenants (review r9 A-5).
+        TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
         // A closed ticket is history: it is reopened explicitly (status change) before anyone works on it again.
         if (TicketClosureGate.IsClosed(existing.Status)) throw new TicketAlreadyClosedException(existing.Id);
 
@@ -335,6 +345,8 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
+        // Global (organisation-less) tickets are read-only for tenants (review r9 A-5).
+        TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
         // A closed ticket is history: it is reopened explicitly (status change) before anyone works on it again.
         if (TicketClosureGate.IsClosed(existing.Status)) throw new TicketAlreadyClosedException(existing.Id);
 
@@ -357,6 +369,8 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
+        // Global (organisation-less) tickets are read-only for tenants (review r9 A-5).
+        TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
 
         var now = DateTimeOffset.UtcNow;
         string previousStatus = existing.Status;
@@ -398,6 +412,8 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
+        // Global (organisation-less) tickets are read-only for tenants (review r9 A-5).
+        TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
 
         if (TicketClosureGate.IsClosing(existing.Status, "Closed"))
         {
@@ -448,6 +464,8 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
+        // Global (organisation-less) tickets are read-only for tenants (review r9 A-5).
+        TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
         if (TicketClosureGate.IsClosed(existing.Status)) return await WithCommentsAsync(existing);
 
         var open = await TicketClosureGate.OpenBlockingLinksAsync(_context, existing.Id);
@@ -473,6 +491,7 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
     {
         var ticket = await _context.MaintenanceTickets.FindAsync(id);
         if (ticket == null) return false;
+        TenantWriteScope.EnsureMayChange(_context, ticket.OrganizationId);
         _context.MaintenanceTickets.Remove(ticket);
         await _context.SaveChangesAsync();
         return true;
