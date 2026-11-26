@@ -195,6 +195,16 @@ describe('ticket enums and the backend entity shape', () => {
     }
     expect(toBackendTicketPayload({ telemetrySnapshot: { a: 1 } } as any).telemetrySnapshot).toBe('{"a":1}')
   })
+
+  it('sends no assignee for an unassigned ticket (the cache shows "Unassigned", which is not a user)', () => {
+    // A re-read unassigned ticket carries the display placeholder; an edit of it must not name "Unassigned" as the
+    // assignee, which the backend refuses (400: not a member of the organisation) after the status already changed.
+    const unassigned = mapBackendTicketToStore({ id: '11111111-2222-4333-8444-555555555555', title: 'T', assignedTo: null })
+    expect(unassigned.assignedTechnicianName).toBe('Unassigned')
+    expect(toBackendTicketPayload(unassigned).assignedTo).toBeNull()
+    expect(toBackendTicketPayload({ assignedTechnicianName: ' unassigned ' } as any).assignedTo).toBeNull()
+    expect(toBackendTicketPayload({ assignedTechnicianName: 'Ann A' } as any).assignedTo).toBe('Ann A')
+  })
 })
 
 describe('POST /api/tickets creates in the backend first', () => {

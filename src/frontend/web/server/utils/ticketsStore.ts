@@ -360,6 +360,16 @@ export function isGuid(value: unknown): value is string {
  * comments, attachments, change history) that the backend would fail to bind. The id is left
  * out unless it is a GUID, so a create lets the backend assign one.
  */
+/**
+ * The assignee name to send, or null: the cache shows an unassigned ticket as "Unassigned" (a display placeholder,
+ * {@link mapBackendTicketToStore}), which is not a user; sending it made the backend refuse every edit of an
+ * unassigned ticket.
+ */
+function assigneeForBackend(name: string | null | undefined): string | null {
+  const trimmed = (name ?? '').trim()
+  return trimmed && trimmed.toLowerCase() !== 'unassigned' ? trimmed : null
+}
+
 export function toBackendTicketPayload(t: Partial<MaintenanceTicket>): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     title: t.title,
@@ -399,7 +409,7 @@ export function toBackendTicketPayload(t: Partial<MaintenanceTicket>): Record<st
     // like the technician name /reserve stores), so the name travels, not the id; the BFF keeps the picked user's
     // id beside it (assignedTechnicianId). NOTE: an assignee user-id column would let the backend show the
     // current name and match exactly; it needs a migration and is listed in the ticket TODO.
-    assignedTo: t.assignedTechnicianName || null
+    assignedTo: assigneeForBackend(t.assignedTechnicianName)
   }
   // The entity stores the snapshot as a JSON string; only a snapshot the caller actually sent.
   if (t.telemetrySnapshot !== undefined && t.telemetrySnapshot !== null) {
