@@ -7,9 +7,11 @@ using Heimdall.Backend.Api.Dtos;
 using Heimdall.Backend.Api.Hubs;
 using Heimdall.Backend.Api.Services;
 using Heimdall.Contracts.Enums;
+using Heimdall.Contracts.Errors;
 using Heimdall.Infrastructure.Repositories;
 using Heimdall.Shared.Data;
 using Heimdall.Shared.Entities;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -160,6 +162,40 @@ public class TicketingComprehensiveTests
         Assert.Equal("Zoltan Nemeth", updated.ReservedBy);
         Assert.Equal("Zoltan Nemeth", updated.AssignedTo);
         Assert.Equal("Open", updated.Status);
+    }
+
+    /// <summary>
+    /// A Closed ticket is not reserved, picked up or set pending (each used to reassign or silently reopen it):
+    /// 409 TicketAlreadyClosed, nothing changes; after an explicit reopen the actions work again.
+    /// </summary>
+    [Fact]
+    public async Task AssignmentActions_OnAClosedTicket_AreRefused_UntilItIsReopened()
+    {
+        var ticket = await _repository.CreateAsync(new MaintenanceTicket
+        {
+            Title = "Closed spindle fault",
+            Status = "Closed",
+            AssignedTo = "Ada",
+            ResponsibleDepartment = "Assy"
+        });
+
+        static void AssertAlreadyClosed(IActionResult result)
+        {
+            var refused = Assert.IsType<ObjectResult>(result);
+            Assert.Equal(StatusCodes.Status409Conflict, refused.StatusCode);
+            Assert.Equal(ErrorCode.TicketAlreadyClosed, Assert.IsType<ApiError>(refused.Value).Code);
+        }
+        AssertAlreadyClosed(await _controller.ReserveTicket(ticket.Id, new ReserveTicketRequest("Mallory")));
+        AssertAlreadyClosed(await _controller.QrPickupTicket(ticket.Id, new QrPickupRequest("Mallory")));
+        AssertAlreadyClosed(await _controller.SetPending(ticket.Id, new SetPendingRequest(PendingReason.Parts, "x")));
+
+        var stored = await _context.MaintenanceTickets.AsNoTracking().SingleAsync(t => t.Id == ticket.Id);
+        Assert.Equal(("Closed", "Ada", null), (stored.Status, stored.AssignedTo, stored.ReservedBy));
+        Assert.Null(stored.QrScannedAt);
+
+        // Reopened by a status change, it can be reserved again.
+        Assert.IsType<NoContentResult>(await _controller.UpdateStatus(ticket.Id, "Open"));
+        Assert.IsType<OkObjectResult>(await _controller.ReserveTicket(ticket.Id, new ReserveTicketRequest("Zoltan Nemeth")));
     }
 
     [Fact]

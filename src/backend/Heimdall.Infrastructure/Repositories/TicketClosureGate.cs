@@ -70,6 +70,16 @@ public static class TicketClosureGate
     public static bool IsClosing(string? from, string? to) => IsClosed(to) && !IsClosed(from);
 }
 
+/// <summary>
+/// The ticket is Closed and the action (reserve, QR pick-up, pending) would work on it or reassign it without
+/// reopening it (answered as 409 <c>TicketAlreadyClosed</c>). Reopen it with a status change first.
+/// </summary>
+public sealed class TicketAlreadyClosedException(Guid ticketId)
+    : InvalidOperationException("The ticket is closed; reopen it (status change) before reserving, picking it up or setting it pending.")
+{
+    public Guid TicketId { get; } = ticketId;
+}
+
 /// <summary>An open blocking task of a ticket that refused closure.</summary>
 public sealed record OpenBlockingTask(Guid LinkId, string Provider, string Key, string? Title, string? Status, string StatusCategory, string? Url);
 

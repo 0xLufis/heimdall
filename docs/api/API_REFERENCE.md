@@ -389,6 +389,8 @@ Transitions ticket into `Pending` status with typed sub-reasons (`Parts`, `Exter
 }
 ```
 
+`409` `TicketAlreadyClosed` (2004) on a `Closed` ticket, nothing changed (as for `qr-pickup`, below).
+
 #### `POST /api/v1/tickets/{id}/reserve`
 
 Reserves a ticket for a technician before commencing physical work.
@@ -401,6 +403,8 @@ Reserves a ticket for a technician before commencing physical work.
 }
 ```
 
+`409` `TicketAlreadyClosed` (2004) on a `Closed` ticket, nothing changed (as for `qr-pickup`, below).
+
 #### `POST /api/v1/tickets/{id}/qr-pickup`
 
 Directly picks up a ticket at the physical machine via action QR scan, timestamping reaction time.
@@ -412,6 +416,8 @@ Directly picks up a ticket at the physical machine via action QR scan, timestamp
   "technician": "Gábor Varga"
 }
 ```
+
+`409` `TicketAlreadyClosed` (2004) when the ticket is `Closed`: reserve, QR pick-up and pending do not act on a closed ticket (they used to reassign it or silently reopen it). Reopen it with `PATCH /api/v1/tickets/{id}/status` first. The station kiosk picks up through the BFF's `/api/tickets/{id}/qr-pickup`, which calls this endpoint; Lua has no reserve or pick-up function.
 
 #### `POST /api/v1/tickets/{id}/auto-close`
 

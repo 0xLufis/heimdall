@@ -293,6 +293,8 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
+        // A closed ticket is history: it is reopened explicitly (status change) before anyone works on it again.
+        if (TicketClosureGate.IsClosed(existing.Status)) throw new TicketAlreadyClosedException(existing.Id);
 
         existing.Status = "Pending";
         existing.PendingReason = reason;
@@ -306,6 +308,8 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
+        // A closed ticket is history: it is reopened explicitly (status change) before anyone works on it again.
+        if (TicketClosureGate.IsClosed(existing.Status)) throw new TicketAlreadyClosedException(existing.Id);
 
         existing.ReservedBy = technician;
         existing.AssignedTo = technician;
@@ -318,6 +322,8 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
     {
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
+        // A closed ticket is history: it is reopened explicitly (status change) before anyone works on it again.
+        if (TicketClosureGate.IsClosed(existing.Status)) throw new TicketAlreadyClosedException(existing.Id);
 
         var now = DateTimeOffset.UtcNow;
         existing.QrScannedAt = now;

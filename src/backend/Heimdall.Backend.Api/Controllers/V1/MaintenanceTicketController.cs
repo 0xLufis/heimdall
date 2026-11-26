@@ -347,7 +347,15 @@ public class MaintenanceTicketController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> ReserveTicket(Guid id, [FromBody] ReserveTicketRequest request)
     {
-        var updated = await _repository.ReserveAsync(id, request.Technician);
+        MaintenanceTicket? updated;
+        try
+        {
+            updated = await _repository.ReserveAsync(id, request.Technician);
+        }
+        catch (TicketAlreadyClosedException ex)
+        {
+            return AlreadyClosed(ex);
+        }
         if (updated == null) return NotFound(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
@@ -359,7 +367,15 @@ public class MaintenanceTicketController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> QrPickupTicket(Guid id, [FromBody] QrPickupRequest request)
     {
-        var updated = await _repository.QrPickupAsync(id, request.Technician);
+        MaintenanceTicket? updated;
+        try
+        {
+            updated = await _repository.QrPickupAsync(id, request.Technician);
+        }
+        catch (TicketAlreadyClosedException ex)
+        {
+            return AlreadyClosed(ex);
+        }
         if (updated == null) return NotFound(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
@@ -502,6 +518,10 @@ public class MaintenanceTicketController : ControllerBase
     }
 
     /// <summary>409 of the closure gate: the message and the open blocking tasks.</summary>
+    /// <summary>409 <c>TicketAlreadyClosed</c>: reserve, QR pick-up and pending do not act on a Closed ticket.</summary>
+    private ObjectResult AlreadyClosed(TicketAlreadyClosedException ex)
+        => StatusCode(StatusCodes.Status409Conflict, new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.TicketAlreadyClosed, ex.Message, null));
+
     private ObjectResult ClosureBlocked(TicketClosureBlockedException ex)
         => StatusCode(StatusCodes.Status409Conflict, Heimdall.Backend.Api.Dtos.TicketClosureBlockedError.From(ex));
 
@@ -512,7 +532,15 @@ public class MaintenanceTicketController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> SetPending(Guid id, [FromBody] SetPendingRequest request)
     {
-        var updated = await _repository.SetPendingAsync(id, request.PendingReason, request.PendingDetails);
+        MaintenanceTicket? updated;
+        try
+        {
+            updated = await _repository.SetPendingAsync(id, request.PendingReason, request.PendingDetails);
+        }
+        catch (TicketAlreadyClosedException ex)
+        {
+            return AlreadyClosed(ex);
+        }
         if (updated == null) return NotFound(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.TicketNotFound));
 
         await InvalidateTicketCachesAsync();
