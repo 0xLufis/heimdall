@@ -48,39 +48,108 @@ public class TechnicianController : ControllerBase
         return Ok(rule);
     }
 
+    /// <summary>
+    /// Creates a dedication. The body is a <see cref="TechnicianRuleWriteDto"/>: id, organisation, creation time
+    /// and <c>assignedByRole</c> are set by the server. <c>technicianId</c> / <c>backupTechnicianId</c> must
+    /// name existing users (400), and the caller must be allowed to dedicate them to this scope
+    /// (<see cref="DedicationGovernance"/>; 403 otherwise).
+    /// </summary>
     [HttpPost("rules")]
     [Authorize(Policy = "MaintenanceOperations")]
-    public async Task<ActionResult<TechnicianRule>> CreateRule([FromBody] TechnicianRule rule, CancellationToken cancellationToken)
+    public async Task<ActionResult<TechnicianRule>> CreateRule([FromBody] TechnicianRuleWriteDto rule, CancellationToken cancellationToken)
     {
-        // A rule names existing users only: unknown ids are refused, never created as accounts (users are
-        // created through user administration).
-        await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
-        foreach (var (field, id) in new[] { ("technicianId", rule.TechnicianId), ("backupTechnicianId", rule.BackupTechnicianId) })
-        {
-            if (string.IsNullOrWhiteSpace(id)) continue;
-            if (!await db.AuthUsers.AsNoTracking().AnyAsync(u => u.Id == id, cancellationToken))
-            {
-                return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput, $"{field} '{id}' is not a known user."));
-            }
-        }
+        var refusal = await CheckDedicationAsync(rule, cancellationToken);
+        if (refusal != null) return refusal;
 
-        var created = await _repository.CreateRuleAsync(rule, cancellationToken);
+        // AssignedByRole stays null: the delegation recipes use it for their "group" / "person" dedications.
+        var created = await _repository.CreateRuleAsync(ToEntity(rule), cancellationToken);
         return CreatedAtAction(nameof(GetRuleById), new { id = created.Id }, created);
     }
 
+    /// <summary>
+    /// Changes a dedication: the same body and checks as <see cref="CreateRule"/>; the stored
+    /// <c>assignedByRole</c> is kept.
+    /// </summary>
     [HttpPut("rules/{id}")]
     [Authorize(Policy = "MaintenanceOperations")]
-    public async Task<ActionResult<TechnicianRule>> UpdateRule(Guid id, [FromBody] TechnicianRule updates, CancellationToken cancellationToken)
+    public async Task<ActionResult<TechnicianRule>> UpdateRule(Guid id, [FromBody] TechnicianRuleWriteDto updates, CancellationToken cancellationToken)
     {
-        var updated = await _repository.UpdateRuleAsync(id, updates, cancellationToken);
+        var existing = await _repository.GetRuleByIdAsync(id, cancellationToken);
+        if (existing == null) return NotFound();
+        // A technician may not take over somebody else's dedication by rewriting it to itself.
+        var current = await CheckStoredRuleAsync(existing, cancellationToken);
+        if (current != null) return current;
+        var refusal = await CheckDedicationAsync(updates, cancellationToken);
+        if (refusal != null) return refusal;
+
+        var entity = ToEntity(updates);
+        entity.AssignedByRole = existing.AssignedByRole;
+        var updated = await _repository.UpdateRuleAsync(id, entity, cancellationToken);
         if (updated == null) return NotFound();
         return Ok(updated);
     }
 
+    /// <summary>
+    /// Null when the caller could have made <paramref name="existing"/> (<see cref="DedicationGovernance"/>), so
+    /// it may change or delete it; else the 403. A dedicated user that no longer exists does not block this.
+    /// </summary>
+    private Task<ActionResult?> CheckStoredRuleAsync(TechnicianRule existing, CancellationToken cancellationToken) =>
+        CheckDedicationAsync(new TechnicianRuleWriteDto
+        {
+            TechnicianId = existing.TechnicianId,
+            BackupTechnicianId = existing.BackupTechnicianId,
+            ScopeType = existing.ScopeType
+        }, cancellationToken, checkUsersExist: false);
+
+    /// <summary>The entity for <paramref name="rule"/>; id, organisation and creation time are set by the repository.</summary>
+    private static TechnicianRule ToEntity(TechnicianRuleWriteDto rule) => new()
+    {
+        Name = rule.Name,
+        TechnicianId = rule.TechnicianId,
+        TechnicianName = rule.TechnicianName,
+        TechnicianEmail = rule.TechnicianEmail,
+        ScopeType = rule.ScopeType,
+        TargetId = rule.TargetId,
+        CategoryFilter = rule.CategoryFilter,
+        BackupTechnicianId = string.IsNullOrWhiteSpace(rule.BackupTechnicianId) ? null : rule.BackupTechnicianId,
+        BackupTechnicianName = rule.BackupTechnicianName
+    };
+
+    /// <summary>
+    /// Null when the caller may dedicate <paramref name="rule"/>'s technician and backup to its scope; else the
+    /// answer: 400 for a user id that does not exist (never created as an account: users come from user
+    /// administration), 403 for a governance violation.
+    /// </summary>
+    private async Task<ActionResult?> CheckDedicationAsync(TechnicianRuleWriteDto rule, CancellationToken cancellationToken, bool checkUsersExist = true)
+    {
+        await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var dedicated = new List<(string Id, string? Role)>();
+        foreach (var (field, id) in new[] { ("technicianId", rule.TechnicianId), ("backupTechnicianId", rule.BackupTechnicianId) })
+        {
+            if (string.IsNullOrWhiteSpace(id)) continue;
+            var user = await db.AuthUsers.AsNoTracking().Where(u => u.Id == id).Select(u => new { u.Id, u.Role }).FirstOrDefaultAsync(cancellationToken);
+            if (user == null && checkUsersExist)
+            {
+                return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput, $"{field} '{id}' is not a known user."));
+            }
+            dedicated.Add((id, user?.Role));
+        }
+
+        var violation = DedicationGovernance.Check(DedicationGovernance.TierOf(User), User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, rule.ScopeType, dedicated);
+        return violation == null
+            ? null
+            : StatusCode(Microsoft.AspNetCore.Http.StatusCodes.Status403Forbidden, new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.AccessDenied, violation));
+    }
+
+    /// <summary>Deletes a dedication the caller could have made (<see cref="DedicationGovernance"/>; 403 otherwise).</summary>
     [HttpDelete("rules/{id}")]
     [Authorize(Policy = "MaintenanceOperations")]
     public async Task<IActionResult> DeleteRule(Guid id, CancellationToken cancellationToken)
     {
+        var existing = await _repository.GetRuleByIdAsync(id, cancellationToken);
+        if (existing == null) return NotFound();
+        var refusal = await CheckStoredRuleAsync(existing, cancellationToken);
+        if (refusal != null) return refusal;
         var success = await _repository.DeleteRuleAsync(id, cancellationToken);
         if (!success) return NotFound();
         return NoContent();

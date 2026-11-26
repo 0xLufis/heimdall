@@ -215,20 +215,19 @@ public class InventoryFilterAndDomainEndpointsTests
         context.AuthUsers.Add(new AuthUser { Id = "tech-known", Name = "Known", Email = "k@heimdall.local", Role = HeimdallRoles.Technician });
         await context.SaveChangesAsync();
         var factory = new TestDbContextFactory(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(dbName).Options);
-        var controller = new TechnicianController(new TechnicianRepository(context), factory);
+        var controller = new TechnicianController(new TechnicianRepository(context), factory).As(TestSupport.PlatformAdmin());
 
-        var unknown = await controller.CreateRule(new TechnicianRule
+        var unknown = await controller.CreateRule(new TechnicianRuleWriteDto
         {
             Name = "Escalation",
             TechnicianId = "tech-new",
             TechnicianName = "Mallory",
             TechnicianEmail = "m@evil",
             ScopeType = "technology",
-            TargetId = "Robotics",
-            AssignedByRole = "system_admin"
+            TargetId = "Robotics"
         }, CancellationToken.None);
         Assert.IsType<BadRequestObjectResult>(unknown.Result);
-        var unknownBackup = await controller.CreateRule(new TechnicianRule
+        var unknownBackup = await controller.CreateRule(new TechnicianRuleWriteDto
         {
             Name = "Escalation",
             TechnicianId = "tech-known",
@@ -276,10 +275,10 @@ public class InventoryFilterAndDomainEndpointsTests
 
         var repo = new TechnicianRepository(context);
         var factory = new TestDbContextFactory(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(dbName).Options);
-        var controller = new TechnicianController(repo, factory);
+        var controller = new TechnicianController(repo, factory).As(TestSupport.PlatformAdmin());
 
         // 1. Create Rule
-        var rule = new TechnicianRule
+        var rule = new TechnicianRuleWriteDto
         {
             Name = "Robotics Escalation",
             TechnicianId = "tech-alice",

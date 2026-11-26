@@ -17,3 +17,46 @@ public class TechnicianCandidateDto
     public bool IsOutOfOffice { get; set; }
     public int AssignedRulesCount { get; set; }
 }
+
+/// <summary>
+/// Body of <c>POST</c> / <c>PUT api/v1/Technician/rules</c>: what a dedication says. Id, organisation, creation time
+/// and <c>assignedByRole</c> are not part of it: the server sets them (a body value is ignored). Who may dedicate
+/// whom is checked against the caller's roles (<see cref="Heimdall.Backend.Api.Security.DedicationGovernance"/>).
+/// </summary>
+public class TechnicianRuleWriteDto
+{
+    [System.ComponentModel.DataAnnotations.Required]
+    [System.ComponentModel.DataAnnotations.MaxLength(255)]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The dedicated person: an existing user's id (400 otherwise).</summary>
+    [System.ComponentModel.DataAnnotations.Required]
+    [System.ComponentModel.DataAnnotations.MaxLength(128)]
+    public string TechnicianId { get; set; } = string.Empty;
+
+    [System.ComponentModel.DataAnnotations.Required]
+    [System.ComponentModel.DataAnnotations.MaxLength(255)]
+    public string TechnicianName { get; set; } = string.Empty;
+
+    [System.ComponentModel.DataAnnotations.MaxLength(255)]
+    public string? TechnicianEmail { get; set; }
+
+    /// <summary><c>technology</c>, <c>group</c> / line or <c>machine</c>.</summary>
+    [System.ComponentModel.DataAnnotations.Required]
+    [System.ComponentModel.DataAnnotations.MaxLength(64)]
+    public string ScopeType { get; set; } = "technology";
+
+    [System.ComponentModel.DataAnnotations.Required]
+    [System.ComponentModel.DataAnnotations.MaxLength(128)]
+    public string TargetId { get; set; } = string.Empty;
+
+    [System.ComponentModel.DataAnnotations.MaxLength(128)]
+    public string? CategoryFilter { get; set; }
+
+    /// <summary>An existing user's id (400 otherwise); dedicated as well, so the same governance applies.</summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(128)]
+    public string? BackupTechnicianId { get; set; }
+
+    [System.ComponentModel.DataAnnotations.MaxLength(255)]
+    public string? BackupTechnicianName { get; set; }
+}
