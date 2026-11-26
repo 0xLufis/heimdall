@@ -688,6 +688,12 @@ Creates a new physical or logical equipment component (`EndpointConfigManagement
 
 #### Station writes and stations without an organisation
 
+People a station names belong to its organisation (security review r10 A3-3): on `POST /api/v1/Machine`,
+`POST /api/v1/Machine/{id}/sub-machines` (the parent's organisation) and `PUT /api/v1/Machine/{id}`, `spocUserId` and
+`ownerUserId` must be existing users who are members of the station's organisation, and `preferredTechnicianId` is a
+dedication: a member the caller may dedicate (dedication governance, as on `/api/v1/Delegation`). `400` (`InvalidInput`)
+for an unknown user or a non-member, `403` (`AccessDenied`) for a governance violation; nothing is stored.
+
 A station without an organisation (`organizationId: null`) is listed and read by every organisation but changed only in
 the platform scope: for a tenant caller `PUT /api/v1/Machine/{id}`, `PUT .../status`, `POST .../decommission`,
 `POST .../sub-machines` (the sub-station would take the parent's organisation), `DELETE .../sub-machines/{subId}`,

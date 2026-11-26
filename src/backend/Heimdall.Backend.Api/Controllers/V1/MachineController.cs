@@ -69,6 +69,31 @@ public class MachineController : ControllerBase
         return (requestedOrgId, isPlatformAdmin);
     }
 
+    /// <summary>
+    /// The people a station names belong to its organisation (security review r10 A3-3: the create body's ids were copied
+    /// unchecked, so machine-raised tickets went to another organisation's user): the preferred technician is a dedication
+    /// (<see cref="DedicationChecks.CheckAsync"/>: member, and the caller may dedicate them, 400 / 403), the SPOC and the
+    /// owner must be members (400). A platform administrator's station without an organisation needs existing users only.
+    /// Null when they may be stored; without a database every named person is refused (fail closed).
+    /// </summary>
+    private async Task<ActionResult?> CheckStationPeopleAsync(string? organizationId, string? preferredTechnicianId, string? spocUserId, string? ownerUserId)
+    {
+        if (string.IsNullOrWhiteSpace(preferredTechnicianId) && string.IsNullOrWhiteSpace(spocUserId) && string.IsNullOrWhiteSpace(ownerUserId)) return null;
+        if (_context == null)
+            return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput, "The people a station names cannot be checked."));
+        var members = Heimdall.Backend.Api.Security.DedicationChecks.MemberOrganization(
+            Heimdall.Backend.Api.Security.TenantScopeMiddleware.RequestScope(HttpContext), organizationId);
+        if (members == Heimdall.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel) members = organizationId;
+        if (!string.IsNullOrWhiteSpace(preferredTechnicianId)
+            && await Heimdall.Backend.Api.Security.DedicationChecks.CheckAsync(_context, User, "machine",
+                   new[] { ("preferredTechnicianId", (string?)preferredTechnicianId) }, members) is { } refused)
+        {
+            return refused;
+        }
+        return await Heimdall.Backend.Api.Security.DedicationChecks.CheckMembersAsync(_context,
+                   new[] { ("spocUserId", spocUserId), ("ownerUserId", ownerUserId) }, members);
+    }
+
     /// <summary>The system-setting key of an organisation's machine type filter; the platform's own without one.</summary>
     private static string MachineTypesKey(string? organizationId) => $"OrgMachineTypes_{organizationId ?? "default"}";
 
@@ -243,6 +268,12 @@ public class MachineController : ControllerBase
     [Authorize(Policy = "EndpointConfigManagement")]
     public async Task<ActionResult<Machine>> AddSubMachine(Guid id, [FromBody] Machine subMachine)
     {
+        // A sub-station belongs to its parent's organisation: the people it names are members of it (security review r10 A3-3).
+        if (_context != null && await _context.Machines.AsNoTracking().Where(m => m.Id == id).Select(m => new { m.OrganizationId }).FirstOrDefaultAsync() is { } parent
+            && await CheckStationPeopleAsync(parent.OrganizationId, subMachine.PreferredTechnicianId, subMachine.SpocUserId, subMachine.OwnerUserId) is { } refused)
+        {
+            return refused;
+        }
         var added = await _stationRepository.AddSubMachineAsync(id, subMachine);
         if (added == null) return NotFound($"Parent machine '{id}' was not found.");
         return CreatedAtAction(nameof(GetMachine), new { id = added.Id }, added);
@@ -269,6 +300,7 @@ public class MachineController : ControllerBase
         if (!allowed) return Forbid();
         if (machine.ParentMachineId != null)
             return BadRequest(new { error = "Use POST /api/v1/machine/{parentId}/sub-machines to create child machines." });
+        if (await CheckStationPeopleAsync(orgId, machine.PreferredTechnicianId, machine.SpocUserId, machine.OwnerUserId) is { } refused) return refused;
 
         var sanitized = new Machine
         {
@@ -323,6 +355,12 @@ public class MachineController : ControllerBase
     [Authorize(Policy = "EndpointConfigManagement")]
     public async Task<IActionResult> UpdateMachine(Guid id, [FromBody] Heimdall.Backend.Api.Dtos.MachineUpdateDto update)
     {
+        if ((!string.IsNullOrWhiteSpace(update.SpocUserId) || !string.IsNullOrWhiteSpace(update.OwnerUserId)) && _context != null
+            && await _context.Machines.AsNoTracking().Where(m => m.Id == id).Select(m => new { m.OrganizationId }).FirstOrDefaultAsync() is { } station
+            && await CheckStationPeopleAsync(station.OrganizationId, null, update.SpocUserId, update.OwnerUserId) is { } refused)
+        {
+            return refused;
+        }
         Machine? updated;
         try
         {

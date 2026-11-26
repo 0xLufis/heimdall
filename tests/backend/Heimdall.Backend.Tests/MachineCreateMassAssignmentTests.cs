@@ -112,4 +112,43 @@ public class MachineCreateMassAssignmentTests
         Assert.IsType<BadRequestObjectResult>(await controller.DecommissionMachine(id, new MachineDecommissionDto { Reason = "" }));
         Assert.Equal("active", (await db.Machines.SingleAsync()).Status);
     }
+
+    [Fact]
+    public async Task PeopleNamedOnAStation_AreMembersOfItsOrganisation_OnCreateSubStationAndUpdate()
+    {
+        // Security review r10 A3-3: the station body's preferred technician, SPOC and owner ids were copied unchecked, so
+        // machine-raised tickets of org-a's station went to org-b's user (bypassing r9 C-2 / A-7).
+        var (controller, db) = Build("org-a", HeimdallRoles.EngineeringAdmin);
+        db.AuthUsers.AddRange(
+            new AuthUser { Id = "u-tech-a", Name = "Tech A", Role = HeimdallRoles.Technician },
+            new AuthUser { Id = "u-tech-b", Name = "Tech B", Role = HeimdallRoles.Technician });
+        db.AuthMembers.AddRange(
+            new AuthMember { Id = "m-a", OrganizationId = "org-a", UserId = "u-tech-a" },
+            new AuthMember { Id = "m-b", OrganizationId = "org-b", UserId = "u-tech-b" });
+        await db.SaveChangesAsync();
+
+        Assert.IsType<BadRequestObjectResult>((await controller.CreateMachine(new Machine { Name = "S1", PreferredTechnicianId = "u-tech-b", PreferredTechnicianName = "x" })).Result);
+        Assert.IsType<BadRequestObjectResult>((await controller.CreateMachine(new Machine { Name = "S2", SpocUserId = "u-tech-b" })).Result);
+        Assert.IsType<BadRequestObjectResult>((await controller.CreateMachine(new Machine { Name = "S3", OwnerUserId = "u-nobody" })).Result);
+        Assert.Empty(await db.Machines.ToListAsync());
+
+        var created = Assert.IsType<Machine>(Assert.IsType<CreatedAtActionResult>((await controller.CreateMachine(
+            new Machine { Name = "S4", PreferredTechnicianId = "u-tech-a", PreferredTechnicianName = "Tech A", SpocUserId = "u-tech-a", OwnerUserId = "u-tech-a" })).Result).Value);
+
+        Assert.IsType<BadRequestObjectResult>((await controller.AddSubMachine(created.Id, new Machine { Name = "S4.1", PreferredTechnicianId = "u-tech-b" })).Result);
+        Assert.IsType<BadRequestObjectResult>((await controller.AddSubMachine(created.Id, new Machine { Name = "S4.2", OwnerUserId = "u-tech-b" })).Result);
+        Assert.IsType<CreatedAtActionResult>((await controller.AddSubMachine(created.Id, new Machine { Name = "S4.3", SpocUserId = "u-tech-a" })).Result);
+
+        Assert.IsType<BadRequestObjectResult>(await controller.UpdateMachine(created.Id, new MachineUpdateDto { SpocUserId = "u-tech-b" }));
+        Assert.IsType<BadRequestObjectResult>(await controller.UpdateMachine(created.Id, new MachineUpdateDto { OwnerUserId = "u-tech-b" }));
+        Assert.Equal("u-tech-a", (await db.Machines.AsNoTracking().SingleAsync(m => m.Id == created.Id)).SpocUserId);
+
+        // The preferred technician is a dedication: the dedication governance applies (an engineer dedicates only itself).
+        var (engineer, engineerDb) = Build("org-a", HeimdallRoles.Engineer);
+        engineerDb.AuthUsers.Add(new AuthUser { Id = "u-tech-a", Name = "Tech A", Role = HeimdallRoles.Technician });
+        engineerDb.AuthMembers.Add(new AuthMember { Id = "m-a", OrganizationId = "org-a", UserId = "u-tech-a" });
+        await engineerDb.SaveChangesAsync();
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>((await engineer.CreateMachine(
+            new Machine { Name = "S5", PreferredTechnicianId = "u-tech-a" })).Result).StatusCode);
+    }
 }

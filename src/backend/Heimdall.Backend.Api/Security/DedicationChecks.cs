@@ -54,6 +54,33 @@ public static class DedicationChecks
     }
 
     /// <summary>
+    /// Null when every named user (field name and user id; blank ids are skipped) exists and, when
+    /// <paramref name="organizationId"/> is given, is a member of it; else 400. The membership half of <see cref="CheckAsync"/>,
+    /// for people a row names without dedicating them (a station's SPOC and owner; security review r10 A3-3).
+    /// </summary>
+    public static async Task<ObjectResult?> CheckMembersAsync(
+        AppDbContext db,
+        IEnumerable<(string Field, string? Id)> people,
+        string? organizationId,
+        CancellationToken cancellationToken = default)
+    {
+        foreach (var (field, id) in people)
+        {
+            if (string.IsNullOrWhiteSpace(id)) continue;
+            if (!await db.AuthUsers.AsNoTracking().AnyAsync(u => u.Id == id, cancellationToken))
+            {
+                return new BadRequestObjectResult(new ApiError(ErrorCode.InvalidInput, $"{field} '{id}' is not a known user."));
+            }
+            if (organizationId != null
+                && !await db.AuthMembers.AsNoTracking().AnyAsync(m => m.UserId == id && m.OrganizationId == organizationId, cancellationToken))
+            {
+                return new BadRequestObjectResult(new ApiError(ErrorCode.InvalidInput, $"{field} '{id}' is not a member of the organisation."));
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
     /// The organisation whose members a dedication may name: the tenant's own (request scope), or for a platform
     /// administrator the organisation of what is dedicated (<paramref name="targetOrganizationId"/>, null for a global
     /// target).
