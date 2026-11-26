@@ -16,6 +16,7 @@ import { asFetchError } from '~/utils/fetchError'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
 import InviteUserDialog from '~/components/organizations/InviteUserDialog.vue'
+import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -89,21 +90,43 @@ async function fetchUsers() {
   }
 }
 
-async function handleRoleChange(userId: string, newRole: string) {
+/**
+ * A role change is confirmed first: the row's picker used to save on pick, so a slip of the mouse promoted someone.
+ * The picker is bound to the stored role, so cancelling leaves it showing the old one.
+ */
+const pendingRoleChange = ref<{ userId: string, userName: string, fromRole: string, toRole: string } | null>(null)
+const roleChangeOpen = ref(false)
+const roleChangeBusy = ref(false)
+
+function handleRoleChange(userId: string, newRole: string) {
+  const user = users.value.find(u => u.id === userId)
+  const fromRole = user?.role || 'user'
+  if (!user || fromRole === newRole) return
+  pendingRoleChange.value = { userId, userName: user.name || user.email, fromRole, toRole: newRole }
+  roleChangeOpen.value = true
+}
+
+async function confirmRoleChange() {
+  const change = pendingRoleChange.value
+  if (!change) return
+  roleChangeBusy.value = true
   try {
     const { error: roleError } = await authClient.admin.setRole({
-      userId,
-      role: newRole
+      userId: change.userId,
+      role: change.toRole
     })
     if (roleError) {
       toast.error(roleError.message || 'Failed to update role')
     } else {
-      toast.success(`Role updated to ${newRole}`)
+      toast.success(`${change.userName} is now ${roleLabel(change.toRole)}.`)
+      roleChangeOpen.value = false
       await fetchUsers()
     }
   } catch (caught) {
     const e = asFetchError(caught)
     toast.error(e?.message || 'Failed to update role')
+  } finally {
+    roleChangeBusy.value = false
   }
 }
 
@@ -230,5 +253,15 @@ onMounted(() => {
 
     <!-- Accounts are created by invitation: a one-time link for one address, into one organisation. -->
     <InviteUserDialog v-model:open="inviting" />
+
+    <ConfirmActionDialog
+      v-model:open="roleChangeOpen"
+      confirm-variant="default"
+      :busy="roleChangeBusy"
+      :title="pendingRoleChange ? `Change the role of ${pendingRoleChange.userName}?` : 'Change role?'"
+      :description="pendingRoleChange ? `From ${roleLabel(pendingRoleChange.fromRole)} to ${roleLabel(pendingRoleChange.toRole)}.` : ''"
+      confirm-label="Change role"
+      @confirm="confirmRoleChange"
+    />
   </div>
 </template>
