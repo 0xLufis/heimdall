@@ -56,7 +56,9 @@ import { mergeTimelines } from '~/utils/agentLifecycle'
 import { agentEventSourceLabel } from '~/utils/agentEvents'
 import { controllerState } from '~/utils/stationStatus'
 import { formatDateTime, relativeTimeLabel } from '~/utils/dateFormat'
-import { asFetchError } from '~/utils/fetchError'
+import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
+import { toast } from 'vue-sonner'
+import { useRowWriteAccess } from '~/composables/useRowWriteAccess'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import {
   COMMAND_FILTERS, HISTORY_WINDOWS, commandActor, commandState, commandTypeLabel, historyPointNoun, historySamples, historyStart, retentionNote, seriesOf,
@@ -396,6 +398,9 @@ const commandColumns: DataTableColumn<AgentCommandItem>[] = [
 const commandOpen = ref(false)
 const remoteOpen = ref(false)
 const pinOpen = ref(false)
+// A shared client PC (no organisation) is read-only for organisation users (403 on its update, the pin included).
+const { refusal: rowRefusal } = useRowWriteAccess()
+const pcReadOnlyReason = computed(() => (controller.value ? rowRefusal(controller.value, 'client PC') : null))
 const refreshing = ref(false)
 
 async function refresh() {
@@ -415,7 +420,8 @@ async function onPin(type: 'machine' | 'client' | 'lateral', targetId: string, a
     else if (type === 'machine') await updateStationPin(targetId, handle, associatedIds)
     await Promise.all([fetchControllers(true), fetchStations()])
   } catch (e) {
-    console.error('Failed to update the floor-plan pin:', e)
+    // The server's reason: a shared station or client PC is read-only for organisation users (403).
+    toast.error(fetchErrorMessage(e, 'The floor-plan pin could not be saved.'))
   }
 }
 async function onUnpin(type: 'machine' | 'client', targetId: string) {
@@ -424,7 +430,7 @@ async function onUnpin(type: 'machine' | 'client', targetId: string) {
     else await updateStationPin(targetId, '')
     await Promise.all([fetchControllers(true), fetchStations()])
   } catch (e) {
-    console.error('Failed to unpin:', e)
+    toast.error(fetchErrorMessage(e, 'The pin could not be removed.'))
   }
 }
 
@@ -806,9 +812,10 @@ onUnmounted(() => { if (clock) clearInterval(clock) })
             <p v-else class="text-sm text-muted-foreground">Not pinned to the floor plan.</p>
             <div class="mt-2 flex flex-wrap gap-2">
               <NuxtLink v-if="controller.pinnedObjectHandle" :to="{ path: '/dashboard/map', query: { stationId: controller.pinnedObjectHandle } }" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">Show on map</NuxtLink>
-              <button v-if="canManageEndpoints" type="button" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground cursor-pointer" data-testid="controller-pin" @click="pinOpen = true">
+              <button v-if="canManageEndpoints && !pcReadOnlyReason" type="button" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground cursor-pointer" data-testid="controller-pin" @click="pinOpen = true">
                 {{ controller.pinnedObjectHandle ? 'Change pin or stations' : 'Pin and bind stations' }}
               </button>
+              <span v-else-if="canManageEndpoints" class="text-xs text-muted-foreground" data-testid="controller-pin-read-only">{{ pcReadOnlyReason }}</span>
             </div>
           </PageSection>
 

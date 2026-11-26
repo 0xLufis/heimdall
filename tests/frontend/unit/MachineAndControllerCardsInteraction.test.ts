@@ -272,9 +272,15 @@ describe('Controller detail card', () => {
   })
 
   it('emits unpin for a pinned controller', async () => {
-    const wrapper = mount(ControllerTelemetryCard, { props: { controller: { ...base, pinnedObjectHandle: 'IPC-L02', telemetry: { isOnline: true } } as any }, global: { stubs } })
+    const wrapper = mount(ControllerTelemetryCard, { props: { controller: { ...base, organizationId: 'org-a', pinnedObjectHandle: 'IPC-L02', telemetry: { isOnline: true } } as any }, global: { stubs } })
     await wrapper.findAll('button').find(b => b.text().includes('Unpin'))!.trigger('click')
     expect((wrapper.emitted('unpin-dxf')![0][0] as any).id).toBe('ipc-a')
+  })
+
+  it('offers no DXF link or unpin on a shared client PC (no organisation), with the reason', () => {
+    const wrapper = mount(ControllerTelemetryCard, { props: { controller: { ...base, organizationId: null, pinnedObjectHandle: 'IPC-L02', telemetry: { isOnline: true } } as any }, global: { stubs } })
+    expect(wrapper.findAll('button').some(b => b.text().includes('Unpin') || b.text().includes('DXF'))).toBe(false)
+    expect(wrapper.find('[data-testid="controller-pin-read-only"]').text()).toContain('Shared client PC (no organisation)')
   })
 })
 

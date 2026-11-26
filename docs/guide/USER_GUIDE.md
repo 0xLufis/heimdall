@@ -254,7 +254,7 @@ Heimdall delivers an industrial-grade, segmented inventory and provisioning plat
 
 The dedicated Machines module provides multi-dimensional visualization of the factory floor:
 
-A shared station (one without an organisation) is visible to every organisation but read-only for organisation users: its page locks the status and lifecycle controls, and its *3D & schematic* tab shows *Read only. Shared station (no organisation) …* instead of the model link and telemetry binding editors.
+A shared station (one without an organisation) is visible to every organisation but read-only for organisation users: its page locks the status and lifecycle controls, and its *3D & schematic* tab shows *Read only. Shared station (no organisation) …* instead of the model link and telemetry binding editors. A shared client PC likewise offers no floor-plan pin changes to organisation users; a pin or unpin the server refuses shows its reason.
 
 ### 6.1 Three Distinct Operational Views
 

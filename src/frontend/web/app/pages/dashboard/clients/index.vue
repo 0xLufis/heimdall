@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { toast } from 'vue-sonner'
+import { fetchErrorMessage } from '~/utils/fetchError'
 import { ref, computed, onMounted, watch } from 'vue'
 import { AVAILABLE_FLOOR_PLANS, DEFAULT_FLOOR_PLAN, resolveFloorPlan, type FloorPlanOption } from '~/utils/floorPlans'
 import { useRouter, useRoute } from 'vue-router'
@@ -231,7 +233,8 @@ const handlePinUpdate = async (type: 'machine' | 'client' | 'lateral', targetId:
     await Promise.all([fetchControllers(true), fetchStations()])
     activeMapPin.value = handleToUse
   } catch (e) {
-    console.error('Failed to update spatial DXF pin:', e)
+    // The server's reason: a shared station or client PC is read-only for organisation users (403).
+    toast.error(fetchErrorMessage(e, 'The floor-plan pin could not be saved.'))
   }
 }
 
@@ -241,7 +244,7 @@ const handleUnpinPc = async (controller: IndustrialController) => {
     await updateControllerPin(controller.id, '')
     await fetchControllers(true)
   } catch (e) {
-    console.error('Failed to unpin controller:', e)
+    toast.error(fetchErrorMessage(e, 'The client PC could not be unpinned.'))
   }
 }
 
@@ -254,7 +257,7 @@ const handleUnpinFromDialog = async (type: 'machine' | 'client', targetId: strin
     }
     await Promise.all([fetchControllers(true), fetchStations()])
   } catch (e) {
-    console.error('Failed to unpin node:', e)
+    toast.error(fetchErrorMessage(e, 'The pin could not be removed.'))
   }
 }
 

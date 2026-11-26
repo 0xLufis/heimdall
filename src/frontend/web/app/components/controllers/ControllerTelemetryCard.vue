@@ -16,6 +16,7 @@ import {
 } from 'lucide-vue-next'
 import AgentCrashReportsPanel from '~/components/diagnostics/AgentCrashReportsPanel.vue'
 import { useAuthSession } from '~/composables/useAuthSession'
+import { useRowWriteAccess } from '~/composables/useRowWriteAccess'
 import { useAgentLifecycleHistory } from '~/composables/useAgentLifecycleHistory'
 import { useOrganizationNames } from '~/composables/useOrganizationNames'
 import { mergeTimelines } from '~/utils/agentLifecycle'
@@ -315,6 +316,11 @@ const getStatusColor = (status?: string) => {
     default: return 'text-muted-foreground bg-muted/60 border-border'
   }
 }
+
+// A shared client PC (no organisation) is read-only for organisation users: the backend answers 403 to its update
+// (the floor-plan pin included), so the link / unpin actions are replaced by the reason.
+const { refusal: rowRefusal } = useRowWriteAccess()
+const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC'))
 </script>
 
 <template>
@@ -402,7 +408,9 @@ const getStatusColor = (status?: string) => {
           <MapPin class="size-3" />
           <span>Locate on CAD Map</span>
         </Button>
+        <p v-if="pinReadOnlyReason" class="text-xs text-muted-foreground" data-testid="controller-pin-read-only">{{ pinReadOnlyReason }}</p>
         <Button
+          v-if="!pinReadOnlyReason"
           variant="outline"
           size="sm"
           @click="emit('link-dxf', controller)"
@@ -412,7 +420,7 @@ const getStatusColor = (status?: string) => {
           <span>{{ controller.pinnedObjectHandle ? 'Edit DXF Link' : '+ Link DXF Tag' }}</span>
         </Button>
         <Button
-          v-if="controller.pinnedObjectHandle"
+          v-if="controller.pinnedObjectHandle && !pinReadOnlyReason"
           variant="outline"
           size="sm"
           @click="emit('unpin-dxf', controller)"
