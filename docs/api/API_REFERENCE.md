@@ -350,6 +350,11 @@ A machine (edge agent, PLC gateway, fleet simulator) raises a ticket for a fault
 
 **Closure gate**: a change to `Closed` answers `409` `TicketClosureBlocked` while a linked task that blocks closure is not done (section 1.16); the body names the open tasks (`openTasks: [{ linkId, provider, key, title, status, statusCategory, url }]`). Other transitions are not affected.
 
+#### `DELETE /api/v1/tickets/{id}`
+
+`PlantWideAccess` only (the right force-close needs; `403` for everyone else, review r9 A-4): hard-deletes the ticket
+with its comments, history and attachments. Everyone else closes or retracts a ticket, which keeps the record.
+
 #### `POST /api/v1/tickets/{id}/force-close`
 
 `SystemAdministration` only. Closes the ticket despite open blocking tasks. Body `{ "reason": "Vendor task abandoned, agreed with plant manager" }` (5-1000 characters, else `400`); the reason and the open tasks are written to `changeHistory` and a comment. Answers the ticket with its comments.

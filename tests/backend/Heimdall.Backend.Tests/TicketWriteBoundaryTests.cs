@@ -180,4 +180,15 @@ public class TicketWriteBoundaryTests
         Assert.IsType<BadRequestObjectResult>(refused);
         Assert.Null((await StoredAsync(factory, seeded.Id)).AssignedTo);
     }
+
+    /// <summary>A-4: deleting a ticket (comments, history, attachments) needs the force-close right, not ticket access.</summary>
+    [Fact]
+    public void Delete_NeedsPlantWideAccess_LikeForceClose()
+    {
+        static string? Policy(string action) => typeof(MaintenanceTicketController).GetMethod(action)!
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), false)
+            .Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>().Single().Policy;
+        Assert.Equal(AuthorizationPolicies.PlantWideAccess, Policy(nameof(MaintenanceTicketController.DeleteTicket)));
+        Assert.Equal(Policy(nameof(MaintenanceTicketController.ForceCloseTicket)), Policy(nameof(MaintenanceTicketController.DeleteTicket)));
+    }
 }

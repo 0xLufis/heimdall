@@ -642,8 +642,12 @@ public class MaintenanceTicketController : ControllerBase
         return Ok(updated);
     }
 
+    /// <summary>
+    /// Hard-deletes a ticket with its comments, history and attachments. Plant-wide administrators only, like
+    /// force-close: everyone else closes or retracts, which keeps the record (review r9 A-4).
+    /// </summary>
     [HttpDelete("{id}")]
-    [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
+    [Authorize(Policy = AuthorizationPolicies.PlantWideAccess)]
     public async Task<IActionResult> DeleteTicket(Guid id, [FromServices] Heimdall.Backend.Api.Services.Files.IFileStorageService? files = null)
     {
         // Read the owner before deleting so the event goes to that tenant's group only.
