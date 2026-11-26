@@ -33,6 +33,11 @@ public enum ErrorCode
     TaskBlocked = 2009,
     /// <summary>The task dependency would form a cycle (the blocker already waits for the task).</summary>
     TaskDependencyCycle = 2010,
+    /// <summary>
+    /// The resource changed since the caller read it (HTTP 412 for a stale <c>If-Match</c>, or a conditional write
+    /// that lost a race): reload and apply the change again.
+    /// </summary>
+    ConcurrencyConflict = 2011,
 
     // Security, Authentication & Governance (3000 - 3999)
     AuthenticationRequired = 3000,

@@ -23,6 +23,7 @@
 
 - [x] Ring buffer stream visualization (`CircularBuffer.ts`, `useTelemetryStream.ts`).
 - [x] Telemetry metric catalog (built-in + user-defined definitions) in `server/utils/telemetryMetrics.ts`; the user-defined ones are kept per organisation by the backend (`/api/v1/telemetry/user-metrics`, a system setting per organisation; they were in BFF memory until 2026-11-25).
+- [ ] The BFF's metric save (`server/api/telemetry/metrics.ts` POST / DELETE, a read-change-replace of the whole list) should send the `ETag` of its read as `If-Match` on `PUT /api/v1/telemetry/user-metrics` and turn a `412 ConcurrencyConflict` into a retry or a "reload" message; until then two concurrent saves can still drop one metric (review r8 L3; the backend side is done).
 
 ### 3. Live Telemetry Hub & Dev Simulation
 

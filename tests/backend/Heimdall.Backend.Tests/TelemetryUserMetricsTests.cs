@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Heimdall.Backend.Api.Controllers.V1;
 using Heimdall.Backend.Api.Dtos;
 using Heimdall.Backend.Api.Security;
+using Heimdall.Contracts.Errors;
 using Heimdall.Contracts.Security;
 using Heimdall.Shared.Data;
 using Microsoft.AspNetCore.Authorization;
@@ -65,6 +66,84 @@ public class TelemetryUserMetricsTests
         Assert.IsType<BadRequestObjectResult>((await Controller(factory, "org-a").Put([new TelemetryUserMetricDto { Key = "k", Name = "", Unit = "u" }], CancellationToken.None)).Result);
         var tooMany = Enumerable.Range(0, TelemetryUserMetricsController.MaxMetrics + 1).Select(i => Metric($"m_{i}")).ToList();
         Assert.IsType<BadRequestObjectResult>((await Controller(factory, "org-a").Put(tooMany, CancellationToken.None)).Result);
+    }
+
+    /// <summary>Every stored string is bounded and the request body capped (review r8 L3: a ~30 MB row served to the whole organisation).</summary>
+    [Fact]
+    public void Validate_BoundsEveryField()
+    {
+        Assert.Null(TelemetryUserMetricsController.Validate([new TelemetryUserMetricDto
+        {
+            Id = "custom-met-1732611111111", Key = "spindle_temp", Name = "Spindle temperature", Unit = "°C", Category = "Identity & Network",
+            DataType = "Float", SourceType = "BeckhoffAds", PathOrSymbol = "GVL.fSpindleTemp"
+        }]));
+
+        TelemetryUserMetricDto With(Action<TelemetryUserMetricDto> change)
+        {
+            var m = Metric("spindle_temp");
+            change(m);
+            return m;
+        }
+        foreach (var bad in new[]
+        {
+            With(m => m.Category = new string('c', 10_000)),
+            With(m => m.Category = ""),
+            With(m => m.Category = "line\nbreak"),
+            With(m => m.Id = new string('i', 65)),
+            With(m => m.Id = "has space"),
+            With(m => m.DataType = "Decimal"),
+            With(m => m.DataType = new string('d', 10_000)),
+            With(m => m.SourceType = new string('s', 33)),
+            With(m => m.SourceType = "Opc Ua"),
+            With(m => m.SourceType = null!),
+            With(m => m.Name = "bell\u0007"),
+            // "$" would let a trailing line break through; the patterns end with \z.
+            With(m => m.Key = "spindle_temp\n"),
+            With(m => m.Id = "custom-met-1\n"),
+            With(m => m.SourceType = "BeckhoffAds\n"),
+        })
+        {
+            Assert.NotNull(TelemetryUserMetricsController.Validate([bad]));
+        }
+
+        var limit = typeof(TelemetryUserMetricsController).GetMethod(nameof(TelemetryUserMetricsController.Put))!.GetCustomAttribute<RequestSizeLimitAttribute>();
+        Assert.NotNull(limit);
+    }
+
+    /// <summary>
+    /// <c>If-Match</c> with the <c>ETag</c> of the <c>GET</c>: a list built from a stale read is refused (412) instead of
+    /// silently dropping the other editor's metric (the BFF's read-change-replace).
+    /// </summary>
+    [Fact]
+    public async Task Put_WithAStaleIfMatch_IsRefused_AndKeepsTheOtherEditorsChange()
+    {
+        var factory = new Factory(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        static TelemetryUserMetricsController WithIfMatch(TelemetryUserMetricsController c, string? etag)
+        {
+            if (etag != null) c.HttpContext.Request.Headers.IfMatch = etag;
+            return c;
+        }
+
+        var first = Controller(factory, "org-a");
+        await first.Get(CancellationToken.None);
+        var emptyTag = first.Response.Headers.ETag.ToString();
+        Assert.Equal(TelemetryUserMetricsController.ETagOf(null), emptyTag);
+
+        // Two editors read the empty list; the first saves, the second's save from the same read is refused.
+        Assert.IsType<OkObjectResult>((await WithIfMatch(Controller(factory, "org-a"), emptyTag).Put([Metric("a")], CancellationToken.None)).Result);
+        var stale = (await WithIfMatch(Controller(factory, "org-a"), emptyTag).Put([Metric("b")], CancellationToken.None)).Result;
+        Assert.Equal(412, Assert.IsType<ObjectResult>(stale).StatusCode);
+        Assert.Equal(ErrorCode.ConcurrencyConflict, Assert.IsType<ApiError>(((ObjectResult)stale!).Value).Code);
+
+        // Reloaded: the current tag lets the second editor add theirs; nothing is lost.
+        var reload = Controller(factory, "org-a");
+        await reload.Get(CancellationToken.None);
+        var tag = reload.Response.Headers.ETag.ToString();
+        Assert.IsType<OkObjectResult>((await WithIfMatch(Controller(factory, "org-a"), tag).Put([Metric("a"), Metric("b")], CancellationToken.None)).Result);
+        var all = (await Controller(factory, "org-a").Get(CancellationToken.None)).Result as OkObjectResult;
+        Assert.Equal(["a", "b"], Assert.IsType<List<TelemetryUserMetricDto>>(all?.Value).Select(m => m.Key));
+        // Without If-Match the replace stays unconditional (callers that do not send it yet).
+        Assert.IsType<OkObjectResult>((await Controller(factory, "org-a").Put([Metric("c")], CancellationToken.None)).Result);
     }
 
     [Fact]
