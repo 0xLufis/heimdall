@@ -224,10 +224,16 @@ public sealed class TicketTaskLinkService
     }
 
     /// <summary>Changes whether a link blocks closure (a change is written to the ticket's history). Null when the ticket or link is unknown.</summary>
-    public async Task<TicketTaskLinkDto?> UpdateLinkAsync(Guid ticketId, Guid linkId, UpdateTicketTaskLinkRequest request, string? actor = null, CancellationToken cancellationToken = default)
+    /// <param name="mayLiftClosureGate">
+    /// Whether the caller may unblock a blocking link whose task is not done (leads and managers); otherwise that is
+    /// refused with 403, as the closure gate's documented override is force-close (review r9 A-6).
+    /// </param>
+    public async Task<TicketTaskLinkDto?> UpdateLinkAsync(Guid ticketId, Guid linkId, UpdateTicketTaskLinkRequest request, string? actor = null,
+        bool mayLiftClosureGate = false, CancellationToken cancellationToken = default)
     {
         var link = await TrackedLinkAsync(ticketId, linkId, cancellationToken);
         if (link == null) return null;
+        if (request.BlocksClosure == false && !mayLiftClosureGate && TicketClosureGate.IsOpenBlockingLink(link)) throw ClosureGateLiftRefused();
         var connectionName = (await ConnectionNamesAsync(new[] { link.ConnectionId }, cancellationToken)).GetValueOrDefault(link.ConnectionId ?? Guid.Empty);
         if (request.BlocksClosure is { } blocks && blocks != link.BlocksClosure)
         {
@@ -244,10 +250,12 @@ public sealed class TicketTaskLinkService
     }
 
     /// <summary>Removes a link (the task itself stays; written to the ticket's history). False when the ticket or link is unknown.</summary>
-    public async Task<bool> RemoveLinkAsync(Guid ticketId, Guid linkId, string? actor = null, CancellationToken cancellationToken = default)
+    /// <param name="mayLiftClosureGate">Whether the caller may remove a blocking link whose task is not done (see <see cref="UpdateLinkAsync"/>).</param>
+    public async Task<bool> RemoveLinkAsync(Guid ticketId, Guid linkId, string? actor = null, bool mayLiftClosureGate = false, CancellationToken cancellationToken = default)
     {
         var link = await TrackedLinkAsync(ticketId, linkId, cancellationToken);
         if (link == null) return false;
+        if (!mayLiftClosureGate && TicketClosureGate.IsOpenBlockingLink(link)) throw ClosureGateLiftRefused();
         var connectionName = (await ConnectionNamesAsync(new[] { link.ConnectionId }, cancellationToken)).GetValueOrDefault(link.ConnectionId ?? Guid.Empty);
         _db.TicketTaskLinks.Remove(link);
         await SaveWithHistoryAsync(ticketId, actor, LinkHistoryField, link.ExternalKey, null,
@@ -303,9 +311,16 @@ public sealed class TicketTaskLinkService
         }
     }
 
+    /// <summary>403: unblocking or unlinking an open blocking task is for leads and managers.</summary>
+    private static TaskLinkException ClosureGateLiftRefused() => new(StatusCodes.Status403Forbidden, ErrorCode.AccessDenied,
+        "Only leads and managers can unblock or unlink a blocking task that is not done; finish the task, or ask for a force-close.");
+
+    /// <summary>A link to change: null when the ticket or link is unknown; 403 for a global ticket in a tenant scope (A-5).</summary>
     private async Task<TicketTaskLink?> TrackedLinkAsync(Guid ticketId, Guid linkId, CancellationToken cancellationToken)
     {
-        if (!await _db.MaintenanceTickets.AnyAsync(t => t.Id == ticketId, cancellationToken)) return null;
+        var owner = await _db.MaintenanceTickets.Where(t => t.Id == ticketId).Select(t => new { t.OrganizationId }).FirstOrDefaultAsync(cancellationToken);
+        if (owner == null) return null;
+        TenantWriteScope.EnsureMayChange(_db, owner.OrganizationId);
         return await _db.TicketTaskLinks.IgnoreQueryFilters()
             .FirstOrDefaultAsync(l => l.Id == linkId && l.MaintenanceTicketId == ticketId, cancellationToken);
     }

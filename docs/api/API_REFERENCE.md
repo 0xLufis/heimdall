@@ -1228,7 +1228,7 @@ Setup and behaviour: [Task Tracker Integration](../guide/TASK_TRACKER_INTEGRATIO
 | `GET` | (none) | `{ ticketId, ticketStatus, canClose, closureBlockedReason, links: [TicketTaskLink] }` |
 | `POST` | (none) | `{ keyOrUrl, connectionId?, provider?: "heimdall", blocksClosure?: true }` -> `201` link. Without `connectionId` the key is a board task (`TASK-000012` or id). The task is read once; if the tracker is unreachable the link is kept with `Unknown` and `lastSyncError`. |
 | `POST` | `create` | `{ connectionId?, title?, description?, assignee?, dueAt?, priority?, severity?, projectKey?, issueType?, blocksClosure? }` -> `201` link: a board task, or a Jira issue (`connectionId` of a Jira connection; default project / issue type of the connection). A board task's priority defaults to the ticket's (Medium when not on the scale), its severity to Critical for a line-stop ticket, else Moderate. |
-| `PATCH` | `{linkId}` | `{ blocksClosure }` -> link |
+| `PATCH` | `{linkId}` | `{ blocksClosure }` -> link. `blocksClosure: false` on a link whose task is not done needs `DelegationManagement` (leads and managers; `403` otherwise, review r9 A-6), and so does `DELETE` of such a link: everyone else closes the ticket once the task is done, or asks for a force-close. |
 | `DELETE` | `{linkId}` | `204` (the task itself stays) |
 | `POST` | `refresh`, `{linkId}/refresh` | re-reads the task(s) now -> `{ ticketStatus, canClose, links, ... }`; may auto-close a Resolved ticket. |
 

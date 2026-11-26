@@ -21,11 +21,22 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 public sealed class TicketTaskLinkController : ControllerBase
 {
     private readonly TicketTaskLinkService _links;
+    private readonly IAuthorizationService? _authorization;
 
-    public TicketTaskLinkController(TicketTaskLinkService links)
+    public TicketTaskLinkController(TicketTaskLinkService links, IAuthorizationService? authorization = null)
     {
         _links = links;
+        _authorization = authorization;
     }
+
+    /// <summary>
+    /// Whether the caller may lift the closure gate (unblock or unlink a blocking task that is not done): leads and
+    /// managers (<see cref="AuthorizationPolicies.DelegationManagement"/>), review r9 A-6. Everyone else closes such a
+    /// ticket only once the task is done, or asks a platform administrator to force-close it. Without an authorization
+    /// service nobody may (fail closed).
+    /// </summary>
+    private async Task<bool> MayLiftClosureGateAsync() =>
+        _authorization != null && (await _authorization.AuthorizeAsync(User, AuthorizationPolicies.DelegationManagement)).Succeeded;
 
     /// <summary>The ticket's links and whether it can be closed (with the reason when not).</summary>
     [HttpGet]
@@ -49,21 +60,30 @@ public sealed class TicketTaskLinkController : ControllerBase
         => Run(async () => (ActionResult<TicketTaskLinkDto>)StatusCode(StatusCodes.Status201Created,
             await _links.CreateLinkedTaskAsync(ticketId, request, CallerName(), cancellationToken)));
 
-    /// <summary>Changes whether the link blocks closure.</summary>
+    /// <summary>Changes whether the link blocks closure (unblocking an open task needs <see cref="MayLiftClosureGateAsync"/>, 403 otherwise).</summary>
     [HttpPatch("{linkId:guid}")]
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public Task<ActionResult<TicketTaskLinkDto>> Update(Guid ticketId, Guid linkId, [FromBody] UpdateTicketTaskLinkRequest request, CancellationToken cancellationToken)
         => Run(async () =>
         {
-            var updated = await _links.UpdateLinkAsync(ticketId, linkId, request, CallerName(), cancellationToken);
+            var updated = await _links.UpdateLinkAsync(ticketId, linkId, request, CallerName(), await MayLiftClosureGateAsync(), cancellationToken);
             return updated == null ? (ActionResult<TicketTaskLinkDto>)LinkNotFound() : Ok(updated);
         });
 
-    /// <summary>Removes the link; the task itself is not deleted.</summary>
+    /// <summary>Removes the link; the task itself is not deleted. Removing a blocking task that is not done needs <see cref="MayLiftClosureGateAsync"/> (403).</summary>
     [HttpDelete("{linkId:guid}")]
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> Remove(Guid ticketId, Guid linkId, CancellationToken cancellationToken)
-        => await _links.RemoveLinkAsync(ticketId, linkId, CallerName(), cancellationToken) ? NoContent() : LinkNotFound();
+    {
+        try
+        {
+            return await _links.RemoveLinkAsync(ticketId, linkId, CallerName(), await MayLiftClosureGateAsync(), cancellationToken) ? NoContent() : LinkNotFound();
+        }
+        catch (TaskLinkException ex)
+        {
+            return StatusCode(ex.StatusCode, new ApiError(ex.Code, ex.Message, null));
+        }
+    }
 
     /// <summary>Re-reads all linked tasks from their trackers (may auto-close a Resolved ticket).</summary>
     [HttpPost("refresh")]

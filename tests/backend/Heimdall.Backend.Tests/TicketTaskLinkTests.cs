@@ -85,6 +85,40 @@ public class TicketTaskLinkTests
 
     private static ClaimsPrincipal User(string name = "tech-1") => TestSupport.Caller(null, name, "technician");
 
+    /// <summary>The DelegationManagement policy of Program.cs (who may lift the closure gate).</summary>
+    private static Microsoft.AspNetCore.Authorization.IAuthorizationService LinkAuthorization()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddAuthorization(o => o.AddPolicy(AuthorizationPolicies.DelegationManagement,
+            p => p.RequireRole(HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector, HeimdallRoles.EngineeringAdmin,
+                HeimdallRoles.PlantEngineeringManager, HeimdallRoles.GroupLeader, HeimdallRoles.LeadEngineer)));
+        return services.BuildServiceProvider().GetRequiredService<Microsoft.AspNetCore.Authorization.IAuthorizationService>();
+    }
+
+    /// <summary>
+    /// Review r9 A-6: a ticket user cannot switch off the closure gate by unblocking or unlinking a blocking task that
+    /// is not done (the documented override is force-close); leads can, and a done task is unlinked by anyone.
+    /// </summary>
+    [Fact]
+    public async Task ATicketUser_CannotLiftTheClosureGate()
+    {
+        var w = Create();
+        var ticket = await TicketAsync(w);
+        var (_, link) = await NativeLinkAsync(w, ticket);
+        var user = new TicketTaskLinkController(w.Links, LinkAuthorization()).As(TestSupport.Caller(null, "op-1", HeimdallRoles.Operator));
+
+        var refused = await user.Update(ticket.Id, link.Id, new UpdateTicketTaskLinkRequest { BlocksClosure = false }, default);
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(refused.Result).StatusCode);
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(await user.Remove(ticket.Id, link.Id, default)).StatusCode);
+        Assert.True((await w.Db.TicketTaskLinks.IgnoreQueryFilters().AsNoTracking().SingleAsync()).BlocksClosure);
+        AssertBlocked(await w.Tickets.UpdateStatus(ticket.Id, "Closed"));
+
+        // Without an authorization service nobody may (fail closed); a lead may.
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(await new TicketTaskLinkController(w.Links).As(TestSupport.PlatformAdmin()).Remove(ticket.Id, link.Id, default)).StatusCode);
+        Assert.IsType<NoContentResult>(await w.LinkApi.Remove(ticket.Id, link.Id, default));
+    }
+
     private static World Create(string? databaseName = null)
     {
         var name = databaseName ?? "task-links-" + Guid.NewGuid().ToString("N");
@@ -104,7 +138,8 @@ public class TicketTaskLinkTests
             Hub = hub,
             Tickets = new MaintenanceTicketController(repository, hub, cache).As(User()),
             Board = new TaskBoardController(db, links).As(User()),
-            LinkApi = new TicketTaskLinkController(links).As(User())
+            // A lead: the tests below unblock and unlink open blocking tasks (review r9 A-6 keeps that to leads).
+            LinkApi = new TicketTaskLinkController(links, LinkAuthorization()).As(TestSupport.Caller(null, "tech-1", "technician", HeimdallRoles.GroupLeader))
         };
     }
 
@@ -426,7 +461,7 @@ public class TicketTaskLinkTests
         Assert.Equal(("not blocking", "blocking"), (Text(history[2], "oldValue"), Text(history[2], "newValue")));
 
         // Unlinked by someone else.
-        var other = new TicketTaskLinkController(w.Links).As(User("tech-2"));
+        var other = new TicketTaskLinkController(w.Links, LinkAuthorization()).As(TestSupport.Caller(null, "tech-2", "technician", HeimdallRoles.LeadEngineer));
         Assert.IsType<NoContentResult>(await other.Remove(ticket.Id, link.Id, default));
         var removed = HistoryOf(w, ticket.Id).Last();
         Assert.Equal(TicketTaskLinkService.LinkHistoryField, Text(removed, "field"));
