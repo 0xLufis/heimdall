@@ -28,6 +28,16 @@ public class SecurityReviewR9LowFindingsTests
         return db;
     }
 
+    // ------------------------------------------------------------------ D-5 report exports
+
+    [Fact]
+    public void D5_ReportExports_AreRateLimited()
+    {
+        var limit = typeof(ReportExportController).GetCustomAttribute<EnableRateLimitingAttribute>();
+        Assert.NotNull(limit);
+        Assert.Equal(RateLimitPolicies.Reports, limit!.PolicyName);
+    }
+
     // ------------------------------------------------------------------ D-6 alert acknowledge
 
     [Fact]

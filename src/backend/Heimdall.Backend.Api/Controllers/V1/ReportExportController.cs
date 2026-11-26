@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Heimdall.Backend.Api.Security;
 using Heimdall.Contracts.Configuration;
+using Heimdall.Backend.Api.Security.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Heimdall.Backend.Api.Controllers.V1;
 
@@ -13,6 +15,8 @@ namespace Heimdall.Backend.Api.Controllers.V1;
 [Route("api/v1/[controller]")]
 [Authorize]
 [PlatformModule(PlatformModuleId.Core)]
+// Every export builds its whole answer in memory: limited like the other report endpoints (security review r9 D-5).
+[EnableRateLimiting(RateLimitPolicies.Reports)]
 public class ReportExportController : ControllerBase
 {
     private readonly IReportExportService _exportService;

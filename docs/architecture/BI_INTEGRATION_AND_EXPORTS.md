@@ -12,7 +12,7 @@ Three external reporting mechanisms are specified:
 2. **Grafana**: Infinity JSON datasource plugin integration. The endpoint exists but serves sample series (section 3).
 3. **Microsoft Excel / PowerQuery**: OData v4 style JSON feeds. The endpoints exist with the limits in section 4.
 
-The backend endpoints live in `ReportExportController` and require an authenticated caller (`[Authorize]`).
+The backend endpoints live in `ReportExportController` and require an authenticated caller (`[Authorize]`); every one of them is under the `Reports` rate-limit policy (security review r9 D-5: each builds its whole answer in memory).
 
 ---
 
