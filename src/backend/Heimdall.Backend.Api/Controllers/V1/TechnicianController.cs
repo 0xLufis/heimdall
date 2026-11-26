@@ -251,8 +251,9 @@ public class TechnicianController : ControllerBase
             TechnicianId = absence.TechnicianId,
             TechnicianName = name ?? absence.TechnicianId,
             Reason = absence.Reason,
-            StartDate = absence.StartDate ?? DateTimeOffset.UtcNow,
-            EndDate = absence.EndDate,
+            // Npgsql writes only UTC offsets to timestamptz: a body with "+01:00" used to fail the save with a 500.
+            StartDate = (absence.StartDate ?? DateTimeOffset.UtcNow).ToUniversalTime(),
+            EndDate = absence.EndDate.ToUniversalTime(),
             BackupTechnicianId = string.IsNullOrWhiteSpace(absence.BackupTechnicianId) ? null : absence.BackupTechnicianId,
             BackupTechnicianName = absence.BackupTechnicianName,
             Active = absence.Active,

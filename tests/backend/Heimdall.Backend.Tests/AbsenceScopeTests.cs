@@ -84,4 +84,26 @@ public class AbsenceScopeTests
         Assert.Equal(StatusCodes.Status400BadRequest, StatusOf(await shift.CreateAbsence(Absence("u-nobody"), default)));
         Assert.Equal(StatusCodes.Status201Created, StatusOf(await shift.CreateAbsence(Absence("u-tech"), default)));
     }
+
+    [Fact]
+    public async Task AbsenceDates_WithAnOffset_AreStoredAsUtc()
+    {
+        // PostgreSQL (Npgsql) writes only UTC offsets to timestamptz: "2026-12-09T23:59:59+01:00" from the web app
+        // failed the save with a 500 (review r10). The same instant is stored, in UTC.
+        var factory = await SeedAsync();
+        var shift = Controller(factory, "u-shift", HeimdallRoles.ShiftLeader);
+        var start = new DateTimeOffset(2026, 12, 8, 6, 0, 0, TimeSpan.FromHours(1));
+        var end = new DateTimeOffset(2026, 12, 9, 23, 59, 59, TimeSpan.FromHours(1));
+        var body = Absence("u-tech");
+        body.StartDate = start;
+        body.EndDate = end;
+        var created = Assert.IsType<ShiftAbsence>(Assert.IsType<CreatedAtActionResult>((await shift.CreateAbsence(body, default)).Result).Value);
+        Assert.Equal(TimeSpan.Zero, created.StartDate.Offset);
+        Assert.Equal(TimeSpan.Zero, created.EndDate.Offset);
+        Assert.Equal(start.UtcDateTime, created.StartDate.UtcDateTime);
+        Assert.Equal(end.UtcDateTime, created.EndDate.UtcDateTime);
+
+        var updated = Assert.IsType<ShiftAbsence>(Assert.IsType<OkObjectResult>((await shift.UpdateAbsence(created.Id, body, default)).Result).Value);
+        Assert.Equal(TimeSpan.Zero, updated.EndDate.Offset);
+    }
 }
