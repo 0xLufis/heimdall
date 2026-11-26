@@ -65,11 +65,11 @@ export async function backendRequest<T = unknown>(
 
 /**
  * Server-side JSON call to the .NET backend on behalf of the current user, for BFF routes
- * that need to reshape the request/response (pure pass-throughs should use `proxyToBackend`).
+ * that need to reshape the request/response (the browser calls pure pass-throughs on `/api/v1` itself).
  *
  * Mirrors `backendProxy.ts` security properties:
- * - the bearer token and `X-Organization-Id` come from the Better-Auth session only (a
- *   client-supplied tenant header is never forwarded); 401 without a session;
+ * - the bearer token comes from the Better-Auth session only, and the backend takes the organisation from that
+ *   session (no tenant header is sent); 401 without a session;
  * - the path is validated so it cannot escape `/api/v1`;
  * - backend errors (401/403/404/...) are re-thrown with their status instead of being
  *   swallowed, so the BFF never silently "succeeds" against local state ({@link backendError});
@@ -80,7 +80,7 @@ export async function backendFetch<T = unknown>(event: H3Event, path: string, op
   if (safePath === null || safePath === '') {
     throw createError({ statusCode: 400, statusMessage: 'Invalid backend path.' })
   }
-  // Same caller headers as every other backend call (session bearer + session organisation only).
+  // Same caller headers as every other backend call (the session bearer only).
   const headers = await backendAuthHeaders(event)
   if (!headers.Authorization) {
     throw createError({ statusCode: 401, statusMessage: 'Unauthorized: Authentication required' })

@@ -9,26 +9,16 @@ export default defineEventHandler((event) => {
   const url = getRequestURL(event)
   const pathname = url.pathname.toLowerCase()
 
+  // Only prefixes of BFF routes that still exist (docs/architecture/FRONTEND_AND_PWA.md, "What Nitro still serves").
   if (
     pathname.startsWith('/api/tickets') ||
-    pathname.startsWith('/api/delegations') ||
-    pathname.startsWith('/api/dedications') ||
     pathname.startsWith('/api/terminal/ticket') ||
-    pathname.startsWith('/api/technicians') ||
-    pathname === '/api/tasks' ||
-    pathname.startsWith('/api/tasks/') ||
     pathname.startsWith('/api/integrations/task-trackers')
   ) {
     assertModuleEnabled('ticketing')
-  } else if (
-    pathname.startsWith('/api/inventory') ||
-    pathname.startsWith('/api/parts')
-  ) {
+  } else if (pathname.startsWith('/api/inventory')) {
     assertModuleEnabled('inventory')
-  } else if (
-    pathname.startsWith('/api/telemetry') ||
-    pathname.startsWith('/api/kpi')
-  ) {
+  } else if (pathname.startsWith('/api/telemetry')) {
     assertModuleEnabled('telemetry')
   }
 })

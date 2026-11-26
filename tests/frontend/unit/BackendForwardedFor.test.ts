@@ -117,10 +117,10 @@ describe('backend calls carry it', () => {
     expect(proxied.calls[0]!.headers.get('x-forwarded-for')).toBeNull()
   })
 
-  it('user-session calls: with the session bearer and organisation; nothing at all without a session', async () => {
+  it('user-session calls: with the session bearer (no tenant header); nothing at all without a session', async () => {
     session.value = { session: { token: 'tok-1', activeOrganizationId: 'org-a' } }
     const signedIn = request({ peer: '203.0.113.9', headers: { cookie: 'better-auth.session_token=tok-1.sig', 'x-forwarded-for': '10.9.9.9' }, method: 'GET' })
-    expect(await backendAuthHeaders(signedIn)).toEqual({ Authorization: 'Bearer tok-1', 'X-Organization-Id': 'org-a', 'X-Forwarded-For': '10.9.9.9, 203.0.113.9' })
+    expect(await backendAuthHeaders(signedIn)).toEqual({ Authorization: 'Bearer tok-1', 'X-Forwarded-For': '10.9.9.9, 203.0.113.9' })
     await proxyToBackend(signedIn, 'v1', 'alerts')
     expect(proxied.calls[0]!.headers.get('authorization')).toBe('Bearer tok-1')
     expect(proxied.calls[0]!.headers.get('x-forwarded-for')).toBe('10.9.9.9, 203.0.113.9')

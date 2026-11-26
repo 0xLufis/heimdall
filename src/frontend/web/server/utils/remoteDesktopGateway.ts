@@ -261,9 +261,8 @@ export async function authorizeRemoteDesktop(headers: Headers, controllerId: str
   if (!user?.id || !session?.session?.token) throw new GatewayRefusal(401, 'Authentication required.')
   if (!roleSatisfies(user.role, 'RemoteExecution')) throw new GatewayRefusal(403, 'Remote desktop needs the remote execution permission.')
 
+  // The session bearer only: the backend takes the active organisation from the session itself.
   const backendHeaders: Record<string, string> = { Authorization: `Bearer ${session.session.token}` }
-  const orgId = (session.session as { activeOrganizationId?: string }).activeOrganizationId
-  if (orgId) backendHeaders['X-Organization-Id'] = orgId
 
   let access: { vnc?: unknown; ipAddress?: unknown; hostname?: unknown } | null
   try {

@@ -56,7 +56,7 @@ describe('ticket attachments through the backend', () => {
     ])))
     const upload = calls.find(c => c.opts.method === 'POST')!
     expect(upload.url).toBe(`http://backend.test/api/v1/tickets/${TICKET}/attachments`)
-    expect(upload.opts.headers).toEqual({ Authorization: 'Bearer t', 'X-Organization-Id': 'org-a' })
+    expect(upload.opts.headers).toEqual({ Authorization: 'Bearer t' })
     const sent = (upload.opts.body as FormData).get('file') as File
     expect(sent.name).toBe('leak.png')
     expect(await sent.text()).toBe('PNG')

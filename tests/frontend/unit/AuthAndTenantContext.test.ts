@@ -25,19 +25,6 @@ describe('Auth & Multi-Tenant Context Tests', () => {
     }
   })
 
-  it('injects X-Organization-Id and Authorization token in proxy headers', () => {
-    const sessionToken = 'better-auth-session-xyz'
-    const activeOrgId = 'org-vw-assembly-line-1'
-
-    const headers: Record<string, string | undefined> = {
-      Authorization: sessionToken ? `Bearer ${sessionToken}` : undefined,
-      'X-Organization-Id': activeOrgId || undefined
-    }
-
-    expect(headers.Authorization).toBe('Bearer better-auth-session-xyz')
-    expect(headers['X-Organization-Id']).toBe('org-vw-assembly-line-1')
-  })
-
   it('shows Ctrl as the shortcut modifier outside macOS', async () => {
     const { useShortcuts } = await import('~/composables/useShortcuts')
     const { metaSymbol } = useShortcuts()

@@ -32,7 +32,7 @@ describe('requestSession', () => {
     const [user, headers, org] = await Promise.all([getAuthenticatedUser(e, true), backendAuthHeaders(e), sessionOrganizationId(e)])
     expect(user.id).toBe('u-1')
     expect(headers.Authorization).toBe('Bearer session-token')
-    expect(headers['X-Organization-Id']).toBe('org-1')
+    expect(headers['X-Organization-Id']).toBeUndefined()
     expect(org).toBe('org-1')
     expect(state.getSession).toHaveBeenCalledTimes(1)
   })

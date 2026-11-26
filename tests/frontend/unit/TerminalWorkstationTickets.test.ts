@@ -264,7 +264,7 @@ describe('kiosk tickets from an operator session', () => {
 
     const writes = calls.filter(c => c.opts?.method === 'POST')
     expect(writes.map(c => c.url)).toEqual(['http://backend.test/api/v1/tickets'])
-    expect(writes[0]!.opts.headers).toEqual({ Authorization: 'Bearer sess-token', 'X-Organization-Id': 'org-plant-a' })
+    expect(writes[0]!.opts.headers).toEqual({ Authorization: 'Bearer sess-token' })
     expect(writes[0]!.opts.body).toMatchObject({ alarmCode: 'ERR-MECH-02', tags: expect.stringContaining('TerminalKiosk') })
     expect(res.ticketId).toBe(BACKEND_TICKET.id)
     expect(listCachedTickets(SYSTEM_TICKET_SCOPE)).toHaveLength(1)
@@ -283,7 +283,7 @@ describe('kiosk tickets from an operator session', () => {
     answer = (url) => url.includes('/api/v1/machine/') ? { id: GUID, customIdentifier: 'NV-L1-OP010' } : BACKEND_TICKET
     await post({ stationId: 'NV-L1-OP010', errorCode: 'ERR-MECH-02' }, { cookie: 'better-auth.session_token=sess-token.sig' })
     expect(calls[0]!.url).toBe('http://backend.test/api/v1/machine/NV-L1-OP010')
-    expect(calls[0]!.opts.headers).toEqual({ Authorization: 'Bearer sess-token', 'X-Organization-Id': 'org-plant-a' })
+    expect(calls[0]!.opts.headers).toEqual({ Authorization: 'Bearer sess-token' })
     const write = calls.find(c => c.opts?.method === 'POST')!
     expect(write.opts.body.machineId).toBe(GUID)
   })
@@ -315,7 +315,7 @@ describe('kiosk tickets from an operator session', () => {
     state.session = { user: { id: 'op-1', name: 'Olga Operator', role: 'operator' }, session: { token: 'sess-token', activeOrganizationId: 'org-plant-a' } }
     await post({ stationId: '4e5f0a1b-2c3d-4a6b-8c7d-9e0f1a2b3c4d', errorCode: 'ERR-MECH-02' }, { cookie: 'better-auth.session_token=sess-token.sig', 'idempotency-key': 'k-1' })
     const write = calls.find(c => c.opts?.method === 'POST')!
-    expect(write.opts.headers).toEqual({ Authorization: 'Bearer sess-token', 'X-Organization-Id': 'org-plant-a', 'Idempotency-Key': 'k-1' })
+    expect(write.opts.headers).toEqual({ Authorization: 'Bearer sess-token', 'Idempotency-Key': 'k-1' })
   })
 
   it('keeps the operator\'s note in the ticket it creates as the operator (review terminal-01)', async () => {

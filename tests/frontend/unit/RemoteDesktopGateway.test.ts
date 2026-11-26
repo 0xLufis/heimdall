@@ -58,7 +58,7 @@ describe('gateway authorization and target', () => {
   it('resolves the controller\'s registered endpoint from the backend as the caller', async () => {
     const auth = await authorizeRemoteDesktop(new Headers({ cookie: 'better-auth.session_token=tok.sig' }), PC)
     expect(auth).toMatchObject({ userId: 'u-eng', controllerId: PC, targetUrl: 'ws://10.20.30.40:5901/websockify', connectUrl: 'ws://10.20.30.40:5901/websockify' })
-    expect(backendCalls[0]).toEqual({ url: `http://backend.test/api/v1/ClientPc/${PC}/remote-access`, headers: { Authorization: 'Bearer tok', 'X-Organization-Id': 'org-a' } })
+    expect(backendCalls[0]).toEqual({ url: `http://backend.test/api/v1/ClientPc/${PC}/remote-access`, headers: { Authorization: 'Bearer tok' } })
   })
 
   it('refuses when disabled, without a session, without RemoteExecution, or for a controller the backend hides', async () => {

@@ -141,10 +141,8 @@ export const adminEscalationGuard = createAuthMiddleware(async (ctx: any) => {
   const actorRole = normalizeRole((session.user as any).role)
   // Only engineering administrators depend on the switch, so only their calls read it.
   if (!UNGATED_ADMIN_PATHS.has(path) && userAdministrationNeedsDelegation(actorRole)) {
-    // Read as the caller (bearer + active organisation), like every BFF -> backend call.
+    // Read as the caller (the session bearer; the backend takes the organisation from the session).
     const headers: Record<string, string> = { Authorization: `Bearer ${session.session.token}` }
-    const orgId = (session.session as any)?.activeOrganizationId
-    if (orgId) headers['X-Organization-Id'] = orgId
     const delegationRefusal = evaluateUserAdministrationDelegation(path, actorRole, await fetchAdminRoleDelegation(headers))
     if (delegationRefusal) throw new APIError('FORBIDDEN', { message: delegationRefusal })
   }

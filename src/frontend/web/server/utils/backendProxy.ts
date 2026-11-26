@@ -14,8 +14,9 @@ import { BACKEND_FETCH_TIMEOUT_MS, BACKEND_UNAVAILABLE_MESSAGE, backendError } f
  * - The forwarded path is validated segment-by-segment; `.`/`..`, backslashes, NUL and
  *   percent-encoded separators are rejected so a caller cannot escape the mounted prefix
  *   (e.g. `/api/v1/lua/..%2F..%2Fadmin`).
- * - `X-Organization-Id` is derived from the authenticated Better-Auth session only. A
- *   client-supplied header is never forwarded, so users cannot pivot into another tenant.
+ * - The call runs as the session: its bearer token, from which the backend takes the active organisation
+ *   itself (`BetterAuthHandler`, only while the user is a member). No tenant header is sent, and a
+ *   client-supplied `X-Organization-Id` is dropped (the backend does not read one).
  * - Only idempotent methods (GET/HEAD/OPTIONS) are retried; request bodies are single-use
  *   streams and replaying a POST could duplicate side effects.
  * - Failures are thrown like every backend call's (`backendError`): an invalid path is 400, a backend that
@@ -53,9 +54,10 @@ export function sanitizeProxyPath(rawPath: string | undefined | null): string | 
 }
 
 /**
- * The session bearer and the session's active organisation for backend calls, from the request's one session
- * lookup ({@link requestSession}, shared with the API guard). Without a valid session the raw cookie / bearer
- * token is forwarded as it is, so the backend rejects it (no organisation is sent).
+ * The session bearer and the session's active organisation, from the request's one session lookup
+ * ({@link requestSession}, shared with the API guard). Without a valid session the raw cookie / bearer token is
+ * forwarded as it is, so the backend rejects it. The organisation is for the BFF's own scoping (ticket cache);
+ * the backend reads it from the session.
  */
 async function resolveAuthContext(event: H3Event): Promise<{ token?: string; orgId?: string }> {
   // Synthetic events (internal calls, tests) may carry no request headers at all.
@@ -78,15 +80,14 @@ export async function sessionOrganizationId(event: H3Event): Promise<string | nu
 }
 
 /**
- * Headers that make a backend call run as the caller: the session bearer and the session's
- * active organisation (never a client-supplied tenant header). Empty without a session, so the
- * backend rejects the call instead of treating it as anonymous dev traffic.
+ * Headers that make a backend call run as the caller: the session bearer (the backend takes the active
+ * organisation from that session) and `X-Forwarded-For`. Empty without a session, so the backend rejects the
+ * call instead of treating it as anonymous dev traffic.
  */
 export async function backendAuthHeaders(event: H3Event): Promise<Record<string, string>> {
-  const { token, orgId } = await resolveAuthContext(event)
+  const { token } = await resolveAuthContext(event)
   const headers: Record<string, string> = {}
   if (token) headers.Authorization = `Bearer ${token}`
-  if (orgId) headers['X-Organization-Id'] = orgId
   // Only with a session: without one the result stays empty and the backend rejects the call.
   if (token) Object.assign(headers, forwardedForHeaders(event))
   return headers

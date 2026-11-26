@@ -63,7 +63,7 @@ describe('ticket comments are stored by the backend', () => {
     }))
     const post = calls.find(c => c.method === 'POST')!
     expect(post.url).toBe(`/api/v1/tickets/${ID}/comments`)
-    expect(post.headers).toEqual({ Authorization: 'Bearer tok', 'X-Organization-Id': 'org-a' })
+    expect(post.headers).toEqual({ Authorization: 'Bearer tok' })
     // Only the content; the author is the backend's caller, never the body's.
     expect(post.body).toEqual({ content: 'Status Open → InProgress' })
     expect(res.comment).toMatchObject({ id: 'c-2', authorName: 'Tess Tech', authorUserId: 'u-tech', transition: { toStatus: 'InProgress' } })

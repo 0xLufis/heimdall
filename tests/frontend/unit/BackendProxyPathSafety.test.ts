@@ -101,7 +101,8 @@ describe('proxyToBackend (user session)', () => {
       expect(response.status).toBe(200)
       expect(target).toMatch(/\/api\/v1\/tickets\/machine-raised$/)
       expect(seen!.get('authorization')).toBe('Bearer tok-1')
-      expect(seen!.get('x-organization-id')).toBe('org-1')
+      // No tenant header: the backend takes the organisation from the session the bearer names.
+      expect(seen!.get('x-organization-id')).toBeNull()
       for (const header of ['cookie', 'x-heimdall-agent-key', 'x-heimdall-machine-identifier', 'x-heimdall-service-key', 'x-api-key', 'x-extension-key']) {
         expect(seen!.get(header), header).toBeNull()
       }

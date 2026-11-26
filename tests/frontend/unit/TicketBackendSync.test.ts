@@ -41,7 +41,7 @@ describe('BFF -> backend calls run as the caller', () => {
 
   it('derives the bearer and tenant from the session, never from client headers', async () => {
     const headers = await backendAuthHeaders(requestEvent({ cookie: 'better-auth.session_token=tok-123.signature', 'x-organization-id': 'org-somebody-else' }))
-    expect(headers).toEqual({ Authorization: 'Bearer tok-123', 'X-Organization-Id': 'org-line-01' })
+    expect(headers).toEqual({ Authorization: 'Bearer tok-123' })
   })
 
   it('maps escalation handover states to the backend enum numbers', () => {
@@ -82,7 +82,7 @@ describe('BFF -> backend calls run as the caller', () => {
     expect(calls.find(c => c.method === 'PUT')!.body.escalationHandoverState).toBe(0)
     for (const call of calls) {
       expect(call.headers.Authorization, `${call.method} ${call.url}`).toBe('Bearer tok-123')
-      expect(call.headers['X-Organization-Id'], `${call.method} ${call.url}`).toBe('org-line-01')
+      expect(call.headers['X-Organization-Id'], `${call.method} ${call.url}`).toBeUndefined()
     }
   })
 
@@ -231,7 +231,7 @@ describe('POST /api/tickets creates in the backend first', () => {
     expect(calls).toHaveLength(1)
     expect(calls[0].url).toMatch(/\/api\/v1\/tickets$/)
     expect(calls[0].opts.method).toBe('POST')
-    expect(calls[0].opts.headers).toEqual({ Authorization: 'Bearer tok-123', 'X-Organization-Id': 'org-line-01' })
+    expect(calls[0].opts.headers).toEqual({ Authorization: 'Bearer tok-123' })
     const sent = calls[0].opts.body
     expect(sent.id).toBeUndefined()
     expect(sent.pendingReason).toBe(1)

@@ -103,7 +103,7 @@ describe('ticket routes read as the caller', () => {
     expect(listB.tickets.map((t: MaintenanceTicket) => t.id)).toEqual([TICKET_B])
 
     vi.stubGlobal('$fetch', vi.fn(async (_url: string, opts: any) => {
-      expect(opts.headers['X-Organization-Id']).toBe(ORG_A)
+      expect(opts.headers.Authorization).toBe(`Bearer tok-${ORG_A}`)
       return backendRows([TICKET_A, ORG_A])
     }))
     const listA: any = await listHandler(requestAs(ORG_A))
