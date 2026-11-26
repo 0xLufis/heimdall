@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import UsePartModal from '../../../src/frontend/web/app/components/inventory/UsePartModal.vue'
 import AssetTemplatesManager from '../../../src/frontend/web/app/components/inventory/AssetTemplatesManager.vue'
 import MachineDocumentImportModal from '../../../src/frontend/web/app/components/inventory/MachineDocumentImportModal.vue'
@@ -127,19 +127,24 @@ describe('Parts Inventory UI & Component Integration Tests', () => {
   // UsePartModal Tests
   // -------------------------------------------------------------------------
   describe('UsePartModal.vue', () => {
-    it('renders with part summary and mandatory cost center indicators', () => {
+    // The sheet is a real dialog (r9 A5): its content is rendered into the document body.
+    it('renders with part summary and mandatory cost center indicators', async () => {
       const wrapper = mount(UsePartModal, {
         props: {
           open: true,
           part: mockPart
-        }
+        },
+        attachTo: document.body
       })
+      await flushPromises()
 
-      expect(wrapper.text()).toContain('Use Part / Consume from Stock')
-      expect(wrapper.text()).toContain('IPC-1001')
-      expect(wrapper.text()).toContain('Production Line')
-      expect(wrapper.text()).toContain('Project Identifier')
-      expect(wrapper.text()).toContain('Department')
+      const text = document.body.textContent || ''
+      expect(text).toContain('Use Part / Consume from Stock')
+      expect(text).toContain('IPC-1001')
+      expect(text).toContain('Production Line')
+      expect(text).toContain('Project Identifier')
+      expect(text).toContain('Department')
+      wrapper.unmount()
     })
 
     it('requires at least one mandatory cost center field before allowing submission', async () => {
@@ -147,17 +152,22 @@ describe('Parts Inventory UI & Component Integration Tests', () => {
         props: {
           open: true,
           part: mockPart
-        }
+        },
+        attachTo: document.body
       })
+      await flushPromises()
 
       // Try submitting without any cost center fields
-      const submitBtn = wrapper.findAll('button').find(b => b.text().includes('Confirm Use Part'))
-      expect(submitBtn?.attributes('disabled')).toBeDefined()
+      const submitBtn = () => [...document.body.querySelectorAll('button')].find(b => b.textContent?.includes('Confirm Use Part'))
+      expect(submitBtn()?.hasAttribute('disabled')).toBe(true)
 
       // Providing at least one cost center (e.g. project) enables submission (OR relation)
-      const projectInput = wrapper.find('input[placeholder*="PRJ-2026"]')
-      await projectInput.setValue('PRJ-2026-TEST')
-      expect(submitBtn?.attributes('disabled')).toBeUndefined()
+      const projectInput = document.body.querySelector<HTMLInputElement>('input[placeholder*="PRJ-2026"]')!
+      projectInput.value = 'PRJ-2026-TEST'
+      projectInput.dispatchEvent(new Event('input'))
+      await flushPromises()
+      expect(submitBtn()?.hasAttribute('disabled')).toBe(false)
+      wrapper.unmount()
     })
   })
 

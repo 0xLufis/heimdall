@@ -65,7 +65,8 @@ export function toInventoryPart(raw: BackendInventoryItem, currency = 'EUR'): In
   const metadata = (raw.metadata || {}) as Record<string, unknown>
   const quantity = isStock ? Number(raw.stockQuantity ?? 0) : 1
   const minQuantity = isStock ? Number(raw.minStockThreshold ?? 0) : 0
-  const priceEur = raw.costInHUF ? Math.round(raw.costInHUF / HUF_PER_EUR) : 0
+  // To the cent: the backend stores HUF (EUR x 400), so 12.50 EUR is 5000 HUF and reads back as 12.50, not 13.
+  const priceEur = raw.costInHUF ? Math.round((raw.costInHUF / HUF_PER_EUR) * 100) / 100 : 0
   const rate = EUR_RATES[currency] ?? 1
   const machineLabel = text(raw.machine?.customIdentifier) || text(raw.machine?.name)
 

@@ -58,3 +58,37 @@ export function stockLevelLabel(part: StockLevelSource): string {
   const level = stockLevelOf(part)
   return level === 'out_of_stock' ? 'Depleted' : level === 'low_stock' ? 'Low' : 'Optimal'
 }
+
+export interface PartStateSource {
+  condition?: string | null
+  operationalState?: string | null
+}
+
+/**
+ * The part page's condition badge from the backend's lifecycle condition and status (r9: a scrapped part used to
+ * read "Verified"). Null when the part reports neither.
+ */
+export function partStateBadge(part: PartStateSource | null | undefined): { label: string; tone: 'ok' | 'warn' | 'bad' } | null {
+  if (!part) return null
+  switch (String(part.condition || '').toLowerCase()) {
+    case 'scrap': return { label: 'Scrapped', tone: 'bad' }
+    case 'obsolete': return { label: 'Obsolete', tone: 'bad' }
+    case 'donor': return { label: 'Donor (parts source)', tone: 'warn' }
+  }
+  if (part.operationalState === 'broken') return { label: 'Broken / decommissioned', tone: 'bad' }
+  if (part.operationalState === 'in_service') return { label: 'Under repair', tone: 'warn' }
+  switch (String(part.condition || '').toLowerCase()) {
+    case 'new': return { label: 'New', tone: 'ok' }
+    case 'used': return { label: 'Used', tone: 'ok' }
+  }
+  return null
+}
+
+/** The class a part was registered with: its sub-class ("Spare Part") with the item class, else the item class. */
+export function partClassLabel(part: { category?: string | null; subCategory?: string | null; itemType?: string | null } | null | undefined): string {
+  if (!part) return '—'
+  const base = part.category || part.itemType || ''
+  const sub = (part.subCategory || '').trim()
+  if (sub && base && sub.toLowerCase() !== base.toLowerCase() && !/^(hardware|software)(component|asset)?$/i.test(sub)) return `${sub} (${base})`
+  return base || sub || '—'
+}

@@ -170,11 +170,14 @@ export function usePartsInventory() {
       body: { items, actor: getActor() }
     }), refreshLoadedParts)).parts
 
-  /** Uses up stock against a mandatory cost center. */
-  const usePart = (partId: string, costCenter: PartUsageCostCenter, quantity: number = 1) =>
+  /**
+   * Uses up stock against a mandatory cost center; `machineId`: the station the part goes into (a serialized part is
+   * then installed there, and the movement names it in the ledger).
+   */
+  const usePart = (partId: string, costCenter: PartUsageCostCenter, quantity: number = 1, machineId?: string) =>
     tracked(() => $fetch<PartRecordResponse>(`/api/inventory/parts/${partId}/use`, {
       method: 'POST',
-      body: { costCenter, quantity, actor: getActor() }
+      body: { costCenter, quantity, actor: getActor(), ...(machineId ? { machineId } : {}) }
     }), refreshLoadedParts)
 
   /** Condition and operational state. */
@@ -360,7 +363,10 @@ export function usePartsInventory() {
   const formatCurrency = (val: number, currency: string = activeCurrency.value) => {
     if (val === undefined || val === null) return '0'
     const locale = currency === 'HUF' ? 'hu-HU' : currency === 'USD' ? 'en-US' : 'de-DE'
-    return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(val)
+    // Whole amounts without decimals; an amount with cents shows them (12.50 is "12,50", not "13").
+    const hasCents = currency !== 'HUF' && Math.round(Math.abs(val) * 100) % 100 !== 0
+    const digits = hasCents ? 2 : 0
+    return new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(val)
   }
 
   return {

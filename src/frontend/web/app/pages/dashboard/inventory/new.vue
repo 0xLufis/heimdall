@@ -46,6 +46,7 @@ const navigate = (path: string) => {
 
 const {
   templates,
+  indexedFields,
   fetchTemplates,
   fetchIndexedFields,
   logPart,
@@ -80,21 +81,15 @@ const singleForm = ref({
   condition: 'new' as 'new' | 'used' | 'donor' | 'obsolete' | 'scrap',
   operationalState: 'working' as 'working' | 'in_service' | 'evaluation' | 'broken',
   serialNumber: '',
-  location: 'Crib A - Shelf 02',
+  // Every value starts empty: the examples are placeholders, never values a hurried user saves (r9 B1).
+  location: '',
   quantity: 1,
   minSafetyStock: 2,
   maxSafetyStock: 10,
-  manufacturerName: 'Generic OEM',
-  supplierName: 'Phoenix Contact Fast Supply',
-  leadTimeDays: 7,
-  purchasePrice: 450,
-  costCenter: 'CC-PROD-LINE-01',
-  specs: [
-    { key: 'Voltage', value: '24V DC' },
-    { key: 'Torque', value: '15 Nm' },
-    { key: 'Form Factor', value: 'DIN Rail 35mm' },
-    { key: 'Ingress Protection', value: 'IP67' }
-  ] as Array<{ key: string; value: string }>,
+  manufacturerName: '',
+  supplierName: '',
+  purchasePrice: undefined as number | undefined,
+  specs: [] as Array<{ key: string; value: string }>,
   schemaValues: {} as Record<string, any>
 })
 
@@ -119,7 +114,7 @@ const singleErrors = computed(() => {
   if (singleForm.value.minSafetyStock < 0) {
     errors.minSafetyStock = 'Safety stock cannot be negative.'
   }
-  if (singleForm.value.purchasePrice < 0) {
+  if ((singleForm.value.purchasePrice ?? 0) < 0) {
     errors.purchasePrice = 'Purchase price cannot be negative.'
   }
   if (singleForm.value.trackingType === 'serialized' && !singleForm.value.serialNumber.trim()) {
@@ -261,13 +256,15 @@ const handleSubmitSingle = async () => {
       condition: singleForm.value.condition,
       operationalState: singleForm.value.operationalState,
       location: singleForm.value.location.trim(),
+      // Euro and cents as typed (12.50 stays 12.50).
       priceEur: Number(singleForm.value.purchasePrice) || 0,
       estimatedResellPriceEur: Number(singleForm.value.purchasePrice) || 0,
       quantity: Number(singleForm.value.quantity) || 1,
       minQuantity: Number(singleForm.value.minSafetyStock) || 1,
       maxQuantity: Number(singleForm.value.maxSafetyStock) || 10,
-      manufacturer: { name: singleForm.value.manufacturerName.trim() || 'OEM' },
-      supplier: { name: singleForm.value.supplierName.trim() || 'Direct Vendor' },
+      // Only what was entered: no stand-in manufacturer or supplier name (the BFF matches registered ones by name).
+      ...(singleForm.value.manufacturerName.trim() ? { manufacturer: { name: singleForm.value.manufacturerName.trim() } } : {}),
+      ...(singleForm.value.supplierName.trim() ? { supplier: { name: singleForm.value.supplierName.trim() } } : {}),
       serialNumber: singleForm.value.trackingType === 'serialized' ? singleForm.value.serialNumber.trim() : undefined,
       tags: [singleForm.value.classification.toLowerCase().replace(' ', '-')],
       createdAt: new Date().toISOString(),
@@ -276,7 +273,8 @@ const handleSubmitSingle = async () => {
 
     const created = await logPart(payload)
     toast.success(`Asset "${payload.name}" (${created?.customIdentifier || payload.customIdentifier}) successfully ingested!`)
-    navigate('/dashboard/inventory')
+    // The new part's page, where stock, installation and history continue (r9 E6); the list when no id came back.
+    navigate(created?.id ? `/dashboard/inventory/${encodeURIComponent(created.id)}` : '/dashboard/inventory')
   } catch (caught) {
     const err = asFetchError(caught)
     console.error('Failed to log part:', caught)
@@ -469,8 +467,7 @@ const handleSubmitBatch = async () => {
 }
 
 onMounted(async () => {
-  generateSku()
-  generateSerialNumber()
+  // No identifier or serial number is made up on load: Generate is a deliberate click.
   await Promise.all([
     fetchTemplates(),
     fetchIndexedFields()
@@ -760,6 +757,10 @@ onMounted(async () => {
               </Button>
             </div>
 
+            <p class="text-2xs text-amber-700 dark:text-amber-300" data-testid="intake-specs-not-stored">
+              The registry does not store specifications yet: what you enter here helps you fill in the form but is not saved with the part.
+            </p>
+
             <div class="space-y-2.5">
               <div
                 v-for="(spec, index) in singleForm.specs"
@@ -829,7 +830,7 @@ onMounted(async () => {
 
             <!-- Storage Crib / Bin Location -->
             <div class="space-y-1.5">
-              <Label class="text-xs font-bold text-foreground">Storage Location (Crib / Bin) *</Label>
+              <Label class="text-xs font-bold text-foreground">Storage Location (Crib / Bin)</Label>
               <Input
                 v-model="singleForm.location"
                 placeholder="e.g. Crib A - Shelf 02 / Bin 14"
@@ -837,7 +838,7 @@ onMounted(async () => {
               />
               <div class="flex flex-wrap gap-1.5 pt-1">
                 <button
-                  v-for="loc in ['Crib A - Bin 12', 'Crib B - Bin 04', 'Floor Buffer - Cell 01', 'High-Bay Rack 03']"
+                  v-for="loc in indexedFields.locations.slice(0, 6)"
                   :key="loc"
                   type="button"
                   @click="singleForm.location = loc"
@@ -888,31 +889,39 @@ onMounted(async () => {
               <span>Procurement & Commercial Valuation</span>
             </h3>
 
-            <!-- Supplier / Vendor -->
+            <!-- Manufacturer and supplier: matched to the registered ones by name; an unknown name is not saved -->
             <div class="space-y-1.5">
-              <Label class="text-xs font-bold text-foreground">Supplier / Vendor</Label>
+              <Label for="intake-manufacturer" class="text-xs font-bold text-foreground">Manufacturer</Label>
               <Input
-                v-model="singleForm.supplierName"
-                placeholder="e.g. Phoenix Contact, Siemens AG, Festo"
+                id="intake-manufacturer"
+                v-model="singleForm.manufacturerName"
+                list="intake-manufacturers"
+                placeholder="e.g. Siemens AG, Festo"
                 class="text-xs"
+                data-testid="intake-manufacturer"
               />
+              <datalist id="intake-manufacturers">
+                <option v-for="m in indexedFields.manufacturers" :key="m" :value="m" />
+              </datalist>
             </div>
 
-            <!-- Lead Time Days -->
             <div class="space-y-1.5">
-              <Label class="text-xs font-bold text-foreground flex items-center justify-between">
-                <span>Procurement Lead Time</span>
-                <span class="font-mono text-2xs text-muted-foreground">{{ singleForm.leadTimeDays }} days</span>
-              </Label>
-              <div class="flex items-center gap-2">
-                <Input
-                  v-model.number="singleForm.leadTimeDays"
-                  type="number"
-                  :min="1"
-                  class="font-mono text-xs w-28"
-                />
-                <span class="text-xs text-muted-foreground">business days for replenishment</span>
-              </div>
+              <Label for="intake-supplier" class="text-xs font-bold text-foreground">Supplier / Vendor</Label>
+              <Input
+                id="intake-supplier"
+                v-model="singleForm.supplierName"
+                list="intake-suppliers"
+                placeholder="e.g. Phoenix Contact, Siemens AG, Festo"
+                class="text-xs"
+                data-testid="intake-supplier"
+              />
+              <datalist id="intake-suppliers">
+                <option v-for="sup in indexedFields.suppliers" :key="sup" :value="sup" />
+              </datalist>
+              <p class="text-2xs text-muted-foreground">
+                Pick a registered manufacturer and supplier; a name that is not registered is not saved
+                (suppliers are added on the Suppliers page, where their lead time is kept too).
+              </p>
             </div>
 
             <!-- Purchase Price & Live Currency Conversion -->
@@ -942,6 +951,7 @@ onMounted(async () => {
                     :min="0"
                     step="0.01"
                     placeholder="0.00"
+                    aria-label="Unit purchase price in euro"
                     class="pl-7 font-mono text-xs font-bold"
                   />
                 </div>

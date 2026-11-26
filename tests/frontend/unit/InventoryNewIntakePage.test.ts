@@ -200,6 +200,8 @@ describe('Inventory New Intake Page (/dashboard/inventory/new)', () => {
 
     const macInput = wrapper.findAll('input').find(i => /MAC Address/i.test(i.attributes('placeholder') || ''))
     if (macInput) await macInput.setValue('00:1B:1B:00:00:01')
+    // A serialized unit needs its real serial number: none is made up on load (r9 B1).
+    await wrapper.findAll('input').find(i => i.attributes('placeholder')?.includes('SN-2026-94812'))!.setValue('SN-REAL-2')
     await wrapper.findAll('button').find(b => b.text().includes('Ingest Asset to Registry'))!.trigger('click')
     await wrapper.vm.$nextTick()
 
@@ -217,8 +219,11 @@ describe('Inventory New Intake Page (/dashboard/inventory/new)', () => {
     const skuInput = inputs.find(i => i.attributes('placeholder')?.includes('HW-1042'))
     const nameInput = inputs.find(i => i.attributes('placeholder')?.includes('KUKA'))
 
+    const serialInput = inputs.find(i => i.attributes('placeholder')?.includes('SN-2026-94812'))
     if (skuInput) await skuInput.setValue('HW-9988')
     if (nameInput) await nameInput.setValue('Precision Servomotor Cell 1')
+    // No serial number is made up on load (r9 B1): a serialized unit needs the real one.
+    if (serialInput) await serialInput.setValue('SN-REAL-1')
     await wrapper.vm.$nextTick()
 
     // Find and trigger Ingest Asset button
@@ -227,6 +232,30 @@ describe('Inventory New Intake Page (/dashboard/inventory/new)', () => {
     await submitBtn?.trigger('click')
 
     expect(mockLogPart).toHaveBeenCalled()
-    expect(mockPush).toHaveBeenCalledWith('/dashboard/inventory')
+    await new Promise(r => setTimeout(r, 0))
+    // The new part's page, not the list (r9 E6).
+    expect(mockPush).toHaveBeenCalledWith('/dashboard/inventory/prt-new-1')
+  })
+
+  it('starts empty: no made-up location, supplier, price, specifications, identifier or serial number (r9 B1)', async () => {
+    const wrapper = createWrapper()
+    await wrapper.vm.$nextTick()
+    const values = wrapper.findAll('input').map(i => (i.element as HTMLInputElement).value)
+    for (const invented of ['Crib A - Shelf 02', 'Phoenix Contact Fast Supply', '450', '24V DC', 'DIN Rail 35mm', 'Generic OEM']) {
+      expect(values).not.toContain(invented)
+    }
+    expect(values.some(v => /^SN-\d{4}-\d{6}$/.test(v) || /^(HW|SW|SP)-\d{4}$/.test(v))).toBe(false)
+    expect(wrapper.find('[data-testid="intake-specs-not-stored"]').exists()).toBe(true)
+
+    const inputs = wrapper.findAll('input')
+    await inputs.find(i => i.attributes('placeholder')?.includes('HW-1042'))!.setValue('NOZ-08')
+    await inputs.find(i => i.attributes('placeholder')?.includes('KUKA'))!.setValue('Nozzle 0.8 mm')
+    await inputs.find(i => i.attributes('placeholder')?.includes('SN-2026-94812'))!.setValue('SN-1')
+    await wrapper.findAll('button').find(b => b.text().includes('Ingest Asset to Registry'))!.trigger('click')
+    const payload = mockLogPart.mock.calls[0]![0]
+    expect(payload.manufacturer).toBeUndefined()
+    expect(payload.supplier).toBeUndefined()
+    expect(payload.location).toBe('')
+    expect(payload.priceEur).toBe(0)
   })
 })

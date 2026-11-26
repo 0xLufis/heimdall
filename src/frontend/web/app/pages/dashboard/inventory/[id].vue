@@ -17,12 +17,18 @@ import {
   ArrowUpCircle,
   Edit3,
   Send,
-  AlertTriangle
+  AlertTriangle,
+  Boxes,
+  Factory
 } from 'lucide-vue-next'
 import RemoteQuickViewModal from '~/components/controllers/RemoteQuickViewModal.vue'
 import EditPartModal from '~/components/inventory/EditPartModal.vue'
 import UsePartModal from '~/components/inventory/UsePartModal.vue'
 import PartAuditLogDrawer from '~/components/inventory/PartAuditLogDrawer.vue'
+import AdjustStockDialog from '~/components/inventory/AdjustStockDialog.vue'
+import InstallOnStationDialog from '~/components/inventory/InstallOnStationDialog.vue'
+import { partStateBadge, partClassLabel } from '~/utils/stockLevel'
+import { fetchErrorMessage } from '~/utils/fetchError'
 import { useInventoryLive } from '~/composables/useInventoryLive'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
@@ -48,8 +54,20 @@ const remoteTargetController = ref<any>(null)
 const showEditModal = ref(false)
 const showUseModal = ref(false)
 const showAuditDrawer = ref(false)
+const showAdjustDialog = ref(false)
+const showInstallDialog = ref(false)
 
-const { formatCurrency, usePart, fetchAuditLogs, auditLogs } = usePartsInventory()
+/** Bulk stock can be adjusted; a serialized part that is not installed, scrapped or decommissioned can be installed. */
+const canAdjustStock = computed(() => component.value?.trackingType === 'bulk')
+const canInstall = computed(() => {
+  const c = component.value
+  if (!c || c.trackingType !== 'serialized') return false
+  if (c.linkedMachineId || c.machineId) return false
+  return !['scrap', 'obsolete'].includes(String(c.condition || '')) && c.operationalState !== 'broken'
+})
+const stateBadge = computed(() => partStateBadge(component.value))
+
+const { formatCurrency, usePart, serializeOnUse, fetchAuditLogs, auditLogs } = usePartsInventory()
 
 const openAudit = async () => {
   try {
@@ -99,32 +117,44 @@ const openRemoteForPc = (pc: any) => {
   isRemoteModalOpen.value = true
 }
 
-const handleSaveEdit = async (updatedItem: any) => {
-  try {
-    // The BFF maps the page fields onto the backend item (identifier vs. display name, stock).
-    await $fetch(`/api/inventory/parts/${id}/edit`, {
-      method: 'PUT',
-      body: updatedItem
-    })
-    showEditModal.value = false
-    toast.success('Asset updated successfully')
-    await fetchData()
-  } catch (e) {
-    console.error('Error updating inventory item:', e)
-    toast.error('Failed to update asset')
-  }
+/**
+ * The edit sheet saved the part itself (and shows its own error, staying open, when that failed): the page only
+ * reloads. It used to save a second time here, and a failure of that second request was reported after the sheet
+ * had already closed as if saved.
+ */
+const handleSaveEdit = async () => {
+  toast.success('Asset updated successfully')
+  await fetchData()
 }
 
+/** Use part: the chosen station goes with the movement; the sheet closes only once the server took it. */
 const handlePartUsed = async (data: any) => {
   try {
-    await usePart(id, data.costCenter, data.quantity)
+    if (data.isSerializeOnUse) {
+      // One unit of the bulk stock becomes its own serialized part (installed on the station when one was chosen).
+      await serializeOnUse(id, {
+        machineId: data.machineId,
+        machineName: data.machineName,
+        serialNumber: data.serialNumber,
+        justification: data.justification,
+        costCenter: data.costCenter,
+        wbsElement: data.wbsElement
+      })
+    } else {
+      await usePart(id, data.costCenter, data.quantity, data.machineId)
+    }
     showUseModal.value = false
     toast.success('Part dispatched successfully')
     await fetchData()
   } catch (e) {
     console.error('Error dispatching part:', e)
-    toast.error('Failed to dispatch part')
+    toast.error(fetchErrorMessage(e, 'Failed to dispatch part'))
   }
+}
+
+async function afterStockChange(message: string) {
+  toast.success(message)
+  await fetchData()
 }
 
 const { onInventoryUpdate } = useInventoryLive()
@@ -169,6 +199,30 @@ onMounted(fetchData)
         </Button>
 
         <Button
+          v-if="canAdjustStock"
+          variant="outline"
+          size="sm"
+          @click="showAdjustDialog = true"
+          class="h-8 text-xs gap-1.5 cursor-pointer"
+          data-testid="part-adjust-stock"
+        >
+          <Boxes class="h-3.5 w-3.5" />
+          <span>Adjust stock</span>
+        </Button>
+
+        <Button
+          v-if="canInstall"
+          variant="outline"
+          size="sm"
+          @click="showInstallDialog = true"
+          class="h-8 text-xs gap-1.5 cursor-pointer"
+          data-testid="part-install"
+        >
+          <Factory class="h-3.5 w-3.5" />
+          <span>Install on a station</span>
+        </Button>
+
+        <Button
           size="sm"
           :disabled="!component"
           @click="showEditModal = true"
@@ -198,8 +252,17 @@ onMounted(fetchData)
                     <span class="font-mono text-xs text-cyan-400 font-bold">
                       {{ component.customIdentifier || component.id }}
                     </span>
-                    <Badge variant="outline" class="text-xs px-2 py-0.5 font-mono">
-                      {{ component.category || component.itemType || 'Hardware' }}
+                    <Badge variant="outline" class="text-xs px-2 py-0.5 font-mono" data-testid="part-class">
+                      {{ partClassLabel(component) }}
+                    </Badge>
+                    <Badge
+                      v-if="stateBadge"
+                      variant="outline"
+                      class="text-xs px-2 py-0.5"
+                      :class="stateBadge.tone === 'bad' ? 'border-rose-500/40 text-rose-700 dark:text-rose-300 bg-rose-500/10' : stateBadge.tone === 'warn' ? 'border-amber-500/40 text-amber-700 dark:text-amber-300 bg-amber-500/10' : ''"
+                      data-testid="part-state"
+                    >
+                      {{ stateBadge.label }}
                     </Badge>
                   </div>
                   <h1 class="text-2xl font-semibold text-foreground tracking-tight mt-1">
@@ -214,30 +277,30 @@ onMounted(fetchData)
             <div class="grid grid-cols-2 md:grid-cols-4 gap-4 pt-3 border-t border-border/50">
               <div class="space-y-1">
                 <span class="text-2xs font-mono text-muted-foreground">Manufacturer</span>
-                <div class="text-xs font-bold text-foreground truncate">
-                  {{ component.manufacturer?.name || component.manufacturer || 'OEM Standard' }}
+                <div class="text-xs font-bold text-foreground truncate" data-testid="part-manufacturer">
+                  {{ (component.manufacturer?.name && component.manufacturer.name !== 'Unknown') ? component.manufacturer.name : 'Not set' }}
                 </div>
               </div>
 
               <div class="space-y-1">
                 <span class="text-2xs font-mono text-muted-foreground">Location</span>
                 <div class="text-xs font-bold text-foreground truncate">
-                  {{ component.location || component.storageLocation || 'Warehouse Central' }}
+                  {{ component.location || component.storageLocation || 'Not set' }}
                 </div>
               </div>
 
               <div class="space-y-1">
                 <span class="text-2xs font-mono text-muted-foreground">Stock Quantity</span>
-                <div class="text-xs font-bold font-mono text-emerald-400">
-                  {{ component.quantity ?? component.stockQuantity ?? 1 }} Units
+                <div class="text-xs font-bold font-mono text-emerald-400" data-testid="part-quantity">
+                  {{ component.quantity ?? component.stockQuantity ?? '—' }} {{ (component.quantity ?? component.stockQuantity) === 1 ? 'Unit' : 'Units' }}
                 </div>
               </div>
 
               <div class="space-y-1">
-                <span class="text-2xs font-mono text-muted-foreground">Operational State</span>
-                <div class="flex items-center gap-1.5">
-                  <span class="size-2 rounded-full bg-emerald-500" />
-                  <span class="text-xs font-semibold text-emerald-400">Verified</span>
+                <span class="text-2xs font-mono text-muted-foreground">Condition</span>
+                <div class="flex items-center gap-1.5" data-testid="part-condition">
+                  <span class="size-2 rounded-full" :class="stateBadge?.tone === 'bad' ? 'bg-rose-500' : stateBadge?.tone === 'warn' ? 'bg-amber-500' : 'bg-emerald-500'" />
+                  <span class="text-xs font-semibold">{{ stateBadge?.label || 'Not reported' }}</span>
                 </div>
               </div>
             </div>
@@ -255,22 +318,19 @@ onMounted(fetchData)
             <div class="flex justify-between items-baseline border-b border-border pb-3">
               <span class="text-xs text-muted-foreground">Unit Asset Value</span>
               <div class="text-xl font-semibold font-mono text-foreground">
-                €{{ formatCurrency(component.priceEur ?? component.unitPrice ?? 0, 'EUR') }}
+                <template v-if="component.priceEur">€{{ formatCurrency(component.priceEur, 'EUR') }}</template>
+                <span v-else class="text-sm text-muted-foreground">Not set</span>
               </div>
             </div>
 
             <div class="space-y-2 text-xs font-mono">
               <div class="flex justify-between">
-                <span class="text-muted-foreground">Cost Center:</span>
-                <span class="text-foreground font-semibold">{{ component.costCenter || 'C-100 Operations' }}</span>
-              </div>
-              <div class="flex justify-between">
                 <span class="text-muted-foreground">Serial Number:</span>
                 <span class="text-cyan-400 font-semibold">{{ component.serialNumber || 'Unserialized' }}</span>
               </div>
               <div class="flex justify-between">
-                <span class="text-muted-foreground">Technology:</span>
-                <span class="text-foreground">{{ component.technology || 'Automation' }}</span>
+                <span class="text-muted-foreground">Supplier:</span>
+                <span class="text-foreground">{{ component.supplier?.name && component.supplier.name !== 'Unknown' ? component.supplier.name : 'Not set' }}</span>
               </div>
             </div>
           </CardContent>
@@ -336,7 +396,7 @@ onMounted(fetchData)
                 class="flex items-center gap-2 p-2.5 rounded-lg bg-muted/40 border border-border hover:border-primary/50 text-xs font-mono text-foreground"
                 title="Open the station this part is installed on"
               >
-                <span class="truncate">{{ component.machineName || component.machineId || component.linkedMachineId }}</span>
+                <span class="truncate">{{ component.machineName || component.linkedMachineName || component.machineId || component.linkedMachineId }}</span>
               </NuxtLink>
               <div v-else class="p-2.5 rounded-lg bg-muted/20 border border-border text-xs font-mono text-muted-foreground">
                 Not installed on a machine
@@ -405,7 +465,20 @@ onMounted(fetchData)
       :part="component"
       @update:open="showEditModal = $event"
       @updated="handleSaveEdit"
-      @edited="handleSaveEdit"
+    />
+
+    <AdjustStockDialog
+      :open="showAdjustDialog"
+      :part="component"
+      @update:open="showAdjustDialog = $event"
+      @adjusted="afterStockChange('Stock adjusted')"
+    />
+
+    <InstallOnStationDialog
+      :open="showInstallDialog"
+      :part="component"
+      @update:open="showInstallDialog = $event"
+      @installed="afterStockChange('Part installed on the station')"
     />
 
     <UsePartModal
