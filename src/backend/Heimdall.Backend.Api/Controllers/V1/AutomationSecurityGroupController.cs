@@ -111,6 +111,12 @@ public class AutomationSecurityGroupController : ControllerBase
         SecurityGroupMapping mapping;
         if (existing == null)
         {
+            // An organisation's key manages the groups its organisation already maps (security review r10 A3-7).
+            if (keyOrganizationId != null
+                && await SecurityGroupMappingRules.RefuseUnownedGroupAsync(db, keyOrganizationId, candidate.IdentityProvider, candidate.GroupIdentifier, null, cancellationToken) is { } unowned)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied, unowned));
+            }
             mapping = candidate;
             mapping.Id = Guid.NewGuid();
             mapping.CreatedAt = mapping.UpdatedAt = now;

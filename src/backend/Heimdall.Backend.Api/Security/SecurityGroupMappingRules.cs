@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Heimdall.Contracts.Security;
+using Heimdall.Shared.Data;
 using Heimdall.Shared.Entities;
+using Microsoft.EntityFrameworkCore;
 
 namespace Heimdall.Backend.Api.Security;
 
@@ -51,6 +53,27 @@ public static class SecurityGroupMappingRules
             return $"Only platform administrators can map a group to '{mapping.MappedRole}': an organisation maps groups to roles below IT and engineering administration.";
         }
         return null;
+    }
+
+    /// <summary>
+    /// Null when organisation <paramref name="organizationId"/> may map <paramref name="groupIdentifier"/>, else the refusal
+    /// (answered 403). Directory groups cannot be attributed to an organisation: every organisation signs in through the same
+    /// directory tenant, so any member can read any group's object id (security review r10 A3-7: tenant A mapped tenant B's
+    /// group, and B's new sign-ins became members of A). An organisation therefore only manages groups it already maps
+    /// (compared case-insensitively, same identity provider); the first mapping of a group for an organisation is made by a
+    /// platform administrator or a platform automation key. <paramref name="exceptMappingId"/> is the mapping being changed.
+    /// </summary>
+    public static async Task<string?> RefuseUnownedGroupAsync(AppDbContext db, string organizationId, string identityProvider,
+        string groupIdentifier, Guid? exceptMappingId, CancellationToken cancellationToken = default)
+    {
+        var group = groupIdentifier.Trim().ToLowerInvariant();
+        var provider = identityProvider.Trim().ToLowerInvariant();
+        var owned = await db.SecurityGroupMappings.AsNoTracking()
+            .Where(m => m.OrganizationId == organizationId && (exceptMappingId == null || m.Id != exceptMappingId))
+            .AnyAsync(m => m.GroupIdentifier.ToLower() == group && m.IdentityProvider.ToLower() == provider, cancellationToken);
+        return owned
+            ? null
+            : $"Directory group '{groupIdentifier.Trim()}' is not mapped for your organisation yet. Directory groups cannot be attributed to an organisation, so a platform administrator maps a group for an organisation first; the organisation then manages its mappings of that group.";
     }
 
     /// <summary>Audit record of a mapping change (the mapping's provenance is part of the new values).</summary>

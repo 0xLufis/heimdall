@@ -114,6 +114,10 @@ public class SecurityGroupMappingController : ControllerBase
         mapping.CreatedAt = mapping.UpdatedAt = DateTimeOffset.UtcNow;
 
         await using var db = await _dbContextFactory.CreateDbContextAsync();
+        if (scope != null && await SecurityGroupMappingRules.RefuseUnownedGroupAsync(db, scope, mapping.IdentityProvider, mapping.GroupIdentifier, null) is { } unowned)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied, unowned));
+        }
         db.SecurityGroupMappings.Add(mapping);
         db.AuditLogs.Add(SecurityGroupMappingRules.Audit("CREATE", mapping, CallerId, User.Identity?.Name));
         await db.SaveChangesAsync();
@@ -139,6 +143,7 @@ public class SecurityGroupMappingController : ControllerBase
 
         var before = SecurityGroupMappingRules.Snapshot(existing);
         var (requestedBy, sourceSystem) = (existing.RequestedBy, existing.SourceSystem);
+        var (storedGroup, storedProvider) = (existing.GroupIdentifier, existing.IdentityProvider);
         var mayGrantPlatformAdministration = await IsPlatformAdminAsync();
         if (!mayGrantPlatformAdministration && SecurityGroupMappingRules.PlatformOnlyRoles.Contains(existing.MappedRole))
         {
@@ -152,6 +157,14 @@ public class SecurityGroupMappingController : ControllerBase
         existing.ApprovedBy = CallerProvenance;
         var error = SecurityGroupMappingRules.Validate(existing, mayGrantPlatformAdministration);
         if (error != null) return BadRequest(new ApiError(ErrorCode.InvalidInput, error));
+        // Moving a mapping to another group is introducing that group (security review r10 A3-7).
+        if (scope != null
+            && (!string.Equals(storedGroup.Trim(), existing.GroupIdentifier.Trim(), StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(storedProvider.Trim(), existing.IdentityProvider.Trim(), StringComparison.OrdinalIgnoreCase))
+            && await SecurityGroupMappingRules.RefuseUnownedGroupAsync(db, scope, existing.IdentityProvider, existing.GroupIdentifier, existing.Id) is { } unowned)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied, unowned));
+        }
         existing.UpdatedAt = DateTimeOffset.UtcNow;
 
         db.AuditLogs.Add(SecurityGroupMappingRules.Audit("UPDATE", existing, CallerId, User.Identity?.Name, before));

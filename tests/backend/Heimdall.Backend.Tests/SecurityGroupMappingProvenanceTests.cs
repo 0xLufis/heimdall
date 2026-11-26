@@ -47,10 +47,12 @@ public class SecurityGroupMappingProvenanceTests : IClassFixture<CustomWebApplic
     [Fact]
     public async Task AutomationUpsert_StoresProvenance_ForcesKeyOrganization_AndAudits()
     {
-        var key = await KeyAsync("org-prov", AutomationApiScopes.SecurityGroupsWrite);
+        // A platform key creates the first mapping of a group for an organisation (security review r10 A3-7).
+        var key = await KeyAsync(null, AutomationApiScopes.SecurityGroupsWrite);
         var client = _factory.CreateClient();
         var body = new
         {
+            organizationId = "org-prov",
             identityProvider = "EntraID",
             groupIdentifier = "grp-prov-1",
             displayName = "Battery Line Engineers",
@@ -186,12 +188,58 @@ public class SecurityGroupMappingProvenanceTests : IClassFixture<CustomWebApplic
         Assert.IsType<BadRequestObjectResult>(await Controller(itAdmin).Create(elevated));
         await using (var db = factory.CreateDbContext()) Assert.Empty(await db.SecurityGroupMappings.ToListAsync());
 
-        // Below the ceiling: fine; and the platform administrator may map the administrative role.
-        var own = (SecurityGroupMapping)Assert.IsType<CreatedAtActionResult>(await Controller(itAdmin).Create(
-            new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-all-staff", DisplayName = "All staff", MappedRole = HeimdallRoles.Manager })).Value!;
+        // Below the ceiling: fine (the platform administrator maps a group for the organisation first, security review
+        // r10 A3-7); and the platform administrator may map the administrative role.
+        var own = (SecurityGroupMapping)Assert.IsType<CreatedAtActionResult>(await Controller(TestSupport.PlatformAdmin()).Create(
+            new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-all-staff", DisplayName = "All staff", MappedRole = HeimdallRoles.Manager, OrganizationId = "org-a" })).Value!;
+        Assert.IsType<OkObjectResult>(await Controller(itAdmin).Update(own.Id,
+            new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-all-staff", DisplayName = "All staff", MappedRole = HeimdallRoles.Technician }));
         Assert.IsType<BadRequestObjectResult>(await Controller(itAdmin).Update(own.Id, elevated));
         Assert.IsType<CreatedAtActionResult>(await Controller(TestSupport.PlatformAdmin()).Create(
             new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-admins", DisplayName = "Admins", MappedRole = role, OrganizationId = "org-a" }));
+    }
+
+    [Fact]
+    public async Task AnOrganisation_ManagesOnlyItsOwnExistingGroupMappings_NeverIntroducesAGroup()
+    {
+        // Security review r10 A3-7: directory groups cannot be attributed to an organisation (one Entra tenant for the
+        // platform), so tenant A could map tenant B's group: B's new sign-ins became members of A and A's role vetoed B's.
+        var factory = TestSupport.NewFactory("sgm-own-groups");
+        SecurityGroupMappingController Controller(System.Security.Claims.ClaimsPrincipal user) =>
+            new SecurityGroupMappingController(factory, new MemoryCache(new MemoryCacheOptions()),
+                NullLogger<SecurityGroupMappingController>.Instance, MachineGroupWriteScopeTests.BuildAuthorization()).As(user);
+        var itAdminA = TestSupport.Caller("org-a", "u-it-a", HeimdallRoles.ItAdmin);
+
+        // B's group, mapped for B by the platform: A cannot map it, nor any group A does not map yet.
+        Assert.IsType<CreatedAtActionResult>(await Controller(TestSupport.PlatformAdmin()).Create(
+            new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-b-staff", DisplayName = "B staff", MappedRole = HeimdallRoles.Engineer, OrganizationId = "org-b" }));
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await Controller(itAdminA).Create(
+            new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-b-staff", DisplayName = "x", MappedRole = HeimdallRoles.User })).StatusCode);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await Controller(itAdminA).Create(
+            new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-new", DisplayName = "x", MappedRole = HeimdallRoles.User })).StatusCode);
+
+        // A's own group (mapped for A by the platform): A changes the role, adds a second role mapping, but cannot move the
+        // mapping to another group.
+        var own = (SecurityGroupMapping)Assert.IsType<CreatedAtActionResult>(await Controller(TestSupport.PlatformAdmin()).Create(
+            new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-a-staff", DisplayName = "A staff", MappedRole = HeimdallRoles.Engineer, OrganizationId = "org-a" })).Value!;
+        Assert.IsType<OkObjectResult>(await Controller(itAdminA).Update(own.Id,
+            new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-a-staff", DisplayName = "A staff", MappedRole = HeimdallRoles.Technician }));
+        Assert.IsType<CreatedAtActionResult>(await Controller(itAdminA).Create(
+            new SecurityGroupMappingWriteDto { GroupIdentifier = "GRP-A-STAFF", DisplayName = "A staff (ops)", MappedRole = HeimdallRoles.Operator }));
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await Controller(itAdminA).Update(own.Id,
+            new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-b-staff", DisplayName = "A staff", MappedRole = HeimdallRoles.Technician })).StatusCode);
+
+        await using var db = factory.CreateDbContext();
+        Assert.DoesNotContain(await db.SecurityGroupMappings.ToListAsync(), m => m.OrganizationId == "org-a" && m.GroupIdentifier != "grp-a-staff" && m.GroupIdentifier != "GRP-A-STAFF");
+    }
+
+    [Fact]
+    public async Task AnOrganisationsAutomationKey_DoesNotIntroduceAGroup()
+    {
+        var key = await KeyAsync("org-prov-7", AutomationApiScopes.SecurityGroupsWrite);
+        var created = await _factory.CreateClient().SendAsync(Send(HttpMethod.Post, "/api/v1/automation/security-groups/mappings", key,
+            new { groupIdentifier = "grp-someone-elses", displayName = "x", mappedRole = HeimdallRoles.Engineer }));
+        Assert.Equal(HttpStatusCode.Forbidden, created.StatusCode);
     }
 
     [Fact]
@@ -216,6 +264,8 @@ public class SecurityGroupMappingProvenanceTests : IClassFixture<CustomWebApplic
         {
             var foreign = new SecurityGroupMapping { GroupIdentifier = "grp-b", DisplayName = "b", MappedRole = HeimdallRoles.Engineer, OrganizationId = "org-b" };
             db.SecurityGroupMappings.Add(foreign);
+            // org-a's group, first mapped in the platform scope (security review r10 A3-7: an organisation does not introduce groups).
+            db.SecurityGroupMappings.Add(new SecurityGroupMapping { GroupIdentifier = "grp-a", DisplayName = "a (operators)", MappedRole = HeimdallRoles.Operator, OrganizationId = "org-a" });
             await db.SaveChangesAsync();
             foreignId = foreign.Id;
         }
@@ -230,10 +280,11 @@ public class SecurityGroupMappingProvenanceTests : IClassFixture<CustomWebApplic
         Assert.Equal("org-a", created.OrganizationId);
 
         var listed = (IEnumerable<SecurityGroupMapping>)Assert.IsType<OkObjectResult>(await Controller(itAdmin).GetAll()).Value!;
-        Assert.Equal(new[] { created.Id }, listed.Select(m => m.Id));
+        Assert.Contains(created.Id, listed.Select(m => m.Id));
+        Assert.All(listed, m => Assert.Equal("org-a", m.OrganizationId));
         Assert.IsType<NotFoundResult>(await Controller(itAdmin).Delete(foreignId));
         Assert.IsType<NotFoundResult>(await Controller(itAdmin).Update(foreignId, own));
-        Assert.Equal(2, ((IEnumerable<SecurityGroupMapping>)Assert.IsType<OkObjectResult>(await Controller(TestSupport.PlatformAdmin()).GetAll()).Value!).Count());
+        Assert.Equal(3, ((IEnumerable<SecurityGroupMapping>)Assert.IsType<OkObjectResult>(await Controller(TestSupport.PlatformAdmin()).GetAll()).Value!).Count());
 
         var noOrganization = TestSupport.Caller(null, "u-it2", HeimdallRoles.ItAdmin);
         Assert.Equal(403, Assert.IsType<ObjectResult>(await Controller(noOrganization).Create(own)).StatusCode);
@@ -253,6 +304,12 @@ public class SecurityGroupMappingProvenanceTests : IClassFixture<CustomWebApplic
                 NullLogger<SecurityGroupMappingController>.Instance, MachineGroupWriteScopeTests.BuildAuthorization()).As(user);
         var creator = TestSupport.Caller("org-a", "u-it", HeimdallRoles.ItAdmin);
         ((System.Security.Claims.ClaimsIdentity)creator.Identity!).AddClaim(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Email, "it@plant.test"));
+        // org-a's group, first mapped in the platform scope (security review r10 A3-7).
+        await using (var seed = factory.CreateDbContext())
+        {
+            seed.SecurityGroupMappings.Add(new SecurityGroupMapping { GroupIdentifier = "grp-p", DisplayName = "p (operators)", MappedRole = HeimdallRoles.Operator, OrganizationId = "org-a" });
+            await seed.SaveChangesAsync();
+        }
 
         var created = (SecurityGroupMapping)Assert.IsType<CreatedAtActionResult>(await Controller(creator).Create(new SecurityGroupMappingWriteDto
         {
