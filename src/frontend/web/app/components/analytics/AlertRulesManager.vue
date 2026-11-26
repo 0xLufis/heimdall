@@ -261,7 +261,7 @@ const handleCreateRule = async () => {
       name: f.name,
       description: f.description,
       conditionType: f.conditionType,
-      targetType: f.targetId ? 'machine' : 'all',
+      targetType: (f.targetId ? 'machine' : 'all') as AlertRule['targetType'],
       targetId: f.targetId || undefined,
       targetName: f.targetName || undefined,
       metricKey: f.metricKey,
