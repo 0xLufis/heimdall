@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Heimdall.Backend.Api.Controllers.V1;
+using Heimdall.Backend.Api.Security;
 using Heimdall.Backend.Api.Dtos;
 using Heimdall.Contracts.Security;
 using Heimdall.Infrastructure.Security;
@@ -161,6 +162,46 @@ public class SecurityGroupMappingProvenanceTests : IClassFixture<CustomWebApplic
         { GroupIdentifier = "grp-2", DisplayName = "Org admins", MappedRole = HeimdallRoles.HeimdallAdmin, OrganizationId = "org-a" });
         var orgMappingId = ((SecurityGroupMapping)((CreatedAtActionResult)platformMapping).Value!).Id;
         Assert.Equal(403, Assert.IsType<ObjectResult>(await Controller(itAdmin).Update(orgMappingId, downgrade)).StatusCode);
+    }
+
+    /// <summary>
+    /// Review r9 C-1: a tenant IT administrator maps directory groups only to roles below IT and engineering
+    /// administration (it could otherwise hand out roles user administration would not let it grant).
+    /// </summary>
+    [Theory]
+    [InlineData(HeimdallRoles.EngineeringAdmin)]
+    [InlineData(HeimdallRoles.ItAdmin)]
+    [InlineData(HeimdallRoles.ItSiteAdmin)]
+    [InlineData(HeimdallRoles.PlantEngineeringManager)]
+    [InlineData(HeimdallRoles.SeniorEngineeringManager)]
+    public async Task TenantItAdmin_CannotMapAGroupToAnAdministrativeRole(string role)
+    {
+        var factory = TestSupport.NewFactory("sgm-ceiling");
+        SecurityGroupMappingController Controller(System.Security.Claims.ClaimsPrincipal user) =>
+            new SecurityGroupMappingController(factory, new MemoryCache(new MemoryCacheOptions()),
+                NullLogger<SecurityGroupMappingController>.Instance, MachineGroupWriteScopeTests.BuildAuthorization()).As(user);
+        var itAdmin = TestSupport.Caller("org-a", "u-it", HeimdallRoles.ItAdmin);
+        var elevated = new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-all-staff", DisplayName = "All staff", MappedRole = role };
+
+        Assert.IsType<BadRequestObjectResult>(await Controller(itAdmin).Create(elevated));
+        await using (var db = factory.CreateDbContext()) Assert.Empty(await db.SecurityGroupMappings.ToListAsync());
+
+        // Below the ceiling: fine; and the platform administrator may map the administrative role.
+        var own = (SecurityGroupMapping)Assert.IsType<CreatedAtActionResult>(await Controller(itAdmin).Create(
+            new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-all-staff", DisplayName = "All staff", MappedRole = HeimdallRoles.Manager })).Value!;
+        Assert.IsType<BadRequestObjectResult>(await Controller(itAdmin).Update(own.Id, elevated));
+        Assert.IsType<CreatedAtActionResult>(await Controller(TestSupport.PlatformAdmin()).Create(
+            new SecurityGroupMappingWriteDto { GroupIdentifier = "grp-admins", DisplayName = "Admins", MappedRole = role, OrganizationId = "org-a" }));
+    }
+
+    [Fact]
+    public void AutomationKeys_OfAnOrganisation_StayBelowAdministration_PlatformKeysBelowPlatformAdministration()
+    {
+        var engineeringAdmin = new SecurityGroupMapping { GroupIdentifier = "g", DisplayName = "g", MappedRole = HeimdallRoles.EngineeringAdmin };
+        Assert.NotNull(SecurityGroupMappingRules.Validate(engineeringAdmin, mayGrantPlatformAdministration: false, mayGrantAdministration: false));
+        Assert.Null(SecurityGroupMappingRules.Validate(engineeringAdmin, mayGrantPlatformAdministration: false, mayGrantAdministration: true));
+        var platform = new SecurityGroupMapping { GroupIdentifier = "g", DisplayName = "g", MappedRole = HeimdallRoles.SystemAdmin };
+        Assert.NotNull(SecurityGroupMappingRules.Validate(platform, mayGrantPlatformAdministration: false, mayGrantAdministration: true));
     }
 
     [Fact]

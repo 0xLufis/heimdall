@@ -124,9 +124,16 @@ describe('what a token and the mappings give', () => {
   })
 
   it('gives one role (the most privileged matched), member rows only, and ignores what the token did not name', () => {
+    // Two organisations' mappings: neither picks the (global) role of the account; it joins both as `user`.
     expect(directoryProvisioningFrom(MAPPINGS.slice(0, 2), [GROUP_TECH.toUpperCase(), GROUP_LEAD])).toEqual({
-      role: 'group_leader', organizationIds: [ORG_A, ORG_B], matchedGroups: ['Maintenance technicians', 'Group leaders']
+      role: null, organizationIds: [ORG_A, ORG_B], matchedGroups: ['Maintenance technicians', 'Group leaders']
     })
+    // One organisation's mappings: the most privileged of them.
+    expect(directoryProvisioningFrom([MAPPINGS[0]!, { ...MAPPINGS[1]!, organizationId: ORG_A }], [GROUP_TECH, GROUP_LEAD]))
+      .toMatchObject({ role: 'group_leader', organizationIds: [ORG_A] })
+    // A mapping without an organisation (platform administrators only) gives its role whatever the others say.
+    expect(directoryProvisioningFrom([MAPPINGS[0]!, { ...MAPPINGS[1]!, organizationId: null }, { ...MAPPINGS[1]!, groupIdentifier: GROUP_OTHER, organizationId: ORG_B }], [GROUP_TECH, GROUP_LEAD, GROUP_OTHER]))
+      .toMatchObject({ role: 'group_leader', organizationIds: [ORG_A, ORG_B] })
     // A mapping of a group the token does not carry is not applied, whatever the backend answered.
     expect(directoryProvisioningFrom(MAPPINGS, [GROUP_TECH])).toMatchObject({ role: 'technician', organizationIds: [ORG_A] })
     // Disabled, unknown-role and `user` mappings add no role.
@@ -135,8 +142,14 @@ describe('what a token and the mappings give', () => {
     expect(directoryProvisioningFrom([{ ...MAPPINGS[0]!, mappedRole: 'user' }], [GROUP_TECH])).toMatchObject({ role: null, organizationIds: [ORG_A] })
   })
 
+  it('does not let one organisation\'s mapping choose the role for another organisation\'s people (review r9 C-1)', () => {
+    const elevated = { groupIdentifier: GROUP_OTHER, displayName: 'All staff (A)', mappedRole: 'engineering_admin', organizationId: ORG_A, isEnabled: true }
+    const own = { groupIdentifier: GROUP_OTHER, displayName: 'All staff (B)', mappedRole: 'user', organizationId: ORG_B, isEnabled: true }
+    expect(directoryProvisioningFrom([elevated, own], [GROUP_OTHER]).role).toBeNull()
+  })
+
   it('grants platform administration only where a mapping names it for one of the token\'s groups, without an organisation', () => {
-    expect(directoryProvisioningFrom(MAPPINGS, [GROUP_TECH, GROUP_LEAD]).role).toBe('group_leader')
+    expect(directoryProvisioningFrom(MAPPINGS, [GROUP_TECH, GROUP_LEAD]).role).toBeNull()
     expect(directoryProvisioningFrom(MAPPINGS, [GROUP_ROOT])).toMatchObject({ role: 'system_admin', organizationIds: [] })
     expect(directoryProvisioningFrom([{ ...MAPPINGS[2]!, mappedRole: 'plant_director' }], [GROUP_ROOT])).toMatchObject({ role: 'plant_director', organizationIds: [] })
   })
@@ -156,10 +169,10 @@ describe('first sign-in of a directory account (server/utils/auth.ts over HTTP)'
     expect(evaluations).toEqual([{ groups: [GROUP_TECH, GROUP_OTHER], key: MAPPING_KEY }])
   })
 
-  it('takes the most privileged of several mapped roles and joins every mapped organisation as member', async () => {
+  it('joins every mapped organisation as member; mappings of two organisations give no role (review r9 C-1)', async () => {
     expect((await signIn('lead@directory.test', { groups: [GROUP_TECH, GROUP_LEAD] })).status).toBe(200)
     const user = await userByEmail('lead@directory.test')
-    expect(user?.role).toBe('group_leader')
+    expect(user?.role).toBe('user')
     expect(await membershipsOf(user!.id)).toEqual([`${ORG_A}:member`, `${ORG_B}:member`])
   })
 

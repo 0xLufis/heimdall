@@ -98,7 +98,7 @@ public class AutomationSecurityGroupController : ControllerBase
         dto.ApplyTo(candidate);
         candidate.OrganizationId = keyOrganizationId ?? requestedOrganizationId;
         candidate.SourceSystem ??= User.FindFirstValue(AutomationSystemTypeClaim) ?? KeyName;
-        var error = SecurityGroupMappingRules.Validate(candidate, mayGrantPlatformAdministration: false);
+        var error = SecurityGroupMappingRules.Validate(candidate, mayGrantPlatformAdministration: false, mayGrantAdministration: KeyOrganizationId == null);
         if (error != null) return BadRequest(new ApiError(ErrorCode.InvalidInput, error));
 
         await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
@@ -119,10 +119,10 @@ public class AutomationSecurityGroupController : ControllerBase
         }
         else
         {
-            if (HeimdallRoles.PlantWideAccess.Contains(existing.MappedRole))
+            if (BeyondKey(existing.MappedRole))
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
-                    "Mappings that grant platform administration cannot be changed by automation."));
+                    "Mappings that grant this role cannot be changed by this automation key."));
             }
             var before = SecurityGroupMappingRules.Snapshot(existing);
             dto.ApplyTo(existing);
@@ -149,10 +149,10 @@ public class AutomationSecurityGroupController : ControllerBase
         await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
         var mapping = await Visible(db).FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
         if (mapping == null) return NotFound();
-        if (HeimdallRoles.PlantWideAccess.Contains(mapping.MappedRole))
+        if (BeyondKey(mapping.MappedRole))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
-                "Mappings that grant platform administration cannot be changed by automation."));
+                "Mappings that grant this role cannot be changed by this automation key."));
         }
 
         var before = SecurityGroupMappingRules.Snapshot(mapping);
@@ -163,7 +163,7 @@ public class AutomationSecurityGroupController : ControllerBase
         if (dto.RequestedBy != null) mapping.RequestedBy = SecurityGroupMappingWriteDto.Optional(dto.RequestedBy);
         if (dto.ApprovedBy != null) mapping.ApprovedBy = SecurityGroupMappingWriteDto.Optional(dto.ApprovedBy);
         if (dto.Reason != null) mapping.Reason = SecurityGroupMappingWriteDto.Optional(dto.Reason);
-        var error = SecurityGroupMappingRules.Validate(mapping, mayGrantPlatformAdministration: false);
+        var error = SecurityGroupMappingRules.Validate(mapping, mayGrantPlatformAdministration: false, mayGrantAdministration: KeyOrganizationId == null);
         if (error != null) return BadRequest(new ApiError(ErrorCode.InvalidInput, error));
         mapping.UpdatedAt = DateTimeOffset.UtcNow;
 
@@ -181,10 +181,10 @@ public class AutomationSecurityGroupController : ControllerBase
         await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
         var mapping = await Visible(db).FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
         if (mapping == null) return NotFound();
-        if (HeimdallRoles.PlantWideAccess.Contains(mapping.MappedRole))
+        if (BeyondKey(mapping.MappedRole))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
-                "Mappings that grant platform administration cannot be deleted by automation."));
+                "Mappings that grant this role cannot be deleted by this automation key."));
         }
         db.SecurityGroupMappings.Remove(mapping);
         db.AuditLogs.Add(SecurityGroupMappingRules.Audit(AuditAction("DELETE"), mapping, ActorId, KeyName));
@@ -284,6 +284,13 @@ public class AutomationSecurityGroupController : ControllerBase
             KeyId = KeyId
         });
     }
+
+    /// <summary>
+    /// Whether a mapping of <paramref name="role"/> is out of this key's reach: platform administration for every key,
+    /// IT and engineering administration for an organisation's key (<see cref="SecurityGroupMappingRules.PlatformOnlyRoles"/>).
+    /// </summary>
+    private bool BeyondKey(string? role) => role != null && (HeimdallRoles.PlantWideAccess.Contains(role)
+        || (KeyOrganizationId != null && SecurityGroupMappingRules.PlatformOnlyRoles.Contains(role)));
 
     /// <summary>Most group identifiers one sync may carry.</summary>
     public const int MaxSyncGroups = 500;

@@ -140,10 +140,10 @@ public class SecurityGroupMappingController : ControllerBase
         var before = SecurityGroupMappingRules.Snapshot(existing);
         var (requestedBy, sourceSystem) = (existing.RequestedBy, existing.SourceSystem);
         var mayGrantPlatformAdministration = await IsPlatformAdminAsync();
-        if (!mayGrantPlatformAdministration && HeimdallRoles.PlantWideAccess.Contains(existing.MappedRole))
+        if (!mayGrantPlatformAdministration && SecurityGroupMappingRules.PlatformOnlyRoles.Contains(existing.MappedRole))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
-                "Only platform administrators can change a mapping that grants platform administration."));
+                "Only platform administrators can change a mapping that grants an administrative role."));
         }
         dto.ApplyTo(existing);
         existing.OrganizationId = scope ?? existing.OrganizationId;
@@ -168,10 +168,10 @@ public class SecurityGroupMappingController : ControllerBase
         await using var db = await _dbContextFactory.CreateDbContextAsync();
         var existing = await Visible(db, await CallerScopeAsync()).FirstOrDefaultAsync(m => m.Id == id);
         if (existing == null) return NotFound();
-        if (HeimdallRoles.PlantWideAccess.Contains(existing.MappedRole) && !await IsPlatformAdminAsync())
+        if (SecurityGroupMappingRules.PlatformOnlyRoles.Contains(existing.MappedRole) && !await IsPlatformAdminAsync())
         {
             return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
-                "Only platform administrators can delete a mapping that grants platform administration."));
+                "Only platform administrators can delete a mapping that grants an administrative role."));
         }
 
         db.SecurityGroupMappings.Remove(existing);

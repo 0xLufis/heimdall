@@ -11,12 +11,27 @@ public static class SecurityGroupMappingRules
     public const string AuditEntityType = nameof(SecurityGroupMapping);
 
     /// <summary>
+    /// Roles only a platform administrator may map a directory group to: the platform-wide roles and the IT and
+    /// engineering administration roles (rank 1 and above in the web app's <c>roleRank</c>). A tenant IT administrator
+    /// or an organisation's automation key maps groups to roles below its own rank only, as user administration grants
+    /// roles only below the granter's rank (review r9 C-1).
+    /// </summary>
+    public static readonly IReadOnlySet<string> PlatformOnlyRoles = new HashSet<string>(StringComparer.Ordinal)
+    {
+        HeimdallRoles.SystemAdmin, HeimdallRoles.HeimdallAdmin, HeimdallRoles.Admin, HeimdallRoles.PlantDirector,
+        HeimdallRoles.ItAdmin, HeimdallRoles.ItSiteAdmin,
+        HeimdallRoles.EngineeringAdmin, HeimdallRoles.PlantEngineeringManager, HeimdallRoles.SeniorEngineeringManager
+    };
+
+    /// <summary>
     /// Null when <paramref name="mapping"/> may be stored, otherwise the reason. A mapping needs a group
     /// identifier, a display name and a known role; a role that grants platform administration needs
-    /// <paramref name="mayGrantPlatformAdministration"/> (platform administrators only - never an
-    /// automation key or a tenant IT administrator, who would otherwise escalate a directory group above themselves).
+    /// <paramref name="mayGrantPlatformAdministration"/> (platform administrators only - never an automation key or a
+    /// tenant IT administrator, who would otherwise escalate a directory group above themselves), and any other role of
+    /// <see cref="PlatformOnlyRoles"/> needs <paramref name="mayGrantAdministration"/> (platform administrators and
+    /// platform automation keys; default: the same as <paramref name="mayGrantPlatformAdministration"/>).
     /// </summary>
-    public static string? Validate(SecurityGroupMapping mapping, bool mayGrantPlatformAdministration)
+    public static string? Validate(SecurityGroupMapping mapping, bool mayGrantPlatformAdministration, bool? mayGrantAdministration = null)
     {
         if (string.IsNullOrWhiteSpace(mapping.GroupIdentifier) || string.IsNullOrWhiteSpace(mapping.DisplayName)
             || string.IsNullOrWhiteSpace(mapping.MappedRole))
@@ -30,6 +45,10 @@ public static class SecurityGroupMappingRules
         if (!mayGrantPlatformAdministration && HeimdallRoles.PlantWideAccess.Contains(mapping.MappedRole))
         {
             return $"Only platform administrators can map a group to '{mapping.MappedRole}'.";
+        }
+        if (!(mayGrantAdministration ?? mayGrantPlatformAdministration) && PlatformOnlyRoles.Contains(mapping.MappedRole))
+        {
+            return $"Only platform administrators can map a group to '{mapping.MappedRole}': an organisation maps groups to roles below IT and engineering administration.";
         }
         return null;
     }

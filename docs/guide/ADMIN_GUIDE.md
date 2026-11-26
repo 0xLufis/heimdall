@@ -130,14 +130,21 @@ read-only for tenants.
 **Security-group mappings** map a directory group (Entra or AD) to an organisation and role. Each
 mapping records its provenance (ticket, source system, requested by, approved by, reason) and every
 change is audited. Neither automation nor a tenant IT administrator can map a group to a
-platform-administration role.
+platform-administration role. A tenant IT administrator (and an organisation's automation key) maps
+groups only to roles below IT and engineering administration: `it_admin`, `it_site_admin`,
+`engineering_admin`, `plant_engineering_manager` and `senior_engineering_manager` mappings are stored
+by platform administrators (a platform automation key may store them too).
 
 **What a mapping does at single sign-on.** When Entra ID is bound to your tenant (section 2) and a
 directory account signs in for the first time, Heimdall reads the `groups` claim of the ID token
 Entra ID issued, evaluates it against the enabled mappings and creates the account with:
 
 - **one role**: of the roles the matching mappings name, the most privileged (the order of the role
-  list, system administrator first). No match: `user`;
+  list, system administrator first). No match: `user`. The role is the account's role in every
+  organisation, so an organisation's mappings decide it only when all matching organisation mappings
+  are of one organisation; when the groups are mapped by several organisations the account starts as
+  `user` (an administrator raises it). Mappings without an organisation and platform-administration
+  or plant-director mappings (both stored by platform administrators only) always count;
 - **membership** (`member`) in the organisation of every matching mapping, if that organisation exists.
   The first session starts in one of them. A mapping to a platform-administration role or the plant
   director adds no membership (those roles are not bound to an organisation).

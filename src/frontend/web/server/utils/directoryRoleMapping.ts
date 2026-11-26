@@ -82,23 +82,35 @@ interface EvaluatedMapping {
 /**
  * The role and organisations a set of matched mappings gives a new account.
  *
- * One role per account: of the roles the matched mappings name, the first in the role catalogue
- * (`shared/roles.ts`, most privileged first). A platform-administration or plant-director role is
- * granted when a mapping names it: the backend lets only a platform administrator store such a
- * mapping (`SecurityGroupMappingRules.Validate`), so it is that administrator's explicit decision for
- * that group. Its organisation is not joined (the role is not tenant-scoped), the same as the
- * backend's automation sync. Unknown roles and `user` add nothing.
+ * One role per account (`auth.user.role` is global: it holds in every organisation the person later works in), so a
+ * mapping's role is applied only where no organisation decides it for another (review r9 C-1):
+ *   - a platform-wide role (platform administration, plant director) is granted when a mapping names it: the backend
+ *     lets only a platform administrator store such a mapping (`SecurityGroupMappingRules.Validate`), so it is that
+ *     administrator's explicit decision for that group;
+ *   - any other role from a mapping without an organisation (only platform administrators store those);
+ *   - any other role from organisation mappings only when all of the matched organisation mappings belong to one
+ *     organisation: when the token's groups are mapped by several organisations, none of them chooses the role the
+ *     account carries into the others, and the account starts as `user` (an administrator can raise it).
+ * Of the roles left, the first in the role catalogue (`shared/roles.ts`, most privileged first). The account joins
+ * every organisation a matched mapping names (each organisation admits the people of the groups it mapped), except
+ * for a platform-wide role's mapping (not tenant-scoped), the same as the backend's automation sync. Unknown roles
+ * and `user` add nothing.
  */
 export function directoryProvisioningFrom(mappings: readonly EvaluatedMapping[], groups: readonly string[]): DirectoryProvisioning {
   const presented = new Set(groups.map(g => g.toLowerCase()))
   // Only mappings of a group the token names: the backend's answer is not taken on trust for that.
   const matched = mappings.filter(m => m.isEnabled !== false && typeof m.groupIdentifier === 'string'
     && presented.has(m.groupIdentifier.trim().toLowerCase()))
-  const roles = new Set(matched.map(m => normalizeRole(m.mappedRole)))
+  const organizationOf = (m: EvaluatedMapping) => (typeof m.organizationId === 'string' ? m.organizationId.trim() : '')
+  const tenantOrganizations = new Set(matched
+    .filter(m => organizationOf(m) && !hasPlantWideAccess(m.mappedRole))
+    .map(organizationOf))
+  const roleSources = matched.filter(m => hasPlantWideAccess(m.mappedRole) || !organizationOf(m) || tenantOrganizations.size === 1)
+  const roles = new Set(roleSources.map(m => normalizeRole(m.mappedRole)))
   const role = HEIMDALL_ROLES.find(r => r !== DEFAULT_ROLE && roles.has(r)) ?? null
   const organizationIds = [...new Set(matched
     .filter(m => !hasPlantWideAccess(m.mappedRole))
-    .map(m => (typeof m.organizationId === 'string' ? m.organizationId.trim() : ''))
+    .map(organizationOf)
     .filter(Boolean))]
   return {
     role,
