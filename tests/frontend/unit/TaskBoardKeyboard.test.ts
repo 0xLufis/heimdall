@@ -45,7 +45,7 @@ describe('ticket list rows (F2)', () => {
   it('reach each row with a named link that opens the ticket like the row, and name the chevron', async () => {
     const { default: TicketList } = await import('~/components/tickets/TicketList.vue')
     const ticket = {
-      id: 't-1', ticketNumber: 'TKT-000083', title: 'Resin flow drifting', stationId: 'st', stationName: 'Resin cell', description: '', status: 'Open',
+      id: 't-1', organizationId: 'org-a', ticketNumber: 'TKT-000083', title: 'Resin flow drifting', stationId: 'st', stationName: 'Resin cell', description: '', status: 'Open',
       priority: 'High', createdAt: '2026-11-26T08:00:00Z', updatedAt: '2026-11-26T08:00:00Z', comments: [], attachments: []
     }
     const wrapper = mount(TicketList, { props: { tickets: [ticket as any] }, global: { stubs: { NuxtLink } } })

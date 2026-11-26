@@ -8,6 +8,7 @@ import { ref, computed, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useIncrementalList } from '~/composables/useIncrementalList'
 import { useTicketPages, type TicketPageFilters } from '~/composables/useTicketPages'
 import { closeBlockedByLinkedTasks } from '~/utils/taskTracking'
+import { useRowWriteAccess } from '~/composables/useRowWriteAccess'
 import {
   Clock,
   Cpu,
@@ -62,6 +63,10 @@ const emit = defineEmits<{
   (e: 'resolveEscalation', ticketId: string): void
   (e: 'reserveTicket', ticketId: string): void
 }>()
+
+// Shared tickets (no organisation) are read-only for organisation users (403 from the backend): no row actions.
+const { refusal } = useRowWriteAccess()
+const rowReadOnly = (ticket: MaintenanceTicket): string | null => refusal(ticket, 'ticket')
 
 const activeStatusTab = ref<string>('all')
 const activePriorityFilter = ref<string>('all')
@@ -845,7 +850,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
 
               <!-- Actions -->
               <TableCell v-if="isColVisible('actions')" class="text-right py-3 px-3">
-                <div class="flex items-center justify-end gap-1.5" @click.stop>
+                <div v-if="!rowReadOnly(tkt)" class="flex items-center justify-end gap-1.5" @click.stop>
                   <!-- Reservation Button for Technicians on Open Tickets -->
                   <Button
                     v-if="tkt.status === 'Open' && !tkt.reservedBy"

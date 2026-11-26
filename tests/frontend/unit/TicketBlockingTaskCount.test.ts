@@ -10,6 +10,7 @@ import type { MaintenanceTicket } from '~/types/maintenance'
 function ticket(id: string, status: MaintenanceTicket['status'], blockingTaskCount?: number): MaintenanceTicket {
   return {
     id,
+    organizationId: 'org-a',
     ticketNumber: `TKT-${id}`,
     stationId: 'st-1',
     stationName: 'OP10',

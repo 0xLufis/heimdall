@@ -28,6 +28,8 @@ import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.
 import { levelBadge, type TicketEscalationState } from '~/utils/escalationMatrix'
 import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
 import { statusChangeErrorMessage } from '~/utils/taskTracking'
+import ReadOnlyNotice from '~/components/common/ReadOnlyNotice.vue'
+import { useRowWriteAccess } from '~/composables/useRowWriteAccess'
 
 const props = defineProps<{
   ticket: MaintenanceTicket | null
@@ -54,6 +56,10 @@ const pendingNote = ref('')
 const showEscalateDrawer = ref(false)
 // Closure gate reported by the linked tasks panel.
 const closureGateState = ref<{ canClose: boolean; reason: string | null }>({ canClose: true, reason: null })
+
+// A shared ticket (no organisation) is read-only for organisation users (403 from the backend): no actions.
+const { refusal } = useRowWriteAccess()
+const readOnlyReason = computed(() => refusal(props.ticket, 'ticket'))
 
 // Subscribe once at setup; calling useSession() inside a computed re-subscribes on every evaluation.
 const authSession = authClient.useSession?.()
@@ -289,6 +295,8 @@ async function onSubmitComment() {
 
     <!-- Scrollable Body -->
     <div class="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+      <ReadOnlyNotice v-if="readOnlyReason" :message="readOnlyReason" />
+
       <!-- Active Escalation Banner -->
       <div
         v-if="ticket.isEscalated"
@@ -315,6 +323,7 @@ async function onSubmitComment() {
         </div>
 
         <Button
+          v-if="!readOnlyReason"
           size="sm"
           variant="outline"
           @click="confirmDeescalate = true"
@@ -339,7 +348,7 @@ async function onSubmitComment() {
       </div>
 
       <!-- Quick Action Transitions -->
-      <div class="p-3 bg-muted/20 border border-border rounded-lg space-y-2">
+      <div v-if="!readOnlyReason" class="p-3 bg-muted/20 border border-border rounded-lg space-y-2" data-testid="workbench-actions">
         <span class="text-xs font-medium text-muted-foreground block">
           Investigation Actions
         </span>
@@ -447,6 +456,7 @@ async function onSubmitComment() {
         :ticket-id="ticket.id"
         :ticket-status="ticket.status"
         :ticket-priority="ticket.priority"
+        :readonly="!!readOnlyReason"
         @gate="closureGateState = $event"
         @ticket-changed="onTasksChangedTicket"
       />
@@ -483,7 +493,7 @@ async function onSubmitComment() {
         </div>
 
         <Button
-          v-if="ticket.assignedTechnicianName !== currentUser"
+          v-if="ticket.assignedTechnicianName !== currentUser && !readOnlyReason"
           size="sm"
           variant="outline"
           @click="onSelfAssign"
@@ -544,7 +554,7 @@ async function onSubmitComment() {
         </div>
 
         <!-- Quick Post -->
-        <div class="flex gap-1.5 pt-1">
+        <div v-if="!readOnlyReason" class="flex gap-1.5 pt-1">
           <Input
             v-model="commentText"
             placeholder="Quick progress note..."

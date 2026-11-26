@@ -1,3 +1,4 @@
+import { organizationIdOf } from '~/utils/tenantRows'
 import { apiV1 } from '~/utils/apiV1'
 import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { backendTicketNumber } from '~/utils/backendTicketFields'
@@ -71,6 +72,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
 
     return rawList.map(r => ({
       id: r.id || r.Id,
+      ...organizationIdOf(r),
       ticketNumber: backendTicketNumber(r),
       stationId: r.stationId || r.machineId,
       stationName: r.stationName || r.machine?.name || 'Production Station',
@@ -115,6 +117,7 @@ export class RestFallbackMaintenanceProvider implements IMaintenanceService {
       if (r && (r.id || r.ticketNumber)) {
         return {
           id: r.id || r.Id,
+          ...organizationIdOf(r),
           ticketNumber: backendTicketNumber(r),
           stationId: r.stationId || r.machineId,
           stationName: r.stationName || r.machine?.name,

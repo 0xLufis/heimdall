@@ -22,6 +22,7 @@ describe('Maintenance Ticketing UI Components', () => {
   const mockTickets: MaintenanceTicket[] = [
     {
       id: 'tkt-test-1',
+      organizationId: 'org-a',
       ticketNumber: 'TKT-2026-0001',
       stationId: 'STATION-OP10-01',
       stationName: 'OP10 Machining Cell',
@@ -40,6 +41,7 @@ describe('Maintenance Ticketing UI Components', () => {
     },
     {
       id: 'tkt-test-2',
+      organizationId: 'org-a',
       ticketNumber: 'TKT-2026-0002',
       stationId: 'STATION-OP20-02',
       stationName: 'OP20 Robotic Station',

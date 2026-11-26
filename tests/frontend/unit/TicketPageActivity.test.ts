@@ -65,7 +65,7 @@ describe('ticket timeline and mentions (E8, E10)', () => {
 // ── The page ────────────────────────────────────────────────────────────────
 vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: 't1' }, path: '/dashboard/tickets/t1', query: {} }), useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 vi.mock('vue-sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }) }))
-vi.mock('~/utils/auth-client', () => ({ authClient: { useSession: () => ref({ data: { user: { name: 'Ada Ampere' } } }) } }))
+vi.mock('~/utils/auth-client', () => ({ authClient: { useSession: () => ref({ data: { user: { name: 'Ada Ampere' } } }), useActiveOrganization: () => ref({ data: null }) } }))
 
 const serverTicket = ref<MaintenanceTicket>(null as unknown as MaintenanceTicket)
 const tickets = ref<MaintenanceTicket[]>([])
@@ -97,7 +97,7 @@ describe('ticket page (C1, E8)', () => {
   beforeEach(() => {
     revisions.length = 0
     serverTicket.value = {
-      id: 't1', ticketNumber: 'TKT-000083', stationId: 'st', stationName: 'Resin cell', title: 'Resin flow', description: 'd',
+      id: 't1', organizationId: 'org-a', ticketNumber: 'TKT-000083', stationId: 'st', stationName: 'Resin cell', title: 'Resin flow', description: 'd',
       status: 'Open', priority: 'High', createdAt: '2026-11-26T08:00:00Z', updatedAt: '2026-11-26T08:00:00Z', comments: [
         { id: 'c1', ticketId: 't1', authorName: 'Hugo', content: 'ping @[Ada Ampere](user:ada)', createdAt: '2026-11-26T08:05:00Z' }
       ], attachments: []

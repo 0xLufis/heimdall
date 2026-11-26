@@ -4,6 +4,7 @@ import { backendTicketNumber, escalationHandoverStateName, machineAlarmFields, p
 import { ticketApiPath } from '~/utils/ticketApiPaths'
 import { fetchErrorStatus } from '~/utils/fetchError'
 import { blockingTaskCountOf } from '~/utils/taskTracking'
+import { organizationIdOf } from '~/utils/tenantRows'
 import { type HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel, HttpTransportType } from '@microsoft/signalr'
 import { StationSubscriptionRegistry, subscriptionCalls } from '~/utils/stationSubscriptions'
 import type { LuaAccessRequest, LuaScriptRun } from '~/types/lua'
@@ -302,6 +303,8 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
   private normalizeTicket(raw: any): MaintenanceTicket {
     return {
       id: raw.id || raw.Id,
+      // The owning organisation (null = shared): the views lock a shared ticket for organisation users.
+      ...organizationIdOf(raw),
       ticketNumber: backendTicketNumber(raw),
       stationId: raw.stationId || raw.machineId || raw.MachineId,
       stationName: raw.stationName || raw.machine?.name || raw.machine?.customIdentifier || raw.stationId || 'Production Station',

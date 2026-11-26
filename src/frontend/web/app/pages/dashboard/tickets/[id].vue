@@ -49,6 +49,8 @@ import MentionTextarea from '~/components/tasks/MentionTextarea.vue'
 import { mentionsAsPlainText } from '~/utils/taskMentions'
 import { ticketTimeline } from '~/utils/ticketHistory'
 import { apiV1 } from '~/utils/apiV1'
+import ReadOnlyNotice from '~/components/common/ReadOnlyNotice.vue'
+import { useRowWriteAccess } from '~/composables/useRowWriteAccess'
 import { candidatePickerItems } from '~/utils/technicianCandidates'
 import SearchableTargetCombobox, { type TargetItem } from '~/components/common/SearchableTargetCombobox.vue'
 
@@ -302,6 +304,11 @@ async function handleSelfAssign() {
   }
 }
 
+// A shared ticket (no organisation) is read-only for organisation users: the backend answers 403 to its status,
+// edit, comment, attachment, escalation, hand-over and task-link writes, so the page leaves those controls out.
+const { refusal } = useRowWriteAccess()
+const readOnlyReason = computed(() => refusal(localTicket.value, 'ticket'))
+
 // ── Hand-over ───────────────────────────────────────────────────────────────
 // The ticket goes to another person of its organisation: PUT through the BFF (assignedTo, checked by the backend
 // against the ticket's organisation and recorded in the history with the caller).
@@ -442,7 +449,7 @@ async function handleAddComment() {
         ref="escalationPanel"
         :ticket-id="localTicket.id"
         :revision="serverRevision"
-        :can-act="localTicket.status !== 'Closed'"
+        :can-act="localTicket.status !== 'Closed' && !readOnlyReason"
         @changed="loadTicket()"
       />
 
@@ -527,7 +534,7 @@ async function handleAddComment() {
         </div>
 
         <!-- Primary Action Transition Bar -->
-        <div class="flex items-center gap-2 flex-wrap">
+        <div v-if="!readOnlyReason" class="flex items-center gap-2 flex-wrap" data-testid="ticket-actions">
           <!-- Start Work (Open -> InProgress) -->
           <Button
             v-if="localTicket.status === 'Open'"
@@ -614,6 +621,8 @@ async function handleAddComment() {
           </Button>
         </div>
       </div>
+
+      <ReadOnlyNotice v-if="readOnlyReason" :message="readOnlyReason" />
 
       <!-- Critical Line-Stop Production Stoppage Banner -->
       <div
@@ -897,7 +906,7 @@ async function handleAddComment() {
               </div>
 
               <!-- New Comment Box -->
-              <div class="pt-3 border-t border-border space-y-3">
+              <div v-if="!readOnlyReason" class="pt-3 border-t border-border space-y-3" data-testid="ticket-comment-box">
                 <label for="ticket-note" class="block text-2xs font-semibold text-muted-foreground">
                   Post Diagnostic Finding / Progress Note
                 </label>
@@ -1001,7 +1010,7 @@ async function handleAddComment() {
               <p v-if="localTicket.status === 'Closed'" class="text-xs text-muted-foreground" data-testid="ticket-closed-actions-note">
                 The ticket is closed. Reopen it to claim it or log an arrival.
               </p>
-              <div v-else class="space-y-2">
+              <div v-else-if="!readOnlyReason" class="space-y-2">
                 <Button
                   v-if="!localTicket.assignedTechnicianName || localTicket.assignedTechnicianName !== currentUser"
                   size="sm"
@@ -1044,6 +1053,7 @@ async function handleAddComment() {
             :ticket-id="localTicket.id"
             :ticket-status="localTicket.status"
             :ticket-priority="localTicket.priority"
+            :readonly="!!readOnlyReason"
             @gate="closureGateState = $event"
             @ticket-changed="loadTicket"
           />

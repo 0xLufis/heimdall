@@ -15,7 +15,7 @@ import type { MaintenanceTicket } from '~/types/maintenance'
  */
 const NOW = Date.parse('2026-11-26T12:00:00Z')
 const ticket = (id: string, over: Partial<MaintenanceTicket> = {}): MaintenanceTicket => ({
-  id, ticketNumber: `TKT-${id}`, stationId: 'st-1', stationName: 'Resin cell', title: `Ticket ${id}`, description: '',
+  id, organizationId: 'org-a', ticketNumber: `TKT-${id}`, stationId: 'st-1', stationName: 'Resin cell', title: `Ticket ${id}`, description: '',
   status: 'Open', priority: 'High', createdAt: '2026-11-20T08:00:00Z', updatedAt: '2026-11-20T08:00:00Z', comments: [], attachments: [], tags: [],
   ...over
 } as MaintenanceTicket)
@@ -138,7 +138,7 @@ const replace = vi.fn((to: any) => {
 const push = vi.fn()
 vi.mock('vue-router', () => ({ useRoute: () => routeState, useRouter: () => ({ replace, push }) }))
 vi.mock('vue-sonner', () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }) }))
-vi.mock('~/utils/auth-client', () => ({ authClient: { useSession: () => ref(null) } }))
+vi.mock('~/utils/auth-client', () => ({ authClient: { useSession: () => ref(null), useActiveOrganization: () => ref({ data: null }) } }))
 
 const pageTickets = ref<MaintenanceTicket[]>([])
 const selectedTicket = ref<MaintenanceTicket | null>(null)

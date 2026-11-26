@@ -365,6 +365,8 @@ export interface TicketTelemetryProbe {
 export interface MaintenanceTicket {
   id: string
   ticketNumber: string
+  /** Owning organisation; null = a shared ticket (read-only for organisation users, `rowChangeRefusal`). */
+  organizationId?: string | null
   stationId?: string
   stationName?: string
   machineType?: string

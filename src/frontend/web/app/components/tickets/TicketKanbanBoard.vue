@@ -4,6 +4,7 @@ import { useTicketPages } from '~/composables/useTicketPages'
 import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/maintenance'
 import { setDragImageAtClickPoint } from '~/utils/reorderList'
 import { closeBlockedByLinkedTasks } from '~/utils/taskTracking'
+import { useRowWriteAccess } from '~/composables/useRowWriteAccess'
 import { ticketMatchesText } from '~/utils/deepLinkQueries'
 import { ticketSlaCountdown } from '~/utils/ticketSla'
 import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
@@ -227,6 +228,11 @@ function refuseClose(ticketId: string, reason: string) {
   emit('closeRefused', ticketId, `${number ? `${number} cannot be closed` : 'The ticket cannot be closed'}: ${reason}.`)
 }
 
+// Shared tickets (no organisation) are read-only for organisation users (the backend answers 403): such a card is
+// not draggable and offers no quick actions; its tooltip says why.
+const { refusal } = useRowWriteAccess()
+const cardReadOnly = (ticket: MaintenanceTicket): string | null => refusal(ticket, 'ticket')
+
 // ── Drag & Drop ─────────────────────────────────────────────────────────────
 function onDragStart(event: DragEvent, ticketId: string) {
   setDragImageAtClickPoint(event)
@@ -264,7 +270,7 @@ function onDrop(event: DragEvent, targetColId: TicketStatus) {
     return
   }
   const ticket = props.tickets.find(t => t.id === ticketId)
-  if (!ticket) return
+  if (!ticket || cardReadOnly(ticket)) return
 
   if (targetColId === 'Pending') {
     openPendingSelector(event, ticket)
@@ -472,7 +478,8 @@ function confirmDeescalate() {
             v-for="ticket in columnShown(col.id)"
             :key="ticket.id"
             v-ctx:ticket="ticket"
-            draggable="true"
+            :draggable="cardReadOnly(ticket) ? 'false' : 'true'"
+            :title="cardReadOnly(ticket) ?? undefined"
             tabindex="0"
             :aria-label="`${ticket.ticketNumber}: ${ticket.title}`"
             data-testid="kanban-card"
@@ -531,6 +538,7 @@ function confirmDeescalate() {
                   <span class="truncate font-semibold">{{ ticket.escalationTarget || ticket.escalationReason || 'Escalated' }}</span>
                 </div>
                 <button
+                  v-if="!cardReadOnly(ticket)"
                   type="button"
                   @click.stop="askDeescalate($event, ticket)"
                   class="text-xs underline hover:text-foreground shrink-0 font-medium cursor-pointer"
@@ -589,6 +597,7 @@ function confirmDeescalate() {
                 class="pt-1.5 border-t border-amber-500/20"
               >
                 <button
+                  :disabled="!!cardReadOnly(ticket)"
                   type="button"
                   @click.stop="openPendingSelector($event, ticket)"
                   class="w-full flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-bold transition-colors text-left group/btn"
@@ -628,7 +637,7 @@ function confirmDeescalate() {
                 <span class="truncate font-medium">{{ ticket.assignedTechnicianName || 'Unassigned' }}</span>
               </div>
 
-              <div class="flex items-center gap-1">
+              <div v-if="!cardReadOnly(ticket)" class="flex items-center gap-1" data-testid="kanban-card-actions">
                 <!-- Escalate Action (if not already escalated) -->
                 <button
                   v-if="!ticket.isEscalated"

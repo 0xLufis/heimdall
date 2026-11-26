@@ -37,6 +37,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '~/components/u
 import MachineSearchCombobox from '~/components/tickets/MachineSearchCombobox.vue'
 import ImageAttachmentUploader from '~/components/tickets/ImageAttachmentUploader.vue'
 import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
+import ReadOnlyNotice from '~/components/common/ReadOnlyNotice.vue'
+import { useRowWriteAccess } from '~/composables/useRowWriteAccess'
 import { toast } from 'vue-sonner'
 import { statusChangeErrorMessage } from '~/utils/taskTracking'
 import { fetchErrorMessage } from '~/utils/fetchError'
@@ -85,6 +87,10 @@ const commentText = ref('')
 const isSubmittingComment = ref(false)
 const localTicket = ref<MaintenanceTicket | null>(null)
 const isEditingEquipment = ref(false)
+// Shared tickets (no organisation) are read-only for organisation users: the backend answers 403 to every write
+// (status, edit, comments, attachments, escalation, task links), so the drawer leaves those controls out.
+const { refusal } = useRowWriteAccess()
+const readOnlyReason = computed(() => refusal(localTicket.value, 'ticket'))
 
 const STATUSES: { value: TicketStatus; label: string; color: string; dotClass: string }[] = [
   { value: 'Open', label: 'Open', color: 'bg-cyan-500/15 text-cyan-800 dark:text-cyan-300 border-cyan-500/30', dotClass: 'bg-cyan-400' },
@@ -598,6 +604,8 @@ async function addComment() {
 
     <!-- Scrollable Content -->
     <div class="flex-1 overflow-y-auto p-6 space-y-6">
+      <!-- A shared ticket (no organisation) is read-only for organisation users: its write controls are left out. -->
+      <ReadOnlyNotice v-if="readOnlyReason" :message="readOnlyReason" />
 
       <!-- Active Escalation Banner -->
       <div
@@ -650,7 +658,7 @@ async function addComment() {
           </div>
           <div class="pt-1">
             <Button
-              v-if="localTicket.status === 'Open'"
+              v-if="localTicket.status === 'Open' && !readOnlyReason"
               size="sm"
               @click="handleQrPickup"
               :disabled="isClaimingQr"
@@ -671,6 +679,7 @@ async function addComment() {
             <span class="text-xs font-medium text-muted-foreground">Target Machine &amp; Controller</span>
           </div>
           <button
+            v-if="!readOnlyReason"
             type="button"
             @click="isEditingEquipment = !isEditingEquipment"
             class="text-xs text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer"
@@ -693,7 +702,7 @@ async function addComment() {
             <span class="font-semibold text-indigo-600 dark:text-indigo-400">{{ localTicket.responsibleDepartment || 'Unassigned' }}</span>
           </div>
         </div>
-        <div v-else class="pt-2">
+        <div v-else-if="!readOnlyReason" class="pt-2">
           <MachineSearchCombobox @select="updateEquipment" />
         </div>
       </div>
@@ -712,7 +721,7 @@ async function addComment() {
         </div>
 
         <!-- 5 Status Options -->
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-1">
+        <div v-if="!readOnlyReason" class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-1">
           <button
             v-for="s in STATUSES"
             :key="s.value"
@@ -731,7 +740,7 @@ async function addComment() {
         </div>
 
         <!-- Pending Reason Config when Pending is Selected -->
-        <div v-if="selectedStatus === 'Pending'" class="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg space-y-2.5 animate-in fade-in">
+        <div v-if="selectedStatus === 'Pending' && !readOnlyReason" class="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg space-y-2.5 animate-in fade-in">
           <span class="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1">
             <Package class="size-3 text-amber-600" />
             Select Pending Reason:
@@ -770,7 +779,7 @@ async function addComment() {
 
         <!-- Apply Status Change Button -->
         <Button
-          v-if="isStatusOrPendingChanged"
+          v-if="isStatusOrPendingChanged && !readOnlyReason"
           @click="applyStatusChange"
           :disabled="isChangingStatus"
           class="w-full bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg text-xs font-semibold h-8 cursor-pointer"
@@ -780,7 +789,7 @@ async function addComment() {
         </Button>
 
         <!-- Quick Workflow Actions -->
-        <div class="flex flex-wrap gap-2 pt-2 border-t border-border">
+        <div v-if="!readOnlyReason" class="flex flex-wrap gap-2 pt-2 border-t border-border">
           <Button
             v-if="localTicket.status === 'Open'"
             size="sm"
@@ -861,12 +870,13 @@ async function addComment() {
           :ticket-id="localTicket.id"
           :ticket-status="localTicket.status"
           :ticket-priority="localTicket.priority"
+          :readonly="!!readOnlyReason"
           @gate="closureGateState = $event"
           @ticket-changed="onTasksChangedTicket"
         />
 
         <!-- Inline Escalation Input Form with Handover Sub-State -->
-        <div v-if="isEscalatingOpen && !localTicket.isEscalated" class="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-lg space-y-3 animate-in fade-in">
+        <div v-if="isEscalatingOpen && !localTicket.isEscalated && !readOnlyReason" class="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-lg space-y-3 animate-in fade-in">
           <div class="text-xs font-bold text-rose-700 dark:text-rose-300 flex items-center justify-between">
             <span>Configure Incident Escalation &amp; Handover</span>
           </div>
@@ -934,6 +944,7 @@ async function addComment() {
         <div class="flex items-center justify-between">
           <h4 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Incident Description</h4>
           <Button
+            v-if="!readOnlyReason"
             size="sm"
             variant="ghost"
             class="h-6 px-2 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 cursor-pointer"
@@ -1089,7 +1100,9 @@ async function addComment() {
           >
             {{ t }}
             <button
+              v-if="!readOnlyReason"
               type="button"
+              :aria-label="`Remove tag ${t}`"
               @click="removeTag(t)"
               class="text-muted-foreground hover:text-rose-500 text-xs leading-none"
             >
@@ -1097,7 +1110,7 @@ async function addComment() {
             </button>
           </span>
         </div>
-        <div class="flex gap-2">
+        <div v-if="!readOnlyReason" class="flex gap-2">
           <Input
             v-model="newTagInput"
             placeholder="Add tag (e.g. #Safety)..."
@@ -1136,12 +1149,13 @@ async function addComment() {
         </div>
 
         <ImageAttachmentUploader
+          v-if="!readOnlyReason"
           v-model="ticketAttachmentsDraft"
           label="Add Images"
           :max-files="10"
         />
         <Button
-          v-if="ticketAttachmentsDraft.length > 0"
+          v-if="ticketAttachmentsDraft.length > 0 && !readOnlyReason"
           @click="uploadTicketAttachments"
           :disabled="isUploadingTicketAttachments"
           class="mt-2 w-full bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg text-xs font-semibold h-8 cursor-pointer"
@@ -1203,7 +1217,7 @@ async function addComment() {
           </div>
         </div>
 
-        <div v-if="showCommentAttachmentPanel" class="mb-2 p-3 bg-muted/40 rounded-lg border border-border">
+        <div v-if="showCommentAttachmentPanel && !readOnlyReason" class="mb-2 p-3 bg-muted/40 rounded-lg border border-border">
           <ImageAttachmentUploader
             v-model="commentAttachments"
             label="Attach to this comment"
@@ -1211,7 +1225,7 @@ async function addComment() {
           />
         </div>
 
-        <div class="flex gap-2 items-center">
+        <div v-if="!readOnlyReason" class="flex gap-2 items-center">
           <button
             type="button"
             @click="showCommentAttachmentPanel = !showCommentAttachmentPanel"

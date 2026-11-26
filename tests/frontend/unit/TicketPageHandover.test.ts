@@ -10,7 +10,7 @@ vi.mock('~/composables/useMaintenance', () => ({
   useMaintenance: () => ({ tickets: ref([]), updateStatus: vi.fn(), setPending: vi.fn(), reserveTicket: vi.fn(), qrPickup: vi.fn() })
 }))
 vi.mock('~/composables/usePageBreadcrumb', () => ({ usePageBreadcrumb: vi.fn() }))
-vi.mock('~/utils/auth-client', () => ({ authClient: { useSession: () => ref({ data: { user: { id: 'u-ann', name: 'Ann A' } } }) } }))
+vi.mock('~/utils/auth-client', () => ({ authClient: { useSession: () => ref({ data: { user: { id: 'u-ann', name: 'Ann A', role: 'technician' } } }), useActiveOrganization: () => ref({ data: null }) } }))
 vi.stubGlobal('definePageMeta', vi.fn())
 
 const TicketPage = (await import('../../../src/frontend/web/app/pages/dashboard/tickets/[id].vue')).default
@@ -84,5 +84,20 @@ describe('ticket hand-over (E9)', () => {
     await wrapper.find('[data-testid="ticket-handover"] [data-id="u-cid"]').trigger('click')
     await flushPromises()
     expect(toast.error).toHaveBeenCalledWith("assignedTo 'Cid C' is not a known user of the ticket's organisation.")
+  })
+})
+
+describe('ticket page: a shared ticket is read-only for organisation users', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  it('shows the notice and leaves out actions, hand-over and the note box', async () => {
+    vi.stubGlobal('definePageMeta', vi.fn())
+    vi.stubGlobal('$fetch', vi.fn(async (url: string) => (url === '/api/tickets/t-1' ? { ticket: { ...ticket, organizationId: null } } : [])))
+    const wrapper = mount(TicketPage, {
+      global: { stubs: { NuxtLink: { template: '<a><slot /></a>' }, ClientOnly: { template: '<div><slot /></div>' }, TicketEscalationPanel: true, TicketLinkedTasksPanel: true, MentionedInTasksPanel: true, TicketServiceLog: true, TicketErrorDefinitionCard: true, DynamicUiExtensions: true, MentionTextarea: true } }
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="read-only-notice"]').text()).toContain('Shared ticket (no organisation)')
+    for (const id of ['ticket-actions', 'ticket-handover', 'ticket-comment-box']) expect(wrapper.find(`[data-testid="${id}"]`).exists()).toBe(false)
+    expect(wrapper.html()).toMatch(/<ticket-linked-tasks-panel-stub[^>]*readonly=""/) // boolean attribute: present = true
   })
 })

@@ -10,6 +10,7 @@ describe('Ticketing Flow & UI Requirements Specification Suite', () => {
   const sampleTickets: MaintenanceTicket[] = [
     {
       id: 'tkt-req-1',
+      organizationId: 'org-a',
       ticketNumber: 'TKT-2026-0001',
       stationId: 'CNC-01',
       stationName: 'Milling Cell 01',
@@ -40,6 +41,7 @@ describe('Ticketing Flow & UI Requirements Specification Suite', () => {
     },
     {
       id: 'tkt-req-2',
+      organizationId: 'org-a',
       ticketNumber: 'TKT-2026-0002',
       stationId: 'ROBOT-02',
       stationName: 'Welding Robot Cell',
@@ -80,6 +82,7 @@ describe('Ticketing Flow & UI Requirements Specification Suite', () => {
     },
     {
       id: 'tkt-req-3',
+      organizationId: 'org-a',
       ticketNumber: 'TKT-2026-0003',
       stationId: 'SMT-03',
       stationName: 'SMT Feeder Station',
@@ -104,6 +107,7 @@ describe('Ticketing Flow & UI Requirements Specification Suite', () => {
     },
     {
       id: 'tkt-req-4',
+      organizationId: 'org-a',
       ticketNumber: 'TKT-2026-0004',
       stationId: 'CONV-04',
       stationName: 'Main Conveyor Transfer',

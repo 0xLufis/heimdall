@@ -15,7 +15,7 @@ vi.mock('vue-sonner', () => ({ toast: Object.assign(vi.fn(), toast) }))
 
 const CLOSED_MESSAGE = 'The ticket is closed; reopen it (status change) before reserving, picking it up or setting it pending.'
 const ticket = (over: Partial<MaintenanceTicket> = {}): MaintenanceTicket => ({
-  id: '0c1d0000-0000-4000-8000-000000000001', ticketNumber: 'TKT-000001', stationId: 'OP060', title: 'Feeder jam', description: '',
+  id: '0c1d0000-0000-4000-8000-000000000001', organizationId: 'org-a', ticketNumber: 'TKT-000001', stationId: 'OP060', title: 'Feeder jam', description: '',
   status: 'Open', priority: 'High', createdAt: '2026-11-20T08:00:00Z', updatedAt: '2026-11-20T08:00:00Z', comments: [], attachments: [], ...over
 } as MaintenanceTicket)
 

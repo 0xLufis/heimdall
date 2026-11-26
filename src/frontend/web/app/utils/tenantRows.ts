@@ -24,6 +24,45 @@ export function isGlobalRowReadOnly(row: OrganizationOwnedRow | null | undefined
 }
 
 /**
+ * `{ organizationId }` of a raw API row (camel or PascalCase), or nothing when the row does not carry the field.
+ * Mappers spread it, so a mapped row keeps its organisation (null = shared) and a row that never had one stays
+ * without it ({@link rowChangeRefusal} then treats it as shared: fail closed).
+ */
+export function organizationIdOf(raw: unknown): { organizationId?: string | null } {
+  if (!raw || typeof raw !== 'object') return {}
+  const r = raw as Record<string, unknown>
+  const value = r.organizationId !== undefined ? r.organizationId : r.OrganizationId
+  if (value === undefined) return {}
+  return { organizationId: typeof value === 'string' ? value : null }
+}
+
+/** The kinds of shared (organisation-less) rows the plant-data pages lock, for the reason text. */
+export type SharedRowKind = 'ticket' | 'part' | 'station' | 'client PC' | 'task'
+
+/**
+ * Why an organisation user may not change a shared row of `kind`: one sentence naming who may (shown by
+ * `ReadOnlyNotice` and as the tooltip of the locked controls).
+ */
+export function sharedRowReadOnlyReason(kind: SharedRowKind): string {
+  return `Shared ${kind} (no organisation): read-only for organisation users, only platform administrators change it.`
+}
+
+/**
+ * The one rule for "may this viewer change this plant-data row" (tickets and their comments, attachments, escalation
+ * and task links; inventory items; stations and their editors; client PCs): the backend's global-row rule
+ * (`TenantWriteScope.EnsureMayChange`). A row without a real organisation (null, empty, missing, or a legacy
+ * stand-in, see {@link realOrganizationId}) is shared and only holders of plant-wide access (`hasPlantWideAccess`:
+ * platform administrators and the plant director, the backend's unscoped callers) change it; a missing field counts
+ * as shared, so an incomplete row fails closed. Another organisation's rows never reach a tenant (the backend filters
+ * them). Returns the reason to show, or null when the viewer may change the row. Role checks (who may edit a ticket
+ * at all) stay with the page.
+ */
+export function rowChangeRefusal(row: OrganizationOwnedRow | null | undefined, plantWideAccess: boolean, kind: SharedRowKind): string | null {
+  if (!row || plantWideAccess) return null
+  return realOrganizationId(row.organizationId) === null ? sharedRowReadOnlyReason(kind) : null
+}
+
+/**
  * Stand-ins older backends return instead of a missing organisation: the client PC and machine lists answered
  * `"Heimdall Root"` for rows without one, and the development fallback principals carry `"Global"`. Neither is a real
  * organisation (the backend's MachineGroupController counts both as none), so both mean "no organisation", like null.
