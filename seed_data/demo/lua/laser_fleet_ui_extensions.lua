@@ -29,7 +29,10 @@ ui.register_badge({
 if open_laser > 0 then
     ui.register_banner({
         id = "nv_banner_laser_fleet",
-        message = "Laser fleet: " .. open_laser .. (open_laser == 1 and " unresolved laser ticket." or " unresolved laser tickets.") .. " Protective glass stock below minimum - see NV-L2-OP060.",
+        message = "Laser fleet: "
+            .. open_laser
+            .. (open_laser == 1 and " unresolved laser ticket." or " unresolved laser tickets.")
+            .. " Protective glass stock below minimum - see NV-L2-OP060.",
         target = "dashboard",
         level = "amber",
     })
