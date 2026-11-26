@@ -8,6 +8,7 @@
  * Data: `/api/v1/lua/scripts` (the scripts the caller may see), the script's schedule and runs
  * (`useLuaSchedules`); a finished run (hub `LuaScriptRunFinished`) refreshes the schedule.
  */
+import { enumLabel } from '~/utils/enumLabels'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Code, Pencil, Play, RefreshCw } from 'lucide-vue-next'
@@ -126,7 +127,7 @@ async function runNow() {
   }
 }
 
-const words = (value: unknown) => String(value ?? '').replace(/([a-z])([A-Z])/g, '$1 $2')
+const words = (value: unknown) => enumLabel(value, '')
 const lines = computed(() => (script.value?.code ?? '').split('\n'))
 
 const facts = computed<PropertyItem[]>(() => {

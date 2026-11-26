@@ -96,3 +96,14 @@ export function buildEntityLink(kind: EntityLinkKind, id: string | undefined | n
       return hasId ? `/dashboard/inventory/${encodeURIComponent(safeId)}` : '/dashboard/inventory'
   }
 }
+
+/**
+ * A record id for display where the data carries no name: its first 8 characters and an ellipsis
+ * (`de30de30…`), so it reads as an id and is never mistaken for a name. Pair it with a label that says
+ * "id" and the full value as a tooltip; an em dash without a value.
+ */
+export function shortId(id: string | null | undefined): string {
+  const value = (id ?? '').trim()
+  if (!value) return '—'
+  return value.length > 9 ? `${value.slice(0, 8)}…` : value
+}

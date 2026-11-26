@@ -4,6 +4,7 @@
  * the station's own page (`pages/dashboard/machines/[id].vue`) and always links to that page; it is
  * never the only way to reach anything.
  */
+import { enumLabel } from '~/utils/enumLabels'
 import { ref, watch, computed, useId } from 'vue'
 import { X, FolderTree, Monitor, Activity, Wrench, Users, Box, ArrowUpRight } from 'lucide-vue-next'
 import { useDialogFocusTrap } from '~/composables/useDialogFocusTrap'
@@ -91,7 +92,7 @@ const TABS: Array<{ value: WorkbenchTab; label: string; icon: any }> = [
             <StatusBadge :tone="status.tone" :label="status.label" />
           </div>
           <p class="text-xs text-muted-foreground mt-1">
-            <span v-if="machine?.machineType">{{ String(machine.machineType).replace(/([a-z])([A-Z])/g, '$1 $2') }}</span>
+            <span v-if="machine?.machineType">{{ enumLabel(machine.machineType) }}</span>
             <span v-if="machine?.machineType && (machine?.lineGroupName || machine?.groupId)"> · </span>
             <span v-if="machine?.lineGroupName || machine?.groupId">{{ machine.lineGroupName || machine.groupId }}</span>
           </p>

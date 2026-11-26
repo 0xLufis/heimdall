@@ -9,6 +9,7 @@
  * `/api/tickets/templates/<id>/versions`. Editing stays in the catalogue (`?edit=<id>`).
  */
 import { apiV1 } from '~/utils/apiV1'
+import { enumLabel } from '~/utils/enumLabels'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { FileText, Pencil, Plus, RefreshCw } from 'lucide-vue-next'
@@ -109,7 +110,7 @@ const definition = computed<PropertyItem[]>(() => {
     { key: 'code', label: 'Error code', value: t.errorCode, mono: true },
     { key: 'number', label: 'PLC error number', value: t.numericCode != null ? String(t.numericCode) : 'None' },
     { key: 'group', label: 'Error group', value: t.errorGroup },
-    { key: 'state', label: 'New tickets start as', value: String(t.targetKanbanState || '').replace(/([a-z])([A-Z])/g, '$1 $2') },
+    { key: 'state', label: 'New tickets start as', value: enumLabel(t.targetKanbanState, '') },
     { key: 'tags', label: 'Default tags', value: t.defaultTags?.join(', ') }
   ]
 })

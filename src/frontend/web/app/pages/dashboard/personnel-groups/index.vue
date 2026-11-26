@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { enumLabel } from '~/utils/enumLabels'
 import { computed, onMounted, ref } from 'vue'
 import { UsersRound, Plus, Search, FolderTree, RefreshCw, Clock, LayoutGrid, Rows3 } from 'lucide-vue-next'
 import { SegmentedControl } from '~/components/ui/segmented-control'
@@ -165,7 +166,7 @@ function groupContext(g: PersonnelGroup) {
       </NativeSelect>
       <NativeSelect v-model="shiftFilter" aria-label="Shift pattern" class="sm:w-44">
         <NativeSelectOption value="all">All shifts</NativeSelectOption>
-        <NativeSelectOption v-for="s in shiftPatterns" :key="s" :value="s">{{ s }}</NativeSelectOption>
+        <NativeSelectOption v-for="s in shiftPatterns" :key="s" :value="s">{{ enumLabel(s) }}</NativeSelectOption>
       </NativeSelect>
       <SegmentedControl :model-value="view" :options="VIEW_OPTIONS" aria-label="View" icon-only data-testid="group-view" @update:model-value="setView" />
     </div>
@@ -187,7 +188,7 @@ function groupContext(g: PersonnelGroup) {
         </template>
         <template #cell-discipline="{ row }">{{ disciplineName(row.discipline) }}</template>
         <template #cell-shiftPattern="{ row }">
-          <span v-if="row.shiftPattern">{{ row.shiftPattern }}</span>
+          <span v-if="row.shiftPattern">{{ enumLabel(row.shiftPattern) }}</span>
           <span v-else class="text-muted-foreground">—</span>
         </template>
         <template #cell-members="{ row }"><span class="tabular-nums">{{ row.members.length }}</span></template>

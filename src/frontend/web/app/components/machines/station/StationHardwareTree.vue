@@ -6,6 +6,7 @@
  *
  * Props: machine (the machine record), tree (`useStationTopology`), loading.
  */
+import { enumLabel } from '~/utils/enumLabels'
 import { computed, ref, watch } from 'vue'
 import { ChevronDown, ChevronRight, Search } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
@@ -51,7 +52,7 @@ const partColumns: DataTableColumn[] = [
   { key: 'equipmentStatus', label: 'State', sortable: true, class: 'whitespace-nowrap' }
 ]
 
-const statusWords = (value: unknown) => String(value ?? '').replace(/([a-z])([A-Z])/g, '$1 $2')
+const statusWords = (value: unknown) => enumLabel(value, '')
 
 /** Up to four reported facts of a controller component (its metadata), as "key value" pairs. */
 const componentFacts = (component: any): string => {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { enumLabel } from '~/utils/enumLabels'
 import { computed, ref } from 'vue'
 import { ChevronRight, ChevronDown, Plus, CornerDownRight, Crown } from 'lucide-vue-next'
 import type { DedicationCell, DedicationMatrix, DedicationTargetType, TechnicianCoverage } from '~/types/groups'
@@ -211,7 +212,7 @@ const GROUP_TYPE_TONE: Record<string, string> = {
               </button>
               <span v-else class="size-5" />
               <NuxtLink :to="`/dashboard/machine-groups/${r.group.id}`" class="truncate hover:underline text-sm">{{ r.group.name }}</NuxtLink>
-              <span class="text-2xs ml-1 shrink-0" :class="GROUP_TYPE_TONE[r.group.groupType] ?? 'text-muted-foreground'">{{ r.group.groupType }}</span>
+              <span class="text-2xs ml-1 shrink-0" :class="GROUP_TYPE_TONE[r.group.groupType] ?? 'text-muted-foreground'">{{ enumLabel(r.group.groupType) }}</span>
               <Crown v-if="r.group.leadEngineerName" class="size-3 text-amber-500 shrink-0" :title="`Lead: ${r.group.leadEngineerName}`" />
             </div>
           </th>

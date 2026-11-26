@@ -2,6 +2,9 @@ import type { ContextMenuAction, ContextMenuActionKey, ContextMenuContextData } 
 import type { LauncherAction, LauncherPreviewField, LauncherResult, LauncherResultKind } from '~/types/launcher'
 import { buildContextMenuActions, contextCopyValue, primaryLink } from '../contextMenuActions'
 import { generateQrUri } from '../qrActionGenerator'
+import { enumLabel } from '../enumLabels'
+import { shortId } from '../entityLinks'
+import { roleLabel } from '../roles'
 import type { EntityKind } from './entitySearch'
 
 /**
@@ -139,8 +142,9 @@ export function stationResult(hit: any, env: EntityResultEnv): LauncherResult | 
   const qr = generateQrUri({ action: 'view-station', stationId: text(hit.customIdentifier) || stationId }, env.origin || undefined)
   return result('station', 'stations', stationId, {
     title: displayName && displayName !== name ? `${name} · ${displayName}` : name,
-    subtitle: [text(hit.machineType), text(hit.groupId) && `Line ${text(hit.groupId)}`, text(hit.pinnedObjectHandle) && `CAD ${text(hit.pinnedObjectHandle)}`].filter(Boolean).join(' · ') || undefined,
-    badge: state || undefined,
+    // The hit carries the line's id only, no name: show it shortened and marked as an id.
+    subtitle: [enumLabel(hit.machineType, ''), id(hit.groupId) && `Line id ${shortId(id(hit.groupId))}`, text(hit.pinnedObjectHandle) && `CAD ${text(hit.pinnedObjectHandle)}`].filter(Boolean).join(' · ') || undefined,
+    badge: state ? enumLabel(state) : undefined,
     badgeTone: statusTone(state),
     icon: 'i-lucide-factory',
     baseScore: serverScore(hit),
@@ -149,15 +153,15 @@ export function stationResult(hit: any, env: EntityResultEnv): LauncherResult | 
     actions: orderActions(primary, [...contextActions(context, env, route), ...utilityActions(context, env, route, qr, name)], 'telemetry'),
     preview: {
       title: name,
-      subtitle: displayName && displayName !== name ? displayName : text(hit.machineType) || undefined,
+      subtitle: displayName && displayName !== name ? displayName : enumLabel(hit.machineType, '') || undefined,
       fields: fields(
-        field('State', text(hit.operationalState), statusTone(hit.operationalState)),
-        field('Status', text(hit.status), statusTone(hit.status)),
+        field('State', enumLabel(hit.operationalState, ''), statusTone(hit.operationalState)),
+        field('Status', enumLabel(hit.status, ''), statusTone(hit.status)),
         field('Station ID', hit.customIdentifier),
         field('CAD handle', hit.pinnedObjectHandle),
-        field('Type', hit.machineType),
-        field('Line', hit.groupId),
-        field('Technology', hit.technology),
+        field('Type', enumLabel(hit.machineType, '')),
+        field('Line id', id(hit.groupId) && shortId(id(hit.groupId))),
+        field('Technology', enumLabel(hit.technology, '')),
         field('Criticality', text(hit.criticality).replace(/_/g, ' ')),
         field('Controller', hit.controllerHostname),
         Number.isFinite(openTickets) ? field('Open tickets', String(openTickets), openTickets > 0 ? 'warn' : 'ok') : null
@@ -283,7 +287,7 @@ export function ticketResult(hit: any, env: EntityResultEnv): LauncherResult | n
   return result('ticket', 'tickets', ticketId, {
     title,
     subtitle: [number, text(hit.stationName), text(hit.priority), assignee && `@${assignee}`].filter(Boolean).join(' · ') || undefined,
-    badge: status || undefined,
+    badge: status ? enumLabel(status) : undefined,
     badgeTone: hit.isLineStop ? 'bad' : statusTone(status),
     icon: hit.isLineStop ? 'i-lucide-octagon-alert' : 'i-lucide-ticket',
     baseScore: serverScore(hit),
@@ -294,7 +298,7 @@ export function ticketResult(hit: any, env: EntityResultEnv): LauncherResult | n
       title,
       subtitle: number || undefined,
       fields: fields(
-        field('Status', status, statusTone(status)),
+        field('Status', enumLabel(status, ''), statusTone(status)),
         field('Priority', hit.priority, statusTone(hit.priority)),
         hit.isLineStop ? field('Line stop', 'Yes', 'bad') : null,
         field('Station', hit.stationName),
@@ -320,7 +324,7 @@ export function userResult(hit: any, env: EntityResultEnv): LauncherResult | nul
   return result('user', 'people', userId, {
     title: name,
     subtitle: [email !== name ? email : '', text(hit.role)].filter(Boolean).join(' · ') || undefined,
-    badge: text(hit.role) || undefined,
+    badge: text(hit.role) ? roleLabel(text(hit.role)) : undefined,
     badgeTone: 'muted',
     icon: 'i-lucide-user',
     baseScore: serverScore(hit),
@@ -355,7 +359,7 @@ export function inventoryResult(hit: any, env: EntityResultEnv): LauncherResult 
   return result('inventory', 'inventory', itemId, {
     title: name,
     subtitle: [text(hit.manufacturerName), text(hit.serialNumber) && `SN ${text(hit.serialNumber)}`, text(hit.storageLocation)].filter(Boolean).join(' · ') || undefined,
-    badge: hasStock ? `${stock} in stock` : status || undefined,
+    badge: hasStock ? `${stock} in stock` : status ? enumLabel(status) : undefined,
     badgeTone: low ? 'warn' : hasStock ? 'ok' : statusTone(status),
     icon: 'i-lucide-package',
     baseScore: serverScore(hit),
@@ -367,7 +371,7 @@ export function inventoryResult(hit: any, env: EntityResultEnv): LauncherResult 
       subtitle: text(hit.itemType).replace(/([a-z])([A-Z])/g, '$1 $2') || undefined,
       fields: fields(
         hasStock ? field('Stock', Number.isFinite(min) ? `${stock} (min ${min})` : String(stock), low ? 'warn' : 'ok') : null,
-        field('Status', status, statusTone(status)),
+        field('Status', enumLabel(status, ''), statusTone(status)),
         field('Condition', hit.condition),
         field('Manufacturer', hit.manufacturerName),
         field('Serial number', hit.serialNumber),

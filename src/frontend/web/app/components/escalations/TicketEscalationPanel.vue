@@ -8,7 +8,7 @@ import EscalationLadder from '~/components/escalations/EscalationLadder.vue'
 import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.vue'
 import { asFetchError, backendErrorMessage } from '~/utils/fetchError'
 import {
-  HANDOVER_LABELS, ROW_LABELS, SOURCE_LABELS, countdown, durationSince, formatMinutes, isAutomaticSource, levelTone,
+  HANDOVER_LABELS, ROW_LABELS, SOURCE_LABELS, countdown, durationSince, escalationActorLabel, formatMinutes, isAutomaticSource, levelTone,
   type HandoverMode, type RowKey, type TicketEscalationState
 } from '~/utils/escalationMatrix'
 
@@ -136,7 +136,7 @@ const ACTION_LABEL: Record<string, string> = { Escalated: 'Escalated', Deescalat
     </div>
 
     <template v-if="state">
-      <p v-if="state.isEscalated && state.reason" class="text-xs"><span class="text-muted-foreground">Reason:</span> {{ state.reason }} <span v-if="state.escalatedBy" class="text-muted-foreground">({{ state.escalatedBy }})</span></p>
+      <p v-if="state.isEscalated && state.reason" class="text-xs"><span class="text-muted-foreground">Reason:</span> {{ state.reason }} <span v-if="state.escalatedBy" class="text-muted-foreground">({{ escalationActorLabel(state.escalatedBy) }})</span></p>
       <EscalationLadder :steps="steps" :created-at="state.resolved ? null : state.createdAt" :now="now" label="Ticket escalation ladder" />
       <ol class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <li
@@ -171,7 +171,7 @@ const ACTION_LABEL: Record<string, string> = { Escalated: 'Escalated', Deescalat
           <li v-for="h in [...state.history].reverse()" :key="h.id" class="text-xs">
             <span class="font-medium">{{ ACTION_LABEL[h.action] ?? h.action }}</span>
             <span v-if="h.action === 'Escalated'"> to L{{ h.level }} {{ h.levelName }}</span>
-            · <span class="text-muted-foreground">{{ when(h.occurredAt) }} · {{ SOURCE_LABELS[h.source] ?? h.source }}<template v-if="h.actor"> ({{ h.actor }})</template></span>
+            · <span class="text-muted-foreground">{{ when(h.occurredAt) }} · {{ SOURCE_LABELS[h.source] ?? h.source }}<template v-if="h.actor"> ({{ escalationActorLabel(h.actor) }})</template></span>
             <span v-if="h.targetLabel" class="block text-muted-foreground">→ {{ h.targetLabel }}<template v-if="h.recipients.length">: {{ h.recipients.map(r => r.name).join(', ') }}</template></span>
             <span v-if="h.reason" class="block">{{ h.reason }}</span>
           </li>

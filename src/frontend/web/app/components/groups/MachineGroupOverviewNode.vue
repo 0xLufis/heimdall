@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { enumLabel } from '~/utils/enumLabels'
 import { computed } from 'vue'
 import { ChevronRight, ChevronDown, Cpu, AlertTriangle, Clock, Crown, UsersRound } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
@@ -56,7 +57,7 @@ const context = computed(() => ({
         <div class="min-w-0 flex-1 space-y-2">
           <div class="flex flex-wrap items-center gap-2">
             <NuxtLink :to="`/dashboard/machine-groups/${group.id}`" class="font-semibold text-foreground hover:underline truncate">{{ group.name }}</NuxtLink>
-            <Badge v-if="group.groupType" variant="outline" class="text-2xs">{{ group.groupType }}</Badge>
+            <Badge v-if="group.groupType" variant="outline" class="text-2xs">{{ enumLabel(group.groupType) }}</Badge>
             <span v-if="group.leadEngineerName" class="inline-flex items-center gap-1 text-2xs text-amber-700 dark:text-amber-400"><Crown class="size-3" />{{ group.leadEngineerName }}</span>
             <span v-if="childrenOf(group.id).length" class="text-2xs text-muted-foreground">{{ childrenOf(group.id).length }} sub-groups</span>
           </div>

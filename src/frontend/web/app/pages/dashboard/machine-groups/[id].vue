@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { enumLabel } from '~/utils/enumLabels'
 import { machinePath } from '~/utils/entityLinks'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
@@ -124,7 +125,7 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
           <span class="truncate" data-testid="machine-group-title">{{ detail?.group.name ?? 'Machine group' }}</span>
         </h1>
         <div v-if="detail" class="flex flex-wrap items-center gap-2 mt-2 text-xs text-muted-foreground">
-          <Badge v-if="detail.group.groupType" variant="outline">{{ detail.group.groupType }}</Badge>
+          <Badge v-if="detail.group.groupType" variant="outline">{{ enumLabel(detail.group.groupType) }}</Badge>
           <span v-if="detail.path?.length" data-testid="machine-group-path">
             In
             <template v-for="(a, i) in detail.path" :key="a.id">
@@ -187,7 +188,7 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
               >
                 <div class="flex items-center gap-2">
                   <span class="font-medium truncate flex-1">{{ c.name }}</span>
-                  <Badge v-if="c.groupType" variant="outline" class="text-2xs">{{ c.groupType }}</Badge>
+                  <Badge v-if="c.groupType" variant="outline" class="text-2xs">{{ enumLabel(c.groupType) }}</Badge>
                 </div>
                 <div v-if="c.rollup" class="text-xs text-muted-foreground">
                   {{ c.rollup.machineIds.length }} stations · {{ c.rollup.openTickets }} open

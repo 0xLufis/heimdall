@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import { handoverLabel, levelBadge } from '~/utils/escalationMatrix'
 import { ChipGroup } from '~/components/ui/chip'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { priorityOptions } from '~/utils/levelOptions'
-import { levelBadge } from '~/utils/escalationMatrix'
 import { ref, computed, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useIncrementalList } from '~/composables/useIncrementalList'
 import { useTicketPages, type TicketPageFilters } from '~/composables/useTicketPages'
@@ -782,7 +782,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                 >
                   <AlertTriangle class="size-2.5" />
                   <span data-testid="list-escalation-level">{{ levelBadge(tkt.escalationLevel, tkt.isEscalated) }}</span>
-                  <span>Escalated {{ tkt.escalationHandoverState ? `[${tkt.escalationHandoverState}]` : '' }}</span>
+                  <span>Escalated{{ tkt.escalationHandoverState ? ` · ${handoverLabel(tkt.escalationHandoverState)}` : '' }}</span>
                 </Badge>
                 <span v-else class="text-2xs text-muted-foreground">-</span>
               </TableCell>

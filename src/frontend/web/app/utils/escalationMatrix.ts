@@ -7,6 +7,8 @@
  * passed while the ticket is unresolved. Line stop overrides the priority rows while its row is enabled.
  */
 
+import { enumLabel } from './enumLabels'
+
 export const ROW_KEYS = ['LineStop', 'Critical', 'High', 'Medium', 'Low'] as const
 export type RowKey = (typeof ROW_KEYS)[number]
 
@@ -44,6 +46,21 @@ export const HANDOVER_LABELS: Record<HandoverMode, string> = {
   Notification: 'Notify',
   HandOff: 'Hand off',
   ParallelWork: 'Work in parallel'
+}
+
+/** Label of a handover mode, also for a value this build does not know yet. */
+export function handoverLabel(mode: string | null | undefined): string {
+  return HANDOVER_LABELS[mode as HandoverMode] ?? enumLabel(mode)
+}
+
+/**
+ * Who escalated, for display: a person's name as recorded, or for an automatic escalation
+ * (`System:EscalationMatrix`, `System:AutoCollisionRule`) "automatic, Escalation matrix".
+ */
+export function escalationActorLabel(actor: string | null | undefined): string {
+  const value = (actor ?? '').trim()
+  const system = /^System:(.+)$/i.exec(value)
+  return system ? `automatic, ${enumLabel(system[1])}` : value
 }
 
 export const HANDOVER_HINTS: Record<HandoverMode, string> = {

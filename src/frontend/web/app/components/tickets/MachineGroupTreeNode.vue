@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { enumLabel } from '~/utils/enumLabels'
 import { computed } from 'vue'
 import { Plus, Edit3, Trash2 } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
@@ -62,7 +63,7 @@ const dotClass = computed(() => LEVEL_DOT[props.depth % LEVEL_DOT.length])
         <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="dotClass" aria-hidden="true"></span>
         <span class="text-xs text-foreground truncate" :class="depth === 0 ? 'font-bold text-sm' : 'font-semibold'">{{ group.name }}</span>
         <Badge v-if="group.groupType" variant="outline" class="text-xs font-bold py-0 px-1.5 shrink-0">
-          {{ group.groupType }}
+          {{ enumLabel(group.groupType) }}
         </Badge>
         <Badge v-if="group.machineIds?.length" variant="outline" class="text-xs font-mono py-0 px-1.5 shrink-0" :title="`${group.machineIds.length} member machines`">
           {{ group.machineIds.length }} m

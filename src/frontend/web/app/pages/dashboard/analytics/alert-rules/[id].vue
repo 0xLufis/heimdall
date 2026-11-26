@@ -9,6 +9,7 @@
  * limit, so the page shows this rule's latest alerts (up to 200) however busy the other rules are,
  * and says when older ones exist beyond that. Alerts the hub delivers for this rule are added live.
  */
+import { enumLabel } from '~/utils/enumLabels'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Bell, RefreshCw } from 'lucide-vue-next'
@@ -51,7 +52,7 @@ const { showSkeleton, track } = useInitialLoad(() => !!rule.value)
 usePageBreadcrumb(() => rule.value?.name ?? '', { title: () => (rule.value ? `${rule.value.name} · Alert rules` : 'Alert rules') })
 
 const SEVERITY_TONE: Record<string, StatusTone> = { Critical: 'bad', Warning: 'warn', Info: 'info' }
-const words = (value: unknown) => String(value ?? '').replace(/([a-z])([A-Z])/g, '$1 $2')
+const words = (value: unknown) => enumLabel(value, '')
 
 /** What makes the rule fire, in one sentence. */
 const conditionText = computed(() => {

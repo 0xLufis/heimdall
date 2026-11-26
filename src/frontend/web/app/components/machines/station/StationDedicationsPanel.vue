@@ -9,6 +9,7 @@
  * The user and group pickers are station-independent and are fetched once per mounted panel.
  */
 import { apiV1 } from '~/utils/apiV1'
+import { enumLabel } from '~/utils/enumLabels'
 import { computed, ref, watch } from 'vue'
 import { Check, RefreshCw, Trash2, Users } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
@@ -280,7 +281,7 @@ const directKind = computed(() => {
           <li v-for="inh in data.inheritedDedications" :key="inh.machineGroupId" class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-sm">
             <div class="min-w-0">
               <NuxtLink :to="`/dashboard/machine-groups/${inh.machineGroupId}`" class="font-medium hover:underline">{{ inh.machineGroupName }}</NuxtLink>
-              <span class="ml-2 text-xs text-muted-foreground">{{ inh.groupType }}</span>
+              <span class="ml-2 text-xs text-muted-foreground">{{ enumLabel(inh.groupType) }}</span>
             </div>
             <span class="text-[13px]">{{ inh.dedicatedPerson?.userName || inh.dedicatedGroup?.groupName }}</span>
           </li>

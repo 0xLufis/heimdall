@@ -12,6 +12,7 @@ import { useTelemetryMetrics } from '~/composables/useTelemetryMetrics'
 import type { PinnedTelemetryWidget } from '~/types/telemetryMetrics'
 import type { DashboardTicketRow } from '~/types/dashboard'
 import { formatAgo, formatMinuteSpan, slaState, type SlaTone } from '~/utils/dashboardFormat'
+import { ticketStatus } from '~/utils/stationStatus'
 import { Badge } from '~/components/ui/badge'
 import { Card, CardHeader, CardTitle, CardContent } from '~/components/ui/card'
 import TicketTrendChart from '~/components/dashboard/TicketTrendChart.vue'
@@ -204,7 +205,7 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
                       <span class="text-sm text-foreground truncate min-w-0 basis-full sm:basis-auto">{{ row.title }}</span>
                     </div>
                     <div class="text-xs text-muted-foreground truncate">
-                      {{ row.stationName || 'No station' }} · {{ row.assignee || 'Unassigned' }} · {{ row.status }}
+                      {{ row.stationName || 'No station' }} · {{ row.assignee || 'Unassigned' }} · {{ ticketStatus(row.status).label }}
                     </div>
                   </div>
                   <Badge variant="outline" class="text-2xs px-1.5 py-0 shrink-0 hidden sm:inline-flex" :class="PRIORITY_CLASS[row.priority] || PRIORITY_CLASS.Low">{{ row.priority }}</Badge>

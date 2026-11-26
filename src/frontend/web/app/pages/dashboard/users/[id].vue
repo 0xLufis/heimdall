@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { enumLabel } from '~/utils/enumLabels'
 import { NativeSelect } from '~/components/ui/native-select'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { SearchableSelect } from '~/components/ui/searchable-select'
@@ -557,7 +558,7 @@ onMounted(() => {
                 <div>
                   <span class="font-semibold text-foreground">{{ grp.groupName }}</span>
                   <Badge variant="outline" class="ml-2 text-xs font-mono">
-                    {{ grp.groupType }}
+                    {{ enumLabel(grp.groupType) }}
                   </Badge>
                 </div>
                 <span class="text-2xs text-muted-foreground">{{ grp.machineCount }} child machines</span>

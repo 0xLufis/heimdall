@@ -2,6 +2,8 @@
 import { ChipGroup } from '~/components/ui/chip'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
+import { shortId } from '~/utils/entityLinks'
+import { enumLabel } from '~/utils/enumLabels'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
@@ -364,7 +366,7 @@ async function handleAddComment() {
               </span>
             </div>
             <p class="text-sm font-bold mt-0.5">
-              Station {{ localTicket.stationId }} has interrupted production flow. High dispatch priority.
+              Station {{ localTicket.stationName || shortId(localTicket.stationId) }} has interrupted production flow. High dispatch priority.
             </p>
           </div>
         </div>
@@ -868,8 +870,8 @@ async function handleAddComment() {
             </CardHeader>
             <CardContent class="space-y-3 text-xs">
               <div class="flex justify-between items-center py-1 border-b border-border">
-                <span class="text-muted-foreground">Station ID:</span>
-                <span class="font-mono font-bold text-foreground">{{ localTicket.stationId || '—' }}</span>
+                <span class="text-muted-foreground">Station record id:</span>
+                <span class="font-mono text-muted-foreground" :title="localTicket.stationId || undefined">{{ shortId(localTicket.stationId) }}</span>
               </div>
               <div class="flex justify-between items-center py-1 border-b border-border">
                 <span class="text-muted-foreground">Station Name:</span>
@@ -877,16 +879,16 @@ async function handleAddComment() {
               </div>
               <div class="flex justify-between items-center py-1 border-b border-border">
                 <span class="text-muted-foreground">Controller Node:</span>
-                <span class="font-mono text-indigo-600 dark:text-indigo-400 font-semibold">{{ localTicket.controllerId || 'Local IPC' }}</span>
+                <span class="font-mono text-indigo-600 dark:text-indigo-400 font-semibold" :title="localTicket.controllerId || undefined">{{ localTicket.controllerId ? shortId(localTicket.controllerId) : '—' }}</span>
               </div>
               <div class="flex justify-between items-center py-1 border-b border-border">
                 <span class="text-muted-foreground">Machine Type:</span>
-                <span class="text-foreground">{{ localTicket.machineType || 'Industrial Equipment' }}</span>
+                <span class="text-foreground">{{ enumLabel(localTicket.machineType) }}</span>
               </div>
               <div class="flex justify-between items-center py-1">
-                <span class="text-muted-foreground">Line / Cluster:</span>
+                <span class="text-muted-foreground">Line / cluster id:</span>
                 <NuxtLink v-if="localTicket.groupId" to="/dashboard/machine-groups" class="text-indigo-600 dark:text-indigo-400 font-mono hover:underline flex items-center gap-1">
-                  <span>{{ localTicket.groupId }}</span>
+                  <span :title="localTicket.groupId">{{ shortId(localTicket.groupId) }}</span>
                   <ExternalLink class="size-2.5" />
                 </NuxtLink>
                 <span v-else class="text-muted-foreground">—</span>

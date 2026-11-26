@@ -218,6 +218,16 @@ describe('entity results', () => {
     expect(Object.isFrozen(r)).toBe(true)
   })
 
+  it('labels enum values and shows a line it cannot name as a short id', () => {
+    const r = stationResult({
+      id: 'a1', name: 'NV-L1-OP010', machineType: 'CncMachining', groupId: 'de30de30-f172-539a-9a0b-6f1c2d3e4f50', operationalState: 'InProgress'
+    }, env)!
+    expect(r.subtitle).toBe('CNC machining · Line id de30de30…')
+    expect(r.badge).toBe('In progress')
+    expect(r.preview!.fields.find(f => f.label === 'Type')!.value).toBe('CNC machining')
+    expect(r.preview!.fields.find(f => f.label === 'Line id')!.value).toBe('de30de30…')
+  })
+
   it('tolerates hits of an older backend without the preview fields', () => {
     const r = stationResult({ id: 'a1', name: 'OP10' }, env)!
     expect(r.actions[0]!.route).toContain('/dashboard/machines')

@@ -12,6 +12,7 @@
  * escalation preview. Live: this station's telemetry only (`useStationLive`), ticket events.
  */
 import { apiV1 } from '~/utils/apiV1'
+import { enumLabel } from '~/utils/enumLabels'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Factory, MapPin, Plus, RefreshCw, Wrench, Activity, Play } from 'lucide-vue-next'
@@ -199,7 +200,7 @@ async function loadServiceLogs() {
   }
 }
 
-const words = (value: unknown) => String(value ?? '').replace(/([a-z])([A-Z])/g, '$1 $2')
+const words = (value: unknown) => enumLabel(value, '')
 const history = computed<TimelineEntry[]>(() => serviceLogs.value.map(log => ({
   id: log.id,
   at: log.timestamp,

@@ -8,6 +8,7 @@
  * Live cells are separate components (`MachineLiveValue`), so telemetry updates do not re-render
  * the table; sorting by a live column uses the values at the moment the sort is chosen.
  */
+import { enumLabel } from '~/utils/enumLabels'
 import { ref, toRaw } from 'vue'
 import { useIntervalFn } from '@vueuse/core'
 import { PanelRightOpen } from 'lucide-vue-next'
@@ -42,7 +43,7 @@ const snapshot = (m: any) => {
   return map[key(m.id)] || map[key(m.pinnedObjectHandle)] || map[key(m.customIdentifier)] || null
 }
 const STATE_ORDER: Record<string, number> = { FAULTED: 0, WARNING: 1, MAINTENANCE: 2, IDLE: 3, RUNNING: 4 }
-const words = (value: unknown) => String(value ?? '').replace(/([a-z])([A-Z])/g, '$1 $2')
+const words = (value: unknown) => enumLabel(value, '')
 
 const columns: DataTableColumn[] = [
   { key: 'name', label: 'Station', sortable: true, sortValue: m => m.name || m.customIdentifier || m.displayName, class: 'min-w-48' },

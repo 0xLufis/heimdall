@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { enumLabel } from '~/utils/enumLabels'
 import { computed, ref } from 'vue'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -60,7 +61,7 @@ const filtered = computed(() => (filter.value === 'all' ? props.scripts : props.
             System
           </Badge>
           <Badge :variant="s.isActive ? 'default' : 'secondary'" class="h-4 shrink-0 px-1.5 py-0 text-2xs">
-            {{ s.triggerType }}
+            {{ enumLabel(s.triggerType) }}
           </Badge>
         </div>
         <p class="mt-1 line-clamp-2 text-xs text-muted-foreground">
