@@ -889,6 +889,9 @@ have to be in Nitro (security review r8 C2, L1, L2, I1):
   change the same user made on that ticket through `PATCH /api/tickets/{id}` in the last ten minutes, once, with the
   user as actor and no reason; `attachments` only as ids the backend lists for the ticket, rebuilt from the backend's
   list. Comment text is at most 10,000 characters (the backend's limit, 400 before the backend).
+* **Framing and other CSP directives** (security review r10 D-8; `nuxt.config.ts`): `frame-ancestors 'self'` (with
+  `X-Frame-Options: SAMEORIGIN` for older browsers), `base-uri 'self'`, `object-src 'none'`, `form-action 'self'`.
+  `script-src` still allows `'unsafe-inline'` and `'unsafe-eval'`; what removing them takes is in `docs/TODO/TODO.md`.
 * **`/hubs` pass-through headers** (`server/utils/backendPassThrough.ts` `HUB_DROPPED_HEADERS`). The hub serves
   signed-in users by their session cookie only, so the pass-through also drops the agent key, machine identifier,
   `X-Api-Key`, `X-Extension-Key` and `X-Organization-Id` a client sent there (it already dropped the service key,

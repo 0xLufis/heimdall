@@ -122,7 +122,7 @@ export default defineNuxtConfig({
     routeRules: {
       '/**': {
         headers: {
-          'Content-Security-Policy': 'default-src \'self\'; frame-src \'self\' data: blob:; script-src \'self\' \'unsafe-inline\' \'unsafe-eval\'; worker-src \'self\' blob:; style-src \'self\' \'unsafe-inline\' https://fonts.googleapis.com; font-src \'self\' data: https://fonts.gstatic.com; img-src \'self\' data: blob:; connect-src \'self\' ws: wss: http: https:;',
+          'Content-Security-Policy': 'default-src \'self\'; frame-src \'self\' data: blob:; script-src \'self\' \'unsafe-inline\' \'unsafe-eval\'; worker-src \'self\' blob:; style-src \'self\' \'unsafe-inline\' https://fonts.googleapis.com; font-src \'self\' data: https://fonts.gstatic.com; img-src \'self\' data: blob:; connect-src \'self\' ws: wss: http: https:; frame-ancestors \'self\'; base-uri \'self\'; object-src \'none\'; form-action \'self\';',
           'X-Content-Type-Options': 'nosniff',
           'X-Frame-Options': 'SAMEORIGIN',
           'Referrer-Policy': 'strict-origin-when-cross-origin'

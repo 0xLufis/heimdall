@@ -74,6 +74,18 @@ Consolidated after the plant-simulation / hardening work on branch `feature/simu
 - [x] (`POST /api/v1/tickets` uses server time; only platform administrators may back-date, nobody may date the future; machine-raised and kiosk tickets always used server time, so the fleet simulator is unaffected) A ticket's `createdAt` was taken from the create body, and the escalation matrix and SLA clocks start there.
 - [x] (owner decision 2026-11-16: per-caller fixed windows on the anonymous, credential and report endpoints, per-reporter limits on ingestion incl. MQTT, section `RateLimiting`, `GET /api/v1/admin/rate-limits`; `Security/RateLimiting`) The backend's rate limiter policies (`ApiLimiter`, `StrictLimiter`, `Program.cs`) are attached to no endpoint, so `UseRateLimiter` limits nothing; they are also single global buckets.
 - [x] (the BFF appends the address of the request socket to `X-Forwarded-For` on its backend calls: the user-session proxies and `backendFetch`, the anonymous relays - task tracker webhooks, OCSP / CRL - and kiosk tickets, `server/utils/forwardedFor.ts`; **operator: list the BFF host under `RateLimiting:TrustedProxies`**; the kiosk station lookup, the workstation-identity calls and machine-raised tickets carry it too (2026-11-16; without it, because no request socket is at hand: the session-cache eviction and the directory group evaluation made from Better-Auth hooks, and the remote-desktop WebSocket upgrade's `remote-access` read, a user-session call counted per user); the backend counts a BFF-key request that names no kiosk by that forwarded address and refused station lookups per address, `RateLimiting:Reporters:KioskStationMiss`; the production and staging compose files list the frontend container; the automation API key endpoints stay unlimited) Rate limits behind the BFF: the BFF did not send `X-Forwarded-For`, so what it forwards without credentials (task tracker webhooks through `proxyToBackendAnonymous`) shares the BFF's address bucket even with `RateLimiting:TrustedProxies` set. Have the BFF append the client address, then list the BFF under `TrustedProxies`. Automation API key endpoints (`api/v1/automation/...`) are not limited.
+- [ ] **Content-Security-Policy without `'unsafe-inline'` / `'unsafe-eval'` in `script-src`** (security review r10 D-8;
+  `frame-ancestors`, `base-uri`, `object-src 'none'` and `form-action` were added). Not a small change:
+  - Inline scripts: the SPA's `index.html` carries Nuxt's inline config script (`window.__NUXT__`) and the
+    `@nuxtjs/color-mode` script. Their content changes per build, so the policy needs their hashes computed at build
+    time (a Nitro build hook that hashes the generated shell; no nonce, the shell is static in SPA mode).
+  - `'unsafe-eval'`: the Lua browser runtime (`wasmoon`) compiles WebAssembly, which needs `'wasm-unsafe-eval'`
+    instead. The bundled Identity Studio page (`better-auth-studio/dist/public/assets/main-*.js`) contains an
+    `eval` / `new Function` call that would have to be checked or Studio given its own policy.
+  - `style-src 'unsafe-inline'` stays: Vue style bindings write `style` attributes.
+  - `connect-src` allows any `http:` / `https:` / `ws:` host; production needs only `'self'`.
+  - Then: build a release image and click through sign-in, the station map, the 3D viewer, Lua scripts, Identity
+    Studio and remote desktop with the stricter policy in report-only mode first (`Content-Security-Policy-Report-Only`).
 
 ### Analytics, inventory, machine groups
 
