@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { machinePath } from '~/utils/entityLinks'
+import { machinePath, shortId } from '~/utils/entityLinks'
+import { enumLabel } from '~/utils/enumLabels'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -47,6 +48,35 @@ const prefillPriority = computed<string>(() => {
   return ['Low', 'Medium', 'High', 'Critical'].includes(p) ? p : 'High'
 })
 const prefillTitle = computed<string>(() => (queryString('prefillTitle') || queryString('title')).slice(0, 200))
+
+/** A readable name per QR action (r10: the page printed the raw action id "check-in"). */
+const ACTION_LABELS: Record<string, string> = {
+  'report-incident': 'Report an incident',
+  'view-ticket': 'Open the ticket',
+  'check-in': 'Check in at the station',
+  'inspect-machine': 'Inspect the station',
+  'view-station': 'Open the station',
+  'verify-pm': 'Verify preventive maintenance'
+}
+const actionLabel = computed(() => ACTION_LABELS[action.value] ?? enumLabel(action.value))
+
+/**
+ * The ticket the code names, read through the BFF as the signed-in user (number, title, status, station). Null
+ * while loading, when the code names none, or when the server refuses or does not know it: the page then shows the
+ * shortened id and the check-in still goes to the server, which decides.
+ */
+const ticket = ref<{ ticketNumber?: string, title?: string, status?: string, stationName?: string } | null>(null)
+async function loadTicket() {
+  if (!ticketId.value) return
+  try {
+    const res = await $fetch<{ ticket?: Record<string, string | undefined> }>(`/api/tickets/${encodeURIComponent(ticketId.value)}`)
+    ticket.value = res?.ticket ? { ticketNumber: res.ticket.ticketNumber, title: res.ticket.title, status: res.ticket.status, stationName: res.ticket.stationName } : null
+  } catch {
+    ticket.value = null
+  }
+}
+/** The station as a name: the ticket's station name when the ticket names one, else the scanned identifier. */
+const stationLabel = computed(() => ticket.value?.stationName || stationId.value || 'Station not named in the code')
 
 const isExecuting = ref(false)
 const checkInSuccess = ref(false)
@@ -115,7 +145,7 @@ async function handleCheckIn() {
       })
     }
     checkInSuccess.value = true
-    toast.success(`Check-in registered for ${stationId.value || 'Station'}`)
+    toast.success(`Check-in registered for ${ticket.value?.ticketNumber || stationLabel.value}`)
   } catch (caught) {
     toast.error('Failed to complete check-in: ' + (fetchErrorMessage(caught, 'Network error')))
   } finally {
@@ -124,6 +154,7 @@ async function handleCheckIn() {
 }
 
 onMounted(() => {
+  void loadTicket()
   // If report-incident or view-ticket, offer smooth auto-redirect countdown with cancel button
   if (action.value === 'report-incident') {
     autoRedirectCountdown.value = 2
@@ -178,10 +209,9 @@ onUnmounted(() => {
           <div class="flex items-center gap-2">
             <h1 class="text-base font-semibold tracking-tight text-white">HEIMDALL</h1>
             <Badge class="bg-indigo-500/20 text-indigo-400 border-indigo-500/30 text-2xs font-bold">
-              Mobile Optical Action
+              QR action
             </Badge>
           </div>
-          <p class="text-2xs text-slate-400">Industrial Factory Floor Optical Dispatch</p>
         </div>
       </div>
 
@@ -202,7 +232,7 @@ onUnmounted(() => {
               Scanned Equipment Target
             </span>
             <h2 class="text-lg font-bold text-white leading-tight">
-              {{ stationId || 'General Production Cell' }}
+              {{ stationLabel }}
             </h2>
             <div class="flex items-center gap-2 flex-wrap pt-0.5">
               <Badge v-if="machineType" variant="outline" class="text-2xs border-slate-700 text-slate-300">
@@ -213,8 +243,8 @@ onUnmounted(() => {
                 <Building2 class="size-3 mr-1 text-slate-400" />
                 {{ groupId }}
               </Badge>
-              <Badge v-if="ticketId" variant="outline" class="text-2xs border-indigo-500/40 text-indigo-300 bg-indigo-500/10">
-                #{{ ticketId }}
+              <Badge v-if="ticketId" variant="outline" class="text-2xs border-indigo-500/40 text-indigo-300 bg-indigo-500/10" data-testid="mobile-ticket-number">
+                {{ ticket?.ticketNumber || `id ${shortId(ticketId)}` }}
               </Badge>
             </div>
           </div>
@@ -222,11 +252,16 @@ onUnmounted(() => {
           <ShieldCheck class="size-5 shrink-0 text-muted-foreground" />
         </div>
 
+        <div v-if="ticket" class="space-y-1" data-testid="mobile-ticket">
+          <p class="text-sm font-semibold text-white">{{ ticket.title }}</p>
+          <p class="text-2xs text-slate-400">Status: <span class="text-slate-200 font-medium">{{ enumLabel(ticket.status) }}</span></p>
+        </div>
+
         <!-- Intent Breakdown -->
         <div class="p-3.5 rounded-lg bg-slate-950/60 border border-slate-800/80 space-y-2 text-xs">
           <div class="flex items-center justify-between text-2xs">
-            <span class="text-slate-400 font-medium">Requested Action:</span>
-            <span class="font-bold text-indigo-400">{{ action }}</span>
+            <span class="text-slate-400 font-medium">Action:</span>
+            <span class="font-bold text-indigo-400" data-testid="mobile-action-label">{{ actionLabel }}</span>
           </div>
           <div v-if="prefillTitle" class="flex items-center justify-between text-2xs">
             <span class="text-slate-400 font-medium">Preset Title:</span>
@@ -319,10 +354,5 @@ onUnmounted(() => {
       </div>
     </main>
 
-    <!-- Bottom Mobile Footer -->
-    <footer class="pt-4 border-t border-slate-800 text-center text-xs text-slate-500 space-y-1">
-      <div>Heimdall Factory Floor Architecture &bull; ISO/IEC 18004 Optical Telemetry</div>
-      <div class="text-2xs">Real-Time OT Dispatch & Synchronization Engine</div>
-    </footer>
   </div>
 </template>
