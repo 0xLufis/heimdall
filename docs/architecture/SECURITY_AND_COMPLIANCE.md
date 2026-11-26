@@ -921,3 +921,10 @@ to be members of a common organisation, `create-user` needs the actor's active o
 it, `adminCreatedUserMembership`), and `impersonate-user` is refused (security review r10 E2: the rank rule alone
 let an organisation's engineering administrator take over lower-ranked accounts of every organisation). Platform
 administrators act on every organisation.
+
+### 13.3 Permission grants
+
+`PUT /api/users/:id/permissions` (today only `organizations.manage`) is for holders of the OrganizationManagement
+right by role. A caller changes only permissions their role holds, and below the organisation administrators
+(platform administrators, plant director) only for users who share an organisation with them; otherwise 403
+(security review r10 E4: a tenant's `group_leader` granted or revoked `organizations.manage` in every organisation).

@@ -60,7 +60,9 @@ Grant `admin` and `plant_director` with that in mind; for a plant manager who sh
 organisation, use a tenant-scoped role (for example `manager`).
 
 - **Manage organisations** at `/dashboard/organizations` (Heimdall admins; middle managers and up for the
-  organisations they belong to; anyone granted `organizations.manage`).
+  organisations they belong to; anyone granted `organizations.manage`). The grant is set on a user's page by
+  holders of the right by role: platform administrators and the plant director for anyone, managers only for users
+  of an organisation they belong to. A granted user cannot pass the grant on.
 - **Accounts are created by invitation only.** There is no open registration: `/auth/signup` without an
   invitation link only explains this, and the server refuses a sign-up without a valid link. To invite, open
   the organisation's page (or *Invite User* on the Users page), enter the address, choose the member role in
