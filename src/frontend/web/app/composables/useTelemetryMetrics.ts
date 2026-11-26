@@ -269,7 +269,7 @@ export const useTelemetryMetrics = () => {
 
   const deleteCustomMetric = async (key: string): Promise<boolean> => {
     // Removed from the list only once the backend removed it; a failure (or a 412 after a reload) is thrown.
-    await reloadOnConflict(() => $fetch('/api/telemetry/metrics', {
+    await reloadOnConflict(() => $fetch<{ success: boolean }>('/api/telemetry/metrics', {
       method: 'DELETE',
       query: { key },
       headers: ifMatch(),
