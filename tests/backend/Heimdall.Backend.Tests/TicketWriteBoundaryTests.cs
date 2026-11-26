@@ -209,4 +209,34 @@ public class TicketWriteBoundaryTests
         Assert.IsType<BadRequestObjectResult>(await controller.UpdateTicket(created.Id, new UpdateTicketRequest { Title = "t", AssignedTo = "u-b" }));
         Assert.Equal("ann@a.test", (await StoredAsync(factory, created.Id)).AssignedTo);
     }
+
+    /// <summary>
+    /// A hand-over (a changed assignee through <c>PUT</c>) is recorded in the change history with the caller, like a
+    /// status change, so the ticket's timeline says who handed it to whom (ui-review r9 E9); an unchanged assignee adds
+    /// nothing.
+    /// </summary>
+    [Fact]
+    public async Task Handover_ToAnotherMember_IsRecordedWithTheCaller()
+    {
+        var (factory, _, controller) = Host();
+        await using (var seed = factory.CreateDbContext())
+        {
+            seed.AuthUsers.AddRange(new AuthUser { Id = "u-a", Name = "Ann A", Email = "ann@a.test" }, new AuthUser { Id = "u-c", Name = "Cid C", Email = "cid@a.test" });
+            seed.AuthMembers.AddRange(new AuthMember { Id = "m-a", OrganizationId = "org-a", UserId = "u-a" }, new AuthMember { Id = "m-c", OrganizationId = "org-a", UserId = "u-c" });
+            await seed.SaveChangesAsync();
+        }
+        var created = Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>((await controller.CreateTicket(new CreateTicketRequest { Title = "t", AssignedTo = "Ann A" })).Result).Value);
+
+        Assert.IsNotType<BadRequestObjectResult>(await controller.UpdateTicket(created.Id, new UpdateTicketRequest { Title = "t", AssignedTo = "Cid C" }));
+        Assert.IsNotType<BadRequestObjectResult>(await controller.UpdateTicket(created.Id, new UpdateTicketRequest { Title = "t2", AssignedTo = "Cid C" }));
+
+        var stored = await StoredAsync(factory, created.Id);
+        Assert.Equal("Cid C", stored.AssignedTo);
+        var history = System.Text.Json.JsonDocument.Parse(stored.ChangeHistory!).RootElement.EnumerateArray()
+            .Where(e => e.GetProperty("field").GetString() == "assignedTo").ToList();
+        var entry = Assert.Single(history);
+        Assert.Equal("Ann A", entry.GetProperty("oldValue").GetString());
+        Assert.Equal("Cid C", entry.GetProperty("newValue").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(entry.GetProperty("changedBy").GetString()));
+    }
 }

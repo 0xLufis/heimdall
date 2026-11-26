@@ -11,6 +11,7 @@ import { ticketStatus } from './stationStatus'
 const GENERIC_STATUS_NOTE = 'Status changed'
 
 const FIELD_LABELS: Record<string, string> = {
+  assignedTo: 'assignee',
   linkedTask: 'linked task',
   linkedTaskBlocksClosure: 'linked task blocks closure'
 }

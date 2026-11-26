@@ -149,6 +149,7 @@ The maintenance module coordinates repairs, parts replacements, safety escalatio
 
 * **Timeline & Collaboration Log** lists the notes together with what the ticket records, oldest first: reported (by whom), work started, last resolved or closed, the escalation and its end, and every change-history entry (for example an automatic close or a linked task). Every status change (*Start*, *Pending*, *Resolve*, *Close*, *Reopen*, an automatic close) is its own entry, *Status In progress → Pending*, with the time and the person who made it, as the server recorded it. The reason and details of a Pending ticket are shown under its title.
 * **Mentions in notes**: typing `@` and two characters in the note box offers people, tickets, stations, parts, tasks, controllers and groups, as in task comments; Ctrl+Enter posts. Ticket notes keep the mention as written and show it as plain *@name*: unlike task comments they are not linked and the mentioned person is not notified.
+* **Hand over**: *Assigned Specialist* → *Hand over to* lists the people of the ticket's organisation; picking one assigns the ticket to them, and the timeline records *Changed assignee: … → …* with who handed it over. A person outside the organisation is refused with the server's message.
 * **Escalation panel**: it reloads once the server has applied a status change, so it no longer shows the previous step (for example *held while Pending* right after *Resolve*).
 
 ### 4.2 Error Template Catalog

@@ -221,6 +221,13 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         existing.MachineId = ticket.MachineId;
         existing.ClientPcId = ticket.ClientPcId;
         existing.AssetId = ticket.AssetId;
+        // A hand-over to another person is recorded with its author, like a status change (ui-review r9 E9).
+        var storedAssignee = _context.Entry(existing).Property(e => e.AssignedTo).OriginalValue;
+        if (!ReferenceEquals(existing, ticket) && !string.Equals(storedAssignee ?? string.Empty, ticket.AssignedTo ?? string.Empty, StringComparison.Ordinal))
+        {
+            TicketAuditTrail.AppendChange(existing, changedBy ?? "unknown", "assignedTo", storedAssignee, ticket.AssignedTo,
+                string.IsNullOrWhiteSpace(ticket.AssignedTo) ? "Unassigned" : "Handed over", DateTimeOffset.UtcNow);
+        }
         existing.AssignedTo = ticket.AssignedTo;
 
         if (existing.Status.Equals("InProgress", StringComparison.OrdinalIgnoreCase))

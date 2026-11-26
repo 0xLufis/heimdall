@@ -351,7 +351,7 @@ A machine (edge agent, PLC gateway, fleet simulator) raises a ticket for a fault
 }
 ```
 
-`PUT` does not change the status (use `PATCH .../status`, `/pending`, `/reserve`, `/qr-pickup` or the closing endpoints), the escalation (`/escalate`, `/deescalate`), the reservation, the timing and KPI fields (`startedAt`, `qrScannedAt`, `reactionTimeMinutes`, `resolvedAt`), the telemetry snapshot or the history: such properties in the body are ignored, so a client may PUT the ticket it read. A changed `lineStopDurationMinutes` is recorded in `changeHistory` with the caller; a changed `assignedTo` must name an existing user (`400` otherwise).
+`PUT` does not change the status (use `PATCH .../status`, `/pending`, `/reserve`, `/qr-pickup` or the closing endpoints), the escalation (`/escalate`, `/deescalate`), the reservation, the timing and KPI fields (`startedAt`, `qrScannedAt`, `reactionTimeMinutes`, `resolvedAt`), the telemetry snapshot or the history: such properties in the body are ignored, so a client may PUT the ticket it read. A changed `lineStopDurationMinutes` is recorded in `changeHistory` with the caller; a changed `assignedTo` must name a member of the ticket's organisation (`400` otherwise) and is recorded too (`field: "assignedTo"`, note `Handed over`, or `Unassigned` when cleared): this is the hand-over of a ticket to another person.
 
 **Closure gate**: a change to `Closed` answers `409` `TicketClosureBlocked` while a linked task that blocks closure is not done (section 1.16); the body names the open tasks (`openTasks: [{ linkId, provider, key, title, status, statusCategory, url }]`). Other transitions are not affected.
 

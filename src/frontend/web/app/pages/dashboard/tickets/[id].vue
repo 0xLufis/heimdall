@@ -48,6 +48,9 @@ import DynamicUiExtensions from '~/components/lua/DynamicUiExtensions.vue'
 import MentionTextarea from '~/components/tasks/MentionTextarea.vue'
 import { mentionsAsPlainText } from '~/utils/taskMentions'
 import { ticketTimeline } from '~/utils/ticketHistory'
+import { apiV1 } from '~/utils/apiV1'
+import { candidatePickerItems } from '~/utils/technicianCandidates'
+import SearchableTargetCombobox, { type TargetItem } from '~/components/common/SearchableTargetCombobox.vue'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -296,6 +299,40 @@ async function handleSelfAssign() {
   } catch (err) {
     // A Closed ticket answers 409 TicketAlreadyClosed, whose message says to reopen it first.
     toast.error(fetchErrorMessage(err, 'Failed to reserve ticket.'))
+  }
+}
+
+// ── Hand-over ───────────────────────────────────────────────────────────────
+// The ticket goes to another person of its organisation: PUT through the BFF (assignedTo, checked by the backend
+// against the ticket's organisation and recorded in the history with the caller).
+const handoverName = ref('')
+const isHandingOver = ref(false)
+
+async function queryHandoverCandidates(_q: string): Promise<TargetItem[]> {
+  try {
+    return candidatePickerItems(await apiV1<unknown>('Technician/candidates'))
+  } catch {
+    return []
+  }
+}
+
+async function handleHandover(item: TargetItem | { id: string, label: string, isCustom: true }) {
+  if (!localTicket.value || ('isCustom' in item && item.isCustom) || !item.id) return
+  if (item.label === localTicket.value.assignedTechnicianName) return
+  isHandingOver.value = true
+  try {
+    await $fetch(`/api/tickets/${encodeURIComponent(localTicket.value.id)}`, {
+      method: 'PATCH',
+      body: { assignedTechnicianName: item.label, assignedTechnicianId: item.id, changeReason: 'Hand-over' }
+    })
+    toast.success(`Handed over to ${item.label}`)
+    handoverName.value = ''
+    await loadTicket()
+  } catch (err) {
+    // 400: not a member of the ticket's organisation; 403: a global ticket.
+    toast.error(fetchErrorMessage(err, 'The ticket could not be handed over.'))
+  } finally {
+    isHandingOver.value = false
   }
 }
 
@@ -985,6 +1022,20 @@ async function handleAddComment() {
                   <QrCode class="size-3.5" />
                   <span>Log Scene Arrival (QR Pickup)</span>
                 </Button>
+
+                <div data-testid="ticket-handover">
+                  <label class="block text-2xs font-semibold text-muted-foreground mb-1">Hand over to</label>
+                  <SearchableTargetCombobox
+                    v-model="handoverName"
+                    placeholder="Search a colleague of the ticket's organisation..."
+                    category-label="People"
+                    icon-type="user"
+                    :allow-custom="false"
+                    :disabled="isHandingOver"
+                    :query-fn="queryHandoverCandidates"
+                    @select="handleHandover"
+                  />
+                </div>
               </div>
             </CardContent>
           </Card>
