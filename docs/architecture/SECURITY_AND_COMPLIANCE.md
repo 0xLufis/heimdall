@@ -665,6 +665,8 @@ OS confinement, so the agent's checks are the only boundary. After the security 
   100,000 values, before they allocate; pattern matching is the sandbox's own Lua 5.2 matcher, which checks the time
   budget, cancellation and an abandon every 1,024 steps, so a backtracking pattern ends at the budget and an
   abandoned call does not keep a thread spinning.
+* **Refused-capability log lines** (F5): logged once per function and capability name (never the script's path or
+  secret name, so no control characters reach the log), at most 64 per instance, through the plugin's log rate limit.
 
 ## 12. Direct Browser Access to the Backend: Module Gating and Cross-Site Requests
 

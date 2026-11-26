@@ -97,17 +97,38 @@ public sealed class LuaApiContext
     public bool Has(string capability) => Plugin.Has(capability);
 
     /// <summary>
-    /// Whether <paramref name="function"/> may use <paramref name="capability"/>. A refusal is counted and logged once per
-    /// function and capability.
+    /// Whether <paramref name="function"/> may use <paramref name="capability"/>. A refusal is counted, and logged once per
+    /// function and capability <b>name</b> (the scope, e.g. a path or a secret name the script chose, is neither part of
+    /// the key nor of the line): at most <see cref="LuaLimits.MaxDeniedLogKeys"/> distinct lines per instance, through the
+    /// plugin's log rate limit (security review r8 F5: keyed by the full path, a script could write one warning line per
+    /// call, unthrottled, grow the set without bound, and forge log lines with a newline in a path).
     /// </summary>
     public bool Allows(string function, string capability)
     {
         if (Plugin.Has(capability)) return true;
         Stats.RecordDenied();
-        if (_deniedLogged.TryAdd(function + "|" + capability, 0))
-            Logger.LogWarning("Lua plugin '{PluginId}': {Function} needs capability '{Capability}', which the plugin did not declare or the agent does not allow; it answers nil.",
-                PluginId, function, capability);
+        string name = Printable(PluginCapabilityNames.Parse(capability).Name, 64);
+        string key = Printable(function, 64) + "|" + name;
+        if (_deniedLogged.Count < LuaLimits.MaxDeniedLogKeys && _deniedLogged.TryAdd(key, 0))
+        {
+            if (LogLimiter.TryTake())
+                Logger.LogWarning("Lua plugin '{PluginId}': {Function} needs capability '{Capability}' (with the scope it asked for), which the plugin did not declare or the agent does not allow; it answers nil.",
+                    PluginId, Printable(function, 64), name);
+            else
+                Stats.RecordDroppedLogLine();
+        }
         return false;
+    }
+
+    /// <summary><paramref name="text"/> cut to <paramref name="max"/> characters, control characters as spaces (for a log line).</summary>
+    public static string Printable(string? text, int max)
+    {
+        if (string.IsNullOrEmpty(text)) return string.Empty;
+        var cut = text.Length > max ? text[..max] : text;
+        return string.Create(cut.Length, cut, (span, source) =>
+        {
+            for (int i = 0; i < source.Length; i++) span[i] = char.IsControl(source[i]) ? ' ' : source[i];
+        });
     }
 
     /// <summary>The refusal text of a missing capability (second return value of the function).</summary>
@@ -149,6 +170,8 @@ public static class LuaLimits
     /// <summary>Log lines (log.* and a service's print) per second and burst, per plugin; the rest is dropped and counted.</summary>
     public const double LogLinesPerSecond = 20;
     public const double LogLineBurst = 200;
+    /// <summary>Distinct "missing capability" warnings one plugin instance logs at most (function and capability name).</summary>
+    public const int MaxDeniedLogKeys = 64;
     /// <summary>Longest log line kept (characters).</summary>
     public const int MaxLogLineLength = 4_000;
     /// <summary>Telemetry points per second and burst, per plugin.</summary>

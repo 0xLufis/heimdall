@@ -28,8 +28,10 @@ for the agent:
   (`capability 'plc.read' is not granted`), a bad argument, an unknown symbol, a full queue, an I/O error. Scripts that
   only look at the first value see `nil`, as in the backend API. Only the script's own errors (`error()`, calling `nil`),
   `require` of a file that is not in the package and budget overruns raise.
-* **A missing capability is logged once** per function and capability in the agent log (category `Plugin.<id>`) and
-  counted in the status (`extra.lua.deniedCalls`); it never ends the plugin. Use `agent.has(capability)` to branch
+* **A missing capability is logged once** per function and capability **name** in the agent log (category
+  `Plugin.<id>`), without the scope the script asked for (a path, a secret name), within the plugin's log rate limit
+  and at most 64 distinct lines per plugin instance; every refusal is counted in the status (`extra.lua.deniedCalls`).
+  It never ends the plugin. Use `agent.has(capability)` to branch
   without the log line.
 * **Fields are snake_case**, dates are ISO 8601 UTC strings (`2026-11-23T08:15:00.0000000+00:00`), durations are
   seconds unless the name says otherwise (`timeout_ms`).

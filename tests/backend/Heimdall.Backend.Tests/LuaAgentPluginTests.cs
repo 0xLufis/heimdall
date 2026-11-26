@@ -71,7 +71,7 @@ public class LuaAgentPluginTests : IDisposable
     }
 
     private Rig NewRig(Action<AgentConfig>? configure = null, Func<bool, System.Net.Http.HttpMessageHandler>? http = null, IReadOnlyList<string>? protectedDirs = null,
-        TimeProvider? time = null, bool audit = true, Func<string, string?>? environment = null)
+        TimeProvider? time = null, bool audit = true, Func<string, string?>? environment = null, Microsoft.Extensions.Logging.ILoggerFactory? loggers = null)
     {
         var agentConfig = new AgentConfig { Environment = "Production", SandboxesDirectory = Path.Combine(_root, "sb"), PluginExecutionTimeoutSeconds = 5 }.Trusting();
         agentConfig.AllowedPluginCapabilities = new List<string> { "*" };
@@ -100,7 +100,7 @@ public class LuaAgentPluginTests : IDisposable
             Audit = auditLog,
             Services = services,
             DataRoot = dataRoot,
-            Engine = new LuaPluginEngine(services, dataRoot, NullLoggerFactory.Instance)
+            Engine = new LuaPluginEngine(services, dataRoot, loggers ?? NullLoggerFactory.Instance)
         };
     }
 
@@ -648,6 +648,30 @@ public class LuaAgentPluginTests : IDisposable
 
         Assert.Equal("HEIMDALL_PLUGIN_SECRET_API_TOKEN", LuaPluginSecretProvider.VariableFor("api-token"));
         Assert.Null(LuaPluginSecretProvider.VariableFor("a/b"));
+    }
+
+    // ---------------------------------------------------------------- security review r8 F5: refused-capability log lines
+
+    [Fact]
+    public async Task RefusedCalls_WithDistinctPaths_LogOneSanitisedLine()
+    {
+        var captured = new CapturingLoggerProvider();
+        using var loggers = new Microsoft.Extensions.Logging.LoggerFactory(new[] { captured });
+        var rig = NewRig(loggers: loggers);
+        var result = await Run(rig, """
+            local refused = 0
+            for i = 1, 10000 do
+              local v, why = fs.read('/nope/' .. i .. '\n2026-11-26 forged: agent key rotated')
+              if v == nil then refused = refused + 1 end
+            end
+            return refused
+            """);
+        Assert.Equal(10000, ReturnedJson(result)!.GetValue<double>());
+        var warnings = captured.Messages.Where(m => m.Contains("needs capability", StringComparison.Ordinal)).ToList();
+        Assert.Single(warnings);
+        Assert.DoesNotContain("forged", warnings[0], StringComparison.Ordinal);
+        Assert.DoesNotContain('\n', warnings[0]);
+        Assert.True(rig.Engine.StatsFor("lua-test").DeniedCalls >= 10000);
     }
 
     // ---------------------------------------------------------------- http
