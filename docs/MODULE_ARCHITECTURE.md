@@ -170,6 +170,6 @@ that is empty falls through to its alias. The backend reads the same variables (
 
 ### Runtime Governance UI
 
-System Administrators can inspect and toggle modules dynamically in `/dashboard/admin/system-settings` under **Modular Feature Governance**. Preconfigured presets allow one-click alignment to target shopfloor deployment profiles. These toggles are kept in the
+System Administrators can inspect and toggle modules dynamically in `/dashboard/admin/system-settings` on the **Modules** tab. Preconfigured presets allow one-click alignment to target shopfloor deployment profiles. These toggles are kept in the
 browser (`localStorage`, `heimdall_modules_config`) and change only that browser's navigation; they enable or disable
 nothing on the server, where the environment variables above decide (BFF and backend).

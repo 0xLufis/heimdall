@@ -32,7 +32,7 @@ test.describe('MFA Policy, AD VLAN Host Import, and PKI Root CA Governance', () 
     await expect(page.getByRole('heading', { name: /System settings/i })).toBeVisible({ timeout: 10000 })
 
     // Verify MFA Policy Tab is active
-    await page.getByRole('tab', { name: /Authentication & MFA Governance|MFA Policy & Timeout Governance/i }).click()
+    await page.getByRole('tab', { name: /Sign-in & MFA|Authentication & MFA Governance|MFA Policy & Timeout Governance/i }).click()
     await page.waitForTimeout(600)
 
     // Check table cells & initial rules with exact: true
@@ -78,7 +78,7 @@ test.describe('MFA Policy, AD VLAN Host Import, and PKI Root CA Governance', () 
     await page.goto('/dashboard/admin/system-settings?mock_auth=true', { waitUntil: 'domcontentloaded' })
 
     // Switch to AD Host Discovery tab
-    await openTab(page, /Active Directory & Network Segmentation|AD Host Discovery/i, page.getByText(/Active Directory Organizational Units/i).first())
+    await openTab(page, /Directory & network|Active Directory & Network Segmentation|AD Host Discovery/i, page.getByText(/Active Directory Organizational Units/i).first())
 
     // Verify VLAN metrics and OU table
     await expect(page.getByText('VLAN 10').first()).toBeVisible({ timeout: 10000 })
@@ -117,7 +117,7 @@ test.describe('MFA Policy, AD VLAN Host Import, and PKI Root CA Governance', () 
     await page.waitForTimeout(1000)
 
     // Switch to PKI & Certificates tab
-    await openTab(page, /Public Key Infrastructure & Certificates|Project Root CA/i, page.getByText(/Project Root Certificate Authority/i).first())
+    await openTab(page, /^Certificates$|Public Key Infrastructure & Certificates|Project Root CA/i, page.getByText(/Project Root Certificate Authority/i).first())
 
     // Verify Project Root CA card and thumbprint
     await expect(page.getByText(/Project Root Certificate Authority/i).first()).toBeVisible({ timeout: 10000 })

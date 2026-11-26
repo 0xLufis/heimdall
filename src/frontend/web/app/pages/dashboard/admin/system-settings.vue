@@ -4,6 +4,8 @@ import ThrottledReportersPanel from '~/components/admin/ThrottledReportersPanel.
 import { NativeSelect } from '~/components/ui/native-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, computed } from 'vue'
+import { roleLabel } from '~/utils/roles'
+import { enumLabel } from '~/utils/enumLabels'
 import PageState from '~/components/common/PageState.vue'
 import PageTabs, { type PageTab } from '~/components/common/PageTabs.vue'
 import { usePageAccess } from '~/composables/usePageAccess'
@@ -50,12 +52,13 @@ definePageMeta({
 type SettingsTab = 'auth' | 'vlan-ad-import' | 'certificates' | 'integrations' | 'agent-master' | 'modules'
 const activeTab = ref<SettingsTab>('auth')
 const SETTINGS_TABS: PageTab<SettingsTab>[] = [
-  { value: 'auth', label: 'Authentication & MFA Governance', icon: KeyIcon },
-  { value: 'vlan-ad-import', label: 'Active Directory & Network Segmentation', icon: FolderTreeIcon },
-  { value: 'certificates', label: 'Public Key Infrastructure & Certificates', icon: ShieldCheckIcon },
-  { value: 'agent-master', label: 'Agent Runtime & Fleet Policy', icon: CpuIcon },
-  { value: 'integrations', label: 'Industrial Automation & Webhooks', icon: NetworkIcon },
-  { value: 'modules', label: 'Modular Feature Governance', icon: LayersIcon }
+  // Short labels: the six long ones overflowed the strip even at 1500 px ("Industr…" cut, no scroll hint).
+  { value: 'auth', label: 'Sign-in & MFA', icon: KeyIcon },
+  { value: 'vlan-ad-import', label: 'Directory & network', icon: FolderTreeIcon },
+  { value: 'certificates', label: 'Certificates', icon: ShieldCheckIcon },
+  { value: 'agent-master', label: 'Agent policy', icon: CpuIcon },
+  { value: 'integrations', label: 'Automation & webhooks', icon: NetworkIcon },
+  { value: 'modules', label: 'Modules', icon: LayersIcon }
 ]
 const loading = ref(false)
 const saving = ref(false)
@@ -438,7 +441,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
                   </Badge>
                 </div>
                 <p class="text-xs text-muted-foreground mt-1">
-                  When enabled, users with role <code class="text-muted-foreground">heimdall_admin</code> automatically inherit full IT Site Admin privileges (<code class="text-cyan-700 dark:text-cyan-300">it_site_admin</code> / <code class="text-cyan-700 dark:text-cyan-300">it_admin</code>), allowing them to approve/revoke Active Directory & Entra ID OUs for Read/Write host ingestion and govern PKI mTLS root certificate rules.
+                  When enabled, users with the role <strong class="text-foreground">{{ roleLabel('heimdall_admin') }}</strong> also get the rights of <strong class="text-foreground">{{ roleLabel('it_site_admin') }}</strong> / <strong class="text-foreground">{{ roleLabel('it_admin') }}</strong>: they approve and revoke Active Directory and Entra ID OUs for read/write host ingestion and govern the PKI certificate rules.
                 </p>
               </div>
               <RbacTooltip :disabled="!isSystemAdmin" :tooltip="RBAC_TOOLTIPS.SYSTEM_ADMIN">
@@ -458,7 +461,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
                   Engineering Admin Main App User Creation
                 </div>
                 <p class="text-xs text-muted-foreground mt-1">
-                  Allows <code class="text-amber-700 dark:text-amber-300">engineering_admin</code> users to create and administer application accounts in <code class="text-foreground font-mono">/dashboard/users</code> (Identity Studio stays reserved to platform administrators). Off by default; enforced by the BFF.
+                  Allows users with the role <strong class="text-foreground">{{ roleLabel('engineering_admin') }}</strong> to invite and administer accounts on the <NuxtLink to="/dashboard/users" class="underline underline-offset-2">Users</NuxtLink> page (Identity Studio stays reserved to platform administrators). Off by default; enforced by the server.
                 </p>
               </div>
               <RbacTooltip :disabled="!isSystemAdmin" :tooltip="RBAC_TOOLTIPS.SYSTEM_ADMIN">
@@ -570,7 +573,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
                       </Badge>
                     </td>
                     <td class="px-4 py-3 font-semibold text-foreground">
-                      {{ rule.targetName }}
+                      {{ rule.targetType === 'role' ? enumLabel(rule.targetName) : rule.targetName }}
                     </td>
                     <td class="px-4 py-3">
                       <div class="flex items-center gap-1.5">
@@ -645,7 +648,7 @@ const { denied: accessDenied } = usePageAccess(mayOpenPage, () => { trackInitial
                       @click="newRuleTargetName = s"
                       class="text-2xs px-1.5 py-0.5 rounded bg-muted hover:bg-muted/80 border border-border/50 text-foreground transition-colors"
                     >
-                      {{ s }}
+                      {{ newRuleTargetType === 'role' ? enumLabel(s) : s }}
                     </button>
                   </div>
                 </div>

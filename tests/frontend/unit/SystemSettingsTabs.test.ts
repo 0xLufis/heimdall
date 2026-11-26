@@ -40,3 +40,20 @@ describe('system settings sections', () => {
     expect(certificates).not.toMatch(/<div class="flex items-center gap-2">\s*<(Button|RbacButton)/)
   })
 })
+
+describe('system settings wording (round 3 UI review)', () => {
+  it('tab labels are short enough for the strip (the long ones were cut at 1500 px)', () => {
+    const labels = [...page.matchAll(/\{ value: '[a-z-]+', label: '([^']+)', icon: \w+ \}/g)].map(m => m[1]!)
+    expect(labels).toHaveLength(6)
+    for (const label of labels) expect(label.length, label).toBeLessThanOrEqual(22)
+  })
+
+  it('descriptions name roles by label and pages by name, never the stored role id or a route path', () => {
+    const template = page.slice(page.indexOf('<template>'))
+    expect(template).not.toMatch(/<code[^>]*>(heimdall_admin|it_site_admin|it_admin|engineering_admin)<\/code>/)
+    expect(template).not.toMatch(/<code[^>]*>\/dashboard\/users<\/code>/)
+    expect(template).toContain("roleLabel('engineering_admin')")
+    // MFA rules for a role show its label ("System administrator"), not "SystemAdministrator".
+    expect(template).toContain("rule.targetType === 'role' ? enumLabel(rule.targetName) : rule.targetName")
+  })
+})
