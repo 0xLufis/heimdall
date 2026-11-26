@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onReconnectRefresh } from '~/composables/useConnectivity'
 /**
  * The machine directory: /dashboard/machines.
  *
@@ -191,6 +192,7 @@ watch(() => deepLink.value.search, (search) => {
 onMounted(() => {
   fetchData()
 })
+onReconnectRefresh(() => fetchData())
 </script>
 
 <template>

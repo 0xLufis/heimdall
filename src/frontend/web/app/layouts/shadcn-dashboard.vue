@@ -16,6 +16,8 @@ const routeSkeleton = useRouteSkeleton()
     <LayoutAppSidebar />
     <SidebarInset class="min-w-0">
       <LayoutHeader />
+      <!-- Offline / reconnecting / reconnected (one place for every dashboard page) -->
+      <LayoutConnectivityBanner />
       <!-- min-w-0: a wide table scrolls inside its own container instead of widening the page. -->
       <div class="flex flex-col flex-1 min-w-0">
         <div class="@container/main p-4 lg:p-6 grow min-w-0">

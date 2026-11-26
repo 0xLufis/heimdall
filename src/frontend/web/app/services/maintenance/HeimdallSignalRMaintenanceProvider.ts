@@ -22,6 +22,7 @@ import type {
   EscalationHandoverState,
   TaskBoardChangeEvent
 } from '~/types/maintenance'
+import { setLiveConnectionState } from '~/composables/useConnectivity'
 
 /** Same-origin hub path: the BFF (HTTP legs) and the reverse proxy (WebSocket) route it to the backend. */
 export const DEFAULT_HUB_URL = '/hubs/maintenance'
@@ -70,8 +71,9 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
 
       // A reconnect is a new server connection: it is back in the organisation-wide station group,
       // so the station subscriptions are applied again from scratch.
-      this.hubConnection.onreconnected(() => this.handleReconnected())
-      this.hubConnection.onclose(() => this.appliedStations.clear())
+      this.hubConnection.onreconnected(() => { setLiveConnectionState('connected'); this.handleReconnected() })
+      this.hubConnection.onreconnecting(() => setLiveConnectionState('reconnecting'))
+      this.hubConnection.onclose(() => { setLiveConnectionState('disconnected'); this.appliedStations.clear() })
 
       this.hubConnection.on('TicketCreated', (ticket: any) => {
         const normalized = this.normalizeTicket(ticket)
@@ -236,9 +238,12 @@ export class HeimdallSignalRMaintenanceProvider implements IMaintenanceService {
       // message, which floods the console at PLC sample rate, so it is acknowledged and dropped here.
       this.hubConnection.on('PlcMemoryReceived', () => {})
 
+      setLiveConnectionState('connecting')
       await this.hubConnection.start()
+      setLiveConnectionState('connected')
       this.syncStationSubscriptions()
     } catch (err) {
+      setLiveConnectionState('disconnected')
       console.warn('SignalR Hub connection failed, fallback mode active:', err)
     } finally {
       this.isConnecting = false

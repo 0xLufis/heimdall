@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onReconnectRefresh } from '~/composables/useConnectivity'
 import { ref, computed, watch, defineAsyncComponent, onMounted, nextTick } from 'vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
@@ -287,6 +288,8 @@ onMounted(async () => {
   loadStationDirectory()
   await trackInitialLoad(fetchTickets())
 })
+// Back online: re-read the list (the connectivity banner then says "Reconnected – refreshed").
+onReconnectRefresh(() => fetchTickets())
 
 // Large datasets: the list and the kanban columns read server pages, as long as no page-level filter
 // (URL, tags, metric card) narrows the list - those are applied to the full list here.

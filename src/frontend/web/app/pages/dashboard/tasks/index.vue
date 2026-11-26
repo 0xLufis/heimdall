@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onReconnectRefresh } from '~/composables/useConnectivity'
 import { formatDate } from '~/utils/dateFormat'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -159,6 +160,7 @@ onMounted(() => {
   if (!route.query.view && !route.query.sort) prefs.value = loadViewPrefs()
   trackInitialLoad(load())
 })
+onReconnectRefresh(() => load())
 watch(() => route.query.task, selectFromQuery)
 watch(() => route.query.mentions, () => { void load() })
 

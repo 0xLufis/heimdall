@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onReconnectRefresh } from '~/composables/useConnectivity'
 import { formatDayLabel, formatTime } from '~/utils/dateFormat'
 import { controllerPath } from '~/utils/entityLinks'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
@@ -38,6 +39,7 @@ const showTickets = computed(() => isModuleEnabled('ticketing'))
 const showInventory = computed(() => isModuleEnabled('inventory'))
 
 const { summary, error, refreshing, showSkeleton, refresh } = useOpsDashboard()
+onReconnectRefresh(() => refresh())
 const tickets = computed(() => summary.value?.tickets ?? null)
 const controllers = computed(() => summary.value?.controllers ?? null)
 const spares = computed(() => summary.value?.spares ?? null)

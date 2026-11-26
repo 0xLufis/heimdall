@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onReconnectRefresh } from '~/composables/useConnectivity'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
@@ -261,6 +262,7 @@ onMounted(() => {
   void fetchSpareParts()
   void trackInitialLoad(registry.reload())
 })
+onReconnectRefresh(() => registry.reload())
 
 watch(activeSection, async (sec) => {
   if (sec === 'templates') {
