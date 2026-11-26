@@ -613,7 +613,7 @@ public class EscalationMatrixTests
 
         // A ticket that arrives escalated: the caller escalated it, whatever the body says (no "Rule" source).
         var created = Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>((await As(technician).CreateTicket(
-            new MaintenanceTicket { Title = "Leak", Priority = "Low", IsEscalated = true, EscalatedBy = "System:AutoCollisionRule" })).Result).Value);
+            new CreateTicketRequest { Title = "Leak", Priority = "Low", IsEscalated = true, EscalatedBy = "System:AutoCollisionRule" })).Result).Value);
         var arrival = Assert.Single(await host.EventsAsync(created.Id));
         Assert.Equal((TicketEscalationSources.Manual, "tech-1"), (arrival.Source, arrival.Actor));
 
@@ -642,7 +642,7 @@ public class EscalationMatrixTests
             stale.Title = "Renamed";
             stale.EscalatedBy = "Somebody else";
             stale.EscalationTarget = "DedicatedEngineer";
-            Assert.IsType<NoContentResult>(await controller.UpdateTicket(ticket.Id, stale));
+            Assert.IsType<NoContentResult>(await controller.UpdateTicket(ticket.Id, TestSupport.Body<UpdateTicketRequest>(stale)));
         }
 
         var stored = await host.TicketAsync(ticket.Id);
@@ -680,7 +680,7 @@ public class EscalationMatrixTests
         db.Machines.Add(robot);
         await db.SaveChangesAsync();
         var created = Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>(
-            (await controller.CreateTicket(new MaintenanceTicket { Title = "Robot collision on axis 2", MachineId = robot.Id, Priority = "High" })).Result).Value);
+            (await controller.CreateTicket(new CreateTicketRequest { Title = "Robot collision on axis 2", MachineId = robot.Id, Priority = "High" })).Result).Value);
         Assert.Equal(2, created.EscalationLevel); // the dedicated-engineer level
         var rule = Assert.Single(await host.EventsAsync(created.Id));
         Assert.Equal((TicketEscalationSources.Rule, "System:AutoCollisionRule"), (rule.Source, rule.Actor));
@@ -899,7 +899,7 @@ public class EscalationMatrixTests
             new MaintenanceTicketController(repository, host.Hub, new NoCache(), escalations: host.Service(db)).As(user);
         async Task<MaintenanceTicket> CreateAsync(System.Security.Claims.ClaimsPrincipal user, DateTimeOffset createdAt) =>
             Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>((await As(user).CreateTicket(
-                new MaintenanceTicket { Title = "Leak", Priority = "Critical", CreatedAt = createdAt })).Result).Value);
+                new CreateTicketRequest { Title = "Leak", Priority = "Critical", CreatedAt = createdAt })).Result).Value);
         var lastWeek = DateTimeOffset.UtcNow.AddDays(-7);
         var nextWeek = DateTimeOffset.UtcNow.AddDays(7);
         var before = DateTimeOffset.UtcNow.AddSeconds(-1);

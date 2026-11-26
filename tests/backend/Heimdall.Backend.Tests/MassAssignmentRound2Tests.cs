@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
+using Heimdall.Backend.Api.Dtos;
 
 namespace Heimdall.Backend.Tests;
 
@@ -35,7 +36,7 @@ public class MassAssignmentRound2Tests
         };
 
         var created = Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>(
-            (await controller.CreateTicket(new MaintenanceTicket { Title = "x", CreatedBy = "The Plant Director" })).Result).Value);
+            (await controller.CreateTicket(TestSupport.Body<CreateTicketRequest>(new MaintenanceTicket { Title = "x", CreatedBy = "The Plant Director" }))).Result).Value);
         Assert.Equal("Real Reporter", created.CreatedBy);
     }
 

@@ -306,6 +306,7 @@ Creates a new maintenance incident. Triggers real-time SignalR broadcasts.
 ```
 
 * **Response `201 Created`**: Returns the complete `MaintenanceTicketDto`.
+* The body is `CreateTicketRequest`: `title`, `description`, `status` (`Open`, default, or `InProgress`, which starts the ticket at its creation with reaction time 0; any other status is `400`), `priority`, `isLineStop`, `lineStopDurationMinutes` (kept when above 0, else measured when the ticket resolves), `responsibleDepartment`, `originatorType`, `issueType`, `externalOperatorId` / `externalOperatorName`, `tags`, `assignedTo`, the arriving escalation (`isEscalated`, `escalationReason`, `escalationTarget`, `escalationHandoverState`), the links (`machineId`, `clientPcId`, `equipmentId` / `assetId`, `targetComponentId`, `targetComponentBmk`), the reported error and telemetry fields (`alarmCode`, `plcErrorId`, `reportedErrorNumber`, `reportedErrorName`, `reportedCatalogRevision`, `reportedErrorVersion`, `controllerSource`, `telemetrySnapshot`, `telemetryProbesJson`, `affectedComponentIdsJson`) and, for platform administrators only, `organizationId` and a past `createdAt`. Anything else is ignored: the id and number, `createdBy`, `changeHistory`, `startedAt`, `qrScannedAt`, `reactionTimeMinutes`, `resolvedAt`, `reservedBy`, `escalatedAt` and the SLA and escalation level are the server's.
 * `createdBy` is the caller (a body value is ignored). `assignedTo` must name an existing user (id, name or e-mail): an unknown name is `400`, no account is created (accounts come from user administration only). The same holds for `technicianId` / `backupTechnicianId` of `POST /api/v1/Technician/rules`.
 * `POST /api/v1/Technician/rules` and `PUT /api/v1/Technician/rules/{id}` (`MaintenanceOperations`) take `TechnicianRuleWriteDto` `{ name, technicianId, technicianName, technicianEmail?, scopeType, targetId, categoryFilter?, backupTechnicianId?, backupTechnicianName? }`: id, organisation, `createdAt` and `assignedByRole` are set by the server (`PUT` keeps the stored `assignedByRole`). Dedication governance, from the caller's roles (the widest tier wins) and the dedicated users' stored roles, `403` otherwise: administrators, the plant director, `manager`, `engineering_admin`, `plant_engineering_manager` and `senior_engineering_manager` dedicate anyone to any scope; `group_leader` and `lead_engineer` anyone but those roles; `shift_leader` only users with role `technician`, and not to a technology scope (`scopeType` containing `tech`); every other role only itself (technician and backup must be the caller). `PUT` and `DELETE /api/v1/Technician/rules/{id}` also need that authority over the stored rule.
 * BFF: `POST /api/tickets` creates the ticket in the backend first as the caller and relays a `4xx` with the backend's message (`ApiError.message`); `PATCH /api/tickets/{id}` writes escalation, status and the entity to the backend before the BFF cache takes the edit (`4xx` relayed, `502` otherwise, cache unchanged). Neither sends `createdBy` or `organizationId`, and neither creates accounts for the people named.
@@ -334,19 +335,20 @@ A machine (edge agent, PLC gateway, fleet simulator) raises a ticket for a fault
 
 #### `PATCH /api/v1/tickets/{id}/status` and `PUT /api/v1/tickets/{id}`
 
-`PATCH .../status` changes the status; the body is the new status as a JSON string (e.g. `"InProgress"`). `PUT` replaces the editable fields of the ticket (body: the full ticket, whose `id` must match the route), e.g. priority or technician assignment:
+`PATCH .../status` changes the status; the body is the new status as a JSON string (e.g. `"InProgress"`), one of `Open`, `InProgress`, `Pending`, `Resolved`, `Closed` (any case; stored and announced in that spelling; anything else `400`). The change is written to the ticket's `changeHistory` with the caller as `changedBy`. `PUT` replaces the editable fields of the ticket (`UpdateTicketRequest`: `title`, `description`, `priority`, `pendingReason`, `pendingDetails`, `isLineStop`, `lineStopDurationMinutes`, `responsibleDepartment`, `originatorType`, `issueType`, `externalOperatorId`, `externalOperatorName`, `tags`, `assignedTo`, `machineId`, `clientPcId`, `equipmentId` / `assetId`; an `id`, when sent, must match the route), e.g. priority or technician assignment:
 
 ```json
 {
   "id": "<ticket id>",
   "title": "Axis X Servo Motor Thermal Warning",
-  "status": "InProgress",
   "priority": "High",
   "assignedTo": "Gábor Varga"
 }
 ```
 
-**Closure gate**: a change to `Closed` (either endpoint) answers `409` `TicketClosureBlocked` while a linked task that blocks closure is not done (section 1.16); the body names the open tasks (`openTasks: [{ linkId, provider, key, title, status, statusCategory, url }]`). Other transitions are not affected. A `PUT` without `changeHistory` keeps the stored history.
+`PUT` does not change the status (use `PATCH .../status`, `/pending`, `/reserve`, `/qr-pickup` or the closing endpoints), the escalation (`/escalate`, `/deescalate`), the reservation, the timing and KPI fields (`startedAt`, `qrScannedAt`, `reactionTimeMinutes`, `resolvedAt`), the telemetry snapshot or the history: such properties in the body are ignored, so a client may PUT the ticket it read. A changed `lineStopDurationMinutes` is recorded in `changeHistory` with the caller; a changed `assignedTo` must name an existing user (`400` otherwise).
+
+**Closure gate**: a change to `Closed` answers `409` `TicketClosureBlocked` while a linked task that blocks closure is not done (section 1.16); the body names the open tasks (`openTasks: [{ linkId, provider, key, title, status, statusCategory, url }]`). Other transitions are not affected.
 
 #### `POST /api/v1/tickets/{id}/force-close`
 

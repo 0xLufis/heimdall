@@ -194,15 +194,20 @@ public class TicketTaskLinkTests
     }
 
     [Fact]
-    public async Task EntityPut_WithClosedStatus_IsRefused()
+    public async Task EntityPut_WithClosedStatus_DoesNotCloseTheTicket()
     {
+        // The PUT body carries no status (it changes through PATCH /status and the transition endpoints, which
+        // pass the gate): a body that says Closed leaves the status as stored.
         var w = Create();
         var ticket = await TicketAsync(w);
         await NativeLinkAsync(w, ticket);
         var body = await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync();
+        var stored = body.Status;
         body.Status = "Closed";
 
-        AssertBlocked(await w.Tickets.UpdateTicket(ticket.Id, body));
+        Assert.IsType<NoContentResult>(await w.Tickets.UpdateTicket(ticket.Id, TestSupport.Body<UpdateTicketRequest>(body)));
+        Assert.Equal(stored, (await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync()).Status);
+        AssertBlocked(await w.Tickets.UpdateStatus(ticket.Id, "Closed"));
     }
 
     [Fact]
@@ -294,7 +299,7 @@ public class TicketTaskLinkTests
         body.ChangeHistory = null;
         body.Title = "Edited";
 
-        Assert.IsType<NoContentResult>(await w.Tickets.UpdateTicket(ticket.Id, body));
+        Assert.IsType<NoContentResult>(await w.Tickets.UpdateTicket(ticket.Id, TestSupport.Body<UpdateTicketRequest>(body)));
         Assert.NotEmpty(HistoryNotes(await w.Db.MaintenanceTickets.AsNoTracking().SingleAsync()));
     }
 

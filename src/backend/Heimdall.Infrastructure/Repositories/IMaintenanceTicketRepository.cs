@@ -9,10 +9,18 @@ public interface IMaintenanceTicketRepository
     Task<List<MaintenanceTicket>> GetByStatusAsync(string status);
     Task<List<MaintenanceTicket>> GetByDepartmentAsync(string department);
     Task<MaintenanceTicket> CreateAsync(MaintenanceTicket ticket);
+    /// <summary>
+    /// Copies the editable fields of <paramref name="ticket"/> onto the stored ticket (or saves the tracked entity
+    /// itself, as the Lua provider does). Status, timing and KPI fields, the reservation, the change history and the
+    /// escalation state are never copied from a detached body; a changed line-stop duration is recorded in the
+    /// history as <paramref name="changedBy"/>'s correction.
+    /// </summary>
     /// <exception cref="TicketClosureBlockedException">The update closes the ticket while blocking linked tasks are open.</exception>
-    Task<MaintenanceTicket?> UpdateAsync(MaintenanceTicket ticket);
+    Task<MaintenanceTicket?> UpdateAsync(MaintenanceTicket ticket, string? changedBy = null);
+    /// <summary>Changes the status (one of <see cref="TicketStatuses.All"/>) and records the change as <paramref name="changedBy"/>'s.</summary>
     /// <exception cref="TicketClosureBlockedException">Closing while blocking linked tasks are open.</exception>
-    Task<MaintenanceTicket?> UpdateStatusAsync(Guid id, string status);
+    /// <exception cref="ArgumentException"><paramref name="status"/> is not a ticket status.</exception>
+    Task<MaintenanceTicket?> UpdateStatusAsync(Guid id, string status, string? changedBy = null);
     Task<MaintenanceTicket?> EscalateAsync(Guid id, string reason, string escalatedBy, Heimdall.Contracts.Enums.EscalationHandoverState handoverState = Heimdall.Contracts.Enums.EscalationHandoverState.Notification, string? target = null);
     Task<MaintenanceTicket?> DeescalateAsync(Guid id, string resolvedBy, string? resolutionNotes = null);
     Task<MaintenanceTicket?> SetPendingAsync(Guid id, Heimdall.Contracts.Enums.PendingReason reason, string? details);

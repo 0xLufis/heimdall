@@ -190,9 +190,18 @@ public class MaintenanceTicketController : ControllerBase
     /// </summary>
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
-    public async Task<ActionResult<MaintenanceTicket>> CreateTicket(MaintenanceTicket ticket)
+    public async Task<ActionResult<MaintenanceTicket>> CreateTicket([FromBody] CreateTicketRequest request)
     {
         if (!IdempotentCreation.TryRead(HttpContext?.Request, out var idempotencyKey)) return IdempotentCreation.InvalidKey(this);
+        // Only the reporter's fields reach the entity: status Open or InProgress, nothing of the history, timing,
+        // KPI, reservation or id (they used to bind straight onto the entity).
+        var status = TicketStatuses.Canonical(request.Status) ?? (string.IsNullOrWhiteSpace(request.Status) ? TicketStatuses.Open : null);
+        if (status is not (TicketStatuses.Open or TicketStatuses.InProgress))
+        {
+            return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput,
+                "A new ticket is Open or InProgress; other statuses are reached through the status endpoints."));
+        }
+        var ticket = NewTicketFrom(request, status);
         if (idempotencyKey == null) return await CreateTicketCoreAsync(ticket);
 
         var caller = $"user:{User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? User.DisplayNameOrId()}" +
@@ -226,7 +235,14 @@ public class MaintenanceTicketController : ControllerBase
         // someone else) may back-date a ticket, and nobody may date one in the future.
         ticket.CreatedAt = CreatedAtOr(ticket.CreatedAt);
         // Likewise who escalated a ticket that arrives escalated (a "System:..." name would be recorded as a rule).
-        if (ticket.IsEscalated) ticket.EscalatedBy = ActorOr(ticket.EscalatedBy);
+        if (ticket.IsEscalated)
+        {
+            ticket.EscalatedBy = ActorOr(ticket.EscalatedBy);
+            ticket.EscalatedAt = DateTimeOffset.UtcNow;
+        }
+        // A ticket opened as InProgress is worked on from its creation: reaction time 0 (the repository sets
+        // StartedAt to the creation time).
+        if (ticket.Status == TicketStatuses.InProgress) ticket.ReactionTimeMinutes = 0;
 
         // The assignee must be an existing user: an unknown name is refused, never created as an account
         // (users are created through user administration only).
@@ -269,6 +285,49 @@ public class MaintenanceTicketController : ControllerBase
         return CreatedAtAction(nameof(GetTicket), new { id = created.Id }, created);
     }
 
+    /// <summary>
+    /// The new ticket a create body describes: its fields only, in <paramref name="status"/>. The line-stop duration
+    /// is kept when the reporter states one (above 0); otherwise the server measures it when the ticket resolves.
+    /// </summary>
+    private static MaintenanceTicket NewTicketFrom(CreateTicketRequest request, string status) => new()
+    {
+        Title = request.Title,
+        Description = request.Description,
+        Status = status,
+        Priority = string.IsNullOrWhiteSpace(request.Priority) ? "Medium" : request.Priority,
+        IsLineStop = request.IsLineStop,
+        LineStopDurationMinutes = request.IsLineStop && request.LineStopDurationMinutes > 0 ? request.LineStopDurationMinutes : null,
+        ResponsibleDepartment = request.ResponsibleDepartment,
+        OriginatorType = string.IsNullOrWhiteSpace(request.OriginatorType) ? "ManualUser" : request.OriginatorType,
+        IssueType = string.IsNullOrWhiteSpace(request.IssueType) ? "Maintenance" : request.IssueType,
+        ExternalOperatorId = request.ExternalOperatorId,
+        ExternalOperatorName = request.ExternalOperatorName,
+        Tags = request.Tags,
+        AssignedTo = request.AssignedTo,
+        IsEscalated = request.IsEscalated,
+        EscalationReason = request.IsEscalated ? request.EscalationReason : null,
+        EscalationTarget = request.IsEscalated ? request.EscalationTarget : null,
+        EscalationHandoverState = request.IsEscalated ? request.EscalationHandoverState : EscalationHandoverState.None,
+        EscalatedBy = request.IsEscalated ? request.EscalatedBy : null,
+        MachineId = request.MachineId,
+        ClientPcId = request.ClientPcId,
+        EquipmentId = request.EquipmentId ?? request.AssetId,
+        TargetComponentId = request.TargetComponentId,
+        TargetComponentBmk = request.TargetComponentBmk,
+        AlarmCode = request.AlarmCode,
+        PlcErrorId = request.PlcErrorId,
+        ReportedErrorNumber = request.ReportedErrorNumber,
+        ReportedErrorName = request.ReportedErrorName,
+        ReportedCatalogRevision = request.ReportedCatalogRevision,
+        ReportedErrorVersion = request.ReportedErrorVersion,
+        ControllerSource = request.ControllerSource,
+        TelemetrySnapshot = request.TelemetrySnapshot,
+        TelemetryProbesJson = request.TelemetryProbesJson,
+        AffectedComponentIdsJson = request.AffectedComponentIdsJson,
+        OrganizationId = request.OrganizationId,
+        CreatedAt = request.CreatedAt ?? default
+    };
+
     /// <summary>Whether a user with this id, name or e-mail exists (false when no database factory is available).</summary>
     private async Task<bool> UserExistsAsync(string user)
     {
@@ -280,13 +339,43 @@ public class MaintenanceTicketController : ControllerBase
 
     [HttpPut("{id}")]
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
-    public async Task<IActionResult> UpdateTicket(Guid id, MaintenanceTicket ticket)
+    public async Task<IActionResult> UpdateTicket(Guid id, [FromBody] UpdateTicketRequest request)
     {
-        if (id != ticket.Id) return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput, "Route ID does not match ticket ID."));
+        if (request.Id is { } bodyId && bodyId != id) return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput, "Route ID does not match ticket ID."));
+        var current = await _repository.GetByIdAsync(id);
+        if (current == null) return NotFound(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.TicketNotFound));
+        // A new assignee must exist, as on create (an unchanged one is kept as stored).
+        if (!string.IsNullOrWhiteSpace(request.AssignedTo) && !string.Equals(request.AssignedTo, current.AssignedTo, StringComparison.Ordinal)
+            && !await UserExistsAsync(request.AssignedTo))
+        {
+            return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput,
+                $"assignedTo '{request.AssignedTo}' is not a known user."));
+        }
+        var ticket = new MaintenanceTicket
+        {
+            Id = id,
+            Title = request.Title,
+            Description = request.Description,
+            Priority = string.IsNullOrWhiteSpace(request.Priority) ? current.Priority : request.Priority,
+            PendingReason = request.PendingReason,
+            PendingDetails = request.PendingDetails,
+            IsLineStop = request.IsLineStop,
+            LineStopDurationMinutes = request.LineStopDurationMinutes,
+            ResponsibleDepartment = request.ResponsibleDepartment,
+            OriginatorType = string.IsNullOrWhiteSpace(request.OriginatorType) ? current.OriginatorType : request.OriginatorType,
+            IssueType = string.IsNullOrWhiteSpace(request.IssueType) ? current.IssueType : request.IssueType,
+            ExternalOperatorId = request.ExternalOperatorId,
+            ExternalOperatorName = request.ExternalOperatorName,
+            Tags = request.Tags,
+            AssignedTo = request.AssignedTo,
+            MachineId = request.MachineId,
+            ClientPcId = request.ClientPcId,
+            EquipmentId = request.EquipmentId ?? request.AssetId
+        };
         MaintenanceTicket? updated;
         try
         {
-            updated = await _repository.UpdateAsync(ticket);
+            updated = await _repository.UpdateAsync(ticket, User.DisplayNameOrId());
         }
         catch (ArgumentException ex)
         {
@@ -310,15 +399,19 @@ public class MaintenanceTicketController : ControllerBase
         MaintenanceTicket? updated;
         try
         {
-            updated = await _repository.UpdateStatusAsync(id, status);
+            updated = await _repository.UpdateStatusAsync(id, status, User.DisplayNameOrId());
         }
         catch (TicketClosureBlockedException ex)
         {
             return ClosureBlocked(ex);
         }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput, ex.Message));
+        }
         if (updated == null) return NotFound(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.TicketNotFound));
 
-        await _changes.StatusChangedAsync(updated, status);
+        await _changes.StatusChangedAsync(updated, updated.Status);
         return NoContent();
     }
 

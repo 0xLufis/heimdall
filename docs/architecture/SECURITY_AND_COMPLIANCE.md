@@ -769,6 +769,10 @@ depends on must be in the backend:
   * `POST` / `PUT /api/v1/SecurityGroupMapping` (session): requester and approver are the caller, not body values.
   * `POST /api/v1/Delegation/groups`: a name is required and initial members must be users of the group's
     organisation; `PUT /api/v1/machine/{id}/status` and `POST .../decommission` refuse a blank status or reason.
+  * `POST` / `PUT /api/v1/tickets` bind write DTOs, not the entity (review r9 A-2): the change history, timing and
+    KPI fields (`startedAt`, `qrScannedAt`, `reactionTimeMinutes`, `resolvedAt`), `reservedBy` and the status are the
+    server's; a new ticket is `Open` or `InProgress`, `PUT` changes no status, and `PATCH .../status` takes the
+    canonical statuses only and records the change with the caller.
   Checks that still live only in the BFF are why their routes remain (`FRONTEND_AND_PWA.md` 1.2): the 3D model link
   rule, the PKI input checks, plugin-control field narrowing, ticket template state, inventory business rules.
 

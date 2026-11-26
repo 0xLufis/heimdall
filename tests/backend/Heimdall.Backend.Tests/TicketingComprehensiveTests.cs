@@ -61,12 +61,12 @@ public class TicketingComprehensiveTests
         _context.AuthUsers.Add(new AuthUser { Id = "usr-known", Name = "Known Tech", Email = "known@heimdall.local", Role = Heimdall.Contracts.Security.HeimdallRoles.Technician });
         await _context.SaveChangesAsync();
 
-        var refused = await _controller.CreateTicket(new MaintenanceTicket { Title = "x", AssignedTo = "usr-mallory" });
+        var refused = await _controller.CreateTicket(new CreateTicketRequest { Title = "x", AssignedTo = "usr-mallory" });
         Assert.IsType<BadRequestObjectResult>(refused.Result);
         Assert.Equal(new[] { "usr-known" }, await _context.AuthUsers.AsNoTracking().Select(u => u.Id).ToArrayAsync());
         Assert.Empty(await _context.MaintenanceTickets.AsNoTracking().ToListAsync());
 
-        Assert.IsType<CreatedAtActionResult>((await _controller.CreateTicket(new MaintenanceTicket { Title = "y", AssignedTo = "Known Tech" })).Result);
+        Assert.IsType<CreatedAtActionResult>((await _controller.CreateTicket(new CreateTicketRequest { Title = "y", AssignedTo = "Known Tech" })).Result);
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class TicketingComprehensiveTests
             IsLineStop = true
         };
 
-        var result = await _controller.CreateTicket(ticket);
+        var result = await _controller.CreateTicket(TestSupport.Body<CreateTicketRequest>(ticket));
         var created = Assert.IsType<CreatedAtActionResult>(result.Result);
         var createdTicket = Assert.IsType<MaintenanceTicket>(created.Value);
 
@@ -108,7 +108,7 @@ public class TicketingComprehensiveTests
         await _context.SaveChangesAsync();
 
         async Task<MaintenanceTicket> Create(MaintenanceTicket ticket) =>
-            Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>((await _controller.CreateTicket(ticket)).Result).Value);
+            Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>((await _controller.CreateTicket(TestSupport.Body<CreateTicketRequest>(ticket))).Result).Value);
 
         Assert.Null((await Create(new MaintenanceTicket { Title = "E-stop", MachineId = press.Id })).TelemetrySnapshot);
         Assert.Null((await Create(new MaintenanceTicket { Title = "E-stop", MachineId = press.Id, TelemetrySnapshot = "  " })).TelemetrySnapshot);

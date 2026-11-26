@@ -189,7 +189,8 @@ describe('ticket enums and the backend entity shape', () => {
     expect(payload.clientPcId).toBe('11111111-2222-4333-8444-555555555555')
     expect(payload.tags).toBe('a,b')
     expect(payload).not.toHaveProperty('telemetrySnapshot')
-    for (const key of ['ticketNumber', 'comments', 'attachments', 'changeHistory', 'slaDueAt', 'stationName']) {
+    // Server-owned (security review r9, A-2): the backend writes timing, KPI, reservation and history itself.
+    for (const key of ['ticketNumber', 'comments', 'attachments', 'changeHistory', 'slaDueAt', 'stationName', 'startedAt', 'qrScannedAt', 'reactionTimeMinutes', 'reservedBy', 'resolvedAt', 'escalatedAt']) {
       expect(payload).not.toHaveProperty(key)
     }
     expect(toBackendTicketPayload({ telemetrySnapshot: { a: 1 } } as any).telemetrySnapshot).toBe('{"a":1}')

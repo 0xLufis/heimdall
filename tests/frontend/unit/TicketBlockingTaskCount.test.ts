@@ -51,6 +51,8 @@ describe('blocking task count', () => {
     // Absent (not computed): the key is left out, so merging into the cache keeps the cached count.
     expect('blockingTaskCount' in mapBackendTicketToStore({ id, title: 't', status: 'Resolved', blockingTaskCount: null })).toBe(false)
     expect(editableTicketFields({ title: 'x', blockingTaskCount: 0 } as any)).toEqual({ title: 'x' })
+    // The backend writes these itself and ignores them in an edit: the cache does not take them either.
+    expect(editableTicketFields({ title: 'x', reservedBy: 'm', startedAt: 'a', qrScannedAt: 'b', reactionTimeMinutes: 1, resolvedAt: 'c' } as any)).toEqual({ title: 'x' })
   })
 })
 

@@ -213,7 +213,7 @@ public class CacheAndRealTimeTicketingTests
         };
 
         // Act
-        var result = await controller.CreateTicket(newTicket);
+        var result = await controller.CreateTicket(TestSupport.Body<CreateTicketRequest>(newTicket));
 
         // Assert
         var createdResult = Assert.IsType<CreatedAtActionResult>(result.Result);
@@ -252,14 +252,15 @@ public class CacheAndRealTimeTicketingTests
         var controller = new MaintenanceTicketController(ticketRepo, hubContext, cache);
 
         // Act
-        var result = await controller.UpdateStatus(initialTicket.Id, "In_Progress");
+        var result = await controller.UpdateStatus(initialTicket.Id, "inprogress");
 
         // Assert
         Assert.IsType<NoContentResult>(result);
         Assert.Single(hubContext.TestClients.TestClient.StatusChanges);
-        Assert.Equal("In_Progress", hubContext.TestClients.TestClient.StatusChanges[0].Status);
+        // The canonical spelling is stored and announced, whatever case the caller used.
+        Assert.Equal("InProgress", hubContext.TestClients.TestClient.StatusChanges[0].Status);
         Assert.Single(hubContext.TestClients.TestClient.UpdatedTickets);
-        Assert.Equal("In_Progress", hubContext.TestClients.TestClient.UpdatedTickets[0].Status);
+        Assert.Equal("InProgress", hubContext.TestClients.TestClient.UpdatedTickets[0].Status);
     }
 
     [Fact]
@@ -289,7 +290,7 @@ public class CacheAndRealTimeTicketingTests
 
         // org-a still hits its own entry until a write invalidates the namespace for everyone.
         Assert.Single(Assert.IsAssignableFrom<IEnumerable<MaintenanceTicket>>(Assert.IsType<OkObjectResult>((await ControllerFor("org-a").GetTickets(null)).Result).Value));
-        await ControllerFor("org-b").CreateTicket(new MaintenanceTicket { Id = Guid.NewGuid(), Title = "B", Status = "Open" });
+        await ControllerFor("org-b").CreateTicket(new CreateTicketRequest { Title = "B", Status = "Open" });
         repo.Tickets.Clear();
         Assert.Empty(Assert.IsAssignableFrom<IEnumerable<MaintenanceTicket>>(Assert.IsType<OkObjectResult>((await ControllerFor("org-a").GetTickets(null)).Result).Value));
     }

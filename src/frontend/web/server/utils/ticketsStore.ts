@@ -372,7 +372,6 @@ export function toBackendTicketPayload(t: Partial<MaintenanceTicket>): Record<st
     escalationTarget: t.escalationTarget ?? null,
     escalationHandoverState: escalationHandoverStateNumber(t.escalationHandoverState, 0),
     escalatedBy: t.escalatedBy ?? null,
-    escalatedAt: t.escalatedAt ?? null,
     isLineStop: Boolean(t.isLineStop),
     lineStopDurationMinutes: t.lineStopDurationMinutes ?? (t.isLineStop ? 0 : null),
     responsibleDepartment: t.responsibleDepartment ?? null,
@@ -380,10 +379,8 @@ export function toBackendTicketPayload(t: Partial<MaintenanceTicket>): Record<st
     issueType: t.issueType || 'Maintenance',
     externalOperatorId: t.externalOperatorId ?? null,
     externalOperatorName: t.externalOperatorName ?? null,
-    startedAt: t.startedAt ?? null,
-    qrScannedAt: t.qrScannedAt ?? null,
-    reactionTimeMinutes: t.reactionTimeMinutes ?? null,
-    reservedBy: t.reservedBy ?? null,
+    // No startedAt, qrScannedAt, reactionTimeMinutes, reservedBy, resolvedAt or history: the backend writes them
+    // (status endpoints, /reserve, /qr-pickup) and ignores them in a create or update body.
     tags: Array.isArray(t.tags) && t.tags.length > 0 ? t.tags.join(',') : null,
     machineId: isGuid(t.stationId) ? t.stationId : null,
     clientPcId: isGuid(t.controllerId) ? t.controllerId : null,
@@ -421,8 +418,24 @@ export function findCachedTicket(scope: TicketScope, idOrNumber: string): Mainte
   return undefined
 }
 
-/** Fields an edit (PATCH body) may never set: identity, tenancy, the BFF-kept collections and server-owned counts. */
-const PROTECTED_TICKET_FIELDS = ['id', 'organizationId', 'comments', 'attachments', 'changeHistory', 'blockingTaskCount'] as const
+/**
+ * Fields an edit (PATCH body) may never set: identity, tenancy, the BFF-kept collections, server-owned counts, and
+ * the timing, KPI and reservation fields the backend writes itself (an edit of them would only change this cache).
+ */
+const PROTECTED_TICKET_FIELDS = [
+  'id',
+  'organizationId',
+  'comments',
+  'attachments',
+  'changeHistory',
+  'blockingTaskCount',
+  'startedAt',
+  'qrScannedAt',
+  'reactionTimeMinutes',
+  'reservedBy',
+  'resolvedAt',
+  'slaDueAt'
+] as const
 
 /** The edit without {@link PROTECTED_TICKET_FIELDS}. */
 export function editableTicketFields(updates: Partial<MaintenanceTicket>): Partial<MaintenanceTicket> {

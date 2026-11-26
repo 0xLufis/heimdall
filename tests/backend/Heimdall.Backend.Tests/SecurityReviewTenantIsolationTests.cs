@@ -6,6 +6,7 @@ using Heimdall.Shared.Entities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
+using Heimdall.Backend.Api.Dtos;
 
 namespace Heimdall.Backend.Tests;
 
@@ -374,7 +375,7 @@ public class SecurityReviewTenantIsolationTests
             TicketNumber = "B-0001",
             Machine = new Machine { Id = Guid.NewGuid(), Name = "Injected", OrganizationId = "org-b" }
         };
-        var created = Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>((await controller.CreateTicket(smuggled)).Result).Value);
+        var created = Assert.IsType<MaintenanceTicket>(Assert.IsType<CreatedAtActionResult>((await controller.CreateTicket(TestSupport.Body<CreateTicketRequest>(smuggled))).Result).Value);
         Assert.Equal("org-a", created.OrganizationId);
         Assert.NotEqual("B-0001", created.TicketNumber);
         await using (var check = factory.CreateDbContext())
@@ -382,11 +383,11 @@ public class SecurityReviewTenantIsolationTests
             Assert.False(await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(check.Machines, m => m.Name == "Injected"));
         }
 
-        Assert.IsType<BadRequestObjectResult>((await controller.CreateTicket(new MaintenanceTicket { Title = "x", MachineId = foreignMachine.Id })).Result);
-        Assert.IsType<BadRequestObjectResult>((await controller.CreateTicket(new MaintenanceTicket { Title = "x", ClientPcId = foreignPc.Id })).Result);
-        Assert.IsType<CreatedAtActionResult>((await controller.CreateTicket(new MaintenanceTicket { Title = "ok", ClientPcId = ownPc.Id })).Result);
+        Assert.IsType<BadRequestObjectResult>((await controller.CreateTicket(new CreateTicketRequest { Title = "x", MachineId = foreignMachine.Id })).Result);
+        Assert.IsType<BadRequestObjectResult>((await controller.CreateTicket(new CreateTicketRequest { Title = "x", ClientPcId = foreignPc.Id })).Result);
+        Assert.IsType<CreatedAtActionResult>((await controller.CreateTicket(new CreateTicketRequest { Title = "ok", ClientPcId = ownPc.Id })).Result);
 
-        var update = new MaintenanceTicket { Id = created.Id, Title = created.Title, Priority = created.Priority, MachineId = foreignMachine.Id };
+        var update = new UpdateTicketRequest { Id = created.Id, Title = created.Title, Priority = created.Priority, MachineId = foreignMachine.Id };
         Assert.IsType<BadRequestObjectResult>(await controller.UpdateTicket(created.Id, update));
     }
 

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Heimdall.Backend.Api.Dtos;
 
 namespace Heimdall.Backend.Tests;
 
@@ -370,7 +371,7 @@ public class TerminalTicketTests : IClassFixture<CustomWebApplicationFactory>
             {
                 ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = http }
             };
-            return (await controller.CreateTicket(new MaintenanceTicket { Title = "Light curtain fault", IsLineStop = true })).Result!;
+            return (await controller.CreateTicket(new CreateTicketRequest { Title = "Light curtain fault", IsLineStop = true })).Result!;
         }
         static Guid Id(Microsoft.AspNetCore.Mvc.ActionResult result) =>
             Assert.IsType<MaintenanceTicket>(Assert.IsType<Microsoft.AspNetCore.Mvc.CreatedAtActionResult>(result).Value).Id;

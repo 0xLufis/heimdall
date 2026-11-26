@@ -163,12 +163,10 @@ public class StationTelemetryAndTenantRealtimeTests
         var cache = new FakeMemoryCacheService();
         var controller = new MaintenanceTicketController(new MaintenanceTicketRepository(context), hub, cache);
 
-        var ticket = new MaintenanceTicket { Title = "Leak", Priority = "High", OrganizationId = "org-a" };
-        await controller.CreateTicket(ticket);
+        var ticket = (MaintenanceTicket)((Microsoft.AspNetCore.Mvc.CreatedAtActionResult)(await controller.CreateTicket(new CreateTicketRequest { Title = "Leak", Priority = "High", OrganizationId = "org-a" })).Result!).Value!;
         await controller.DeleteTicket(ticket.Id);
 
-        var global = new MaintenanceTicket { Title = "Global", Priority = "Low" };
-        await controller.CreateTicket(global);
+        await controller.CreateTicket(new CreateTicketRequest { Title = "Global", Priority = "Low" });
 
         Assert.DoesNotContain("All", hub.TestClients.Audiences);
         Assert.Equal(new[]

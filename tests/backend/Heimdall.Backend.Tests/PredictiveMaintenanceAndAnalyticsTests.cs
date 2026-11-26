@@ -50,8 +50,8 @@ public class FakeMaintenanceTicketRepository : IMaintenanceTicketRepository
     public Task<List<MaintenanceTicket>> GetByStatusAsync(string status) => Task.FromResult(Tickets.Where(t => t.Status == status).ToList());
     public Task<List<MaintenanceTicket>> GetByDepartmentAsync(string department) => Task.FromResult(Tickets.Where(t => t.ResponsibleDepartment?.Equals(department, StringComparison.OrdinalIgnoreCase) == true).ToList());
     public Task<MaintenanceTicket> CreateAsync(MaintenanceTicket ticket) { Tickets.Add(ticket); return Task.FromResult(ticket); }
-    public Task<MaintenanceTicket?> UpdateAsync(MaintenanceTicket ticket) => Task.FromResult<MaintenanceTicket?>(ticket);
-    public Task<MaintenanceTicket?> UpdateStatusAsync(Guid id, string status) => Task.FromResult<MaintenanceTicket?>(null);
+    public Task<MaintenanceTicket?> UpdateAsync(MaintenanceTicket ticket, string? changedBy = null) => Task.FromResult<MaintenanceTicket?>(ticket);
+    public Task<MaintenanceTicket?> UpdateStatusAsync(Guid id, string status, string? changedBy = null) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<MaintenanceTicket?> EscalateAsync(Guid id, string reason, string escalatedBy, Heimdall.Contracts.Enums.EscalationHandoverState handoverState = Heimdall.Contracts.Enums.EscalationHandoverState.Notification, string? target = null) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<MaintenanceTicket?> DeescalateAsync(Guid id, string resolvedBy, string? resolutionNotes = null) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<MaintenanceTicket?> SetPendingAsync(Guid id, Heimdall.Contracts.Enums.PendingReason reason, string? details) => Task.FromResult<MaintenanceTicket?>(null);

@@ -166,22 +166,22 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
             .ToListAsync();
     }
 
-    public async Task<MaintenanceTicket?> UpdateAsync(MaintenanceTicket ticket)
+    public async Task<MaintenanceTicket?> UpdateAsync(MaintenanceTicket ticket, string? changedBy = null)
     {
         var existing = await _context.MaintenanceTickets.FindAsync(ticket.Id);
         if (existing == null) return null;
         await EnsureLinksVisibleAsync(ticket, existing);
         // The stored status, not the tracked one: a caller holding the tracked entity (Lua provider) may
-        // already have changed it before calling here.
+        // already have changed it before calling here. A detached body's status is not copied (status changes
+        // go through UpdateStatusAsync and the transition endpoints), so only the tracked entity can change it.
         var storedStatus = _context.Entry(existing).Property(e => e.Status).OriginalValue;
-        if (TicketClosureGate.IsClosing(storedStatus, ticket.Status))
+        if (TicketClosureGate.IsClosing(storedStatus, existing.Status))
         {
             await TicketClosureGate.EnsureCanCloseAsync(_context, existing.Id);
         }
 
         existing.Title = ticket.Title;
         existing.Description = ticket.Description;
-        existing.Status = ticket.Status;
         existing.PendingReason = ticket.PendingReason;
         existing.PendingDetails = ticket.PendingDetails;
         // Server-owned: the escalation state (flag, level, target, handover, who and when). It changes through
@@ -194,27 +194,32 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         }
         existing.Priority = ticket.Priority;
         existing.IsLineStop = ticket.IsLineStop;
+        // The stoppage is a KPI the ticket form lets people correct: every change is recorded with its author.
+        var storedLineStop = _context.Entry(existing).Property(e => e.LineStopDurationMinutes).OriginalValue;
+        if (!ReferenceEquals(existing, ticket) && storedLineStop != ticket.LineStopDurationMinutes)
+        {
+            TicketAuditTrail.AppendChange(existing, changedBy ?? "unknown", "lineStopDurationMinutes",
+                storedLineStop?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ticket.LineStopDurationMinutes?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "Line-stop duration corrected", DateTimeOffset.UtcNow);
+        }
         existing.LineStopDurationMinutes = ticket.LineStopDurationMinutes;
         existing.ResponsibleDepartment = ticket.ResponsibleDepartment;
         existing.OriginatorType = ticket.OriginatorType;
         existing.IssueType = ticket.IssueType;
         existing.ExternalOperatorId = ticket.ExternalOperatorId;
         existing.ExternalOperatorName = ticket.ExternalOperatorName;
-        existing.StartedAt = ticket.StartedAt;
-        existing.QrScannedAt = ticket.QrScannedAt;
-        existing.ReactionTimeMinutes = ticket.ReactionTimeMinutes;
-        existing.ReservedBy = ticket.ReservedBy;
-        existing.TelemetrySnapshot = ticket.TelemetrySnapshot;
+        // Server-owned and never copied from a detached body: the status (above), the timing and KPI fields
+        // (StartedAt, QrScannedAt, ReactionTimeMinutes, ResolvedAt), the reservation (ReservedBy: /reserve and
+        // /qr-pickup, which refuse a Closed ticket), the change history (appended by the server only) and the
+        // telemetry snapshot taken when the ticket was raised.
         existing.Tags = ticket.Tags;
-        // The history is server-kept as well (auto-close, retract, task-driven close): a body without one
-        // (the BFF never sends it) keeps the stored history instead of erasing it.
-        existing.ChangeHistory = ticket.ChangeHistory ?? existing.ChangeHistory;
         existing.MachineId = ticket.MachineId;
         existing.ClientPcId = ticket.ClientPcId;
         existing.AssetId = ticket.AssetId;
         existing.AssignedTo = ticket.AssignedTo;
 
-        if (ticket.Status.Equals("InProgress", StringComparison.OrdinalIgnoreCase))
+        if (existing.Status.Equals("InProgress", StringComparison.OrdinalIgnoreCase))
         {
             existing.StartedAt ??= DateTimeOffset.UtcNow;
             if (existing.ReactionTimeMinutes == null)
@@ -222,8 +227,8 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
                 existing.ReactionTimeMinutes = (existing.StartedAt.Value - existing.CreatedAt).TotalMinutes;
             }
         }
-        else if (ticket.Status.Equals("Resolved", StringComparison.OrdinalIgnoreCase) ||
-                 ticket.Status.Equals("Closed", StringComparison.OrdinalIgnoreCase))
+        else if (existing.Status.Equals("Resolved", StringComparison.OrdinalIgnoreCase) ||
+                 existing.Status.Equals("Closed", StringComparison.OrdinalIgnoreCase))
         {
             existing.ResolvedAt ??= DateTimeOffset.UtcNow;
             if (existing.IsLineStop && existing.LineStopDurationMinutes == null)
@@ -236,8 +241,11 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         return existing;
     }
 
-    public async Task<MaintenanceTicket?> UpdateStatusAsync(Guid id, string status)
+    public async Task<MaintenanceTicket?> UpdateStatusAsync(Guid id, string status, string? changedBy = null)
     {
+        // Only the five canonical statuses, in their canonical spelling (the filters, the closure gate and the
+        // KPI rules compare against them).
+        status = TicketStatuses.Canonical(status) ?? throw new ArgumentException($"'{status}' is not a ticket status ({string.Join(", ", TicketStatuses.All)}).");
         var existing = await _context.MaintenanceTickets.FindAsync(id);
         if (existing == null) return null;
         if (TicketClosureGate.IsClosing(existing.Status, status))
@@ -245,7 +253,12 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
             await TicketClosureGate.EnsureCanCloseAsync(_context, existing.Id);
         }
 
+        var previousStatus = existing.Status;
         existing.Status = status;
+        if (!string.Equals(previousStatus, status, StringComparison.Ordinal))
+        {
+            TicketAuditTrail.AppendChange(existing, changedBy ?? "unknown", "status", previousStatus, status, "Status changed", DateTimeOffset.UtcNow);
+        }
         if (status.Equals("InProgress", StringComparison.OrdinalIgnoreCase))
         {
             existing.StartedAt ??= DateTimeOffset.UtcNow;

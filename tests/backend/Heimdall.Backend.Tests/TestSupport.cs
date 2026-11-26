@@ -31,6 +31,18 @@ internal static class TestSupport
         return controller;
     }
 
+    private static readonly System.Text.Json.JsonSerializerOptions WebJson = new(System.Text.Json.JsonSerializerDefaults.Web)
+    {
+        ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles
+    };
+
+    /// <summary>
+    /// <paramref name="source"/> as the request body type <typeparamref name="T"/> would bind it from JSON (camelCase,
+    /// unknown properties ignored), e.g. a ticket entity PUT back the way a client that read it sends it.
+    /// </summary>
+    public static T Body<T>(object source) =>
+        System.Text.Json.JsonSerializer.Deserialize<T>(System.Text.Json.JsonSerializer.Serialize(source, source.GetType(), WebJson), WebJson)!;
+
     /// <summary>A platform administrator (system_admin) without an active organization.</summary>
     public static ClaimsPrincipal PlatformAdmin(string userId = "u-platform") => Caller(null, userId, HeimdallRoles.SystemAdmin);
 
