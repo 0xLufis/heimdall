@@ -16,6 +16,7 @@ using Heimdall.Agent.Daemon.Extensions;
 using Heimdall.Agent.Daemon.Infrastructure.Plc;
 using Heimdall.Agent.Daemon.Infrastructure.Plugins;
 using Heimdall.Agent.Daemon.Infrastructure.Plugins.Lua;
+using Heimdall.Agent.Daemon.Infrastructure.Plugins.Lua.Apis;
 using Heimdall.Contracts.Errors;
 using Heimdall.Contracts.Plugins;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -594,6 +595,21 @@ public class LuaAgentPluginTests : IDisposable
     }
 
     [Fact]
+    public async Task FsWrite_DoesNotOverwriteAnExecutableFile()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        string scope = Path.Combine(_root, "exec");
+        Directory.CreateDirectory(scope);
+        string script = Path.Combine(scope, "hook.sh");
+        File.WriteAllText(script, "#!/bin/sh\necho ok\n");
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var rig = NewRig(c => c.AllowedPluginCapabilities = new List<string> { "fs.write:" + scope });
+        var result = await Run(rig, $$"""local v, why = fs.write('{{script}}', 'evil') return why""", capabilities: new[] { "fs.write:" + scope });
+        Assert.Contains("executable", ReturnedJson(result)!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("#!/bin/sh\necho ok\n", File.ReadAllText(script));
+    }
+
+    [Fact]
     public async Task AScopeThatIsALink_IsNotFollowed()
     {
         if (OperatingSystem.IsWindows()) return;   // creating a symbolic link needs a privilege there
@@ -754,6 +770,61 @@ public class LuaAgentPluginTests : IDisposable
         var json = ReturnedJson(result)!;
         Assert.Contains("larger than", json["zero"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Contains("not a regular file", json["fifo"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), $"took {watch.Elapsed}");
+    }
+
+    // ---------------------------------------------------------------- security review r9 N5: check, then swap, then open
+
+    [Fact]
+    public void AWrite_AfterADirectoryWasSwappedForALink_LandsNowhereOutsideTheScope()
+    {
+        // The state a local user produces between fs.write's link check and its open: a checked directory is now a link
+        // to a closed one. The open itself must not follow it (openat with O_NOFOLLOW per component). Before the fix the
+        // write opened the path and followed the link.
+        if (!OperatingSystem.IsLinux()) return;
+        string scope = Path.Combine(_root, "scope");
+        string outside = Path.Combine(_root, "outside");
+        Directory.CreateDirectory(scope);
+        Directory.CreateDirectory(outside);
+        Directory.CreateSymbolicLink(Path.Combine(scope, "out"), outside);
+        File.WriteAllText(Path.Combine(outside, "existing"), "keep");
+        File.CreateSymbolicLink(Path.Combine(scope, "leaf"), Path.Combine(outside, "existing"));
+
+        Assert.ThrowsAny<IOException>(() => FsLuaApi.WriteText("/", Path.Combine(scope, "out", "job"), "* * * * * root evil", append: false));
+        Assert.ThrowsAny<IOException>(() => FsLuaApi.WriteText("/", Path.Combine(scope, "out", "new", "job"), "x", append: false));
+        Assert.ThrowsAny<IOException>(() => FsLuaApi.WriteText("/", Path.Combine(scope, "leaf"), "overwritten", append: false));
+        Assert.ThrowsAny<IOException>(() => FsLuaApi.WriteText("/", Path.Combine(scope, "leaf"), "appended", append: true));
+        Assert.False(File.Exists(Path.Combine(outside, "job")));
+        Assert.False(Directory.Exists(Path.Combine(outside, "new")));
+        Assert.Equal("keep", File.ReadAllText(Path.Combine(outside, "existing")));
+
+        // Without links: written, appended, missing directories created.
+        Assert.Null(FsLuaApi.WriteText("/", Path.Combine(scope, "a", "b", "c.txt"), "one", append: false));
+        Assert.Null(FsLuaApi.WriteText("/", Path.Combine(scope, "a", "b", "c.txt"), "+two", append: true));
+        Assert.Equal("one+two", File.ReadAllText(Path.Combine(scope, "a", "b", "c.txt")));
+        Assert.Null(FsLuaApi.WriteText("/", Path.Combine(scope, "a", "b", "c.txt"), "short", append: false));
+        Assert.Equal("short", File.ReadAllText(Path.Combine(scope, "a", "b", "c.txt")));
+    }
+
+    [Fact]
+    public async Task FsWrite_ToAFifo_IsRefused_AndNeverBlocks()
+    {
+        // Security review r9 N10: File.WriteAllText opened a FIFO blocking, so fs.write to one inside a scope hung for ever.
+        if (!OperatingSystem.IsLinux()) return;
+        string fifo = Path.Combine(_root, "wpipe");
+        Directory.CreateDirectory(_root);
+        using (var mkfifo = System.Diagnostics.Process.Start("mkfifo", fifo)) mkfifo!.WaitForExit();
+        var rig = NewRig(c => c.AllowedPluginCapabilities = new List<string> { "fs.write:" + _root });
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var result = await Run(rig, $$"""
+            local v, why = fs.write('{{fifo}}', 'x')
+            local r, rwhy = fs.remove('{{fifo}}')
+            return { ok = v ~= nil, why = why, removed = r }
+            """, capabilities: new[] { "fs.write:" + _root });
+        var json = ReturnedJson(result)!;
+        Assert.False(json["ok"]!.GetValue<bool>());
+        Assert.Contains("not a regular file", json["why"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.True(json["removed"]!.GetValue<bool>());
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), $"took {watch.Elapsed}");
     }
 

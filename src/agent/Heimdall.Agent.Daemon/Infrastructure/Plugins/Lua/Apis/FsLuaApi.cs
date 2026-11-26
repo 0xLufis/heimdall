@@ -35,7 +35,7 @@ public static class FsLuaApi
             if (!File.Exists(path)) return LuaApiContext.Refuse("no such file");
             var info = new FileInfo(path);
             if (info.Length > LuaLimits.MaxFileBytes) return LuaApiContext.Refuse($"the file is larger than {LuaLimits.MaxFileBytes} bytes");
-            return ReadBounded(path);
+            return ReadBounded(WalkRoot(ctx, path), path);
         }), "fs.read");
 
         fs["write"] = DynValue.NewCallback((_, args) => Guarded(() => Write(ctx, "fs.write", args, append: false)), "fs.write");
@@ -73,8 +73,7 @@ public static class FsLuaApi
             var (path, refusal) = Resolve(ctx, "fs.remove", LuaApiContext.String(args, 0), write: true);
             if (path == null) return refusal!;
             if (!File.Exists(path)) return DynValue.False;
-            File.Delete(path);
-            return DynValue.True;
+            return DynValue.NewBoolean(RemoveFile(WalkRoot(ctx, path), path));
         }), "fs.remove");
 
         script.Globals["fs"] = fs;
@@ -90,13 +89,73 @@ public static class FsLuaApi
         var (path, refusal) = Resolve(ctx, function, LuaApiContext.String(args, 0), write: true);
         if (path == null) return refusal!;
         if (Directory.Exists(path)) return LuaApiContext.Refuse("the path is a directory");
-        if (append && File.Exists(path) && new FileInfo(path).Length + bytes > LuaLimits.MaxAppendedFileBytes)
-            return LuaApiContext.Refuse($"the file would grow beyond {LuaLimits.MaxAppendedFileBytes} bytes");
-        string? directory = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        if (append) File.AppendAllText(path, content, new UTF8Encoding(false));
-        else File.WriteAllText(path, content, new UTF8Encoding(false));
-        return DynValue.True;
+        return WriteText(WalkRoot(ctx, path), path, content, append) is { } problem ? LuaApiContext.Refuse(problem) : DynValue.True;
+    }
+
+    /// <summary>
+    /// Where the no-follow walk of <paramref name="full"/> starts: the plugin's data directory for a path inside it (the
+    /// agent chose that path), else the volume root (as <see cref="Resolve"/> checks links from there).
+    /// </summary>
+    private static string WalkRoot(LuaApiContext ctx, string full)
+    {
+        string dataDirectory = Path.GetFullPath(ctx.Plugin.DataDirectory);
+        return IsWithin(full, dataDirectory) ? dataDirectory : Path.GetPathRoot(full) ?? dataDirectory;
+    }
+
+    /// <summary>
+    /// Writes (or appends) <paramref name="content"/> to <paramref name="full"/>, creating missing directories below
+    /// <paramref name="root"/>; null, or why not. On Linux no link below <paramref name="root"/> is followed by the open
+    /// itself (security review r9 N5: <see cref="Resolve"/> checked the path for links and the write then opened it by path,
+    /// so a local user who swapped a directory for a link in between redirected a root write, e.g. into
+    /// <c>/etc/cron.d</c>): each directory is opened with <c>O_NOFOLLOW</c> relative to the one above it
+    /// (<c>openat</c>), and the file with <c>O_NOFOLLOW | O_NONBLOCK</c>; a link, a FIFO or another non-regular file is
+    /// refused. Elsewhere the path is opened as checked (see <c>docs/api/LUA_AGENT_API.md</c> 4.10 for what remains).
+    /// </summary>
+    public static string? WriteText(string root, string full, string content, bool append)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var encoding = new UTF8Encoding(false);
+        if (!OperatingSystem.IsLinux())
+        {
+            if (append && File.Exists(full) && new FileInfo(full).Length + encoding.GetByteCount(content) > LuaLimits.MaxAppendedFileBytes)
+                return $"the file would grow beyond {LuaLimits.MaxAppendedFileBytes} bytes";
+            string? directory = Path.GetDirectoryName(full);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            if (append) File.AppendAllText(full, content, encoding);
+            else File.WriteAllText(full, content, encoding);
+            return null;
+        }
+
+        using var parent = NoFollow.OpenParent(root, full, create: true, out string leaf);
+        using var stream = NoFollow.OpenFile(parent, leaf, full, write: true);
+        if (!stream.CanSeek) return "not a regular file (a FIFO, socket or device is not written)";
+        // Overwriting a program or script the system runs later is code execution as root (security review r9 N6).
+        if ((File.GetUnixFileMode(stream.SafeFileHandle) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0)
+            return "an executable file is not written";
+        byte[] bytes = encoding.GetBytes(content);
+        if (append)
+        {
+            if (stream.Length + bytes.Length > LuaLimits.MaxAppendedFileBytes) return $"the file would grow beyond {LuaLimits.MaxAppendedFileBytes} bytes";
+            stream.Seek(0, SeekOrigin.End);
+        }
+        else
+        {
+            stream.SetLength(0);
+        }
+        stream.Write(bytes, 0, bytes.Length);
+        return null;
+    }
+
+    /// <summary>Removes the file <paramref name="full"/> (Linux: <c>unlinkat</c> in the directory opened without following links).</summary>
+    private static bool RemoveFile(string root, string full)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            File.Delete(full);
+            return true;
+        }
+        using var parent = NoFollow.OpenParent(root, full, create: false, out string leaf);
+        return NoFollow.Unlink(parent, leaf, full);
     }
 
     /// <summary>
@@ -105,9 +164,9 @@ public static class FsLuaApi
     /// out of memory). On Linux the file is opened non-blocking, so a FIFO or a terminal cannot hold the call, and a file
     /// that cannot seek (FIFO, socket, terminal) is refused before anything is read.
     /// </summary>
-    private static DynValue ReadBounded(string path)
+    private static DynValue ReadBounded(string root, string path)
     {
-        using var stream = OpenForRead(path);
+        using var stream = OpenForRead(root, path);
         if (!stream.CanSeek) return LuaApiContext.Refuse("not a regular file (a FIFO, socket or device is not read)");
         var buffer = new byte[LuaLimits.MaxFileBytes + 1];
         int total = 0;
@@ -122,31 +181,124 @@ public static class FsLuaApi
         return DynValue.NewString(reader.ReadToEnd());
     }
 
-    private static FileStream OpenForRead(string path)
+    private static FileStream OpenForRead(string root, string path)
     {
         if (!OperatingSystem.IsLinux()) return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
-        int fd = LinuxOpen(path, LinuxReadOnly | LinuxNonBlocking | LinuxCloseOnExec);
-        if (fd < 0) throw new IOException($"the file cannot be opened (errno {Marshal.GetLastPInvokeError()})");
-        SafeFileHandle? handle = null;
-        try
-        {
-            handle = new SafeFileHandle((IntPtr)fd, ownsHandle: true);
-            var stream = new FileStream(handle, FileAccess.Read, 1);
-            handle = null;   // the stream owns it now
-            return stream;
-        }
-        finally
-        {
-            handle?.Dispose();
-        }
+        using var parent = NoFollow.OpenParent(root, path, create: false, out string leaf);
+        return NoFollow.OpenFile(parent, leaf, path, write: false);
     }
 
-    private const int LinuxReadOnly = 0;
-    private const int LinuxNonBlocking = 0x800;     // O_NONBLOCK (x86, x86-64, ARM, ARM64)
-    private const int LinuxCloseOnExec = 0x80000;   // O_CLOEXEC
+    /// <summary>
+    /// Linux: opening a path without following any link below a trusted root, one component at a time (<c>openat</c> with
+    /// <c>O_NOFOLLOW</c>), so the object opened is the one the path names at the moment of the open, whatever was
+    /// checked before (security review r9 N5). Flag values are the kernel's generic ones; ARM and ARM64 differ for
+    /// <c>O_DIRECTORY</c> / <c>O_NOFOLLOW</c>.
+    /// </summary>
+    public static class NoFollow
+    {
+        private const int ReadOnly = 0;
+        private const int WriteOnly = 1;
+        private const int Create = 0x40;              // O_CREAT
+        private const int NonBlocking = 0x800;        // O_NONBLOCK
+        private const int CloseOnExec = 0x80000;      // O_CLOEXEC
+        private const int PathOnly = 0x200000;        // O_PATH
+        private static readonly bool Arm = RuntimeInformation.ProcessArchitecture is Architecture.Arm or Architecture.Arm64 or Architecture.Armv6;
+        private static readonly int DirectoryOnly = Arm ? 0x4000 : 0x10000; // O_DIRECTORY
+        private static readonly int NoFollowLink = Arm ? 0x8000 : 0x20000; // O_NOFOLLOW
+        private const uint NewDirectoryMode = 0x1FF;     // 0777 (less the umask), as Directory.CreateDirectory
+        private const uint NewFileMode = 0x1B6;          // 0666 (less the umask), as File.WriteAllText
+        private const int ErrNoEntry = 2, ErrNoDevice = 6, ErrExists = 17, ErrNotDirectory = 20, ErrIsDirectory = 21, ErrLoop = 40;
 
-    [DllImport("libc", EntryPoint = "open", SetLastError = true)]
-    private static extern int LinuxOpen([MarshalAs(UnmanagedType.LPStr)] string pathname, int flags);
+        /// <summary>
+        /// The directory that holds <paramref name="full"/>, opened from <paramref name="root"/> (followed: the agent's data
+        /// directory or the volume root) through every component below it without following a link; missing directories
+        /// are created when <paramref name="create"/>. <paramref name="leaf"/> is the last component.
+        /// </summary>
+        public static SafeFileHandle OpenParent(string root, string full, bool create, out string leaf)
+        {
+            string relative = Path.GetRelativePath(root, full);
+            var segments = relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+            if (relative == "." || segments.Length == 0 || segments.Any(s => s == "..")) throw new IOException($"'{full}' is not below '{root}'");
+            leaf = segments[^1];
+            var current = Handle(LinuxOpen(root, PathOnly | DirectoryOnly | CloseOnExec), root);
+            string shown = root;
+            try
+            {
+                foreach (string segment in segments[..^1])
+                {
+                    shown = Path.Combine(shown, segment);
+                    int fd = LinuxOpenAt(current, segment, PathOnly | DirectoryOnly | NoFollowLink | CloseOnExec, 0);
+                    if (fd < 0 && create && Marshal.GetLastPInvokeError() == ErrNoEntry)
+                    {
+                        if (LinuxMkdirAt(current, segment, NewDirectoryMode) < 0 && Marshal.GetLastPInvokeError() != ErrExists)
+                            throw new IOException($"'{shown}' cannot be created (errno {Marshal.GetLastPInvokeError()})");
+                        fd = LinuxOpenAt(current, segment, PathOnly | DirectoryOnly | NoFollowLink | CloseOnExec, 0);
+                    }
+                    var next = Handle(fd, shown);
+                    current.Dispose();
+                    current = next;
+                }
+                return current;
+            }
+            catch
+            {
+                current.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>The file <paramref name="leaf"/> in <paramref name="parent"/>, not followed if it is a link, opened non-blocking; created for a write.</summary>
+        public static FileStream OpenFile(SafeFileHandle parent, string leaf, string full, bool write)
+        {
+            int flags = (write ? WriteOnly | Create : ReadOnly) | NoFollowLink | NonBlocking | CloseOnExec;
+            SafeFileHandle? handle = Handle(LinuxOpenAt(parent, leaf, flags, NewFileMode), full);
+            try
+            {
+                var stream = new FileStream(handle, write ? FileAccess.Write : FileAccess.Read, 1);
+                handle = null;   // the stream owns it now
+                return stream;
+            }
+            finally
+            {
+                handle?.Dispose();
+            }
+        }
+
+        /// <summary>Removes the file <paramref name="leaf"/> of <paramref name="parent"/> (a link itself, never its target); false when there is none or it is a directory.</summary>
+        public static bool Unlink(SafeFileHandle parent, string leaf, string full)
+        {
+            if (LinuxUnlinkAt(parent, leaf, 0) == 0) return true;
+            int errno = Marshal.GetLastPInvokeError();
+            if (errno is ErrNoEntry or ErrIsDirectory) return false;
+            throw new IOException($"'{full}' cannot be removed (errno {errno})");
+        }
+
+        private static SafeFileHandle Handle(int fd, string shown)
+        {
+            if (fd >= 0) return new SafeFileHandle((IntPtr)fd, ownsHandle: true);
+            int errno = Marshal.GetLastPInvokeError();
+            throw errno switch
+            {
+                ErrLoop or ErrNotDirectory => new IOException($"'{shown}' is a link (or not a directory); links are not followed"),
+                ErrNoDevice => new IOException($"'{shown}' is not a regular file (a FIFO, socket or device is not opened)"),
+                ErrIsDirectory => new IOException($"'{shown}' is a directory"),
+                ErrNoEntry => new FileNotFoundException($"'{shown}' does not exist"),
+                _ => new IOException($"'{shown}' cannot be opened (errno {errno})")
+            };
+        }
+
+        [DllImport("libc", EntryPoint = "open", SetLastError = true)]
+        private static extern int LinuxOpen([MarshalAs(UnmanagedType.LPStr)] string pathname, int flags);
+
+        [DllImport("libc", EntryPoint = "openat", SetLastError = true)]
+        private static extern int LinuxOpenAt(SafeFileHandle dirfd, [MarshalAs(UnmanagedType.LPStr)] string pathname, int flags, uint mode);
+
+        [DllImport("libc", EntryPoint = "mkdirat", SetLastError = true)]
+        private static extern int LinuxMkdirAt(SafeFileHandle dirfd, [MarshalAs(UnmanagedType.LPStr)] string pathname, uint mode);
+
+        [DllImport("libc", EntryPoint = "unlinkat", SetLastError = true)]
+        private static extern int LinuxUnlinkAt(SafeFileHandle dirfd, [MarshalAs(UnmanagedType.LPStr)] string pathname, int flags);
+    }
 
     /// <summary>Runs a file operation; an I/O failure answers <c>nil, reason</c> (nothing raises into the script).</summary>
     private static DynValue Guarded(Func<DynValue> operation)

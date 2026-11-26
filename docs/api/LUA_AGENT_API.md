@@ -354,7 +354,7 @@ Files.
 | Function | Arguments | Returns | `nil, reason` when | Capability |
 | --- | --- | --- | --- | --- |
 | `fs.read(path)` | | the file's text (UTF-8, at most 1 MiB) | no such file; larger than 1 MiB (at most 1 MiB + 1 byte is read, whatever size the file reports); not a regular file (a FIFO, socket or terminal; Linux opens non-blocking, so nothing can hold the call); refused path; I/O error | own data directory: none; else `fs.read:<dir>` or `fs.write:<dir>` covering it |
-| `fs.write(path, text)` | `text`: a string (a number is written as its text), at most 1 MiB | `true` (replaces the file, creates missing directories) | not a string; too large; a directory; refused path; I/O error | own data directory: none; else `fs.write:<dir>` |
+| `fs.write(path, text)` | `text`: a string (a number is written as its text), at most 1 MiB | `true` (replaces the file, creates missing directories) | not a string; too large; a directory; not a regular file (a FIFO, socket or device; Linux opens non-blocking); an executable file (Linux: any execute bit); refused path; I/O error | own data directory: none; else `fs.write:<dir>` |
 | `fs.append(path, text)` | as `fs.write` | `true` (the file may grow to 16 MiB) | as `fs.write`; the file would grow beyond 16 MiB | as `fs.write` |
 | `fs.exists(path)` | | `true` / `false` (file or directory) | refused path | as `fs.read` |
 | `fs.list([dir])` | default: the data directory | array of `{ name, type = "file" \| "dir" \| "link", size, modified }`, sorted, at most 1,000 (`size` nil for directories and links) | no such directory; refused path | as `fs.read` |
@@ -387,7 +387,15 @@ Files.
   Use the long, plain name. (A real file whose name contains `~` and a digit cannot be addressed.)
 * No **link** is followed: below the data directory, no component below it may be a link; for any other path, no
   component from the volume root on (`/srv/recipes` that is itself a link to `/etc` is refused). Configure the real
-  path.
+  path. On **Linux** the open itself follows no link (security review r9 N5): `fs.read`, `fs.write`, `fs.append` and
+  `fs.remove` open each directory relative to the one above it with `O_NOFOLLOW` (`openat`), create missing
+  directories the same way (`mkdirat`) and open the file with `O_NOFOLLOW`, so a directory swapped for a link
+  between the check and the open (by a local user or a process plugin writing in the same scope) is refused, not
+  followed. **What remains:** on Windows, macOS and FreeBSD the path is checked and then opened by path, so that race
+  stays open there (a local user who can write in a granted scope can redirect one write); `fs.exists` and `fs.list`
+  check by path on every system (they read names and sizes, never contents); a hard link to another file placed in a
+  scope is not detected (Linux `fs.protected_hardlinks`, on by default in the common distributions, stops a user
+  linking a file they do not own).
 * The reason of an I/O error is the system's message.
 
 ### 4.11 `http`

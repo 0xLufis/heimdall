@@ -687,6 +687,10 @@ OS confinement, so the agent's checks are the only boundary. After the security 
   one 1 MB string were 5,000 nodes but 5 GB of text); `print` cuts its line at 1,000,000 characters before building
   it, `string.format` refuses a result that could exceed it.
 * **Retained bytes of `telemetry.latest`** (r9 N3): the unit is cut to 32 characters before the hub keeps it.
+* **Check, then open** (r9 N5): on Linux the file functions open every path component with `O_NOFOLLOW` relative to
+  the directory above it (`openat`), so a link swapped in after the check is refused, not followed; a FIFO or other
+  non-regular file and an executable file are not written. On Windows, macOS and FreeBSD the path is still opened as
+  checked (the race remains there; `docs/api/LUA_AGENT_API.md` 4.10).
 * **Lua error text** (r9 N4): the text of a Lua error (`error("...")`, chosen by the script) is cut to 4,000
   characters and its control characters replaced before it reaches the log, the plugin status or a command's output;
   the warnings of failing `on_tick` / `on_telemetry` / `on_stop` calls and of refused PLC writes go through the
