@@ -167,7 +167,10 @@ public sealed class TaskBoardService
         else if (task.Status != before) task.SortOrder = await EndOfColumnAsync(task.Status, task.Id, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
         await _links.OnNativeTaskChangedAsync(task, actor, cancellationToken);
-        await AnnounceAsync(task, TaskBoardChangeKinds.Updated);
+        // A status change can block or unblock the tasks waiting for this one: they are named too, so open boards
+        // re-read them and their Blocked badge follows at once (they are of the task's organization).
+        var related = task.Status != before ? await BlockedByThisAsync(task.Id, cancellationToken) : null;
+        await AnnounceAsync(task, TaskBoardChangeKinds.Updated, related);
         return task;
     }
 
@@ -261,6 +264,11 @@ public sealed class TaskBoardService
         await _db.SaveChangesAsync(cancellationToken);
         await AnnounceAsync(blocked, TaskBoardChangeKinds.Blockers, new[] { row.BlockingTaskId });
     }
+
+    /// <summary>The tasks waiting for <paramref name="taskId"/> (visible ones).</summary>
+    private async Task<IReadOnlyList<Guid>> BlockedByThisAsync(Guid taskId, CancellationToken cancellationToken) =>
+        await _db.TaskBoardTaskDependencies.AsNoTracking().Where(d => d.BlockingTaskId == taskId)
+            .Select(d => d.BlockedTaskId).Distinct().ToListAsync(cancellationToken);
 
     /// <summary>One step of the cycle walk: the blockers of <paramref name="taskIds"/>.</summary>
     private async Task<IReadOnlyCollection<Guid>> BlockersOfAsync(IReadOnlyCollection<Guid> taskIds)

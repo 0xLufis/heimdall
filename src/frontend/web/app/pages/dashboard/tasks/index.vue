@@ -256,6 +256,20 @@ async function onLinksChanged(updated: TaskBoardTask) {
   }
 }
 
+/**
+ * A task that changed status may block or unblock the tasks waiting for it: they are re-read at once, so their
+ * Blocked badge follows without a refresh (the hub's TaskBoardChanged names them too, for other boards).
+ */
+async function refreshDependants(task: TaskBoardTask) {
+  await Promise.all((task.blocks ?? []).filter(r => tasks.value.some(t => t.id === r.id)).map(async (r) => {
+    try {
+      replace(await taskBoardApi.get(r.id))
+    } catch {
+      // The live update or the next load brings it.
+    }
+  }))
+}
+
 /** Opens the side panel on the task's links (the card's link button). */
 const linksPanel = ref<HTMLElement | null>(null)
 async function openLinks(task: TaskBoardTask) {
@@ -295,6 +309,7 @@ async function move(task: TaskBoardTask, status: TaskBoardStatus) {
     const updated = await taskBoardApi.move(task.id, status)
     replace(updated)
     closedTicketsNote(before, updated)
+    await refreshDependants(updated)
   } catch (err) {
     replace(before)
     resetStateSelects.value++

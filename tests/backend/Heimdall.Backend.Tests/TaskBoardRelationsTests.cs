@@ -264,6 +264,10 @@ public class TaskBoardRelationsTests
         var changes = w.Hub.TestClients.TestClient.TaskBoardChanges;
         Assert.Equal(new[] { "created", "blockers", "updated", "deleted" }, changes.Select(c => c.Change).Distinct());
         Assert.Contains(changes, c => c.TaskId == a.Id && c.Change == "blockers" && c.RelatedTaskIds.SequenceEqual(new[] { b.Id }));
+        // A blocker that changes status names the tasks waiting for it, so their Blocked badge refreshes (r9 C2).
+        var blockerC = c.Id;
+        Assert.Contains(changes, ch => ch.TaskId == blockerC && ch.Change == "updated" && ch.RelatedTaskIds.SequenceEqual(new[] { b.Id }));
+        Assert.Contains(changes, ch => ch.TaskId == b.Id && ch.Change == "updated" && ch.RelatedTaskIds.SequenceEqual(new[] { a.Id }));
         Assert.Equal(TaskBoardChangeKinds.Deleted, changes[^1].Change);
         Assert.All(w.Hub.TestClients.Audiences, a => Assert.Equal("Groups:org:org-a,platform-admins", a));
     }

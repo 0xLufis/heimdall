@@ -189,6 +189,24 @@ describe('task board: blocked tasks', () => {
     // The card's state select shows the task's real state again.
     expect((wrapper.find('[data-testid="task-card-TASK-000002"] select').element as HTMLSelectElement).value).toBe('ToDo')
   })
+  it('clears the Blocked badge of the waiting task as soon as its blocker is done, without a refresh (r9 C2)', { timeout: 30000 }, async () => {
+    fetchMock.mockImplementation(async (url: string, options?: { method?: string }) => {
+      const method = options?.method ?? 'GET'
+      if (url === '/api/v1/tasks' && method === 'GET') {
+        return [task(1, { status: 'InProgress', blocks: [ref(2)] }), task(2, { isBlocked: true, blockedBy: [ref(1, 'InProgress')] }), task(3)]
+      }
+      if (url === '/api/users') return { success: true, users: [] }
+      if (url === `/api/v1/tasks/${ID(1)}/move` && method === 'POST') return task(1, { status: 'Done', blocks: [ref(2)] })
+      if (url === `/api/v1/tasks/${ID(2)}` && method === 'GET') return task(2, { isBlocked: false, blockedBy: [ref(1, 'Done')] })
+      throw new Error(`unexpected ${method} ${url}`)
+    })
+    const wrapper = await mountBoard()
+    expect(wrapper.find('[data-testid="task-card-TASK-000002"] [data-testid="task-blocked"]').exists()).toBe(true)
+    await wrapper.find('[data-testid="task-card-TASK-000001"] select').setValue('Done')
+    await flushPromises()
+    expect(fetchMock.mock.calls.some(([url, o]) => url === `/api/v1/tasks/${ID(2)}` && (o?.method ?? 'GET') === 'GET')).toBe(true)
+    expect(wrapper.find('[data-testid="task-card-TASK-000002"] [data-testid="task-blocked"]').exists()).toBe(false)
+  })
 })
 
 describe('shared tasks (no organisation) for an organisation user (review r8 C3)', () => {
@@ -253,5 +271,19 @@ describe('shared tasks (no organisation) for an organisation user (review r8 C3)
     expect(panel.findAll('button').some(b => b.text().includes('Delete') || b.text() === 'Save')).toBe(false)
     expect(panel.find('[data-testid="task-links-read-only"]').exists()).toBe(true)
     expect(panel.find('[data-testid="task-link-blocker-picker"]').exists()).toBe(false)
+  })
+})
+
+describe('a done blocker stays listed (r9 C2)', () => {
+  it('lists a blocker that is done under "Blocked by" with its state, without the Blocked badge reason', async () => {
+    const { default: TaskBlockersPanel } = await import('~/components/tasks/TaskBlockersPanel.vue')
+    const wrapper = mount(TaskBlockersPanel, {
+      props: { task: task(2, { isBlocked: false, blockedBy: [ref(1, 'Done')] }), tasks: [task(1, { status: 'Done' }), task(2)] },
+      global: { stubs: { NuxtLink } }
+    })
+    const blockedBy = wrapper.find('[data-testid="task-blocked-by"]').text()
+    expect(blockedBy).toContain('Task 1')
+    expect(blockedBy).toContain('Done')
+    expect(blockedBy).not.toContain('Nothing blocks this task.')
   })
 })
