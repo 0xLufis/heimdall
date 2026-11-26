@@ -153,7 +153,7 @@ describe('overview page /dashboard/tasks/overview', () => {
     expect(ada.text()).toContain('Blocked')
     expect(ada.text()).toContain('The 1 most pressing of 2 open tasks')
     expect(wrapper.find('[data-testid="task-overview-group-none"]').text()).toContain('No open tasks.')
-    expect(wrapper.find('[data-testid="task-board-nav-board"]').attributes('href')).toBe('/dashboard/tasks')
+    expect(wrapper.find('[data-testid="task-board-nav-board"]').attributes('href')).toBe('/dashboard/tasks?view=board')
   })
 
   it('switches scope and grouping through the URL', async () => {

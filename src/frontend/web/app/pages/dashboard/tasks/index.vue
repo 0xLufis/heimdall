@@ -101,10 +101,6 @@ const selected = computed(() => tasks.value.find(t => t.id === selectedId.value)
 const selectedReadOnly = computed(() => readOnlyReason(selected.value))
 const sortLabel = computed(() => TASK_SORT_OPTIONS.find(o => o.id === prefs.value.sort)?.label ?? 'Manual order')
 
-const VIEW_OPTIONS = [
-  { value: 'board' as const, label: 'Board', icon: LayoutGrid, testId: 'task-view-board' },
-  { value: 'list' as const, label: 'List', icon: List, testId: 'task-view-list' }
-]
 const PRIORITY_OPTIONS = priorityOptions<TaskPriority>()
 const SEVERITY_OPTIONS = severityOptions<TaskSeverity>()
 const LINK_FILTER_OPTIONS = [{ value: 'linked', label: 'Linked to a ticket' }, { value: 'unlinked', label: 'Not linked' }]
@@ -506,7 +502,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <TaskBoardNav current="board" />
+          <TaskBoardNav :current="prefs.view" in-place @update:view="setPrefs({ view: $event })" />
           <div class="relative">
             <Search class="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
             <Input v-model="filters.text" placeholder="Search tasks" aria-label="Search tasks" class="h-8 pl-7 text-xs w-48" data-testid="task-board-search" />
@@ -522,12 +518,6 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
 
       <!-- View, sort and filters -->
       <div class="flex flex-wrap items-center gap-2" data-testid="task-board-toolbar">
-        <SegmentedControl
-          :model-value="prefs.view"
-          :options="VIEW_OPTIONS"
-          aria-label="View"
-          @update:model-value="setPrefs({ view: $event })"
-        />
         <label class="flex items-center gap-1 text-xs text-muted-foreground">
           Sort
           <NativeSelect :model-value="prefs.sort" size="sm" aria-label="Sort tasks by" data-testid="task-sort" @update:model-value="setSort($event as TaskSortKey)">
@@ -645,14 +635,14 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
           <section
             v-for="column in columns"
             :key="column.id"
-            class="rounded-lg border bg-muted/20 p-3 min-h-64 transition-colors"
+            class="rounded-lg border bg-muted/20 p-3 min-h-64 transition-colors flex flex-col md:max-h-[calc(100dvh-13rem)]"
             :class="dropTarget === column.id ? 'border-primary bg-primary/5' : 'border-border'"
             :data-testid="`task-column-${column.id}`"
             @dragover.prevent="dropTarget = column.id"
             @dragleave="dropTarget = null"
             @drop.prevent="onDrop(column.id, $event)"
           >
-            <header class="flex items-center justify-between mb-3 gap-2">
+            <header class="flex items-center justify-between mb-3 gap-2 shrink-0">
               <h2 class="text-xs font-bold text-muted-foreground">{{ column.label }}</h2>
               <span class="flex items-center gap-2 text-2xs font-mono text-muted-foreground" :data-testid="`task-column-count-${column.id}`">
                 <span v-if="column.overdue" class="text-rose-600 dark:text-rose-400 font-semibold">{{ column.overdue }} overdue</span>
@@ -664,7 +654,9 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
             <p v-if="column.tasks.length === 0" class="text-xs text-muted-foreground/70 text-center py-6">
               {{ column.total ? 'No tasks match the filters' : 'No tasks' }}
             </p>
-            <ul class="space-y-2">
+            <!-- Each column scrolls inside itself (UI review r10: 100 cards made a 15,000 px page and the headers
+                 scrolled away); the column header stays in view. -->
+            <ul class="space-y-2 md:overflow-y-auto md:min-h-0 md:flex-1 md:-mr-1 md:pr-1" :data-testid="`task-column-list-${column.id}`">
               <li
                 v-for="task in column.tasks"
                 :key="task.id"
