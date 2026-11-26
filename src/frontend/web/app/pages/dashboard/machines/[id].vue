@@ -48,7 +48,7 @@ import { useStationTopology, stationParts } from '~/composables/useStationTopolo
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import { useOrganizationNames } from '~/composables/useOrganizationNames'
 import { useAuthSession } from '~/composables/useAuthSession'
-import { isGlobalRowReadOnly } from '~/utils/tenantRows'
+import { rowChangeRefusal, sharedRowReadOnlyReason } from '~/utils/tenantRows'
 import { hasPlantWideAccess } from '~/utils/roles'
 import { findMachineByRef, stationAliases, ticketMatchesStation } from '~/utils/deepLinkQueries'
 import { controllerPath, machinePath, type MachinePageTab } from '~/utils/entityLinks'
@@ -115,8 +115,8 @@ const title = computed(() => machine.value?.displayName || machine.value?.name |
 const shortName = computed(() => machine.value?.name || machine.value?.customIdentifier || title.value)
 const status = computed(() => stationStatus(machine.value?.status))
 // A station without an organisation is read-only for organisation users: the backend answers 403 to its writes.
-const SHARED_STATION_READ_ONLY = 'Shared station (no organisation): read-only for organisation users, only platform administrators change it.'
-const sharedReadOnly = computed(() => isGlobalRowReadOnly(machine.value, hasPlantWideAccess(userRole.value)))
+const SHARED_STATION_READ_ONLY = sharedRowReadOnlyReason('station')
+const sharedReadOnly = computed(() => !!machine.value && rowChangeRefusal(machine.value, hasPlantWideAccess(userRole.value), 'station') !== null)
 const isRetired = computed(() => ['decommissioned', 'dismantled'].includes(String(machine.value?.status || '').toLowerCase()))
 
 usePageBreadcrumb(() => (machine.value ? shortName.value : ''), { title: () => (machine.value ? `${shortName.value} · Machines` : 'Machines') })
