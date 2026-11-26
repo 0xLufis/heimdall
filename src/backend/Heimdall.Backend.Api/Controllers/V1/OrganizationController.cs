@@ -82,9 +82,14 @@ public class OrganizationController : ControllerBase
         return Ok(organizations);
     }
 
+    /// <summary>
+    /// An organisation and its members, for members and platform administrators. The members are projected (id, user
+    /// id, member role, and the user's id, name, e-mail and role): the user rows' explicit permission grants and ban
+    /// state are not part of it (review r9 C-9).
+    /// </summary>
     [HttpGet("{id}")]
     [Authorize]
-    public async Task<ActionResult<AuthOrganization>> GetOrganization(string id)
+    public async Task<ActionResult<OrganizationDetailDto>> GetOrganization(string id)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrEmpty(userId)) return Unauthorized();
@@ -95,10 +100,13 @@ public class OrganizationController : ControllerBase
         // Platform administrators govern every organization, so they do not need a membership row.
         if (!isMember && !await IsPlatformAdminAsync()) return Forbid();
 
-        var organization = await _context.AuthOrganizations
-            .Include(o => o.Members)
-                .ThenInclude(m => m.User)
-            .FirstOrDefaultAsync(o => o.Id == id);
+        var organization = await _context.AuthOrganizations.AsNoTracking()
+            .Where(o => o.Id == id)
+            .Select(o => new OrganizationDetailDto(o.Id, o.Name, o.Members
+                .OrderBy(m => m.UserId)
+                .Select(m => new OrganizationMemberDto(m.Id, m.UserId, m.Role, new OrganizationMemberUserDto(m.User.Id, m.User.Name, m.User.Email, m.User.Role)))
+                .ToList()))
+            .FirstOrDefaultAsync();
 
         if (organization == null) return NotFound();
 
@@ -226,3 +234,12 @@ public sealed class OrganizationSettingsUpdate
 {
     public string? TimeZone { get; set; }
 }
+
+/// <summary>An organisation with its members (<c>GET api/v1/Organization/{id}</c>).</summary>
+public sealed record OrganizationDetailDto(string Id, string Name, IReadOnlyList<OrganizationMemberDto> Members);
+
+/// <summary>A membership: its id, the user, and the member role in the organisation (owner / admin / member).</summary>
+public sealed record OrganizationMemberDto(string Id, string UserId, string Role, OrganizationMemberUserDto User);
+
+/// <summary>What the member list shows of a user: no permission grants, no ban state.</summary>
+public sealed record OrganizationMemberUserDto(string Id, string Name, string Email, string? Role);

@@ -216,4 +216,23 @@ public class OrganizationTimeZoneTests
         Assert.Equal("UTC", utc.TimeZone);
         Assert.Equal(new[] { 1, 2, 0 }, utc.Timeline.Select(d => d.Manual));
     }
+
+    /// <summary>Review r9 C-9: the member list of an organisation does not carry co-members' permission grants or ban state.</summary>
+    [Fact]
+    public async Task OrganizationDetail_DoesNotExposeCoMembersPermissions()
+    {
+        await using var db = await SeedAsync();
+        var mate = await db.AuthUsers.SingleAsync(u => u.Id == "u-tech");
+        mate.Permissions = "organizations.manage";
+        mate.Banned = true;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var result = await Controller(db, HeimdallRoles.Technician, "u-tech", "org-a").GetOrganization("org-a");
+        var json = JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Contains("u-tech", json);
+        Assert.DoesNotContain("organizations.manage", json);
+        Assert.DoesNotContain("anned", json);
+        Assert.DoesNotContain("ermissions", json);
+    }
 }
