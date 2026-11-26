@@ -868,6 +868,11 @@ have to be in Nitro (security review r8 C2, L1, L2, I1):
   (16,000 slashes: about 1 s per request); it is now a loop (`withoutTrailingSlashes`). The other expressions in
   `server/` were checked: they are anchored at the start, single character classes, or run on values that are
   bounded, collapsed first or set by the operator.
+* **The browser keeps no authenticated answer** (security review r10 D-2; `FRONTEND_AND_PWA.md` 4.3, 4.4). The service
+  worker leaves `/api/`, `/admin/` and `/hubs/`, other origins and URLs with a query string to the network and stores
+  only static files and the app shell; its cache version was raised so the old cache (with `get-session`, `/api/v1`
+  data and Identity Studio's session list) is deleted. Sign-out deletes every cache, the offline tickets and queue and
+  the ticket draft.
 * **`/hubs` pass-through headers** (`server/utils/backendPassThrough.ts` `HUB_DROPPED_HEADERS`). The hub serves
   signed-in users by their session cookie only, so the pass-through also drops the agent key, machine identifier,
   `X-Api-Key`, `X-Extension-Key` and `X-Organization-Id` a client sent there (it already dropped the service key,

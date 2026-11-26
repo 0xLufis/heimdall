@@ -23,6 +23,35 @@ const DB_VERSION = 1
 const STORE_TICKETS = 'cached-tickets'
 const STORE_QUEUE = 'offline-mutation-queue'
 
+function openMaintenanceDb(): Promise<IDBPDatabase> {
+  return openDB(DB_NAME, DB_VERSION, {
+    upgrade(db) {
+      if (!db.objectStoreNames.contains(STORE_TICKETS)) {
+        db.createObjectStore(STORE_TICKETS, { keyPath: 'id' })
+      }
+      if (!db.objectStoreNames.contains(STORE_QUEUE)) {
+        db.createObjectStore(STORE_QUEUE, { autoIncrement: true, keyPath: 'queueId' })
+      }
+    }
+  })
+}
+
+/**
+ * Empties the cached tickets and the offline queue at sign-out (security review r10 D-2): the next person at a shared
+ * browser must not read the previous user's tickets, and changes still queued would be replayed with the next user's
+ * session, as theirs. Unsent offline changes are therefore discarded.
+ */
+export async function clearOfflineTicketData(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return
+  const db = await openMaintenanceDb()
+  try {
+    const tx = db.transaction([STORE_TICKETS, STORE_QUEUE], 'readwrite')
+    await Promise.all([tx.objectStore(STORE_TICKETS).clear(), tx.objectStore(STORE_QUEUE).clear(), tx.done])
+  } finally {
+    db.close()
+  }
+}
+
 export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
   private dbPromise: Promise<IDBPDatabase> | null = null
   private isOnline = true
@@ -43,16 +72,7 @@ export class OfflineQueueMaintenanceProvider implements IMaintenanceService {
       return Promise.reject(new Error('IndexedDB not available in current runtime'))
     }
     if (!this.dbPromise) {
-      this.dbPromise = openDB(DB_NAME, DB_VERSION, {
-        upgrade(db) {
-          if (!db.objectStoreNames.contains(STORE_TICKETS)) {
-            db.createObjectStore(STORE_TICKETS, { keyPath: 'id' })
-          }
-          if (!db.objectStoreNames.contains(STORE_QUEUE)) {
-            db.createObjectStore(STORE_QUEUE, { autoIncrement: true, keyPath: 'queueId' })
-          }
-        }
-      })
+      this.dbPromise = openMaintenanceDb()
     }
     return this.dbPromise
   }

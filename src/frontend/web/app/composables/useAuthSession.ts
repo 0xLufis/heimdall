@@ -1,6 +1,7 @@
 import { apiV1 } from '~/utils/apiV1'
 import { computed, ref, onMounted, getCurrentInstance } from 'vue'
 import { authClient } from '~/utils/auth-client'
+import { clearSignedInClientData } from '~/utils/signOutCleanup'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import {
   canManageOrganizations as roleCanManageOrganizations,
@@ -412,6 +413,8 @@ export const useAuthSession = () => {
     } catch (e) {
       console.warn('[useAuthSession] signOut error:', e)
     }
+    // Caches, offline tickets and drafts of this user stay out of the next user's reach (security review r10 D-2).
+    await clearSignedInClientData()
     if (typeof window !== 'undefined') {
       window.location.href = '/auth/login'
     } else if (typeof navigateTo !== 'undefined') {

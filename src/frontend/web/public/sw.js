@@ -1,11 +1,27 @@
-// Heimdall PWA Service Worker for Offline Caching & Background Sync
-const CACHE_NAME = 'heimdall-maintenance-v2'
+// Heimdall PWA Service Worker: offline app shell and static files, background sync
+// v3 (security review r10 D-2): v2 stored every `GET /api/*` answer and Identity Studio's API (session tokens) and
+// served them to whoever used the browser next. Activating v3 deletes that cache.
+const CACHE_NAME = 'heimdall-maintenance-v3'
 const STATIC_ASSETS = [
   '/manifest.json',
   '/favicon.ico',
   '/icons/icon-192x192.png',
   '/icons/icon-512x512.png'
 ]
+
+// Never handled, never cached: every answer under these carries a user's data or credentials (the BFF and backend
+// APIs, Better-Auth, Identity Studio and its API, SignalR). Offline ticket reads come from IndexedDB
+// (OfflineQueueMaintenanceProvider), not from this cache.
+const NETWORK_ONLY_PREFIXES = ['/api/', '/admin/', '/hubs/']
+
+// Vite dev server resources, HMR, DevTools and source maps
+const BYPASS_PREFIXES = ['/_nuxt/', '/@vite', '/@fs', '/@id', '/__nuxt_devtools__', '/__vite_ping']
+
+function isNetworkOnly(url) {
+  const path = url.pathname.toLowerCase()
+  return path === '/api' || path === '/admin' || path === '/hubs' ||
+    NETWORK_ONLY_PREFIXES.some((prefix) => path.startsWith(prefix))
+}
 
 // Service Worker Installation: Pre-cache core shell static assets
 self.addEventListener('install', (event) => {
@@ -33,51 +49,17 @@ self.addEventListener('activate', (event) => {
   )
 })
 
-// Fetch event handler: Offline-first with Network Fallback for API reads & cache for static assets
 self.addEventListener('fetch', (event) => {
   const { request } = event
+  if (request.method !== 'GET') return
   const url = new URL(request.url)
+  if (url.origin !== self.location.origin) return
+  if (BYPASS_PREFIXES.some((prefix) => url.pathname.startsWith(prefix)) || url.pathname.includes('hot-update')) return
+  if (isNetworkOnly(url)) return
+  // A query string can carry a credential (the kiosk's `?token=`): never stored, never answered from the cache.
+  if (url.search) return
 
-  // Bypass Vite dev server resources, HMR, DevTools, and source maps
-  if (
-    url.pathname.startsWith('/_nuxt/') ||
-    url.pathname.startsWith('/@vite') ||
-    url.pathname.startsWith('/@fs') ||
-    url.pathname.startsWith('/@id') ||
-    url.pathname.includes('hot-update') ||
-    url.pathname.startsWith('/__nuxt_devtools__') ||
-    url.pathname.startsWith('/__vite_ping')
-  ) {
-    return
-  }
-
-  // Handle API requests with Network-first & Cache fallback
-  if (url.pathname.startsWith('/api/')) {
-    if (request.method === 'GET') {
-      event.respondWith(
-        fetch(request)
-          .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
-              const responseClone = networkResponse.clone()
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, responseClone))
-            }
-            return networkResponse
-          })
-          .catch(async () => {
-            const cachedResponse = await caches.match(request)
-            if (cachedResponse) return cachedResponse
-
-            // Empty JSON fallback if offline and no cache match
-            return new Response(JSON.stringify({ offline: true, tickets: [], items: [] }), {
-              headers: { 'Content-Type': 'application/json' }
-            })
-          })
-      )
-    }
-    return
-  }
-
-  // Handle HTML document navigations: Network-First with Cache fallback
+  // HTML document navigations (the SPA shell): network first, the cached shell when offline
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
@@ -97,12 +79,12 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Handle static assets (Cache-first with Network Fallback)
+  // Static files (icons, fonts, plant DXF layouts): cache first, network fallback
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached
       return fetch(request).then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200 && request.method === 'GET') {
+        if (networkResponse && networkResponse.status === 200) {
           const responseClone = networkResponse.clone()
           caches.open(CACHE_NAME).then((cache) => cache.put(request, responseClone))
         }

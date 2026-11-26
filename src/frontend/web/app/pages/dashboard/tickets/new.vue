@@ -6,6 +6,7 @@ import { priorityOptions } from '~/utils/levelOptions'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
+import { NEW_INCIDENT_DRAFT_KEY } from '~/utils/signOutCleanup'
 import { ref, computed, watch, onMounted, nextTick, defineAsyncComponent } from 'vue'
 import { validateNewTicket, firstInvalidField, type NewTicketErrors, type NewTicketField } from '~/utils/ticketFormValidation'
 import { normalizeTicketTag } from '~/utils/ticketTags'
@@ -219,7 +220,7 @@ function onQrScanned(code: string) {
 }
 
 // ── Draft Preservation ──────────────────────────────────────────────────────
-const DRAFT_KEY = 'heimdall_new_incident_draft'
+const DRAFT_KEY = NEW_INCIDENT_DRAFT_KEY
 
 function saveDraft() {
   if (typeof localStorage === 'undefined') return

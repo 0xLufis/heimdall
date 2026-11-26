@@ -261,9 +261,28 @@ When network connectivity returns (`window.addEventListener('online')`):
 
 ### 4.3 Service Worker (`public/sw.js`)
 
-- **Pre-caches**: Core application shell, stylesheets, icons, and fonts.
-- **Network-First Strategy**: Applies to every `/api/*` GET, the BFF's routes and the backend's `/api/v1/*` alike, falling back to cached responses when offline.
-- **Cache-First Strategy**: Applies to static assets, SVG icons, and plant DXF layout files.
+- **Pre-caches**: the web manifest, the favicon and the app icons.
+- **Never handled, never cached** (security review r10 D-2): anything under `/api/` (the BFF's routes, Better-Auth's
+  `/api/auth` and the backend's `/api/v1`), `/admin/` (Identity Studio and its API) and `/hubs/`, every request to
+  another origin, every request other than `GET`, and every URL with a query string (the kiosk's `?token=`). These go
+  to the network as if there were no worker; offline, they fail and the page shows its own offline state. The
+  worker used to store every `/api` answer by URL (`get-session` included) and serve Identity Studio's API (all
+  sessions with their tokens) cache-first, so the next person at a shared browser read the previous user's data.
+  Offline ticket reads come from IndexedDB (4.1), which is per sign-in (below), not from this cache.
+- **Network-First Strategy**: page navigations (the SPA shell), falling back to the cached shell when offline.
+- **Cache-First Strategy**: same-origin static files (icons, fonts, plant DXF layouts).
+- **Versioned cache** (`CACHE_NAME`, now `heimdall-maintenance-v3`): activating a new worker deletes every other cache,
+  so installations that ran v2 drop what it stored.
+
+### 4.4 Sign-out clears the browser's copy
+
+`signOut` (`useAuthSession`) awaits `clearSignedInClientData` (`app/utils/signOutCleanup.ts`) before it leaves for the
+sign-in page: every Cache Storage cache, both IndexedDB stores (`cached-tickets`, `offline-mutation-queue`), the
+kiosk and new-ticket offline queue of `useOfflineTickets` in `localStorage` (`heimdall_pending_tickets`,
+`heimdall:<organisation>:pending_tickets`) and the new-incident draft (`heimdall_new_incident_draft`). Offline changes that were not sent yet are
+discarded: replayed after the next sign-in, they would be sent with the next user's session as that user's. A user
+who worked offline should therefore sign out only after the app has synced (the pending count is shown). Each part is
+attempted on its own, and a failure (storage blocked by the browser) never stops the sign-out.
 
 ---
 
