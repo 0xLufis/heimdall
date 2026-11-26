@@ -123,6 +123,22 @@ function mapItem(raw: any, parent?: any): MachineDocumentImportItem {
   }
 }
 
+const FENCE = '```'
+
+/**
+ * The text of the first ```` ``` ```` / ```` ```json ```` block, or `undefined` without a closed one. Two `indexOf`
+ * scans, linear in the input: the former regular expression (`\s*` and a lazy group over the same whitespace) took
+ * cubic time on an unclosed fence followed by spaces and blocked the BFF's event loop (r10 D-1).
+ */
+function fencedBlock(content: string): string | undefined {
+  const open = content.indexOf(FENCE)
+  if (open < 0) return undefined
+  let start = open + FENCE.length
+  if (content.startsWith('json', start)) start += 'json'.length
+  const close = content.indexOf(FENCE, start)
+  return close < 0 ? undefined : content.slice(start, close)
+}
+
 /**
  * Parts listed in a machine document: JSON (an array, or `{ items | components | parts: [...] }`,
  * also inside a ```json fence of an LLM answer), otherwise BOM lines
@@ -131,8 +147,7 @@ function mapItem(raw: any, parent?: any): MachineDocumentImportItem {
 export function parseMachineDocument(content: string): MachineDocumentImportItem[] {
   const trimmed = (content || '').trim()
   if (!trimmed) return []
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/)
-  const candidate = (fenced?.[1] ?? trimmed).trim()
+  const candidate = (fencedBlock(trimmed) ?? trimmed).trim()
   try {
     const parsed = JSON.parse(candidate)
     const list = Array.isArray(parsed) ? parsed : (parsed?.items || parsed?.components || parsed?.parts || [parsed])

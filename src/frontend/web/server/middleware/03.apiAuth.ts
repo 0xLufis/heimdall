@@ -1,6 +1,6 @@
 import { defineEventHandler } from 'h3'
 import { getAuthenticatedUser } from '~~/server/utils/authHelper'
-import { routedPath, unsafeRoutedPathReason } from '~~/server/utils/requestPath'
+import { routedPath, unsafeRoutedPathReason, withoutTrailingSlashes } from '~~/server/utils/requestPath'
 
 /**
  * Deny by default: every BFF route under `/api/` needs a signed-in caller (401 otherwise), unless
@@ -31,7 +31,7 @@ export const PUBLIC_API_ROUTES: ReadonlyArray<{ prefix: string; exact?: boolean;
  */
 export function isPublicApiPath(pathname: string): boolean {
   if (unsafeRoutedPathReason(pathname)) return false
-  const p = pathname.toLowerCase().replace(/\/+$/, '')
+  const p = withoutTrailingSlashes(pathname.toLowerCase())
   return PUBLIC_API_ROUTES.some(r => p === r.prefix || (!r.exact && p.startsWith(`${r.prefix}/`)))
 }
 

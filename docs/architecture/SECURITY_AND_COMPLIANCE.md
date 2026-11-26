@@ -860,6 +860,14 @@ have to be in Nitro (security review r8 C2, L1, L2, I1):
   request with a `.` or `..` segment (encoded or not), a backslash, an encoded `/` or `\` (except the OCSP GET path,
   whose base64 needs `%2F`) or broken percent-encoding is answered 400 before routing, and both middlewares decide on
   `event.path`. A path with such a segment is never public in `isPublicApiPath`.
+* **No backtracking regular expressions on request input** (security review r10 D-1). Nitro runs every request on one
+  event loop, so one slow match stops sign-in, the pass-through and the kiosk relay for everyone. The machine
+  document import found a ```` ```json ```` fence with `/```(?:json)?\s*([\s\S]*?)\s*```/`, which takes cubic time on an
+  unclosed fence followed by whitespace (2,000 spaces: about 3 s; the route accepts 2,000,000 characters); it is now
+  two `indexOf` scans. The session guard's `replace(/\/+$/, '')` was quadratic in a run of slashes before sign-in
+  (16,000 slashes: about 1 s per request); it is now a loop (`withoutTrailingSlashes`). The other expressions in
+  `server/` were checked: they are anchored at the start, single character classes, or run on values that are
+  bounded, collapsed first or set by the operator.
 * **`/hubs` pass-through headers** (`server/utils/backendPassThrough.ts` `HUB_DROPPED_HEADERS`). The hub serves
   signed-in users by their session cookie only, so the pass-through also drops the agent key, machine identifier,
   `X-Api-Key`, `X-Extension-Key` and `X-Organization-Id` a client sent there (it already dropped the service key,

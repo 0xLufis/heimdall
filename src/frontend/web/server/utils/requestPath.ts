@@ -40,3 +40,14 @@ export function unsafeRoutedPathReason(path: string): string | null {
   }
   return null
 }
+
+/**
+ * `value` without trailing `/`. A loop, not `replace(/\/+$/, '')`: V8 retries that expression from every slash of a
+ * run that does not end the string, quadratic in the run, and a request path of 16,000 slashes held the event loop for
+ * about a second before sign-in (security review r10 D-1).
+ */
+export function withoutTrailingSlashes(value: string): string {
+  let end = value.length
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--
+  return value.slice(0, end)
+}

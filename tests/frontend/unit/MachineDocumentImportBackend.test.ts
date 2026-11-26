@@ -67,6 +67,18 @@ describe('machine document parsing and mapping', () => {
     expect(items[3]!.externalId).toBe('ERP-77')
   })
 
+  it('reads an unclosed fence followed by a long whitespace run in linear time (no regex backtracking, r10 D-1)', () => {
+    const started = performance.now()
+    expect(parseMachineDocument('```' + ' '.repeat(2_000) + 'x')).toEqual([])
+    expect(parseMachineDocument('```json' + '\n'.repeat(200_000) + ' '.repeat(200_000))).toEqual([])
+    expect(performance.now() - started).toBeLessThan(250)
+  })
+
+  it('takes the first fenced block, with or without the json tag', () => {
+    expect(parseMachineDocument('Here you go:\n```\n[{"name":"PLC","manufacturer":"Siemens"}]\n```\nand ```[]```')
+      .map(i => i.name)).toEqual(['PLC'])
+  })
+
   it('reads BOM text lines when the content is not JSON', () => {
     const items = parseMachineDocument('# cabinet A\nSiemens S7-1500 PLC | Siemens | 2 | Cabinet 1\nTwinCAT 3 licence; Beckhoff\nno manufacturer here')
     expect(items.map(i => [i.name, i.manufacturer, i.quantity, i.category])).toEqual([

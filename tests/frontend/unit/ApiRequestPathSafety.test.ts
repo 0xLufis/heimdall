@@ -101,4 +101,12 @@ describe('API request paths: guard and router decide on the same path', () => {
     expect(isPublicApiPath('/api/terminal/ticket')).toBe(true)
     expect(unsafeRoutedPathReason('/api/tickets/abc/comments')).toBeNull()
   })
+
+  it('decides on a path of thousands of slashes in linear time (no `/\\/+$/` backtracking before sign-in, r10 D-1)', () => {
+    const started = performance.now()
+    expect(isPublicApiPath(`/api/invitations${'/'.repeat(16_000)}x`)).toBe(true)
+    expect(isPublicApiPath(`/api/tickets${'/'.repeat(16_000)}x`)).toBe(false)
+    expect(isPublicApiPath('/api/terminal/ticket///')).toBe(true)
+    expect(performance.now() - started).toBeLessThan(100)
+  })
 })
