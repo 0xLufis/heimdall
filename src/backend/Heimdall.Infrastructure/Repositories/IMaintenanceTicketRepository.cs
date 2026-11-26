@@ -20,11 +20,30 @@ public interface IMaintenanceTicketRepository
     /// <summary>Changes the status (one of <see cref="TicketStatuses.All"/>) and records the change as <paramref name="changedBy"/>'s.</summary>
     /// <param name="byPerson">
     /// <paramref name="changedBy"/> is a person (a REST caller), not a script: moving the ticket into InProgress
-    /// (start, resume, take over) then acknowledges its current escalation level as that person.
+    /// (start, resume, take over) then acknowledges its current escalation level as that person, and a person cannot
+    /// resolve by a status change (<see cref="ResolveAsync"/> takes the closing note).
     /// </param>
     /// <exception cref="TicketClosureBlockedException">Closing while blocking linked tasks are open.</exception>
     /// <exception cref="ArgumentException"><paramref name="status"/> is not a ticket status.</exception>
+    /// <exception cref="Heimdall.Infrastructure.Services.ClosingNotes.ClosingNoteRequiredException">A person's change to Resolved.</exception>
     Task<MaintenanceTicket?> UpdateStatusAsync(Guid id, string status, string? changedBy = null, bool byPerson = false);
+    /// <summary>
+    /// A person resolves the ticket with a closing note (Issue and Immediate action required; Root cause, Long-term
+    /// action and the free text optional), recorded as <paramref name="actor"/>'s. A Resolved ticket keeps its status and
+    /// gets the new note. Null when the ticket is unknown.
+    /// </summary>
+    /// <exception cref="Heimdall.Infrastructure.Services.ClosingNotes.ClosingNoteRequiredException">Issue or Immediate action is missing.</exception>
+    /// <exception cref="ArgumentException">A part of the note is too long.</exception>
+    /// <exception cref="TicketAlreadyClosedException">The ticket is Closed (reopen it first).</exception>
+    Task<MaintenanceTicket?> ResolveAsync(Guid id, Heimdall.Infrastructure.Services.ClosingNotes.ClosingNoteFields note, string? freeText, string actor);
+
+    /// <summary>
+    /// Fills or amends the closing note (any status, Closed included): null parts stay, empty ones are cleared (not
+    /// Issue or Immediate action); each change is recorded in the history. Null when the ticket is unknown.
+    /// </summary>
+    /// <exception cref="Heimdall.Infrastructure.Services.ClosingNotes.ClosingNoteRequiredException">The ticket has no closing note.</exception>
+    /// <exception cref="ArgumentException">A required part would be cleared, or a part is too long.</exception>
+    Task<MaintenanceTicket?> AmendClosingNoteAsync(Guid id, Heimdall.Infrastructure.Services.ClosingNotes.ClosingNoteFields note, string? freeText, string actor);
     Task<MaintenanceTicket?> EscalateAsync(Guid id, string reason, string escalatedBy, Heimdall.Contracts.Enums.EscalationHandoverState handoverState = Heimdall.Contracts.Enums.EscalationHandoverState.Notification, string? target = null);
     Task<MaintenanceTicket?> DeescalateAsync(Guid id, string resolvedBy, string? resolutionNotes = null);
     /// <summary>A person acknowledges the ticket's current escalation level (idempotent; refused when closed or not escalated).</summary>

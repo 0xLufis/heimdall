@@ -287,7 +287,8 @@ public class TicketTaskLinkTests
         await NativeLinkAsync(w, ticket, blocks: false);
 
         Assert.IsType<NoContentResult>(await w.Tickets.UpdateStatus(ticket.Id, "Pending"));
-        Assert.IsType<NoContentResult>(await w.Tickets.UpdateStatus(ticket.Id, "Resolved"));
+        // A person resolves with a closing note (TicketClosingNoteTests); the gate does not stand in the way.
+        Assert.IsType<OkObjectResult>(await w.Tickets.ResolveTicket(ticket.Id, new Heimdall.Backend.Api.Dtos.ResolveTicketRequest("Issue", "Action")));
         Assert.IsType<NoContentResult>(await w.Tickets.UpdateStatus(ticket.Id, "Closed"));
     }
 

@@ -59,6 +59,7 @@ public class ApiError
         ErrorCode.TaskDependencyCycle => "The task dependency would form a cycle.",
         ErrorCode.ConcurrencyConflict => "The resource was changed by someone else since it was read; reload it and try again.",
         ErrorCode.TicketNotEscalated => "The ticket has no active escalation.",
+        ErrorCode.ClosingNoteRequired => "Resolving a ticket needs a closing note with the issue and the immediate action.",
         ErrorCode.AuthenticationRequired => "Authentication credentials are required.",
         ErrorCode.InvalidCredentials => "The provided credentials are invalid.",
         ErrorCode.InvalidAgentKey => "The agent authentication key is invalid or rejected.",

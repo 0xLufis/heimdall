@@ -641,7 +641,13 @@ public class DbPlantDataProvider : ILuaPlantDataProvider, ILuaWriteAccessCheck
             ticket = await _ticketRepository.UpdateStatusAsync(ticketId, status, changedBy) ?? ticket;
             if (!string.IsNullOrEmpty(notes))
             {
-                ticket.Description = $"{ticket.Description}\n[Status Updated to {status}]: {notes}";
+                // Resolving or closing with a text: the text is the ticket's closing note (free text only; a person adds
+                // the structured fields later), unless it has one already. Other changes keep the text in the description.
+                var closing = status is TicketStatuses.Resolved or TicketStatuses.Closed;
+                if (!closing || !Heimdall.Infrastructure.Services.ClosingNotes.TicketClosingNoteRules.ApplyFreeTextOnly(ticket, notes, changedBy, DateTimeOffset.UtcNow))
+                {
+                    ticket.Description = $"{ticket.Description}\n[Status Updated to {status}]: {notes}";
+                }
                 await _ticketRepository.UpdateAsync(ticket);
             }
         }

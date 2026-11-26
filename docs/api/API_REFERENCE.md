@@ -31,7 +31,7 @@ The organisation is the session's active organisation (the backend reads it from
 
 **Disabled modules.** An endpoint of a disabled platform module (docs/MODULE_ARCHITECTURE.md section 4D: ticketing, inventory, telemetry controllers) answers every caller `503` with `ApiError` `ModuleDisabled` (5004), message `Service Unavailable: Module '<module>' is currently disabled on this instance.` and the module in `details`, before authentication.
 
-**Error codes** (`ApiError.code` / `codeName`, `src/shared/Heimdall.Contracts/Errors/ErrorCode.cs`): input 1000-1999, entities 2000-2999 (among them `ConcurrencyConflict` 2011 with 412 for a stale `If-Match`), security 3000-3999 (among them `RateLimited` 3016 with 429, `CrossSiteRequestRejected` 3017 with 403), drivers 4000-4999, system 5000-5999 (`ModuleDisabled` 5004 with 503).
+**Error codes** (`ApiError.code` / `codeName`, `src/shared/Heimdall.Contracts/Errors/ErrorCode.cs`): input 1000-1999, entities 2000-2999 (among them `ConcurrencyConflict` 2011 with 412 for a stale `If-Match`, `TicketNotEscalated` 2012 and `ClosingNoteRequired` 2013), security 3000-3999 (among them `RateLimited` 3016 with 429, `CrossSiteRequestRejected` 3017 with 403), drivers 4000-4999, system 5000-5999 (`ModuleDisabled` 5004 with 503).
 
 **BFF routes (`/api/*` on Nuxt)** are deny-by-default (`server/middleware/03.apiAuth.ts`): every route needs a signed-in session (401 otherwise) except the listed public prefixes, each with its own authentication or a reason to be open: `/api/auth/*` (Better-Auth itself, SSO status; the SSO simulation is dev-only), `/api/health`, `/api/ready` (probes), `/api/terminal/*` (station kiosk, workstation authentication), `/api/v1/*` (the backend's API: passed through with the browser's own credentials, the backend authenticates; the BFF routes under it authenticate differently: `/api/v1/automation/*` forwards only the presented automation key as `X-Api-Key` to the backend's `/api/v1/automation/security-groups/*`, `docs` is a static description; `/api/v1/certificatemanagement/crl` and `/api/v1/certificatemanagement/ocsp[/{base64}]`, the Heimdall CA's public CRL and OCSP responder, are forwarded without caller credentials so certificates issued with `HEIMDALL_PKI_PUBLIC_URL` = the web origin resolve them), `/api/ad-mock/*` (dev builds only, 403 there unless dev features are on; a production build has neither the routes nor the exceptions, Security & Compliance 3.5). Routes add policy checks on top (`requirePolicy`, same role sets as the backend): `ComponentManagement` for BFF inventory writes and the parts-catalogue routes still in the BFF (asset template create / patch, spare-part policies; the backend's `/api/v1/parts-catalogue`); `EndpointConfigManagement` for telemetry metric writes; `FunctionalSettingsManagement` for `POST/PUT /api/tickets/templates` and `POST /api/tickets/templates/import` (error templates, stored by the backend's `/api/v1/ticket-templates`). Security-group mappings and automation API keys are called on the backend directly (`/api/v1/SecurityGroupMapping`, `/api/v1/automation-api-keys`). Personal data routes (`/api/user/mfa/*`) act on the session user only; `POST /api/integrations/teams/ooo` changes another person's status only with `DelegationManagement`. Every BFF call to the backend sends the caller's session bearer (`backendAuthHeaders`), never the raw cookie jar or a tenant header.
 
@@ -341,7 +341,7 @@ A machine (edge agent, PLC gateway, fleet simulator) raises a ticket for a fault
 
 #### `PATCH /api/v1/tickets/{id}/status` and `PUT /api/v1/tickets/{id}`
 
-`PATCH .../status` changes the status; the body is the new status as a JSON string (e.g. `"InProgress"`), one of `Open`, `InProgress`, `Pending`, `Resolved`, `Closed` (any case; stored and announced in that spelling; anything else `400`). The change is written to the ticket's `changeHistory` with the caller as `changedBy`. `PUT` replaces the editable fields of the ticket (`UpdateTicketRequest`: `title`, `description`, `priority`, `pendingReason`, `pendingDetails`, `isLineStop`, `lineStopDurationMinutes`, `responsibleDepartment`, `originatorType`, `issueType`, `externalOperatorId`, `externalOperatorName`, `tags`, `assignedTo`, `machineId`, `clientPcId`, `equipmentId` / `assetId`; an `id`, when sent, must match the route), e.g. priority or technician assignment:
+`PATCH .../status` changes the status; the body is the new status as a JSON string (e.g. `"InProgress"`), one of `Open`, `InProgress`, `Pending`, `Resolved`, `Closed` (any case; stored and announced in that spelling; anything else `400`). The change is written to the ticket's `changeHistory` with the caller as `changedBy`. A change to `Resolved` is refused with `400` `ClosingNoteRequired` (2013): a person resolves with a closing note (`POST .../resolve`, below). Closing directly (e.g. a duplicate) stays a status change without a note. `PUT` replaces the editable fields of the ticket (`UpdateTicketRequest`: `title`, `description`, `priority`, `pendingReason`, `pendingDetails`, `isLineStop`, `lineStopDurationMinutes`, `responsibleDepartment`, `originatorType`, `issueType`, `externalOperatorId`, `externalOperatorName`, `tags`, `assignedTo`, `machineId`, `clientPcId`, `equipmentId` / `assetId`; an `id`, when sent, must match the route), e.g. priority or technician assignment:
 
 ```json
 {
@@ -355,6 +355,28 @@ A machine (edge agent, PLC gateway, fleet simulator) raises a ticket for a fault
 `PUT` does not change the status (use `PATCH .../status`, `/pending`, `/reserve`, `/qr-pickup` or the closing endpoints), the escalation (`/escalate`, `/deescalate`), the reservation, the timing and KPI fields (`startedAt`, `qrScannedAt`, `reactionTimeMinutes`, `resolvedAt`), the telemetry snapshot or the history: such properties in the body are ignored, so a client may PUT the ticket it read. A changed `lineStopDurationMinutes` is recorded in `changeHistory` with the caller; a changed `assignedTo` must name a member of the ticket's organisation (`400` otherwise) and is recorded too (`field: "assignedTo"`, note `Handed over`, or `Unassigned` when cleared): this is the hand-over of a ticket to another person.
 
 **Closure gate**: a change to `Closed` answers `409` `TicketClosureBlocked` while a linked task that blocks closure is not done (section 1.16); the body names the open tasks (`openTasks: [{ linkId, provider, key, title, status, statusCategory, url }]`). Other transitions are not affected.
+
+#### `POST /api/v1/tickets/{id}/resolve` and `PATCH /api/v1/tickets/{id}/closing-note`
+
+`MaintenanceOperations`. `POST .../resolve` resolves the ticket with a structured closing note:
+
+```json
+{
+  "issue": "Spindle bearing overheated",
+  "immediateAction": "Replaced the bearing, restarted the line",
+  "rootCause": null,
+  "longTermAction": null,
+  "freeText": "Bearing ran dry. Replaced it with the spare from the cabinet."
+}
+```
+
+`issue` and `immediateAction` are required (`400` `ClosingNoteRequired`, 2013, when either is missing or blank; nothing changes); `rootCause`, `longTermAction` and `freeText` (the technician's own note, kept as written) are optional. Each field at most 4,000 characters, `freeText` 10,000 (`400` `InvalidInput`). The note is stored with `closingNoteSource: "Manual"` and the caller as `closingNoteRecordedBy`; the status change is recorded in `changeHistory` (note `Resolved with closing note`) and announced (`StatusChanged`, `TicketUpdated`). Answers `200` with the ticket. A Resolved ticket keeps its status and gets the new note; a note from an earlier resolution (before a reopen) is replaced and the history keeps its issue. `409` `TicketAlreadyClosed` on a `Closed` ticket (reopen it first), `403` for a tenant caller on a global ticket.
+
+`PATCH .../closing-note` fills or amends the note on any status, `Closed` included (root cause and long-term action are often known later): the same five fields, each optional. A missing (null) field stays, an empty string clears it; `issue` and `immediateAction` cannot be cleared once set (`400`). Each changed field is a `changeHistory` entry (`field`: `closingNoteIssue`, `closingNoteImmediateAction`, `closingNoteRootCause`, `closingNoteLongTermAction`, `closingNoteFreeText`; old and new text; note `Closing note amended`). Answers `200` with the ticket (`TicketUpdated`); `409` `ClosingNoteRequired` when the ticket has no closing note yet. A legacy note (free text only) is completed this way.
+
+Every ticket read carries the note as flat fields: `closingNoteIssue`, `closingNoteImmediateAction`, `closingNoteRootCause`, `closingNoteLongTermAction`, `closingNoteFreeText`, `closingNoteSource` (`Manual` / `Converted`, null without a note), `closingNoteConverterId` and `closingNoteReviewed` (converted notes only), `closingNoteRecordedBy`, `closingNoteRecordedAt`. Scripts and machines record free text only, on a ticket without a note: Lua `tickets.update_status(id, 'Resolved' | 'Closed', notes)` and `POST .../auto-close` with `resolutionNotes`. Legacy resolution notes (comments `Resolution Summary: …`) were copied into `closingNoteFreeText` by migration `TicketClosingNote`.
+
+`GET /api/v1/tickets/closing-note-structurer` (any signed-in user of the ticketing module) -> `{ available, converterId }`: whether a converter from free text to the structured fields is configured (`IClosingNoteStructurer`, docs/architecture/SYSTEM_ARCHITECTURE.md 2.8.1). None is, so `available` is `false`; there is no conversion endpoint yet.
 
 #### `DELETE /api/v1/tickets/{id}`
 
@@ -459,7 +481,7 @@ Automatically transitions an active ticket to `Closed` when a machine PLC or wat
 }
 ```
 
-Returns the updated ticket; the backend writes the `changeHistory` entry and the transition comment with the signed-in caller as author; `controllerId` (else `machineId`) is recorded in the text only ("reported by ...", review r9 A-8). With open blocking linked tasks (closure gate) the ticket is moved to `Resolved` instead (history note "closure waits for linked tasks"); it closes when they are done. The BFF route `POST /api/tickets/{id}/auto-close` calls it first and caches the returned ticket; it closes the ticket in the BFF store (with its own history entry) only when the backend does not know the ticket or cannot be reached, and passes other refusals (401/403/400) on.
+Returns the updated ticket; the backend writes the `changeHistory` entry and the transition comment with the signed-in caller as author; `resolutionNotes` also become the ticket's closing note as free text when it has none; `controllerId` (else `machineId`) is recorded in the text only ("reported by ...", review r9 A-8). With open blocking linked tasks (closure gate) the ticket is moved to `Resolved` instead (history note "closure waits for linked tasks"); it closes when they are done. The BFF route `POST /api/tickets/{id}/auto-close` calls it first and caches the returned ticket; it closes the ticket in the BFF store (with its own history entry) only when the backend does not know the ticket or cannot be reached, and passes other refusals (401/403/400) on.
 
 #### `POST /api/v1/tickets/{id}/retract`
 

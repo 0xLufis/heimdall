@@ -54,6 +54,8 @@ public class FakeMaintenanceTicketRepository : IMaintenanceTicketRepository
     public Task<MaintenanceTicket?> UpdateStatusAsync(Guid id, string status, string? changedBy = null, bool byPerson = false) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<MaintenanceTicket?> EscalateAsync(Guid id, string reason, string escalatedBy, Heimdall.Contracts.Enums.EscalationHandoverState handoverState = Heimdall.Contracts.Enums.EscalationHandoverState.Notification, string? target = null) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<MaintenanceTicket?> DeescalateAsync(Guid id, string resolvedBy, string? resolutionNotes = null) => Task.FromResult<MaintenanceTicket?>(null);
+    public Task<MaintenanceTicket?> ResolveAsync(Guid id, Heimdall.Infrastructure.Services.ClosingNotes.ClosingNoteFields note, string? freeText, string actor) => Task.FromResult<MaintenanceTicket?>(null);
+    public Task<MaintenanceTicket?> AmendClosingNoteAsync(Guid id, Heimdall.Infrastructure.Services.ClosingNotes.ClosingNoteFields note, string? freeText, string actor) => Task.FromResult<MaintenanceTicket?>(null);
     public Task<Heimdall.Infrastructure.Services.Escalations.EscalationAcknowledgementResult> AcknowledgeEscalationAsync(Guid id, string actor) =>
         Task.FromResult(new Heimdall.Infrastructure.Services.Escalations.EscalationAcknowledgementResult(null, Heimdall.Infrastructure.Services.Escalations.EscalationAcknowledgementOutcome.NotFound));
     public Task<MaintenanceTicket?> SetPendingAsync(Guid id, Heimdall.Contracts.Enums.PendingReason reason, string? details) => Task.FromResult<MaintenanceTicket?>(null);

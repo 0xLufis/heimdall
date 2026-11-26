@@ -162,12 +162,12 @@ public class TicketWriteBoundaryTests
         var seeded = await SeedAsync(factory, status: "Open");
 
         Assert.IsType<BadRequestObjectResult>(await controller.UpdateStatus(seeded.Id, "Hacked"));
-        Assert.IsType<NoContentResult>(await controller.UpdateStatus(seeded.Id, "resolved"));
+        Assert.IsType<NoContentResult>(await controller.UpdateStatus(seeded.Id, "pending"));
 
         var stored = await StoredAsync(factory, seeded.Id);
-        Assert.Equal("Resolved", stored.Status);
+        Assert.Equal("Pending", stored.Status);
         Assert.Contains("\"changedBy\":\"u-op\"", stored.ChangeHistory);
-        Assert.Contains("\"newValue\":\"Resolved\"", stored.ChangeHistory);
+        Assert.Contains("\"newValue\":\"Pending\"", stored.ChangeHistory);
     }
 
     [Fact]

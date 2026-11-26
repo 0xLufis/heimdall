@@ -255,6 +255,55 @@ public partial class MaintenanceTicket
     public DateTimeOffset? ResolvedAt { get; set; }
 
     /// <summary>
+    /// Closing note, Issue field: what was wrong. Required (with <see cref="ClosingNoteImmediateAction"/>) when a person
+    /// resolves the ticket (<c>POST /api/v1/tickets/{id}/resolve</c>); empty on notes that hold free text only (legacy
+    /// resolution summaries, Lua and machine closes). Server-owned: written by the resolve and closing-note endpoints.
+    /// </summary>
+    [MaxLength(TicketClosingNoteLimits.FieldMaxLength)]
+    public string? ClosingNoteIssue { get; set; }
+
+    /// <summary>Closing note, Immediate action field: what was done to restore operation.</summary>
+    [MaxLength(TicketClosingNoteLimits.FieldMaxLength)]
+    public string? ClosingNoteImmediateAction { get; set; }
+
+    /// <summary>Closing note, Root cause field (optional; can be filled or amended after the ticket is resolved or closed).</summary>
+    [MaxLength(TicketClosingNoteLimits.FieldMaxLength)]
+    public string? ClosingNoteRootCause { get; set; }
+
+    /// <summary>Closing note, Long-term action field (optional; can be filled or amended later, like the root cause).</summary>
+    [MaxLength(TicketClosingNoteLimits.FieldMaxLength)]
+    public string? ClosingNoteLongTermAction { get; set; }
+
+    /// <summary>
+    /// The original free text of the closing note, kept as written: the technician's own note beside the four fields,
+    /// a legacy "Resolution Summary" (migration <c>TicketClosingNote</c>), or the text a Lua script or a machine closed
+    /// the ticket with. A future structurer (<c>IClosingNoteStructurer</c>) proposes the four fields from it.
+    /// </summary>
+    [MaxLength(TicketClosingNoteLimits.FreeTextMaxLength)]
+    public string? ClosingNoteFreeText { get; set; }
+
+    /// <summary>
+    /// Provenance of the closing note (<see cref="ClosingNoteSources"/>): <c>Manual</c> (typed by a person or recorded
+    /// as given) or <c>Converted</c> (proposed by a structurer from the free text). Null when the ticket has no note.
+    /// </summary>
+    [MaxLength(16)]
+    public string? ClosingNoteSource { get; set; }
+
+    /// <summary>Opaque identifier of the structurer that converted the note (converted notes only).</summary>
+    [MaxLength(128)]
+    public string? ClosingNoteConverterId { get; set; }
+
+    /// <summary>Whether a person reviewed a converted note before it was saved (converted notes only; null otherwise).</summary>
+    public bool? ClosingNoteReviewed { get; set; }
+
+    /// <summary>Who wrote the closing note last (resolve or amendment).</summary>
+    [MaxLength(255)]
+    public string? ClosingNoteRecordedBy { get; set; }
+
+    /// <summary>When the closing note was written last.</summary>
+    public DateTimeOffset? ClosingNoteRecordedAt { get; set; }
+
+    /// <summary>
     /// Resolution due time: creation time plus the SLA target of the ticket's priority
     /// (<c>TicketSlaPolicy</c>). Set by the backend on create and when the priority changes; not client-settable.
     /// </summary>
@@ -268,6 +317,24 @@ public partial class MaintenanceTicket
 
     /// <summary>Collection of file attachments associated with this ticket.</summary>
     public List<TicketAttachment> Attachments { get; set; } = new();
+}
+
+/// <summary>Values of <see cref="MaintenanceTicket.ClosingNoteSource"/>.</summary>
+public static class ClosingNoteSources
+{
+    /// <summary>Typed by a person, or recorded as a script or machine gave it.</summary>
+    public const string Manual = "Manual";
+    /// <summary>Proposed by a closing-note structurer from free text (shown to a person before it was saved).</summary>
+    public const string Converted = "Converted";
+}
+
+/// <summary>Length limits of the closing note's fields (<see cref="MaintenanceTicket.ClosingNoteIssue"/> and its siblings).</summary>
+public static class TicketClosingNoteLimits
+{
+    /// <summary>Most characters of each of the four structured fields.</summary>
+    public const int FieldMaxLength = 4000;
+    /// <summary>Most characters of the free text (a ticket comment's limit).</summary>
+    public const int FreeTextMaxLength = 10000;
 }
 
 /// <summary>

@@ -3257,6 +3257,54 @@ namespace Heimdall.Shared.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("client_pc_id");
 
+                    b.Property<string>("ClosingNoteConverterId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("closing_note_converter_id");
+
+                    b.Property<string>("ClosingNoteFreeText")
+                        .HasMaxLength(10000)
+                        .HasColumnType("character varying(10000)")
+                        .HasColumnName("closing_note_free_text");
+
+                    b.Property<string>("ClosingNoteImmediateAction")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("closing_note_immediate_action");
+
+                    b.Property<string>("ClosingNoteIssue")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("closing_note_issue");
+
+                    b.Property<string>("ClosingNoteLongTermAction")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("closing_note_long_term_action");
+
+                    b.Property<DateTimeOffset?>("ClosingNoteRecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closing_note_recorded_at");
+
+                    b.Property<string>("ClosingNoteRecordedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("closing_note_recorded_by");
+
+                    b.Property<bool?>("ClosingNoteReviewed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("closing_note_reviewed");
+
+                    b.Property<string>("ClosingNoteRootCause")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("closing_note_root_cause");
+
+                    b.Property<string>("ClosingNoteSource")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("closing_note_source");
+
                     b.Property<string>("ControllerSource")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")

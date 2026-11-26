@@ -143,6 +143,9 @@ builder.Services.AddScoped<Heimdall.Backend.Api.Services.Inventory.IInventoryReg
 builder.Services.AddScoped<Heimdall.Backend.Api.Services.Tickets.ITicketListService, Heimdall.Backend.Api.Services.Tickets.TicketListService>();
 builder.Services.AddScoped<IDelegationRecipeService, DelegationRecipeService>();
 builder.Services.AddScoped<IMachineRaisedTicketService, MachineRaisedTicketService>();
+// Closing-note structurer (free text to the four fields): none is configured, so the null one answers "unavailable".
+// A real converter replaces this registration (docs/architecture/SYSTEM_ARCHITECTURE.md, "Ticket closing notes").
+builder.Services.AddSingleton<Heimdall.Infrastructure.Services.ClosingNotes.IClosingNoteStructurer, Heimdall.Infrastructure.Services.ClosingNotes.NullClosingNoteStructurer>();
 // Task tracker integration: ticket <-> task links, the closure gate's status sync, the native board, Jira, generic trackers.
 Heimdall.Backend.Api.Services.TaskTracking.TaskTrackerHttp.AddTaskTrackerHttpClient(builder.Services);
 builder.Services.AddScoped<Heimdall.Backend.Api.Services.TaskTracking.ITaskTrackerProvider, Heimdall.Backend.Api.Services.TaskTracking.HeimdallTaskBoardProvider>();

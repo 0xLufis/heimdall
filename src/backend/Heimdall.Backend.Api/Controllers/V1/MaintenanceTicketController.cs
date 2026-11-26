@@ -424,6 +424,10 @@ public class MaintenanceTicketController : ControllerBase
         {
             return ClosureBlocked(ex);
         }
+        catch (Heimdall.Infrastructure.Services.ClosingNotes.ClosingNoteRequiredException ex)
+        {
+            return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.ClosingNoteRequired, ex.Message));
+        }
         catch (ArgumentException ex)
         {
             return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput, ex.Message));
@@ -433,6 +437,78 @@ public class MaintenanceTicketController : ControllerBase
         await _changes.StatusChangedAsync(updated, updated.Status);
         return NoContent();
     }
+
+    /// <summary>
+    /// Resolves the ticket with a structured closing note: <c>issue</c> and <c>immediateAction</c> required (else
+    /// <c>400</c> <c>ClosingNoteRequired</c>), <c>rootCause</c>, <c>longTermAction</c> and the technician's free text
+    /// optional. The note is stored with source <c>Manual</c> and the caller as author; the status change is recorded in
+    /// the change history. A Resolved ticket gets the new note; a Closed one answers <c>409</c> <c>TicketAlreadyClosed</c>.
+    /// </summary>
+    [HttpPost("{id}/resolve")]
+    [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
+    public async Task<IActionResult> ResolveTicket(Guid id, [FromBody] ResolveTicketRequest request)
+    {
+        var note = new Heimdall.Infrastructure.Services.ClosingNotes.ClosingNoteFields(request.Issue, request.ImmediateAction, request.RootCause, request.LongTermAction);
+        MaintenanceTicket? updated;
+        try
+        {
+            updated = await _repository.ResolveAsync(id, note, request.FreeText, User.DisplayNameOrId() ?? "unknown");
+        }
+        catch (Heimdall.Infrastructure.Services.ClosingNotes.ClosingNoteRequiredException ex)
+        {
+            return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.ClosingNoteRequired, ex.Message));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput, ex.Message));
+        }
+        catch (TicketAlreadyClosedException ex)
+        {
+            return AlreadyClosed(ex);
+        }
+        if (updated == null) return NotFound(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.TicketNotFound));
+
+        await _changes.StatusChangedAsync(updated, updated.Status);
+        return Ok(updated);
+    }
+
+    /// <summary>
+    /// Fills or amends the closing note, on any status (also Closed: root cause and long-term action are often known
+    /// later). Null parts stay, empty ones are cleared (not <c>issue</c> or <c>immediateAction</c>, <c>400</c>); each
+    /// change is recorded in the change history. <c>409</c> <c>ClosingNoteRequired</c> when the ticket has no closing note.
+    /// </summary>
+    [HttpPatch("{id}/closing-note")]
+    [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
+    public async Task<IActionResult> UpdateClosingNote(Guid id, [FromBody] UpdateClosingNoteRequest request)
+    {
+        var note = new Heimdall.Infrastructure.Services.ClosingNotes.ClosingNoteFields(request.Issue, request.ImmediateAction, request.RootCause, request.LongTermAction);
+        MaintenanceTicket? updated;
+        try
+        {
+            updated = await _repository.AmendClosingNoteAsync(id, note, request.FreeText, User.DisplayNameOrId() ?? "unknown");
+        }
+        catch (Heimdall.Infrastructure.Services.ClosingNotes.ClosingNoteRequiredException ex)
+        {
+            return StatusCode(StatusCodes.Status409Conflict, new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.ClosingNoteRequired, ex.Message));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput, ex.Message));
+        }
+        if (updated == null) return NotFound(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.TicketNotFound));
+
+        await _changes.UpdatedAsync(updated);
+        return Ok(updated);
+    }
+
+    /// <summary>
+    /// Whether a closing-note structurer is configured (<see cref="Heimdall.Infrastructure.Services.ClosingNotes.IClosingNoteStructurer"/>);
+    /// the web app offers no conversion while it is not. Any signed-in user of the ticketing module.
+    /// </summary>
+    [HttpGet("closing-note-structurer")]
+    public ActionResult<ClosingNoteStructurerStatusDto> GetClosingNoteStructurer(
+        [FromServices] Heimdall.Infrastructure.Services.ClosingNotes.IClosingNoteStructurer structurer) =>
+        Ok(new ClosingNoteStructurerStatusDto(structurer.IsAvailable, structurer.IsAvailable ? structurer.ConverterId : null));
 
     /// <summary>
     /// Escalates a maintenance ticket orthogonally without altering its status.

@@ -57,7 +57,7 @@ export const LUA_API_REFERENCE: LuaApiGroup[] = [
       { name: 'list', signature: 'tickets.list({ machine_id = id, status = \'Open\' })', description: 'Tickets filtered by status, machine_id, priority, is_escalated.' },
       { name: 'check_sla', signature: 'tickets.check_sla(id[, max_hours])', description: '{ is_breached, elapsed_minutes, remaining_minutes, allowed_hours, priority, status }; hours by priority unless max_hours > 0 (optional).' },
       { name: 'create', signature: 'tickets.create({ title = \'…\', machine_id = id, priority = \'High\', alarm_code = \'…\' })', description: 'Opens a ticket; a refused create ends the run with an error.', mutates: true },
-      { name: 'update_status', signature: 'tickets.update_status(id, status, notes)', description: 'Changes the ticket status.', mutates: true },
+      { name: 'update_status', signature: 'tickets.update_status(id, status, notes)', description: 'Changes the ticket status; with Resolved or Closed the notes become the closing note\'s free text when the ticket has none.', mutates: true },
       { name: 'escalate', signature: 'tickets.escalate(id, reason, by, target)', description: 'Escalates a ticket one escalation-matrix level up (target DedicatedEngineer / Management picks that level; other text is an external target).', mutates: true },
       { name: 'escalation', signature: 'tickets.escalation(id)', description: '{ level, level_name, is_escalated, target, handover, row, next = { level, name, due_at, minutes_until_due, target }, ladder, history } or nil.' },
       { name: 'trigger_preventive_maintenance', signature: 'tickets.trigger_preventive_maintenance(machine_id, reason, opts)', description: 'Opens a preventive maintenance ticket.', mutates: true },

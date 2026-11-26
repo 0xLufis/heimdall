@@ -40,6 +40,12 @@ public enum ErrorCode
     ConcurrencyConflict = 2011,
     /// <summary>The ticket has no active escalation (nothing to acknowledge).</summary>
     TicketNotEscalated = 2012,
+    /// <summary>
+    /// Resolving the ticket needs a closing note with at least the issue and the immediate action
+    /// (<c>POST /api/v1/tickets/{id}/resolve</c>); a person's status change alone does not resolve it. Also: an amendment
+    /// found no closing note to amend.
+    /// </summary>
+    ClosingNoteRequired = 2013,
 
     // Security, Authentication & Governance (3000 - 3999)
     AuthenticationRequired = 3000,

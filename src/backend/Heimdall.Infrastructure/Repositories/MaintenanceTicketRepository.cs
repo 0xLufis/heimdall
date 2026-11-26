@@ -1,3 +1,4 @@
+using Heimdall.Infrastructure.Services.ClosingNotes;
 using Heimdall.Infrastructure.Services.Escalations;
 using Heimdall.Shared.Data;
 using Heimdall.Shared.Entities;
@@ -287,6 +288,12 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         if (existing == null) return null;
         // Global (organisation-less) tickets are read-only for tenants (review r9 A-5).
         TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
+        // A person resolves with a closing note (ResolveAsync), not with a bare status change; scripts (Lua) keep the
+        // bare change. Closing directly stays a status change (a duplicate or a false alarm has nothing to resolve).
+        if (byPerson && status == TicketStatuses.Resolved && !string.Equals(existing.Status, status, StringComparison.Ordinal))
+        {
+            throw new ClosingNoteRequiredException("A ticket is resolved with a closing note (POST /api/v1/tickets/{id}/resolve), not by a status change.");
+        }
         if (TicketClosureGate.IsClosing(existing.Status, status))
         {
             await TicketClosureGate.EnsureCanCloseAsync(_context, existing.Id);
@@ -322,6 +329,47 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         }
 
         await _context.SaveChangesAsync();
+        return existing;
+    }
+
+    public async Task<MaintenanceTicket?> ResolveAsync(Guid id, ClosingNoteFields note, string? freeText, string actor)
+    {
+        var existing = await _context.MaintenanceTickets.FindAsync(id);
+        if (existing == null) return null;
+        // Global (organisation-less) tickets are read-only for tenants (review r9 A-5).
+        TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
+        // A closed ticket is history: it is reopened explicitly before it is resolved again.
+        if (TicketClosureGate.IsClosed(existing.Status)) throw new TicketAlreadyClosedException(existing.Id);
+
+        var now = DateTimeOffset.UtcNow;
+        TicketClosingNoteRules.ApplyOnResolve(existing, note, freeText, actor, now);
+        var previousStatus = existing.Status;
+        if (!string.Equals(previousStatus, TicketStatuses.Resolved, StringComparison.Ordinal))
+        {
+            existing.Status = TicketStatuses.Resolved;
+            existing.ResolvedAt = now;
+            if (existing.IsLineStop && existing.LineStopDurationMinutes == null)
+            {
+                existing.LineStopDurationMinutes = (now - existing.CreatedAt).TotalMinutes;
+            }
+            TicketAuditTrail.AppendChange(existing, actor, "status", previousStatus, TicketStatuses.Resolved, "Resolved with closing note", now);
+        }
+
+        await _context.SaveChangesAsync();
+        return existing;
+    }
+
+    public async Task<MaintenanceTicket?> AmendClosingNoteAsync(Guid id, ClosingNoteFields note, string? freeText, string actor)
+    {
+        var existing = await _context.MaintenanceTickets.FindAsync(id);
+        if (existing == null) return null;
+        // Global (organisation-less) tickets are read-only for tenants (review r9 A-5). A closed ticket's note can
+        // still be completed (root cause and long-term action are often known only later).
+        TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
+        if (TicketClosingNoteRules.Amend(existing, note, freeText, actor, DateTimeOffset.UtcNow))
+        {
+            await _context.SaveChangesAsync();
+        }
         return existing;
     }
 
@@ -440,6 +488,10 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
             existing.IsLineStop = false;
             existing.LineStopDurationMinutes ??= (now - existing.CreatedAt).TotalMinutes;
         }
+
+        // The machine's text is the ticket's closing note when it has none yet (free text only: a person adds the
+        // structured fields later); a note a person wrote is never overwritten.
+        TicketClosingNoteRules.ApplyFreeTextOnly(existing, resolutionNotes, actor, now);
 
         if (openTasks.Count == 0)
         {

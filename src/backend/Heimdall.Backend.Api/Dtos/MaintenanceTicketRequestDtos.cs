@@ -25,6 +25,25 @@ public record AutoCloseTicketRequest(string? MachineId, string? ControllerId, st
 
 public record RetractTicketRequest(string? RetractedBy, string? Reason);
 
+/// <summary>
+/// Body of <c>POST /api/v1/tickets/{id}/resolve</c>: the structured closing note (<c>issue</c> and
+/// <c>immediateAction</c> required; <c>rootCause</c> and <c>longTermAction</c> optional) and, optional, the
+/// technician's own free-text note, kept as written. Each field at most 4,000 characters, the free text 10,000.
+/// </summary>
+public record ResolveTicketRequest(string? Issue, string? ImmediateAction, string? RootCause = null, string? LongTermAction = null, string? FreeText = null);
+
+/// <summary>
+/// Body of <c>PATCH /api/v1/tickets/{id}/closing-note</c>: the parts to change. A missing (null) part stays as it is, an
+/// empty one is cleared; <c>issue</c> and <c>immediateAction</c> cannot be cleared once set.
+/// </summary>
+public record UpdateClosingNoteRequest(string? Issue = null, string? ImmediateAction = null, string? RootCause = null, string? LongTermAction = null, string? FreeText = null);
+
+/// <summary>
+/// Answer of <c>GET /api/v1/tickets/closing-note-structurer</c>: whether a structurer can propose closing notes from
+/// free text (<c>IClosingNoteStructurer</c>) and its identifier. Without one (the default) <c>available</c> is false.
+/// </summary>
+public record ClosingNoteStructurerStatusDto(bool Available, string? ConverterId);
+
 public record StoppageDepartmentSummary(string Department, double StoppageMinutes, int IncidentCount);
 
 public record StoppageStatsResponse(
