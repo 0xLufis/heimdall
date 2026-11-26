@@ -343,6 +343,70 @@ public class DeviceIdentityTakeoverTests
         }
     }
 
+    [Theory]
+    [InlineData("plc")]
+    [InlineData("event")]
+    [InlineData("lifecycle")]
+    public async Task APreRegisteredDevice_IsAdoptedWithoutTheClaimantsOrganisation_ByItsFirstMessageOfAnyKind(string first)
+    {
+        // Security review r10 A3-5: a PLC block before the first system report set LastOnline, so the claim rule (which
+        // ran only while LastOnline was null) never stripped the claimant's organisation.
+        var factory = TestSupport.NewFactory("claim-first-message-" + first);
+        await using (var tenant = factory.CreateDbContext())
+        {
+            tenant.CurrentOrganizationId = "org-a";
+            Assert.IsType<Microsoft.AspNetCore.Mvc.CreatedAtActionResult>((await Registrar(tenant, "org-a").CreateClientPc(
+                new ClientPc { Name = "claimed", MacAddress = "02:00:00:00:00:61", MachineIdentifier = "HMD-FIRST" })).Result);
+        }
+
+        await using (var db = factory.CreateDbContext())
+        {
+            var ingestion = Ingestion(factory, db);
+            switch (first)
+            {
+                case "plc":
+                    Assert.True(await ingestion.ProcessPlcMemoryAsync("HMD-FIRST", new Heimdall.Shared.Protos.Telemetry.AdsPlcMemoryBlock { SymbolName = "MAIN.nCounter", StructuredValue = new Heimdall.Shared.Protos.Telemetry.TelemetryValue { Int32Value = 1 } }));
+                    break;
+                case "event":
+                    Assert.True(await ingestion.ProcessAgentEventAsync(new AgentEventMessage { MachineIdentifier = "HMD-FIRST", Source = "Agent", Level = "Information", Message = "hello" }));
+                    break;
+                default:
+                    await ingestion.ProcessAgentEventAsync(new AgentEventMessage
+                    {
+                        MachineIdentifier = "HMD-FIRST",
+                        Source = AgentLifecycleIngestor.Source,
+                        Level = "Information",
+                        EventId = Guid.NewGuid().ToString(),
+                        PayloadJson = "{\"schema\":\"heimdall.lifecycle/1\",\"phase\":\"online\",\"sessionId\":\"s-1\"}",
+                        Timestamp = Timestamp.FromDateTimeOffset(Now)
+                    });
+                    break;
+            }
+        }
+
+        await using (var check = factory.CreateDbContext())
+        {
+            var pc = await check.ClientPcs.IgnoreQueryFilters().SingleAsync(p => p.MachineIdentifier == "HMD-FIRST");
+            Assert.Null(pc.OrganizationId);
+            Assert.Equal("org-a", Heimdall.Contracts.Inventory.ComponentLinkResolver.OrganizationClaim(pc.SystemMetadata));
+            // Rows the message left behind are not the claimant's either.
+            Assert.DoesNotContain(await check.AgentEvents.IgnoreQueryFilters().ToListAsync(), e => e.OrganizationId == "org-a");
+        }
+
+        // The system report that follows keeps it that way.
+        await using (var ingest = factory.CreateDbContext())
+        {
+            var report = await new ControllerRepository(ingest).UpsertReportedDeviceAsync(new ClientPc
+            {
+                MacAddress = "02:00:00:00:00:61",
+                Hostname = "ipc-first",
+                MachineIdentifier = "HMD-FIRST",
+                LastOnline = Now.AddMinutes(1)
+            });
+            Assert.Null(report.ClientPc.OrganizationId);
+        }
+    }
+
     [Fact]
     public async Task AnAgentReportedHostName_ThatIsNoHostName_IsNotStored()
     {

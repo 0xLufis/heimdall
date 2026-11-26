@@ -456,6 +456,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         {
             await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
             var pc = await db.ClientPcs.WithMachineIdentifier(machineIdentifier).FirstOrDefaultAsync(cancellationToken);
+            await AdoptPendingClaimAsync(db, pc, cancellationToken);
             if (pc == null)
             {
                 // Auto-provision basic ClientPc if not yet registered (bounded: rate and unassigned count)
@@ -623,6 +624,18 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         return allOk;
     }
 
+    /// <summary>
+    /// Adopts a pre-registered PC on the device's first message, whatever its kind (<see cref="PendingOrganizationClaim"/>,
+    /// security review r10 A3-5), and saves it at once so that rows the message writes are not the claimant's.
+    /// </summary>
+    private async Task AdoptPendingClaimAsync(AppDbContext db, ClientPc? pc, CancellationToken cancellationToken)
+    {
+        if (PendingOrganizationClaim.Adopt(pc) is not { } claimed) return;
+        await db.SaveChangesAsync(cancellationToken);
+        _logger.LogWarning("Client PC {ClientPcId} ({MachineIdentifier}) sent its first message on a registration of organisation {OrganizationId}: adopted without an organisation until a system administrator confirms the claim",
+            pc!.Id, Heimdall.Contracts.Sanitization.StringSanitizer.StripCrlf(pc.MachineIdentifier), claimed);
+    }
+
     public async Task<bool> ProcessAgentEventAsync(AgentEventMessage eventMessage, string? callerAuthKey = null, CancellationToken cancellationToken = default)
     {
         if (!ValidateCallerAuthentication(callerAuthKey)) return false;
@@ -636,6 +649,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         {
             await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
             var pc = await db.ClientPcs.WithMachineIdentifier(eventMessage.MachineIdentifier).FirstOrDefaultAsync(cancellationToken);
+            await AdoptPendingClaimAsync(db, pc, cancellationToken);
 
             var agentEvent = new AgentEvent
             {
@@ -691,6 +705,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 await QuarantineLifecycleAsync(db, eventMessage, $"lifecycle report for unknown device '{eventMessage.MachineIdentifier}'", null, cancellationToken);
                 return false;
             }
+            await AdoptPendingClaimAsync(db, pc, cancellationToken);
 
             var metadata = pc.SystemMetadata != null
                 ? JsonNode.Parse(pc.SystemMetadata.RootElement.GetRawText()) as JsonObject ?? new JsonObject()
@@ -797,7 +812,8 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         RoutedDataPoints routed;
         await using (var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken))
         {
-            var pc = await db.ClientPcs.AsNoTracking().WithMachineIdentifier(batchRequest.MachineIdentifier).FirstOrDefaultAsync(cancellationToken);
+            var pc = await db.ClientPcs.WithMachineIdentifier(batchRequest.MachineIdentifier).FirstOrDefaultAsync(cancellationToken);
+            await AdoptPendingClaimAsync(db, pc, cancellationToken);
             var stations = pc == null
                 ? new List<DataPointStation>()
                 : (await db.Machines.AsNoTracking()

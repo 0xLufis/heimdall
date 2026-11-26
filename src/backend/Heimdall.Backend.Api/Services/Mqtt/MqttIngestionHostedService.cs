@@ -476,6 +476,9 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
             var dbFactory = services.GetRequiredService<IDbContextFactory<AppDbContext>>();
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
             var pc = await db.ClientPcs.WithMachineIdentifier(machineId).FirstOrDefaultAsync(cancellationToken);
+            // Even a malformed first message adopts a pre-registered PC (security review r10 A3-5): the quarantine row is not
+            // the claimant's.
+            Heimdall.Infrastructure.Repositories.PendingOrganizationClaim.Adopt(pc);
 
             db.MalformedTelemetryRecords.Add(new MalformedTelemetryRecord
             {

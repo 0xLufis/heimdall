@@ -114,14 +114,8 @@ public class ControllerRepository : IControllerRepository
         // MAC address or machine identifier the claim named is no proof that the device is that organisation's (security
         // review r9 B-4: another site's device could be captured by pre-registering it). The PC is adopted without an
         // organisation, read-only for tenants and not commandable by them, and the claim stays for a system administrator
-        // to confirm with PUT api/v1/ClientPc/{id}/organization.
-        string? pendingClaim = null;
-        if (targetPc.LastOnline == null && targetPc.OrganizationId != null
-            && Heimdall.Contracts.Inventory.ComponentLinkResolver.OrganizationClaim(targetPc.SystemMetadata) is { } claimed)
-        {
-            pendingClaim = claimed;
-            targetPc.OrganizationId = null;
-        }
+        // to confirm with PUT api/v1/ClientPc/{id}/organization. Whatever message arrived first (PendingOrganizationClaim).
+        string? pendingClaim = PendingOrganizationClaim.Adopt(targetPc);
 
         if (scope.IsReplay)
         {
@@ -655,6 +649,8 @@ public class ControllerRepository : IControllerRepository
         if (string.IsNullOrWhiteSpace(report.MachineIdentifier)) return null;
         var pc = await _context.ClientPcs.WithMachineIdentifier(report.MachineIdentifier).FirstOrDefaultAsync();
         if (pc == null) return null;
+        // A crash report can be the device's first message: adopt a pre-registered PC first (its rows are not the claimant's).
+        PendingOrganizationClaim.Adopt(pc);
 
         report.ClientPcId = pc.Id;
         report.OrganizationId = pc.OrganizationId;
