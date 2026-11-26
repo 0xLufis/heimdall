@@ -530,15 +530,6 @@ async function handleAddComment() {
         :ticket="localTicket as unknown as Record<string, unknown>"
       />
 
-      <!-- Escalation: matrix ladder, current level, countdown to the next level, history, actions -->
-      <TicketEscalationPanel
-        ref="escalationPanel"
-        :ticket-id="localTicket.id"
-        :revision="serverRevision"
-        :can-act="localTicket.status !== 'Closed' && !readOnlyReason"
-        @changed="loadTicket()"
-      />
-
       <!-- Page Top Header -->
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-border">
         <div class="space-y-1.5">
@@ -579,7 +570,7 @@ async function handleAddComment() {
                 getAndonPriorityStyle(localTicket.priority).badgeClass
               ]"
             >
-              {{ localTicket.priority }} PRIORITY
+              {{ enumLabel(localTicket.priority) }} priority
             </Badge>
 
             <!-- Category -->
@@ -722,6 +713,15 @@ async function handleAddComment() {
       </div>
 
       <ReadOnlyNotice v-if="readOnlyReason" :message="readOnlyReason" />
+
+      <!-- Escalation: below the ticket's title (r9 G5): matrix ladder, current level, countdown to the next level, history, actions -->
+      <TicketEscalationPanel
+        ref="escalationPanel"
+        :ticket-id="localTicket.id"
+        :revision="serverRevision"
+        :can-act="localTicket.status !== 'Closed' && !readOnlyReason"
+        @changed="loadTicket()"
+      />
 
       <!-- Critical Line-Stop Production Stoppage Banner -->
       <div
