@@ -71,6 +71,13 @@ const searchQuery = defineModel<string>('search', { default: '' })
 const pendingSubFilter = ref<'All' | PendingReason>('All')
 const sortMode = ref<'timeFirst' | 'priorityFirst'>('timeFirst')
 
+/** A plain click (or Enter) on a row's ticket link opens it like the row does; a modified click keeps the browser's link behaviour. */
+function openFromLink(event: MouseEvent, ticket: MaintenanceTicket) {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.button === 1) return
+  event.preventDefault()
+  emit('selectTicket', ticket)
+}
+
 function toggleSortMode() {
   sortMode.value = sortMode.value === 'timeFirst' ? 'priorityFirst' : 'timeFirst'
 }
@@ -676,9 +683,16 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
             >
               <!-- Ticket ID -->
               <TableCell v-if="isColVisible('ticketId')" class="py-3 px-3">
-                <span class="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
+                <!-- The row's keyboard entry: a real link (new tab with Ctrl / middle click), opened in place otherwise -->
+                <a
+                  :href="`/dashboard/tickets/${encodeURIComponent(tkt.id)}`"
+                  class="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 whitespace-nowrap rounded hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                  :aria-label="`Open ${tkt.ticketNumber}: ${tkt.title}`"
+                  data-testid="ticket-row-link"
+                  @click.stop="openFromLink($event, tkt)"
+                >
                   {{ tkt.ticketNumber }}
-                </span>
+                </a>
               </TableCell>
 
               <!-- Machine & Operator -->
@@ -920,7 +934,8 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     variant="ghost"
                     size="sm"
                     class="size-7 p-0 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg cursor-pointer"
-                    @click="emit('selectTicket', tkt)"
+                    @click.stop="emit('selectTicket', tkt)"
+                    :aria-label="`Open ${tkt.ticketNumber}`"
                     title="View ticket details"
                   >
                     <ChevronRight class="size-4" />

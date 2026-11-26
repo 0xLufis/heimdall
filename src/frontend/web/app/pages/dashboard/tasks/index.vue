@@ -401,6 +401,30 @@ async function linkCreated(created: TaskBoardTask, blockedBy: string | null, tic
   }
 }
 
+/**
+ * The create form takes the focus when it opens (its title was 11 Tab stops away behind the filter chips); Escape
+ * or Cancel closes it, and the focus returns to "New task", also after a task was created (r9 F1).
+ */
+function focusById(id: string) {
+  void nextTick(() => {
+    if (typeof document !== 'undefined') document.getElementById(id)?.focus()
+  })
+}
+function toggleCreate() {
+  showCreate.value = !showCreate.value
+  if (showCreate.value) focusById('task-create-title')
+}
+function closeCreate() {
+  showCreate.value = false
+  focusById('task-board-new')
+}
+function onCreateKeydown(event: KeyboardEvent) {
+  // A picker inside the form (mention, assignee) closes itself first and marks the key as handled.
+  if (event.key !== 'Escape' || event.defaultPrevented) return
+  event.preventDefault()
+  closeCreate()
+}
+
 async function createTask() {
   if (!draft.value.title.trim()) return
   saving.value = true
@@ -416,7 +440,7 @@ async function createTask() {
     tasks.value = [...tasks.value, created]
     const { blockedBy, ticket } = draft.value
     draft.value = emptyDraft()
-    showCreate.value = false
+    closeCreate()
     toast.success(`${created.taskKey ?? 'Task'} created.`)
     await linkCreated(created, blockedBy, ticket)
   } catch (err) {
@@ -489,7 +513,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
           <Button variant="outline" size="sm" class="h-8 gap-1.5 text-xs" :disabled="loading" @click="load">
             <RefreshCw class="size-3.5" :class="{ 'animate-spin': loading }" /> Refresh
           </Button>
-          <Button size="sm" class="h-8 gap-1.5 text-xs" data-testid="task-board-new" @click="showCreate = !showCreate">
+          <Button id="task-board-new" size="sm" class="h-8 gap-1.5 text-xs" data-testid="task-board-new" :aria-expanded="showCreate" @click="toggleCreate">
             <Plus class="size-3.5" /> New task
           </Button>
         </div>
@@ -565,9 +589,9 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
 
       <p v-if="loadError" class="text-sm text-rose-600 dark:text-rose-400">{{ loadError }}</p>
 
-      <div v-if="showCreate" class="rounded-lg border border-border bg-card p-4 space-y-3 max-w-3xl" data-testid="task-board-create">
+      <div v-if="showCreate" role="group" aria-label="New task" class="rounded-lg border border-border bg-card p-4 space-y-3 max-w-3xl" data-testid="task-board-create" @keydown="onCreateKeydown">
         <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
-          <Input v-model="draft.title" placeholder="Title" aria-label="Title" class="h-8 text-xs md:col-span-4" @keydown.enter="createTask" />
+          <Input id="task-create-title" v-model="draft.title" placeholder="Title" aria-label="Title" class="h-8 text-xs md:col-span-4" data-testid="task-create-title" @keydown.enter="createTask" />
           <TaskAssigneeSelect v-model="draft.assignee" :organization-id="activeOrg?.id ?? null" size="sm" class="md:col-span-2" data-testid="task-create-assignee" />
           <Input v-model="draft.dueAt" type="date" class="h-8 text-xs md:col-span-2" aria-label="Due date" />
           <div class="md:col-span-2 flex items-center gap-2">
@@ -608,7 +632,7 @@ const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.
         <div class="flex items-center justify-between gap-2">
           <span class="text-2xs text-muted-foreground">Severity {{ draft.severity }}: {{ SEVERITY_HINTS[draft.severity] }}.</span>
           <div class="flex gap-2">
-            <Button variant="ghost" size="sm" class="h-7 text-xs" @click="showCreate = false">Cancel</Button>
+            <Button variant="ghost" size="sm" class="h-7 text-xs" @click="closeCreate">Cancel</Button>
             <Button size="sm" class="h-7 text-xs" :disabled="saving || !draft.title.trim()" @click="createTask">Create</Button>
           </div>
         </div>

@@ -50,7 +50,12 @@ Heimdall includes global keyboard shortcuts accessible from any dashboard screen
 
 * **`Ctrl+K`** (macOS **`Cmd+K`**): Opens the launcher (section 7) from anywhere, also from inside a text field. Pressed again while it is open, it selects the input.
 * **`/`**: Opens the launcher when no text field has focus.
-* **`Escape`**: Closes the launcher's action panel, then the launcher; focus returns to where it was.
+* **`Escape`**: Closes the launcher's action panel, then the launcher; focus returns to where it was. It also closes
+  the tickets page's side panel, the task board's *New task* form and the inventory side sheets, each returning the
+  focus to the control that opened it.
+* **Task board**: *New task* moves the focus into the title; Enter in the title creates the task.
+* **Tickets list**: Tab reaches each row's ticket number, a link (Enter opens the ticket, Ctrl+Enter or a middle click
+  opens it in a new tab).
 * Inside the launcher, **`?`** lists every keyword and shortcut.
 
 ---
