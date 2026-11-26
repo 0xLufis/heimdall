@@ -1,5 +1,6 @@
 import { auth } from '../../utils/auth'
 import { defineEventHandler, toWebRequest } from 'h3'
+import { isPasswordSignIn, pinForwardedFor, recordSignInOutcome, signInAttemptOf, signInRetryAfter, SIGN_IN_LIMIT_MESSAGE } from '../../utils/signInAttemptGuard'
 import { withoutBannedSession } from '../../utils/banState'
 
 /**
@@ -41,7 +42,22 @@ function sessionCheckFailedResponse(): Response {
 export default defineEventHandler(async (event) => {
   const isGetSession = (event.path || '').includes(GET_SESSION_PATH)
   try {
+    // Better-Auth's rate limit keys on this address (security review r10 B-1): never the client's own header.
+    pinForwardedFor(event)
     let req = toWebRequest(event)
+    if (isPasswordSignIn(req.method, event.path || '')) {
+      const attempt = signInAttemptOf(event, await req.clone().json().catch(() => null))
+      const wait = signInRetryAfter(attempt)
+      if (wait > 0) {
+        return new Response(JSON.stringify({ code: 'TOO_MANY_ATTEMPTS', message: SIGN_IN_LIMIT_MESSAGE }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json', 'Retry-After': String(wait) }
+        })
+      }
+      const res = await auth.handler(req)
+      recordSignInOutcome(attempt, res.status)
+      return res
+    }
     if (req.method === 'POST' && /\/sign-out\/?(\?|$)/.test(event.path || '')) {
       req = await withSignOutToken(req)
     }

@@ -942,3 +942,18 @@ read `banned`, so a banned user kept the app and `/api/v1` (security review r10 
 * the backend's session query refuses a user with `banned = true` (`BetterAuthHandler.cs`); a cached entry written
   before the ban lives at most its 30 s. A timed ban that has expired is lifted by Better-Auth at the user's next
   sign-in, so until then the backend still refuses that user.
+
+### 13.5 Password sign-in limits
+
+* **Client address** (security review r10 B-1): Better-Auth's own limiter (production builds: 3 sign-in requests
+  per 10 s per address and path) read the address from `X-Forwarded-For`, which a client sets freely (a new value
+  per request lifted the limit), and without the header put every client into one bucket (one client could lock
+  everybody out). `server/api/auth/[...all].ts` now replaces the header with the address the BFF determines
+  (`forwardedFor.ts` `trustedClientAddress`: the socket peer, or the right-most entry a proxy in
+  `HEIMDALL_TRUSTED_PROXIES` forwarded) before Better-Auth sees the request.
+* **Failed attempts** (`server/utils/signInAttemptGuard.ts`, every build): 10 wrong passwords per account (e-mail or
+  user name, from any address) and 30 per client address within 15 minutes; then `/sign-in/email` and
+  `/sign-in/username` answer 429 with `Retry-After` and one message, whether or not the account exists, until the
+  oldest failure leaves the window. A successful sign-in clears the account's count. In memory per BFF instance.
+  Someone who knows an address can keep that account's password sign-in locked for 15 minutes at a time; single
+  sign-on is not counted.
