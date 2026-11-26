@@ -19,8 +19,11 @@ public class SecurityGroupMappingWriteDto
     public string? SourceTicketId { get; set; }
     /// <summary>Alias of <see cref="SourceTicketId"/> used by ticketing webhooks.</summary>
     public string? TicketId { get; set; }
+    /// <summary>Where the request came from; the session controller defaults it to <c>Heimdall Web UI</c>.</summary>
     public string? SourceSystem { get; set; }
+    /// <summary>Requester. Taken from the body by the automation route only; the session controller records the caller.</summary>
     public string? RequestedBy { get; set; }
+    /// <summary>Approver. Taken from the body by the automation route only; the session controller records the caller.</summary>
     public string? ApprovedBy { get; set; }
     public string? Reason { get; set; }
 

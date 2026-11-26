@@ -24,8 +24,11 @@ public class SecurityGroupMappingController : ControllerBase
     private readonly ILogger<SecurityGroupMappingController> _logger;
     private readonly IAuthorizationService? _authorization;
 
-    /// <summary><see cref="SecurityGroupMapping.SourceSystem"/> of mappings created in the Heimdall UI.</summary>
-    public const string ManualSourceSystem = "Heimdall";
+    /// <summary>
+    /// <see cref="SecurityGroupMapping.SourceSystem"/> of mappings written through this (session) controller when
+    /// the body names none: the value the web app's BFF used to send.
+    /// </summary>
+    public const string ManualSourceSystem = "Heimdall Web UI";
 
     public SecurityGroupMappingController(
         IDbContextFactory<AppDbContext> dbContextFactory,
@@ -40,6 +43,12 @@ public class SecurityGroupMappingController : ControllerBase
     }
 
     private string CallerId => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.Identity?.Name ?? "unknown";
+
+    /// <summary>
+    /// The signed-in administrator as recorded in a mapping's <c>requestedBy</c> / <c>approvedBy</c>: the e-mail
+    /// claim, else the display name or user id.
+    /// </summary>
+    private string CallerProvenance => User.FindFirstValue(ClaimTypes.Email) is { Length: > 0 } email ? email : User.DisplayNameOrId() ?? CallerId;
 
     private async Task<bool> IsPlatformAdminAsync() =>
         _authorization != null
@@ -83,7 +92,11 @@ public class SecurityGroupMappingController : ControllerBase
         return Ok(list);
     }
 
-    /// <summary>Creates a mapping. Roles granting platform administration need a platform administrator.</summary>
+    /// <summary>
+    /// Creates a mapping. Roles granting platform administration need a platform administrator. The caller is
+    /// recorded as requester and approver (body values are ignored: the audit trail names the signed-in
+    /// administrator); <c>sourceSystem</c> defaults to <see cref="ManualSourceSystem"/>.
+    /// </summary>
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] SecurityGroupMappingWriteDto dto)
     {
@@ -93,6 +106,7 @@ public class SecurityGroupMappingController : ControllerBase
         dto.ApplyTo(mapping);
         mapping.OrganizationId = scope ?? mapping.OrganizationId;
         mapping.SourceSystem ??= ManualSourceSystem;
+        mapping.RequestedBy = mapping.ApprovedBy = CallerProvenance;
         var error = SecurityGroupMappingRules.Validate(mapping, await IsPlatformAdminAsync());
         if (error != null) return BadRequest(new ApiError(ErrorCode.InvalidInput, error));
 
@@ -110,7 +124,10 @@ public class SecurityGroupMappingController : ControllerBase
         return CreatedAtAction(nameof(GetAll), new { id = mapping.Id }, mapping);
     }
 
-    /// <summary>Replaces a mapping's fields (same rules as <see cref="Create"/>).</summary>
+    /// <summary>
+    /// Replaces a mapping's fields (same rules as <see cref="Create"/>). The stored requester is kept and the
+    /// caller becomes the approver (body values are ignored); a blank <c>sourceSystem</c> keeps the stored one.
+    /// </summary>
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] SecurityGroupMappingWriteDto dto)
     {
@@ -121,6 +138,7 @@ public class SecurityGroupMappingController : ControllerBase
         if (existing == null) return NotFound();
 
         var before = SecurityGroupMappingRules.Snapshot(existing);
+        var (requestedBy, sourceSystem) = (existing.RequestedBy, existing.SourceSystem);
         var mayGrantPlatformAdministration = await IsPlatformAdminAsync();
         if (!mayGrantPlatformAdministration && HeimdallRoles.PlantWideAccess.Contains(existing.MappedRole))
         {
@@ -129,7 +147,9 @@ public class SecurityGroupMappingController : ControllerBase
         }
         dto.ApplyTo(existing);
         existing.OrganizationId = scope ?? existing.OrganizationId;
-        existing.SourceSystem ??= ManualSourceSystem;
+        existing.SourceSystem ??= sourceSystem ?? ManualSourceSystem;
+        existing.RequestedBy = requestedBy;
+        existing.ApprovedBy = CallerProvenance;
         var error = SecurityGroupMappingRules.Validate(existing, mayGrantPlatformAdministration);
         if (error != null) return BadRequest(new ApiError(ErrorCode.InvalidInput, error));
         existing.UpdatedAt = DateTimeOffset.UtcNow;

@@ -197,4 +197,47 @@ public class SecurityGroupMappingProvenanceTests : IClassFixture<CustomWebApplic
         var noOrganization = TestSupport.Caller(null, "u-it2", HeimdallRoles.ItAdmin);
         Assert.Equal(403, Assert.IsType<ObjectResult>(await Controller(noOrganization).Create(own)).StatusCode);
     }
+
+    /// <summary>
+    /// The session controller records the signed-in administrator as requester and approver, whatever the body
+    /// says (the BFF used to force this; the browser now calls the backend directly). An update keeps the stored
+    /// requester and records the caller as approver.
+    /// </summary>
+    [Fact]
+    public async Task SessionWrites_RecordTheCallerAsRequesterAndApprover_NotTheBody()
+    {
+        var factory = TestSupport.NewFactory("sgm-provenance");
+        SecurityGroupMappingController Controller(System.Security.Claims.ClaimsPrincipal user) =>
+            new SecurityGroupMappingController(factory, new MemoryCache(new MemoryCacheOptions()),
+                NullLogger<SecurityGroupMappingController>.Instance, MachineGroupWriteScopeTests.BuildAuthorization()).As(user);
+        var creator = TestSupport.Caller("org-a", "u-it", HeimdallRoles.ItAdmin);
+        ((System.Security.Claims.ClaimsIdentity)creator.Identity!).AddClaim(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Email, "it@plant.test"));
+
+        var created = (SecurityGroupMapping)Assert.IsType<CreatedAtActionResult>(await Controller(creator).Create(new SecurityGroupMappingWriteDto
+        {
+            GroupIdentifier = "grp-p",
+            DisplayName = "p",
+            MappedRole = HeimdallRoles.Engineer,
+            RequestedBy = "the.ceo@plant.test",
+            ApprovedBy = "the.ciso@plant.test"
+        })).Value!;
+        Assert.Equal(("it@plant.test", "it@plant.test", SecurityGroupMappingController.ManualSourceSystem),
+            (created.RequestedBy, created.ApprovedBy, created.SourceSystem));
+
+        // Without an e-mail claim the caller's name (here its id) is recorded; the requester and a given source system stay.
+        var approver = TestSupport.Caller("org-a", "u-it2", HeimdallRoles.ItAdmin);
+        Assert.IsType<OkObjectResult>(await Controller(approver).Update(created.Id, new SecurityGroupMappingWriteDto
+        {
+            GroupIdentifier = "grp-p",
+            DisplayName = "p",
+            MappedRole = HeimdallRoles.Engineer,
+            IsEnabled = false,
+            SourceSystem = "ServiceNow",
+            RequestedBy = "someone@plant.test",
+            ApprovedBy = "someone@plant.test"
+        }));
+        await using var db = factory.CreateDbContext();
+        var stored = await db.SecurityGroupMappings.SingleAsync(m => m.Id == created.Id);
+        Assert.Equal(("it@plant.test", "u-it2", "ServiceNow", false), (stored.RequestedBy, stored.ApprovedBy, stored.SourceSystem, stored.IsEnabled));
+    }
 }
