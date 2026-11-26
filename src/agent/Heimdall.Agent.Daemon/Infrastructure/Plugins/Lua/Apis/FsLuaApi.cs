@@ -4,8 +4,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using Heimdall.Contracts.Plugins;
+using Microsoft.Win32.SafeHandles;
 using MoonSharp.Interpreter;
 
 /// <summary>
@@ -33,7 +35,7 @@ public static class FsLuaApi
             if (!File.Exists(path)) return LuaApiContext.Refuse("no such file");
             var info = new FileInfo(path);
             if (info.Length > LuaLimits.MaxFileBytes) return LuaApiContext.Refuse($"the file is larger than {LuaLimits.MaxFileBytes} bytes");
-            return DynValue.NewString(File.ReadAllText(path, Encoding.UTF8));
+            return ReadBounded(path);
         }), "fs.read");
 
         fs["write"] = DynValue.NewCallback((_, args) => Guarded(() => Write(ctx, "fs.write", args, append: false)), "fs.write");
@@ -96,6 +98,55 @@ public static class FsLuaApi
         else File.WriteAllText(path, content, new UTF8Encoding(false));
         return DynValue.True;
     }
+
+    /// <summary>
+    /// Reads at most <see cref="LuaLimits.MaxFileBytes"/> + 1 bytes, whatever the file says its length is (security review
+    /// r8 F6: <c>/dev/zero</c>, a block device or a <c>/proc</c> file report length 0, and reading them whole ran the agent
+    /// out of memory). On Linux the file is opened non-blocking, so a FIFO or a terminal cannot hold the call, and a file
+    /// that cannot seek (FIFO, socket, terminal) is refused before anything is read.
+    /// </summary>
+    private static DynValue ReadBounded(string path)
+    {
+        using var stream = OpenForRead(path);
+        if (!stream.CanSeek) return LuaApiContext.Refuse("not a regular file (a FIFO, socket or device is not read)");
+        var buffer = new byte[LuaLimits.MaxFileBytes + 1];
+        int total = 0;
+        while (total < buffer.Length)
+        {
+            int read = stream.Read(buffer, total, buffer.Length - total);
+            if (read <= 0) break;
+            total += read;
+        }
+        if (total > LuaLimits.MaxFileBytes) return LuaApiContext.Refuse($"the file is larger than {LuaLimits.MaxFileBytes} bytes");
+        using var reader = new StreamReader(new MemoryStream(buffer, 0, total), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return DynValue.NewString(reader.ReadToEnd());
+    }
+
+    private static FileStream OpenForRead(string path)
+    {
+        if (!OperatingSystem.IsLinux()) return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+        int fd = LinuxOpen(path, LinuxReadOnly | LinuxNonBlocking | LinuxCloseOnExec);
+        if (fd < 0) throw new IOException($"the file cannot be opened (errno {Marshal.GetLastPInvokeError()})");
+        SafeFileHandle? handle = null;
+        try
+        {
+            handle = new SafeFileHandle((IntPtr)fd, ownsHandle: true);
+            var stream = new FileStream(handle, FileAccess.Read, 1);
+            handle = null;   // the stream owns it now
+            return stream;
+        }
+        finally
+        {
+            handle?.Dispose();
+        }
+    }
+
+    private const int LinuxReadOnly = 0;
+    private const int LinuxNonBlocking = 0x800;     // O_NONBLOCK (x86, x86-64, ARM, ARM64)
+    private const int LinuxCloseOnExec = 0x80000;   // O_CLOEXEC
+
+    [DllImport("libc", EntryPoint = "open", SetLastError = true)]
+    private static extern int LinuxOpen([MarshalAs(UnmanagedType.LPStr)] string pathname, int flags);
 
     /// <summary>Runs a file operation; an I/O failure answers <c>nil, reason</c> (nothing raises into the script).</summary>
     private static DynValue Guarded(Func<DynValue> operation)

@@ -345,7 +345,7 @@ Files.
 
 | Function | Arguments | Returns | `nil, reason` when | Capability |
 | --- | --- | --- | --- | --- |
-| `fs.read(path)` | | the file's text (UTF-8, at most 1 MiB) | no such file; larger than 1 MiB; refused path; I/O error | own data directory: none; else `fs.read:<dir>` or `fs.write:<dir>` covering it |
+| `fs.read(path)` | | the file's text (UTF-8, at most 1 MiB) | no such file; larger than 1 MiB (at most 1 MiB + 1 byte is read, whatever size the file reports); not a regular file (a FIFO, socket or terminal; Linux opens non-blocking, so nothing can hold the call); refused path; I/O error | own data directory: none; else `fs.read:<dir>` or `fs.write:<dir>` covering it |
 | `fs.write(path, text)` | `text`: a string (a number is written as its text), at most 1 MiB | `true` (replaces the file, creates missing directories) | not a string; too large; a directory; refused path; I/O error | own data directory: none; else `fs.write:<dir>` |
 | `fs.append(path, text)` | as `fs.write` | `true` (the file may grow to 16 MiB) | as `fs.write`; the file would grow beyond 16 MiB | as `fs.write` |
 | `fs.exists(path)` | | `true` / `false` (file or directory) | refused path | as `fs.read` |

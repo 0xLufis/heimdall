@@ -674,6 +674,30 @@ public class LuaAgentPluginTests : IDisposable
         Assert.True(rig.Engine.StatsFor("lua-test").DeniedCalls >= 10000);
     }
 
+    // ---------------------------------------------------------------- security review r8 F6: special files
+
+    [Fact]
+    public async Task FsRead_OfADeviceOrAFifo_IsBounded_AndNeverBlocks()
+    {
+        if (!OperatingSystem.IsLinux()) return;   // /dev/zero and mkfifo
+        string fifo = Path.Combine(_root, "pipe");
+        Directory.CreateDirectory(_root);
+        using (var mkfifo = System.Diagnostics.Process.Start("mkfifo", fifo)) mkfifo!.WaitForExit();
+        Assert.True(File.Exists(fifo));
+        var rig = NewRig(c => c.AllowedPluginCapabilities = new List<string> { "fs.read:/dev/zero", "fs.read:" + _root });
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var result = await Run(rig, $$"""
+            local r = {}
+            local v, why = fs.read('/dev/zero'); r.zero = why
+            v, why = fs.read('{{fifo}}'); r.fifo = why
+            return r
+            """, capabilities: new[] { "fs.read:/dev/zero", "fs.read:" + _root });
+        var json = ReturnedJson(result)!;
+        Assert.Contains("larger than", json["zero"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("not a regular file", json["fifo"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(4), $"took {watch.Elapsed}");
+    }
+
     // ---------------------------------------------------------------- http
 
     [Fact]

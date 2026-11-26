@@ -667,6 +667,8 @@ OS confinement, so the agent's checks are the only boundary. After the security 
   abandoned call does not keep a thread spinning.
 * **Refused-capability log lines** (F5): logged once per function and capability name (never the script's path or
   secret name, so no control characters reach the log), at most 64 per instance, through the plugin's log rate limit.
+* **Special files** (F6): `fs.read` reads at most 1 MiB + 1 byte whatever the file reports (`/dev/zero` and `/proc`
+  files report 0) and refuses a file that cannot seek (FIFO, socket, terminal); on Linux it opens non-blocking.
 
 ## 12. Direct Browser Access to the Backend: Module Gating and Cross-Site Requests
 
