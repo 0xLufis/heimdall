@@ -104,7 +104,7 @@ after signing, also not by editing the stored bundle.
 | `localapi` | The local extension API: the process receives `HEIMDALL_AGENT_URL` and `HEIMDALL_EXTENSION_KEY`. Telemetry and events posted there are forwarded to the backend on the device's MQTT topics, from bounded queues that drop the oldest entries first (10,000 points / 1,000 events, 4 MiB each; `docs/api/API_REFERENCE.md` §6.1). |
 | `display` | Windows / UI on the interactive desktop. |
 | `process` | Start further processes. |
-| `secret:<name>` | A named agent secret (`HEIMDALL_<NAME>` from the agent's environment, e.g. `secret:terminal-token` = `HEIMDALL_TERMINAL_TOKEN`). |
+| `secret:<name>` | A named agent secret (`HEIMDALL_<NAME>` from the agent's environment, e.g. `secret:terminal-token` = `HEIMDALL_TERMINAL_TOKEN`; used by the built-in kiosk plugin). A Lua plugin's `agent.secret(name)` reads `HEIMDALL_PLUGIN_SECRET_<NAME>` instead, never the agent's own secrets. |
 
 Schema-1 manifests get the **legacy set** `network`, `fs.read`, `fs.write`, `process` - what an unrestricted
 child process could always do. They do not get the extension key, PLC access or secrets.
@@ -521,7 +521,8 @@ for process plugins and custom reporting.
   `telemetry.emit`, `telemetry.latest`, `events.emit` need `localapi` (they take the extension API's path: its bounded
   queues and MQTT forwarding) and are rate-limited per plugin; `http.request` needs `network` (any host) or
   `network.loopback` / `localapi` (the local host, checked on the resolved address at connect, no redirects);
-  `agent.secret(name)` needs `secret:<name>`. A missing capability answers `nil, reason` and is logged once; nothing
+  `agent.secret(name)` needs `secret:<name>` and reads `HEIMDALL_PLUGIN_SECRET_<NAME>` (the agent's own `HEIMDALL_*`
+  secrets, the kiosk token included, are out of its reach). A missing capability answers `nil, reason` and is logged once; nothing
   raises. `agent`, `log`, `time`, `json`, `kv`, `system` and the plugin's own data directory need none.
 * **Files.** A Lua plugin runs with the agent's rights and no OS confinement, so it is narrower than a process plugin:
   only **scoped** `fs.read:<dir>` / `fs.write:<dir>` grants open paths beyond its data directory (the unscoped forms open

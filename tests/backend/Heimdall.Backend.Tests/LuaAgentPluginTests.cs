@@ -71,7 +71,7 @@ public class LuaAgentPluginTests : IDisposable
     }
 
     private Rig NewRig(Action<AgentConfig>? configure = null, Func<bool, System.Net.Http.HttpMessageHandler>? http = null, IReadOnlyList<string>? protectedDirs = null,
-        TimeProvider? time = null, bool audit = true)
+        TimeProvider? time = null, bool audit = true, Func<string, string?>? environment = null)
     {
         var agentConfig = new AgentConfig { Environment = "Production", SandboxesDirectory = Path.Combine(_root, "sb"), PluginExecutionTimeoutSeconds = 5 }.Trusting();
         agentConfig.AllowedPluginCapabilities = new List<string> { "*" };
@@ -88,7 +88,8 @@ public class LuaAgentPluginTests : IDisposable
             Extensions = registry,
             MachineIdentifier = () => "machine-42",
             HttpHandlerFactory = http,
-            ProtectedDirectories = protectedDirs ?? Array.Empty<string>()
+            ProtectedDirectories = protectedDirs ?? Array.Empty<string>(),
+            Secrets = new LuaPluginSecretProvider(environment)
         };
         string dataRoot = Path.Combine(_root, "plugins");
         return new Rig
@@ -385,7 +386,7 @@ public class LuaAgentPluginTests : IDisposable
     {
         var rig = NewRig();
         var schema = new PluginConfigurationSchema { Properties = new(StringComparer.OrdinalIgnoreCase) { ["limit"] = new PluginConfigurationProperty { Type = "number" } } };
-        Environment.SetEnvironmentVariable("HEIMDALL_LUA_TEST_SECRET", "s3cret");
+        Environment.SetEnvironmentVariable("HEIMDALL_PLUGIN_SECRET_LUA_TEST_SECRET", "s3cret");
         try
         {
             var result = await Run(rig, """
@@ -410,7 +411,7 @@ public class LuaAgentPluginTests : IDisposable
         }
         finally
         {
-            Environment.SetEnvironmentVariable("HEIMDALL_LUA_TEST_SECRET", null);
+            Environment.SetEnvironmentVariable("HEIMDALL_PLUGIN_SECRET_LUA_TEST_SECRET", null);
         }
     }
 
@@ -613,6 +614,40 @@ public class LuaAgentPluginTests : IDisposable
         var confinement = status["confinement"]!;
         Assert.False(confinement["applied"]!.GetValue<bool>());
         Assert.Contains(confinement["notEnforced"]!.AsArray(), line => line!.GetValue<string>().Contains("fs.write:/var/lib/recipes", StringComparison.Ordinal));
+    }
+
+    // ---------------------------------------------------------------- security review r8 F7: secrets
+
+    [Fact]
+    public async Task AgentSecret_ReadsThePluginNamespace_NeverTheAgentsOwnSecrets()
+    {
+        var environment = new Dictionary<string, string>
+        {
+            ["HEIMDALL_AGENT_KEY"] = "agent-key-value",
+            ["HEIMDALL_TERMINAL_TOKEN"] = "kiosk-token-value",
+            ["HEIMDALL_ENCRYPTION_KEY"] = "encryption-key-value",
+            ["HEIMDALL_PLUGIN_SECRET_API_TOKEN"] = "plugin-token-value"
+        };
+        // Policy '*': every secret capability is granted, so only the namespace keeps the agent's secrets out of reach.
+        var rig = NewRig(environment: name => environment.GetValueOrDefault(name));
+        var result = await Run(rig, """
+            local r = {}
+            local v, why = agent.secret('agent-key'); r.agent_key = v or why
+            v, why = agent.secret('terminal-token'); r.terminal = v or why
+            v, why = agent.secret('encryption-key'); r.encryption = v or why
+            v, why = agent.secret('../agent-key'); r.odd = v or why
+            r.own = agent.secret('api-token')
+            return r
+            """, capabilities: new[] { "secret:agent-key", "secret:terminal-token", "secret:encryption-key", "secret:../agent-key", "secret:api-token" });
+        var json = ReturnedJson(result)!;
+        Assert.Contains("not set", json["agent_key"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("not set", json["terminal"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("not set", json["encryption"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("not set", json["odd"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("plugin-token-value", json["own"]!.GetValue<string>());
+
+        Assert.Equal("HEIMDALL_PLUGIN_SECRET_API_TOKEN", LuaPluginSecretProvider.VariableFor("api-token"));
+        Assert.Null(LuaPluginSecretProvider.VariableFor("a/b"));
     }
 
     // ---------------------------------------------------------------- http

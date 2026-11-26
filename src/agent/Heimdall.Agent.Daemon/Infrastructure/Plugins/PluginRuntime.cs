@@ -119,6 +119,38 @@ public sealed class EnvironmentPluginSecretProvider : IPluginSecretProvider
 }
 
 /// <summary>
+/// Secrets of Lua plugins (<c>agent.secret(name)</c>): <c>HEIMDALL_PLUGIN_SECRET_</c> + the name upper-cased with dashes
+/// and dots as underscores (<c>api-token</c> = <c>HEIMDALL_PLUGIN_SECRET_API_TOKEN</c>). A Lua plugin runs inside the
+/// agent, so it must not share the agent's own namespace (<c>HEIMDALL_AGENT_KEY</c>, <c>HEIMDALL_TERMINAL_TOKEN</c> ...;
+/// security review r8 F7). A name with other characters reads nothing.
+/// </summary>
+public sealed class LuaPluginSecretProvider : IPluginSecretProvider
+{
+    public const string Prefix = "HEIMDALL_PLUGIN_SECRET_";
+    private readonly Func<string, string?> _getEnvironmentVariable;
+
+    public LuaPluginSecretProvider(Func<string, string?>? getEnvironmentVariable = null)
+    {
+        _getEnvironmentVariable = getEnvironmentVariable ?? Environment.GetEnvironmentVariable;
+    }
+
+    /// <summary>The variable of <paramref name="name"/>, or null when the name is empty, longer than 64 characters or has other characters than letters, digits, '-', '_' and '.'.</summary>
+    public static string? VariableFor(string name)
+    {
+        string trimmed = name.Trim();
+        if (trimmed.Length is 0 or > 64 || !trimmed.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')) return null;
+        return Prefix + trimmed.ToUpperInvariant().Replace('-', '_').Replace('.', '_');
+    }
+
+    public string? GetSecret(string name)
+    {
+        if (VariableFor(name) is not { } variable) return null;
+        string? value = _getEnvironmentVariable(variable);
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+}
+
+/// <summary>
 /// What a plugin instance gets from the agent. Every privileged accessor checks the plugin's effective
 /// capabilities (declared in the manifest and allowed by <c>AllowedPluginCapabilities</c>) first.
 /// </summary>

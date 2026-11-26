@@ -90,7 +90,8 @@ public static class AgentLuaApi
             if (string.IsNullOrWhiteSpace(name)) return LuaApiContext.Refuse("the secret name must be a string");
             string capability = PluginCapabilityNames.Secret + ":" + name.Trim();
             if (!ctx.Allows("agent.secret", capability)) return LuaApiContext.Denied(capability);
-            string? value = ctx.Plugin.GetSecret(name.Trim());
+            // The plugins' own namespace (HEIMDALL_PLUGIN_SECRET_<NAME>), not the agent's HEIMDALL_<NAME> (security review r8 F7).
+            string? value = ctx.Services.Secrets.GetSecret(name.Trim());
             return value == null ? LuaApiContext.Refuse($"secret '{name}' is not set on this agent") : DynValue.NewString(value);
         }, "agent.secret");
 

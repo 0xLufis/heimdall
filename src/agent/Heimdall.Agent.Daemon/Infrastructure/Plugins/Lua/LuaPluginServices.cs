@@ -48,6 +48,12 @@ public sealed class LuaPluginServices
     public IReadOnlyList<string> ProtectedDirectories { get; init; } = Array.Empty<string>();
 
     /// <summary>
+    /// Where <c>agent.secret(name)</c> reads: the Lua plugins' own namespace <c>HEIMDALL_PLUGIN_SECRET_&lt;NAME&gt;</c>, never
+    /// the agent's own <c>HEIMDALL_*</c> secrets (agent key, encryption key, local API key, the kiosk terminal token).
+    /// </summary>
+    public IPluginSecretProvider Secrets { get; init; } = new LuaPluginSecretProvider();
+
+    /// <summary>
     /// Builds the handler of one <c>http.request</c>: <c>loopbackOnly</c> = connect to loopback addresses only. Null = the
     /// default <see cref="LuaHttpHandlers.Create"/> (tests replace it).
     /// </summary>

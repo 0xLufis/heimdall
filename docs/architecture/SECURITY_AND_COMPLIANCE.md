@@ -654,6 +654,9 @@ OS confinement, so the agent's checks are the only boundary. After the security 
   system's directories stay closed even inside a granted scope unless the policy names a directory inside them; the
   agent's own directories stay closed always; no link is followed from the volume root on. The plugin status says
   `applied: false` for its confinement. Rules: `docs/api/LUA_AGENT_API.md` 4.10.
+* **Secrets** (F7): `agent.secret(name)` reads `HEIMDALL_PLUGIN_SECRET_<NAME>`, a namespace of its own; the agent's
+  keys and the kiosk terminal token (`HEIMDALL_TERMINAL_TOKEN`, granted by the default policy entry
+  `secret:terminal-token` for the built-in kiosk plugin) are never returned to a Lua plugin.
 
 ## 12. Direct Browser Access to the Backend: Module Gating and Cross-Site Requests
 

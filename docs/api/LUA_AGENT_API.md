@@ -100,7 +100,7 @@ Information (rate-limited like `log.info`).
 | --- | --- | --- | --- | --- |
 | `agent.info()` | | `{ id, hostname, version, os, os_description, architecture, environment, plugin = { id, version, kind, runtime }, clock = { utc, unix, uptime_s } }` | never | none |
 | `agent.config([key])` | `key`: a configuration property name (case-insensitive) | the plugin's effective configuration value for `key` (schema defaults merged with `Plugins.<id>.Configuration`), or the whole table without a key | `key` is not a string; `'<key>' is not set` | none |
-| `agent.secret(name)` | `name`, e.g. `terminal-token` | the named agent secret: `HEIMDALL_<NAME>` from the agent's environment (upper case, dashes as underscores) | not granted; not set on this agent | `secret:<name>` |
+| `agent.secret(name)` | `name`, e.g. `api-token` (letters, digits, `-`, `_`, `.`; at most 64 characters) | the named plugin secret: `HEIMDALL_PLUGIN_SECRET_<NAME>` from the agent's environment (upper case, dashes and dots as underscores) | not granted; not set on this agent (or not a valid name) | `secret:<name>` |
 | `agent.capabilities()` | | array of the granted capabilities (declared and allowed), sorted | never | none |
 | `agent.has(capability)` | | `true` when the granted capabilities cover `capability` (a scoped one included); never logs | never (`false`) | none |
 
@@ -108,6 +108,11 @@ Information (rate-limited like `log.info`).
   `Linux`, `MacOS` or `Unknown`; `architecture` e.g. `x64`, `arm64`; `environment` the agent's `Environment`
   (`Production` ...); `clock.unix` Unix seconds with milliseconds; `uptime_s` seconds since the agent process started
   (`nil` when the platform does not say).
+* `agent.secret` reads the **plugin secrets' own namespace** `HEIMDALL_PLUGIN_SECRET_*`, never the agent's own
+  `HEIMDALL_*` variables (agent key, encryption key, local API and extension keys, the kiosk terminal token
+  `HEIMDALL_TERMINAL_TOKEN`): `agent.secret('terminal-token')` reads `HEIMDALL_PLUGIN_SECRET_TERMINAL_TOKEN`. Set a
+  secret for Lua plugins in the agent's service environment under that prefix. (Until security review r8 F7 it read
+  `HEIMDALL_<NAME>`, which let any plugin granted `secret:terminal-token`, a default policy entry, read the kiosk token.)
 * `agent.config` includes secret configuration values (a property with `secret: true`): the plugin's own settings are
   its own, exactly as a process plugin reads them from `HEIMDALL_PLUGIN_CONFIG_FILE`. Do not log them.
 
