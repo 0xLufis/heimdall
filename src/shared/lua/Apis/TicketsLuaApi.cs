@@ -133,7 +133,8 @@ public class TicketsLuaApi
             createOpts["machine_id"] = machineId;
             createOpts["priority"] = priority;
             createOpts["issue_type"] = "Maintenance";
-            createOpts["assigned_to"] = assignedGroup ?? "Maintenance Team";
+            // An assignee is a user of the ticket's organisation (security review r10 A3-6); none: unassigned.
+            if (assignedGroup != null) createOpts["assigned_to"] = assignedGroup;
 
             return CreateTicketInternal(script, createOpts);
         });

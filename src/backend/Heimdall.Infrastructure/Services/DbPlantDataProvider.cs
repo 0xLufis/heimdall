@@ -568,34 +568,38 @@ public class DbPlantDataProvider : ILuaPlantDataProvider, ILuaWriteAccessCheck
         {
             throw new LuaAccessDeniedException(_access!.Refusals[^1]);
         }
+        // The REST rule for the assignee (security review r10 A3-6): an existing user, a member of the ticket's organisation.
+        if (!await TicketAssignees.MayBeAssignedAsync(_context, ticket.AssignedTo, ticket.OrganizationId, cancellationToken))
+        {
+            var reason = $"tickets.create refused: assigned_to '{ticket.AssignedTo}' is not a known user of the ticket's organisation.";
+            _access?.Refusals.Add(reason);
+            throw new LuaAccessDeniedException(reason);
+        }
         return await _ticketRepository.CreateAsync(ticket);
     }
 
     public async Task<bool> UpdateTicketStatusAsync(Guid ticketId, string status, string? notes = null, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(status)) return false;
+        // Only the canonical statuses, as on REST (security review r10 A3-6: any string was stored, outside filters, KPIs
+        // and the closure gate's comparison); a status change goes through the repository's status rule, which records
+        // it in the ticket's history with the run-as user and applies the timing fields and the closure gate.
+        var canonical = TicketStatuses.Canonical(status);
+        if (canonical == null) return false;
         var ticket = await _ticketRepository.GetByIdAsync(ticketId);
         if (ticket == null) return false;
         if (OutsideTargets(ticket.MachineId, "tickets.set_status")) return false;
         if (Denied(LuaAccessRights.TicketsWrite, ticket.OrganizationId, "tickets.set_status")) return false;
-
-        ticket.Status = status;
-        if (!string.IsNullOrEmpty(notes))
-        {
-            ticket.Description = $"{ticket.Description}\n[Status Updated to {status}]: {notes}";
-        }
-        if (status == "Closed" || status == "Resolved")
-        {
-            ticket.ResolvedAt = DateTimeOffset.UtcNow;
-        }
-        else if (status == "InProgress" && !ticket.StartedAt.HasValue)
-        {
-            ticket.StartedAt = DateTimeOffset.UtcNow;
-        }
+        status = canonical;
 
         try
         {
-            await _ticketRepository.UpdateAsync(ticket);
+            var changedBy = _access?.Identity?.UserName is { Length: > 0 } runAs ? runAs : "LuaAutomation";
+            ticket = await _ticketRepository.UpdateStatusAsync(ticketId, status, changedBy) ?? ticket;
+            if (!string.IsNullOrEmpty(notes))
+            {
+                ticket.Description = $"{ticket.Description}\n[Status Updated to {status}]: {notes}";
+                await _ticketRepository.UpdateAsync(ticket);
+            }
         }
         catch (Heimdall.Infrastructure.Repositories.TicketClosureBlockedException ex)
         {

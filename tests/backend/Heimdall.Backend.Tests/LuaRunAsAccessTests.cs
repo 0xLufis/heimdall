@@ -159,6 +159,36 @@ public class LuaRunAsAccessTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task Tickets_FollowTheRestRules_AssigneeOfTheOrganisation_CanonicalStatus_AndAHistoryEntry()
+    {
+        // Security review r10 A3-6: tickets.create{assigned_to=} skipped the r9 A-7 assignee check, and tickets.update_status
+        // stored any string without a history entry.
+        await using var w = await CreateAsync();
+        var foreign = await w.RunAsync((await w.AddScriptAsync("local t = tickets.create({ title = 'x', assigned_to = 'u-lead-b' }) return tostring(t ~= nil)")).Id);
+        Assert.False(foreign.Result.Success);
+        Assert.Contains("assign", foreign.Result.Error, StringComparison.OrdinalIgnoreCase);
+        await using (var db = w.Db())
+        {
+            Assert.Empty(await db.MaintenanceTickets.ToListAsync());
+        }
+        var own = await w.RunAsync((await w.AddScriptAsync("local t = tickets.create({ title = 'y', assigned_to = 'Greta Group Leader' }) return t.id")).Id);
+        Assert.True(own.Result.Success, own.Result.Error);
+        var ticketId = own.Result.ReturnValue;
+
+        var bogus = await w.RunAsync((await w.AddScriptAsync($"return tostring(tickets.update_status('{ticketId}', 'bogus', 'n'))")).Id);
+        Assert.Equal("false", bogus.Result.ReturnValue);
+        var started = await w.RunAsync((await w.AddScriptAsync($"return tostring(tickets.update_status('{ticketId}', 'inprogress', 'on it'))")).Id);
+        Assert.Equal("true", started.Result.ReturnValue);
+        await using (var db = w.Db())
+        {
+            var ticket = await db.MaintenanceTickets.SingleAsync();
+            Assert.Equal("InProgress", ticket.Status);
+            Assert.Contains("\"status\"", ticket.ChangeHistory ?? string.Empty);
+            Assert.Contains("Erin Engineer", ticket.ChangeHistory ?? string.Empty);
+        }
+    }
+
+    [Fact]
     public async Task AScriptWithoutARunAsUser_KeepsTheRestrictedBehaviour()
     {
         await using var w = await CreateAsync();

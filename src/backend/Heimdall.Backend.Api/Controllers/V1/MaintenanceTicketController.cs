@@ -329,18 +329,14 @@ public class MaintenanceTicketController : ControllerBase
     };
 
     /// <summary>
-    /// Whether a user with this id, name or e-mail exists and, for a ticket of an organisation, is a member of it (review
-    /// r9 A-7: a ticket is not assigned to another organisation's people). False when no database factory is available.
+    /// <see cref="TicketAssignees.MayBeAssignedAsync"/>, the rule Lua's <c>tickets.create</c> applies as well (review r9 A-7,
+    /// r10 A3-6). False when no database factory is available.
     /// </summary>
     private async Task<bool> MayBeAssignedAsync(string user, string? organizationId)
     {
         if (_dbContextFactory == null) return false;
         await using var db = await _dbContextFactory.CreateDbContextAsync();
-        var value = user.Trim();
-        var ids = db.AuthUsers.AsNoTracking().Where(u => u.Id == value || u.Name == value || u.Email == value).Select(u => u.Id);
-        return string.IsNullOrEmpty(organizationId)
-            ? await ids.AnyAsync()
-            : await db.AuthMembers.AsNoTracking().AnyAsync(m => m.OrganizationId == organizationId && ids.Contains(m.UserId));
+        return await TicketAssignees.MayBeAssignedAsync(db, user, organizationId);
     }
 
     [HttpPut("{id}")]
