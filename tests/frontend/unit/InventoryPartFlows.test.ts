@@ -34,7 +34,7 @@ vi.mock('~/composables/useRbacPermission', () => ({ useRbacPermission: () => ({ 
 vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: 'a1b2c3d4-0000-4000-8000-000000000001' }, path: '/dashboard/inventory/x', query: {} }), useRouter: () => ({ push: vi.fn() }) }))
 
 const part = (over: Partial<InventoryPart> = {}): InventoryPart => ({
-  id: 'a1b2c3d4-0000-4000-8000-000000000001', customIdentifier: 'UIREV2-NOZ-08', name: 'Dispense nozzle 0.8 mm', category: 'Hardware', subCategory: 'Spare Part',
+  id: 'a1b2c3d4-0000-4000-8000-000000000001', organizationId: 'org-a', customIdentifier: 'UIREV2-NOZ-08', name: 'Dispense nozzle 0.8 mm', category: 'Hardware', subCategory: 'Spare Part',
   trackingType: 'bulk', condition: 'new', operationalState: 'working', manufacturer: { name: 'Unknown' }, location: 'Crib Z', priceEur: 12.5, quantity: 5, minQuantity: 1,
   tags: [], createdAt: '', updatedAt: '', ...over
 } as InventoryPart)
@@ -92,6 +92,17 @@ describe('part page (B2, B3, addendum)', () => {
     expect(wrapper.find('[data-testid="part-state"]').text()).toBe('Scrapped')
     expect(wrapper.find('[data-testid="part-install"]').exists()).toBe(false)
     wrapper.unmount()
+  })
+
+  it('a shared part (no organisation) is read-only: notice, no use, edit, adjust or install', async () => {
+    current = part({ organizationId: null, trackingType: 'serialized', quantity: 1 })
+    const wrapper = await mountPage()
+    expect(wrapper.find('[data-testid="read-only-notice"]').text()).toContain('Shared part (no organisation)')
+    for (const id of ['part-use', 'part-edit', 'part-adjust-stock', 'part-install']) expect(wrapper.find(`[data-testid="${id}"]`).exists()).toBe(false)
+    wrapper.unmount()
+    // The mapper keeps the organisation the backend stored (null = shared).
+    expect(toInventoryPart({ id: 'p', organizationId: null } as any).organizationId).toBeNull()
+    expect(toInventoryPart({ id: 'p', organizationId: 'org-a' } as any).organizationId).toBe('org-a')
   })
 
   it('installs a serialized part on a chosen station through the lifecycle transition', async () => {

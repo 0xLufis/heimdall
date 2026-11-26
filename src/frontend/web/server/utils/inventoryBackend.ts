@@ -72,6 +72,8 @@ export function toInventoryPart(raw: BackendInventoryItem, currency = 'EUR'): In
 
   return {
     id: raw.id,
+    // The owner as stored (null = shared, read-only for organisation users: rowChangeRefusal in the web app).
+    ...(raw.organizationId !== undefined ? { organizationId: raw.organizationId ?? null } : {}),
     customIdentifier: text(raw.name) || raw.id,
     ...(raw.templateId ? { templateUuid: raw.templateId } : {}),
     name: text(raw.displayName) || text(raw.name) || raw.id,

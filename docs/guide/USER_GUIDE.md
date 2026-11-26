@@ -245,6 +245,7 @@ Heimdall delivers an industrial-grade, segmented inventory and provisioning plat
 * **The part page** shows what the registry records: the class it was registered with (*Spare Part (Hardware)*), the price to the cent (12.50 stays *€12,50*), the condition (*New*, *Used*, *Scrapped*, *Obsolete*, *Under repair* ...), manufacturer, supplier and location or *Not set*.
 * **Adjust stock** (bulk parts): add units (a delivery, a count correction) or take units out (booked to a department or project), each with a reason kept in the part's history.
 * **Install on a station** (serialized parts in stock): pick the station; the part then shows it under *Assigned Machine* and the move is in its history. *Dispatch / Use Part* also keeps the station chosen there. Its *Production Line* list is the plant's machine groups.
+* **Shared parts**: a part without an organisation is visible to every organisation but read-only for organisation users: its page says *Read only. Shared part (no organisation) …* and offers *Audit History* only (no use, adjust, install or edit). A platform administrator changes it.
 * *Audit History*, *Edit Asset* and *Use Part* open as side sheets that Escape or a click beside them closes; a save that fails keeps the sheet open with the reason.
 
 ---

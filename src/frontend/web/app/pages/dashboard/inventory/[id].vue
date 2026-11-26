@@ -33,6 +33,8 @@ import { useInventoryLive } from '~/composables/useInventoryLive'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
 import RbacTooltip from '~/components/common/RbacTooltip.vue'
+import ReadOnlyNotice from '~/components/common/ReadOnlyNotice.vue'
+import { useRowWriteAccess } from '~/composables/useRowWriteAccess'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 
 definePageMeta({
@@ -58,6 +60,11 @@ const showAdjustDialog = ref(false)
 const showInstallDialog = ref(false)
 
 /** Bulk stock can be adjusted; a serialized part that is not installed, scrapped or decommissioned can be installed. */
+// A shared part (no organisation) is read-only for organisation users: the backend answers 403 to its update, use,
+// restock, serialize, lifecycle, stock adjustment and installation, so those actions are left out.
+const { refusal } = useRowWriteAccess()
+const readOnlyReason = computed(() => (component.value ? refusal(component.value, 'part') : null))
+
 const canAdjustStock = computed(() => component.value?.trackingType === 'bulk')
 const canInstall = computed(() => {
   const c = component.value
@@ -188,9 +195,11 @@ onMounted(fetchData)
         </Button>
 
         <Button
+          v-if="!readOnlyReason"
           variant="outline"
           size="sm"
           :disabled="!component"
+          data-testid="part-use"
           @click="showUseModal = true"
           class="h-8 text-xs gap-1.5 text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/10 cursor-pointer disabled:opacity-50"
         >
@@ -199,7 +208,7 @@ onMounted(fetchData)
         </Button>
 
         <Button
-          v-if="canAdjustStock"
+          v-if="canAdjustStock && !readOnlyReason"
           variant="outline"
           size="sm"
           @click="showAdjustDialog = true"
@@ -211,7 +220,7 @@ onMounted(fetchData)
         </Button>
 
         <Button
-          v-if="canInstall"
+          v-if="canInstall && !readOnlyReason"
           variant="outline"
           size="sm"
           @click="showInstallDialog = true"
@@ -223,8 +232,10 @@ onMounted(fetchData)
         </Button>
 
         <Button
+          v-if="!readOnlyReason"
           size="sm"
           :disabled="!component"
+          data-testid="part-edit"
           @click="showEditModal = true"
           class="h-8 text-xs gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 font-semibold cursor-pointer disabled:opacity-50"
         >
@@ -239,6 +250,8 @@ onMounted(fetchData)
 
     <!-- Asset Profile Content -->
     <template v-else-if="component">
+      <ReadOnlyNotice v-if="readOnlyReason" :message="readOnlyReason" />
+
       <!-- Top Hero Section -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Main Asset Identity Card -->

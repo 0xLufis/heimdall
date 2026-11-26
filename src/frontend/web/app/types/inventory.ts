@@ -170,6 +170,8 @@ export interface AlternatePartSummary {
 }
 
 export interface InventoryPart {
+  /** Owning organisation as the backend stores it; null = a shared part (read-only for organisation users). */
+  organizationId?: string | null
   id: string // Object UUID
   customIdentifier: string // Human readable e.g. "ID-00104" or "PRT-OP10-01"
   templateId?: string // Linked AssetTemplate ID (catalogue key) if instantiated from template
