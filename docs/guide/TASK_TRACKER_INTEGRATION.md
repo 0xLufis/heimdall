@@ -184,6 +184,10 @@ field empty when editing keeps it.
 * *Project key for new issues* and *Issue type* (default `Task`) if tickets should create issues.
 * *Poll interval* (default 300 s, minimum 60 s).
 * **Test** checks the credentials (`/rest/api/{2|3}/myself`) or reads one issue key you enter.
+  The result line shows the server's answer only: the key, the status and its category, or why it failed.
+* A base URL on a loopback, link-local or private address is refused when saved; the form keeps the
+  server's reason next to *Save*. An on-premise tracker on a private network works once the deployment
+  lists that network in `TaskTrackers:AllowedPrivateNetworks` (`CONFIGURATION_REFERENCE.md` 2).
 
 Heimdall reads an issue with `GET /rest/api/{2|3}/issue/{key}?fields=status,summary,assignee` and maps
 `fields.status.statusCategory.key`: `new` → To do, `indeterminate` → In progress, `done` → Done. The

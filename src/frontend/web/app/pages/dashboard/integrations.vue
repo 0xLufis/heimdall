@@ -63,6 +63,8 @@ const loading = ref(false)
 const loadError = ref<string | null>(null)
 const form = ref<Form | null>(null)
 const saving = ref(false)
+/** The server's refusal of the last save (e.g. an internal address), kept in the form until the next attempt. */
+const saveError = ref<string | null>(null)
 const revealedSecret = ref<{ id: string; secret: string } | null>(null)
 const testKey = ref<Record<string, string>>({})
 const testResult = ref<Record<string, { success: boolean; message: string }>>({})
@@ -87,10 +89,12 @@ async function load() {
 onMounted(() => trackInitialLoad(load()))
 
 function startCreate() {
+  saveError.value = null
   form.value = blankForm()
 }
 
 function startEdit(c: TaskTrackerConnection) {
+  saveError.value = null
   form.value = {
     id: c.id, provider: c.provider, name: c.name, enabled: c.enabled, baseUrl: c.baseUrl ?? '', deployment: c.deployment ?? 'cloud',
     username: c.username ?? '', apiToken: '', defaultProjectKey: c.defaultProjectKey ?? '', defaultIssueType: c.defaultIssueType ?? '',
@@ -125,6 +129,7 @@ async function save() {
   // An empty token field on edit keeps the stored token.
   if (f.apiToken || !f.id) body.apiToken = f.apiToken || undefined
   saving.value = true
+  saveError.value = null
   try {
     if (f.id) {
       const updated = await trackerConnectionsApi.update(f.id, body)
@@ -138,7 +143,8 @@ async function save() {
     }
     form.value = null
   } catch (err) {
-    toast.error(fetchErrorMessage(err, 'The connection could not be saved.'))
+    saveError.value = fetchErrorMessage(err, 'The connection could not be saved.')
+    toast.error(saveError.value)
   } finally {
     saving.value = false
   }
@@ -259,6 +265,10 @@ function when(value: string | null) {
           <label class="space-y-1">
             <span class="text-muted-foreground">Base URL</span>
             <Input v-model="form.baseUrl" class="h-8 text-xs" :placeholder="BASE_URL_PLACEHOLDER[form.provider]" />
+            <span class="block text-2xs text-muted-foreground">
+              Loopback, link-local and private addresses are refused; an on-premise tracker on a private network needs the
+              deployment to list that network (<code>TaskTrackers:AllowedPrivateNetworks</code>).
+            </span>
           </label>
           <template v-if="form.provider === 'jira'">
             <div class="space-y-1">
@@ -324,6 +334,10 @@ function when(value: string | null) {
           <label class="flex items-center gap-1.5"><input v-model="form.webhooksEnabled" type="checkbox"> Receive webhooks</label>
           <label class="flex items-center gap-1.5"><input v-model="form.autoCloseTickets" type="checkbox"> Close Resolved tickets automatically when their tasks are done</label>
         </div>
+        <p v-if="saveError" class="flex items-start gap-1.5 text-xs text-rose-600 dark:text-rose-400" role="alert" data-testid="integration-save-error">
+          <AlertTriangle class="size-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+          {{ saveError }}
+        </p>
         <div class="flex justify-end gap-2">
           <Button variant="ghost" size="sm" class="h-7 text-xs" @click="form = null">Cancel</Button>
           <Button size="sm" class="h-7 text-xs" :disabled="saving || !form.name.trim()" data-testid="integration-save" @click="save">Save</Button>
