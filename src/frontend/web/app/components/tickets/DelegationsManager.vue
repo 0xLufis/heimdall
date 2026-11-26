@@ -627,9 +627,7 @@ async function deleteGroupCluster(groupId: string) {
   groupSubmitting.value = true
   groupError.value = null
   try {
-    await $fetch(`/api/machine-groups/${groupId}`, {
-      method: 'DELETE'
-    })
+    await apiV1(`machinegroup/${encodeURIComponent(groupId)}`, { method: 'DELETE' })
     closeEditGroup()
     await loadGroups()
     toast.success('Machine group cluster deleted')

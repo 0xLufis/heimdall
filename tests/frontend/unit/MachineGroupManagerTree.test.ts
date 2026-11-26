@@ -72,7 +72,7 @@ describe('MachineGroupManager', () => {
     expect(document.body.textContent).toContain('1 sub-group(s) move up one level')
     ;(document.querySelector('[data-testid="confirm-action"]') as HTMLButtonElement).click()
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledWith('/api/machine-groups/sub', { method: 'DELETE' })
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/machinegroup/sub', { method: 'DELETE' })
     wrapper.unmount()
   })
 

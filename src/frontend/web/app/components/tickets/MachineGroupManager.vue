@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { apiV1 } from '~/utils/apiV1'
 import { NativeSelect } from '~/components/ui/native-select'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { ref, computed, onMounted } from 'vue'
@@ -230,7 +231,7 @@ async function confirmDelete() {
   if (!group || isDeleting.value) return
   isDeleting.value = true
   try {
-    await $fetch(`/api/machine-groups/${encodeURIComponent(group.id)}`, { method: 'DELETE' })
+    await apiV1(`machinegroup/${encodeURIComponent(group.id)}`, { method: 'DELETE' })
     await fetchGroups()
     if (selectedGroupId.value === group.id) {
       selectedGroupId.value = null
