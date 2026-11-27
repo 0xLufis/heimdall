@@ -106,7 +106,7 @@
     "blockedBy": "Blocked by (optional)…",
     "noOrgTask": "No task of this organisation",
     "blockerLabel": "Task that has to be done first",
-    "forTicket": "For ticket (optional): number or title…",
+    "forTicket": "For ticket (optional)…",
     "description": "Description (type @ to mention a person, ticket, station, part, task, controller or group)"
   },
   "toast": {

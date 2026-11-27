@@ -103,7 +103,7 @@
     "blockedBy": "Akadályozó feladat (nem kötelező)…",
     "noOrgTask": "Nincs feladata ennek a szervezetnek",
     "blockerLabel": "Előbb elkészítendő feladat",
-    "forTicket": "Hibajegyhez (nem kötelező): szám vagy cím…",
+    "forTicket": "Hibajegyhez (nem kötelező)…",
     "description": "Leírás (@ jellel személyt, hibajegyet, állomást, alkatrészt, feladatot, vezérlőt vagy csoportot említhetsz)"
   },
   "toast": {
