@@ -360,7 +360,11 @@ builder.Services.AddCors(options =>
     });
 });
 
-builder.Services.AddControllers(options => options.Filters.Add<Heimdall.Backend.Api.Security.TenantWriteDeniedExceptionFilter>())
+builder.Services.AddControllers(options =>
+    {
+        options.Filters.Add<Heimdall.Backend.Api.Security.TenantWriteDeniedExceptionFilter>();
+        options.Filters.Add<Heimdall.Backend.Api.Security.ConcurrencyConflictExceptionFilter>();
+    })
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;

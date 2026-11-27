@@ -53,6 +53,57 @@ public class TicketAutoCloseRetractAuditTests
     }
 
     /// <summary>
+    /// Ticket rows carry PostgreSQL's xmin as their concurrency token: of two requests that read the same version,
+    /// the second write fails instead of overwriting the change history the first one extended (it used to drop
+    /// that entry). The request answers 409, and a reload applies the change on top.
+    /// </summary>
+    [PostgresFact]
+    public async Task Postgres_TwoSimultaneousWrites_LoseNoHistoryEntry()
+    {
+        await using var scratch = await ScratchPostgresDatabase.CreateAsync("ticket_row_version", applyMigrations: true);
+        var ticket = new MaintenanceTicket { Title = "Hot line stop", Status = "Open", AssignedTo = "Ada", CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-5) };
+        await using (var db = ScratchPostgresDatabase.Context(scratch.ConnectionString))
+        {
+            db.MaintenanceTickets.Add(ticket);
+            await db.SaveChangesAsync();
+        }
+
+        await using (var first = ScratchPostgresDatabase.Context(scratch.ConnectionString))
+        await using (var second = ScratchPostgresDatabase.Context(scratch.ConnectionString))
+        {
+            Assert.NotNull(await second.MaintenanceTickets.FindAsync(ticket.Id)); // the second request has read the row
+            await new MaintenanceTicketRepository(first).UpdateStatusAsync(ticket.Id, "InProgress", "tech-a");
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => new MaintenanceTicketRepository(second).ReserveAsync(ticket.Id, "Bob", "lead-b"));
+        }
+        await using (var retry = ScratchPostgresDatabase.Context(scratch.ConnectionString))
+        {
+            await new MaintenanceTicketRepository(retry).ReserveAsync(ticket.Id, "Bob", "lead-b");
+        }
+
+        await using var check = ScratchPostgresDatabase.Context(scratch.ConnectionString);
+        var stored = await check.MaintenanceTickets.AsNoTracking().SingleAsync(t => t.Id == ticket.Id);
+        using var history = JsonDocument.Parse(stored.ChangeHistory!);
+        Assert.Equal(new[] { "status", "assignedTo" }, history.RootElement.EnumerateArray().Select(e => e.GetProperty("field").GetString()).ToArray());
+        Assert.Equal(("InProgress", "Bob"), (stored.Status, stored.AssignedTo));
+    }
+
+    [Fact]
+    public void ConcurrencyConflict_IsAnswered409()
+    {
+        var context = new Microsoft.AspNetCore.Mvc.Filters.ExceptionContext(
+            new ActionContext(new DefaultHttpContext(), new Microsoft.AspNetCore.Routing.RouteData(), new Microsoft.AspNetCore.Mvc.Abstractions.ActionDescriptor()),
+            new System.Collections.Generic.List<Microsoft.AspNetCore.Mvc.Filters.IFilterMetadata>())
+        {
+            Exception = new DbUpdateConcurrencyException("stale")
+        };
+        new Heimdall.Backend.Api.Security.ConcurrencyConflictExceptionFilter().OnException(context);
+        Assert.True(context.ExceptionHandled);
+        var answer = Assert.IsType<ObjectResult>(context.Result);
+        Assert.Equal(StatusCodes.Status409Conflict, answer.StatusCode);
+        Assert.Equal(Heimdall.Contracts.Errors.ErrorCode.ConcurrencyConflict, Assert.IsType<Heimdall.Contracts.Errors.ApiError>(answer.Value).Code);
+    }
+
+    /// <summary>
     /// A repeated "fault cleared" on a closed ticket (a retried command, a second PLC edge) changes nothing: no
     /// second history entry or comment, and ResolvedAt (MTTR) stays.
     /// </summary>

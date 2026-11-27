@@ -10,6 +10,10 @@ internal sealed class MaintenanceTicketConfiguration : IEntityTypeConfiguration<
     {
         builder.ToTable("maintenance_tickets");
         builder.HasKey(e => e.Id);
+        // Optimistic concurrency on PostgreSQL's xmin system column (no column of our own, nothing to migrate):
+        // the change history is one JSON text read, extended and written back, so two simultaneous writes used to
+        // lose one entry. A stale write now fails (DbUpdateConcurrencyException, answered 409) instead.
+        builder.Property<uint>("xmin").IsRowVersion();
 
         builder.Property(e => e.Metadata).HasColumnType("jsonb");
         builder.HasIndex(e => e.Metadata).HasMethod("gin");
