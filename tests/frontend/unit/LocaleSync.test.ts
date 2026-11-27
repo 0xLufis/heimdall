@@ -96,7 +96,7 @@ function hardcodedTemplateText(source: string): string[] {
     if (left.length) found.push(text.trim().replace(/\s+/g, ' ').slice(0, 80))
   }
   const stripped = template.replace(/<!--[\s\S]*?-->/g, '').replace(/&[a-z]+;|&#\d+;/g, ' ')
-  for (const m of stripped.matchAll(/\s(?:placeholder|title|label|aria-label|alt|description|empty-text|tooltip)="([^"]*)"/g)) check(m[1]!)
+  for (const m of stripped.matchAll(/\s(?:placeholder|title|label|aria-label|alt|description|empty-text|empty|tooltip|caption|entity|noun|next-step|back-label|subtitle|hint|confirm-label|cancel-label)="([^"]*)"/g)) check(m[1]!)
   const textOnly = stripped
     .replace(/\{\{[\s\S]*?\}\}/g, ' ')
     .replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, '\n') // a tag, also with `>` inside a quoted attribute
@@ -110,6 +110,8 @@ describe('converted files have no hard-coded text', () => {
   it('the guard sees literal words and ignores bindings', () => {
     expect(hardcodedTemplateText('<template><p>Hello</p><b>{{ t(\'a.b\') }}</b><i :title="x">QR</i></template>')).toEqual(['Hello'])
     expect(hardcodedTemplateText('<template><input placeholder="Search parts"></template>')).toEqual(['Search parts'])
+    expect(hardcodedTemplateText('<template><PageState kind="error" entity="supplier" /></template>')).toEqual(['supplier'])
+    expect(hardcodedTemplateText('<template><ListEmptyState noun="parts" :next-step="t(\'a.b\')" /></template>')).toEqual(['parts'])
     expect(hardcodedTemplateText('<template><b :disabled="n > 0" @click="save">{{ t(\'a.b\') }}</b></template>')).toEqual([])
   })
 

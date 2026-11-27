@@ -12,7 +12,7 @@ import { useSidebar } from '~/components/ui/sidebar'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { authClient } from '~/utils/auth-client'
 import { fetchErrorMessage } from '~/utils/fetchError'
-import { NO_MEMBERSHIP_MESSAGE } from '~/utils/firstRun'
+import { noMembershipMessage } from '~/utils/firstRun'
 
 interface Membership { id: string; name: string }
 
@@ -91,7 +91,7 @@ async function pick(org: Membership) {
             Your organisations could not be loaded.
           </DropdownMenuItem>
           <DropdownMenuItem v-else-if="memberships.length === 0" disabled class="p-2 text-xs whitespace-normal" data-testid="org-switcher-none">
-            {{ NO_MEMBERSHIP_MESSAGE }}
+            {{ noMembershipMessage() }}
           </DropdownMenuItem>
           <DropdownMenuItem
             v-for="org in memberships"

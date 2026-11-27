@@ -4,6 +4,10 @@ import { HEIMDALL_ROLES, roleLabel } from '~/utils/roles'
 import { localizedRoleLabel } from '~/utils/roleDisplay'
 import { localizedStoredTargetLabel, localizedTargetLabel, targetLabel } from '~/utils/escalationMatrix'
 import en from '~/locales/en/common.json'
+import { mount } from '@vue/test-utils'
+import PageState from '~/components/common/PageState.vue'
+import { historyNoteText, historyValueText, ticketTimeline } from '~/utils/ticketHistory'
+import { emptyListCopy, noMembershipMessage } from '~/utils/firstRun'
 
 /**
  * Texts shared by several translated areas: role names and the escalation targets the server composes from a role
@@ -57,5 +61,44 @@ describe('escalation targets composed from a role follow the language', () => {
     expect(localizedTargetLabel('Role', 'shift_leader', 'Shift leader')).toBe('Shift leader')
     expect(localizedTargetLabel('Role', 'shift_leader', '')).toBe('Shift Leader')
     expect(targetLabel({ kind: 'DedicatedEngineer', value: null, label: null })).toBe('Responsible engineer')
+  })
+})
+
+describe('ticket history entries the backend writes as fixed sentences follow the language', () => {
+  const ticket = (changeHistory: NonNullable<Parameters<typeof ticketTimeline>[0]['changeHistory']>) =>
+    ticketTimeline({ createdAt: '2026-11-27T08:00:00Z', changeHistory })
+  const titles = (entries: ReturnType<typeof ticketTimeline>) => entries.flatMap(e => (e.kind === 'event' ? [[e.title, e.detail]] : []))
+
+  it('in Hungarian, and server free text stays as stored', () => {
+    useAppI18n().setLocale('hu')
+    expect(historyNoteText('status', 'Resolved with closing note')).toBe('Megoldva lezáró jegyzettel')
+    expect(historyNoteText('closingNoteRootCause', 'Closing note amended')).toBe('Lezáró jegyzet kiegészítve')
+    expect(historyNoteText('assignedTo', 'Handed over')).toBe('Átadva')
+    expect(historyNoteText('status', 'Picked up via station QR code')).toBe('Picked up via station QR code')
+    expect(historyValueText(true)).toBe('Igen')
+    expect(historyValueText('not blocking')).toBe('nem akadályozza')
+    const entries = titles(ticket([
+      { id: 'a', timestamp: '2026-11-27T09:00:00Z', field: 'escalationAcknowledged', oldValue: null, newValue: 'L2', note: 'Escalation L2 acknowledged: work picked up' },
+      { id: 'b', timestamp: '2026-11-27T10:00:00Z', field: 'isEscalated', oldValue: false, newValue: true, note: 'Escalated to dedicated engineer (parallel work)' }
+    ]))
+    expect(entries).toContainEqual(['L2 eszkaláció nyugtázva: munka elvállalva', null])
+    expect(entries).toContainEqual(['Módosítva – eszkalálva: Nem → Igen', 'Escalated to dedicated engineer (parallel work)'])
+  })
+})
+
+describe('shared page and empty-list states follow the language', () => {
+  it('in Hungarian, with the noun the caller translated', () => {
+    useAppI18n().setLocale('hu')
+    expect(emptyListCopy({ noun: 'alkatrész', hasFilters: true, hasOrganization: true, nextStep: 'x' }).title).toBe('Nincs a szűrőknek megfelelő alkatrész.')
+    expect(emptyListCopy({ noun: 'alkatrész', hasFilters: false, hasOrganization: true, nextStep: 'x' }).title).toBe('Még nincs alkatrész.')
+    expect(noMembershipMessage()).toMatch(/^Még nem vagy tagja/)
+  })
+
+  it('PageState in Hungarian', () => {
+    useAppI18n().setLocale('hu')
+    const w = mount(PageState, { props: { kind: 'not-found', entity: 'beszállító', reference: 'S-1', backTo: '/x' }, global: { stubs: { NuxtLink: { template: '<a><slot /></a>' } } } })
+    expect(w.text()).toContain('Nem található ilyen beszállító')
+    expect(w.text()).toContain('„S-1”')
+    expect(w.text()).toContain('Vissza a listához')
   })
 })

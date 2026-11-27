@@ -94,5 +94,23 @@
     "operator": "Operator",
     "manager": "Plant Operations Manager",
     "user": "User"
+  },
+  "empty": {
+    "filtered": "No {noun} match the current filters.",
+    "filteredHint": "Clear the search or filters to see all of them.",
+    "noneToShow": "No {noun} to show.",
+    "noneYet": "No {noun} yet.",
+    "noMembership": "You are not a member of an organisation yet: ask an administrator to add you."
+  },
+  "pageState": {
+    "record": "record",
+    "notFound": "No {entity} found",
+    "forbidden": "You do not have access to this {entity}",
+    "error": "Could not load the {entity}",
+    "notFoundReference": "Nothing is registered under \"{reference}\". It may have been removed, or it belongs to another organisation.",
+    "notFoundText": "It may have been removed, or it belongs to another organisation.",
+    "forbiddenText": "Your role does not include this. Ask an administrator if you need it.",
+    "errorText": "The server did not answer. Check the connection and try again.",
+    "back": "Back to the list"
   }
 }

@@ -588,7 +588,7 @@ onInventoryUpdate((change) => {
           <!-- Nothing in the registry yet (new organisation, or none): the next step -->
           <ListEmptyState
             v-if="registryEmpty && layoutMode !== 'schematic'"
-            noun="parts"
+            :noun="t('inventory.page.emptyNoun')"
             :next-step="t('inventory.page.emptyNextStep')"
           >
             <Button as-child size="sm" class="h-8 text-xs"><NuxtLink to="/dashboard/inventory/new">{{ t('inventory.page.intake') }}</NuxtLink></Button>

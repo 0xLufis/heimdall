@@ -80,7 +80,7 @@ const creating = ref(false)
     </PageHeader>
 
     <SkeletonTable v-if="showSkeleton" />
-    <PageState v-else-if="loadError" kind="error" entity="suppliers" :message="loadError" back-to="/dashboard/inventory" :back-label="t('inventory.suppliers.backToInventory')" @retry="refresh" />
+    <PageState v-else-if="loadError" kind="error" :entity="t('inventory.suppliers.entityList')" :message="loadError" back-to="/dashboard/inventory" :back-label="t('inventory.suppliers.backToInventory')" @retry="refresh" />
     <EmptyState
       v-else-if="!suppliers.length"
       :icon="Truck"

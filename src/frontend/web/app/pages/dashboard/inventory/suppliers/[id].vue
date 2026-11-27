@@ -105,8 +105,8 @@ async function remove() {
 <template>
   <div class="space-y-6 pb-12" data-testid="supplier-page">
     <SkeletonPage v-if="showSkeleton" />
-    <PageState v-else-if="loadError" kind="error" entity="supplier" :message="loadError" back-to="/dashboard/inventory/suppliers" :back-label="t('inventory.suppliers.backToSuppliers')" @retry="load" />
-    <PageState v-else-if="loaded && !supplier" kind="not-found" entity="supplier" :reference="supplierId" back-to="/dashboard/inventory/suppliers" :back-label="t('inventory.suppliers.backToSuppliers')" />
+    <PageState v-else-if="loadError" kind="error" :entity="t('inventory.suppliers.entity')" :message="loadError" back-to="/dashboard/inventory/suppliers" :back-label="t('inventory.suppliers.backToSuppliers')" @retry="load" />
+    <PageState v-else-if="loaded && !supplier" kind="not-found" :entity="t('inventory.suppliers.entity')" :reference="supplierId" back-to="/dashboard/inventory/suppliers" :back-label="t('inventory.suppliers.backToSuppliers')" />
     <template v-else-if="supplier">
       <PageHeader :title="supplier.name" :icon="Truck" back-to="/dashboard/inventory/suppliers" :back-label="t('nav.items.suppliers')">
         <template #actions>

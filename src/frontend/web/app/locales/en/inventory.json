@@ -78,7 +78,8 @@
     "noOrganisation": "Your account has no organisation; inventory items cannot be created for it.",
     "notSaved": "The part was not saved.",
     "imported": "Imported into {machine}: {created} new, {updated} updated, {unchanged} unchanged parts.",
-    "theMachine": "the machine"
+    "theMachine": "the machine",
+    "emptyNoun": "parts"
   },
   "rollup": {
     "all": "All Units",
@@ -395,7 +396,9 @@
       "nameRequired": "A name is required.",
       "emailInvalid": "The e-mail address is not valid.",
       "leadTime": "The lead time is a whole number of days from 0 to 3650."
-    }
+    },
+    "entity": "supplier",
+    "entityList": "supplier list"
   },
   "coverage": {
     "covered": "covered",

@@ -93,5 +93,23 @@
     "operator": "Operátor",
     "manager": "Üzemvezető",
     "user": "Felhasználó"
+  },
+  "empty": {
+    "filtered": "Nincs a szűrőknek megfelelő {noun}.",
+    "filteredHint": "Töröld a keresést vagy a szűrőket, hogy mindet lásd.",
+    "noneToShow": "Nincs megjeleníthető {noun}.",
+    "noneYet": "Még nincs {noun}.",
+    "noMembership": "Még nem vagy tagja egyetlen szervezetnek sem: kérd meg egy adminisztrátort, hogy vegyen fel."
+  },
+  "pageState": {
+    "record": "rekord",
+    "notFound": "Nem található ilyen {entity}",
+    "forbidden": "Nincs hozzáférésed ehhez: {entity}",
+    "error": "Nem sikerült betölteni: {entity}",
+    "notFoundReference": "Ezen az azonosítón semmi sincs nyilvántartva: „{reference}”. Lehet, hogy törölték, vagy egy másik szervezethez tartozik.",
+    "notFoundText": "Lehet, hogy törölték, vagy egy másik szervezethez tartozik.",
+    "forbiddenText": "A szerepköröd ezt nem tartalmazza. Ha szükséged van rá, kérd egy adminisztrátortól.",
+    "errorText": "A szerver nem válaszolt. Ellenőrizd a kapcsolatot, és próbáld újra.",
+    "back": "Vissza a listához"
   }
 }

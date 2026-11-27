@@ -78,7 +78,8 @@
     "noOrganisation": "A fiók nem tartozik szervezethez, így nem vehető fel készlettétel.",
     "notSaved": "Az alkatrész mentése nem sikerült.",
     "imported": "Importálva ({machine}): {created} új, {updated} frissített, {unchanged} változatlan alkatrész.",
-    "theMachine": "gép"
+    "theMachine": "gép",
+    "emptyNoun": "alkatrész"
   },
   "rollup": {
     "all": "Összes tétel",
@@ -389,7 +390,9 @@
       "nameRequired": "A név megadása kötelező.",
       "emailInvalid": "Az e-mail-cím nem érvényes.",
       "leadTime": "A szállítási idő 0 és 3650 közötti egész számú nap."
-    }
+    },
+    "entity": "beszállító",
+    "entityList": "beszállítólista"
   },
   "coverage": {
     "covered": "fedezett",
