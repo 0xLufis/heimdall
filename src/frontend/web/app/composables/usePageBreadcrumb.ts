@@ -36,14 +36,23 @@ const titleCase = (segment: string) =>
 
 const ID_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-|^\d+$/i
 
+/** The trail's own words in the current language (the layout passes them from the `nav` messages); English without. */
+export interface BreadcrumbWords {
+  home?: string
+  details?: string
+  /** Names of fixed route words (`new`, `monitor`) that are no sidebar entry. */
+  segments?: Readonly<Record<string, string>>
+}
+
 /** Breadcrumb trail of a path (query and hash are page state, not a level). Vue-free, unit-tested. */
 export function buildBreadcrumbTrail(
   path: string,
   labels: Readonly<Record<string, string>> = {},
-  sectionTitles: Readonly<Record<string, string>> = {}
+  sectionTitles: Readonly<Record<string, string>> = {},
+  words: BreadcrumbWords = {}
 ): BreadcrumbLink[] {
   const clean = (path.split(/[?#]/)[0] || '/')
-  const home: BreadcrumbLink = { title: 'Home', href: '/' }
+  const home: BreadcrumbLink = { title: words.home ?? 'Home', href: '/' }
   if (clean === '/') return [home]
   const segments = clean.split('/').filter(Boolean)
   const trail = segments.map((segment, index) => {
@@ -54,7 +63,9 @@ export function buildBreadcrumbTrail(
       || sectionTitles[href]
       // An id nobody named yet: a neutral word instead of a UUID in the trail.
       // A route word (kebab-case) is title-cased; anything else is a reference and is shown as it is.
-      || (ID_SEGMENT.test(decoded) ? 'Details' : /^[a-z][a-z-]*$/.test(decoded) ? titleCase(decoded) : decoded)
+      || (ID_SEGMENT.test(decoded)
+        ? (words.details ?? 'Details')
+        : /^[a-z][a-z-]*$/.test(decoded) ? (words.segments?.[decoded] ?? titleCase(decoded)) : decoded)
     return { title, href }
   })
   return [home, ...trail]

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, resolveComponent } from 'vue'
 import type { NavGroup, NavLink, NavSectionTitle } from '~/types/nav'
-import { navMenu, navMenuBottom } from '~/constants/menus'
+import { navMenu, navMenuBottom, navSectionHeading } from '~/constants/menus'
+import { useAppI18n } from '~/composables/useAppI18n'
 import { useAppSettings } from '~/composables/useAppSettings'
 import { useAuthSession } from '~/composables/useAuthSession'
 import { useRbacPermission } from '~/composables/useRbacPermission'
@@ -26,6 +27,7 @@ function resolveNavItemComponent(item: NavLink | NavGroup | NavSectionTitle): an
   return resolveComponent('LayoutSidebarNavLink')
 }
 
+const { t } = useAppI18n()
 const { user: authUser, userRole } = useAuthSession()
 const { checkCapability } = useRbacPermission()
 const { isModuleEnabled } = useFeatureFlags()
@@ -122,7 +124,7 @@ const { sidebar } = useAppSettings()
               class="w-full cursor-pointer text-2xs hover:text-sidebar-foreground"
               :disabled="iconRail"
             >
-              <span class="truncate">{{ nav.heading }}</span>
+              <span class="truncate">{{ navSectionHeading(nav, t) }}</span>
               <Icon
                 name="i-lucide-chevron-down"
                 class="ml-auto size-3.5 transition-transform duration-200 motion-reduce:transition-none group-data-[state=closed]/section:-rotate-90"

@@ -1,4 +1,9 @@
+/** A sidebar entry's message key: `nav.items.<key>` holds its name in every language. */
+export type NavItemKey = keyof import('~/locales').Messages['nav']['items']
+
 export interface NavLink {
+  /** Message key of the name (`nav.items.<key>`); `title` is the English name, the one the tests and the launcher match. */
+  key?: NavItemKey
   title: string
   link: string
   icon?: string

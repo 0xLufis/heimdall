@@ -8,7 +8,8 @@ import { useRbacPermission } from '~/composables/useRbacPermission'
 import RbacTooltip from '~/components/common/RbacTooltip.vue'
 import { Lock } from 'lucide-vue-next'
 import { useRoute } from 'vue-router'
-import { navMenu, navMenuBottom } from '~/constants/menus'
+import { navItemTitle, navMenu, navMenuBottom } from '~/constants/menus'
+import { useAppI18n } from '~/composables/useAppI18n'
 import { activeNavLink, collectNavLinks } from '~/composables/useSidebarSections'
 
 const props = withDefaults(defineProps<{
@@ -19,6 +20,8 @@ const props = withDefaults(defineProps<{
 })
 
 const { setOpenMobile } = useSidebar()
+const { t } = useAppI18n()
+const title = computed(() => navItemTitle(props.item, t))
 const { checkCapability } = useRbacPermission()
 
 const isPermitted = computed(() => {
@@ -49,20 +52,20 @@ const isHidden = computed(() => {
       <RbacTooltip
         v-if="!isPermitted"
         :disabled="true"
-        :tooltip="item.requiredTooltip || 'Requires elevated privilege to access this section.'"
+        :tooltip="item.requiredTooltip || t('nav.frame.lockedSection')"
         side="right"
       >
         <div
           class="flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm text-muted-foreground opacity-60 cursor-not-allowed select-none transition-colors"
         >
           <Icon :name="item.icon || ''" class="size-4 shrink-0 text-muted-foreground" />
-          <span class="truncate">{{ item.title }}</span>
+          <span class="truncate">{{ title }}</span>
           <Lock class="ml-auto size-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
         </div>
       </RbacTooltip>
 
       <!-- When permitted: render standard interactive link -->
-      <SidebarMenuButton v-else as-child :tooltip="item.title" :size="size" :data-active="isActive">
+      <SidebarMenuButton v-else as-child :tooltip="title" :size="size" :data-active="isActive">
         <NuxtLink
           :to="item.link"
           :aria-current="isActive ? 'page' : undefined"
@@ -71,7 +74,7 @@ const isHidden = computed(() => {
           @click="setOpenMobile(false)"
         >
           <Icon :name="item.icon || ''" />
-          <span>{{ item.title }}</span>
+          <span>{{ title }}</span>
           <span
             v-if="count"
             class="ml-auto rounded-md bg-amber-500/15 px-1.5 py-0.5 text-xs leading-none tabular-nums text-amber-900 dark:text-amber-200 no-underline group-hover:no-underline"
@@ -79,7 +82,7 @@ const isHidden = computed(() => {
             data-testid="nav-count"
           >{{ count }}<span class="sr-only"> awaiting your approval</span></span>
           <span v-if="item.new" class="rounded-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-1.5 py-0.5 text-xs leading-none no-underline group-hover:no-underline">
-            New
+            {{ t('nav.frame.new') }}
           </span>
         </NuxtLink>
       </SidebarMenuButton>
