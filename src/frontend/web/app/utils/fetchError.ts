@@ -4,6 +4,9 @@
  * plain `Error`. This names the fields those carry, so a catch block reads them with type checking
  * instead of through `any`. Used by the app and, by relative import, by the BFF.
  */
+import { currentAppLocale, translate, type MessageKey, type MessageParams } from '~/composables/useAppI18n'
+
+const tr = (key: MessageKey, params?: MessageParams) => translate(currentAppLocale(), key, params)
 export interface FetchErrorLike {
   message?: string
   name?: string
@@ -64,7 +67,7 @@ export function retryAfterSeconds(caught: unknown): number | null {
 /** "Too many requests. Try again in 12 s." for a 429, from `Retry-After` when present. */
 export function tooManyRequestsMessage(caught: unknown): string {
   const seconds = retryAfterSeconds(caught)
-  return seconds === null ? 'Too many requests. Try again in a moment.' : `Too many requests. Try again in ${seconds} s.`
+  return seconds === null ? tr('common.apiError.tooManyRequests') : tr('common.apiError.tooManyRequestsIn', { seconds })
 }
 
 /**
@@ -93,7 +96,11 @@ export const API_ERROR_CODES = {
  * something else (a ProblemDetails, a BFF error, no body).
  */
 export function apiErrorOf(caught: unknown): ApiErrorBody | undefined {
-  const data = asFetchError(caught).data
+  return apiErrorOfData(asFetchError(caught).data)
+}
+
+/** {@link apiErrorOf} of a response body. */
+export function apiErrorOfData(data: FetchErrorData | null | undefined): ApiErrorBody | undefined {
   if (!data || typeof data !== 'object') return undefined
   const code = data.code ?? data.Code
   const codeName = data.codeName ?? data.CodeName
@@ -104,21 +111,99 @@ export function apiErrorOf(caught: unknown): ApiErrorBody | undefined {
 }
 
 /**
+ * Backend `ErrorCode`s (by `codeName`) the tickets, inventory and kiosk screens can receive, with their text in the
+ * app's languages (`common.apiError.*`). A code listed in {@link GENERIC_ONLY_CODES} is translated only when the
+ * server sent its default message (`ApiError.GetDefaultMessage`); otherwise the server's specific sentence is kept.
+ */
+const API_ERROR_KEYS: Record<string, MessageKey> = {
+  EntityNotFound: 'common.apiError.EntityNotFound',
+  MachineNotFound: 'common.apiError.MachineNotFound',
+  TicketNotFound: 'common.apiError.TicketNotFound',
+  TicketAlreadyClosed: 'common.apiError.TicketAlreadyClosed',
+  DuplicateEntity: 'common.apiError.DuplicateEntity',
+  TicketClosureBlocked: 'common.apiError.TicketClosureBlocked',
+  TaskTrackerUnavailable: 'common.apiError.TaskTrackerUnavailable',
+  CrossOrganizationReference: 'common.apiError.CrossOrganizationReference',
+  TaskBlocked: 'common.apiError.TaskBlocked',
+  TaskDependencyCycle: 'common.apiError.TaskDependencyCycle',
+  ConcurrencyConflict: 'common.apiError.ConcurrencyConflict',
+  TicketNotEscalated: 'common.apiError.TicketNotEscalated',
+  ClosingNoteRequired: 'common.apiError.ClosingNoteRequired',
+  AuthenticationRequired: 'common.apiError.AuthenticationRequired',
+  AccessDenied: 'common.apiError.AccessDenied',
+  RateLimited: 'common.apiError.tooManyRequests'
+}
+
+/** Codes whose server message is often specific (a name, a key): translated only when it is the default text. */
+const GENERIC_ONLY_CODES: Record<string, string> = {
+  EntityNotFound: 'The requested entity was not found.',
+  MachineNotFound: 'Machine / station was not found.',
+  DuplicateEntity: 'An entity with the specified identifier already exists.',
+  TaskTrackerUnavailable: 'The external task tracker could not be reached or refused the request.',
+  CrossOrganizationReference: 'The change would leave references between organisations.',
+  AccessDenied: 'Access denied for the requested operation.'
+}
+
+/**
+ * Fixed sentences the backend sends under a code shared by several reasons (`AccessDenied` for the tenant row rule
+ * of `TenantWriteScope`, `ClosingNoteRequired` for its three cases, `TicketAlreadyClosed` for an acknowledgement):
+ * codes in all but name, mapped by their exact text.
+ */
+const FIXED_MESSAGE_KEYS: Record<string, MessageKey> = {
+  'Global entries (without an organisation) are read-only for organisation users; only platform administrators change them.': 'common.apiError.tenantGlobalRow',
+  'The entry belongs to another organisation.': 'common.apiError.tenantOtherOrganisation',
+  'Your account has no organisation; nothing can be created for it.': 'common.apiError.tenantNoOrganisation',
+  'The ticket has no closing note yet; resolve it with one first.': 'common.apiError.closingNoteMissing',
+  'A ticket is resolved with a closing note (POST /api/v1/tickets/{id}/resolve), not by a status change.': 'common.apiError.closingNoteViaResolve',
+  'The ticket is closed; its escalation cannot be acknowledged.': 'common.apiError.acknowledgeClosed'
+}
+
+/** Keys of the open tasks a closure-gate refusal (`TicketClosureBlocked`, 409) lists. */
+function openTaskKeys(data: FetchErrorData | null | undefined): string[] {
+  const tasks = data?.openTasks ?? data?.OpenTasks
+  if (!Array.isArray(tasks)) return []
+  return tasks.map(t => (t && typeof t === 'object' ? (t as Record<string, unknown>).key ?? (t as Record<string, unknown>).Key : null))
+    .filter((k): k is string => typeof k === 'string' && !!k)
+}
+
+/**
+ * The backend error of a response body in the current language, from its `ErrorCode` (see {@link API_ERROR_KEYS}),
+ * or undefined when the body carries no known code, or the app shows English: English keeps the server's own
+ * sentence, which may be more specific. Callers fall back to the server message.
+ */
+export function translatedApiErrorMessage(data: FetchErrorData | null | undefined): string | undefined {
+  if (currentAppLocale() === 'en') return undefined
+  const apiError = apiErrorOfData(data)
+  if (!apiError) return undefined
+  const fixed = FIXED_MESSAGE_KEYS[apiError.message.trim()]
+  if (fixed) return tr(fixed)
+  if (apiError.codeName === 'TicketClosureBlocked') {
+    const keys = openTaskKeys(data)
+    if (keys.length) return tr(keys.length === 1 ? 'tickets.links.gateOne' : 'tickets.links.gateMany', { count: keys.length, keys: keys.join(', ') })
+  }
+  if (apiError.codeName === 'ModuleDisabled' || apiError.codeName === 'CrossSiteRequestRejected') return guardRefusalText(apiError)
+  const key = API_ERROR_KEYS[apiError.codeName]
+  if (!key) return undefined
+  const generic = GENERIC_ONLY_CODES[apiError.codeName]
+  if (generic !== undefined && apiError.message.trim() && apiError.message.trim() !== generic) return undefined
+  return tr(key)
+}
+
+/**
  * The user-facing wording of the backend's own guards, which a caller's "could not be saved" fallback would hide:
  * a disabled module names the module, a cross-site refusal says what to do. Undefined for any other error.
  */
 export function guardRefusalMessage(caught: unknown): string | undefined {
   const apiError = apiErrorOf(caught)
-  if (!apiError) return undefined
+  return apiError ? guardRefusalText(apiError) : undefined
+}
+
+function guardRefusalText(apiError: ApiErrorBody): string | undefined {
   if (apiError.code === API_ERROR_CODES.ModuleDisabled) {
     const module = apiError.details?.trim()
-    return module
-      ? `The ${module} module is disabled on this Heimdall installation, so this is not available.`
-      : 'The module this belongs to is disabled on this Heimdall installation, so this is not available.'
+    return module ? tr('common.apiError.moduleDisabledNamed', { module }) : tr('common.apiError.moduleDisabled')
   }
-  if (apiError.code === API_ERROR_CODES.CrossSiteRequestRejected) {
-    return 'The server refused the request because it did not come from the Heimdall web app\'s own address. Reload Heimdall from its usual address and try again; if this keeps happening, the reverse proxy\'s forwarding headers need checking (see the production guide).'
-  }
+  if (apiError.code === API_ERROR_CODES.CrossSiteRequestRejected) return tr('common.apiError.crossSiteRejected')
   return undefined
 }
 
@@ -127,7 +212,8 @@ const PAYLOAD_TOO_LARGE = 413
 
 /**
  * The most specific message a failed BFF / backend request carries, or `fallback`: the backend guards' wording
- * ({@link guardRefusalMessage}: a disabled module, a cross-site refusal), a BFF error's `statusMessage`
+ * ({@link guardRefusalMessage}: a disabled module, a cross-site refusal), a known error code in the current language
+ * ({@link translatedApiErrorMessage}; not in English), a BFF error's `statusMessage`
  * (h3 `createError`, how every BFF route fails, `server/utils/backendError.ts`), an `ApiError.message`, an ASP.NET
  * ProblemDetails `detail` / validation message / `title` ({@link problemDetailsMessage}). A rate-limited
  * request (429) always reads as one, with the wait when the response names it, instead of the
@@ -140,6 +226,8 @@ export function fetchErrorMessage(caught: unknown, fallback: string): string {
   if (status === 429) return tooManyRequestsMessage(caught)
   const guard = guardRefusalMessage(caught)
   if (guard) return guard
+  const translated = translatedApiErrorMessage(e.data)
+  if (translated) return translated
   if (status === PAYLOAD_TOO_LARGE && e.data?.message) return e.data.message
   return e.data?.statusMessage || e.data?.message || problemDetailsMessage(e.data) || e.statusMessage || e.message || fallback
 }
@@ -164,13 +252,14 @@ export function problemDetailsMessage(data: FetchErrorData | null | undefined): 
 }
 
 /**
- * The message of a backend error body: `ApiError.message` (camel or PascalCase), a problem document's
+ * The message of a backend error body: its code's text in the current language ({@link translatedApiErrorMessage}),
+ * else `ApiError.message` (camel or PascalCase), a problem document's
  * `detail` / `title`, or `error`; `fallback` when the body has none. The BFF passes it on as the
  * `statusMessage` of the 4xx it relays, so the user reads why the backend refused.
  */
 export function backendErrorMessage(data: FetchErrorData | null | undefined, fallback: string): string {
   const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
-  return text(data?.message) || text(data?.Message) || problemDetailsMessage(data) || text(data?.error) || fallback
+  return translatedApiErrorMessage(data) || text(data?.message) || text(data?.Message) || problemDetailsMessage(data) || text(data?.error) || fallback
 }
 
 /** Client errors that a retry cannot fix (401 a new sign-in, 408 / 429 a later attempt can). */

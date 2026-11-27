@@ -8,6 +8,8 @@ import { mount } from '@vue/test-utils'
 import PageState from '~/components/common/PageState.vue'
 import { historyNoteText, historyValueText, ticketTimeline } from '~/utils/ticketHistory'
 import { emptyListCopy, noMembershipMessage } from '~/utils/firstRun'
+import { backendErrorMessage, fetchErrorMessage } from '~/utils/fetchError'
+import { sharedRowReadOnlyReason } from '~/utils/tenantRows'
 
 /**
  * Texts shared by several translated areas: role names and the escalation targets the server composes from a role
@@ -100,5 +102,34 @@ describe('shared page and empty-list states follow the language', () => {
     expect(w.text()).toContain('Nem található ilyen beszállító')
     expect(w.text()).toContain('„S-1”')
     expect(w.text()).toContain('Vissza a listához')
+  })
+})
+
+describe('backend error codes follow the language', () => {
+  const failure = (status: number, data: Record<string, unknown>) => ({ statusCode: status, data })
+
+  it('in Hungarian, by code, with the server message as fallback', () => {
+    useAppI18n().setLocale('hu')
+    expect(fetchErrorMessage(failure(400, { code: 2013, codeName: 'ClosingNoteRequired', message: 'Required field: Issue.' }), 'x'))
+      .toBe('A hibajegy megoldásához lezáró jegyzet kell, benne a problémával és az azonnali intézkedéssel.')
+    expect(fetchErrorMessage(failure(409, { code: 2013, codeName: 'ClosingNoteRequired', message: 'The ticket has no closing note yet; resolve it with one first.' }), 'x'))
+      .toBe('A hibajegynek még nincs lezáró jegyzete: előbb oldd meg egy jegyzettel.')
+    expect(backendErrorMessage({ code: 2012, codeName: 'TicketNotEscalated', message: 'The ticket has no active escalation.' }, 'x'))
+      .toBe('A hibajegynek nincs nyugtázható aktív eszkalációja.')
+    expect(fetchErrorMessage(failure(409, { code: 2004, codeName: 'TicketAlreadyClosed', message: 'The maintenance ticket is already closed.' }), 'x')).toBe('A hibajegy már le van zárva.')
+    expect(fetchErrorMessage(failure(503, { code: 5004, codeName: 'ModuleDisabled', message: 'm', details: 'Inventory' }), 'x')).toMatch(/^A\(z\) Inventory modul ki van kapcsolva/)
+    expect(fetchErrorMessage(failure(403, { code: 3017, codeName: 'CrossSiteRequestRejected', message: 'm' }), 'x')).toMatch(/^A szerver elutasította a kérést/)
+    expect(fetchErrorMessage(failure(409, { code: 2006, codeName: 'TicketClosureBlocked', message: 'm', openTasks: [{ key: 'MAINT-7' }, { key: 'TASK-000012' }] }), 'x'))
+      .toBe('Várakozás 2 kapcsolódó feladat elkészültére: MAINT-7, TASK-000012.')
+    expect(fetchErrorMessage(failure(403, { code: 3003, codeName: 'AccessDenied', message: 'Global entries (without an organisation) are read-only for organisation users; only platform administrators change them.' }), 'x'))
+      .toMatch(/^A közös \(szervezet nélküli\) bejegyzéseket/)
+    // A specific server sentence under a shared code, and an unknown code, keep the server message.
+    expect(fetchErrorMessage(failure(403, { code: 3003, codeName: 'AccessDenied', message: 'The station is not bound to the calling device.' }), 'x')).toBe('The station is not bound to the calling device.')
+    expect(fetchErrorMessage(failure(400, { code: 1000, codeName: 'InvalidInput', message: 'Title is too long.' }), 'x')).toBe('Title is too long.')
+    expect(sharedRowReadOnlyReason('part')).toMatch(/^Közös alkatrész \(nincs szervezete\)/)
+  })
+
+  it('English keeps the server sentence', () => {
+    expect(fetchErrorMessage(failure(400, { code: 2013, codeName: 'ClosingNoteRequired', message: 'Required field: Issue.' }), 'x')).toBe('Required field: Issue.')
   })
 })

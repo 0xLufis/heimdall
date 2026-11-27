@@ -35,7 +35,8 @@
     "saving": "Mentés…",
     "resultCount": {
       "other": "{count} találat"
-    }
+    },
+    "readOnly": "Csak olvasható."
   },
   "words": {
     "actions": "Műveletek",
@@ -111,5 +112,40 @@
     "forbiddenText": "A szerepköröd ezt nem tartalmazza. Ha szükséged van rá, kérd egy adminisztrátortól.",
     "errorText": "A szerver nem válaszolt. Ellenőrizd a kapcsolatot, és próbáld újra.",
     "back": "Vissza a listához"
+  },
+  "sharedRow": {
+    "ticket": "Közös hibajegy (nincs szervezete): a szervezetek felhasználói csak olvashatják, csak platformadminisztrátor módosíthatja.",
+    "part": "Közös alkatrész (nincs szervezete): a szervezetek felhasználói csak olvashatják, csak platformadminisztrátor módosíthatja.",
+    "station": "Közös állomás (nincs szervezete): a szervezetek felhasználói csak olvashatják, csak platformadminisztrátor módosíthatja.",
+    "clientPc": "Közös kliens PC (nincs szervezete): a szervezetek felhasználói csak olvashatják, csak platformadminisztrátor módosíthatja.",
+    "task": "Közös feladat (nincs szervezete): a szervezetek felhasználói csak olvashatják, csak platformadminisztrátor módosíthatja."
+  },
+  "apiError": {
+    "tooManyRequests": "Túl sok kérés. Próbáld újra egy kicsit később.",
+    "tooManyRequestsIn": "Túl sok kérés. Próbáld újra {seconds} másodperc múlva.",
+    "moduleDisabled": "Az ehhez tartozó modul ki van kapcsolva ezen a Heimdall-telepítésen, ezért ez nem érhető el.",
+    "moduleDisabledNamed": "A(z) {module} modul ki van kapcsolva ezen a Heimdall-telepítésen, ezért ez nem érhető el.",
+    "crossSiteRejected": "A szerver elutasította a kérést, mert nem a Heimdall webalkalmazás saját címéről érkezett. Töltsd be a Heimdallt a megszokott címéről, és próbáld újra; ha ez ismétlődik, a fordított proxy továbbítási fejléceit ellenőrizni kell (lásd az üzemeltetési útmutatót).",
+    "EntityNotFound": "A keresett rekord nem található.",
+    "MachineNotFound": "Az állomás nem található.",
+    "TicketNotFound": "A hibajegy nem található.",
+    "TicketAlreadyClosed": "A hibajegy már le van zárva.",
+    "DuplicateEntity": "Ezzel az azonosítóval már létezik rekord.",
+    "TicketClosureBlocked": "A hibajegy nem zárható le, amíg az akadályozó kapcsolódó feladatok nincsenek kész.",
+    "TaskTrackerUnavailable": "A feladatkezelő nem érhető el, vagy elutasította a kérést.",
+    "CrossOrganizationReference": "A módosítás különböző szervezetek rekordjait kapcsolná össze.",
+    "TaskBlocked": "A feladat nem fejezhető be, amíg az akadályozó feladatai nincsenek kész.",
+    "TaskDependencyCycle": "Ez a függőség kört alkotna.",
+    "ConcurrencyConflict": "Valaki más módosította, mióta betöltötted. Töltsd újra, és végezd el újra a módosítást.",
+    "TicketNotEscalated": "A hibajegynek nincs nyugtázható aktív eszkalációja.",
+    "ClosingNoteRequired": "A hibajegy megoldásához lezáró jegyzet kell, benne a problémával és az azonnali intézkedéssel.",
+    "AuthenticationRequired": "A folytatáshoz jelentkezz be újra.",
+    "AccessDenied": "Ehhez nincs jogosultságod.",
+    "tenantGlobalRow": "A közös (szervezet nélküli) bejegyzéseket a szervezetek felhasználói csak olvashatják; csak platformadminisztrátor módosíthatja őket.",
+    "tenantOtherOrganisation": "A bejegyzés egy másik szervezethez tartozik.",
+    "tenantNoOrganisation": "A fiókodnak nincs szervezete, ezért semmi sem hozható létre hozzá.",
+    "closingNoteMissing": "A hibajegynek még nincs lezáró jegyzete: előbb oldd meg egy jegyzettel.",
+    "closingNoteViaResolve": "A hibajegy lezáró jegyzettel oldható meg, nem állapotváltással.",
+    "acknowledgeClosed": "A hibajegy le van zárva, az eszkalációja már nem nyugtázható."
   }
 }

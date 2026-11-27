@@ -1,3 +1,5 @@
+import { currentAppLocale, translate, type MessageKey } from '~/composables/useAppI18n'
+
 /**
  * Organisation-owned rows (`organizationId`; null = a global, platform-owned row). Tenants see global
  * rows read-only: the backend answers 403 when a tenant changes or deletes one (Lua scripts,
@@ -39,12 +41,20 @@ export function organizationIdOf(raw: unknown): { organizationId?: string | null
 /** The kinds of shared (organisation-less) rows the plant-data pages lock, for the reason text. */
 export type SharedRowKind = 'ticket' | 'part' | 'station' | 'client PC' | 'task'
 
+const SHARED_ROW_KEYS: Record<SharedRowKind, MessageKey> = {
+  'ticket': 'common.sharedRow.ticket',
+  'part': 'common.sharedRow.part',
+  'station': 'common.sharedRow.station',
+  'client PC': 'common.sharedRow.clientPc',
+  'task': 'common.sharedRow.task'
+}
+
 /**
  * Why an organisation user may not change a shared row of `kind`: one sentence naming who may (shown by
- * `ReadOnlyNotice` and as the tooltip of the locked controls).
+ * `ReadOnlyNotice` and as the tooltip of the locked controls), in the current language.
  */
 export function sharedRowReadOnlyReason(kind: SharedRowKind): string {
-  return `Shared ${kind} (no organisation): read-only for organisation users, only platform administrators change it.`
+  return translate(currentAppLocale(), SHARED_ROW_KEYS[kind])
 }
 
 /**

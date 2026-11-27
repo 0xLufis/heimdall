@@ -36,7 +36,8 @@
     "resultCount": {
       "one": "{count} result",
       "other": "{count} results"
-    }
+    },
+    "readOnly": "Read only."
   },
   "words": {
     "actions": "Actions",
@@ -112,5 +113,40 @@
     "forbiddenText": "Your role does not include this. Ask an administrator if you need it.",
     "errorText": "The server did not answer. Check the connection and try again.",
     "back": "Back to the list"
+  },
+  "sharedRow": {
+    "ticket": "Shared ticket (no organisation): read-only for organisation users, only platform administrators change it.",
+    "part": "Shared part (no organisation): read-only for organisation users, only platform administrators change it.",
+    "station": "Shared station (no organisation): read-only for organisation users, only platform administrators change it.",
+    "clientPc": "Shared client PC (no organisation): read-only for organisation users, only platform administrators change it.",
+    "task": "Shared task (no organisation): read-only for organisation users, only platform administrators change it."
+  },
+  "apiError": {
+    "tooManyRequests": "Too many requests. Try again in a moment.",
+    "tooManyRequestsIn": "Too many requests. Try again in {seconds} s.",
+    "moduleDisabled": "The module this belongs to is disabled on this Heimdall installation, so this is not available.",
+    "moduleDisabledNamed": "The {module} module is disabled on this Heimdall installation, so this is not available.",
+    "crossSiteRejected": "The server refused the request because it did not come from the Heimdall web app's own address. Reload Heimdall from its usual address and try again; if this keeps happening, the reverse proxy's forwarding headers need checking (see the production guide).",
+    "EntityNotFound": "The requested record was not found.",
+    "MachineNotFound": "The station was not found.",
+    "TicketNotFound": "The ticket was not found.",
+    "TicketAlreadyClosed": "The ticket is already closed.",
+    "DuplicateEntity": "A record with this identifier already exists.",
+    "TicketClosureBlocked": "The ticket cannot be closed while blocking linked tasks are not done.",
+    "TaskTrackerUnavailable": "The task tracker could not be reached or refused the request.",
+    "CrossOrganizationReference": "The change would link records of different organisations.",
+    "TaskBlocked": "The task cannot be done while tasks blocking it are not done.",
+    "TaskDependencyCycle": "The task dependency would form a cycle.",
+    "ConcurrencyConflict": "Someone else changed this since it was loaded. Reload it and apply the change again.",
+    "TicketNotEscalated": "The ticket has no active escalation to acknowledge.",
+    "ClosingNoteRequired": "Resolving a ticket needs a closing note with the issue and the immediate action.",
+    "AuthenticationRequired": "Sign in again to continue.",
+    "AccessDenied": "You are not allowed to do this.",
+    "tenantGlobalRow": "Shared entries (without an organisation) are read-only for organisation users; only platform administrators change them.",
+    "tenantOtherOrganisation": "The entry belongs to another organisation.",
+    "tenantNoOrganisation": "Your account has no organisation; nothing can be created for it.",
+    "closingNoteMissing": "The ticket has no closing note yet; resolve it with one first.",
+    "closingNoteViaResolve": "A ticket is resolved with a closing note, not by a status change.",
+    "acknowledgeClosed": "The ticket is closed; its escalation cannot be acknowledged."
   }
 }
