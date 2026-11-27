@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import type { MachineDocumentImportPayload, MachineDocumentImportResult, MachineImportAction } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 /**
  * Machine document import (ChatGPT / LLM JSON, BOM text) into the backend inventory, in two steps:
@@ -24,6 +25,9 @@ import { usePartsInventory } from '~/composables/usePartsInventory'
  * one entered here) or a new machine. The backend matches parts by external id (the BFF derives stable
  * part ids from the document), so importing the same document again updates instead of duplicating.
  */
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 const props = defineProps<{
   open: boolean
@@ -190,7 +194,7 @@ const payload = (dryRun: boolean): MachineDocumentImportPayload => ({
 
 const errorText = (err: any) => {
   const data = err?.data?.data
-  return [err?.data?.statusMessage || err?.statusMessage || err?.message, data?.details].filter(Boolean).join(': ') || 'The machine import failed.'
+  return [err?.data?.statusMessage || err?.statusMessage || err?.message, data?.details].filter(Boolean).join(': ') || t('inventory.import.failed')
 }
 
 const handlePreview = async () => {
@@ -227,9 +231,9 @@ const previewMachine = computed(() => preview.value?.machines?.[0] ?? null)
 const targetSummary = computed(() => {
   const m = previewMachine.value
   if (!m) return ''
-  if (!m.matchedBy) return 'New machine: it is created with this external id.'
-  const how = m.matchedBy === 'MachineId' ? 'Existing machine (selected)' : 'Existing machine (found by external id)'
-  return m.externalIdAdopted ? `${how}: it takes the external id ${m.externalId}.` : `${how}.`
+  if (!m.matchedBy) return t('inventory.import.summaryNew')
+  const how = m.matchedBy === 'MachineId' ? t('inventory.import.summarySelected') : t('inventory.import.summaryFound')
+  return m.externalIdAdopted ? t('inventory.import.summaryAdopts', { how, externalId: m.externalId ?? '' }) : `${how}.`
 })
 const changeCount = computed(() => {
   const p = preview.value
@@ -253,14 +257,14 @@ const actionClass = (action: MachineImportAction | string) =>
         <div>
           <div class="flex items-center gap-2">
             <h2 class="text-base font-semibold text-foreground">
-              Machine Document Import (AI / ChatGPT)
+              {{ t('inventory.import.title') }}
             </h2>
             <span class="px-2 py-0.5 rounded text-xs font-mono bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
-              ChatGPT JSON & BOM
+              {{ t('inventory.import.badge') }}
             </span>
           </div>
           <p class="text-xs text-muted-foreground mt-0.5">
-            Import a machine's parts (with modular sub-components) from vendor documents and LLM BOM transcripts; preview first
+            {{ t('inventory.import.subtitle') }}
           </p>
         </div>
       </div>
@@ -268,7 +272,7 @@ const actionClass = (action: MachineImportAction | string) =>
         type="button"
         @click="emit('update:open', false)"
         class="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-        aria-label="Close machine import"
+        :aria-label="t('inventory.import.close')"
       >
         <X class="size-5" />
       </button>
@@ -281,9 +285,9 @@ const actionClass = (action: MachineImportAction | string) =>
         <div class="flex items-center justify-between gap-2">
           <Label class="text-xs font-semibold text-foreground flex items-center gap-1.5">
             <Layers class="size-3.5 text-primary" />
-            <span>Target Machine</span>
+            <span>{{ t('inventory.import.target') }}</span>
           </Label>
-          <div class="inline-flex rounded-md border border-border p-0.5 text-xs" role="radiogroup" aria-label="Target machine">
+          <div class="inline-flex rounded-md border border-border p-0.5 text-xs" role="radiogroup" :aria-label="t('inventory.import.targetAria')">
             <button
               v-for="mode in (['existing', 'new'] as const)"
               :key="mode"
@@ -295,7 +299,7 @@ const actionClass = (action: MachineImportAction | string) =>
               :class="targetMode === mode ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
               @click="setMode(mode)"
             >
-              {{ mode === 'existing' ? 'Existing machine' : 'New machine' }}
+              {{ mode === 'existing' ? t('inventory.import.existing') : t('inventory.import.new') }}
             </button>
           </div>
         </div>
@@ -305,10 +309,10 @@ const actionClass = (action: MachineImportAction | string) =>
             <div class="min-w-0">
               <div class="font-semibold text-foreground truncate">{{ selectedMachine.name }}</div>
               <div class="text-2xs font-mono text-muted-foreground truncate">
-                {{ selectedMachine.externalId ? `external id ${selectedMachine.externalId}` : 'no external id yet: it takes the one below' }}
+                {{ selectedMachine.externalId ? t('inventory.import.externalId', { id: selectedMachine.externalId }) : t('inventory.import.noExternalIdYet') }}
               </div>
             </div>
-            <Button type="button" variant="ghost" size="sm" class="h-6 text-xs cursor-pointer" @click="selectedMachineId = null">Change</Button>
+            <Button type="button" variant="ghost" size="sm" class="h-6 text-xs cursor-pointer" @click="selectedMachineId = null">{{ t('inventory.import.change') }}</Button>
           </div>
           <template v-else>
             <div class="relative">
@@ -316,7 +320,7 @@ const actionClass = (action: MachineImportAction | string) =>
               <input
                 v-model="machineQuery"
                 data-testid="machine-import-search"
-                placeholder="Search machines by name, identifier or external id"
+                :placeholder="t('inventory.import.searchPlaceholder')"
                 class="w-full h-8 pl-8 pr-2.5 rounded-md bg-background border border-border text-xs"
               />
             </div>
@@ -329,17 +333,17 @@ const actionClass = (action: MachineImportAction | string) =>
                   @click="pickMachine(m)"
                 >
                   <span class="truncate text-foreground">{{ m.name }}</span>
-                  <span class="text-2xs font-mono text-muted-foreground shrink-0">{{ m.externalId || 'no external id' }}</span>
+                  <span class="text-2xs font-mono text-muted-foreground shrink-0">{{ m.externalId || t('inventory.import.noExternalId') }}</span>
                 </button>
               </li>
-              <li v-if="machineMatches.length === 0" class="text-2xs text-muted-foreground italic px-1">No machine matches "{{ machineQuery }}".</li>
+              <li v-if="machineMatches.length === 0" class="text-2xs text-muted-foreground italic px-1">{{ t('inventory.import.noMatch', { query: machineQuery }) }}</li>
             </ul>
           </template>
           <input
             v-if="selectedMachine && !selectedMachine.externalId"
             v-model="externalIdInput"
             data-testid="machine-import-external-id"
-            placeholder="External id (ERP / source system), e.g. ERP-4711"
+            :placeholder="t('inventory.import.externalIdPlaceholder')"
             class="w-full h-8 px-2.5 rounded-md bg-background border border-border text-xs font-mono"
           />
         </template>
@@ -348,19 +352,18 @@ const actionClass = (action: MachineImportAction | string) =>
           <input
             v-model="externalIdInput"
             data-testid="machine-import-external-id"
-            placeholder="External id (ERP / source system), e.g. ERP-4711"
+            :placeholder="t('inventory.import.externalIdPlaceholder')"
             class="h-8 px-2.5 rounded-md bg-background border border-border text-xs font-mono"
           />
           <input
             v-model="newMachineName"
             data-testid="machine-import-name"
-            placeholder="Machine name"
+            :placeholder="t('inventory.import.machineName')"
             class="h-8 px-2.5 rounded-md bg-background border border-border text-xs"
           />
         </div>
         <p class="text-2xs text-muted-foreground">
-          Parts are matched by external id: importing the same document into the same machine again updates its parts instead of duplicating them.
-          A machine without an external id keeps the one entered here, so later imports find it by that id.
+          {{ t('inventory.import.matchHint') }}
         </p>
       </div>
 
@@ -368,7 +371,7 @@ const actionClass = (action: MachineImportAction | string) =>
       <div class="space-y-2">
         <div class="flex items-center justify-between">
           <Label class="text-xs font-semibold text-foreground flex items-center gap-1.5">
-            <span>ChatGPT / LLM Response Transcript</span>
+            <span>{{ t('inventory.import.transcript') }}</span>
           </Label>
           <Button
             type="button"
@@ -377,7 +380,7 @@ const actionClass = (action: MachineImportAction | string) =>
             @click="loadSample"
             class="h-6 text-xs text-primary hover:text-primary/80 cursor-pointer"
           >
-            Load Sample IPC & BOM
+            {{ t('inventory.import.loadSample') }}
           </Button>
         </div>
 
@@ -385,7 +388,7 @@ const actionClass = (action: MachineImportAction | string) =>
           v-model="rawContent"
           rows="8"
           class="w-full p-3 font-mono text-xs rounded-lg bg-background border border-border text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary custom-scrollbar"
-          placeholder="Paste ChatGPT output, a JSON parts list or BOM lines (name | manufacturer | quantity | location)..."
+          :placeholder="t('inventory.import.transcriptPlaceholder')"
         />
       </div>
 
@@ -394,7 +397,7 @@ const actionClass = (action: MachineImportAction | string) =>
         <div class="flex items-center justify-between text-xs">
           <div class="flex items-center gap-2 font-semibold text-foreground">
             <FolderTree class="size-4 text-primary" />
-            <span>Parsed Asset Tree Preview ({{ totalExtractedCount }} total items)</span>
+            <span>{{ t('inventory.import.parsed', { count: totalExtractedCount }) }}</span>
           </div>
         </div>
 
@@ -407,7 +410,7 @@ const actionClass = (action: MachineImportAction | string) =>
             <div class="flex items-center justify-between">
               <span class="font-semibold text-foreground">{{ item.name }}</span>
               <span class="font-mono text-2xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                {{ item.category || 'Hardware' }} · {{ item.manufacturer || 'OEM' }}
+                {{ tEnum('inventory.category', item.category || 'Hardware') }} · {{ item.manufacturer || 'OEM' }}
               </span>
             </div>
             <div
@@ -415,7 +418,7 @@ const actionClass = (action: MachineImportAction | string) =>
               class="ml-4 pl-2 border-l-2 border-primary/40 space-y-1 pt-1"
             >
               <div class="text-xs font-semibold text-primary">
-                ↳ Split Modular Child Components ({{ childrenOf(item).length }}):
+                ↳ {{ t('inventory.import.children', { count: childrenOf(item).length }) }}
               </div>
               <div
                 v-for="(child, cIdx) in childrenOf(item)"
@@ -423,7 +426,7 @@ const actionClass = (action: MachineImportAction | string) =>
                 class="flex items-center justify-between text-2xs text-muted-foreground"
               >
                 <span>• {{ child.name }}</span>
-                <span class="font-mono text-xs">{{ child.category || 'Hardware' }}</span>
+                <span class="font-mono text-xs">{{ tEnum('inventory.category', child.category || 'Hardware') }}</span>
               </div>
             </div>
           </div>
@@ -435,10 +438,10 @@ const actionClass = (action: MachineImportAction | string) =>
         <div class="flex items-center justify-between text-xs gap-2">
           <div class="flex items-center gap-2 font-semibold text-foreground">
             <Eye class="size-4 text-primary" />
-            <span>Import Preview (dry run, nothing written)</span>
+            <span>{{ t('inventory.import.previewTitle') }}</span>
           </div>
           <span class="text-2xs font-mono text-muted-foreground">
-            {{ preview.partsCreated }} new · {{ preview.partsUpdated }} updated · {{ preview.partsUnchanged }} unchanged
+            {{ t('inventory.import.previewCounts', { created: preview.partsCreated, updated: preview.partsUpdated, unchanged: preview.partsUnchanged }) }}
           </span>
         </div>
 
@@ -449,7 +452,7 @@ const actionClass = (action: MachineImportAction | string) =>
             <div class="text-2xs text-muted-foreground" data-testid="machine-import-target-summary">{{ targetSummary }}</div>
           </div>
           <span class="text-xs font-bold px-1.5 py-0.5 rounded border" :class="actionClass(previewMachine.action)" data-testid="machine-import-machine-action">
-            {{ previewMachine.action }}
+            {{ tEnum('inventory.import.action', previewMachine.action) }}
           </span>
         </div>
 
@@ -464,17 +467,17 @@ const actionClass = (action: MachineImportAction | string) =>
             <div class="min-w-0">
               <div class="text-foreground truncate">
                 <span v-if="part.parentExternalId" class="text-primary">↳ </span>{{ part.name }}
-                <span class="text-muted-foreground font-mono text-2xs">· {{ part.category }}</span>
+                <span class="text-muted-foreground font-mono text-2xs">· {{ tEnum('inventory.category', part.category) }}</span>
               </div>
               <div class="text-2xs font-mono text-muted-foreground truncate" :title="part.externalId">{{ part.externalId }}</div>
             </div>
             <span class="text-xs font-bold px-1.5 py-0.5 rounded border shrink-0" :class="actionClass(part.action)">
-              {{ part.action }}
+              {{ tEnum('inventory.import.action', part.action) }}
             </span>
           </li>
         </ul>
         <p v-if="changeCount === 0" class="text-2xs text-muted-foreground italic">
-          Everything is already up to date; importing changes nothing.
+          {{ t('inventory.import.upToDate') }}
         </p>
       </div>
 
@@ -494,7 +497,7 @@ const actionClass = (action: MachineImportAction | string) =>
         @click="preview ? (preview = null) : emit('update:open', false)"
         class="text-xs h-8 cursor-pointer"
       >
-        {{ preview ? 'Back' : 'Cancel' }}
+        {{ preview ? t('common.actions.back') : t('common.actions.cancel') }}
       </Button>
       <Button
         v-if="!preview"
@@ -507,7 +510,7 @@ const actionClass = (action: MachineImportAction | string) =>
       >
         <Loader2 v-if="isBusy" class="size-3.5 animate-spin" />
         <Eye v-else class="size-3.5" />
-        <span>Preview Import ({{ totalExtractedCount }} parts)</span>
+        <span>{{ t('inventory.import.previewButton', { count: totalExtractedCount }) }}</span>
       </Button>
       <Button
         v-else
@@ -520,7 +523,7 @@ const actionClass = (action: MachineImportAction | string) =>
       >
         <Loader2 v-if="isBusy" class="size-3.5 animate-spin" />
         <CheckCircle2 v-else class="size-3.5" />
-        <span>Import ({{ changeCount }} changes)</span>
+        <span>{{ t('inventory.import.importButton', { count: changeCount }) }}</span>
       </Button>
     </div>
   </div>

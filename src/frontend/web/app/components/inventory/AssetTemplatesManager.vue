@@ -23,6 +23,10 @@ import type { AssetTemplateDefinition, InventoryPart } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import CreateEditTemplateModal from './CreateEditTemplateModal.vue'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 const props = defineProps<{
   templates: AssetTemplateDefinition[]
@@ -69,17 +73,17 @@ const confirmDeleteTemplate = async (tmpl: AssetTemplateDefinition) => {
   try {
     await deleteTemplate(tmpl.id)
     confirmingDeleteId.value = null
-    toast.success(`Template "${tmpl.name}" deleted successfully.`)
+    toast.success(t('inventory.templates.deleted', { name: tmpl.name }))
     emit('refresh')
   } catch (caught) {
-    const msg = fetchErrorMessage(caught, 'Failed to delete template.')
+    const msg = fetchErrorMessage(caught, t('inventory.templates.deleteFailed'))
     toast.error(msg)
   }
 }
 
 const onTemplateSaved = (tmpl?: AssetTemplateDefinition) => {
   if (tmpl?.name) {
-    toast.success(`Template "${tmpl.name}" saved successfully.`)
+    toast.success(t('inventory.templates.saved', { name: tmpl.name }))
   }
   emit('refresh')
 }
@@ -120,12 +124,12 @@ const saveEditResell = async () => {
       wearDepreciationPercentage: editWearPercent.value,
       resellPriceOverrideEur: editResellOverride.value
     })
-    toast.success(`Valuation updated for unit ${editingInstance.value.customIdentifier}`)
+    toast.success(t('inventory.templates.valuationUpdated', { unit: editingInstance.value.customIdentifier }))
     editingInstance.value = null
     emit('refresh')
   } catch (caught) {
     const err = asFetchError(caught)
-    toast.error(err?.message || 'Failed to update valuation.')
+    toast.error(err?.message || t('inventory.templates.valuationFailed'))
   }
 }
 
@@ -142,10 +146,10 @@ const getValidSpecs = (specs?: Record<string, any>) => {
       <div>
         <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
           <FolderTree class="size-4 text-primary" />
-          <span>Asset Templates & Serialized Instances Tree</span>
+          <span>{{ t('inventory.templates.title') }}</span>
         </h3>
         <p class="text-xs text-muted-foreground mt-0.5">
-          Templates with inheritance, fixed OEM specifications, identifier sequencing, and instance valuations
+          {{ t('inventory.templates.subtitle') }}
         </p>
       </div>
 
@@ -159,7 +163,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
             :class="activeCategory === 'all' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'"
             class="h-7 px-3 text-xs cursor-pointer"
           >
-            All ({{ templates.length }})
+            {{ t('inventory.templates.allCount', { count: templates.length }) }}
           </Button>
           <Button
             variant="ghost"
@@ -169,7 +173,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
             class="h-7 px-3 text-xs flex items-center gap-1.5 cursor-pointer"
           >
             <Cpu class="size-3" />
-            Hardware
+            {{ tEnum('inventory.category', 'Hardware') }}
           </Button>
           <Button
             variant="ghost"
@@ -179,7 +183,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
             class="h-7 px-3 text-xs flex items-center gap-1.5 cursor-pointer"
           >
             <Code class="size-3" />
-            Software
+            {{ tEnum('inventory.category', 'Software') }}
           </Button>
         </div>
 
@@ -189,7 +193,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
           class="h-8 px-3 text-xs gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 font-semibold cursor-pointer"
         >
           <Plus class="size-3.5" />
-          <span>New Template</span>
+          <span>{{ t('inventory.templates.newTemplate') }}</span>
         </Button>
       </div>
     </div>
@@ -221,7 +225,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                   class="px-2 py-0.5 rounded text-xs font-semibold"
                   :class="tmpl.topLevelCategory === 'Hardware' ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20' : 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20'"
                 >
-                  {{ tmpl.topLevelCategory }}
+                  {{ tEnum('inventory.category', tmpl.topLevelCategory) }}
                 </span>
 
                 <!-- Inherited Template Badge -->
@@ -230,7 +234,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                   class="flex items-center gap-1 px-2 py-0.5 rounded text-2xs font-medium bg-muted text-muted-foreground border border-border"
                 >
                   <GitBranch class="size-3" />
-                  <span>Inherits: {{ getParentTemplateName(tmpl.extendsTemplateId) }}</span>
+                  <span>{{ t('inventory.templates.inherits', { name: getParentTemplateName(tmpl.extendsTemplateId) ?? '' }) }}</span>
                 </span>
 
                 <!-- Identifier Pattern -->
@@ -259,35 +263,35 @@ const getValidSpecs = (specs?: Record<string, any>) => {
           <!-- Fixed Fields & Instances Count -->
           <div class="flex flex-wrap items-center gap-4 text-xs md:text-right shrink-0">
             <div>
-              <div class="text-xs text-muted-foreground font-medium">OEM / Supplier</div>
+              <div class="text-xs text-muted-foreground font-medium">{{ t('inventory.templates.oemSupplier') }}</div>
               <div class="font-medium text-foreground">{{ tmpl.fixedFields.manufacturer }}</div>
             </div>
 
             <div>
-              <div class="text-xs text-muted-foreground font-medium">Base Price</div>
+              <div class="text-xs text-muted-foreground font-medium">{{ t('inventory.templates.basePrice') }}</div>
               <div class="font-mono font-bold text-emerald-600 dark:text-emerald-400">
                 €{{ formatCurrency(tmpl.fixedFields.basePriceEur, 'EUR') }}
               </div>
             </div>
 
             <div>
-              <div class="text-xs text-muted-foreground font-medium">Serialized Units</div>
+              <div class="text-xs text-muted-foreground font-medium">{{ t('inventory.templates.serializedUnits') }}</div>
               <div class="font-mono font-bold text-foreground">
-                {{ tmpl.instances?.length || 0 }} instantiated
+                {{ t('inventory.templates.instantiated', { count: tmpl.instances?.length || 0 }) }}
               </div>
             </div>
 
             <!-- Template Blueprint Actions -->
             <div class="flex items-center gap-1.5 ml-1">
               <div v-if="confirmingDeleteId === tmpl.id" class="flex items-center gap-1 bg-destructive/10 border border-destructive/30 rounded-lg p-1" @click.stop>
-                <span class="text-xs text-destructive font-bold px-1">Delete?</span>
+                <span class="text-xs text-destructive font-bold px-1">{{ t('inventory.templates.deleteQuestion') }}</span>
                 <Button
                   size="sm"
                   variant="destructive"
                   @click.stop="confirmDeleteTemplate(tmpl)"
                   class="h-6 px-2 text-xs font-bold cursor-pointer"
                 >
-                  Confirm
+                  {{ t('common.actions.confirm') }}
                 </Button>
                 <Button
                   size="sm"
@@ -295,7 +299,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                   @click.stop="cancelDeleteTemplate"
                   class="h-6 px-1.5 text-2xs text-muted-foreground hover:text-foreground cursor-pointer"
                 >
-                  Cancel
+                  {{ t('common.actions.cancel') }}
                 </Button>
               </div>
 
@@ -305,17 +309,17 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                   size="sm"
                   @click.stop="openEditTemplate(tmpl)"
                   class="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground border-border bg-card shadow-2xs cursor-pointer"
-                  title="Edit Blueprint Specs & Schema"
+                  :title="t('inventory.templates.editTitle')"
                 >
                   <Edit2 class="size-3 mr-1 text-primary" />
-                  <span>Edit</span>
+                  <span>{{ t('common.actions.edit') }}</span>
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
                   @click.stop="requestDeleteTemplate(tmpl)"
                   class="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
-                  title="Delete Template"
+                  :title="t('inventory.templates.deleteTitle')"
                 >
                   <Trash2 class="size-3.5" />
                 </Button>
@@ -329,24 +333,24 @@ const getValidSpecs = (specs?: Record<string, any>) => {
           <!-- Template Fixed vs Instance Schema Banner -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs p-3 rounded-lg bg-card border border-border">
             <div>
-              <span class="font-semibold text-primary">Fixed Template Specs:</span>
+              <span class="font-semibold text-primary">{{ t('inventory.templates.fixedSpecs') }}</span>
               <div class="mt-1 flex flex-wrap gap-2 text-2xs font-mono text-muted-foreground">
                 <span v-for="[k, v] in getValidSpecs(tmpl.fixedFields?.specs)" :key="k" class="px-1.5 py-0.5 rounded bg-muted border border-border">
                   <span class="text-foreground font-medium">{{ k }}:</span> {{ v }}
                 </span>
                 <span v-if="!getValidSpecs(tmpl.fixedFields?.specs).length" class="text-xs italic text-muted-foreground">
-                  No fixed specs defined
+                  {{ t('inventory.templates.noFixedSpecs') }}
                 </span>
               </div>
             </div>
             <div>
-              <span class="font-semibold text-primary">Instance-Specific Schema Fields:</span>
+              <span class="font-semibold text-primary">{{ t('inventory.templates.instanceFields') }}</span>
               <div class="mt-1 flex flex-wrap gap-2 text-2xs font-mono text-muted-foreground">
                 <span v-for="field in (tmpl.instanceSpecificFieldsSchema || []).filter(f => Boolean(f?.key))" :key="field.key" class="px-1.5 py-0.5 rounded bg-muted border border-border">
                   {{ field.label || field.key }} ({{ field.type }})
                 </span>
                 <span v-if="!(tmpl.instanceSpecificFieldsSchema || []).filter(f => Boolean(f?.key)).length" class="text-xs italic text-muted-foreground">
-                  No dynamic instance fields defined
+                  {{ t('inventory.templates.noInstanceFields') }}
                 </span>
               </div>
             </div>
@@ -356,27 +360,27 @@ const getValidSpecs = (specs?: Record<string, any>) => {
           <div class="space-y-2">
             <div class="text-xs font-semibold text-foreground flex items-center gap-1.5">
               <FolderTree class="size-3.5 text-primary" />
-              <span>Instantiated Units (Quantity fixed to 1 per serialized asset)</span>
+              <span>{{ t('inventory.templates.units') }}</span>
             </div>
 
             <div v-if="tmpl.instances && tmpl.instances.length > 0" class="border border-border rounded-lg overflow-x-auto bg-card">
               <table class="w-full text-xs text-left min-w-[680px]">
                 <thead class="bg-muted/40 text-muted-foreground border-b border-border font-medium">
                   <tr>
-                    <th class="p-2.5">Identifier & Serial</th>
-                    <th class="p-2.5">Condition</th>
-                    <th class="p-2.5">Operational State</th>
-                    <th class="p-2.5">Owner</th>
-                    <th class="p-2.5">Storage / Machine Location</th>
-                    <th class="p-2.5">Wear Math & Resell Price</th>
-                    <th class="p-2.5 text-right">Actions</th>
+                    <th class="p-2.5">{{ t('inventory.templates.colIdentifier') }}</th>
+                    <th class="p-2.5">{{ t('inventory.templates.colCondition') }}</th>
+                    <th class="p-2.5">{{ t('inventory.templates.colOperationalState') }}</th>
+                    <th class="p-2.5">{{ t('inventory.templates.colOwner') }}</th>
+                    <th class="p-2.5">{{ t('inventory.templates.colLocation') }}</th>
+                    <th class="p-2.5">{{ t('inventory.templates.colResell') }}</th>
+                    <th class="p-2.5 text-right">{{ t('common.words.actions') }}</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-border">
                   <tr v-for="inst in tmpl.instances" :key="inst.id" class="hover:bg-muted/20">
                     <td class="p-2.5">
                       <div class="font-mono font-bold text-primary">{{ inst.customIdentifier }}</div>
-                      <div class="font-mono text-2xs text-muted-foreground">{{ inst.serialNumber || 'No SN' }}</div>
+                      <div class="font-mono text-2xs text-muted-foreground">{{ inst.serialNumber || t('inventory.templates.noSerial') }}</div>
                     </td>
                     <td class="p-2.5">
                       <span
@@ -389,7 +393,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                           'bg-rose-500/15 text-rose-600': inst.condition === 'scrap'
                         }"
                       >
-                        {{ inst.condition }}
+                        {{ tEnum('inventory.conditionGrade', inst.condition) }}
                       </span>
                     </td>
                     <td class="p-2.5">
@@ -402,7 +406,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                           'bg-destructive/15 text-destructive': inst.operationalState === 'broken'
                         }"
                       >
-                        {{ inst.operationalState || 'N/A' }}
+                        {{ inst.operationalState ? tEnum('inventory.operationalState', inst.operationalState) : t('inventory.templates.notAvailable') }}
                       </span>
                     </td>
                     <td class="p-2.5">
@@ -419,11 +423,11 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                       <div class="font-mono font-semibold text-foreground">
                         €{{ inst.estimatedResellPriceEur }}
                         <span v-if="inst.wearDepreciationPercentage" class="text-2xs text-muted-foreground font-normal">
-                          (-{{ inst.wearDepreciationPercentage }}% wear)
+                          {{ t('inventory.templates.wear', { percent: inst.wearDepreciationPercentage }) }}
                         </span>
                       </div>
                       <div v-if="inst.resellPriceOverrideEur !== undefined" class="text-xs font-mono text-amber-600">
-                        Manual Override
+                        {{ t('inventory.templates.manualOverride') }}
                       </div>
                     </td>
                     <td class="p-2.5 text-right">
@@ -435,7 +439,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
                         class="h-7 text-2xs gap-1 cursor-pointer text-muted-foreground hover:text-foreground"
                       >
                         <Edit2 class="size-3" />
-                        <span>Valuation</span>
+                        <span>{{ t('inventory.templates.valuation') }}</span>
                       </Button>
                     </td>
                   </tr>
@@ -444,7 +448,7 @@ const getValidSpecs = (specs?: Record<string, any>) => {
             </div>
 
             <div v-else class="p-6 text-center text-xs text-muted-foreground border border-dashed border-border rounded-lg bg-card">
-              No serialized instances currently instantiated for this template. Use "Log Part" to instantiate one.
+              {{ t('inventory.templates.noInstances') }}
             </div>
           </div>
         </div>
@@ -458,12 +462,12 @@ const getValidSpecs = (specs?: Record<string, any>) => {
     >
       <div class="flex items-center justify-between pb-3 border-b border-border">
         <div>
-          <h4 class="text-sm font-bold text-foreground">Adjust Resell Price & Wear Scalar</h4>
+          <h4 class="text-sm font-bold text-foreground">{{ t('inventory.templates.resellTitle') }}</h4>
           <p class="text-xs text-muted-foreground mt-0.5">
-            Unit: {{ editingInstance.customIdentifier }} (Base: €{{ editingInstance.priceEur }})
+            {{ t('inventory.templates.resellUnit', { unit: editingInstance.customIdentifier, price: editingInstance.priceEur }) }}
           </p>
         </div>
-        <button type="button" @click="cancelEditResell" class="p-1 rounded text-muted-foreground hover:text-foreground cursor-pointer">
+        <button type="button" :aria-label="t('common.actions.close')" @click="cancelEditResell" class="p-1 rounded text-muted-foreground hover:text-foreground cursor-pointer">
           <X class="size-4" />
         </button>
       </div>
@@ -472,29 +476,29 @@ const getValidSpecs = (specs?: Record<string, any>) => {
         <div class="space-y-1.5">
           <label class="font-semibold text-foreground flex items-center gap-1.5">
             <Percent class="size-3.5 text-primary" />
-            <span>Wear Depreciation Percentage (0 - 100%)</span>
+            <span>{{ t('inventory.templates.wearLabel') }}</span>
           </label>
           <Input v-model.number="editWearPercent" type="number" min="0" max="100" class="h-9 text-xs font-mono" />
           <p class="text-2xs text-muted-foreground">
-            Calculates resell price via scalar math: basePrice * (1 - wear%) = €{{ Math.round(editingInstance.priceEur * (1 - (editWearPercent / 100)) * 100) / 100 }}
+            {{ t('inventory.templates.wearHint', { price: Math.round(editingInstance.priceEur * (1 - (editWearPercent / 100)) * 100) / 100 }) }}
           </p>
         </div>
 
         <div class="space-y-1.5">
           <label class="font-semibold text-foreground flex items-center gap-1.5">
             <DollarSign class="size-3.5 text-amber-500" />
-            <span>Or Direct Resell Price Override (EUR)</span>
+            <span>{{ t('inventory.templates.overrideLabel') }}</span>
           </label>
-          <Input v-model.number="editResellOverride" type="number" min="0" placeholder="Optional fixed override" class="h-9 text-xs font-mono" />
+          <Input v-model.number="editResellOverride" type="number" min="0" :placeholder="t('inventory.templates.overridePlaceholder')" class="h-9 text-xs font-mono" />
         </div>
       </div>
 
       <div class="flex items-center justify-end gap-2 pt-3 border-t border-border">
         <Button variant="outline" size="sm" @click="cancelEditResell" class="h-8 text-xs cursor-pointer">
-          Cancel
+          {{ t('common.actions.cancel') }}
         </Button>
         <Button size="sm" @click="saveEditResell" class="h-8 text-xs bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer">
-          Save Valuation
+          {{ t('inventory.templates.saveValuation') }}
         </Button>
       </div>
     </div>
