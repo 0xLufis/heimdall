@@ -3684,6 +3684,32 @@ namespace Heimdall.Shared.Migrations
                     b.ToTable("manufacturers", "backend");
                 });
 
+            modelBuilder.Entity("Heimdall.Shared.Entities.MqttDevicePin", b =>
+                {
+                    b.Property<string>("MachineIdentifier")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("machine_identifier");
+
+                    b.Property<string>("CertificateThumbprint")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("certificate_thumbprint");
+
+                    b.Property<DateTimeOffset>("LastCertificateAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_certificate_at");
+
+                    b.Property<DateTimeOffset>("PinnedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pinned_at");
+
+                    b.HasKey("MachineIdentifier")
+                        .HasName("pk_mqtt_device_pins");
+
+                    b.ToTable("mqtt_device_pins", "backend");
+                });
+
             modelBuilder.Entity("Heimdall.Shared.Entities.OrganizationSettings", b =>
                 {
                     b.Property<string>("OrganizationId")

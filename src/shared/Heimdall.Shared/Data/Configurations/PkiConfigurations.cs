@@ -40,3 +40,12 @@ internal sealed class OuCertificateRuleConfiguration : IEntityTypeConfiguration<
         builder.HasIndex(e => e.OrganizationId);
     }
 }
+
+internal sealed class MqttDevicePinConfiguration : IEntityTypeConfiguration<MqttDevicePin>
+{
+    public void Configure(EntityTypeBuilder<MqttDevicePin> builder)
+    {
+        builder.ToTable("mqtt_device_pins");
+        builder.HasKey(e => e.MachineIdentifier);
+    }
+}

@@ -148,6 +148,7 @@ public class AppDbContext : DbContext
     public DbSet<ComponentTelemetryBinding> ComponentTelemetryBindings { get; set; }
     public DbSet<OuCertificateRule> OuCertificateRules { get; set; }
     public DbSet<TrustedCaCertificate> TrustedCaCertificates { get; set; }
+    public DbSet<MqttDevicePin> MqttDevicePins { get; set; }
     public DbSet<SchemaVersionManifest> SchemaVersionManifests { get; set; }
     public DbSet<AuditLog> AuditLogs { get; set; }
     public DbSet<MalformedTelemetryRecord> MalformedTelemetryRecords { get; set; }

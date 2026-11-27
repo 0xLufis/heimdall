@@ -167,3 +167,27 @@ public class OuCertificateRule
 
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
+
+/// <summary>
+/// A device that has connected to the embedded MQTT broker with a valid device certificate (security review r10 C-1).
+/// From then on the broker refuses the shared agent key for this device, so a key holder can no longer act as it. A
+/// platform row (no organisation): the device's client PC carries the organisation. Remove the row to let the device
+/// fall back to the shared key (for example after its key material was lost and before a new certificate is issued).
+/// </summary>
+[Table("mqtt_device_pins")]
+public class MqttDevicePin
+{
+    /// <summary>The device's machine identifier as it appears in its MQTT topics (exact, case-sensitive).</summary>
+    [Key, MaxLength(200)]
+    public string MachineIdentifier { get; set; } = string.Empty;
+
+    /// <summary>First connection with a device certificate.</summary>
+    public DateTimeOffset PinnedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Latest connection with a device certificate.</summary>
+    public DateTimeOffset LastCertificateAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>SHA-1 thumbprint (hex, upper case) of the certificate of the latest connection.</summary>
+    [MaxLength(128)]
+    public string? CertificateThumbprint { get; set; }
+}
