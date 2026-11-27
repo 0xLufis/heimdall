@@ -45,6 +45,7 @@ public class MqttAgentClient : IMqttAgentClient
     private readonly Heimdall.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? _identity;
     private readonly MqttDeviceCertificateStore? _deviceCertificates;
     private volatile bool _connectedWithCertificate;
+    private string? _checkedCertificatePem;
 
     /// <summary>Whether the current connection authenticated with a client certificate (no shared key is sent then).</summary>
     public bool ConnectedWithCertificate => IsConnected && _connectedWithCertificate;
@@ -144,7 +145,7 @@ public class MqttAgentClient : IMqttAgentClient
 
     public async Task<bool> EnsureConnectedAsync(CancellationToken cancellationToken = default)
     {
-        if (IsConnected) return true;
+        if (IsConnected && !await SwitchToCertificateIfAvailableAsync(cancellationToken)) return true;
 
         await _connectionLock.WaitAsync(cancellationToken);
         try
@@ -270,6 +271,25 @@ public class MqttAgentClient : IMqttAgentClient
         {
             _connectionLock.Release();
         }
+    }
+
+    /// <summary>
+    /// A shared-key connection gives way to the device certificate as soon as one arrives (pushed
+    /// <c>MqttClientCertificatePem</c>): the connection is closed so that the next connect uses the certificate, without a
+    /// restart. Checked when the pushed value changes. True when it disconnected.
+    /// </summary>
+    private async Task<bool> SwitchToCertificateIfAvailableAsync(CancellationToken cancellationToken)
+    {
+        if (_connectedWithCertificate || _deviceCertificates == null || MqttClientCertificate.IsRequired(_configService.Config)) return false;
+        var pushed = _configService.Config.MqttClientCertificatePem;
+        if (string.IsNullOrWhiteSpace(pushed) || string.Equals(pushed, _checkedCertificatePem, StringComparison.Ordinal)) return false;
+        _checkedCertificatePem = pushed;
+        using var certificate = _deviceCertificates.TryLoad(pushed, DateTime.Now, out _);
+        if (certificate == null) return false;
+
+        _logger.LogInformation("MQTT device certificate {Thumbprint} received: reconnecting with it instead of the shared agent key", certificate.Thumbprint);
+        await DisconnectGracefullyAsync(cancellationToken);
+        return true;
     }
 
     /// <summary>

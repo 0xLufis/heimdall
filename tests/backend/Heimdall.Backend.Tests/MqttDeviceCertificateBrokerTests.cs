@@ -66,7 +66,7 @@ public class MqttDeviceCertificateBrokerTests
     }
 
     private static async Task<Fixture> StartAsync(MqttDeviceAuthenticationMode mode = MqttDeviceAuthenticationMode.CertificateOrSharedKey,
-        IDbContextFactory<AppDbContext>? database = null)
+        IDbContextFactory<AppDbContext>? database = null, string environment = "Production")
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -85,7 +85,7 @@ public class MqttDeviceCertificateBrokerTests
         var options = Options.Create(new MqttOptions { EmbeddedBrokerEnabled = true, EmbeddedBrokerPort = FreeTcpPort(), TlsPort = FreeTcpPort() });
         var authenticator = new MqttDeviceAuthenticator(provider.GetRequiredService<IServiceScopeFactory>(), options, configuration, NullLogger<MqttDeviceAuthenticator>.Instance);
         var broker = new MqttBrokerService(NullLogger<MqttBrokerService>.Instance, options, configuration,
-            new HostingEnvironment { EnvironmentName = "Production" }, authenticator);
+            new HostingEnvironment { EnvironmentName = environment }, authenticator);
         await broker.StartAsync();
         Assert.True(broker.IsRunning);
         Assert.True(broker.TlsPort > 0);
@@ -398,7 +398,8 @@ public class MqttDeviceCertificateBrokerTests
     [Fact]
     public async Task Agent_FromSigningRequest_ToCertificateConnection_WithoutTheSharedKey()
     {
-        await using var fixture = await StartAsync();
+        // Development: the agent's development key stands in for the shared key before the certificate arrives.
+        await using var fixture = await StartAsync(environment: "Development");
         var pc = await AddPcAsync(fixture, "HW-AGENT");
         string state = Path.Combine(Path.GetTempPath(), "heimdall_mqtt_device_" + Guid.NewGuid().ToString("N"));
         try
@@ -415,8 +416,9 @@ public class MqttDeviceCertificateBrokerTests
             await using var agent = new MqttAgentClient(NullLogger<MqttAgentClient>.Instance, config, environment: k => environment.GetValueOrDefault(k),
                 identity: new FixedIdentity("HW-AGENT"), deviceCertificates: store);
 
-            // No certificate yet: the agent prepares its request and tries the shared key (the development key, refused here).
-            Assert.False(await agent.EnsureConnectedAsync());
+            // No certificate yet: the agent prepares its request and connects with the shared key.
+            Assert.True(await agent.EnsureConnectedAsync());
+            Assert.False(agent.ConnectedWithCertificate);
             Assert.True(File.Exists(store.RequestPath));
             if (!OperatingSystem.IsWindows())
                 Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(store.KeyPath));
@@ -443,11 +445,9 @@ public class MqttDeviceCertificateBrokerTests
             Assert.Equal("HW-AGENT", command.TargetMachineIdentifier);
             Assert.True(config.ApplyAuthenticatedConfigUpdate(command.Payload, out var problem), problem);
 
-            // The next connect uses the certificate on the TLS listener, and publishes without the shared key.
-            await agent.DisconnectGracefullyAsync();
-            Assert.True(await agent.EnsureConnectedAsync());
-            Assert.True(agent.ConnectedWithCertificate);
+            // The next publish switches to the certificate on the TLS listener, without a restart and without the shared key.
             Assert.True(await agent.PublishRawAsync(MqttTopics.SystemInfo("HW-AGENT"), [1]));
+            Assert.True(agent.ConnectedWithCertificate);
             Assert.True(fixture.Authenticator.IsPinnedCached("HW-AGENT"));
         }
         finally
