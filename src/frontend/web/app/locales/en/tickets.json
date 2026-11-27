@@ -476,7 +476,10 @@
       "linkedTaskBlocksClosure": "linked task blocks closure",
       "priority": "priority",
       "title": "title",
-      "description": "description"
+      "description": "description",
+      "lineStopDurationMinutes": "line-stop duration (min)",
+      "isEscalated": "escalated",
+      "status": "status"
     },
     "change": "change",
     "none": "none",
@@ -488,7 +491,21 @@
     "escalated": "Escalated",
     "escalationEnded": "Escalation ended",
     "statusChange": "Status {from} → {to}",
-    "fieldChange": "Changed {field}: {from} → {to}"
+    "fieldChange": "Changed {field}: {from} → {to}",
+    "value": {
+      "blocking": "blocking",
+      "notBlocking": "not blocking"
+    },
+    "note": {
+      "resolvedWithClosingNote": "Resolved with closing note",
+      "closingNoteReplaced": "Closing note replaced by a new resolution",
+      "closingNoteAmended": "Closing note amended",
+      "unassigned": "Unassigned",
+      "handedOver": "Handed over",
+      "lineStopCorrected": "Line-stop duration corrected",
+      "acknowledged": "Escalation {level} acknowledged",
+      "acknowledgedPickedUp": "Escalation {level} acknowledged: work picked up"
+    }
   },
   "banner": {
     "title": "Critical or escalated incidents open",
@@ -1005,5 +1022,21 @@
     "drop": "Drop images here, click to browse, or paste from clipboard",
     "view": "View full size",
     "remove": "Remove"
+  },
+  "mentionedTasks": {
+    "title": "Mentioned in tasks",
+    "descriptionTicket": "Task board tasks whose description or comments mention this ticket.",
+    "descriptionStation": "Task board tasks whose description or comments mention this station.",
+    "description": "Task board tasks whose description or comments mention it.",
+    "loadFailed": "The tasks mentioning this could not be loaded.",
+    "loading": "Loading tasks…",
+    "caption": "Tasks mentioning this",
+    "empty": "No task mentions it. Type @ in a task's description or comment to mention it.",
+    "key": "Key",
+    "taskTitle": "Title",
+    "assignee": "Assignee",
+    "unassigned": "Unassigned",
+    "blocked": "Blocked",
+    "showOnBoard": "Show on the task board"
   }
 }

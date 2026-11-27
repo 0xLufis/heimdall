@@ -12,8 +12,12 @@ import DataTable, { type DataTableColumn } from '~/components/common/DataTable.v
 import StatusBadge, { type StatusTone } from '~/components/common/StatusBadge.vue'
 import { taskPath } from '~/utils/entityLinks'
 import { fetchErrorMessage } from '~/utils/fetchError'
-import { MENTION_KIND_LABELS, normalizeMentionId, tasksMentioningPath } from '~/utils/taskMentions'
+import { normalizeMentionId, tasksMentioningPath } from '~/utils/taskMentions'
 import { statusCategoryLabel, taskBoardApi, type MentionKind, type TaskBoardTask } from '~/utils/taskTracking'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const props = defineProps<{ kind: MentionKind; id: string | null | undefined }>()
 
@@ -23,12 +27,16 @@ const loaded = ref(false)
 const error = ref<string | null>(null)
 
 const STATUS_TONE: Record<string, StatusTone> = { ToDo: 'neutral', InProgress: 'info', Done: 'ok' }
-const columns: DataTableColumn<TaskBoardTask>[] = [
-  { key: 'taskKey', label: 'Key', class: 'whitespace-nowrap' },
-  { key: 'title', label: 'Title', primary: true },
-  { key: 'status', label: 'Status' },
-  { key: 'assignee', label: 'Assignee', hideBelow: 'md' }
-]
+const columns = computed<DataTableColumn<TaskBoardTask>[]>(() => [
+  { key: 'taskKey', label: t('tickets.mentionedTasks.key'), class: 'whitespace-nowrap' },
+  { key: 'title', label: t('tickets.mentionedTasks.taskTitle'), primary: true },
+  { key: 'status', label: t('common.words.status') },
+  { key: 'assignee', label: t('tickets.mentionedTasks.assignee'), hideBelow: 'md' }
+])
+/** "... mention this ticket." per kind of object; a kind without its own sentence uses the generic one. */
+const description = computed(() => (props.kind === 'ticket' || props.kind === 'machine')
+  ? t(props.kind === 'ticket' ? 'tickets.mentionedTasks.descriptionTicket' : 'tickets.mentionedTasks.descriptionStation')
+  : t('tickets.mentionedTasks.description'))
 const rowTo = (t: TaskBoardTask) => taskPath(t.taskKey || t.id)
 
 async function load() {
@@ -37,7 +45,7 @@ async function load() {
     tasks.value = await taskBoardApi.list({ mentions: `${props.kind}:${target.value}`, sort: 'status' })
     error.value = null
   } catch (err) {
-    error.value = fetchErrorMessage(err, 'The tasks mentioning this could not be loaded.')
+    error.value = fetchErrorMessage(err, t('tickets.mentionedTasks.loadFailed'))
   } finally {
     loaded.value = true
   }
@@ -49,26 +57,26 @@ watch(target, () => { loaded.value = false; void load() })
 <template>
   <PageSection
     v-if="target"
-    title="Mentioned in tasks"
+    :title="t('tickets.mentionedTasks.title')"
     :count="loaded && !error ? tasks.length : null"
-    :description="`Task board tasks whose description or comments mention this ${MENTION_KIND_LABELS[kind].one.toLowerCase()}.`"
+    :description="description"
     flush
     data-testid="mentioned-in-tasks"
   >
-    <p v-if="!loaded" class="px-4 py-3 text-sm text-muted-foreground" role="status">Loading tasks…</p>
+    <p v-if="!loaded" class="px-4 py-3 text-sm text-muted-foreground" role="status">{{ t('tickets.mentionedTasks.loading') }}</p>
     <p v-else-if="error" class="px-4 py-3 text-sm text-rose-600 dark:text-rose-400">{{ error }}</p>
-    <DataTable v-else :columns="columns" :rows="tasks" :row-to="rowTo" caption="Tasks mentioning this" empty="No task mentions it. Type @ in a task's description or comment to mention it." dense>
+    <DataTable v-else :columns="columns" :rows="tasks" :row-to="rowTo" :caption="t('tickets.mentionedTasks.caption')" :empty="t('tickets.mentionedTasks.empty')" dense>
       <template #cell-taskKey="{ row }"><span class="font-mono text-xs text-muted-foreground">{{ row.taskKey ?? '—' }}</span></template>
       <template #cell-title="{ row }">
         <NuxtLink :to="rowTo(row)" class="font-medium hover:underline">{{ row.title }}</NuxtLink>
-        <span v-if="row.isBlocked" class="ml-1.5 inline-flex items-center gap-0.5 text-xs text-amber-800 dark:text-amber-300"><Lock class="size-3" />Blocked</span>
+        <span v-if="row.isBlocked" class="ml-1.5 inline-flex items-center gap-0.5 text-xs text-amber-800 dark:text-amber-300"><Lock class="size-3" />{{ t('tickets.mentionedTasks.blocked') }}</span>
       </template>
       <template #cell-status="{ row }"><StatusBadge plain :tone="STATUS_TONE[row.status] ?? 'neutral'" :label="statusCategoryLabel(row.status)" /></template>
-      <template #cell-assignee="{ row }">{{ row.assignee || 'Unassigned' }}</template>
+      <template #cell-assignee="{ row }">{{ row.assignee || t('tickets.mentionedTasks.unassigned') }}</template>
     </DataTable>
     <template #footer>
       <NuxtLink :to="tasksMentioningPath(kind, target)" class="inline-flex items-center gap-1 text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">
-        <AtSign class="size-3" />Show on the task board
+        <AtSign class="size-3" />{{ t('tickets.mentionedTasks.showOnBoard') }}
       </NuxtLink>
     </template>
   </PageSection>

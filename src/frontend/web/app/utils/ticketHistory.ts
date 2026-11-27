@@ -39,10 +39,52 @@ export function historyFieldLabel(field: string | null | undefined): string {
   return hasMessage(key) ? translate(currentAppLocale(), key) : FIELD_LABELS[field] ?? field
 }
 
-/** A history value as text; a missing value (a task linked or unlinked, a field set for the first time) is "none". */
+/** Values the backend writes as fixed words (`linkedTaskBlocksClosure`: "blocking" / "not blocking"), by their text. */
+const VALUE_KEYS: Record<string, MessageKey> = {
+  'blocking': 'tickets.history.value.blocking',
+  'not blocking': 'tickets.history.value.notBlocking'
+}
+
+/**
+ * A history value as text; a missing value (a task linked or unlinked, a field set for the first time) is "none", a
+ * boolean and the backend's fixed value words are translated, anything else (names, keys, numbers) stays as stored.
+ */
 export function historyValueText(value: unknown): string {
   if (value === null || value === undefined || value === '') return tr('tickets.history.none')
-  return typeof value === 'string' ? value : String(value)
+  if (typeof value === 'boolean') return tr(value ? 'common.words.yes' : 'common.words.no')
+  const text = typeof value === 'string' ? value : String(value)
+  return VALUE_KEYS[text] ? tr(VALUE_KEYS[text]) : text
+}
+
+/**
+ * History notes the backend writes as fixed English sentences (`MaintenanceTicketRepository`,
+ * `TicketClosingNoteRules`), by field and text: they are codes in all but name, so the timeline shows them in the
+ * current language. A note with run-time parts (a task key, a reason, a person) has no code and stays as stored.
+ */
+const NOTE_KEYS: Record<string, MessageKey> = {
+  'status|Resolved with closing note': 'tickets.history.note.resolvedWithClosingNote',
+  'closingNote|Closing note replaced by a new resolution': 'tickets.history.note.closingNoteReplaced',
+  'assignedTo|Unassigned': 'tickets.history.note.unassigned',
+  'assignedTo|Handed over': 'tickets.history.note.handedOver',
+  'lineStopDurationMinutes|Line-stop duration corrected': 'tickets.history.note.lineStopCorrected'
+}
+
+/** A change history note in the current language where the backend wrote a fixed sentence, else as stored. */
+export function historyNoteText(field: string | null | undefined, note: string | null | undefined): string | null {
+  if (!note) return note ?? null
+  const key = NOTE_KEYS[`${field ?? ''}|${note}`] ?? (note === 'Closing note amended' && field?.startsWith('closingNote') ? 'tickets.history.note.closingNoteAmended' : undefined)
+  return key ? tr(key) : note
+}
+
+/**
+ * The title of an escalation acknowledgement (`escalationAcknowledged`, value `L2`): the backend's note
+ * ("Escalation L2 acknowledged: work picked up") in the current language, from the level and whether work was
+ * picked up; a note of another shape stays as stored.
+ */
+function acknowledgementTitle(level: unknown, note: string): string {
+  const m = /^Escalation (L\d+) acknowledged(: work picked up)?$/.exec(note)
+  if (!m) return note
+  return tr(m[2] ? 'tickets.history.note.acknowledgedPickedUp' : 'tickets.history.note.acknowledged', { level: typeof level === 'string' && level ? level : m[1]! })
 }
 
 /** One entry of the ticket page's activity timeline: a note, or an event the ticket's own data records. */
@@ -102,9 +144,9 @@ export function ticketTimeline<C extends TimelineComment>(ticket: TimelineTicket
     const title = isStatus
       ? tr('tickets.history.statusChange', { from: statusText(change.oldValue), to: statusText(change.newValue) })
       : noteIsTitle
-        ? change.note!
+        ? (change.field === 'escalationAcknowledged' ? acknowledgementTitle(change.newValue, change.note!) : change.note!)
         : tr('tickets.history.fieldChange', { field, from: historyValueText(change.oldValue), to: historyValueText(change.newValue) })
-    const note = (isStatus && change.note === GENERIC_STATUS_NOTE) || noteIsTitle ? null : change.note
+    const note = (isStatus && change.note === GENERIC_STATUS_NOTE) || noteIsTitle ? null : historyNoteText(change.field, change.note)
     const detail = i === currentHoldIndex && holdText ? [note, holdText].filter(Boolean).join(' · ') : note
     event(`change-${change.id ?? i}`, change.timestamp, title, change.changedBy, detail)
   }

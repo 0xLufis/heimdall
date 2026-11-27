@@ -475,7 +475,10 @@
       "linkedTaskBlocksClosure": "kapcsolódó feladat akadályozza a lezárást",
       "priority": "prioritás",
       "title": "cím",
-      "description": "leírás"
+      "description": "leírás",
+      "lineStopDurationMinutes": "sorleállás időtartama (perc)",
+      "isEscalated": "eszkalálva",
+      "status": "állapot"
     },
     "change": "módosítás",
     "none": "nincs",
@@ -487,7 +490,21 @@
     "escalated": "Eszkalálva",
     "escalationEnded": "Eszkaláció vége",
     "statusChange": "Állapot: {from} → {to}",
-    "fieldChange": "Módosítva – {field}: {from} → {to}"
+    "fieldChange": "Módosítva – {field}: {from} → {to}",
+    "value": {
+      "blocking": "akadályozza",
+      "notBlocking": "nem akadályozza"
+    },
+    "note": {
+      "resolvedWithClosingNote": "Megoldva lezáró jegyzettel",
+      "closingNoteReplaced": "A lezáró jegyzetet új megoldás váltotta fel",
+      "closingNoteAmended": "Lezáró jegyzet kiegészítve",
+      "unassigned": "Felelős eltávolítva",
+      "handedOver": "Átadva",
+      "lineStopCorrected": "Sorleállás időtartama javítva",
+      "acknowledged": "{level} eszkaláció nyugtázva",
+      "acknowledgedPickedUp": "{level} eszkaláció nyugtázva: munka elvállalva"
+    }
   },
   "banner": {
     "title": "Nyitott kritikus vagy eszkalált hibajegyek",
@@ -1000,5 +1017,21 @@
     "drop": "Húzd ide a képeket, kattints a tallózáshoz, vagy illeszd be a vágólapról",
     "view": "Teljes méret",
     "remove": "Eltávolítás"
+  },
+  "mentionedTasks": {
+    "title": "Feladatokban említve",
+    "descriptionTicket": "Feladattábla-feladatok, amelyek leírása vagy megjegyzése említi ezt a hibajegyet.",
+    "descriptionStation": "Feladattábla-feladatok, amelyek leírása vagy megjegyzése említi ezt az állomást.",
+    "description": "Feladattábla-feladatok, amelyek leírása vagy megjegyzése említi.",
+    "loadFailed": "Az ezt említő feladatok betöltése nem sikerült.",
+    "loading": "Feladatok betöltése…",
+    "caption": "Ezt említő feladatok",
+    "empty": "Egyetlen feladat sem említi. Feladat leírásában vagy megjegyzésében @ jellel említheted.",
+    "key": "Kulcs",
+    "taskTitle": "Cím",
+    "assignee": "Felelős",
+    "unassigned": "Nincs felelős",
+    "blocked": "Blokkolva",
+    "showOnBoard": "Megjelenítés a feladattáblán"
   }
 }

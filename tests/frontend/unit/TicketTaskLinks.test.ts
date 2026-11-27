@@ -88,7 +88,7 @@ describe('ticket history entries of task links', () => {
     expect(historyValueText(null)).toBe('none')
     expect(historyValueText(undefined)).toBe('none')
     expect(historyValueText('MAINT-7')).toBe('MAINT-7')
-    expect(historyValueText(false)).toBe('false')
+    expect(historyValueText(false)).toBe('No') // a boolean reads as a word in the current language, never as none
     expect(historyValueText(0)).toBe('0')
   })
 })
