@@ -290,12 +290,15 @@ redirected to localhost.
 | `WEB_PORT` / `PORT` | `3000` | Nuxt 4 web application port. Reverse proxy terminates SSL and forwards here. |
 | `BACKEND_HTTP_PORT` | `5099` (staging), `5001` (`docker-compose.prod.yml`) | ASP.NET Core REST API & SignalR hub port. |
 | `BACKEND_ALT_PORT` | `5001` (staging only) | Secondary cleartext HTTP port (same REST API; there is no gRPC). |
-| `MQTT_PORT` | `1883` | MQTT 5 broker embedded in the backend; agents publish telemetry here. Not proxied by the HTTP reverse proxy: expose it directly (or via a TCP/stream proxy with TLS) to the agent VLAN only. |
+| `MQTT_PORT` | `1883` | MQTT 5 broker embedded in the backend, plain TCP: agents that still authenticate with the shared agent key. Not proxied by the HTTP reverse proxy: expose it to the agent VLAN only, and close it at the firewall once `MQTT_DEVICE_AUTHENTICATION=CertificateOnly` (the backend's own client uses loopback inside the container). |
+| `MQTT_TLS_PUBLISHED_PORT` | `8883` | The broker's TLS listener (mutual TLS with device certificates). Expose it directly to the agent VLAN; do not terminate TLS in a proxy, the broker must see the client certificate. |
+| `MQTT_DEVICE_AUTHENTICATION` | `CertificateOrSharedKey` | `CertificateOnly` once every agent connects with its device certificate (section 4.5). |
+| `MQTT_TLS_HOSTNAMES` | empty | Host names agents dial the broker by (the host of their `BackendUrl` or `MQTT_BROKER_HOST`), comma-separated. They go into the broker certificate the backend issues from the Heimdall CA and become reserved platform host names. Required once agents use certificates. |
 | `ALLOWED_ORIGINS` | Comma-separated list | Strict CORS policy domain allowlist (e.g. `https://heimdall.plant.corp`). |
 | `BACKEND_API_URL` | `http://backend:5099` (staging), `http://backend:5001` (production compose) | Internal network URL used by the Nitro BFF to reach the .NET backend API. |
 | `SIGNALR_HUB_URL` | `https://heimdall.plant.corp/hubs/maintenance` | Public or proxy URL for live maintenance web socket subscriptions. |
 
-**Kiosk terminal authentication**: the proxy verifies the computer certificate (`ssl_verify_client`) and forwards it in `X-Client-Cert`. The Nuxt BFF only trusts that header when `HEIMDALL_TRUST_CLIENT_CERT_HEADER=true` and the peer address is listed in `HEIMDALL_TRUSTED_PROXIES`. Telemetry agents do not use client certificates.
+**Kiosk terminal authentication**: the proxy verifies the computer certificate (`ssl_verify_client`) and forwards it in `X-Client-Cert`. The Nuxt BFF only trusts that header when `HEIMDALL_TRUST_CLIENT_CERT_HEADER=true` and the peer address is listed in `HEIMDALL_TRUSTED_PROXIES`. Telemetry agents use device certificates directly with the broker's TLS listener (section 4.5), not through this proxy.
 
 **Direct browser calls to `/api/v1` and `/hubs` (what the backend enforces itself).** The web app calls the backend's
 `/api/v1/*` on its own origin for everything the BFF does not own (docs/architecture/FRONTEND_AND_PWA.md, "What Nitro
@@ -405,6 +408,41 @@ server {
     }
 }
 ```
+
+### 4.5 Migrating the agent fleet to device certificates
+
+Security review r10 C-1: with the shared `HEIMDALL_AGENT_KEY` alone, anyone holding the key can act as any device of any
+organisation. Device certificates bind each agent to its own device. The broker runs both ways during the migration
+(`MQTT_DEVICE_AUTHENTICATION=CertificateOrSharedKey`, the default); nothing breaks until you switch to `CertificateOnly`.
+
+1. **Heimdall CA.** Make sure an active Heimdall CA exists (Administration, PKI: self-signed or subordinate). The broker
+   never creates one; without it TLS handshakes fail and the log says so.
+2. **Broker host names.** Set `MQTT_TLS_HOSTNAMES` to the names agents dial (the host of their `BackendUrl`, or
+   `MQTT_BROKER_HOST` on the agents), publish 8883 to the agent VLAN, restart the backend. The log shows
+   `MQTT TLS listener on port 8883 ...`. To use an enterprise certificate instead, set `MQTT_TLS_CERTIFICATE_PATH` /
+   `MQTT_TLS_CERTIFICATE_PASSWORD` (PKCS #12); agents then need it pinned (`MqttTrustedBrokerCertificatesPem`).
+3. **Trust bundle and agent version.** Push the trust bundle to the agents (`POST certificatemanagement/trust-bundle/push`,
+   "Load Heimdall bundle" in the UI) so they can check the broker certificate, and update the agents to this version.
+4. **Per agent: issue the certificate.** On first start without a certificate the agent writes
+   `<state>/mqtt/device.csr` (the agent's state directory: `HEIMDALL_STATE_DIR`, `/var/lib/heimdall-agent/state` for the Linux
+   package, `%ProgramData%\Heimdall\state` on Windows) and logs `No MQTT device certificate yet ... public key SHA-256 <fingerprint>`. Send the
+   request (`POST /api/v1/CertificateManagement/mqtt-device` with `clientPcId` and `csrPem`, IT administration;
+   tenants for their own client PCs). Compare `publicKeySha256` in the answer with the fingerprint in the agent's log:
+   while the shared key is accepted, a key holder could have submitted a request in the device's name. The backend
+   sends the certificate in a signed configuration update with the next command delivery; the agent then reconnects on
+   8883 (`Edge Agent successfully connected ... client certificate`). From that moment the device is pinned: the shared
+   key no longer admits it.
+5. **Watch the count.** The backend logs at start how many client PCs seen in the last 30 days never connected with a
+   certificate, and `GET /api/v1/admin/mqtt-ingestion` shows it live (`deviceAuthentication.sharedKeyDevicesRecent`,
+   `sharedKeySessions`). Every shared-key connection is also logged as a warning with its device.
+6. **Switch.** When the count is 0, set `MQTT_DEVICE_AUTHENTICATION=CertificateOnly`, restart, and close 1883 at the
+   firewall. Agents without a certificate can no longer connect; the shared key is then only used by the agent HTTP
+   endpoints (crash telemetry, recipe events, machine-raised tickets).
+
+Renewal and loss: certificates are valid 365 days by default (`validityDays`). To renew, issue again from the same
+request (the key stays). If a host is reinstalled and its key is lost, delete its row from `backend.mqtt_device_pins`
+only if it must fall back to the shared key temporarily; otherwise issue a certificate for its new request. Revoke a
+stolen certificate under PKI; the broker refuses it at the next connect.
 
 ---
 

@@ -18,9 +18,9 @@ Industrial Operational Technology (OT) networks connect edge controllers with en
 │                             DEFENSE-IN-DEPTH                                │
 │                                                                             │
 │  [ Transport Security ]                                                     │
-│  └── HTTPS terminated at the reverse proxy (TLS 1.3 recommended; mTLS only  │
-│      for kiosk terminals), MQTT 5 + agent key (no telemetry mTLS), SSL for  │
-│      PostgreSQL                                                             │
+│  └── HTTPS terminated at the reverse proxy (TLS 1.3 recommended; mTLS for   │
+│      kiosk terminals), MQTT 5 over mutual TLS with device certificates      │
+│      (shared agent key on plain TCP during migration), SSL for PostgreSQL   │
 │                                                                             │
 │  [ Identity, Sessions & PKI ]                                               │
 │  └── Better-Auth sessions and MFA policy, security-group claims; trust      │
@@ -163,7 +163,7 @@ The agent's local HTTP API (port 5998, `docs/architecture/EDGE_AGENT_AND_PROTOCO
 A missing secret never opens a path in any environment other than Development and Test (the backend logs each at start-up, `StartupSecurityPosture`):
 
 * **`HEIMDALL_AGENT_KEY` unset**: the embedded MQTT broker refuses every client (`NotAuthorized`) and ingestion rejects reports. With a key, clients must present it (constant-time comparison); only Development / Test also accept an empty password or `heimdall-dev-agent-key` (`AgentKeyPolicy`, also used by MQTT ingestion and the agent HTTP endpoints).
-* **MQTT topic ACL** (every environment): an agent connection is bound to the machine identifier in its user name (`heimdall_agent:{machineIdentifier}`) and may publish only that device's `system_info` / `plc_memory` / `telemetry` / `events` (last will included) and subscribe only to its own `commands`; the backend's ingestion client uses a per-process secret, not the agent key. An agent may not publish a retained message or leave a retained will (refused and disconnected, security review r10 C-2): the broker would keep them in memory without a limit and replay them to the ingestion client on every reconnect; no agent message needs retain. Agents without an identity in the user name are refused unless `MQTT_REQUIRE_AGENT_IDENTITY=false` (upgrade window, no device isolation for those agents). Details and the ACL for an external broker: `EDGE_AGENT_AND_PROTOCOLS.md` section 1.4.
+* **MQTT topic ACL** (every environment): an agent connection is bound to the machine identifier in its user name (`heimdall_agent:{machineIdentifier}`) and may publish only that device's `system_info` / `plc_memory` / `telemetry` / `events` (last will included) and subscribe only to its own `commands`; the backend's ingestion client uses a per-process secret, not the agent key. An agent may not publish a retained message or leave a retained will (refused and disconnected, security review r10 C-2): the broker would keep them in memory without a limit and replay them to the ingestion client on every reconnect; no agent message needs retain. Agents without an identity in the user name are refused unless `MQTT_REQUIRE_AGENT_IDENTITY=false` (upgrade window, no device isolation for those agents). Details and the ACL for an external broker: `EDGE_AGENT_AND_PROTOCOLS.md` section 1.4. On the TLS listener the device comes from the client certificate, not the user name (section 4 item 5).
 * **MQTT broker identity** (agents with `MqttUseTls`): the broker certificate must match the host name and, in this
   order, be or chain to a certificate of `MqttTrustedBrokerCertificatesPem` (a pin for a broker whose certificate an
   enterprise or public CA issued), else be issued by the Heimdall CA for server authentication (marked in the trust
@@ -239,34 +239,46 @@ To eliminate the risk of unauthorized remote command execution, edge agents exec
 3. **Edge Verification**: `CommandAuthenticator` (agent, `CommandHandling/`) rebuilds the envelope with the agent's own machine identifier (a command for another machine fails even if its target field is rewritten), checks the validity window (5 minutes clock skew tolerated, so agents need a synchronised clock (NTP); the backend measures each agent's offset from its live reports and records an `AgentClock` event when it exceeds the tolerance; lifetime at most 7 days) and the signature against `ServerPublicKey`, then records the nonce in `state/command-nonces.json` (`CommandReplayGuard`, kept until the command expired, survives restarts). A replayed, re-typed, altered, expired or misaddressed command is rejected. An accepted `UPDATE_CONFIG` / `SET_MASTER_POLICY` payload is applied without a second payload-signature check, but it may not weaken verification: a payload that turns on `AllowUnsignedCommands`, `AllowLegacyCommandSignatures` or `AllowUnsignedPlugins`, clears `ServerPublicKey` or moves `Environment` away from `Production` is rejected as a whole (`ConfigurationService.WeakensCommandSecurity`); those switches are changed in `agent.json` on the host. On the backend, `update-config` lets an `EndpointConfigManagement` holder change operational settings only (`AgentConfigUpdatePolicy`: intervals, limits, recipe watch directories, plugin restart and per-plugin settings, PLC drivers, and the trust bundle only as the backend's exact current bundle); trust and transport anchors (`ServerPublicKey`, `TrustedCaCertificatesPem`, `BackendUrl`, authentication, MQTT / TLS, plugin policy switches, directories, extension API, encryption and PII settings) and unknown keys need `SystemAdministration` (403), so an endpoint manager cannot re-point an agent at another broker or key.
 4. **Fail-Secure Rejection**: If the signature does not match or is empty, the command is rejected (`ErrorCode.SignatureVerificationFailed`). Without a `ServerPublicKey` every command is rejected. The development switch `AllowUnsignedCommands` (accept unsigned commands without a key) exists only in dev-feature builds (`HEIMDALL_DEV`) and is refused there too while `agent.json` says `"Environment": "Production"` (the default); release builds ignore it and log that they do. The agent logs the rejection and reports the outcome of every command on its events topic (source `AgentCommand`: type, nonce, outcome and reason, never the payload); the backend stores it in `backend.agent_events` and marks the command `failed` with the reason (or `completed`).
 
-5. **Open risk: the broker does not prove a device's identity** (security review r10 C-1, owner decision pending). The
-   broker admits an agent by the one fleet-wide `HEIMDALL_AGENT_KEY` and binds the connection to the device the user
-   name `heimdall_agent:<machine identifier>` claims (`MqttBrokerService`). The topic ACL keeps honest agents apart, but
-   anyone holding the key (it is on every agent host of every organisation and crosses the network in clear text on the
-   embedded broker's TCP 1883) can connect as any device: read that device's commands, have its queued commands
-   delivered and counted (a forged `system_info`), and forge its telemetry, inventory, events and command outcomes.
-   Signatures still stop forged or redirected commands. Commands are signed, not encrypted: no per-device key exists
-   (the agent holds only the server's public key; agents have no device certificate or registered key pair), so the
-   secret fields of `UPDATE_CONFIG` (PLC driver passwords, PFX passwords) and of `PLUGIN_CONTROL` configure payloads can
-   be read by such a client, and are stored in clear in `queued_agent_commands`. Options, with what each needs:
-   * **Per-device broker credentials issued at claim confirmation**: the backend issues a random secret per client PC
-     (hashed on `client_pcs`, a new column, so an EF migration) when the PC is adopted or a system administrator confirms
-     its claim, and sends it once in a signed command; the broker then requires `password == secret(machine id)` for a
-     known device and keeps the shared key only for the first report of an unknown device (enrolment, already
-     rate-limited). Agent: store the secret in the protected state directory and use it as the MQTT password. Backend:
-     secret issue, rotation and revocation, broker check. The first delivery travels over the same channel, so it should
-     be combined with TLS on the broker.
-   * **Mutual TLS with the Heimdall PKI**: each agent gets a computer certificate (`urn:heimdall:machine:<id>` URI SAN)
-     from the existing CA at enrolment (CSR from the agent, key never leaves the host); the broker requires a client
-     certificate and binds the identity to the certificate's machine URI instead of the user name. Agent: key generation,
-     CSR, renewal. Broker: TLS endpoint with client-certificate validation against the trust store, revocation checks.
-     Backend: enrolment endpoint or command, mapping (exists: `PkiService.ResolveWorkstationAsync`). Migration: none for
-     the identity itself; agents without a certificate need a transition window. This also gives every device a public
-     key, so secret-bearing command fields could be encrypted to it.
-   Recommendation: mutual TLS, because it removes the shared secret, protects the transport and gives the per-device key
-   for encrypting command secrets; per-device passwords are the smaller step if TLS on the broker is not deployed. Until
-   then: treat `HEIMDALL_AGENT_KEY` as a fleet secret, keep the broker port on the OT network only, and rotate the key
-   after any agent host is compromised. Tracked in `docs/TODO/agent.TODO.md` ("Device identity on the broker").
+5. **Device identity on the broker: device certificates** (security review r10 C-1, owner decision: mutual TLS with the
+   Heimdall PKI). Before, the broker admitted every agent of every organisation by the one fleet-wide
+   `HEIMDALL_AGENT_KEY` and took the device from the user name `heimdall_agent:<machine identifier>`, so any key holder
+   could act as any device. Now:
+   * **TLS listener** (`MQTT_TLS_PORT`, 8883): a client certificate is required. The handshake accepts a time-valid
+     certificate that chains to the trust store and was issued directly by a Heimdall CA; at CONNECT
+     `MqttDeviceAuthenticator` also requires a registered, not revoked entry in `client_certificates` and binds it:
+     a certificate an organisation issued is accepted only for a device that is still that organisation's client PC (and
+     the PC it named, if any); a platform administrator's certificate for any device. Certificates of external (AD,
+     imported) CAs never make MQTT identities: their administrators choose the names.
+   * **Identity**: exactly one SAN URI `urn:heimdall:machine:<id>`, the TLS client-authentication usage, not a CA, not
+     the server's own identifier (`MqttDeviceCertificate`). Host names, the common name and e-mail names are ignored,
+     so a tenant certificate for one of its host names (or the wildcard of review A3-2, refused since) is no MQTT
+     identity. The identifier is compared exactly, as ingestion does, so a device whose identifier differs only in
+     letter case is another device. A user name that names another device is refused (`BadUserNameOrPassword`); the
+     topic ACL and ingestion then use the certificate's device.
+   * **Server certificate**: `MQTT_TLS_CERTIFICATE_PATH` (PKCS#12), else issued by the active Heimdall CA for
+     `MQTT_TLS_HOSTNAMES` (serverAuth only, key encrypted in `client_certificates`, renewed 30 days before expiry). The
+     TLS host names are reserved platform host names: no tenant gets a certificate for them (review sweep-08). Agents
+     check it against the Heimdall CA of their trust bundle and the host name (`MqttBrokerTrust`).
+   * **Transition** (`MQTT_DEVICE_AUTHENTICATION`): `CertificateOrSharedKey` (default) still admits the shared key on
+     the plain listener, logs a warning for every such connection, and **pins** a device the first time it connects
+     with a valid certificate (`backend.mqtt_device_pins`): from then on the shared key is refused for it, its open
+     shared-key sessions are closed, and an unbound legacy session may not use its topics. `CertificateOnly` admits no
+     agent on the plain listener; only the backend's in-process ingestion client (per-process secret) stays there.
+     Production: switch to `CertificateOnly` once the fleet is migrated (`PRODUCTION_AND_STAGING_GUIDE.md`, migration
+     procedure); the start-up log and `GET /api/v1/admin/mqtt-ingestion` (`deviceAuthentication`) show how many
+     recently seen client PCs still use the shared key.
+   * **Enrolment**: the agent generates its key on the host (`<state>/mqtt/device-key.pem`, readable only by the
+     service account and administrators) and a signing request; `POST /api/v1/CertificateManagement/mqtt-device` issues
+     the certificate from the request and sends it to the agent in a signed `SET_MASTER_POLICY`
+     (`MqttClientCertificatePem`). The private key never leaves the host.
+   * **Fail closed**: a registry or pin lookup that fails refuses the connection (`ServerUnavailable`).
+
+   Residual risk while `CertificateOrSharedKey` is on: a key holder can still act as every device that has not been
+   pinned yet (and could submit a signing request in such a device's name: compare the public key fingerprint the
+   endpoint returns with the one the agent logs before issuing in bulk). Commands are still signed, not encrypted; the
+   device key now exists, so secret-bearing command fields could be encrypted to it (not done). The agent HTTP endpoints
+   (`crash-telemetry`, `recipe-changed`, `tickets/machine-raised`) still authenticate with the shared key. Tracked in
+   `docs/TODO/agent.TODO.md` ("Device identity on the broker").
 
 ---
 
@@ -322,7 +334,7 @@ The platform aligns with the **VDA Information Security Assessment (VDA ISA 6.0)
 | **ISA 1.2** | **Tenant & Data Isolation** | **Code**: EF Core Global Query Filters scope inventory items, client PCs, tickets, agent events, queued commands, audit logs, personnel and security groups, templates, parts catalogues (suppliers, asset templates, spare-part policies), OU certificate rules and AD OU approvals by `organization_id` (rows without an organization are visible to every tenant and changed only in the platform scope, `TenantWriteScope`: tickets and inventory items included, review r9 A-5), and client certificates strictly (organization-less certificates are platform certificates, hidden from tenants); SignalR events go to `org:{id}` groups only. The BFF reads tickets from the backend as the caller and partitions its ticket decoration cache by the session's organisation (`FRONTEND_AND_PWA.md`, section 1.3); every other read is the backend's, called by the browser on `/api/v1` with its session cookie. This is application-level isolation: there is no row-level security in the database, and raw SQL bypasses the filters. **Deployment**: none beyond least-privilege database roles (ISA 2.3). | `MultiTenancyAndGovernanceTests` verify tenant isolation across all repositories; `TicketTenancyIsolation.test.ts` the BFF side. |
 | **ISA 1.3** | **Role-Based Access Control** | **Code**: role catalog in `SecurityConstants` (`system_admin`, `heimdall_admin`, `it_admin`, `engineering_admin`, `engineer`, `technician`, `operator`, ...) mapped to authorization policies (`ItAdministration`, `EndpointConfigManagement`, `MaintenanceOperations`, ...). Platform administrators are the `SystemAdministration` holders, `system_admin`, `heimdall_admin`, `admin` and `plant_director`: `TenantScopeMiddleware` leaves their requests unscoped (every organisation's rows), so `admin` and `plant_director` are platform-wide roles, not organisation roles. Role mappings supported via Entra ID and Active Directory security groups. Role changes (BFF): nobody changes their own role; a role is granted only below the granter's rank and only users below it are administered (`canGrantRole` / `canAdministerUser` in `app/utils/roles.ts`; ranks: `system_admin` > platform admins > IT / engineering administration > others); only `system_admin` and `heimdall_admin` act at their own rank. Enforced on Better-Auth's `/api/auth/admin/*` (`adminGuard.ts`) and on every Identity Studio write (`studioWriteGuard.ts`: user writes need a user-administrator role, organisation writes a Heimdall administrator, seeding / tools / anything else `system_admin`; role read from the database, not the Studio cookie). Admin Role Delegation (System Settings, `system_admin` only; both switches off unless stored as `true`, `app/utils/adminRoleDelegation.ts`): `heimdallAdminIsPseudoItAdmin` lets `heimdall_admin` / `admin` act as IT administrators (backend claims transformer; BFF-only `ItAdministration` routes such as `/api/security-groups/*` through `requirePolicy` in `server/utils/authz.ts`; UI flags follow the same value via `GET /api/system/admin-role-delegation`); `allowEngineeringAdminUserCreation` lets `engineering_admin` create and administer accounts in the main app (enforced by `adminGuard.ts` on `/api/auth/admin/*`; Identity Studio user writes stay with platform administrators). The BFF reads the effective setting as the caller (`GET /api/v1/systemsettings/admin-role-delegation/effective`, readable by every signed-in user, so an engineering administrator sees the stored value instead of a refusal) and treats an unreadable value as off. **Deployment**: map the directory groups. | Dynamic claims transformer and API authorization policies. |
 | **ISA 2.1** | **Cryptography & Key Management** | **Code**: AES-256-GCM for the columns in section 2.2; RSA-SHA256 signatures for agent commands (RSA-PKCS1-SHA256 or ECDSA-SHA256 for plugin user signatures); RSA-4096 Heimdall CA. `HEIMDALL_ENCRYPTION_KEY` is required outside Development / Test, where a built-in development key is the fallback. **Deployment**: generate and protect `HEIMDALL_ENCRYPTION_KEY`, `HEIMDALL_MASTER_PRIVATE_KEY` (required to sign plugin packages and commands outside Development / Test) and the agents' `ServerPublicKey`. | `EncryptedStringConverter` tests (`DatabaseTests`, `PiiSafeScannerAndSecurityTests`); the key check runs on first encryption, not at startup. |
-| **ISA 2.2** | **Transport Security** | **Code**: Kestrel serves plain HTTP (5099 / 5001) and the embedded broker plain TCP (1883): MQTT 5 with the agent key and signed commands, no gRPC, no telemetry mTLS. The BFF accepts the kiosk certificate header `X-Client-Cert` only from `HEIMDALL_TRUSTED_PROXIES` with `HEIMDALL_TRUST_CLIENT_CERT_HEADER=true` (section 9.1). **Deployment**: the TLS reverse proxy (TLS 1.2+, TLS 1.3 recommended; mTLS for kiosk terminals); 1883 restricted to the agent VLAN or behind a TLS stream proxy; `SSL Mode=Require` in the PostgreSQL connection strings (none of the shipped ones set it); Redis `requirepass` (set in the compose files). | `Program.cs` Kestrel endpoints; `MqttBrokerService`; `server/utils/terminalAuth.ts`; nginx snippet in `PRODUCTION_AND_STAGING_GUIDE.md`. |
+| **ISA 2.2** | **Transport Security** | **Code**: Kestrel serves plain HTTP (5099 / 5001). The embedded broker serves MQTT 5 over TLS with device certificates (8883, mutual TLS, TLS 1.2 / 1.3) and, during the fleet migration, plain TCP (1883) with the agent key; `MQTT_DEVICE_AUTHENTICATION=CertificateOnly` closes 1883 to agents (section 4 item 5). Commands are signed; no gRPC. The BFF accepts the kiosk certificate header `X-Client-Cert` only from `HEIMDALL_TRUSTED_PROXIES` with `HEIMDALL_TRUST_CLIENT_CERT_HEADER=true` (section 9.1). **Deployment**: the TLS reverse proxy (TLS 1.2+, TLS 1.3 recommended; mTLS for kiosk terminals); 8883 open to the agent VLAN, 1883 restricted to it until `CertificateOnly` and then closed at the firewall (the backend's own client uses loopback); `SSL Mode=Require` in the PostgreSQL connection strings (none of the shipped ones set it); Redis `requirepass` (set in the compose files). | `Program.cs` Kestrel endpoints; `MqttBrokerService`; `server/utils/terminalAuth.ts`; nginx snippet in `PRODUCTION_AND_STAGING_GUIDE.md`. |
 | **ISA 2.3** | **Least Privilege & Role Separation** | **Code**: `infra/database/init/01-init-roles.sh` creates a DDL role (`ef_admin`) and DML roles (`dotnet_backend`, `nuxt_frontend`). The shipped backend connection strings do not use the separation yet: dev and staging connect as `ef_admin`, `docker-compose.prod.yml` as the database owner (`POSTGRES_USER`). The backend, agent and frontend images run as non-root users. **Deployment**: run the backend as `dotnet_backend` and migrations as `ef_admin`. | `01-init-roles.sh`; `USER` in `src/backend/Dockerfile`, `src/agent/Dockerfile`, `src/frontend/web/Dockerfile`. |
 | **ISA 5.1** | **System Auditability & Logging** | **Code**: change logging in `audit_logs` (security group mappings, Lua access requests, escalation matrices, organisation time zones and diagnostic snapshots; section 7), command outcomes, clock, crash and lifecycle events in `agent_events`, dead-letter quarantine in `malformed_telemetry_quarantine`. `audit_logs` is append-only in the database except for the retention sweep (trigger, section 7 item 5); `agent_events` is not write-protected. Retention: `Audit:RetentionDays` 365, `AgentEvents:RetentionDays` 90 (section 7). **Deployment**: against a compromised runtime role, also revoke `UPDATE` / `DELETE` / `TRUNCATE` on `audit_logs` from it. | Dedicated database tables with UTC timestamps and user attribution. |
 | **ISA 5.2** | **Network Segmentation** | **Code**: separate listeners for the IT management plane (HTTP/JSON, 5099 / 5001) and OT telemetry (MQTT 5, 1883) in the same backend process; the agent spools reports locally during network partitions (`LocalTelemetrySpooler`). **Deployment**: firewall / VLAN separation between the networks. | Agent `LocalTelemetrySpooler` and architecture topology. |
@@ -391,11 +403,12 @@ The `/api/user/mfa/*` routes act on the session user only (`server/utils/mfaCall
 
 ## 9. PKI: Trust Store, Certificates and Identity Mapping
 
-Transport overview: agents talk **MQTT 5 + protobuf** to the backend's embedded broker and authenticate
-with the agent key (`HEIMDALL_AGENT_KEY` as MQTT password, user name `heimdall_agent:{machineIdentifier}`,
-which binds the connection to that device's topics); commands are signed (section 4). There is
-**no gRPC and no transport-level mTLS for telemetry**. Client certificates are used for kiosk terminals
-(mTLS terminated at the reverse proxy) and for plugin signatures (section 11).
+Transport overview: agents talk **MQTT 5 + protobuf** to the backend's embedded broker. With a device certificate
+they use the TLS listener (8883, mutual TLS, identity from the certificate's `urn:heimdall:machine:` URI); during the
+migration others still authenticate with the agent key on plain TCP 1883 (`HEIMDALL_AGENT_KEY` as MQTT password, user
+name `heimdall_agent:{machineIdentifier}`), section 4 item 5. Commands are signed (section 4). There is **no gRPC**.
+Client certificates are also used for kiosk terminals (mTLS terminated at the reverse proxy) and for plugin signatures
+(section 11).
 
 ```mermaid
 flowchart LR

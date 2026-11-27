@@ -34,9 +34,11 @@
 
 ## Device identity on the broker (security review r10 C-1, owner decision)
 
-- [ ] The broker accepts the fleet-wide `HEIMDALL_AGENT_KEY` and takes the device identity from the claimed user name, so any key holder can read another device's commands (including `UPDATE_CONFIG` PLC and PFX passwords; commands are signed, not encrypted, and no per-device key exists to encrypt them to) and forge its reports. Options and what each needs are in `SECURITY_AND_COMPLIANCE.md` section 4, item 5:
-  - per-device broker credentials issued at claim confirmation (new hashed column on `client_pcs` and an EF migration; signed delivery command; agent stores the secret in its state directory; broker checks it for known devices, shared key only for first enrolment);
-  - mutual TLS with the existing Heimdall PKI (agent key pair and CSR, computer certificate with the machine URI SAN, broker TLS endpoint with client-certificate validation and revocation, identity from the certificate; no migration, a transition window for agents without a certificate). Recommended: it also gives each device a key to encrypt command secrets to.
+- [x] Device certificates on the broker (mutual TLS with the Heimdall PKI, 2026-11-27): TLS listener 8883 with client-certificate validation (Heimdall CA, registry, revocation, organisation binding), identity from the `urn:heimdall:machine:` URI, `MQTT_DEVICE_AUTHENTICATION` (`CertificateOrSharedKey` with pinning, `CertificateOnly`), agent key pair and CSR on the host, `POST certificatemanagement/mqtt-device` delivering the certificate by signed command. Remaining:
+  - [ ] Enrolment still needs one manual step per agent (the request travels from the host to the endpoint by hand); an authenticated automatic path needs a secret the shared key does not give (e.g. a one-time enrolment token in the installer / MDM package).
+  - [ ] Automatic renewal before expiry (today: issue again from the same request).
+  - [ ] The agent HTTP endpoints (`crash-telemetry`, `recipe-changed`, `tickets/machine-raised`) still authenticate with the shared key; move them to the device certificate (mTLS at the proxy or a signed request).
+  - [ ] Production: switch each installation to `CertificateOnly` once its fleet is migrated (operator).
 - [ ] Once a per-device key exists: encrypt secret-bearing command fields (`UPDATE_CONFIG` PLC passwords, PFX passwords, `PLUGIN_CONTROL` configure secrets) to the device, and at rest in `queued_agent_commands`.
 
 ## Kiosk browser (`heimdall.kiosk-browser`)
