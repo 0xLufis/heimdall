@@ -78,7 +78,18 @@ public sealed class AlertDispatcher : IAlertDispatcher
             TriggeredAt = candidate.At
         };
         db.AlertEvents.Add(alert);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            // Give the slot back: a claim left behind would suppress this alert for its whole cooldown (up to 7 days)
+            // although nothing was stored. Only this claim is undone, not one a parallel sample made since.
+            if (last == default) _lastRaised.TryRemove(new(key, candidate.At));
+            else _lastRaised.TryUpdate(key, last, candidate.At);
+            throw;
+        }
         _logger.LogInformation("Alert {Rule} raised for station {Machine}: {Message}", candidate.Rule.Name, candidate.MachineId, alert.Message);
 
         if (_hub != null)

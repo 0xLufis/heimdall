@@ -113,6 +113,37 @@ public class AlertRuleTests
     }
 
     [Fact]
+    public async Task FailedSave_GivesTheCooldownSlotBack_SoTheNextMatchRaisesTheAlert()
+    {
+        var failing = new FailingSaveInterceptor { Fail = true };
+        var factory = new TestDbContextFactory(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).AddInterceptors(failing).Options);
+        var harness = Build(factory);
+        var rule = new AlertRule { Id = Guid.NewGuid(), Name = "Vibration high", Metric = "vibration_mms", Comparison = AlertComparison.GreaterThan, Threshold = 1, CooldownSeconds = 86400 };
+        var at = DateTimeOffset.UtcNow;
+        var candidate = new AlertCandidate(rule, Guid.NewGuid(), "org-a", "high", 2, 1, at);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Dispatcher.RaiseAsync(candidate));
+
+        // The database is back a few seconds later: the next matching sample is stored, not suppressed for a day.
+        failing.Fail = false;
+        Assert.NotNull(await harness.Dispatcher.RaiseAsync(candidate with { At = at.AddSeconds(5) }));
+        await using var check = factory.CreateDbContext();
+        Assert.Equal(1, await check.AlertEvents.CountAsync());
+    }
+
+    private sealed class FailingSaveInterceptor : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public bool Fail { get; set; }
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
+            CancellationToken cancellationToken = default) =>
+            Fail ? throw new InvalidOperationException("database unavailable") : base.SavingChangesAsync(eventData, result, cancellationToken);
+    }
+
+    [Fact]
     public async Task Sweep_RaisesStaleAndOpenTicketAlerts()
     {
         var (factory, machine, _) = await StationTelemetryAndTenantRealtimeTests.SeedStationAsync("org-a");
