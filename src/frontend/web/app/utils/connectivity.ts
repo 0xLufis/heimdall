@@ -4,6 +4,7 @@
  * `components/layout/ConnectivityBanner.vue` shows it in the dashboard layout.
  */
 import { formatTime } from './dateFormat'
+import { currentAppLocale, translate } from '~/composables/useAppI18n'
 
 /** The live (SignalR) connection as `HeimdallSignalRMaintenanceProvider` reports it. */
 export type LiveConnectionState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'disconnected'
@@ -32,26 +33,29 @@ export interface ConnectivityBanner {
   offerReload: boolean
 }
 
+/** The English sentence for a page that cannot open offline (the banner shows `auth.connectivity.pageUnavailable`). */
 export const PAGE_UNAVAILABLE_OFFLINE = 'This page is not available offline. It opens once the connection is back.'
 
-/** The banner for the state, or null when there is nothing to say. */
+/** The banner for the state in the current language, or null when there is nothing to say. */
 export function connectivityBanner(input: ConnectivityInput): ConnectivityBanner | null {
+  const locale = currentAppLocale()
   if (!input.online) {
-    const since = input.offlineSince ? ` – showing data from ${formatTime(input.offlineSince)}` : ''
     const text = input.unavailablePath
-      ? `Offline. ${PAGE_UNAVAILABLE_OFFLINE}`
-      : `Offline${since}. Changes cannot be saved until the connection is back.`
+      ? translate(locale, 'auth.connectivity.pageUnavailable')
+      : input.offlineSince
+        ? translate(locale, 'auth.connectivity.offlineSince', { time: formatTime(input.offlineSince) })
+        : translate(locale, 'auth.connectivity.offline')
     return { tone: 'offline', text, offerReload: false }
   }
   if (input.reconnectedAt) {
     return input.refreshed
-      ? { tone: 'ok', text: 'Reconnected – refreshed.', offerReload: false }
-      : { tone: 'ok', text: 'Reconnected. Reload the page to see the latest data.', offerReload: true }
+      ? { tone: 'ok', text: translate(locale, 'auth.connectivity.refreshed'), offerReload: false }
+      : { tone: 'ok', text: translate(locale, 'auth.connectivity.reconnected'), offerReload: true }
   }
   if (input.liveWasConnected && (input.live === 'reconnecting' || input.live === 'disconnected')) {
     return {
       tone: 'warning',
-      text: input.live === 'reconnecting' ? 'Live updates interrupted – reconnecting…' : 'Live updates stopped. Reload the page to resume them.',
+      text: translate(locale, input.live === 'reconnecting' ? 'auth.connectivity.liveReconnecting' : 'auth.connectivity.liveStopped'),
       offerReload: input.live === 'disconnected'
     }
   }

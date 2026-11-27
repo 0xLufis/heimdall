@@ -18,10 +18,14 @@ import { useRoute } from 'vue-router'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import { INVITATION_QUERY_PARAM, invitationPath, signInReturningTo, type AcceptedInvitation, type InvitationPreview } from '~/utils/invitations'
 import type { AuthSessionState } from '~/composables/useAuthSession'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 definePageMeta({
   layout: false
 })
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const route = useRoute()
 const token = computed(() => {
@@ -44,8 +48,8 @@ async function check() {
     const e = asFetchError(caught)
     const status = e?.statusCode ?? e?.response?.status
     refusal.value = status === 404 || status === 410
-      ? (e?.data?.statusMessage || e?.statusMessage || 'This invitation link is not valid.')
-      : 'The invitation could not be checked. Try again in a moment.'
+      ? (e?.data?.statusMessage || e?.statusMessage || t('auth.signUp.invalidLink'))
+      : t('auth.signUp.checkFailed')
     state.value = 'invalid'
   }
 }
@@ -67,7 +71,7 @@ async function join() {
     await $fetch<AcceptedInvitation>(`/api/invitations/${encodeURIComponent(token.value)}/accept`, { method: 'POST' })
     await navigateTo('/dashboard')
   } catch (caught) {
-    joinError.value = fetchErrorMessage(caught, 'The invitation could not be accepted. Try again in a moment.')
+    joinError.value = fetchErrorMessage(caught, t('auth.signUp.acceptFailed'))
   } finally {
     joining.value = false
   }
@@ -79,18 +83,18 @@ async function join() {
     <div class="grid mx-auto max-w-sm gap-6" data-testid="signup-page" :data-state="state">
       <div class="grid gap-2 text-center">
         <h1 class="text-3xl font-bold tracking-tight">
-          {{ joinsWithAccount ? 'Join an organisation' : state === 'valid' ? 'Create your account' : 'Accounts are by invitation' }}
+          {{ joinsWithAccount ? t('auth.signUp.titleJoin') : state === 'valid' ? t('auth.signUp.titleCreate') : t('auth.signUp.titleInvitationOnly') }}
         </h1>
-        <p v-if="state === 'checking'" class="text-sm text-muted-foreground" role="status">Checking the invitation…</p>
+        <p v-if="state === 'checking'" class="text-sm text-muted-foreground" role="status">{{ t('auth.signUp.checking') }}</p>
         <p v-else-if="joinsWithAccount && invitation" class="text-balance text-sm text-muted-foreground" data-testid="signup-invitation-summary">
-          <span class="font-medium text-foreground">{{ invitation.email }}</span> was invited to join <span class="font-medium text-foreground">{{ invitation.organizationName || 'an organisation' }}</span>. This address already has a Heimdall account: sign in with it and accept. Your account keeps its role.
+          {{ t('auth.signUp.existingAccount', { email: invitation.email, organisation: invitation.organizationName || t('auth.signUp.anOrganisation') }) }}
         </p>
         <p v-else-if="state === 'valid' && invitation" class="text-balance text-sm text-muted-foreground" data-testid="signup-invitation-summary">
-          You were invited to join <span class="font-medium text-foreground">{{ invitation.organizationName || 'an organisation' }}</span> as {{ invitation.userRoleLabel }}.
+          {{ t('auth.signUp.invited', { organisation: invitation.organizationName || t('auth.signUp.anOrganisation'), role: invitation.userRoleLabel }) }}
         </p>
         <p v-else-if="state === 'invalid'" class="text-balance text-sm text-muted-foreground" role="alert" data-testid="signup-invitation-refusal">{{ refusal }}</p>
         <p v-else class="text-balance text-sm text-muted-foreground" data-testid="signup-no-invitation">
-          Heimdall has no open registration. A manager of your organisation or a platform administrator invites you with a personal link; open that link to create your account.
+          {{ t('auth.signUp.noInvitation') }}
         </p>
       </div>
 
@@ -103,26 +107,26 @@ async function join() {
             data-testid="signup-join-button"
             @click="join"
           >
-            {{ joining ? 'Joining…' : `Join ${invitation.organizationName || 'the organisation'}` }}
+            {{ joining ? t('auth.signUp.joining') : t('auth.signUp.join', { organisation: invitation.organizationName || t('auth.signUp.theOrganisation') }) }}
           </button>
           <p v-if="joinError" class="text-center text-sm text-destructive" role="alert" data-testid="signup-join-error">{{ joinError }}</p>
         </template>
         <template v-else>
           <p v-if="signedInEmail" class="text-center text-sm text-muted-foreground" role="alert" data-testid="signup-join-other-account">
-            You are signed in as {{ signedInEmail }}. This invitation is for {{ invitation.email }}: sign out, then open the link again and sign in with that address.
+            {{ t('auth.signUp.otherAccount', { current: signedInEmail, email: invitation.email }) }}
           </p>
           <NuxtLink v-else :to="signInLink" class="inline-flex items-center justify-center h-11 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90" data-testid="signup-join-sign-in">
-            Sign in to accept
+            {{ t('auth.signUp.signInToAccept') }}
           </NuxtLink>
         </template>
       </div>
       <AuthSignUp v-else-if="state === 'valid' && invitation" :token="token" :invitation="invitation" />
       <template v-else-if="state !== 'checking'">
         <p v-if="state === 'invalid'" class="text-center text-sm text-muted-foreground">
-          Ask whoever invited you for a new link. If you already created your account, sign in.
+          {{ t('auth.signUp.askForNewLink') }}
         </p>
         <NuxtLink to="/auth/login" class="inline-flex items-center justify-center h-11 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-bold hover:bg-primary/90" data-testid="signup-to-login">
-          Sign in
+          {{ t('auth.signIn.title') }}
         </NuxtLink>
       </template>
     </div>
