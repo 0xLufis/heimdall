@@ -116,9 +116,10 @@ jobs:
       - name: Generate Nuxt Types & Tsconfig
         run: bun x nuxt prepare
 
-      # CONTRIBUTING.md section 4. vue-tsc is not a dependency of the web app; pinned here so CI checks with a known version.
+      # CONTRIBUTING.md section 4. vue-tsc is a dev dependency, so it runs with the web app's own TypeScript; fetched
+      # on its own (bun x vue-tsc@<version>) it pulls the newest TypeScript and fails to start.
       - name: Type Check (vue-tsc)
-        run: bun x vue-tsc@3.3.14 -b --noEmit
+        run: bun x vue-tsc -b --noEmit
 
       - name: Run Frontend Vitest Suite
         run: bun x vitest run
