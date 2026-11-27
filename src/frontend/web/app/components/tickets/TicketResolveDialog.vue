@@ -8,6 +8,7 @@ import type { ClosingNoteDraft } from '~/types/maintenance'
 import { apiV1, apiV1Url } from '~/utils/apiV1'
 import { closingNoteProblems, emptyClosingNoteDraft, resolveRequestBody } from '~/utils/closingNote'
 import { fetchErrorMessage } from '~/utils/fetchError'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 /**
  * Resolving a ticket: the closing note (Issue and Immediate action required, Root cause, Long-term action and the
@@ -23,6 +24,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'update:open': [open: boolean]; resolved: [ticket: unknown] }>()
 
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 const draft = ref<ClosingNoteDraft>(emptyClosingNoteDraft())
 /** Problems show once something was typed (an empty dialog only has its Confirm disabled). */
 const dirty = computed(() => Object.values(draft.value).some(v => v.trim() !== ''))
@@ -46,7 +49,7 @@ async function submit() {
     emit('resolved', ticket)
     emit('update:open', false)
   } catch (caught) {
-    submitError.value = fetchErrorMessage(caught, 'The ticket could not be resolved.')
+    submitError.value = fetchErrorMessage(caught, t('tickets.resolve.failed'))
   } finally {
     submitting.value = false
   }
@@ -59,16 +62,16 @@ async function submit() {
       <DialogHeader>
         <DialogTitle class="flex items-center gap-2">
           <CheckCircle2 class="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-          Resolve {{ ticket?.ticketNumber || 'ticket' }}
+          {{ ticket?.ticketNumber ? t('tickets.resolve.title', { number: ticket.ticketNumber }) : t('tickets.resolve.titleNoNumber') }}
         </DialogTitle>
         <DialogDescription>
-          {{ ticket?.title ? `${ticket.title}. ` : '' }}Describe the issue and what was done. Root cause and long-term action can be added later.
+          {{ ticket?.title ? `${ticket.title}. ` : '' }}{{ t('tickets.resolve.description') }}
         </DialogDescription>
       </DialogHeader>
       <ClosingNoteForm v-model="draft" mode="resolve" :disabled="submitting" :show-problems="dirty" id-prefix="ticket-resolve" />
       <p v-if="submitError" class="text-xs text-destructive" role="alert">{{ submitError }}</p>
       <DialogFooter>
-        <Button variant="ghost" size="sm" :disabled="submitting" @click="emit('update:open', false)">Cancel</Button>
+        <Button variant="ghost" size="sm" :disabled="submitting" @click="emit('update:open', false)">{{ t('common.actions.cancel') }}</Button>
         <Button
           size="sm"
           class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
@@ -76,7 +79,7 @@ async function submit() {
           data-testid="ticket-confirm-resolve"
           @click="submit"
         >
-          Confirm Resolution
+          {{ t('tickets.resolve.confirm') }}
         </Button>
       </DialogFooter>
     </DialogContent>

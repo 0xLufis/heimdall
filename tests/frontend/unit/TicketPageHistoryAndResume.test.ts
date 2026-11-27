@@ -38,7 +38,8 @@ describe('pending reason in the timeline', () => {
   it('shows the current hold reason on the change that started it only', () => {
     const events = ticketTimeline({ createdAt: '2026-11-26T08:00:00Z', status: 'Pending', pendingReason: 'Custom', pendingDetails: 'night shift', changeHistory: history })
       .filter(e => e.kind === 'event') as Array<{ id: string, detail: string | null }>
-    expect(events.find(e => e.id === 'change-c')!.detail).toBe('Custom: night shift')
+    // The reason's label is the app's pending-reason label (`tickets.pendingReason`).
+    expect(events.find(e => e.id === 'change-c')!.detail).toBe('Custom reason: night shift')
     expect(events.find(e => e.id === 'change-a')!.detail).toBeNull()
   })
   it('shows no reason once the ticket left Pending', () => {

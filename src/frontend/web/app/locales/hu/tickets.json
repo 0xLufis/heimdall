@@ -1,1 +1,557 @@
-{}
+{
+  "status": {
+    "Open": "Nyitott",
+    "InProgress": "Folyamatban",
+    "Pending": "Várakozik",
+    "Resolved": "Megoldva",
+    "Closed": "Lezárva",
+    "unknown": "Ismeretlen"
+  },
+  "priority": {
+    "Low": "Alacsony",
+    "Medium": "Közepes",
+    "High": "Magas",
+    "Critical": "Kritikus"
+  },
+  "pendingReason": {
+    "None": "Nincs megadott ok",
+    "Parts": "Alkatrészre vár",
+    "ExternalOk": "Külső jóváhagyásra vár",
+    "Action": "Intézkedésre vár",
+    "SignOff": "Jóváhagyásra vár",
+    "External": "Külső szállító / gyártó",
+    "Custom": "Egyéb ok"
+  },
+  "pendingReasonHint": {
+    "None": "Várakozik, kategorizált ok nélkül",
+    "Parts": "A cserealkatrész, szervó vagy raktári készlet még nem érkezett meg",
+    "ExternalOk": "Külső fél (gyártó, szállító, minőségügy) jóváhagyására vagy visszaigazolására vár",
+    "Action": "A karbantartó vagy mérnök konkrét javító intézkedésére vár",
+    "SignOff": "Mérnöki, minőségügyi vagy vezetői jóváhagyásra vár",
+    "External": "Külső vállalkozóra, gyártói támogatásra vagy szállítói szervizre vár",
+    "Custom": "Egyéb ok, a részletekben megadva"
+  },
+  "issueType": {
+    "Transient": "Átmeneti",
+    "Maintenance": "Karbantartás",
+    "Improvement": "Fejlesztés",
+    "Other": "Egyéb"
+  },
+  "closingNote": {
+    "title": "Lezáró jegyzet",
+    "part": {
+      "issue": "Probléma",
+      "immediateAction": "Azonnali intézkedés",
+      "rootCause": "Gyökérok",
+      "longTermAction": "Hosszú távú intézkedés"
+    },
+    "hint": {
+      "issue": "Mi volt a hiba",
+      "immediateAction": "Mit tettek a működés helyreállításáért",
+      "rootCause": "Miért történt (később is megadható)",
+      "longTermAction": "Mi akadályozza meg, hogy újra előforduljon (később is megadható)"
+    },
+    "problem": {
+      "required": "Kötelező mező: {part}.",
+      "tooLong": "Legfeljebb {max} karakter."
+    },
+    "optional": "(nem kötelező)",
+    "technicianNote": "Karbantartói megjegyzés",
+    "technicianNoteHint": "(nem kötelező, változatlanul megmarad)",
+    "originalNote": "Eredeti jegyzet",
+    "converted": "A karbantartói megjegyzésből átalakítva, nincs ellenőrizve",
+    "convertedReviewed": "A karbantartói megjegyzésből átalakítva, ellenőrizve",
+    "by": "rögzítette: {name}",
+    "complete": "Kiegészítés",
+    "none": "Nincs rögzített lezáró jegyzet.",
+    "legacy": "Csak szabad szövegként rögzítve (a strukturált lezáró jegyzet előtt, vagy szkript, illetve gép által). A probléma és az azonnali intézkedés még nincs kitöltve.",
+    "notRecorded": "Még nincs rögzítve",
+    "save": "Jegyzet mentése",
+    "saved": "Lezáró jegyzet mentve.",
+    "saveFailed": "A lezáró jegyzet mentése nem sikerült."
+  },
+  "resolve": {
+    "title": "{number} megoldása",
+    "titleNoNumber": "Hibajegy megoldása",
+    "description": "Írd le a problémát és a megtett lépéseket. A gyökérok és a hosszú távú intézkedés később is megadható.",
+    "confirm": "Megoldás rögzítése",
+    "failed": "A hibajegy megoldása nem sikerült."
+  },
+  "duration": {
+    "minutes": "{m} perc",
+    "hours": "{h} óra",
+    "hoursMinutes": "{h} óra {m} perc",
+    "days": "{d} nap",
+    "daysHours": "{d} nap {h} óra"
+  },
+  "escalation": {
+    "dueNow": "most esedékes",
+    "dueIn": "{duration} múlva",
+    "overdueBy": "{duration} késésben",
+    "ack": {
+      "text": "Nyugtázva",
+      "by": "Nyugtázta: {name}",
+      "justNow": "most",
+      "durationAgo": "{duration} ezelőtt"
+    },
+    "automaticActor": "automatikus, {source}",
+    "row": {
+      "LineStop": "Sorleállás",
+      "Critical": "Kritikus",
+      "High": "Magas",
+      "Medium": "Közepes",
+      "Low": "Alacsony"
+    },
+    "handover": {
+      "Notification": "Értesítés",
+      "HandOff": "Átadás",
+      "ParallelWork": "Párhuzamos munka"
+    },
+    "handoverHint": {
+      "Notification": "A címzett értesítést kap, a hibajegy a jelenlegi felelősnél marad",
+      "HandOff": "A címzett átveszi a hibajegyet",
+      "ParallelWork": "A címzett bekapcsolódik, és a felelőssel együtt dolgozik"
+    },
+    "source": {
+      "Matrix": "Automatikus (mátrix)",
+      "Manual": "Kézi",
+      "Rule": "Automatikus szabály",
+      "Lua": "Lua-szkript"
+    },
+    "action": {
+      "Escalated": "Eszkalálva",
+      "Deescalated": "Eszkaláció visszavonva",
+      "Closed": "Lezárva (hibajegy megoldva)"
+    },
+    "panel": {
+      "title": "Eszkaláció",
+      "forDuration": "{duration} óta",
+      "resolved": "Megoldva – nincs további eszkaláció",
+      "notEscalatedClosedAt": "Nincs eszkalálva (L{level} szinten lezárva)",
+      "notEscalated": "Nincs eszkalálva",
+      "row": "sor: {row}",
+      "heldWhilePending": "várakozás alatt szünetel",
+      "matrix": "Mátrix",
+      "acknowledge": "Nyugtázás",
+      "deescalate": "Visszavonás",
+      "escalate": "Eszkalálás",
+      "escalateFurther": "További eszkalálás",
+      "notAcknowledged": "Még nincs nyugtázva",
+      "reason": "Ok:",
+      "ladderLabel": "A hibajegy eszkalációs lépcsői",
+      "current": "aktuális",
+      "reached": "elérve",
+      "reachedAt": "elérve: {time}",
+      "passed": "átlépve",
+      "after": "{duration} után · {time}",
+      "manualOnly": "csak kézzel",
+      "history": "Előzmények ({count})",
+      "toLevel": "→ L{level} {name}",
+      "loadFailed": "Az eszkaláció betöltése nem sikerült.",
+      "closed": "Eszkaláció visszavonva. A mátrix csak a következő szint esedékességekor eszkalál újra.",
+      "closeFailed": "Az eszkaláció visszavonása nem sikerült.",
+      "acknowledged": "Eszkaláció nyugtázva. A következő szint továbbra is a mátrix szerint következik.",
+      "ackFailed": "Az eszkaláció nyugtázása nem sikerült."
+    },
+    "chip": {
+      "notAcknowledged": "Az eszkaláció még nincs nyugtázva",
+      "srAcknowledged": ", nyugtázva",
+      "srNotAcknowledged": ", nincs nyugtázva"
+    },
+    "ladder": {
+      "label": "Eszkalációs lépcsők",
+      "noLevel": "{label}: nincs bekapcsolt szint.",
+      "step": "L{level} {name}, {duration} után",
+      "stepCurrent": "L{level} {name}, {duration} után (aktuális)",
+      "stepReached": "L{level} {name}, {duration} után (elérve)",
+      "marker": "L{level} {name} · {duration} után",
+      "none": "Ebben a sorban nincs automatikus eszkaláció.",
+      "now": "most"
+    },
+    "targetKind": {
+      "DedicatedEngineer": "Felelős mérnök",
+      "PersonnelGroup": "Munkacsoport",
+      "User": "Adott felhasználó",
+      "Role": "Egy szerepkör minden tagja",
+      "External": "Külső kapcsolattartó"
+    },
+    "dialog": {
+      "title": "Hibajegy eszkalálása",
+      "reachedLevel": "elért szint: L{level}",
+      "chooseLevel": "Válaszd ki, melyik szintre eszkalálsz.",
+      "loadFailed": "Az eszkaláció állapotának betöltése nem sikerült.",
+      "level": "Szint",
+      "automaticAfter": "automatikusan {duration} után",
+      "overrideTarget": "Eszkalálás más címzettnek ({target} helyett)",
+      "levelTarget": "a szint címzettje",
+      "targetKind": "Címzett típusa",
+      "personnelGroup": "Munkacsoport",
+      "chooseGroup": "Csoport kiválasztása…",
+      "user": "Felhasználó",
+      "chooseUser": "Felhasználó kiválasztása…",
+      "role": "Szerepkör",
+      "chooseRole": "Szerepkör kiválasztása…",
+      "externalPlaceholder": "pl. gyártói forródrót",
+      "externalContact": "Külső kapcsolattartó",
+      "responsibleEngineer": "Az állomás felelős mérnöke.",
+      "handover": "Átadás módja",
+      "asLevelSays": "A szint szerint ({mode})",
+      "reason": "Indoklás",
+      "reasonPlaceholder": "Mire van szükség a következő szinttől",
+      "escalating": "Eszkalálás…",
+      "escalateTo": "Eszkalálás: L{level}",
+      "escalated": "Eszkalálva: L{level} {name}",
+      "failed": "A hibajegy eszkalálása nem sikerült."
+    }
+  },
+  "links": {
+    "title": "Kapcsolódó feladatok",
+    "refreshTitle": "Az aktuális állapot lekérése a feladatkezelőkből",
+    "link": "Csatolás",
+    "new": "Új",
+    "unsupported": "Feladat akkor csatolható, ha a hibajegy már a szerveren van.",
+    "empty": "Nincs kapcsolódó feladat. Csatolj Jira-ügyet vagy feladattábla-feladatot, amelynek a hibajegy lezárása előtt el kell készülnie.",
+    "tracker": "Feladatkezelő",
+    "heimdallBoard": "Heimdall feladattábla",
+    "keyOrUrl": "Kulcs vagy URL, pl. MAINT-42",
+    "taskKey": "Feladatkulcs, pl. TASK-000012",
+    "newTitle": "Cím (alapértelmezés: a hibajegy száma és címe)",
+    "priority": "Prioritás",
+    "taskPriority": "Feladat prioritása",
+    "inherited": "{priority} (hibajegy)",
+    "severity": "Súlyosság",
+    "taskSeverity": "Feladat súlyossága",
+    "severityDefaultHint": "Sorleállásnál kritikus, egyébként mérsékelt",
+    "default": "Alapértelmezett",
+    "blocksClosing": "Akadályozza a hibajegy lezárását",
+    "linkTask": "Feladat csatolása",
+    "createAndLink": "Létrehozás és csatolás",
+    "blockingTitle": "Akadályozza a lezárást (kattints a feloldáshoz)",
+    "notBlockingTitle": "Nem akadályozza a lezárást (kattints a zároláshoz)",
+    "unlinkTitle": "Leválasztás (maga a feladat megmarad)",
+    "gateSuffix": "A hibajegy megoldható, de csak a feladatok elkészülte után zárható le.",
+    "loadFailed": "A kapcsolódó feladatok betöltése nem sikerült.",
+    "changeFailed": "A feladat kapcsolatának módosítása nem sikerült.",
+    "linked": "Feladat csatolva.",
+    "createdAndLinked": "Feladat létrehozva és csatolva.",
+    "unlinked": "{key} leválasztva.",
+    "gateOne": "Várakozás a(z) {keys} kapcsolódó feladat elkészültére.",
+    "gateMany": "Várakozás {count} kapcsolódó feladat elkészültére: {keys}.",
+    "liftRefusal": "Be nem fejezett, lezárást akadályozó feladatot csak ők oldhatnak fel vagy választhatnak le: {roles}. Fejezd be a feladatot, vagy kérd meg valamelyiküket.",
+    "statusCategory": {
+      "Done": "Kész",
+      "InProgress": "Folyamatban",
+      "ToDo": "Teendő",
+      "unknown": "Ismeretlen"
+    },
+    "provider": {
+      "heimdall": "Feladattábla",
+      "tracker": "Feladatkezelő"
+    }
+  },
+  "taskSeverity": {
+    "Minor": "Kisebb",
+    "Moderate": "Mérsékelt",
+    "Major": "Jelentős",
+    "Critical": "Kritikus"
+  },
+  "taskSeverityHint": {
+    "Minor": "Esztétikai, vagy nincs hatása a termelésre",
+    "Moderate": "Korlátozott működés, van megkerülő megoldás",
+    "Major": "Egy állomást vagy a minőséget jelentősen érinti",
+    "Critical": "Leállt a termelés, vagy biztonsági kockázat áll fenn"
+  },
+  "errorDefinition": {
+    "title": "Hibadefiníció",
+    "retired": "kivezetve",
+    "definition": "Definíció: {id} v{version}",
+    "reported": "Jelentett kód",
+    "catalogRevision": "Katalógusváltozat",
+    "controllerReported": "(a vezérlő jelentése: {revision})",
+    "resolution": {
+      "CatalogRevision": "Katalógusváltozat",
+      "Current": "Aktuális katalógus",
+      "History": "Korábbi változat",
+      "Unresolved": "Nem azonosított"
+    },
+    "resolutionHint": {
+      "CatalogRevision": "A vezérlő által jelentett katalógusváltozat alapján azonosítva.",
+      "Current": "Az aktuális hibakatalógus alapján azonosítva.",
+      "History": "A kód már nem aktuális (átnevezték, átszámozták vagy törölték); a definíció előzményei alapján azonosítva.",
+      "Unresolved": "A kód egyetlen katalógusbeli hibadefiníciónak sem felel meg; a nyers kód a hibajegyen marad."
+    }
+  },
+  "serviceLog": {
+    "title": "Gépszerviznapló",
+    "description": "A hibajegyhez rögzített szervizbejegyzések.",
+    "empty": "Ehhez a hibajegyhez nincs szervizbejegyzés.",
+    "loadFailed": "A szerviznapló betöltése nem sikerült.",
+    "entryType": {
+      "RoutineService": "Rendszeres szerviz",
+      "ShiftHandover": "Műszakátadás",
+      "PartReplacement": "Alkatrészcsere",
+      "Calibration": "Kalibrálás",
+      "EmergencyRepair": "Sürgős javítás",
+      "Note": "Megjegyzés"
+    }
+  },
+  "page": {
+    "documentTitle": "{number} {title} · Hibajegyek",
+    "notFoundTitle": "A hibajegy nem található",
+    "notFound": "A(z) „{id}” hibajegy nem található.",
+    "loadFailed": "A hibajegy betöltése nem sikerült.",
+    "backToList": "Vissza a hibajegyekhez",
+    "backToTickets": "Vissza a hibajegyekhez",
+    "lineStop": {
+      "badge": "KRITIKUS SORLEÁLLÁS",
+      "duration": "Időtartam: {minutes} perc üzemi állásidő",
+      "message": "A(z) {station} állomás megállította a termelést. Kiemelt kiszállási prioritás.",
+      "alarmTitle": "Sorleállás-riasztás aktív – a termelés áll",
+      "alarmStation": "Érintett állomás: {station} | a sorleállás időmérője fut",
+      "active": "SORLEÁLLÁS AKTÍV"
+    },
+    "operations": "Üzemeltetés",
+    "operationsFloor": "Üzemeltetés",
+    "priorityBadge": "{priority} prioritás",
+    "sla": {
+      "none": "Nincs SLA",
+      "satisfied": "SLA teljesítve",
+      "notAssigned": "Nincs SLA megadva",
+      "overdue": "SLA túllépve: {duration}",
+      "dueIn": "SLA-ig hátra: {duration}",
+      "hm": "{h} ó {m} p",
+      "m": "{m} p"
+    },
+    "pendingDetails": "Várakozás: {details}",
+    "reportedBy": "Bejelentette:",
+    "operator": "Operátor",
+    "created": "Létrehozva: {time}",
+    "updated": "• Módosítva: {time}",
+    "description": {
+      "title": "Hibaleírás és megfigyelések",
+      "empty": "Nincs részletes hibaleírás.",
+      "errorCode": "Hibakód:",
+      "group": "Csoport:",
+      "sfc": "SFC-sorozatszám:",
+      "tags": "Címkék:"
+    },
+    "attachments": {
+      "title": "Hibafotók és mellékletek",
+      "description": "Fényképek, hibaképernyő-mentések és hőkamerás felvételek.",
+      "empty": "Ehhez a hibajegyhez nincs melléklet.",
+      "closePreview": "Előnézet bezárása"
+    },
+    "timeline": {
+      "title": "Előzmények és megjegyzések",
+      "description": "A diagnosztika, a karbantartói megállapítások és az automatikus események időrendben.",
+      "empty": "Még nincs megjegyzés. Írj egyet alább."
+    },
+    "comment": {
+      "label": "Megállapítás vagy haladás rögzítése",
+      "placeholder": "Ellenőrzött tünetek, mért értékek, beállítások, rendelt alkatrészek. A @ jellel személyt, állomást, alkatrészt vagy feladatot említhetsz.",
+      "postingAs": "Szerző:",
+      "posting": "Küldés…",
+      "post": "Küldés"
+    },
+    "equipment": {
+      "title": "Berendezés és cella",
+      "station": "Állomás:",
+      "controller": "Vezérlő:",
+      "machineType": "Géptípus:",
+      "line": "Gyártósor:"
+    },
+    "assignee": {
+      "title": "Felelős",
+      "unassigned": "Nincs felelős",
+      "closedNote": "A hibajegy le van zárva. Elvállaláshoz vagy érkezés rögzítéséhez előbb nyisd újra.",
+      "claim": "Elvállalom ({name})",
+      "qrPickup": "Helyszíni érkezés rögzítése (QR)"
+    },
+    "handover": {
+      "label": "Átadás neki",
+      "placeholder": "Kolléga keresése a hibajegy szervezetéből…",
+      "people": "Személyek",
+      "confirmTitle": "Átadod a(z) {number} hibajegyet neki: {name}?",
+      "confirmDescription": "A hibajegy felelőse {name} lesz ({current} helyett). Az átadás bekerül a hibajegy előzményeibe.",
+      "nobody": "senki",
+      "confirm": "Átadás"
+    },
+    "alarm": {
+      "title": "Gépriasztás",
+      "code": "Riasztáskód",
+      "plcError": "PLC-hiba",
+      "controller": "Vezérlő",
+      "component": "Alkatrész",
+      "probesCaption": "A riasztáskor rögzített telemetriamérések",
+      "probe": "Mérés",
+      "value": "Érték",
+      "nominal": "Névleges",
+      "status": "Állapot",
+      "triggerStatus": {
+        "Nominal": "Névleges",
+        "High": "Magas",
+        "Low": "Alacsony"
+      }
+    },
+    "telemetry": {
+      "title": "Telemetria a hiba idején"
+    }
+  },
+  "actions": {
+    "startWork": "Munka indítása",
+    "hold": "Várakoztatás",
+    "resume": "Munka folytatása",
+    "keepsWith": "A hibajegy {name} felelősnél marad",
+    "takeOverResume": "Átvétel és folytatás",
+    "resolve": "Megoldás",
+    "close": "Lezárás",
+    "reopen": "Újranyitás",
+    "escalate": "Eszkalálás"
+  },
+  "toast": {
+    "started": "Munka megkezdve. Állapot: Folyamatban.",
+    "startFailed": "Nem sikerült Folyamatban állapotba tenni.",
+    "resumedTakeOver": "Munka folytatva; a hibajegy felelőse most: {name}.",
+    "resumed": "Munka folytatva. Állapot: Folyamatban.",
+    "resumeFailed": "A munka folytatása nem sikerült.",
+    "pending": "A hibajegy várakozik ({reason}).",
+    "pendingFailed": "Nem sikerült várakozó állapotba tenni.",
+    "resolved": "Hibajegy megoldva, lezáró jegyzettel.",
+    "closed": "Hibajegy lezárva.",
+    "closeFailed": "A lezárás nem sikerült.",
+    "reopened": "Hibajegy újranyitva.",
+    "reopenFailed": "Az újranyitás nem sikerült.",
+    "assigned": "Felelős: {name}",
+    "reserveFailed": "A lefoglalás nem sikerült.",
+    "handedOver": "Átadva: {name}",
+    "handoverFailed": "Az átadás nem sikerült.",
+    "qrPickup": "QR-érkezés rögzítve: {name} a helyszínen",
+    "qrPickupFailed": "A QR-érkezés rögzítése nem sikerült.",
+    "commentPosted": "Megjegyzés elküldve.",
+    "commentFailed": "A megjegyzés elküldése nem sikerült."
+  },
+  "pending": {
+    "formTitle": "Hibajegy várakoztatása",
+    "reason": "Várakozás oka",
+    "option": {
+      "Parts": "Alkatrész",
+      "ExternalOk": "Külső jóváhagyás",
+      "Action": "Intézkedés",
+      "SignOff": "Jóváhagyás",
+      "Custom": "Egyéb / műszakátadás"
+    },
+    "details": "Részletek / alkatrészkövetés",
+    "detailsPlaceholder": "pl. SKF-6004 csapágy megrendelve a raktárból",
+    "confirm": "Várakoztatás rögzítése"
+  },
+  "category": {
+    "Prevention": "Megelőzés",
+    "Error": "Hiba",
+    "Improvement": "Fejlesztés",
+    "ETC": "Egyéb"
+  },
+  "history": {
+    "field": {
+      "assignedTo": "felelős",
+      "closingNote": "lezáró jegyzet",
+      "closingNoteIssue": "lezáró jegyzet: probléma",
+      "closingNoteImmediateAction": "lezáró jegyzet: azonnali intézkedés",
+      "closingNoteRootCause": "lezáró jegyzet: gyökérok",
+      "closingNoteLongTermAction": "lezáró jegyzet: hosszú távú intézkedés",
+      "closingNoteFreeText": "lezáró jegyzet: karbantartói megjegyzés",
+      "linkedTask": "kapcsolódó feladat",
+      "linkedTaskBlocksClosure": "kapcsolódó feladat akadályozza a lezárást",
+      "priority": "prioritás",
+      "title": "cím",
+      "description": "leírás"
+    },
+    "change": "módosítás",
+    "none": "nincs",
+    "reported": "Bejelentve",
+    "workStarted": "Munka megkezdve",
+    "closed": "Lezárva",
+    "resolved": "Megoldva",
+    "lastResolvedOrClosed": "Utoljára megoldva vagy lezárva",
+    "escalated": "Eszkalálva",
+    "escalationEnded": "Eszkaláció vége",
+    "statusChange": "Állapot: {from} → {to}",
+    "fieldChange": "Módosítva – {field}: {from} → {to}"
+  },
+  "banner": {
+    "title": "Nyitott kritikus vagy eszkalált hibajegyek",
+    "active": "{count} aktív",
+    "station": "Állomás: {station} — {title}",
+    "triage": "Megnyitás"
+  },
+  "tags": {
+    "filter": "Címkék szűrése",
+    "filterPlaceholder": "Címkék szűrése…",
+    "clearAll": "Összes törlése",
+    "noMatch": "Nincs „{query}” címke"
+  },
+  "personal": {
+    "title": "Saját hibajegyeim",
+    "assigned": "{count} hozzám rendelve",
+    "description": "Hozzád rendelt aktív hibajegyek",
+    "technician": "Karbantartó",
+    "lineStops": {
+      "other": "{count} sorleállás"
+    },
+    "escalated": "{count} eszkalált",
+    "station": "Állomás",
+    "pickup": "Elvállalom",
+    "resume": "Folytatás",
+    "details": "Részletek"
+  },
+  "common": {
+    "lineStop": "Sorleállás"
+  },
+  "metrics": {
+    "openTitle": "Szűrés az aktív hibajegyekre (újabb kattintás: szűrő törlése)",
+    "open": "Összes nyitott",
+    "criticalTitle": "Szűrés a kritikus hibajegyekre",
+    "critical": "Kritikus",
+    "pendingTitle": "Szűrés a várakozó hibajegyekre",
+    "pending": "Várakozik",
+    "escalatedTitle": "Szűrés az eszkalált hibajegyekre",
+    "escalated": "Eszkalált",
+    "resolvedTitle": "A megoldott és lezárt hibajegyek megtekintése",
+    "resolved": "Megoldva / lezárva",
+    "slaTitle": "Az SLA-teljesítés megtekintése",
+    "sla": "SLA-teljesítés",
+    "monitorTitle": "Üzemi áttekintés és sorleállások",
+    "window": "Utolsó 7 nap",
+    "startMode": "Indítás módja:",
+    "startModeTitle": "Váltás távoli indítás és csak QR-kódos indítás között",
+    "remoteStart": "Távoli indítás engedélyezve",
+    "qrOnly": "Csak QR-kóddal indítható",
+    "weeklyStoppage": "Heti sorleállási idő",
+    "incidents": {
+      "other": "{count} eset"
+    },
+    "weeklyStoppageHint": "A heti sorleállások teljes időtartama, minden részlegre",
+    "worstMachines": "Legtöbb állásidő gépenként",
+    "noMachineStoppages": "Nincs rögzített gépleállás",
+    "departments": "Leállás részlegenként",
+    "noDepartmentDowntime": "Nincs rögzített részlegleállás",
+    "hm": "{h} ó {m} p",
+    "m": "{m} p"
+  },
+  "resolvedLog": {
+    "title": "Megoldott és lezárt hibajegyek",
+    "empty": "Nincs megoldott hibajegy",
+    "emptyHint": "A megoldott és lezárt hibajegyek itt jelennek meg",
+    "col": {
+      "ticketNumber": "Szám",
+      "stationName": "Gép",
+      "machineType": "Típus",
+      "errorCode": "Hiba",
+      "priority": "Prioritás",
+      "resolvedAt": "Megoldva",
+      "assignedTechnicianName": "Megoldotta"
+    },
+    "type": "Típus: {type}",
+    "timeline": "Előzmények",
+    "images": "Csatolt képek"
+  }
+}

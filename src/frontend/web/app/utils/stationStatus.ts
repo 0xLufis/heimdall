@@ -1,4 +1,5 @@
 import type { StatusTone } from '~/components/common/StatusBadge.vue'
+import { currentAppLocale, translate } from '~/composables/useAppI18n'
 import { ticketIsOpen as sharedTicketIsOpen } from '../../shared/ticketStatus'
 import { POLICY_ROLES, ROLE_LABELS, roleSatisfies } from '../../shared/roles'
 
@@ -52,14 +53,16 @@ export function ticketPriorityTone(priority: string | null | undefined): StatusT
   }
 }
 
+/** A ticket status's label in the current language (`tickets.status.*`) and tone; an unknown value is shown as sent. */
 export function ticketStatus(status: string | null | undefined): { label: string; tone: StatusTone } {
+  const label = (key: 'Open' | 'InProgress' | 'Pending' | 'Resolved' | 'Closed') => translate(currentAppLocale(), `tickets.status.${key}`)
   switch (status) {
-    case 'Open': return { label: 'Open', tone: 'bad' }
-    case 'InProgress': return { label: 'In progress', tone: 'info' }
-    case 'Pending': return { label: 'Pending', tone: 'warn' }
-    case 'Resolved': return { label: 'Resolved', tone: 'ok' }
-    case 'Closed': return { label: 'Closed', tone: 'neutral' }
-    default: return { label: status || 'Unknown', tone: 'neutral' }
+    case 'Open': return { label: label('Open'), tone: 'bad' }
+    case 'InProgress': return { label: label('InProgress'), tone: 'info' }
+    case 'Pending': return { label: label('Pending'), tone: 'warn' }
+    case 'Resolved': return { label: label('Resolved'), tone: 'ok' }
+    case 'Closed': return { label: label('Closed'), tone: 'neutral' }
+    default: return { label: status || translate(currentAppLocale(), 'tickets.status.unknown'), tone: 'neutral' }
   }
 }
 

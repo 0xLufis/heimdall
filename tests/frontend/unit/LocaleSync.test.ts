@@ -99,7 +99,7 @@ function hardcodedTemplateText(source: string): string[] {
   for (const m of stripped.matchAll(/\s(?:placeholder|title|label|aria-label|alt|description|empty-text|tooltip)="([^"]*)"/g)) check(m[1]!)
   const textOnly = stripped
     .replace(/\{\{[\s\S]*?\}\}/g, ' ')
-    .replace(/<[^>]*>/g, '\n')
+    .replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, '\n') // a tag, also with `>` inside a quoted attribute
   for (const line of textOnly.split('\n')) if (line.trim()) check(line)
   return found
 }
@@ -110,6 +110,7 @@ describe('converted files have no hard-coded text', () => {
   it('the guard sees literal words and ignores bindings', () => {
     expect(hardcodedTemplateText('<template><p>Hello</p><b>{{ t(\'a.b\') }}</b><i :title="x">QR</i></template>')).toEqual(['Hello'])
     expect(hardcodedTemplateText('<template><input placeholder="Search parts"></template>')).toEqual(['Search parts'])
+    expect(hardcodedTemplateText('<template><b :disabled="n > 0" @click="save">{{ t(\'a.b\') }}</b></template>')).toEqual([])
   })
 
   it.each(converted.map(rel))('%s', (file) => {

@@ -8,6 +8,13 @@
  */
 
 import { enumLabel } from './enumLabels'
+import { currentAppLocale, hasMessage, translate, type MessageKey } from '~/composables/useAppI18n'
+
+/** A message of the current language (`tickets.*`); the English constants below stay for code that matches on them. */
+const tr = (key: MessageKey, params?: Record<string, string | number>) => translate(currentAppLocale(), key, params)
+/** A label from a message map (`tickets.escalation.row`), else `fallback` for a value this build does not know. */
+const mapped = (prefix: string, value: string | null | undefined, fallback: string) =>
+  value && hasMessage(`${prefix}.${value}`) ? translate(currentAppLocale(), `${prefix}.${value}`) : fallback
 
 export const ROW_KEYS = ['LineStop', 'Critical', 'High', 'Medium', 'Low'] as const
 export type RowKey = (typeof ROW_KEYS)[number]
@@ -48,9 +55,24 @@ export const HANDOVER_LABELS: Record<HandoverMode, string> = {
   ParallelWork: 'Work in parallel'
 }
 
-/** Label of a handover mode, also for a value this build does not know yet. */
+/** Label of a handover mode in the current language, also for a value this build does not know yet. */
 export function handoverLabel(mode: string | null | undefined): string {
-  return HANDOVER_LABELS[mode as HandoverMode] ?? enumLabel(mode)
+  return mapped('tickets.escalation.handover', mode, HANDOVER_LABELS[mode as HandoverMode] ?? enumLabel(mode))
+}
+
+/** Hint of a handover mode in the current language. */
+export function handoverHint(mode: string | null | undefined): string {
+  return mapped('tickets.escalation.handoverHint', mode, HANDOVER_HINTS[mode as HandoverMode] ?? '')
+}
+
+/** Label of a matrix row (`LineStop` → "Line stop" / "Sorleállás") in the current language. */
+export function rowLabel(key: string | null | undefined): string {
+  return mapped('tickets.escalation.row', key, ROW_LABELS[key as RowKey] ?? key ?? '')
+}
+
+/** Label of an escalation's source (`Matrix`, `Manual`, ...) in the current language. */
+export function sourceLabel(source: string | null | undefined): string {
+  return mapped('tickets.escalation.source', source, SOURCE_LABELS[source ?? ''] ?? source ?? '')
 }
 
 /**
@@ -60,7 +82,7 @@ export function handoverLabel(mode: string | null | undefined): string {
 export function escalationActorLabel(actor: string | null | undefined): string {
   const value = (actor ?? '').trim()
   const system = /^System:(.+)$/i.exec(value)
-  return system ? `automatic, ${enumLabel(system[1])}` : value
+  return system ? tr('tickets.escalation.automaticActor', { source: enumLabel(system[1]) }) : value
 }
 
 export const HANDOVER_HINTS: Record<HandoverMode, string> = {
@@ -263,15 +285,15 @@ export interface EscalationDirectory { groups: DirectoryEntry[]; users: Director
 /** "45 min", "2 h", "1 h 30 min", "2 d", "1 d 4 h". */
 export function formatMinutes(minutes: number): string {
   const m = Math.max(0, Math.round(minutes))
-  if (m < 60) return `${m} min`
+  if (m < 60) return tr('tickets.duration.minutes', { m })
   if (m < 1440) {
     const h = Math.floor(m / 60)
     const rest = m % 60
-    return rest ? `${h} h ${rest} min` : `${h} h`
+    return rest ? tr('tickets.duration.hoursMinutes', { h, m: rest }) : tr('tickets.duration.hours', { h })
   }
   const d = Math.floor(m / 1440)
   const h = Math.floor((m % 1440) / 60)
-  return h ? `${d} d ${h} h` : `${d} d`
+  return h ? tr('tickets.duration.daysHours', { d, h }) : tr('tickets.duration.days', { d })
 }
 
 /**
@@ -302,10 +324,10 @@ export function countdown(dueAt: string | null | undefined, now: number = Date.n
   const ms = new Date(dueAt).getTime() - now
   if (!Number.isFinite(ms)) return { text: '', overdue: false, minutes: null }
   const minutes = ms / 60_000
-  if (Math.abs(minutes) < 1) return { text: 'due now', overdue: minutes < 0, minutes }
+  if (Math.abs(minutes) < 1) return { text: tr('tickets.escalation.dueNow'), overdue: minutes < 0, minutes }
   return minutes > 0
-    ? { text: `in ${formatMinutes(minutes)}`, overdue: false, minutes }
-    : { text: `overdue ${formatMinutes(-minutes)}`, overdue: true, minutes }
+    ? { text: tr('tickets.escalation.dueIn', { duration: formatMinutes(minutes) }), overdue: false, minutes }
+    : { text: tr('tickets.escalation.overdueBy', { duration: formatMinutes(-minutes) }), overdue: true, minutes }
 }
 
 /** "for 25 min" since an ISO time. */
@@ -667,9 +689,11 @@ export function levelBadge(level: number | null | undefined, isEscalated: boolea
 export function acknowledgementText(by: string | null | undefined, at: string | null | undefined, now: number = Date.now()): string {
   if (!at) return ''
   const minutes = (now - new Date(at).getTime()) / 60_000
-  const ago = !Number.isFinite(minutes) ? '' : minutes < 1 ? 'just now' : `${formatMinutes(minutes)} ago`
-  const who = by?.trim() ? ` by ${by.trim()}` : ''
-  return `Acknowledged${who}${ago ? `, ${ago}` : ''}`
+  const ago = !Number.isFinite(minutes)
+    ? ''
+    : minutes < 1 ? tr('tickets.escalation.ack.justNow') : tr('tickets.escalation.ack.durationAgo', { duration: formatMinutes(minutes) })
+  const who = by?.trim() ? tr('tickets.escalation.ack.by', { name: by.trim() }) : tr('tickets.escalation.ack.text')
+  return ago ? `${who}, ${ago}` : who
 }
 
 export const SOURCE_LABELS: Record<string, string> = {

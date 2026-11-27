@@ -10,6 +10,7 @@ import { Wrench } from 'lucide-vue-next'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '~/components/ui/card'
 import { Badge } from '~/components/ui/badge'
 import { asFetchError } from '~/utils/fetchError'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 export interface MachineServiceLogEntry {
   id: string
@@ -24,6 +25,8 @@ export interface MachineServiceLogEntry {
 }
 
 const props = defineProps<{ ticketId: string }>()
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 const entries = ref<MachineServiceLogEntry[]>([])
 const loading = ref(false)
@@ -38,7 +41,7 @@ async function load() {
   } catch (caught) {
     const err = asFetchError(caught)
     entries.value = []
-    error.value = err?.data?.message || err?.statusMessage || 'The service log could not be loaded.'
+    error.value = err?.data?.message || err?.statusMessage || t('tickets.serviceLog.loadFailed')
   } finally {
     loading.value = false
   }
@@ -53,18 +56,18 @@ defineExpose({ reload: load })
     <CardHeader class="pb-3">
       <CardTitle class="text-sm font-bold flex items-center gap-2">
         <Wrench class="size-4 text-muted-foreground" />
-        <span>Machine Service Log</span>
+        <span>{{ t('tickets.serviceLog.title') }}</span>
       </CardTitle>
-      <CardDescription class="text-xs">Service journal entries recorded against this ticket.</CardDescription>
+      <CardDescription class="text-xs">{{ t('tickets.serviceLog.description') }}</CardDescription>
     </CardHeader>
     <CardContent class="space-y-2">
-      <p v-if="loading" class="text-xs text-muted-foreground">Loading…</p>
+      <p v-if="loading" class="text-xs text-muted-foreground">{{ t('common.state.loading') }}</p>
       <p v-else-if="error" class="text-xs text-destructive">{{ error }}</p>
-      <p v-else-if="entries.length === 0" class="text-xs text-muted-foreground italic">No service log entries for this ticket.</p>
+      <p v-else-if="entries.length === 0" class="text-xs text-muted-foreground italic">{{ t('tickets.serviceLog.empty') }}</p>
       <div v-for="entry in entries" v-else :key="entry.id" class="p-3 rounded-lg border border-border space-y-1">
         <div class="flex items-center justify-between gap-2 text-xs">
           <div class="flex items-center gap-2 min-w-0">
-            <Badge variant="outline" class="text-xs font-mono shrink-0">{{ entry.entryType }}</Badge>
+            <Badge variant="outline" class="text-xs font-mono shrink-0">{{ tEnum('tickets.serviceLog.entryType', entry.entryType) }}</Badge>
             <span class="font-medium text-foreground truncate">{{ entry.summary }}</span>
           </div>
           <span class="text-2xs font-mono text-muted-foreground shrink-0">

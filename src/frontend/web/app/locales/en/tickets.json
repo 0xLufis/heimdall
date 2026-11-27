@@ -1,1 +1,559 @@
-{}
+{
+  "status": {
+    "Open": "Open",
+    "InProgress": "In progress",
+    "Pending": "Pending",
+    "Resolved": "Resolved",
+    "Closed": "Closed",
+    "unknown": "Unknown"
+  },
+  "priority": {
+    "Low": "Low",
+    "Medium": "Medium",
+    "High": "High",
+    "Critical": "Critical"
+  },
+  "pendingReason": {
+    "None": "No specific reason",
+    "Parts": "Awaiting parts",
+    "ExternalOk": "Pending external sign-off",
+    "Action": "Pending action",
+    "SignOff": "Pending sign-off",
+    "External": "External vendor / OEM",
+    "Custom": "Custom reason"
+  },
+  "pendingReasonHint": {
+    "None": "Pending without a specific categorized reason",
+    "Parts": "Replacement components, servos, or warehouse stock not yet received",
+    "ExternalOk": "Awaiting approval or confirmation from an external party (OEM, vendor, QA)",
+    "Action": "Awaiting a specific corrective action by the technician or engineer",
+    "SignOff": "Awaiting formal engineering, quality, or management sign-off",
+    "External": "Awaiting external contractor, OEM support, or vendor service",
+    "Custom": "Custom pending reason specified in pending details"
+  },
+  "issueType": {
+    "Transient": "Transient",
+    "Maintenance": "Maintenance",
+    "Improvement": "Improvement",
+    "Other": "Other"
+  },
+  "closingNote": {
+    "title": "Closing note",
+    "part": {
+      "issue": "Issue",
+      "immediateAction": "Immediate action",
+      "rootCause": "Root cause",
+      "longTermAction": "Long-term action"
+    },
+    "hint": {
+      "issue": "What was wrong",
+      "immediateAction": "What was done to restore operation",
+      "rootCause": "Why it happened (can be added later)",
+      "longTermAction": "What prevents it from happening again (can be added later)"
+    },
+    "problem": {
+      "required": "{part} is required.",
+      "tooLong": "At most {max} characters."
+    },
+    "optional": "(optional)",
+    "technicianNote": "Technician's note",
+    "technicianNoteHint": "(optional, kept as written)",
+    "originalNote": "Original note",
+    "converted": "Converted from the technician's note, not reviewed",
+    "convertedReviewed": "Converted from the technician's note, reviewed",
+    "by": "by {name}",
+    "complete": "Complete",
+    "none": "No closing note was recorded.",
+    "legacy": "Recorded as free text only (before structured closing notes, or by a script or machine). Issue and immediate action are not filled in yet.",
+    "notRecorded": "Not recorded yet",
+    "save": "Save closing note",
+    "saved": "Closing note saved.",
+    "saveFailed": "The closing note could not be saved."
+  },
+  "resolve": {
+    "title": "Resolve {number}",
+    "titleNoNumber": "Resolve ticket",
+    "description": "Describe the issue and what was done. Root cause and long-term action can be added later.",
+    "confirm": "Confirm Resolution",
+    "failed": "The ticket could not be resolved."
+  },
+  "duration": {
+    "minutes": "{m} min",
+    "hours": "{h} h",
+    "hoursMinutes": "{h} h {m} min",
+    "days": "{d} d",
+    "daysHours": "{d} d {h} h"
+  },
+  "escalation": {
+    "dueNow": "due now",
+    "dueIn": "in {duration}",
+    "overdueBy": "overdue {duration}",
+    "ack": {
+      "text": "Acknowledged",
+      "by": "Acknowledged by {name}",
+      "justNow": "just now",
+      "durationAgo": "{duration} ago"
+    },
+    "automaticActor": "automatic, {source}",
+    "row": {
+      "LineStop": "Line stop",
+      "Critical": "Critical",
+      "High": "High",
+      "Medium": "Medium",
+      "Low": "Low"
+    },
+    "handover": {
+      "Notification": "Notify",
+      "HandOff": "Hand off",
+      "ParallelWork": "Work in parallel"
+    },
+    "handoverHint": {
+      "Notification": "The target is informed; the current assignee keeps the ticket",
+      "HandOff": "The target takes the ticket over",
+      "ParallelWork": "The target joins and works alongside the assignee"
+    },
+    "source": {
+      "Matrix": "Automatic (matrix)",
+      "Manual": "Manual",
+      "Rule": "Automatic rule",
+      "Lua": "Lua script"
+    },
+    "action": {
+      "Escalated": "Escalated",
+      "Deescalated": "De-escalated",
+      "Closed": "Closed (ticket resolved)"
+    },
+    "panel": {
+      "title": "Escalation",
+      "forDuration": "for {duration}",
+      "resolved": "Resolved – no further escalation",
+      "notEscalatedClosedAt": "Not escalated (closed at L{level})",
+      "notEscalated": "Not escalated",
+      "row": "row {row}",
+      "heldWhilePending": "held while Pending",
+      "matrix": "Matrix",
+      "acknowledge": "Acknowledge",
+      "deescalate": "De-escalate",
+      "escalate": "Escalate",
+      "escalateFurther": "Escalate further",
+      "notAcknowledged": "Not acknowledged yet",
+      "reason": "Reason:",
+      "ladderLabel": "Ticket escalation ladder",
+      "current": "current",
+      "reached": "reached",
+      "reachedAt": "reached {time}",
+      "passed": "passed",
+      "after": "after {duration} · {time}",
+      "manualOnly": "manual only",
+      "history": "History ({count})",
+      "toLevel": "to L{level} {name}",
+      "loadFailed": "The escalation could not be loaded.",
+      "closed": "Escalation closed. The matrix raises it again only when the next level is due.",
+      "closeFailed": "The escalation could not be closed.",
+      "acknowledged": "Escalation acknowledged. The next level still follows the matrix.",
+      "ackFailed": "The escalation could not be acknowledged."
+    },
+    "chip": {
+      "notAcknowledged": "Escalation not acknowledged yet",
+      "srAcknowledged": ", acknowledged",
+      "srNotAcknowledged": ", not acknowledged"
+    },
+    "ladder": {
+      "label": "Escalation ladder",
+      "noLevel": "{label}: no level is enabled.",
+      "step": "L{level} {name} after {duration}",
+      "stepCurrent": "L{level} {name} after {duration} (current)",
+      "stepReached": "L{level} {name} after {duration} (reached)",
+      "marker": "L{level} {name} · after {duration}",
+      "none": "No automatic escalation for this row.",
+      "now": "now"
+    },
+    "targetKind": {
+      "DedicatedEngineer": "Responsible engineer",
+      "PersonnelGroup": "Personnel group",
+      "User": "Specific user",
+      "Role": "Everyone with a role",
+      "External": "External contact"
+    },
+    "dialog": {
+      "title": "Escalate ticket",
+      "reachedLevel": "reached L{level}",
+      "chooseLevel": "Choose the level to escalate to.",
+      "loadFailed": "The escalation state could not be loaded.",
+      "level": "Level",
+      "automaticAfter": "automatic after {duration}",
+      "overrideTarget": "Escalate to someone else than {target}",
+      "levelTarget": "the level’s target",
+      "targetKind": "Target kind",
+      "personnelGroup": "Personnel group",
+      "chooseGroup": "Choose a group…",
+      "user": "User",
+      "chooseUser": "Choose a user…",
+      "role": "Role",
+      "chooseRole": "Choose a role…",
+      "externalPlaceholder": "e.g. OEM hotline",
+      "externalContact": "External contact",
+      "responsibleEngineer": "The station's responsible engineer.",
+      "handover": "Handover",
+      "asLevelSays": "As the level says ({mode})",
+      "reason": "Reason",
+      "reasonPlaceholder": "What is needed from the next level",
+      "escalating": "Escalating…",
+      "escalateTo": "Escalate to L{level}",
+      "escalated": "Escalated to L{level} {name}",
+      "failed": "The ticket could not be escalated."
+    }
+  },
+  "links": {
+    "title": "Linked tasks",
+    "refreshTitle": "Read the current status from the trackers",
+    "link": "Link",
+    "new": "New",
+    "unsupported": "Tasks can be linked once the ticket is stored in the backend.",
+    "empty": "No linked tasks. Link a Jira issue or board task that must be done before this ticket can be closed.",
+    "tracker": "Task tracker",
+    "heimdallBoard": "Heimdall task board",
+    "keyOrUrl": "Key or URL, e.g. MAINT-42",
+    "taskKey": "Task key, e.g. TASK-000012",
+    "newTitle": "Title (default: ticket number and title)",
+    "priority": "Priority",
+    "taskPriority": "Task priority",
+    "inherited": "{priority} (ticket)",
+    "severity": "Severity",
+    "taskSeverity": "Task severity",
+    "severityDefaultHint": "Critical for a line stop, otherwise Moderate",
+    "default": "Default",
+    "blocksClosing": "Blocks closing the ticket",
+    "linkTask": "Link task",
+    "createAndLink": "Create & link",
+    "blockingTitle": "Blocks closing the ticket (click to stop blocking)",
+    "notBlockingTitle": "Does not block closing (click to block)",
+    "unlinkTitle": "Unlink (the task itself stays)",
+    "gateSuffix": "The ticket can be resolved, but closes only once these tasks are done.",
+    "loadFailed": "Linked tasks could not be loaded.",
+    "changeFailed": "The task link could not be changed.",
+    "linked": "Task linked.",
+    "createdAndLinked": "Task created and linked.",
+    "unlinked": "{key} unlinked.",
+    "gateOne": "Waiting for linked task {keys} to be done.",
+    "gateMany": "Waiting for {count} linked tasks to be done: {keys}.",
+    "liftRefusal": "A blocking task that is not done is unblocked or unlinked only by: {roles}. Finish the task, or ask one of them.",
+    "statusCategory": {
+      "Done": "Done",
+      "InProgress": "In progress",
+      "ToDo": "To do",
+      "unknown": "Unknown"
+    },
+    "provider": {
+      "heimdall": "Task board",
+      "tracker": "Tracker"
+    }
+  },
+  "taskSeverity": {
+    "Minor": "Minor",
+    "Moderate": "Moderate",
+    "Major": "Major",
+    "Critical": "Critical"
+  },
+  "taskSeverityHint": {
+    "Minor": "Cosmetic or no effect on output",
+    "Moderate": "Degraded operation, a workaround exists",
+    "Major": "A station or quality is significantly affected",
+    "Critical": "Production stopped or a safety risk"
+  },
+  "errorDefinition": {
+    "title": "Error definition",
+    "retired": "retired",
+    "definition": "Definition {id} v{version}",
+    "reported": "Reported",
+    "catalogRevision": "Catalog revision",
+    "controllerReported": "(controller reported {revision})",
+    "resolution": {
+      "CatalogRevision": "Catalog revision",
+      "Current": "Current catalog",
+      "History": "Earlier version",
+      "Unresolved": "Unresolved"
+    },
+    "resolutionHint": {
+      "CatalogRevision": "Resolved against the catalog revision the controller reported.",
+      "Current": "Resolved against the current error catalog.",
+      "History": "The code is no longer current (renamed, renumbered or deleted); resolved through the definition history.",
+      "Unresolved": "The code matches no error definition in the catalog; the raw code is kept on the ticket."
+    }
+  },
+  "serviceLog": {
+    "title": "Machine Service Log",
+    "description": "Service journal entries recorded against this ticket.",
+    "empty": "No service log entries for this ticket.",
+    "loadFailed": "The service log could not be loaded.",
+    "entryType": {
+      "RoutineService": "Routine service",
+      "ShiftHandover": "Shift handover",
+      "PartReplacement": "Part replacement",
+      "Calibration": "Calibration",
+      "EmergencyRepair": "Emergency repair",
+      "Note": "Note"
+    }
+  },
+  "page": {
+    "documentTitle": "{number} {title} · Tickets",
+    "notFoundTitle": "Incident Record Not Found",
+    "notFound": "Incident ticket '{id}' could not be located.",
+    "loadFailed": "Failed to fetch incident ticket.",
+    "backToList": "Back to Incidents List",
+    "backToTickets": "Back to tickets",
+    "lineStop": {
+      "badge": "CRITICAL LINE STOP",
+      "duration": "Duration: {minutes} min active plant downtime",
+      "message": "Station {station} has interrupted production flow. High dispatch priority.",
+      "alarmTitle": "Line-Stop Alarm Active — Production Halted",
+      "alarmStation": "Affected Station: {station} | Critical factory line stoppage timer active",
+      "active": "LINE-STOP ACTIVE"
+    },
+    "operations": "Operations",
+    "operationsFloor": "Operations Floor",
+    "priorityBadge": "{priority} priority",
+    "sla": {
+      "none": "No SLA",
+      "satisfied": "Target SLA Satisfied",
+      "notAssigned": "No SLA Assigned",
+      "overdue": "SLA Overdue by {duration}",
+      "dueIn": "SLA Due in {duration}",
+      "hm": "{h}h {m}m",
+      "m": "{m}m"
+    },
+    "pendingDetails": "Pending: {details}",
+    "reportedBy": "Reported by",
+    "operator": "Operator",
+    "created": "Created {time}",
+    "updated": "• Updated {time}",
+    "description": {
+      "title": "Failure Description & Observations",
+      "empty": "No detailed failure description provided.",
+      "errorCode": "Error Code:",
+      "group": "Group:",
+      "sfc": "SFC Serial:",
+      "tags": "Tags:"
+    },
+    "attachments": {
+      "title": "Defect Photos & Attachments",
+      "description": "Photographic evidence, error screen captures, and thermal scans.",
+      "empty": "No attachments logged for this incident.",
+      "closePreview": "Close preview"
+    },
+    "timeline": {
+      "title": "Timeline & Collaboration Log",
+      "description": "Chronological sequence of diagnostics, technician findings, and automated events.",
+      "empty": "No notes logged yet. Post an update below."
+    },
+    "comment": {
+      "label": "Post Diagnostic Finding / Progress Note",
+      "placeholder": "Record symptoms checked, readings, adjustments or parts ordered. Type @ to mention a person, station, part or task.",
+      "postingAs": "Posting as",
+      "posting": "Posting…",
+      "post": "Post Note"
+    },
+    "equipment": {
+      "title": "Equipment & Cell Topology",
+      "station": "Station:",
+      "controller": "Controller:",
+      "machineType": "Machine type:",
+      "line": "Line:"
+    },
+    "assignee": {
+      "title": "Assigned Specialist",
+      "unassigned": "Unassigned Queue",
+      "closedNote": "The ticket is closed. Reopen it to claim it or log an arrival.",
+      "claim": "Claim / Self-Assign to {name}",
+      "qrPickup": "Log Scene Arrival (QR Pickup)"
+    },
+    "handover": {
+      "label": "Hand over to",
+      "placeholder": "Search a colleague of the ticket's organisation...",
+      "people": "People",
+      "confirmTitle": "Hand {number} over to {name}?",
+      "confirmDescription": "The ticket is assigned to {name} instead of {current}. The hand-over is recorded in the ticket's history.",
+      "nobody": "nobody",
+      "confirm": "Hand over"
+    },
+    "alarm": {
+      "title": "Machine Alarm",
+      "code": "Alarm code",
+      "plcError": "PLC error",
+      "controller": "Controller",
+      "component": "Component",
+      "probesCaption": "Telemetry probes captured when the alarm was raised",
+      "probe": "Probe",
+      "value": "Value",
+      "nominal": "Nominal",
+      "status": "Status",
+      "triggerStatus": {
+        "Nominal": "Nominal",
+        "High": "High",
+        "Low": "Low"
+      }
+    },
+    "telemetry": {
+      "title": "Telemetry at Time of Incident"
+    }
+  },
+  "actions": {
+    "startWork": "Start Investigation",
+    "hold": "Hold / Pending",
+    "resume": "Resume Work",
+    "keepsWith": "Keeps the ticket with {name}",
+    "takeOverResume": "Take over and resume",
+    "resolve": "Resolve Incident",
+    "close": "Close Ticket",
+    "reopen": "Re-open",
+    "escalate": "Escalate"
+  },
+  "toast": {
+    "started": "Investigation started. Status changed to In Progress.",
+    "startFailed": "Failed to change status to In Progress.",
+    "resumedTakeOver": "Work resumed; the ticket is now assigned to {name}.",
+    "resumed": "Work resumed. Status changed to In progress.",
+    "resumeFailed": "The ticket could not be resumed.",
+    "pending": "Incident placed in Pending status ({reason}).",
+    "pendingFailed": "Failed to put ticket in Pending state.",
+    "resolved": "Incident resolved with its closing note.",
+    "closed": "Ticket closed.",
+    "closeFailed": "Failed to close ticket.",
+    "reopened": "Ticket reopened.",
+    "reopenFailed": "Failed to reopen ticket.",
+    "assigned": "Assigned to {name}",
+    "reserveFailed": "Failed to reserve ticket.",
+    "handedOver": "Handed over to {name}",
+    "handoverFailed": "The ticket could not be handed over.",
+    "qrPickup": "QR Pickup logged: {name} responded to scene",
+    "qrPickupFailed": "Failed to log QR pickup.",
+    "commentPosted": "Comment posted.",
+    "commentFailed": "Failed to post comment."
+  },
+  "pending": {
+    "formTitle": "Place Incident in Pending / Blocked State",
+    "reason": "Pending Reason",
+    "option": {
+      "Parts": "Parts",
+      "ExternalOk": "External OK",
+      "Action": "Action",
+      "SignOff": "Sign-off",
+      "Custom": "Custom / shift handover"
+    },
+    "details": "Details / Component Tracking Note",
+    "detailsPlaceholder": "e.g. Bearing part #SKF-6004 on order from crib",
+    "confirm": "Confirm Pending Hold"
+  },
+  "category": {
+    "Prevention": "Prevention",
+    "Error": "Error",
+    "Improvement": "Improvement",
+    "ETC": "Other"
+  },
+  "history": {
+    "field": {
+      "assignedTo": "assignee",
+      "closingNote": "closing note",
+      "closingNoteIssue": "closing note: issue",
+      "closingNoteImmediateAction": "closing note: immediate action",
+      "closingNoteRootCause": "closing note: root cause",
+      "closingNoteLongTermAction": "closing note: long-term action",
+      "closingNoteFreeText": "closing note: technician's note",
+      "linkedTask": "linked task",
+      "linkedTaskBlocksClosure": "linked task blocks closure",
+      "priority": "priority",
+      "title": "title",
+      "description": "description"
+    },
+    "change": "change",
+    "none": "none",
+    "reported": "Reported",
+    "workStarted": "Work started",
+    "closed": "Closed",
+    "resolved": "Resolved",
+    "lastResolvedOrClosed": "Last resolved or closed",
+    "escalated": "Escalated",
+    "escalationEnded": "Escalation ended",
+    "statusChange": "Status {from} → {to}",
+    "fieldChange": "Changed {field}: {from} → {to}"
+  },
+  "banner": {
+    "title": "Critical or escalated incidents open",
+    "active": "{count} Active",
+    "station": "Station: {station} — {title}",
+    "triage": "Triage Incident"
+  },
+  "tags": {
+    "filter": "Filter tags",
+    "filterPlaceholder": "Filter tags…",
+    "clearAll": "Clear all",
+    "noMatch": "No tags match \"{query}\""
+  },
+  "personal": {
+    "title": "My Dedicated Incidents & Work Queue",
+    "assigned": "{count} Assigned",
+    "description": "Active factory floor tickets currently dedicated to you",
+    "technician": "Dedicated Technician",
+    "lineStops": {
+      "one": "{count} Line-Stop Incident",
+      "other": "{count} Line-Stop Incidents"
+    },
+    "escalated": "{count} Escalated",
+    "station": "Station",
+    "pickup": "Pickup",
+    "resume": "Resume",
+    "details": "Details"
+  },
+  "common": {
+    "lineStop": "Line Stop"
+  },
+  "metrics": {
+    "openTitle": "Click to filter by active tickets (click again to clear)",
+    "open": "Total Open",
+    "criticalTitle": "Click to filter by Critical severity incidents",
+    "critical": "Critical",
+    "pendingTitle": "Click to filter by Pending status",
+    "pending": "Pending",
+    "escalatedTitle": "Click to filter by Escalated incidents",
+    "escalated": "Escalated",
+    "resolvedTitle": "Click to view Resolved and Closed tickets",
+    "resolved": "Resolved / Closed",
+    "slaTitle": "Click to inspect SLA compliance",
+    "sla": "SLA Health",
+    "monitorTitle": "Plant Floor Monitor & Line Stoppage Analytics",
+    "window": "7-Day Window",
+    "startMode": "Start Mode:",
+    "startModeTitle": "Toggle between Remote Start Allowed and QR-Only Start",
+    "remoteStart": "Remote Start Allowed",
+    "qrOnly": "QR-Only Start Required",
+    "weeklyStoppage": "Weekly Line Stoppage Time",
+    "incidents": {
+      "one": "{count} incident",
+      "other": "{count} incidents"
+    },
+    "weeklyStoppageHint": "Total active factory line halt duration across all departments this week",
+    "worstMachines": "Top Worst Machines (Downtime)",
+    "noMachineStoppages": "No machine stoppages recorded",
+    "departments": "Department Stoppage Attribution",
+    "noDepartmentDowntime": "No department downtime registered",
+    "hm": "{h}h {m}m",
+    "m": "{m}m"
+  },
+  "resolvedLog": {
+    "title": "Resolved & Closed Incidents",
+    "empty": "No resolved tickets",
+    "emptyHint": "Resolved and Closed tickets appear here",
+    "col": {
+      "ticketNumber": "Ticket #",
+      "stationName": "Machine",
+      "machineType": "Type",
+      "errorCode": "Error",
+      "priority": "Priority",
+      "resolvedAt": "Resolved At",
+      "assignedTechnicianName": "Resolved By"
+    },
+    "type": "Type: {type}",
+    "timeline": "Timeline",
+    "images": "Attached Images"
+  }
+}

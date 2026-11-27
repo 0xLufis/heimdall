@@ -9,7 +9,10 @@
  */
 
 import { ticketStatus } from './stationStatus'
-import { enumLabel } from './enumLabels'
+import { currentAppLocale, enumText, hasMessage, translate, type MessageKey } from '~/composables/useAppI18n'
+
+/** A message in the current language. */
+const tr = (key: MessageKey, params?: Record<string, string | number>) => translate(currentAppLocale(), key, params)
 
 /** The note the backend writes on every status change (`PATCH /status`); it says nothing the title does not. */
 const GENERIC_STATUS_NOTE = 'Status changed'
@@ -29,15 +32,16 @@ const FIELD_LABELS: Record<string, string> = {
 /** Fields whose history note is the whole event (its title); their values are not repeated. */
 const NOTE_IS_TITLE_FIELDS = new Set(['escalationAcknowledged'])
 
-/** The label of a history entry's field (the field name itself when it has no label). */
+/** The label of a history entry's field in the current language (the field name itself when it has no label). */
 export function historyFieldLabel(field: string | null | undefined): string {
-  if (!field) return 'change'
-  return FIELD_LABELS[field] ?? field
+  if (!field) return tr('tickets.history.change')
+  const key = `tickets.history.field.${field}`
+  return hasMessage(key) ? translate(currentAppLocale(), key) : FIELD_LABELS[field] ?? field
 }
 
 /** A history value as text; a missing value (a task linked or unlinked, a field set for the first time) is "none". */
 export function historyValueText(value: unknown): string {
-  if (value === null || value === undefined || value === '') return 'none'
+  if (value === null || value === undefined || value === '') return tr('tickets.history.none')
   return typeof value === 'string' ? value : String(value)
 }
 
@@ -77,29 +81,29 @@ export function ticketTimeline<C extends TimelineComment>(ticket: TimelineTicket
   const event = (id: string, at: string | null | undefined, title: string, by?: string | null, detail?: string | null) => {
     if (at && Number.isFinite(Date.parse(at))) entries.push({ kind: 'event', id, at, title, by: by || null, detail: detail || null })
   }
-  event('created', ticket.createdAt, 'Reported', ticket.reportedByUserName)
-  event('started', ticket.startedAt, 'Work started')
-  event('resolved', ticket.resolvedAt, ticket.status === 'Closed' ? 'Closed' : ticket.status === 'Resolved' ? 'Resolved' : 'Last resolved or closed')
-  event('escalated', ticket.escalatedAt, 'Escalated', ticket.escalatedBy, ticket.escalationReason)
-  event('deescalated', ticket.escalationClosedAt, 'Escalation ended', ticket.escalationClosedBy)
+  event('created', ticket.createdAt, tr('tickets.history.reported'), ticket.reportedByUserName)
+  event('started', ticket.startedAt, tr('tickets.history.workStarted'))
+  event('resolved', ticket.resolvedAt, tr(ticket.status === 'Closed' ? 'tickets.history.closed' : ticket.status === 'Resolved' ? 'tickets.history.resolved' : 'tickets.history.lastResolvedOrClosed'))
+  event('escalated', ticket.escalatedAt, tr('tickets.history.escalated'), ticket.escalatedBy, ticket.escalationReason)
+  event('deescalated', ticket.escalationClosedAt, tr('tickets.history.escalationEnded'), ticket.escalationClosedBy)
   // The history records a status change without the pending reason; the ticket keeps the reason of its current
   // hold. It is shown on the change that started that hold (the last one into Pending), never on earlier ones.
   const history = ticket.changeHistory ?? []
   const currentHoldIndex = ticket.status === 'Pending'
     ? history.reduce((last, change, i) => (change.field === 'status' && change.newValue === 'Pending' ? i : last), -1)
     : -1
-  const reason = ticket.pendingReason && ticket.pendingReason !== 'None' ? enumLabel(ticket.pendingReason) : ''
+  const reason = ticket.pendingReason && ticket.pendingReason !== 'None' ? enumText('tickets.pendingReason', ticket.pendingReason) : ''
   const holdText = [reason, ticket.pendingDetails ?? ''].filter(Boolean).join(': ')
   for (const [i, change] of history.entries()) {
     const field = historyFieldLabel(change.field)
     const isStatus = change.field === 'status'
-    const statusText = (value: unknown) => (value === null || value === undefined || value === '' ? 'none' : ticketStatus(String(value)).label)
+    const statusText = (value: unknown) => (value === null || value === undefined || value === '' ? tr('tickets.history.none') : ticketStatus(String(value)).label)
     const noteIsTitle = NOTE_IS_TITLE_FIELDS.has(change.field ?? '') && !!change.note
     const title = isStatus
-      ? `Status ${statusText(change.oldValue)} → ${statusText(change.newValue)}`
+      ? tr('tickets.history.statusChange', { from: statusText(change.oldValue), to: statusText(change.newValue) })
       : noteIsTitle
         ? change.note!
-        : `Changed ${field}: ${historyValueText(change.oldValue)} → ${historyValueText(change.newValue)}`
+        : tr('tickets.history.fieldChange', { field, from: historyValueText(change.oldValue), to: historyValueText(change.newValue) })
     const note = (isStatus && change.note === GENERIC_STATUS_NOTE) || noteIsTitle ? null : change.note
     const detail = i === currentHoldIndex && holdText ? [note, holdText].filter(Boolean).join(' · ') : note
     event(`change-${change.id ?? i}`, change.timestamp, title, change.changedBy, detail)
