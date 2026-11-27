@@ -50,7 +50,6 @@ export default defineNuxtConfig({
         config.public.enableSimulation = false
       }
     },
-    '@nuxtjs/i18n',
     'shadcn-nuxt',
     '@nuxt/icon',
     '@vueuse/nuxt',
@@ -259,21 +258,6 @@ export default defineNuxtConfig({
           }
         }
       })
-    }
-  },
-  i18n: {
-    locales: [
-      { code: 'en', language: 'en-US', name: 'English', file: 'en.json' },
-      { code: 'hu', language: 'hu-HU', name: 'Magyar', file: 'hu.json' }
-    ],
-    defaultLocale: 'en',
-    strategy: 'no_prefix',
-    detectBrowserLanguage: {
-      useCookie: true,
-      cookieKey: 'heimdall_locale',
-      redirectOn: 'root',
-      alwaysRedirect: false,
-      fallbackLocale: 'en'
     }
   },
   shadcn: {

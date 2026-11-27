@@ -1,0 +1,77 @@
+{
+  "actions": {
+    "add": "Add",
+    "apply": "Apply",
+    "back": "Back",
+    "cancel": "Cancel",
+    "clear": "Clear",
+    "close": "Close",
+    "confirm": "Confirm",
+    "copy": "Copy",
+    "create": "Create",
+    "delete": "Delete",
+    "download": "Download",
+    "edit": "Edit",
+    "next": "Next",
+    "open": "Open",
+    "print": "Print",
+    "refresh": "Refresh",
+    "remove": "Remove",
+    "reset": "Reset",
+    "retry": "Try again",
+    "save": "Save",
+    "search": "Search",
+    "showLess": "Show less",
+    "showMore": "Show more",
+    "view": "View"
+  },
+  "state": {
+    "copied": "Copied",
+    "error": "Error",
+    "loading": "Loading…",
+    "loadFailed": "Could not load the data.",
+    "noResults": "No results",
+    "saved": "Saved",
+    "saving": "Saving…",
+    "resultCount": {
+      "one": "{count} result",
+      "other": "{count} results"
+    }
+  },
+  "words": {
+    "actions": "Actions",
+    "all": "All",
+    "description": "Description",
+    "details": "Details",
+    "name": "Name",
+    "no": "No",
+    "none": "None",
+    "notes": "Notes",
+    "optional": "optional",
+    "required": "required",
+    "status": "Status",
+    "total": "Total",
+    "unknown": "Unknown",
+    "yes": "Yes"
+  },
+  "time": {
+    "never": "never",
+    "unknown": "unknown",
+    "justNow": "just now",
+    "minutesAgo": "{count} min ago",
+    "hoursAgo": "{count} h ago",
+    "daysAgo": "{count} d ago",
+    "weekday": {
+      "0": "Sun",
+      "1": "Mon",
+      "2": "Tue",
+      "3": "Wed",
+      "4": "Thu",
+      "5": "Fri",
+      "6": "Sat"
+    }
+  },
+  "language": {
+    "select": "Language"
+  }
+}

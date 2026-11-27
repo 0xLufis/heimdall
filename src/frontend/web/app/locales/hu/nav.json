@@ -1,0 +1,54 @@
+{
+  "sections": {
+    "overview": "Áttekintés",
+    "maintenance": "Karbantartás",
+    "assets": "Eszközök",
+    "monitoring": "Felügyelet",
+    "automation": "Automatizálás és beállítás",
+    "people": "Felhasználók és jogok",
+    "administration": "Adminisztráció"
+  },
+  "items": {
+    "dashboard": "Irányítópult",
+    "plantMap": "Üzemtérkép",
+    "tickets": "Hibajegyek",
+    "escalations": "Eszkalációk",
+    "taskBoard": "Feladattábla",
+    "ticketTemplates": "Hibajegysablonok",
+    "delegations": "Helyettesítések",
+    "personnelGroups": "Munkacsoportok",
+    "dedications": "Kijelölések",
+    "machines": "Gépek",
+    "machineGroups": "Gépcsoportok",
+    "clientPcs": "Kliens PC-k",
+    "inventory": "Készlet",
+    "suppliers": "Beszállítók",
+    "telemetry": "Telemetria",
+    "fleetAnalytics": "Gépparkelemzés",
+    "luaScripts": "Lua-szkriptek",
+    "templateStudio": "Sablonszerkesztő",
+    "agentPlugins": "Ügynökbővítmények",
+    "integrations": "Integrációk",
+    "telemetryTemplates": "Telemetriasablonok",
+    "telemetryConfig": "Telemetria-beállítás",
+    "users": "Felhasználók",
+    "organizations": "Szervezetek",
+    "securityGroups": "Biztonsági csoportok",
+    "certificates": "Tanúsítványok",
+    "systemSettings": "Rendszerbeállítások",
+    "identityStudio": "Identity Studio",
+    "userSettings": "Beállítások",
+    "help": "Súgó"
+  },
+  "crumbs": {
+    "home": "Kezdőlap",
+    "details": "Részletek",
+    "new": "Új",
+    "monitor": "Monitor"
+  },
+  "frame": {
+    "openLauncher": "Kereső és parancsok megnyitása",
+    "lockedSection": "Ehhez a részhez magasabb jogosultság kell.",
+    "new": "Új"
+  }
+}

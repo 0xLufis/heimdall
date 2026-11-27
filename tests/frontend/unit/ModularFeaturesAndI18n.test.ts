@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { useAppI18n, SUPPORTED_LOCALES } from '~/composables/useAppI18n'
+import { useAppI18n, SUPPORTED_LOCALES, translate, hasMessage } from '~/composables/useAppI18n'
 import { useFeatureFlags, getAppFeatureFlags } from '~/composables/useFeatureFlags'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -34,68 +34,62 @@ describe('Modular Features Architecture & Frontend i18n Suite', () => {
     it('initializes with English by default and translates standard keys', () => {
       const { locale, t } = useAppI18n()
       expect(locale.value).toBe('en')
-      expect(t('common.save')).toBe('Save')
-      expect(t('common.status')).toBe('Status')
-      expect(t('nav.dashboard')).toBe('Dashboard')
-      expect(t('machines.statusActive')).toBe('Active')
-      expect(t('tickets.title')).toBe('Maintenance & Repair Tickets')
+      expect(t('common.actions.save')).toBe('Save')
+      expect(t('common.words.status')).toBe('Status')
+      expect(t('nav.items.dashboard')).toBe('Dashboard')
+      expect(t('nav.items.tickets')).toBe('Tickets')
     })
 
-    it('switches locale to Hungarian and provides industrial terminology', () => {
+    it('switches locale to Hungarian and back', () => {
       const { locale, setLocale, t } = useAppI18n()
       setLocale('hu')
       expect(locale.value).toBe('hu')
+      expect(t('common.actions.save')).toBe('Mentés')
+      expect(t('common.actions.cancel')).toBe('Mégse')
+      expect(t('nav.items.tickets')).toBe('Hibajegyek')
+      expect(t('nav.items.inventory')).toBe('Készlet')
+      expect(storageMock.get('heimdall_locale')).toBe('hu')
 
-      // Industrial Hungarian translations
-      expect(t('common.save')).toBe('Mentés')
-      expect(t('common.status')).toBe('Állapot')
-      expect(t('nav.dashboard')).toBe('Vezérlőpult')
-      expect(t('nav.inventory')).toBe('Raktárkészlet')
-      expect(t('machines.oee')).toBe('Teljes Eszközhatékonyság (OEE)')
-      expect(t('machines.statusDecommissioned')).toBe('Kiselejtezve')
-      expect(t('inventory.inStock')).toBe('Raktáron')
-      expect(t('tickets.newTicket')).toBe('Új Hibajegy')
-      expect(t('telemetry.liveTelemetry')).toBe('Élő Jelek')
-
-      // Switch back to English
       setLocale('en')
       expect(locale.value).toBe('en')
-      expect(t('common.save')).toBe('Save')
+      expect(t('common.actions.save')).toBe('Save')
     })
 
-    it('falls back to English when a translation key is missing in the target locale', () => {
-      const { setLocale, t } = useAppI18n()
-      setLocale('hu')
-      // Non-existent key should return fallback or key itself
-      expect(t('nonexistent.path.key', 'Fallback Label')).toBe('Fallback Label')
-      expect(t('common.save')).toBe('Mentés')
-      setLocale('en')
+    it('interpolates named parameters and picks plural forms per language', () => {
+      expect(translate('en', 'common.time.minutesAgo', { count: 5 })).toBe('5 min ago')
+      expect(translate('hu', 'common.time.minutesAgo', { count: 5 })).toBe('5 perce')
+      expect(translate('en', 'common.state.resultCount', { count: 1 })).toBe('1 result')
+      expect(translate('en', 'common.state.resultCount', { count: 3 })).toBe('3 results')
+      // Hungarian: no plural after a numeral, one form for every count.
+      expect(translate('hu', 'common.state.resultCount', { count: 1 })).toBe('1 találat')
+      expect(translate('hu', 'common.state.resultCount', { count: 3 })).toBe('3 találat')
+      // A parameter that is not passed stays visible instead of disappearing.
+      expect(translate('en', 'common.time.minutesAgo')).toBe('{count} min ago')
     })
 
-    it('formats Hungarian and European dates, currencies, and numbers adhering to industrial standards', () => {
-      const { setLocale, formatDate, formatCurrency, formatNumber } = useAppI18n()
+    it('falls back to English for a key Hungarian lacks, and to the key when English lacks it too', () => {
+      expect(translate('hu', 'nonexistent.path.key')).toBe('nonexistent.path.key')
+      expect(hasMessage('common.actions.save')).toBe(true)
+      expect(hasMessage('nonexistent.path.key')).toBe(false)
+    })
 
-      const testDate = new Date('2026-10-02T14:30:00Z')
+    it('labels enum values through messages and falls back to the generic enum label', () => {
+      const { tEnum } = useAppI18n()
+      expect(tEnum('nav.items', 'tickets')).toBe('Tickets')
+      expect(tEnum('tickets.status', 'SomethingNew')).toBe('Something new')
+      expect(tEnum('tickets.status', '')).toBe('—')
+    })
 
-      // Hungarian standard formatting
+    it('formats currencies and numbers in the current language', () => {
+      const { setLocale, formatCurrency, formatNumber } = useAppI18n()
       setLocale('hu')
-      const huDate = formatDate(testDate)
-      expect(huDate).toBeTruthy()
-      expect(huDate.includes('2026') || huDate.includes('10')).toBe(true)
-
-      const huHuf = formatCurrency(250000, 'HUF')
-      expect(huHuf).toContain('Ft')
-
+      expect(formatCurrency(250000, 'HUF')).toContain('Ft')
       const huEur = formatCurrency(1250.5, 'EUR')
       expect(huEur.includes('€') || huEur.includes('EUR')).toBe(true)
-
-      const huNumber = formatNumber(1250000.5, 2)
-      expect(huNumber).toBeTruthy()
-
-      // English formatting
+      expect(formatNumber(1250.5, 2)).toMatch(/1\s?250,5/)
       setLocale('en')
-      const enEur = formatCurrency(1250.5, 'EUR')
-      expect(enEur).toContain('€')
+      expect(formatCurrency(1250.5, 'EUR')).toContain('€')
+      expect(formatNumber(1250.5, 2)).toBe('1,250.5')
     })
 
     it('lists supported locales correctly', () => {

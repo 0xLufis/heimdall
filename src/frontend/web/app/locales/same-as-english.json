@@ -1,0 +1,16 @@
+{
+  "_comment": "Hungarian texts that are intentionally the same as English (product names, abbreviations, codes). LocaleSync.test.ts fails on any other Hungarian text identical to its English one. One list per area, keys without the area prefix.",
+
+  "common": [],
+
+  "nav": [
+    "items.identityStudio",
+    "crumbs.monitor"
+  ],
+
+  "tickets": [],
+
+  "inventory": [],
+
+  "kiosk": []
+}

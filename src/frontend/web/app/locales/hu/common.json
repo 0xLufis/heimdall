@@ -1,0 +1,76 @@
+{
+  "actions": {
+    "add": "Hozzáadás",
+    "apply": "Alkalmazás",
+    "back": "Vissza",
+    "cancel": "Mégse",
+    "clear": "Törlés",
+    "close": "Bezárás",
+    "confirm": "Megerősítés",
+    "copy": "Másolás",
+    "create": "Létrehozás",
+    "delete": "Törlés",
+    "download": "Letöltés",
+    "edit": "Szerkesztés",
+    "next": "Tovább",
+    "open": "Megnyitás",
+    "print": "Nyomtatás",
+    "refresh": "Frissítés",
+    "remove": "Eltávolítás",
+    "reset": "Visszaállítás",
+    "retry": "Újra",
+    "save": "Mentés",
+    "search": "Keresés",
+    "showLess": "Kevesebb",
+    "showMore": "Továbbiak",
+    "view": "Megtekintés"
+  },
+  "state": {
+    "copied": "Másolva",
+    "error": "Hiba",
+    "loading": "Betöltés…",
+    "loadFailed": "Az adatok betöltése nem sikerült.",
+    "noResults": "Nincs találat",
+    "saved": "Mentve",
+    "saving": "Mentés…",
+    "resultCount": {
+      "other": "{count} találat"
+    }
+  },
+  "words": {
+    "actions": "Műveletek",
+    "all": "Összes",
+    "description": "Leírás",
+    "details": "Részletek",
+    "name": "Név",
+    "no": "Nem",
+    "none": "Nincs",
+    "notes": "Megjegyzések",
+    "optional": "nem kötelező",
+    "required": "kötelező",
+    "status": "Állapot",
+    "total": "Összesen",
+    "unknown": "Ismeretlen",
+    "yes": "Igen"
+  },
+  "time": {
+    "never": "soha",
+    "unknown": "ismeretlen",
+    "justNow": "most",
+    "minutesAgo": "{count} perce",
+    "hoursAgo": "{count} órája",
+    "daysAgo": "{count} napja",
+    "weekday": {
+      "0": "V",
+      "1": "H",
+      "2": "K",
+      "3": "Sze",
+      "4": "Cs",
+      "5": "P",
+      "6": "Szo"
+    }
+  },
+  "language": {
+    "select": "Nyelv"
+  }
+}

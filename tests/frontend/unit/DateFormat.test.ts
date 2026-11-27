@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { formatCalendarDate, formatDate, formatDateTime, formatTime, relativeTimeLabel } from '~/utils/dateFormat'
+import { formatCalendarDate, formatDate, formatDateTime, formatDayLabel, formatTime, relativeTimeLabel } from '~/utils/dateFormat'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 describe('relativeTimeLabel', () => {
   const now = Date.parse('2026-11-13T12:00:00Z')
@@ -12,6 +13,25 @@ describe('relativeTimeLabel', () => {
     expect(relativeTimeLabel('2026-11-13T11:55:00Z', now)).toBe('5 min ago')
     expect(relativeTimeLabel('2026-11-13T09:00:00Z', now)).toBe('3 h ago')
     expect(relativeTimeLabel('2026-11-11T12:00:00Z', now)).toBe('2 d ago')
+  })
+})
+
+describe('date words follow the app language', () => {
+  it('Hungarian relative times and weekdays; the date itself keeps the one ISO format', () => {
+    const { setLocale } = useAppI18n()
+    const now = Date.parse('2026-11-13T12:00:00Z')
+    setLocale('hu')
+    try {
+      expect(relativeTimeLabel(null, now)).toBe('soha')
+      expect(relativeTimeLabel('2026-11-13T11:59:30Z', now)).toBe('most')
+      expect(relativeTimeLabel('2026-11-13T11:55:00Z', now)).toBe('5 perce')
+      expect(relativeTimeLabel('2026-11-13T09:00:00Z', now)).toBe('3 órája')
+      expect(relativeTimeLabel('2026-11-11T12:00:00Z', now)).toBe('2 napja')
+      expect(formatDayLabel('2026-11-26')).toBe('Cs 2026-11-26')
+    } finally {
+      setLocale('en')
+    }
+    expect(formatDayLabel('2026-11-26')).toBe('Thu 2026-11-26')
   })
 })
 

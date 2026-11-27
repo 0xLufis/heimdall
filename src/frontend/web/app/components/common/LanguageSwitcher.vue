@@ -51,7 +51,7 @@ function handleSelectLocale(code: SupportedLocale) {
         :size="size"
         class="h-8 px-2 flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
         data-testid="language-switcher-trigger"
-        :aria-label="t('language.select', 'Select Language')"
+        :aria-label="t('common.language.select')"
       >
         <GlobeIcon class="w-3.5 h-3.5" />
         <span class="font-semibold">{{ locale }}</span>
@@ -59,7 +59,7 @@ function handleSelectLocale(code: SupportedLocale) {
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" class="w-40">
       <DropdownMenuLabel class="text-xs font-semibold text-muted-foreground">
-        {{ t('language.select', 'Language') }}
+        {{ t('common.language.select') }}
       </DropdownMenuLabel>
       <DropdownMenuSeparator />
       <DropdownMenuItem

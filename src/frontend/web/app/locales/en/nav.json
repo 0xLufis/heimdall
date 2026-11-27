@@ -1,0 +1,54 @@
+{
+  "sections": {
+    "overview": "Overview",
+    "maintenance": "Maintenance",
+    "assets": "Assets",
+    "monitoring": "Monitoring",
+    "automation": "Automation & Configuration",
+    "people": "People & Access",
+    "administration": "Administration"
+  },
+  "items": {
+    "dashboard": "Dashboard",
+    "plantMap": "Plant Map",
+    "tickets": "Tickets",
+    "escalations": "Escalations",
+    "taskBoard": "Task Board",
+    "ticketTemplates": "Ticket Templates",
+    "delegations": "Delegations",
+    "personnelGroups": "Personnel Groups",
+    "dedications": "Dedications",
+    "machines": "Machines",
+    "machineGroups": "Machine Groups",
+    "clientPcs": "Client PCs",
+    "inventory": "Inventory",
+    "suppliers": "Suppliers",
+    "telemetry": "Telemetry",
+    "fleetAnalytics": "Fleet Analytics",
+    "luaScripts": "Lua Scripts",
+    "templateStudio": "Template Studio",
+    "agentPlugins": "Agent Plugins",
+    "integrations": "Integrations",
+    "telemetryTemplates": "Telemetry Templates",
+    "telemetryConfig": "Telemetry Config",
+    "users": "Users",
+    "organizations": "Organizations",
+    "securityGroups": "Security Groups",
+    "certificates": "Certificates & Trust",
+    "systemSettings": "System Settings",
+    "identityStudio": "Identity Studio",
+    "userSettings": "User Settings",
+    "help": "Help"
+  },
+  "crumbs": {
+    "home": "Home",
+    "details": "Details",
+    "new": "New",
+    "monitor": "Monitor"
+  },
+  "frame": {
+    "openLauncher": "Open the launcher (search and commands)",
+    "lockedSection": "Requires elevated privilege to access this section.",
+    "new": "New"
+  }
+}

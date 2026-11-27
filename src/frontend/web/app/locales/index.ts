@@ -1,0 +1,54 @@
+/**
+ * The app's messages: one directory per language, one JSON file per area (`common`, `nav`, `tickets`, `inventory`,
+ * `kiosk`, ...). A file's name is the first segment of its keys (`tickets.json` holds `tickets.*`). English is the
+ * source language: every key exists there, and `LocaleSync.test.ts` fails when another language misses a key, has one
+ * English does not, or repeats the English text without being listed as intentionally the same.
+ *
+ * A new area: add `<area>.json` to every language directory and to both objects below. A new language: see
+ * `docs/guide/TRANSLATION.md`.
+ */
+import enCommon from './en/common.json'
+import enNav from './en/nav.json'
+import enTickets from './en/tickets.json'
+import enInventory from './en/inventory.json'
+import enKiosk from './en/kiosk.json'
+import huCommon from './hu/common.json'
+import huNav from './hu/nav.json'
+import huTickets from './hu/tickets.json'
+import huInventory from './hu/inventory.json'
+import huKiosk from './hu/kiosk.json'
+
+export const en = {
+  common: enCommon,
+  nav: enNav,
+  tickets: enTickets,
+  inventory: enInventory,
+  kiosk: enKiosk
+}
+
+export type Messages = typeof en
+
+/** A message tree of another language: the same shape as English, leaves are text or plural forms. */
+export type MessageTree = { [key: string]: string | PluralForms | MessageTree }
+
+/** Plural forms of a counted message, chosen with `Intl.PluralRules` (`other` is required). */
+export interface PluralForms { zero?: string; one?: string; two?: string; few?: string; many?: string; other: string }
+
+export const hu: MessageTree = {
+  common: huCommon,
+  nav: huNav,
+  tickets: huTickets,
+  inventory: huInventory,
+  kiosk: huKiosk
+}
+
+/** Every key of the English messages, `area.group.name`; a plural message is one key (its forms are not). */
+type Leaves<T, P extends string = ''> = {
+  [K in keyof T & string]: T[K] extends string
+    ? `${P}${K}`
+    : T[K] extends { other: string }
+      ? `${P}${K}`
+      : Leaves<T[K], `${P}${K}.`>
+}[keyof T & string]
+
+export type MessageKey = Leaves<Messages>
