@@ -1,0 +1,146 @@
+{
+  "page": {
+    "title": "Telemetria",
+    "subtitle": "A PLC-k által jelentett élő állomásértékek és termelési KPI-k",
+    "kpisRefreshed": "KPI-k frissítve: {time}",
+    "simulator": "Szimulátor",
+    "simulatorTitle": "A fejlesztői flottaszimulátor vezérlése",
+    "refresh": "Frissítés",
+    "retry": "Újra"
+  },
+  "tabs": {
+    "live": "Élő telemetria",
+    "templates": "Elrendezéssablonok",
+    "catalog": "Adatpont-katalógus",
+    "alerts": "Riasztási szabályok"
+  },
+  "live": {
+    "loadFailed": "Az állomások telemetriája nem tölthető be: {error}",
+    "reporting": "Jelentkező",
+    "reportingHint": "az utolsó 5 percben mintát küldő állomások",
+    "running": "Üzemel",
+    "runningHint": "termelő állapotú állomások",
+    "attention": "Figyelmet igényel",
+    "attentionHint": "hiba, figyelmeztetés, kritikus hibajegy vagy SLA-túllépés",
+    "meanOee": "Átlagos állomás-OEE",
+    "meanOeeHint": {
+      "other": "{count} jelentkező állomás legutóbbi OEE-jének súlyozatlan átlaga"
+    },
+    "noOee": "egyik jelentkező állomásnak sincs OEE-értéke",
+    "openTickets": "Nyitott hibajegyek",
+    "openTicketsHint": "a figyelt állomásokon · tábla megnyitása",
+    "emptyNoun": "állomás",
+    "emptyNextStep": "Az élő értékek akkor jelennek meg, ha a szervezetnek vannak olyan állomásai, amelyek vezérlője adatot küld: először vegyél fel állomásokat.",
+    "openMachines": "Gépek megnyitása",
+    "filterPlaceholder": "Állomások vagy gyártósorok szűrése…",
+    "filterLabel": "Állomások szűrése",
+    "statusFilterLabel": "Állomásállapot-szűrő",
+    "filter": {
+      "all": "Mind",
+      "reporting": "Jelentkező",
+      "attention": "Figyelem",
+      "silent": "Néma"
+    },
+    "noMatch": "Nincs a szűrőnek megfelelő állomás.",
+    "noLine": "Gyártósor nélkül",
+    "dotReporting": "{state} · jelentkezik",
+    "dotNoSample": "{state} · nincs friss minta",
+    "noTelemetry": "nincs telemetria",
+    "tickets": {
+      "other": "{count} hibajegy"
+    },
+    "selectStation": "Válassz állomást az élő telemetriája megtekintéséhez.",
+    "slaBreached": "SLA-túllépés",
+    "critical": "{count} kritikus",
+    "openTicketCount": {
+      "other": "{count} nyitott hibajegy"
+    },
+    "machine": "Gép",
+    "plantMap": "Üzemtérkép",
+    "ticketsLink": "Hibajegyek",
+    "reportIssue": "Hiba bejelentése",
+    "waiting": "Erről az állomásról még nem érkezett telemetria.",
+    "waitingRecently": "Erről az állomásról mostanában nem érkezett telemetria.",
+    "waitingHint": "Az értékek akkor jelennek meg, amint a vezérlője közzétesz egy PLC-telemetriablokkot.",
+    "simulatorBefore": "Fejlesztői környezetben indítsd el a flottaszimulátort (",
+    "simulatorMiddle": "), vagy nyisd meg a",
+    "simulatorLink": "szimulátorvezérlőt",
+    "oeeTitle": "Teljes eszközhatékonyság",
+    "availability": "Rendelkezésre állás",
+    "performance": "Teljesítmény",
+    "quality": "Minőség",
+    "notReported": "nincs jelentve",
+    "oeeFormula": "OEE = rendelkezésre állás × teljesítmény × minőség, az állomás PLC-jének legutóbbi jelentése szerint.",
+    "production": "Termelés",
+    "throughput": "Kibocsátás",
+    "partsPerHour": "/ {target} db/ó",
+    "throughputMeter": "Kibocsátás a célhoz képest",
+    "ofTarget": "a cél {pct} %-a",
+    "ofTargetOver": "a cél {pct} %-a (a sáv 100 %-nál megtelik)",
+    "noThroughput": "Nincs jelentett kibocsátás vagy cél",
+    "cycleTime": "Ciklusidő",
+    "yield": "Első menetes kihozatal",
+    "partsProduced": "Legyártott darab",
+    "scrap": "Selejt",
+    "controllers": "Vezérlők",
+    "noController": "Ehhez az állomáshoz nincs vezérlő kötve, így semmi sem küldhet róla telemetriát.",
+    "noAddress": "nincs cím",
+    "online": "elérhető",
+    "offline": "nem elérhető"
+  },
+  "templates": {
+    "active": "Aktív",
+    "dataPoints": "Adatpontok: {count}",
+    "platform": "Platform: {platform}",
+    "applied": "Jelenleg alkalmazva",
+    "apply": "Elrendezéssablon alkalmazása"
+  },
+  "catalog": {
+    "searchPlaceholder": "PLC-szimbólumok vagy telemetriakulcsok keresése…",
+    "registered": "{count} regisztrált jel",
+    "raw": "nyers",
+    "symbol": "Szimbólum: {symbol}",
+    "frequency": "Frissítés: {ms} ms"
+  },
+  "stream": {
+    "noStation": "Nincs kiválasztott állomás",
+    "noStateReported": "NINCS JELENTETT ÁLLAPOT",
+    "samples": {
+      "other": "{count} minta"
+    },
+    "ageNow": "most",
+    "ageSeconds": "{count} másodperce",
+    "ageMinutes": "{count} perce",
+    "ageHours": "{count} órája",
+    "live": "ÉLŐ · {age}",
+    "stale": "ELAVULT · utolsó minta: {age}",
+    "waiting": "VÁRAKOZÁS AZ ELSŐ MINTÁRA",
+    "noStationSelected": "NINCS KIVÁLASZTOTT ÁLLOMÁS"
+  },
+  "state": {
+    "RUNNING": "ÜZEMEL",
+    "IDLE": "VÁRAKOZIK",
+    "WARNING": "FIGYELEM",
+    "FAULTED": "HIBA",
+    "MAINTENANCE": "KARBANTARTÁS",
+    "UNKNOWN": "ISMERETLEN"
+  },
+  "metric": {
+    "cycleTimeMs": "Ciklusidő",
+    "vibrationMmS": "Rezgés (RMS)",
+    "spindleTempC": "Hőmérséklet",
+    "spindleRpm": "Orsófordulat",
+    "powerKw": "Hatásos teljesítmény",
+    "frequencyHz": "Hálózati frekvencia",
+    "pin": "{metric} kitűzése az irányítópultra",
+    "unpin": "{metric} levétele az irányítópultról",
+    "critical": "Kritikus: legalább {value} {unit}",
+    "warning": "Figyelmeztetés: legalább {value} {unit}",
+    "notReported": "Ez az állomás nem jelenti",
+    "stats": "min. {min} · átl. {avg} · max. {max}",
+    "statsSpan": "min. {min} · átl. {avg} · max. {max} · utolsó {span}",
+    "collecting": "Trend gyűjtése…",
+    "vsTarget": "{delta}% a célértékhez képest",
+    "target": "Célérték: {value} {unit}"
+  }
+}

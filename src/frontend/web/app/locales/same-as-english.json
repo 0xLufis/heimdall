@@ -27,5 +27,9 @@
     "board.ticketTitle"
   ],
 
-  "auth": []
+  "auth": [],
+
+  "telemetry": [
+    "templates.platform"
+  ]
 }

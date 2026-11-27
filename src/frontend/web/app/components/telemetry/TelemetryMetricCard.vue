@@ -6,6 +6,10 @@ import Sparkline from '~/components/charts/Sparkline.vue'
 import { AlertTriangle, Pin, PinOff } from 'lucide-vue-next'
 import { formatTimeSpan } from '~/utils/chartScale'
 import type { CircularBuffer } from '~/utils/CircularBuffer'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 /**
  * One live measurement: current value, trend, and min / avg / max of the buffered window.
@@ -28,7 +32,6 @@ const props = withDefaults(
     critAt?: number | null
     /** Reference the value is compared with (e.g. target cycle time), in the same unit. */
     target?: number | null
-    targetLabel?: string
     /** Pinned to the overview; null (default) shows no pin action. */
     pinned?: boolean | null
   }>(),
@@ -39,7 +42,6 @@ const props = withDefaults(
     warnAt: null,
     critAt: null,
     target: null,
-    targetLabel: 'Target',
     pinned: null
   }
 )
@@ -93,8 +95,8 @@ const deltaToTarget = computed(() => {
             class="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
             :class="{ 'text-primary': pinned }"
             :aria-pressed="pinned"
-            :title="pinned ? `Unpin ${label} from the overview` : `Pin ${label} to the overview`"
-            :aria-label="pinned ? `Unpin ${label} from the overview` : `Pin ${label} to the overview`"
+            :title="t(pinned ? 'telemetry.metric.unpin' : 'telemetry.metric.pin', { metric: label })"
+            :aria-label="t(pinned ? 'telemetry.metric.unpin' : 'telemetry.metric.pin', { metric: label })"
             data-testid="metric-pin"
             @click="emit('toggle-pin')"
           >
@@ -130,20 +132,22 @@ const deltaToTarget = computed(() => {
         data-testid="metric-limit"
       >
         <AlertTriangle class="w-3 h-3" aria-hidden="true" />
-        <span>{{ level === 'crit' ? 'Critical' : 'Warning' }}: at or above {{ fmt(level === 'crit' ? critAt : warnAt) }} {{ unit }}</span>
+        <span>{{ t(level === 'crit' ? 'telemetry.metric.critical' : 'telemetry.metric.warning', { value: fmt(level === 'crit' ? critAt : warnAt), unit }) }}</span>
       </div>
 
-      <div v-if="value === null" class="text-2xs text-muted-foreground">Not reported by this station</div>
+      <div v-if="value === null" class="text-2xs text-muted-foreground">{{ t('telemetry.metric.notReported') }}</div>
       <div v-else class="flex items-center justify-between gap-2 text-2xs text-muted-foreground tabular-nums">
         <span v-if="stats && stats.count > 1">
-          min {{ fmt(stats.min) }} · avg {{ fmt(stats.avg) }} · max {{ fmt(stats.max) }}<template v-if="stats.spanMs > 0"> · last {{ formatTimeSpan(stats.spanMs) }}</template>
+          {{ stats.spanMs > 0
+            ? t('telemetry.metric.statsSpan', { min: fmt(stats.min), avg: fmt(stats.avg), max: fmt(stats.max), span: formatTimeSpan(stats.spanMs) })
+            : t('telemetry.metric.stats', { min: fmt(stats.min), avg: fmt(stats.avg), max: fmt(stats.max) }) }}
         </span>
-        <span v-else>Collecting trend…</span>
+        <span v-else>{{ t('telemetry.metric.collecting') }}</span>
         <span
           v-if="deltaToTarget !== null"
-          :title="`${targetLabel}: ${fmt(target)} ${unit}`"
+          :title="t('telemetry.metric.target', { value: fmt(target), unit })"
         >
-          {{ deltaToTarget > 0 ? '+' : '' }}{{ deltaToTarget.toFixed(0) }}% vs {{ targetLabel.toLowerCase() }}
+          {{ t('telemetry.metric.vsTarget', { delta: `${deltaToTarget > 0 ? '+' : ''}${deltaToTarget.toFixed(0)}` }) }}
         </span>
       </div>
     </CardContent>
