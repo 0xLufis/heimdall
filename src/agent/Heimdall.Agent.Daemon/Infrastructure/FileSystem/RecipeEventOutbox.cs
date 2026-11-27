@@ -42,6 +42,7 @@ public sealed class RecipeEventOutbox : BackgroundService
     private readonly ILogger _logger;
     private readonly Heimdall.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? _identity;
     private readonly HttpClient _http;
+    private readonly AgentRequestCredentials _credentials;
     private readonly bool _ownsHttp;
     private readonly TimeProvider _clock;
     private readonly RepeatedFailureLog _deliveryFailures;
@@ -65,9 +66,11 @@ public sealed class RecipeEventOutbox : BackgroundService
         TimeProvider? clock = null,
         int maxRecords = DefaultMaxRecords,
         long maxBytes = DefaultMaxBytes,
-        Heimdall.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? identity = null)
+        Heimdall.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? identity = null,
+        AgentRequestCredentials? credentials = null)
     {
         _identity = identity;
+        _credentials = credentials ?? new AgentRequestCredentials(null, config);
         _queue = new DurableRecordQueue(directory, "recipe_", "recipe outbox", logger, journal);
         _config = config;
         _protector = protector;
@@ -223,11 +226,12 @@ public sealed class RecipeEventOutbox : BackgroundService
                 TimeSpan? retryAfter = null;
                 try
                 {
-                    using var request = new HttpRequestMessage(HttpMethod.Post, url)
-                    {
-                        Content = new StringContent(json, Encoding.UTF8, "application/json")
-                    };
-                    request.Headers.Add(Heimdall.Contracts.Security.AgentCredentials.HttpHeaderName, AgentKey.Current());
+                    var body = Encoding.UTF8.GetBytes(json);
+                    using var request = new HttpRequestMessage(HttpMethod.Post, url);
+                    request.Content = new ByteArrayContent(body);
+                    request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+                    // Signed with the device key when the agent has its certificate, else the shared agent key.
+                    foreach (var (name, value) in _credentials.HeadersFor(HttpMethod.Post, new Uri(url), body)) request.Headers.Add(name, value);
                     using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
                     status = (int)response.StatusCode;
                     if (status == 429)

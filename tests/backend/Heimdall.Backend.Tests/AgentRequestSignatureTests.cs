@@ -207,6 +207,57 @@ public sealed class AgentRequestSignatureTests : IClassFixture<CustomWebApplicat
         }), device))).StatusCode);
     }
 
+    [Fact]
+    public async Task AgentCredentials_SignWithTheStoredDeviceCertificate_AndTheBackendAcceptsIt()
+    {
+        await using var host = Host();
+        var client = host.CreateClient();
+        await using (var db = await host.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        {
+            db.ClientPcs.Add(new ClientPc { Id = Guid.NewGuid(), Name = "HW-SIG-AGENT", Hostname = "ipc-agent", MachineIdentifier = "HW-SIG-AGENT", MacAddress = "02:00:00:00:44:01" });
+            await db.SaveChangesAsync();
+        }
+        string state = Path.Combine(Path.GetTempPath(), "heimdall_sig_agent_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // The agent's own key and request; the certificate issued for it arrives as MqttClientCertificatePem.
+            var store = new Heimdall.Agent.Daemon.Infrastructure.MqttDeviceCertificateStore(state, () => "HW-SIG-AGENT", Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+            var agentConfig = new Heimdall.Agent.Daemon.AgentConfig { AuthType = "NoAuth" };
+            var config = new Heimdall.Agent.Daemon.ConfigurationService(Microsoft.Extensions.Logging.Abstractions.NullLogger<Heimdall.Agent.Daemon.ConfigurationService>.Instance, agentConfig);
+            var credentials = new Heimdall.Agent.Daemon.Infrastructure.AgentRequestCredentials(store, config);
+
+            // No certificate yet: the shared key.
+            var body = CrashBody("HW-SIG-AGENT");
+            var keyed = new HttpRequestMessage(HttpMethod.Post, new Uri(client.BaseAddress!, CrashPath)) { Content = new ByteArrayContent(body) };
+            keyed.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            var keyHeaders = credentials.HeadersFor(HttpMethod.Post, keyed.RequestUri!, body);
+            Assert.False(Heimdall.Agent.Daemon.Infrastructure.AgentRequestCredentials.IsSigned(keyHeaders));
+            foreach (var (name, value) in keyHeaders) keyed.Headers.Add(name, value);
+            Assert.True(keyed.Headers.Contains(AgentCredentials.HttpHeaderName));
+
+            using (var scope = host.Services.CreateScope())
+            {
+                var issued = await scope.ServiceProvider.GetRequiredService<PkiService>().IssueAsync(
+                    new IssueCertificateRequest { Kind = "computer", MachineIdentifier = "HW-SIG-AGENT", CsrPem = store.EnsureRequest() }, "test");
+                agentConfig.MqttClientCertificatePem = issued.CertificatePem.TrimEnd() + "\n" + issued.IssuerPem;
+            }
+
+            var signed = new HttpRequestMessage(HttpMethod.Post, new Uri(client.BaseAddress!, CrashPath)) { Content = new ByteArrayContent(body) };
+            signed.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            var signedHeaders = credentials.HeadersFor(HttpMethod.Post, signed.RequestUri!, body);
+            Assert.True(Heimdall.Agent.Daemon.Infrastructure.AgentRequestCredentials.IsSigned(signedHeaders));
+            foreach (var (name, value) in signedHeaders) signed.Headers.Add(name, value);
+            Assert.False(signed.Headers.Contains(AgentCredentials.HttpHeaderName));
+            Assert.StartsWith("cert:", credentials.CurrentCredential(), StringComparison.Ordinal);
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(signed)).StatusCode);
+            Assert.Equal(new[] { "HW-SIG-AGENT" }, await StoredCrashDevicesAsync(host.Services));
+        }
+        finally
+        {
+            if (Directory.Exists(state)) Directory.Delete(state, recursive: true);
+        }
+    }
+
     private static async Task<Guid> StationBoundToAsync(IServiceProvider services, string machineIdentifier)
     {
         await using var db = await services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();

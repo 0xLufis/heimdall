@@ -198,6 +198,10 @@ builder.Services.AddSingleton(sp => new Heimdall.Agent.Daemon.Infrastructure.Mqt
     () => sp.GetRequiredService<Heimdall.Agent.Daemon.Infrastructure.Identity.IMachineIdentity>().MachineIdentifier,
     sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("MqttDeviceCertificate")));
 builder.Services.AddSingleton<Heimdall.Agent.Daemon.Interfaces.IMqttAgentClient, Heimdall.Agent.Daemon.Infrastructure.MqttAgentClient>();
+// HTTP calls to the backend are signed with the device key once the agent has its certificate (shared key before).
+builder.Services.AddSingleton(sp => new Heimdall.Agent.Daemon.Infrastructure.AgentRequestCredentials(
+    sp.GetRequiredService<Heimdall.Agent.Daemon.Infrastructure.MqttDeviceCertificateStore>(),
+    sp.GetRequiredService<ConfigurationService>()));
 
 builder.Services.AddSingleton<TelemetrySanityFilter>();
 builder.Services.AddSingleton<Heimdall.Agent.Daemon.Interfaces.ISystemInfoReporter, SystemInfoReporter>();
@@ -229,7 +233,8 @@ builder.Services.AddSingleton(sp => new Heimdall.Agent.Daemon.Infrastructure.Fil
     sp.GetRequiredService<Heimdall.Agent.Daemon.Infrastructure.Spooling.ISpoolPayloadProtector>(),
     sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Heimdall.Agent.Daemon.Infrastructure.FileSystem.RecipeEventOutbox>>(),
     recoveryJournal,
-    identity: sp.GetRequiredService<Heimdall.Agent.Daemon.Infrastructure.Identity.IMachineIdentity>()));
+    identity: sp.GetRequiredService<Heimdall.Agent.Daemon.Infrastructure.Identity.IMachineIdentity>(),
+    credentials: sp.GetRequiredService<Heimdall.Agent.Daemon.Infrastructure.AgentRequestCredentials>()));
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Heimdall.Agent.Daemon.Infrastructure.FileSystem.RecipeEventOutbox>());
 builder.Services.AddSingleton(sp => new Heimdall.Agent.Daemon.Infrastructure.FileSystem.RecipeWatcherService(
     sp.GetRequiredService<ConfigurationService>(),

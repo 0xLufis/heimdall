@@ -86,6 +86,8 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
     /// SECURITY_AND_COMPLIANCE 3.4): a dump written without one is sent with the identity the agent has then, or without
     /// any (the backend refuses it with 400 and the report is set aside).
     /// </param>
+    private readonly AgentRequestCredentials _credentials;
+
     public DaemonSupervisorService(
         ConfigurationService configService,
         ILogger<DaemonSupervisorService> logger,
@@ -93,8 +95,10 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
         Heimdall.Agent.Daemon.Infrastructure.Persistence.AgentPaths? paths = null,
         Heimdall.Agent.Daemon.Lifecycle.IAgentLifecycle? lifecycle = null,
         IHostApplicationLifetime? appLifetime = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        AgentRequestCredentials? credentials = null)
     {
+        _credentials = credentials ?? new AgentRequestCredentials(null, configService);
         _configService = configService;
         _logger = logger;
         _clock = clock ?? TimeProvider.System;
@@ -322,8 +326,8 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
 
         var now = _clock.GetUtcNow();
         if (now < _uploadNotBefore) return 0;
-        string agentKey = Heimdall.Agent.Daemon.Infrastructure.AgentKey.Current();
-        string keyFingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(agentKey)));
+        // The credential the uploads use: the device certificate (signed requests) or the shared agent key.
+        string keyFingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(_credentials.CurrentCredential())));
         if (_refusedKeyFingerprint != null)
         {
             if (_refusedKeyFingerprint == keyFingerprint && now - _refusedKeyAt < RefusedKeyBackoff) return 0;
@@ -367,8 +371,12 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
                     continue;
                 }
 
-                using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = JsonContent.Create(dump) };
-                request.Headers.Add(Heimdall.Contracts.Security.AgentCredentials.HttpHeaderName, agentKey);
+                // The exact bytes sent are what a device signature covers.
+                var body = JsonSerializer.SerializeToUtf8Bytes(dump, JsonSerializerOptions.Web);
+                using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+                request.Content = new ByteArrayContent(body);
+                request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+                foreach (var (name, value) in _credentials.HeadersFor(HttpMethod.Post, new Uri(endpoint), body)) request.Headers.Add(name, value);
                 using var response = await http.SendAsync(request);
                 if (response.IsSuccessStatusCode)
                 {
@@ -385,7 +393,7 @@ public sealed class DaemonSupervisorService : IHostedService, IDaemonSupervisor,
                     case 401 or 403:
                         _refusedKeyFingerprint = keyFingerprint;
                         _refusedKeyAt = now;
-                        _logger.LogWarning("The backend refused the agent key for crash reports ({Status}); {Count} report(s) wait until HEIMDALL_AGENT_KEY changes (retried every {Hours:0} h).",
+                        _logger.LogWarning("The backend refused the agent's credential for crash reports ({Status}); {Count} report(s) wait until the device certificate or HEIMDALL_AGENT_KEY changes (retried every {Hours:0} h).",
                             status, files.Length - flushed, RefusedKeyBackoff.TotalHours);
                         return flushed;
                     case 400 or 413 or 415 or 422:
