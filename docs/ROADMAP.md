@@ -124,7 +124,7 @@ The following subagents are defined for specialized execution of upcoming roadma
 
 - [x] **STAB-001**: Investigate OOM/crash root cause — confirm EF Core 5-level Include chain with Cartesian explosion is fully mitigated after `AsNoTracking()` + 2-level Include cap applied to `AssetRepository.cs`.
 - [x] **STAB-002**: Profile Redis serialization under load — ensure no cyclic object graphs reach `CacheService.SetAsync`. Added `ReferenceHandler.IgnoreCycles` and cyclic reference suppression in `CacheService.cs`.
-- [x] **STAB-003**: Add Redis diffing — before writing to Redis, compare the new payload hash (SHA-256 of serialized value) against a stored hash key in `CacheService.cs`. Skip the write if unchanged. Prevents redundant full-object overwrites under high-frequency polling scenarios.
+- [x] **STAB-003**: Add Redis diffing — before writing to Redis, compare the new payload hash (SHA-256 of serialized value) against a stored hash key in `CacheService.cs`. Skip the write if unchanged. Prevents redundant full-object overwrites under high-frequency polling scenarios. Removed again (audit 2026-11-27): the per-key hash map only grew, and after Redis lost a key the identical write was skipped, so `SetAsync` now always writes to Redis.
 
 ### Hardware Component Polling
 

@@ -347,4 +347,19 @@ public class CacheAndRealTimeTicketingTests
         await instanceA.InvalidateNamespaceAsync("tickets");
         Assert.NotEqual(keyA, await instanceA.NamespacedKeyAsync("tickets", "list:all"));
     }
+
+    [Fact]
+    public async Task SetAsync_WithAnUnchangedPayload_WritesTheDistributedCacheAgain()
+    {
+        // Redis may have lost the key (expiry, eviction, restart): an identical second write must reach it.
+        var distributed = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        var cache = new CacheService(distributed, new MemoryCache(new MemoryCacheOptions()), NullLogger<CacheService>.Instance);
+        var payload = new { Name = "Test PLC" };
+
+        await cache.SetAsync("test:rewrite", payload);
+        await distributed.RemoveAsync("test:rewrite");
+        await cache.SetAsync("test:rewrite", payload);
+
+        Assert.NotNull(await distributed.GetStringAsync("test:rewrite"));
+    }
 }

@@ -95,9 +95,6 @@ public class CacheService : ICacheService
         return default;
     }
 
-    // Track payload hashes for Redis write diffing (STAB-003)
-    private static readonly ConcurrentDictionary<string, string> PayloadHashes = new();
-
     public async Task SetAsync<T>(string key, T value, TimeSpan? absoluteExpiration = null, TimeSpan? slidingExpiration = null)
     {
         if (string.IsNullOrEmpty(key) || value == null) return;
@@ -112,27 +109,17 @@ public class CacheService : ICacheService
         };
         _memoryCache.Set(key, value, memOptions);
 
-        // 2. Set L2 Distributed Cache (Redis) with SHA-256 write diffing (STAB-003)
+        // 2. Set L2 Distributed Cache (Redis). Always written: skipping an unchanged payload would leave Redis
+        // empty after it lost the key (expiry, eviction, restart) while this process believed it current.
         try
         {
             var json = JsonSerializer.Serialize(value, JsonOptions);
-            using var sha = System.Security.Cryptography.SHA256.Create();
-            var hashBytes = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(json));
-            var hash = Convert.ToHexString(hashBytes);
-
-            if (PayloadHashes.TryGetValue(key, out var prevHash) && prevHash == hash)
-            {
-                // Payload hash is unchanged; skip redundant Redis serialization and network write
-                return;
-            }
-
             var distOptions = new DistributedCacheEntryOptions
             {
                 AbsoluteExpirationRelativeToNow = absExp,
                 SlidingExpiration = slidingExpiration
             };
             await _distributedCache.SetStringAsync(key, json, distOptions);
-            PayloadHashes[key] = hash;
         }
         catch (Exception ex)
         {
@@ -161,7 +148,6 @@ public class CacheService : ICacheService
         if (string.IsNullOrEmpty(key)) return;
 
         _memoryCache.Remove(key);
-        PayloadHashes.TryRemove(key, out _);
 
         try
         {
