@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAppI18n } from '~/composables/useAppI18n'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { Upload, X, ZoomIn, ImageOff, Paperclip } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
@@ -13,10 +14,14 @@ const props = withDefaults(
     maxFiles?: number
   }>(),
   {
-    label: 'Attachments',
+    label: undefined,
     maxFiles: 10
   }
 )
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: PNG, JPEG, WebP, SVG
+const { t } = useAppI18n()
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: TicketAttachment[]): void
@@ -144,7 +149,7 @@ const thumbnailCount = computed(() => props.modelValue.length)
   <div class="space-y-3">
     <div v-if="label" class="flex items-center gap-2">
       <Paperclip class="w-4 h-4 text-muted-foreground" />
-      <span class="text-xs font-medium text-muted-foreground">{{ label }}</span>
+      <span class="text-xs font-medium text-muted-foreground">{{ label ?? t('tickets.uploader.label') }}</span>
       <span class="text-xs font-mono text-muted-foreground/60">({{ thumbnailCount }}/{{ maxFiles }})</span>
     </div>
 
@@ -174,7 +179,7 @@ const thumbnailCount = computed(() => props.modelValue.length)
       />
       <Upload class="w-6 h-6 mx-auto mb-2 opacity-60" />
       <p class="text-xs font-semibold">
-        {{ isAtLimit() ? 'Maximum attachments reached' : 'Drop images here, click to browse, or paste from clipboard' }}
+        {{ isAtLimit() ? t('tickets.uploader.limit') : t('tickets.uploader.drop') }}
       </p>
       <p class="text-2xs text-muted-foreground mt-1">PNG, JPEG, WebP, SVG</p>
     </div>
@@ -201,14 +206,14 @@ const thumbnailCount = computed(() => props.modelValue.length)
         <div class="absolute inset-0 bg-background/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
           <button
             class="p-1.5 bg-muted hover:bg-primary text-foreground hover:text-primary-foreground rounded-lg transition-colors"
-            title="View full size"
+            :title="t('tickets.uploader.view')" :aria-label="t('tickets.uploader.view')"
             @click.stop="openLightbox(att)"
           >
             <ZoomIn class="w-3.5 h-3.5" />
           </button>
           <button
             class="p-1.5 bg-muted hover:bg-destructive text-foreground hover:text-destructive-foreground rounded-lg transition-colors"
-            title="Remove"
+            :title="t('tickets.uploader.remove')" :aria-label="t('tickets.uploader.remove')"
             @click.stop="removeAttachment(att.id)"
           >
             <X class="w-3.5 h-3.5" />
@@ -231,6 +236,7 @@ const thumbnailCount = computed(() => props.modelValue.length)
             variant="ghost"
             size="icon"
             class="h-7 w-7 text-muted-foreground hover:text-foreground rounded-lg cursor-pointer shrink-0"
+            :aria-label="t('common.actions.close')"
             @click="lightboxOpen = false"
           >
             <X class="w-4 h-4" />

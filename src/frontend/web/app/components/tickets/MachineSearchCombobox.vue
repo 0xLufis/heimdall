@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAppI18n } from '~/composables/useAppI18n'
 /**
  * Station picker of the ticket forms. The value (`v-model`) is the station's machine id, the only thing the
  * backend stores (`machineId`); the input shows the station's identifier and `stationName` carries its display
@@ -48,9 +49,12 @@ const props = withDefaults(defineProps<{
 }>(), {
   modelValue: '',
   stationName: '',
-  placeholder: 'Type machine ID or search from found machines...',
+  placeholder: undefined,
   disabled: false
 })
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const emit = defineEmits<{
   (e: 'update:modelValue', val: string): void
@@ -129,8 +133,8 @@ async function resolveValue(value: string) {
   // kept (the station page links with its machine id; the backend refuses an unknown one).
   if (loadError.value && GUID.test(value)) return
   unmatched.value = loadError.value
-    ? `The station list could not be loaded, so "${value}" could not be checked.`
-    : `No registered station is known as "${value}".`
+    ? t('tickets.machineSearch.listFailedUnchecked', { value })
+    : t('tickets.machineSearch.unknown', { value })
   emit('update:modelValue', '')
   emit('update:stationName', '')
 }
@@ -220,7 +224,7 @@ function selectTypedText() {
     selectMachine(match)
     return
   }
-  unmatched.value = `No registered station is known as "${typed}".`
+  unmatched.value = t('tickets.machineSearch.unknown', { value: typed })
   searchQuery.value = shownText.value
 }
 
@@ -288,7 +292,7 @@ function clear() {
         aria-autocomplete="list"
         :aria-invalid="invalid ? 'true' : undefined"
         :aria-describedby="describedBy"
-        :placeholder="placeholder"
+        :placeholder="placeholder ?? t('tickets.machineSearch.placeholder')"
         :disabled="disabled"
         @input="handleInput"
         @focus="isOpen = true; loadMachines()"
@@ -303,7 +307,7 @@ function clear() {
           @click="clear"
           class="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors cursor-pointer"
           tabindex="-1"
-          aria-label="Clear the station"
+          :aria-label="t('tickets.machineSearch.clear')"
         >
           <X class="h-3 w-3" />
         </button>
@@ -330,20 +334,20 @@ function clear() {
       class="absolute z-50 left-0 right-0 mt-1.5 bg-card border border-border rounded-lg shadow-2xl overflow-hidden max-h-64 overflow-y-auto animate-in fade-in zoom-in-95 duration-150"
     >
       <div class="p-2 border-b border-border flex items-center justify-between text-xs font-medium text-muted-foreground bg-muted/30">
-        <span>Found Machines & Stations</span>
+        <span>{{ t('tickets.machineSearch.found') }}</span>
         <span v-if="filteredMachines.length > 0" class="text-indigo-600 dark:text-indigo-400 font-mono">
-          {{ filteredMachines.length }} matches
+          {{ t('tickets.machineSearch.matches', { count: filteredMachines.length }) }}
         </span>
       </div>
 
       <div v-if="filteredMachines.length === 0" class="p-3 text-center text-xs text-muted-foreground space-y-1">
-        <p v-if="loadError" data-testid="machine-list-error">The machine list could not be loaded.</p>
-        <p v-else-if="machines.length === 0 && !loading">No machines are registered.</p>
-        <p v-else>No matching registered machines.</p>
-        <p class="text-2xs text-muted-foreground">A ticket names a registered station: pick one from the list.</p>
+        <p v-if="loadError" data-testid="machine-list-error">{{ t('tickets.machineSearch.loadFailed') }}</p>
+        <p v-else-if="machines.length === 0 && !loading">{{ t('tickets.machineSearch.none') }}</p>
+        <p v-else>{{ t('tickets.machineSearch.noMatch') }}</p>
+        <p class="text-2xs text-muted-foreground">{{ t('tickets.machineSearch.hint') }}</p>
       </div>
 
-      <ul v-else :id="listId" role="listbox" aria-label="Stations" class="p-1 space-y-0.5">
+      <ul v-else :id="listId" role="listbox" :aria-label="t('tickets.machineSearch.listLabel')" class="p-1 space-y-0.5">
         <li
           v-for="(machine, idx) in filteredMachines"
           :key="machine.id || machine.name"
