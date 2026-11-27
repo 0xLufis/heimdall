@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAppI18n } from '~/composables/useAppI18n'
 import { formatDate, formatTime } from '~/utils/dateFormat'
 import { handoverLabel } from '~/utils/escalationMatrix'
 import EscalationLevelChip from '~/components/escalations/EscalationLevelChip.vue'
@@ -93,6 +94,13 @@ type SortDirection = 'asc' | 'desc' | null
 const activeSortColumn = ref<string | null>(null)
 const activeSortDirection = ref<SortDirection>(null)
 
+// i18n: every user-visible text goes through t()
+// i18n-allow: SLA, IPC, RT
+const { t, tEnum } = useAppI18n()
+type ColumnKey = 'ticketId' | 'machine' | 'controller' | 'prodCell' | 'lineStop' | 'department' | 'raisedAt' | 'startedAt' | 'originator' | 'worker' | 'escalation' | 'priority' | 'status' | 'sla' | 'actions'
+const colLabel = (key: string) => t(`tickets.table.col.${key as ColumnKey}`)
+const headLabel = (key: ColumnKey) => t(`tickets.table.head.${key}`)
+
 // ── Column Configuration ──────────────────────────────────────────────────
 export interface ColumnConfig {
   key: string
@@ -168,14 +176,14 @@ function isColVisible(key: string): boolean {
 }
 
 // ── Status Tabs ────────────────────────────────────────────────────────────
-const statusTabs: { id: string; label: string; andonType?: AndonColorType }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'Open', label: 'Open', andonType: 'cyan' },
-  { id: 'InProgress', label: 'In Progress', andonType: 'blue' },
-  { id: 'Pending', label: 'Pending', andonType: 'yellow' },
-  { id: 'Resolved', label: 'Resolved', andonType: 'green' },
-  { id: 'Closed', label: 'Closed', andonType: 'slate' }
-]
+const statusTabs = computed<{ id: string; label: string; andonType?: AndonColorType }[]>(() => [
+  { id: 'all', label: t('tickets.table.tabAll') },
+  { id: 'Open', label: tEnum('tickets.status', 'Open'), andonType: 'cyan' },
+  { id: 'InProgress', label: tEnum('tickets.status', 'InProgress'), andonType: 'blue' },
+  { id: 'Pending', label: tEnum('tickets.status', 'Pending'), andonType: 'yellow' },
+  { id: 'Resolved', label: tEnum('tickets.status', 'Resolved'), andonType: 'green' },
+  { id: 'Closed', label: tEnum('tickets.status', 'Closed'), andonType: 'slate' }
+])
 
 const getTabCount = (tabId: string) => {
   if (tabId === 'all') return props.tickets.length
@@ -193,7 +201,7 @@ const getPriorityBadge = (priority: string) => {
   return {
     class: andon.badgeClass,
     dotClass: andon.dotClass,
-    label: andon.label.toUpperCase()
+    label: tEnum('tickets.priority', priority).toUpperCase()
   }
 }
 
@@ -203,7 +211,7 @@ const getStatusBadge = (status: string) => {
   return {
     class: config.badgeClass,
     dotClass: config.dotClass,
-    label: config.label
+    label: tEnum('tickets.status', status)
   }
 }
 
@@ -236,8 +244,9 @@ const getRowAndonBorderClass = (tkt: MaintenanceTicket) => {
 }
 
 const formatSlaDue = (slaDueAt?: string, status?: string) => {
-  if (status === 'Closed' || status === 'Resolved') return { text: 'Completed', overdue: false }
-  if (!slaDueAt) return { text: 'No SLA', overdue: false }
+  if (status === 'Closed' || status === 'Resolved') return { text: t('tickets.table.completed'), overdue: false }
+  if (!slaDueAt) return { text: t('tickets.table.noSla'), overdue: false }
+  const span = (hours: number, mins: number) => (hours > 0 ? t('tickets.metrics.hm', { h: hours, m: mins }) : t('tickets.metrics.m', { m: mins }))
   const due = new Date(slaDueAt)
   const now = new Date()
   const diffMs = due.getTime() - now.getTime()
@@ -245,11 +254,11 @@ const formatSlaDue = (slaDueAt?: string, status?: string) => {
   if (diffMs < 0) {
     const mins = Math.abs(Math.floor(diffMs / 60000))
     const hours = Math.floor(mins / 60)
-    return { text: `Overdue by ${hours > 0 ? `${hours}h ` : ''}${mins % 60}m`, overdue: true }
+    return { text: t('tickets.table.overdueBy', { duration: span(hours, mins % 60) }), overdue: true }
   } else {
     const mins = Math.floor(diffMs / 60000)
     const hours = Math.floor(mins / 60)
-    return { text: `Due in ${hours > 0 ? `${hours}h ` : ''}${mins % 60}m`, overdue: false }
+    return { text: t('tickets.table.dueIn', { duration: span(hours, mins % 60) }), overdue: false }
   }
 }
 
@@ -475,16 +484,16 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
           <Search class="absolute left-3 top-2.5 size-4 text-muted-foreground" />
           <Input
             v-model="searchQuery"
-            aria-label="Search tickets"
-            placeholder="Search tickets, hosts, tags..."
+            :aria-label="t('tickets.table.search')"
+            :placeholder="t('tickets.table.searchPlaceholder')"
             class="pl-9 h-9 text-xs bg-muted/30 border-border rounded-lg"
           />
         </div>
 
         <ChipGroup
           v-model="activePriorityFilter"
-          aria-label="Priority"
-          :options="[{ value: 'all', label: 'All' }, ...priorityOptions(['Critical', 'High', 'Medium', 'Low'])]"
+          :aria-label="t('tickets.table.priority')"
+          :options="[{ value: 'all', label: t('tickets.table.tabAll') }, ...priorityOptions(['Critical', 'High', 'Medium', 'Low'], v => tEnum('tickets.priority', v))]"
           class="flex-nowrap shrink-0"
         />
 
@@ -492,10 +501,10 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
         <SearchableSelect
           v-if="availableGroups.length > 0"
           v-model="activeGroupFilter"
-          title="Filter by machine group or technology cluster"
-          aria-label="Machine group"
+          :title="t('tickets.table.groupFilterTitle')"
+          :aria-label="t('tickets.table.machineGroup')"
           class="w-48"
-          :options="[{ id: 'all', label: 'All Groups' }, ...availableGroups.map(grp => ({ id: grp, label: grp }))]"
+          :options="[{ id: 'all', label: t('tickets.table.allGroups') }, ...availableGroups.map(grp => ({ id: grp, label: grp }))]"
         />
 
         <!-- Dual Sorting Mode Toggle -->
@@ -504,10 +513,10 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
           size="sm"
           @click="toggleSortMode"
           class="h-9 px-2.5 text-xs font-medium border-border bg-card flex items-center gap-1.5"
-          :title="sortMode === 'timeFirst' ? 'Ordering: Time First (Click for Priority First)' : 'Ordering: Priority First (Click for Time First)'"
+          :title="sortMode === 'timeFirst' ? t('tickets.table.sortTimeTitle') : t('tickets.table.sortPriorityTitle')"
         >
           <ArrowUpDown class="size-3.5 text-indigo-600 dark:text-indigo-400" />
-          <span class="hidden sm:inline">{{ sortMode === 'timeFirst' ? 'Time First' : 'Priority First' }}</span>
+          <span class="hidden sm:inline">{{ sortMode === 'timeFirst' ? t('tickets.table.timeFirst') : t('tickets.table.priorityFirst') }}</span>
         </Button>
 
         <!-- Column Customizer Toggle -->
@@ -517,10 +526,10 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
             size="sm"
             @click="showColumnPicker = !showColumnPicker"
             class="h-9 px-2.5 text-xs font-medium border-border bg-card flex items-center gap-1.5"
-            title="Configure visible table columns"
+            :title="t('tickets.table.columnsTitle')"
           >
             <SlidersHorizontal class="size-3.5 text-indigo-600 dark:text-indigo-400" />
-            <span class="hidden sm:inline">Columns</span>
+            <span class="hidden sm:inline">{{ t('tickets.table.columns') }}</span>
           </Button>
 
           <!-- Column Picker Dropdown -->
@@ -529,7 +538,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
             class="absolute right-0 top-11 z-30 w-56 p-2 bg-card border border-border rounded-lg shadow-xl space-y-1 text-xs"
           >
             <div class="px-2 py-1 font-bold text-2xs uppercase text-muted-foreground border-b border-border mb-1">
-              Toggle Columns
+              {{ t('tickets.table.toggleColumns') }}
             </div>
             <div
               v-for="col in ALL_COLUMNS"
@@ -538,7 +547,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               @click="toggleColumn(col.key)"
             >
               <span :class="isColVisible(col.key) ? 'font-semibold text-foreground' : 'text-muted-foreground'">
-                {{ col.label }}
+                {{ colLabel(col.key) }}
               </span>
               <input
                 type="checkbox"
@@ -559,7 +568,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
     >
       <span class="text-2xs font-semibold text-amber-800 dark:text-amber-300 mr-2 flex items-center gap-1">
         <Filter class="size-3 text-amber-600" />
-        Filter Pending Reason:
+        {{ t('tickets.table.pendingFilter') }}
       </span>
       <button
         type="button"
@@ -569,7 +578,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
           ? 'bg-amber-500 text-amber-950 font-bold'
           : 'bg-background/80 text-foreground hover:bg-muted'"
       >
-        All ({{ getPendingCount('All') }})
+        {{ t('tickets.table.allCount', { count: getPendingCount('All') }) }}
       </button>
       <button
         v-for="(cfg, rKey) in PENDING_REASON_CONFIGS"
@@ -581,7 +590,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
           ? 'bg-amber-500 text-amber-950 font-bold'
           : 'bg-background/80 text-foreground hover:bg-muted'"
       >
-        <span>{{ cfg.label }}</span>
+        <span>{{ tEnum('tickets.pendingReason', rKey) }}</span>
         <span class="text-2xs opacity-75 font-mono">({{ getPendingCount(rKey) }})</span>
       </button>
     </div>
@@ -592,7 +601,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
         <TableHeader class="bg-muted/40 border-b border-border">
           <TableRow>
             <TableHead v-if="isColVisible('ticketId')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
-              Ticket ID
+              {{ headLabel('ticketId') }}
             </TableHead>
             <TableHead
               v-if="isColVisible('machine')"
@@ -601,19 +610,19 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               @sort="handleSort('title', $event)"
               class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3"
             >
-              Machine &amp; Operator
+              {{ headLabel('machine') }}
             </TableHead>
             <TableHead v-if="isColVisible('controller')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
-              Agent Host (IPC)
+              {{ headLabel('controller') }}
             </TableHead>
             <TableHead v-if="isColVisible('prodCell')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
-              Prod Cell / Line
+              {{ headLabel('prodCell') }}
             </TableHead>
             <TableHead v-if="isColVisible('lineStop')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
-              Line Stop
+              {{ headLabel('lineStop') }}
             </TableHead>
             <TableHead v-if="isColVisible('department')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
-              Department
+              {{ headLabel('department') }}
             </TableHead>
             <TableHead
               v-if="isColVisible('raisedAt')"
@@ -622,19 +631,19 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               @sort="handleSort('raisedAt', $event)"
               class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3"
             >
-              Raised At
+              {{ headLabel('raisedAt') }}
             </TableHead>
             <TableHead v-if="isColVisible('startedAt')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
-              Started At
+              {{ headLabel('startedAt') }}
             </TableHead>
             <TableHead v-if="isColVisible('originator')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
-              Originator
+              {{ headLabel('originator') }}
             </TableHead>
             <TableHead v-if="isColVisible('worker')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
-              Assigned / Working
+              {{ headLabel('worker') }}
             </TableHead>
             <TableHead v-if="isColVisible('escalation')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3">
-              Escalation
+              {{ headLabel('escalation') }}
             </TableHead>
             <TableHead
               v-if="isColVisible('priority')"
@@ -643,7 +652,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               @sort="handleSort('priority', $event)"
               class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3"
             >
-              Priority
+              {{ headLabel('priority') }}
             </TableHead>
             <TableHead
               v-if="isColVisible('status')"
@@ -652,7 +661,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               @sort="handleSort('status', $event)"
               class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3"
             >
-              Status &amp; Reason
+              {{ headLabel('status') }}
             </TableHead>
             <TableHead
               v-if="isColVisible('sla')"
@@ -661,10 +670,10 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               @sort="handleSort('sla', $event)"
               class="text-xs font-semibold uppercase tracking-wide text-muted-foreground py-3 px-3"
             >
-              SLA Due
+              {{ headLabel('sla') }}
             </TableHead>
             <TableHead v-if="isColVisible('actions')" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground text-right py-3 px-3">
-              Action
+              {{ headLabel('actions') }}
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -673,7 +682,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
           <template v-if="listedTicketCount === 0">
             <TableRow>
               <TableCell :colspan="visibleColumns.size" class="h-32 text-center text-muted-foreground font-medium text-xs">
-                No maintenance tickets match the selected filters.
+                {{ t('tickets.table.empty') }}
               </TableCell>
             </TableRow>
           </template>
@@ -707,7 +716,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                   <Cpu class="size-3.5 shrink-0 text-muted-foreground" />
                   <div>
                     <div class="flex items-center gap-1.5">
-                      <span class="text-xs font-bold text-foreground">{{ tkt.stationName || tkt.stationId || 'Station' }}</span>
+                      <span class="text-xs font-bold text-foreground">{{ tkt.stationName || tkt.stationId || t('tickets.personal.station') }}</span>
                       <span v-if="tkt.externalOperatorName || tkt.externalOperatorId" class="text-2xs font-mono text-muted-foreground">
                         ({{ tkt.externalOperatorName || tkt.externalOperatorId }})
                       </span>
@@ -721,12 +730,12 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
 
               <!-- Agent Host (IPC) -->
               <TableCell v-if="isColVisible('controller')" class="py-3 px-3 text-xs font-mono text-muted-foreground">
-                {{ tkt.controllerName || tkt.controllerId || 'Direct' }}
+                {{ tkt.controllerName || tkt.controllerId || t('tickets.table.direct') }}
               </TableCell>
 
               <!-- Prod Cell / Line -->
               <TableCell v-if="isColVisible('prodCell')" class="py-3 px-3 text-xs text-foreground font-medium">
-                {{ tkt.groupId || tkt.stationName || 'Line 01' }}
+                {{ tkt.groupId || tkt.stationName || t('tickets.table.defaultLine') }}
               </TableCell>
 
               <!-- Line Stop -->
@@ -737,9 +746,9 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                   class="bg-rose-600 text-white text-2xs font-semibold border-transparent flex items-center gap-1"
                 >
                   <Flame class="size-2.5" />
-                  <span>STOP {{ tkt.lineStopDurationMinutes ? `(${tkt.lineStopDurationMinutes}m)` : '' }}</span>
+                  <span>{{ t('tickets.table.stop') }} {{ tkt.lineStopDurationMinutes ? `(${t('tickets.metrics.m', { m: tkt.lineStopDurationMinutes })})` : '' }}</span>
                 </Badge>
-                <span v-else class="text-2xs text-muted-foreground">No</span>
+                <span v-else class="text-2xs text-muted-foreground">{{ t('tickets.table.no') }}</span>
               </TableCell>
 
               <!-- Responsible Department -->
@@ -761,7 +770,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                 <span v-if="tkt.startedAt || tkt.qrScannedAt" class="text-blue-600 dark:text-blue-400 font-medium">
                   {{ formatTime(tkt.startedAt || tkt.qrScannedAt!) }}
                   <span v-if="tkt.reactionTimeMinutes !== undefined" class="text-2xs text-muted-foreground ml-1">
-                    ({{ tkt.reactionTimeMinutes }}m RT)
+                    {{ t('tickets.table.reactionTime', { minutes: tkt.reactionTimeMinutes }) }}
                   </span>
                 </span>
                 <span v-else class="text-muted-foreground">-</span>
@@ -774,7 +783,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                   <CalendarClock v-else-if="tkt.originatorType === 'ScheduledMaintenance'" class="size-3 text-emerald-600" />
                   <User v-else class="size-3 text-indigo-600" />
                   <span class="truncate max-w-[90px]">
-                    {{ tkt.originatorType || 'ManualUser' }}
+                    {{ tEnum('tickets.originator', tkt.originatorType || 'ManualUser') }}
                   </span>
                 </div>
               </TableCell>
@@ -787,10 +796,10 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                   </div>
                   <div class="truncate max-w-[100px]">
                     <span class="text-foreground font-medium text-xs block truncate">
-                      {{ tkt.assignedTechnicianName || tkt.reservedBy || 'Unassigned' }}
+                      {{ tkt.assignedTechnicianName || tkt.reservedBy || t('tickets.table.unassigned') }}
                     </span>
                     <span v-if="tkt.reservedBy && !tkt.assignedTechnicianName" class="text-2xs text-amber-600 dark:text-amber-400 font-bold block">
-                      (Reserved)
+                      {{ t('tickets.table.reserved') }}
                     </span>
                   </div>
                 </div>
@@ -812,7 +821,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     :acknowledged-by="tkt.escalationAcknowledgedBy"
                     :acknowledged-at="tkt.escalationAcknowledgedAt"
                   />
-                  <span>Escalated{{ tkt.escalationHandoverState ? ` · ${handoverLabel(tkt.escalationHandoverState)}` : '' }}</span>
+                  <span>{{ t('tickets.table.escalated') }}{{ tkt.escalationHandoverState ? ` · ${handoverLabel(tkt.escalationHandoverState)}` : '' }}</span>
                 </Badge>
                 <span v-else class="text-2xs text-muted-foreground">-</span>
               </TableCell>
@@ -843,7 +852,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     :class="PENDING_REASON_CONFIGS[tkt.pendingReason || 'None']?.badgeClass"
                   >
                     <Package class="size-2.5 shrink-0" />
-                    <span>{{ PENDING_REASON_CONFIGS[tkt.pendingReason || 'None']?.label || 'None' }}</span>
+                    <span>{{ tEnum('tickets.pendingReason', tkt.pendingReason || 'None') }}</span>
                   </div>
                 </div>
               </TableCell>
@@ -866,10 +875,10 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     variant="outline"
                     class="h-7 px-2 text-2xs font-bold text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/10 cursor-pointer"
                     @click="emit('reserveTicket', tkt.id)"
-                    title="Reserve ticket for yourself"
+                    :title="t('tickets.table.reserveTitle')"
                   >
                     <BookmarkCheck class="size-3 mr-0.5" />
-                    Reserve
+                    {{ t('tickets.table.reserve') }}
                   </Button>
 
                   <Button
@@ -878,9 +887,9 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     variant="outline"
                     class="h-7 px-2 text-2xs font-semibold text-indigo-600 dark:text-indigo-400 border-indigo-500/30 hover:bg-indigo-500/10 cursor-pointer"
                     @click="emit('moveStatus', tkt.id, 'InProgress')"
-                    title="Start work"
+                    :title="t('tickets.table.startTitle')"
                   >
-                    Start
+                    {{ t('tickets.table.start') }}
                   </Button>
                   <Button
                     v-else-if="tkt.status === 'InProgress'"
@@ -888,9 +897,9 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     variant="outline"
                     class="h-7 px-2 text-2xs font-semibold text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10 cursor-pointer"
                     @click="emit('moveStatus', tkt.id, 'Resolved')"
-                    title="Mark Resolved"
+                    :title="t('tickets.table.resolveTitle')"
                   >
-                    Resolve
+                    {{ t('tickets.table.resolve') }}
                   </Button>
                   <Button
                     v-else-if="tkt.status === 'Pending'"
@@ -898,15 +907,15 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     variant="outline"
                     class="h-7 px-2 text-2xs font-semibold text-blue-600 dark:text-blue-400 border-blue-500/30 hover:bg-blue-500/10 cursor-pointer"
                     @click="emit('moveStatus', tkt.id, 'InProgress')"
-                    title="Resume work"
+                    :title="t('tickets.table.resumeTitle')"
                   >
-                    Resume
+                    {{ t('tickets.table.resume') }}
                   </Button>
                   <!-- Linked tasks still open: Close is refused here with the reason (the backend's 409 stays the fallback) -->
                   <span
                     v-else-if="tkt.status === 'Resolved' && closeBlockedByLinkedTasks(tkt)"
                     class="inline-flex items-center gap-1.5"
-                    :title="`Cannot close: ${closeBlockedByLinkedTasks(tkt)}`"
+                    :title="t('tickets.table.cannotClose', { reason: closeBlockedByLinkedTasks(tkt) })"
                     data-testid="ticket-list-close-blocked"
                   >
                     <span class="inline-flex items-center gap-1 text-2xs font-semibold text-amber-700 dark:text-amber-300">
@@ -919,7 +928,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                       class="h-7 px-2 text-2xs font-semibold text-muted-foreground border-border"
                       disabled
                     >
-                      Close
+                      {{ t('tickets.table.close') }}
                     </Button>
                   </span>
                   <Button
@@ -928,9 +937,9 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     variant="outline"
                     class="h-7 px-2 text-2xs font-semibold text-muted-foreground border-border hover:bg-muted cursor-pointer"
                     @click="emit('moveStatus', tkt.id, 'Closed')"
-                    title="Close ticket"
+                    :title="t('tickets.table.closeTitle')"
                   >
-                    Close
+                    {{ t('tickets.table.close') }}
                   </Button>
                   <Button
                     v-else-if="tkt.status === 'Closed'"
@@ -938,9 +947,9 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     variant="outline"
                     class="h-7 px-2 text-2xs font-semibold text-cyan-600 dark:text-cyan-400 border-cyan-500/30 hover:bg-cyan-500/10 cursor-pointer"
                     @click="emit('moveStatus', tkt.id, 'Open')"
-                    title="Re-Open ticket"
+                    :title="t('tickets.table.reopenTitle')"
                   >
-                    Re-Open
+                    {{ t('tickets.table.reopen') }}
                   </Button>
 
                   <Button
@@ -948,8 +957,8 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                     size="sm"
                     class="size-7 p-0 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg cursor-pointer"
                     @click.stop="emit('selectTicket', tkt)"
-                    :aria-label="`Open ${tkt.ticketNumber}`"
-                    title="View ticket details"
+                    :aria-label="t('tickets.table.openTicket', { number: tkt.ticketNumber })"
+                    :title="t('tickets.table.viewTitle')"
                   >
                     <ChevronRight class="size-4" />
                   </Button>
@@ -965,9 +974,9 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
         class="flex items-center justify-center gap-3 border-t border-border py-3 text-xs text-muted-foreground"
         data-testid="ticket-list-more"
       >
-        <span>Showing {{ shownTickets.length }} of {{ listedTicketCount }} tickets</span>
+        <span>{{ t('tickets.table.showing', { shown: shownTickets.length, total: listedTicketCount }) }}</span>
         <Button size="sm" variant="outline" class="h-7 px-3 text-xs cursor-pointer" @click="showMoreTickets">
-          Show {{ Math.min(50, hiddenTicketCount) }} more
+          {{ t('tickets.table.showMore', { count: Math.min(50, hiddenTicketCount) }) }}
         </Button>
       </div>
     </div>

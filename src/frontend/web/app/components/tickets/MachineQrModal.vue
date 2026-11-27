@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { useAppI18n } from '~/composables/useAppI18n'
 import { apiV1 } from '~/utils/apiV1'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   Copy,
   Printer,
@@ -74,13 +75,15 @@ watch(() => [props.stationId, props.stationName, props.machineType, props.groupI
   if (props.ticketId) qr.ticketId.value = props.ticketId
 }, { immediate: true })
 
-const actionOptions: { id: QrAction; label: string; desc: string }[] = [
-  { id: 'report-incident', label: 'Report Incident', desc: 'Opens ticket creation modal prefilled with this station' },
-  { id: 'inspect-machine', label: 'Inspect Machine', desc: 'Opens telemetry snapshot and status overview' },
-  { id: 'view-station', label: 'View Station', desc: 'Navigates to full station detail dashboard' },
-  { id: 'check-in', label: 'Technician Check-In', desc: 'Registers technician arrival on physical station' },
-  { id: 'verify-pm', label: 'Verify PM Task', desc: 'Validates preventive maintenance checklist completion' }
-]
+// i18n: every user-visible text goes through t()
+// i18n-allow: ISO, IEC, PNG, heimdall
+const { t } = useAppI18n()
+const QR_ACTIONS = ['report-incident', 'inspect-machine', 'view-station', 'check-in', 'verify-pm'] as const
+const actionOptions = computed<{ id: QrAction; label: string; desc: string }[]>(() => QR_ACTIONS.map(id => ({
+  id,
+  label: t(`tickets.qr.action.${id}`),
+  desc: t(`tickets.qr.actionHint.${id}`)
+})))
 
 // Query function for station search combobox (machines from the backend, filtered locally)
 let machinesCache: any[] | null = null
@@ -101,7 +104,7 @@ async function queryStations(q: string): Promise<TargetItem[]> {
     .map(m => ({
       id: m.customIdentifier || m.name || m.id,
       label: m.displayName || m.name || m.customIdentifier,
-      sublabel: `${m.organizationId || 'Plant Floor'} • ${m.machineType || 'Machining'}`,
+      sublabel: `${m.organizationId || t('tickets.qr.plantFloor')} • ${m.machineType || t('tickets.qr.machining')}`,
       badge: m.machineType,
       raw: m
     }))
@@ -123,7 +126,7 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
     v-if="open"
     class="fixed inset-y-0 right-0 z-40 w-full max-w-lg bg-card border-l border-border shadow-2xl flex flex-col animate-in slide-in-from-right duration-200"
     role="dialog"
-    aria-label="Composable Action QR Code Generator"
+    :aria-label="t('tickets.qr.dialogLabel')"
   >
     <!-- Header -->
     <div class="p-5 border-b border-border bg-muted/40 flex items-center justify-between shrink-0">
@@ -131,10 +134,10 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
         <QrCode class="w-5 h-5 shrink-0 text-muted-foreground" />
         <div>
           <h3 class="text-sm font-semibold text-foreground">
-            Composable Action QR
+            {{ t('tickets.qr.title') }}
           </h3>
           <p class="text-2xs text-muted-foreground mt-0.5">
-            ISO/IEC 18004 Industrial Mobile Dispatch Voucher
+            {{ t('tickets.qr.subtitle') }}
           </p>
         </div>
       </div>
@@ -143,7 +146,7 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
         size="icon"
         class="h-8 w-8 text-muted-foreground hover:text-foreground rounded-lg cursor-pointer"
         @click="emit('close')"
-        title="Close QR Drawer"
+        :title="t('tickets.qr.closeDrawer')" :aria-label="t('tickets.qr.closeDrawer')"
       >
         <X class="w-4 h-4" />
       </Button>
@@ -155,18 +158,18 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
       <div>
         <label class="block text-xs font-medium text-muted-foreground mb-1.5 flex items-center gap-1.5">
           <Cpu class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-          <span>Target Station / Machine (Free-Text or Query)</span>
+          <span>{{ t('tickets.qr.target') }}</span>
         </label>
         <SearchableTargetCombobox
           v-model="qr.stationId.value"
-          placeholder="Type custom equipment ID or select station..."
-          category-label="Floor Stations & Machines"
+          :placeholder="t('tickets.qr.targetPlaceholder')"
+          :category-label="t('tickets.qr.targetCategory')"
           icon-type="machine"
           :query-fn="queryStations"
           @select="handleStationSelect"
         />
         <div v-if="qr.stationName.value && qr.stationName.value !== qr.stationId.value" class="mt-1 text-2xs text-muted-foreground flex items-center gap-1.5">
-          <span class="text-indigo-600 dark:text-indigo-400 font-bold">Display:</span>
+          <span class="text-indigo-600 dark:text-indigo-400 font-bold">{{ t('tickets.qr.display') }}</span>
           <span class="text-foreground font-semibold">{{ qr.stationName.value }}</span>
         </div>
       </div>
@@ -174,7 +177,7 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
       <!-- Action Selector -->
       <div>
         <label class="block text-xs font-medium text-muted-foreground mb-1.5">
-          Action Intent
+          {{ t('tickets.qr.intent') }}
         </label>
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
           <button
@@ -198,7 +201,7 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
       <!-- Protocol & Scheme Toggle -->
       <div>
         <label class="block text-xs font-medium text-muted-foreground mb-1.5">
-          Protocol & Destination Scheme
+          {{ t('tickets.qr.protocol') }}
         </label>
         <div class="flex gap-2">
           <button
@@ -212,8 +215,8 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
             ]"
           >
             <Globe class="size-3.5" />
-            <span>Web Universal</span>
-            <Badge variant="outline" class="text-xs border-cyan-500/30 text-cyan-700 dark:text-cyan-400 py-0">Phone Camera</Badge>
+            <span>{{ t('tickets.qr.web') }}</span>
+            <Badge variant="outline" class="text-xs border-cyan-500/30 text-cyan-700 dark:text-cyan-400 py-0">{{ t('tickets.qr.phoneCamera') }}</Badge>
           </button>
 
           <button
@@ -227,7 +230,7 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
             ]"
           >
             <Smartphone class="size-3.5" />
-            <span>Heimdall App</span>
+            <span>{{ t('tickets.qr.app') }}</span>
             <Badge variant="outline" class="text-xs border-indigo-500/30 text-indigo-700 dark:text-indigo-400 py-0">heimdall://</Badge>
           </button>
         </div>
@@ -238,9 +241,9 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
         <div class="flex items-center justify-between text-xs font-medium text-muted-foreground">
           <span class="flex items-center gap-1.5">
             <Wifi class="size-3 text-indigo-500" />
-            <span>Mobile Device Network Access</span>
+            <span>{{ t('tickets.qr.network') }}</span>
           </span>
-          <span class="font-normal lowercase">for phone camera scanning</span>
+          <span class="font-normal lowercase">{{ t('tickets.qr.networkHint') }}</span>
         </div>
         <div class="flex gap-2">
           <button
@@ -249,7 +252,7 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
             class="flex-1 py-1 px-2 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
             :class="hostMode === 'origin' ? 'border-primary bg-primary/10 text-primary font-bold' : 'border-border text-muted-foreground'"
           >
-            Current Host
+            {{ t('tickets.qr.currentHost') }}
           </button>
           <button
             type="button"
@@ -257,17 +260,17 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
             class="flex-1 py-1 px-2 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
             :class="hostMode === 'custom' ? 'border-primary bg-primary/10 text-primary font-bold' : 'border-border text-muted-foreground'"
           >
-            Custom LAN IP / Domain
+            {{ t('tickets.qr.customHost') }}
           </button>
         </div>
         <div v-if="hostMode === 'custom'" class="pt-1">
           <Input
             v-model="customHost"
-            placeholder="e.g. http://192.168.1.100:3000 or https://heimdall.plant"
+            :placeholder="t('tickets.qr.customHostPlaceholder')"
             class="h-7 text-xs font-mono bg-background"
           />
           <p class="text-2xs text-muted-foreground mt-0.5">
-            Allows phone cameras on factory Wi-Fi to load Heimdall instead of localhost.
+            {{ t('tickets.qr.customHostHint') }}
           </p>
         </div>
       </div>
@@ -279,37 +282,37 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
           <div class="p-3 bg-white rounded-lg border border-slate-200">
             <img
               :src="qr.qrDataUrl.value"
-              alt="Action QR Code"
+              :alt="t('tickets.qr.imageAlt')"
               class="w-[200px] h-[200px] block"
             />
           </div>
           <div class="flex items-center gap-2 flex-wrap justify-center">
             <Badge variant="outline" class="text-xs font-semibold border-indigo-500/30 text-indigo-700 dark:text-indigo-300 bg-indigo-500/10">
-              {{ qr.action.value }}
+              {{ actionOptions.find(o => o.id === qr.action.value)?.label ?? qr.action.value }}
             </Badge>
             <Badge v-if="qr.machineType.value" variant="outline" class="text-2xs font-semibold border-border text-muted-foreground bg-muted">
               {{ qr.machineType.value }}
             </Badge>
             <span class="text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-              <span>Camera-Ready ISO/IEC 18004</span>
+              <span>{{ t('tickets.qr.cameraReady') }}</span>
             </span>
           </div>
         </div>
         <div v-else-if="qr.isRendering.value" class="flex flex-col items-center gap-3 py-12">
           <RefreshCw class="w-8 h-8 text-indigo-600 dark:text-indigo-400 animate-spin" />
-          <span class="text-xs text-muted-foreground">Generating Action QR...</span>
+          <span class="text-xs text-muted-foreground">{{ t('tickets.qr.generating') }}</span>
         </div>
         <div v-else class="flex flex-col items-center gap-2 py-8 text-center text-muted-foreground">
           <ShieldAlert class="w-8 h-8 text-amber-500/80" />
-          <span class="text-xs">{{ qr.renderError.value || 'Failed to render QR' }}</span>
+          <span class="text-xs">{{ qr.renderError.value || t('tickets.qr.renderFailed') }}</span>
         </div>
       </div>
 
       <!-- Action URI Readonly Field -->
       <div class="space-y-1.5">
         <div class="flex items-center justify-between">
-          <label class="text-xs font-medium text-muted-foreground">Resolved Action URI</label>
-          <span class="text-xs font-mono text-indigo-600 dark:text-indigo-400">{{ qr.protocol.value === 'heimdall' ? 'App Scheme' : 'Web URL' }}</span>
+          <label class="text-xs font-medium text-muted-foreground">{{ t('tickets.qr.uri') }}</label>
+          <span class="text-xs font-mono text-indigo-600 dark:text-indigo-400">{{ qr.protocol.value === 'heimdall' ? t('tickets.qr.appScheme') : t('tickets.qr.webUrl') }}</span>
         </div>
         <div class="flex gap-2">
           <Input
@@ -325,7 +328,7 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
           >
             <CheckCheck v-if="qr.isCopied.value" class="w-3.5 h-3.5 text-emerald-500" />
             <Copy v-else class="w-3.5 h-3.5" />
-            <span class="text-xs">{{ qr.isCopied.value ? 'Copied!' : 'Copy' }}</span>
+            <span class="text-xs">{{ qr.isCopied.value ? t('tickets.qr.copied') : t('common.actions.copy') }}</span>
           </Button>
         </div>
       </div>
@@ -338,10 +341,10 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
           variant="outline"
           size="sm"
           class="border-border bg-background hover:bg-muted text-foreground gap-1.5 text-xs font-bold cursor-pointer"
-          @click="qr.printQr(`Heimdall Action QR - ${qr.stationName.value || qr.stationId.value}`)"
+          @click="qr.printQr(t('tickets.qr.printTitle', { station: qr.stationName.value || qr.stationId.value }))"
         >
           <Printer class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-          <span>Print Voucher</span>
+          <span>{{ t('tickets.qr.print') }}</span>
         </Button>
 
         <Button
@@ -351,7 +354,7 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
           @click="qr.downloadPng()"
         >
           <Download class="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-          <span>Save PNG</span>
+          <span>{{ t('tickets.qr.savePng') }}</span>
         </Button>
       </div>
 
@@ -361,7 +364,7 @@ function handleStationSelect(item: TargetItem | { id: string; label: string; isC
         class="text-muted-foreground hover:text-foreground text-xs font-bold cursor-pointer"
         @click="emit('close')"
       >
-        Close
+        {{ t('common.actions.close') }}
       </Button>
     </div>
   </div>

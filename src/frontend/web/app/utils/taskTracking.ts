@@ -327,7 +327,7 @@ export function blockingTaskCountOf(raw: unknown): number | undefined {
 export function closeBlockedByLinkedTasks(ticket: { status?: string | null; blockingTaskCount?: number | null }): string | null {
   const open = ticket.blockingTaskCount ?? 0
   if (open <= 0 || ticket.status === 'Closed') return null
-  return open === 1 ? '1 linked task still open' : `${open} linked tasks still open`
+  return translate(currentAppLocale(), 'tickets.links.stillOpen', { count: open })
 }
 
 /** The open tasks of a closure-gate refusal (409 TicketClosureBlocked), or null for any other error. */

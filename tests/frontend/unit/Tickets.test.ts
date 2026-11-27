@@ -146,7 +146,7 @@ describe('Maintenance Ticketing UI Components', () => {
     })
 
     expect(wrapper.text()).toContain('Open')
-    expect(wrapper.text()).toContain('In Progress')
+    expect(wrapper.text()).toContain('In progress') // the column uses the app's status label (tickets.status)
     expect(wrapper.text()).toContain('TKT-2026-0001')
     expect(wrapper.text()).toContain('Start')
 

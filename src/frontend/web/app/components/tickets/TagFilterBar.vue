@@ -2,6 +2,10 @@
 import { ref, computed } from 'vue'
 import { Search, X, Tag } from 'lucide-vue-next'
 import { Input } from '~/components/ui/input'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const props = defineProps<{
   availableTags: string[]
@@ -50,8 +54,8 @@ function isSelected(tag: string): boolean {
         <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
         <Input
           v-model="searchQuery"
-          aria-label="Filter tags"
-          placeholder="Filter tags…"
+          :aria-label="t('tickets.tags.filter')"
+          :placeholder="t('tickets.tags.filterPlaceholder')"
           class="pl-8 h-7 text-xs bg-background border-border text-foreground placeholder:text-muted-foreground focus:border-primary"
         />
       </div>
@@ -63,7 +67,7 @@ function isSelected(tag: string): boolean {
         @click="clearAll"
       >
         <X class="w-3 h-3" />
-        Clear all
+        {{ t('tickets.tags.clearAll') }}
         <span class="font-mono">({{ selectedTags.length }})</span>
       </button>
     </div>
@@ -91,7 +95,7 @@ function isSelected(tag: string): boolean {
     </div>
 
     <div v-else class="text-2xs text-muted-foreground italic py-1">
-      No tags match "{{ searchQuery }}"
+      {{ t('tickets.tags.noMatch', { query: searchQuery }) }}
     </div>
   </div>
 </template>

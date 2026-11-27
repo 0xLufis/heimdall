@@ -26,12 +26,17 @@ import { ANDON_STYLES, getAndonColorForStatus, getAndonPriorityStyle } from '~/u
 import type { MaintenanceTicket, PendingReason } from '~/types/maintenance'
 import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.vue'
 import TicketResolveDialog from '~/components/tickets/TicketResolveDialog.vue'
-import { HANDOVER_LABELS, levelBadge, type HandoverMode, type TicketEscalationState } from '~/utils/escalationMatrix'
+import { handoverLabel, levelBadge, type TicketEscalationState } from '~/utils/escalationMatrix'
 import { shortId } from '~/utils/entityLinks'
 import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
 import { statusChangeErrorMessage } from '~/utils/taskTracking'
 import ReadOnlyNotice from '~/components/common/ReadOnlyNotice.vue'
 import { useRowWriteAccess } from '~/composables/useRowWriteAccess'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: SLA
+const { t, tEnum } = useAppI18n()
 
 const props = defineProps<{
   ticket: MaintenanceTicket | null
@@ -74,27 +79,27 @@ const slaText = computed(() => {
   const now = Date.now()
   const diff = due - now
   if (props.ticket.status === 'Resolved' || props.ticket.status === 'Closed') {
-    return { text: 'SLA Met', overdue: false }
+    return { text: t('tickets.workbench.slaMet'), overdue: false }
   }
   if (diff < 0) {
     const mins = Math.abs(Math.floor(diff / 60000))
     const h = Math.floor(mins / 60)
-    return { text: `Overdue by ${h > 0 ? `${h}h ` : ''}${mins % 60}m`, overdue: true }
+    return { text: t('tickets.table.overdueBy', { duration: h > 0 ? t('tickets.metrics.hm', { h, m: mins % 60 }) : t('tickets.metrics.m', { m: mins % 60 }) }), overdue: true }
   }
   const mins = Math.floor(diff / 60000)
   const h = Math.floor(mins / 60)
-  return { text: `Due in ${h > 0 ? `${h}h ` : ''}${mins % 60}m`, overdue: false }
+  return { text: t('tickets.table.dueIn', { duration: h > 0 ? t('tickets.metrics.hm', { h, m: mins % 60 }) : t('tickets.metrics.m', { m: mins % 60 }) }), overdue: false }
 })
 
 async function onStartWork() {
   if (!props.ticket) return
   try {
     const updated = await updateStatus(props.ticket.id, 'InProgress', currentUser.value)
-    toast.success('Investigation started. Status: In Progress.')
+    toast.success(t('tickets.workbench.started'))
     if (updated) emit('updated', updated)
     await fetchTickets()
   } catch {
-    toast.error('Failed to update status.')
+    toast.error(t('tickets.workbench.statusFailed'))
   }
 }
 
@@ -102,13 +107,13 @@ async function onConfirmPending() {
   if (!props.ticket) return
   try {
     const updated = await setPending(props.ticket.id, pendingReason.value, pendingNote.value)
-    toast.warning(`Status set to Pending (${pendingReason.value}).`)
+    toast.warning(t('tickets.workbench.pending', { reason: tEnum('tickets.pendingReason', pendingReason.value) }))
     showPendingInput.value = false
     pendingNote.value = ''
     if (updated) emit('updated', updated)
     await fetchTickets()
   } catch {
-    toast.error('Failed to update status.')
+    toast.error(t('tickets.workbench.statusFailed'))
   }
 }
 
@@ -116,7 +121,7 @@ async function onConfirmPending() {
 const showResolveDialog = ref(false)
 
 async function onResolved() {
-  toast.success('Incident resolved.')
+  toast.success(t('tickets.list.resolved'))
   await fetchTickets()
   const updated = props.ticket ? tickets.value.find(t => t.id === props.ticket!.id) : undefined
   if (updated) emit('updated', updated)
@@ -126,11 +131,11 @@ async function onCloseTicket() {
   if (!props.ticket) return
   try {
     const updated = await updateStatus(props.ticket.id, 'Closed', currentUser.value)
-    toast.success('Ticket closed.')
+    toast.success(t('tickets.toast.closed'))
     if (updated) emit('updated', updated)
     await fetchTickets()
   } catch (err) {
-    toast.error(statusChangeErrorMessage(err, 'Failed to close the ticket.'))
+    toast.error(statusChangeErrorMessage(err, t('tickets.workbench.closeFailed')))
   }
 }
 
@@ -142,11 +147,11 @@ async function onSelfAssign() {
   if (!props.ticket) return
   try {
     const updated = await reserveTicket(props.ticket.id, currentUser.value)
-    toast.success(`Assigned to ${currentUser.value}`)
+    toast.success(t('tickets.toast.assigned', { name: currentUser.value }))
     if (updated) emit('updated', updated)
     await fetchTickets()
   } catch {
-    toast.error('Failed to claim ticket.')
+    toast.error(t('tickets.workbench.claimFailed'))
   }
 }
 
@@ -168,11 +173,11 @@ async function onResolveEscalation() {
   if (!props.ticket) return
   try {
     const updated = await resolveEscalation(props.ticket.id, currentUser.value)
-    toast.success('Escalation resolved.')
+    toast.success(t('tickets.workbench.escalationResolved'))
     if (updated) emit('updated', updated)
     await fetchTickets()
   } catch {
-    toast.error('Failed to resolve escalation.')
+    toast.error(t('tickets.workbench.escalationResolveFailed'))
   }
 }
 
@@ -202,11 +207,11 @@ async function onSubmitComment() {
         content: commentText.value.trim()
       }
     })
-    toast.success('Comment logged.')
+    toast.success(t('tickets.workbench.commentLogged'))
     commentText.value = ''
     await fetchTickets()
   } catch {
-    toast.error('Failed to post comment.')
+    toast.error(t('tickets.toast.commentFailed'))
   } finally {
     isPostingComment.value = false
   }
@@ -219,7 +224,7 @@ async function onSubmitComment() {
     ref="rootRef"
     role="region"
     tabindex="-1"
-    :aria-label="`Ticket ${ticket.ticketNumber}`"
+    :aria-label="t('tickets.workbench.panelLabel', { number: ticket.ticketNumber })"
     data-testid="ticket-workbench"
     @keydown.esc="onPanelEscape"
     class="flex flex-col h-full outline-none focus-visible:ring-2 focus-visible:ring-ring bg-card border border-border rounded-lg overflow-hidden animate-in fade-in duration-200">
@@ -230,7 +235,7 @@ async function onSubmitComment() {
           <NuxtLink
             :to="`/dashboard/tickets/${ticket.id}`"
             class="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 hover:bg-indigo-500/20 px-2 py-0.5 rounded-md border border-indigo-500/20 transition-colors flex items-center gap-1"
-            title="Open Dedicated Full Page"
+            :title="t('tickets.workbench.openPageTitle')"
           >
             <span>{{ ticket.ticketNumber }}</span>
             <ExternalLink class="size-3" />
@@ -244,7 +249,7 @@ async function onSubmitComment() {
             ]"
           >
             <span class="size-1.5 rounded-full" :class="ANDON_STYLES[getAndonColorForStatus(ticket.status)].dotClass" />
-            <span>{{ enumLabel(ticket.status) }}</span>
+            <span>{{ tEnum('tickets.status', ticket.status) }}</span>
           </Badge>
 
           <Badge
@@ -254,7 +259,7 @@ async function onSubmitComment() {
               getAndonPriorityStyle(ticket.priority).badgeClass
             ]"
           >
-            {{ ticket.priority }}
+            {{ tEnum('tickets.priority', ticket.priority) }}
           </Badge>
 
           <Badge
@@ -263,7 +268,7 @@ async function onSubmitComment() {
             class="text-xs bg-rose-600 text-white font-semibold px-2 py-0.5 border-transparent flex items-center gap-1"
           >
             <Flame class="size-2.5" />
-            <span>Line Stop ({{ ticket.lineStopDurationMinutes || 0 }}m)</span>
+            <span>{{ t('tickets.workbench.lineStop', { minutes: ticket.lineStopDurationMinutes || 0 }) }}</span>
           </Badge>
         </div>
 
@@ -276,7 +281,7 @@ async function onSubmitComment() {
             variant="ghost"
             size="icon"
             class="size-7 rounded-lg text-muted-foreground hover:text-foreground"
-            title="Open Full Page View"
+            :title="t('tickets.workbench.openPageTitle')" :aria-label="t('tickets.workbench.openPageTitle')"
           >
             <ExternalLink class="size-3.5" />
           </Button>
@@ -286,8 +291,8 @@ async function onSubmitComment() {
           size="icon"
           class="size-7 rounded-lg text-muted-foreground hover:text-foreground"
           @click="emit('close')"
-          aria-label="Close the side panel"
-          title="Close (Escape)"
+          :aria-label="t('tickets.workbench.closePanel')"
+          :title="t('tickets.workbench.closeTitle')"
         >
           <X class="size-3.5" />
         </Button>
@@ -308,16 +313,16 @@ async function onSubmitComment() {
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="text-xs font-semibold text-rose-700 dark:text-rose-400">
-                <template v-if="levelBadge(ticket.escalationLevel, ticket.isEscalated) !== 'Esc'">{{ levelBadge(ticket.escalationLevel, ticket.isEscalated) }} · </template>ESCALATED TO {{ ticket.escalationTarget || 'ENGINEERING' }}
+                <template v-if="levelBadge(ticket.escalationLevel, ticket.isEscalated) !== 'Esc'">{{ levelBadge(ticket.escalationLevel, ticket.isEscalated) }} · </template>{{ t('tickets.workbench.escalatedTo', { target: ticket.escalationTarget || t('tickets.workbench.engineering') }) }}
               </span>
               <Badge v-if="ticket.escalationHandoverState" variant="outline" class="text-xs border-rose-500/30">
-                {{ HANDOVER_LABELS[ticket.escalationHandoverState as HandoverMode] ?? enumLabel(ticket.escalationHandoverState) }}
+                {{ handoverLabel(ticket.escalationHandoverState) }}
               </Badge>
             </div>
             <p class="text-xs font-medium text-foreground truncate mt-0.5">
-              Reason: {{ ticket.escalationReason || 'Specialist intervention requested' }}
+              {{ t('tickets.workbench.reason', { reason: ticket.escalationReason || t('tickets.workbench.defaultReason') }) }}
               <span v-if="ticket.escalatedBy" class="text-muted-foreground ml-1">
-                (by {{ ticket.escalatedBy }})
+                {{ t('tickets.workbench.by', { name: ticket.escalatedBy }) }}
               </span>
             </p>
           </div>
@@ -331,7 +336,7 @@ async function onSubmitComment() {
           data-testid="workbench-deescalate"
           class="border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 text-xs font-semibold h-7 px-2 shrink-0 cursor-pointer"
         >
-          De-escalate
+          {{ t('tickets.kanban.deescalate') }}
         </Button>
       </div>
 
@@ -345,13 +350,13 @@ async function onSubmitComment() {
           <Clock class="size-3.5" />
           <span>{{ slaText.text }}</span>
         </div>
-        <span class="text-xs font-mono font-medium">Target Response</span>
+        <span class="text-xs font-mono font-medium">{{ t('tickets.workbench.targetResponse') }}</span>
       </div>
 
       <!-- Quick Action Transitions -->
       <div v-if="!readOnlyReason" class="p-3 bg-muted/20 border border-border rounded-lg space-y-2" data-testid="workbench-actions">
         <span class="text-xs font-medium text-muted-foreground block">
-          Investigation Actions
+          {{ t('tickets.workbench.actionsTitle') }}
         </span>
         <div class="flex items-center gap-2 flex-wrap">
           <Button
@@ -361,7 +366,7 @@ async function onSubmitComment() {
             class="bg-blue-600 hover:bg-blue-700 text-white text-xs h-7 px-3 rounded-lg gap-1 cursor-pointer"
           >
             <Play class="size-3" />
-            <span>Start Work</span>
+            <span>{{ t('tickets.workbench.startWork') }}</span>
           </Button>
 
           <Button
@@ -372,7 +377,7 @@ async function onSubmitComment() {
             class="border-amber-500/40 text-amber-800 dark:text-amber-400 hover:bg-amber-500/10 text-xs h-7 px-3 rounded-lg gap-1 cursor-pointer"
           >
             <Clock class="size-3" />
-            <span>Hold</span>
+            <span>{{ t('tickets.workbench.hold') }}</span>
           </Button>
 
           <Button
@@ -382,7 +387,7 @@ async function onSubmitComment() {
             class="bg-blue-600 hover:bg-blue-700 text-white text-xs h-7 px-3 rounded-lg gap-1 cursor-pointer"
           >
             <Play class="size-3" />
-            <span>Resume</span>
+            <span>{{ t('tickets.workbench.resume') }}</span>
           </Button>
 
           <Button
@@ -393,7 +398,7 @@ async function onSubmitComment() {
             class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-7 px-3 rounded-lg gap-1 cursor-pointer"
           >
             <CheckCircle2 class="size-3" />
-            <span>Resolve</span>
+            <span>{{ t('tickets.workbench.resolve') }}</span>
           </Button>
 
           <span v-if="ticket.status === 'Resolved'" :title="closureGateState.reason ?? undefined">
@@ -406,7 +411,7 @@ async function onSubmitComment() {
               class="text-xs h-7 px-3 rounded-lg gap-1 cursor-pointer"
             >
               <Archive class="size-3" />
-              <span>Close</span>
+              <span>{{ t('tickets.workbench.close') }}</span>
             </Button>
           </span>
 
@@ -417,15 +422,15 @@ async function onSubmitComment() {
             variant="outline"
             @click="showEscalateDrawer = true"
             class="border-rose-500/40 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 text-xs h-7 px-2.5 rounded-lg gap-1 cursor-pointer"
-            title="Escalate onto a level of the escalation matrix"
+            :title="t('tickets.workbench.escalateTitle')"
           >
             <AlertTriangle class="size-3 text-rose-500" />
-            <span>Escalate</span>
+            <span>{{ t('tickets.workbench.escalate') }}</span>
           </Button>
 
           <NuxtLink :to="`/dashboard/tickets/${ticket.id}`" class="ml-auto">
             <Button variant="outline" size="sm" class="text-xs h-7 px-2.5 rounded-lg border-border">
-              Full Page &rsaquo;
+              {{ t('tickets.workbench.fullPage') }}
             </Button>
           </NuxtLink>
         </div>
@@ -435,20 +440,20 @@ async function onSubmitComment() {
           <div class="grid grid-cols-2 gap-2">
             <ChipGroup
               v-model="pendingReason"
-              aria-label="Pending reason"
-              :options="[{ value: 'Parts', label: 'Parts Required' }, { value: 'ExternalOk', label: 'External Vendor' }, { value: 'Action', label: 'Process Action' }, { value: 'SignOff', label: 'Quality SignOff' }]"
+              :aria-label="t('tickets.workbench.pendingReason')"
+              :options="(['Parts', 'ExternalOk', 'Action', 'SignOff'] as const).map(value => ({ value, label: t(`tickets.workbench.pendingOption.${value}`) }))"
               size="sm"
             />
             <Input
               v-model="pendingNote"
-              placeholder="Note / Part #..."
+              :placeholder="t('tickets.workbench.notePlaceholder')"
               class="h-7 text-xs bg-background"
             />
           </div>
           <div class="flex justify-end gap-1.5">
-            <Button size="sm" variant="ghost" @click="showPendingInput = false" class="h-6 text-xs">Cancel</Button>
+            <Button size="sm" variant="ghost" @click="showPendingInput = false" class="h-6 text-xs">{{ t('common.actions.cancel') }}</Button>
             <Button size="sm" @click="onConfirmPending" class="bg-amber-600 hover:bg-amber-500 text-white h-6 text-xs px-2.5">
-              Confirm Hold
+              {{ t('tickets.workbench.confirmHold') }}
             </Button>
           </div>
         </div>
@@ -466,7 +471,7 @@ async function onSubmitComment() {
       <!-- Station & Machine Metadata: names only; an unknown value is a dash, never a placeholder -->
       <div class="p-3 bg-muted/20 border border-border rounded-lg space-y-2">
         <div class="flex items-center justify-between gap-2 text-muted-foreground text-2xs">
-          <span class="font-bold">Station</span>
+          <span class="font-bold">{{ t('tickets.workbench.station') }}</span>
           <span
             v-if="ticket.stationName"
             class="text-foreground font-medium truncate"
@@ -477,12 +482,12 @@ async function onSubmitComment() {
             class="font-mono text-foreground"
             :title="ticket.stationId"
             data-testid="workbench-station-name"
-          >id {{ shortId(ticket.stationId) }}</span>
+          >{{ t('tickets.workbench.stationId', { id: shortId(ticket.stationId) }) }}</span>
           <span v-else data-testid="workbench-station-name">—</span>
         </div>
         <div class="grid grid-cols-2 gap-2 text-2xs text-muted-foreground pt-1 border-t border-border">
-          <div>Controller: <span class="text-foreground font-medium" data-testid="workbench-controller">{{ ticket.controllerName || ticket.controllerId || '—' }}</span></div>
-          <div>Machine type: <span class="text-foreground font-medium" data-testid="workbench-machine-type">{{ enumLabel(ticket.machineType) }}</span></div>
+          <div>{{ t('tickets.workbench.controller') }} <span class="text-foreground font-medium" data-testid="workbench-controller">{{ ticket.controllerName || ticket.controllerId || '—' }}</span></div>
+          <div>{{ t('tickets.workbench.machineType') }} <span class="text-foreground font-medium" data-testid="workbench-machine-type">{{ enumLabel(ticket.machineType) }}</span></div>
         </div>
       </div>
 
@@ -494,10 +499,10 @@ async function onSubmitComment() {
           </div>
           <div class="min-w-0">
             <div class="font-bold text-foreground truncate">
-              {{ ticket.assignedTechnicianName || 'Unassigned Queue' }}
+              {{ ticket.assignedTechnicianName || t('tickets.page.assignee.unassigned') }}
             </div>
             <div class="text-2xs text-muted-foreground">
-              {{ ticket.responsibleDepartment || 'Operations Floor' }}
+              {{ ticket.responsibleDepartment || t('tickets.page.operationsFloor') }}
             </div>
           </div>
         </div>
@@ -509,24 +514,24 @@ async function onSubmitComment() {
           @click="onSelfAssign"
           class="h-7 text-xs px-2.5 rounded-lg border-indigo-500/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10"
         >
-          Claim Ticket
+          {{ t('tickets.workbench.claim') }}
         </Button>
       </div>
 
       <!-- Description -->
       <div class="space-y-1">
         <span class="text-xs font-medium text-muted-foreground block">
-          Failure Description
+          {{ t('tickets.workbench.description') }}
         </span>
         <p class="text-foreground leading-relaxed whitespace-pre-wrap bg-muted/10 p-2.5 rounded-lg border border-border">
-          {{ ticket.description || 'No failure description provided.' }}
+          {{ ticket.description || t('tickets.workbench.noDescription') }}
         </p>
       </div>
 
       <!-- Attachments Preview -->
       <div v-if="ticket.attachments && ticket.attachments.length > 0" class="space-y-1.5">
         <span class="text-xs font-medium text-muted-foreground block">
-          Attachments ({{ ticket.attachments.length }})
+          {{ t('tickets.workbench.attachments', { count: ticket.attachments.length }) }}
         </span>
         <div class="grid grid-cols-3 gap-2">
           <div
@@ -545,7 +550,7 @@ async function onSubmitComment() {
       <!-- Recent Comments Stream -->
       <div class="space-y-2 pt-2 border-t border-border">
         <span class="text-xs font-medium text-muted-foreground block">
-          Activity Stream ({{ ticket.comments?.length || 0 }})
+          {{ t('tickets.workbench.activity', { count: ticket.comments?.length || 0 }) }}
         </span>
         <div class="space-y-2 max-h-40 overflow-y-auto">
           <div
@@ -567,7 +572,7 @@ async function onSubmitComment() {
         <div v-if="!readOnlyReason" class="flex gap-1.5 pt-1">
           <Input
             v-model="commentText"
-            placeholder="Quick progress note..."
+            :placeholder="t('tickets.workbench.quickNote')"
             class="h-7 text-xs bg-background flex-1"
             @keydown.enter.prevent="onSubmitComment"
           />
@@ -575,6 +580,7 @@ async function onSubmitComment() {
             size="sm"
             @click="onSubmitComment"
             :disabled="isPostingComment || !commentText.trim()"
+            :aria-label="t('tickets.workbench.postNote')"
             class="h-7 px-2.5 text-xs bg-primary text-primary-foreground rounded-lg"
           >
             <Send class="size-3" />
@@ -589,9 +595,9 @@ async function onSubmitComment() {
 
     <ConfirmActionDialog
       v-model:open="confirmDeescalate"
-      :title="`De-escalate ${ticket.ticketNumber}?`"
-      description="The ticket's escalation ends. The ticket itself keeps its status and assignee."
-      confirm-label="De-escalate"
+      :title="t('tickets.kanban.deescalateTitle', { number: ticket.ticketNumber })"
+      :description="t('tickets.kanban.deescalateDescription')"
+      :confirm-label="t('tickets.kanban.deescalate')"
       @confirm="onResolveEscalation"
     />
   </div>

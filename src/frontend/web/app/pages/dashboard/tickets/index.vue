@@ -70,10 +70,15 @@ import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/mai
 import { toast } from 'vue-sonner'
 import { fetchErrorMessage } from '~/utils/fetchError'
 import { TICKET_SERVER_PAGING_THRESHOLD } from '~/composables/useTicketPages'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
 })
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: SLA
+const { t } = useAppI18n()
 
 const router = useRouter()
 const route = useRoute()
@@ -146,13 +151,13 @@ const activeMetricFilter = ref<TicketsMetricFilter | null>(initialView.metric)
 
 const activeMetricFilterLabel = computed(() => {
   switch (activeMetricFilter.value) {
-    case 'open': return 'Active Open Incidents'
-    case 'critical': return 'Critical & High Alerts'
-    case 'pending': return 'Pending Incidents'
-    case 'escalated': return 'Escalated Incidents'
-    case 'overdue': return 'Overdue SLA'
-    case 'resolved': return 'Resolved & Closed'
-    case 'sla': return 'SLA Health Incidents'
+    case 'open': return t('tickets.list.metricFilter.open')
+    case 'critical': return t('tickets.list.metricFilter.critical')
+    case 'pending': return t('tickets.list.metricFilter.pending')
+    case 'escalated': return t('tickets.list.metricFilter.escalated')
+    case 'overdue': return t('tickets.list.metricFilter.overdue')
+    case 'resolved': return t('tickets.list.metricFilter.resolved')
+    case 'sla': return t('tickets.list.metricFilter.sla')
     default: return ''
   }
 })
@@ -264,11 +269,11 @@ const urlFilterChips = computed(() => {
   const link = urlFilter.value
   const chips: Array<{ key: string; label: string; value: string; params: string[] }> = []
   if (link.stationId || link.handle) {
-    chips.push({ key: 'station', label: 'Station', value: describeStationFilter(link, stations.value), params: ['stationId', 'handle'] })
+    chips.push({ key: 'station', label: t('tickets.list.chip.station'), value: describeStationFilter(link, stations.value), params: ['stationId', 'handle'] })
   }
-  if (link.text) chips.push({ key: 'text', label: 'Search', value: link.text, params: ['query', 'search', ...(deepLink.value.text ? [] : ['stationId'])] })
-  if (link.team) chips.push({ key: 'team', label: 'Team', value: link.team, params: ['team'] })
-  if (link.technician) chips.push({ key: 'technician', label: 'Technician', value: link.technician, params: ['technician'] })
+  if (link.text) chips.push({ key: 'text', label: t('tickets.list.chip.text'), value: link.text, params: ['query', 'search', ...(deepLink.value.text ? [] : ['stationId'])] })
+  if (link.team) chips.push({ key: 'team', label: t('tickets.list.chip.team'), value: link.team, params: ['team'] })
+  if (link.technician) chips.push({ key: 'technician', label: t('tickets.list.chip.technician'), value: link.technician, params: ['technician'] })
   return chips
 })
 
@@ -411,11 +416,11 @@ function onMoveStatus(ticketId: string, status: TicketStatus) {
       return
     }
   }
-  updateStatus(ticketId, status).catch(reportRefusal('The status change was not saved.'))
+  updateStatus(ticketId, status).catch(reportRefusal(t('tickets.list.statusNotSaved')))
 }
 
 async function onResolved() {
-  toast.success('Incident resolved.')
+  toast.success(t('tickets.list.resolved'))
   resolvingTicket.value = null
   await fetchTickets()
 }
@@ -426,7 +431,7 @@ function onCloseRefused(_ticketId: string, message: string) {
 }
 
 function onSetPending(payload: { ticketId: string; reason: PendingReason; details?: string }) {
-  setPending(payload.ticketId, payload.reason, payload.details).catch(reportRefusal('The ticket was not set to pending.'))
+  setPending(payload.ticketId, payload.reason, payload.details).catch(reportRefusal(t('tickets.list.pendingNotSet')))
 }
 
 function onEscalateTicket(ticketId: string, reason: string) {
@@ -443,7 +448,7 @@ async function onReserveTicket(ticketId: string) {
     await reserveTicket(ticketId, techName)
   } catch (err) {
     // E.g. 409 TicketAlreadyClosed when the ticket was closed in the meantime; the list then shows its real state.
-    toast.error(fetchErrorMessage(err, 'The ticket could not be reserved.'))
+    toast.error(fetchErrorMessage(err, t('tickets.list.reserveFailed')))
   }
   await fetchTickets()
 }
@@ -453,7 +458,7 @@ async function onPickupTicket(ticketId: string) {
   try {
     await qrPickup(ticketId, techName)
   } catch (err) {
-    toast.error(fetchErrorMessage(err, 'The ticket could not be picked up.'))
+    toast.error(fetchErrorMessage(err, t('tickets.list.pickupFailed')))
   }
   await fetchTickets()
 }
@@ -477,13 +482,13 @@ async function onResumeTicket(ticketId: string) {
         @click="resetPageFilters"
         @keydown.enter="resetPageFilters"
         class="flex items-center gap-3 cursor-pointer select-none group p-1 -m-1 rounded-lg transition-colors hover:bg-muted/50"
-        title="Click to reset filters and refresh tickets"
+        :title="t('tickets.list.headerTitle')"
       >
         <Wrench class="size-6 shrink-0 text-muted-foreground" />
         <div>
           <div class="flex items-center gap-2.5">
             <h1 class="text-2xl font-bold tracking-tight text-foreground group-hover:text-foreground/90 transition-colors">
-              Tickets
+              {{ t('nav.items.tickets') }}
             </h1>
             <Badge
               v-if="pendingOfflineCount > 0"
@@ -491,11 +496,11 @@ async function onResumeTicket(ticketId: string) {
               class="border-amber-500/40 text-amber-700 dark:text-amber-400 bg-amber-500/10 text-xs font-medium flex items-center gap-1.5 px-2 py-0.5 rounded-md"
             >
               <WifiOff class="size-3" />
-              <span>{{ pendingOfflineCount }} Offline Queued</span>
+              <span>{{ t('tickets.list.offlineQueued', { count: pendingOfflineCount }) }}</span>
             </Badge>
           </div>
           <p class="text-sm text-muted-foreground mt-0.5 group-hover:text-foreground transition-colors">
-            Maintenance tickets from report to closure.
+            {{ t('tickets.list.subtitle') }}
           </p>
         </div>
       </div>
@@ -512,7 +517,7 @@ async function onResumeTicket(ticketId: string) {
             class="px-2.5 py-1 rounded-md text-xs font-medium h-7 transition-colors cursor-pointer"
           >
             <LayoutList class="w-3.5 h-3.5 mr-1" />
-            List
+            {{ t('tickets.list.view.list') }}
           </Button>
 
           <Button
@@ -523,7 +528,7 @@ async function onResumeTicket(ticketId: string) {
             class="px-2.5 py-1 rounded-md text-xs font-medium h-7 transition-colors cursor-pointer"
           >
             <Columns class="w-3.5 h-3.5 mr-1" />
-            Kanban
+            {{ t('tickets.list.view.kanban') }}
           </Button>
 
           <Button
@@ -534,7 +539,7 @@ async function onResumeTicket(ticketId: string) {
             class="px-2.5 py-1 rounded-md text-xs font-medium h-7 transition-colors cursor-pointer"
           >
             <History class="w-3.5 h-3.5 mr-1" />
-            Resolved Log
+            {{ t('tickets.list.view.resolved') }}
           </Button>
 
         </div>
@@ -549,10 +554,10 @@ async function onResumeTicket(ticketId: string) {
           @click="splitView = !splitView"
           :class="splitView ? 'bg-indigo-600 text-white font-bold border-indigo-600 hover:bg-indigo-500 hover:text-white' : 'border-border bg-card text-muted-foreground hover:text-foreground'"
           class="px-2.5 rounded-lg text-xs font-medium h-8 transition-colors cursor-pointer"
-          title="Open tickets in a side panel beside the list"
+          :title="t('tickets.list.splitTitle')"
         >
           <Columns2 class="w-3.5 h-3.5 mr-1" />
-          Split
+          {{ t('tickets.list.split') }}
         </Button>
 
         <!-- Compact Settings & Tools Menu -->
@@ -562,34 +567,34 @@ async function onResumeTicket(ticketId: string) {
               variant="outline"
               size="sm"
               class="border-border bg-card hover:bg-muted text-foreground rounded-lg px-3 h-8 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="Ticket view settings, display styles, and governance tools"
+              :title="t('tickets.list.settingsTitle')"
             >
               <SlidersHorizontal class="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-              <span>Settings & Views</span>
+              <span>{{ t('tickets.list.settings') }}</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="w-64">
             <DropdownMenuLabel class="text-2xs font-semibold text-muted-foreground uppercase tracking-wide px-2 py-1">
-              Display & Card Style
+              {{ t('tickets.list.displayStyle') }}
             </DropdownMenuLabel>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger class="text-xs flex items-center gap-2 cursor-pointer">
                 <Palette class="size-3.5 text-indigo-500" />
-                <span>Card Fill Mode</span>
+                <span>{{ t('tickets.list.fillMode') }}</span>
                 <Badge variant="outline" class="ml-auto text-xs py-0 px-1 capitalize">
-                  {{ fillMode }}
+                  {{ t(`tickets.list.fill.${fillMode}`) }}
                 </Badge>
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent class="w-48">
                 <DropdownMenuRadioGroup v-model="fillMode">
                   <DropdownMenuRadioItem value="outline" class="text-xs cursor-pointer">
-                    <span>Outline (Minimal)</span>
+                    <span>{{ t('tickets.list.fill.outline') }}</span>
                   </DropdownMenuRadioItem>
                   <DropdownMenuRadioItem value="semi-filled" class="text-xs cursor-pointer">
-                    <span>Semi-Filled (Default)</span>
+                    <span>{{ t('tickets.list.fill.semi-filled') }}</span>
                   </DropdownMenuRadioItem>
                   <DropdownMenuRadioItem value="filled" class="text-xs cursor-pointer">
-                    <span>Solid High-Contrast</span>
+                    <span>{{ t('tickets.list.fill.filled') }}</span>
                   </DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
               </DropdownMenuSubContent>
@@ -598,40 +603,40 @@ async function onResumeTicket(ticketId: string) {
             <DropdownMenuSeparator />
 
             <DropdownMenuLabel class="text-2xs font-semibold text-muted-foreground uppercase tracking-wide px-2 py-1">
-              Shopfloor Displays
+              {{ t('tickets.list.shopfloorDisplays') }}
             </DropdownMenuLabel>
             <DropdownMenuItem as-child>
               <NuxtLink to="/dashboard/tickets/monitor" class="text-xs flex items-center gap-2 cursor-pointer w-full">
                 <Tv class="size-3.5 text-indigo-500" />
-                <span>TV Monitor Display</span>
+                <span>{{ t('tickets.list.tvMonitor') }}</span>
               </NuxtLink>
             </DropdownMenuItem>
             <DropdownMenuItem @select="showQrGeneratorModal = true" class="text-xs flex items-center gap-2 cursor-pointer">
               <QrCode class="size-3.5 text-indigo-500" />
-              <span>Generate Action QR</span>
+              <span>{{ t('tickets.list.generateQr') }}</span>
             </DropdownMenuItem>
 
             <DropdownMenuSeparator />
 
             <DropdownMenuLabel class="text-2xs font-semibold text-muted-foreground uppercase tracking-wide px-2 py-1">
-              Templates & Governance
+              {{ t('tickets.list.templatesGovernance') }}
             </DropdownMenuLabel>
             <DropdownMenuItem as-child>
               <NuxtLink to="/dashboard/tickets/templates" class="text-xs flex items-center gap-2 cursor-pointer w-full">
                 <FileText class="size-3.5 text-indigo-500" />
-                <span>Ticket Templates Catalog</span>
+                <span>{{ t('tickets.list.templatesCatalog') }}</span>
               </NuxtLink>
             </DropdownMenuItem>
             <DropdownMenuItem as-child>
               <NuxtLink to="/dashboard/machine-groups" class="text-xs flex items-center gap-2 cursor-pointer w-full">
                 <FolderTree class="size-3.5 text-indigo-500" />
-                <span>Machine Groups & Clusters</span>
+                <span>{{ t('tickets.list.machineGroups') }}</span>
               </NuxtLink>
             </DropdownMenuItem>
             <DropdownMenuItem as-child>
               <NuxtLink to="/dashboard/delegations" class="text-xs flex items-center gap-2 cursor-pointer w-full">
                 <Users class="size-3.5 text-cyan-500" />
-                <span>Shift Roster & Delegations</span>
+                <span>{{ t('tickets.list.delegations') }}</span>
               </NuxtLink>
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -645,7 +650,7 @@ async function onResumeTicket(ticketId: string) {
           class="border-border bg-card hover:bg-muted text-foreground rounded-lg px-3 h-8 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
         >
           <Camera class="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-          <span>{{ showQrScanner ? 'Close Scanner' : 'Scan QR' }}</span>
+          <span>{{ showQrScanner ? t('tickets.list.closeScanner') : t('tickets.list.scanQr') }}</span>
         </Button>
 
         <!-- Primary Action: Dedicated New Incident Page -->
@@ -655,7 +660,7 @@ async function onResumeTicket(ticketId: string) {
             class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg px-3.5 h-8 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Plus class="h-3.5 w-3.5" />
-            <span>Report Incident</span>
+            <span>{{ t('tickets.list.reportIncident') }}</span>
           </Button>
         </NuxtLink>
       </div>
@@ -669,9 +674,9 @@ async function onResumeTicket(ticketId: string) {
       <div class="flex items-center justify-between pb-3 mb-3 border-b border-border">
         <div class="flex items-center gap-2">
           <Camera class="size-4 text-indigo-500" />
-          <span class="text-xs font-bold text-foreground">Scan Machine or Action QR Code</span>
+          <span class="text-xs font-bold text-foreground">{{ t('tickets.list.scannerTitle') }}</span>
         </div>
-        <Button variant="ghost" size="sm" @click="showQrScanner = false" class="size-7 p-0 rounded-lg">
+        <Button variant="ghost" size="sm" @click="showQrScanner = false" class="size-7 p-0 rounded-lg" :aria-label="t('tickets.list.closeScanner')">
           <X class="size-4" />
         </Button>
       </div>
@@ -698,13 +703,13 @@ async function onResumeTicket(ticketId: string) {
       data-testid="tickets-summary"
     >
       <template v-if="!ticketsFirstLoad && metrics">
-        <span><strong class="text-foreground">{{ summaryOpenCount }}</strong> <span class="text-muted-foreground">open</span></span>
-        <span><strong class="text-rose-600 dark:text-rose-400">{{ metrics.criticalCount || 0 }}</strong> <span class="text-muted-foreground">critical</span></span>
-        <span><strong class="text-amber-600 dark:text-amber-400">{{ metrics.pendingCount || 0 }}</strong> <span class="text-muted-foreground">pending</span></span>
-        <span><strong class="text-rose-600 dark:text-rose-400">{{ metrics.escalatedCount || 0 }}</strong> <span class="text-muted-foreground">escalated</span></span>
+        <span><strong class="text-foreground">{{ summaryOpenCount }}</strong> <span class="text-muted-foreground">{{ t('tickets.list.summary.open') }}</span></span>
+        <span><strong class="text-rose-600 dark:text-rose-400">{{ metrics.criticalCount || 0 }}</strong> <span class="text-muted-foreground">{{ t('tickets.list.summary.critical') }}</span></span>
+        <span><strong class="text-amber-600 dark:text-amber-400">{{ metrics.pendingCount || 0 }}</strong> <span class="text-muted-foreground">{{ t('tickets.list.summary.pending') }}</span></span>
+        <span><strong class="text-rose-600 dark:text-rose-400">{{ metrics.escalatedCount || 0 }}</strong> <span class="text-muted-foreground">{{ t('tickets.list.summary.escalated') }}</span></span>
         <span><span class="text-muted-foreground">SLA</span> <strong class="text-foreground">{{ metrics.slaCompliancePercent != null ? `${metrics.slaCompliancePercent}%` : '—' }}</strong></span>
       </template>
-      <span v-else class="text-muted-foreground">Summary</span>
+      <span v-else class="text-muted-foreground">{{ t('tickets.list.summary.title') }}</span>
       <button
         type="button"
         class="ml-auto inline-flex items-center gap-1 font-medium text-indigo-600 dark:text-indigo-300 hover:text-foreground px-2 py-0.5 rounded hover:bg-muted cursor-pointer"
@@ -713,7 +718,7 @@ async function onResumeTicket(ticketId: string) {
         data-testid="tickets-summary-toggle"
         @click="toggleSummary"
       >
-        <span>{{ showSummary ? 'Hide tiles & analytics' : 'Show tiles & analytics' }}</span>
+        <span>{{ showSummary ? t('tickets.list.summary.hide') : t('tickets.list.summary.show') }}</span>
         <ChevronUp v-if="showSummary" class="size-3.5" aria-hidden="true" />
         <ChevronDown v-else class="size-3.5" aria-hidden="true" />
       </button>
@@ -737,15 +742,15 @@ async function onResumeTicket(ticketId: string) {
     >
       <div class="flex items-center gap-2">
         <Filter class="size-3.5 text-indigo-600 dark:text-indigo-400" />
-        <span>Filtering by: <strong class="text-foreground capitalize">{{ activeMetricFilterLabel }}</strong></span>
-        <span class="text-muted-foreground">({{ displayedTickets.length }} incident{{ displayedTickets.length === 1 ? '' : 's' }} matched)</span>
+        <span>{{ t('tickets.list.filteringBy') }} <strong class="text-foreground capitalize">{{ activeMetricFilterLabel }}</strong></span>
+        <span class="text-muted-foreground">{{ t('tickets.list.matched', { count: displayedTickets.length }) }}</span>
       </div>
       <button
         @click="clearMetricFilter"
         class="text-xs text-indigo-600 dark:text-indigo-300 hover:text-foreground flex items-center gap-1 font-medium px-2 py-0.5 rounded hover:bg-indigo-500/20 transition-colors cursor-pointer"
       >
         <X class="size-3.5" />
-        <span>Clear Filter</span>
+        <span>{{ t('tickets.list.clearFilter') }}</span>
       </button>
     </div>
 
@@ -766,13 +771,13 @@ async function onResumeTicket(ticketId: string) {
         <button
           type="button"
           class="p-0.5 rounded hover:bg-indigo-500/20 cursor-pointer"
-          :aria-label="`Remove ${chip.label} filter`"
+          :aria-label="t('tickets.list.chip.remove', { label: chip.label })"
           @click="clearUrlFilter(chip.params)"
         >
           <X class="size-3" />
         </button>
       </span>
-      <span class="text-muted-foreground">({{ displayedTickets.length }} incident{{ displayedTickets.length === 1 ? '' : 's' }} matched)</span>
+      <span class="text-muted-foreground">{{ t('tickets.list.matched', { count: displayedTickets.length }) }}</span>
     </div>
 
     <!-- Tag Cloud Filter Bar -->

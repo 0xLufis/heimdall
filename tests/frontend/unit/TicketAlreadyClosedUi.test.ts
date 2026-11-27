@@ -62,7 +62,9 @@ describe('ticket page and board', () => {
 
   it('the ticket list\'s reserve and pick-up report a refusal instead of failing silently', () => {
     const page = read('pages/dashboard/tickets/index.vue')
-    expect(page).toContain('fetchErrorMessage(err, \'The ticket could not be reserved.\')')
-    expect(page).toContain('fetchErrorMessage(err, \'The ticket could not be picked up.\')')
+    expect(page).toContain('fetchErrorMessage(err, t(\'tickets.list.reserveFailed\'))')
+    expect(page).toContain('fetchErrorMessage(err, t(\'tickets.list.pickupFailed\'))')
+    expect(translate('en', 'tickets.list.reserveFailed')).toBe('The ticket could not be reserved.')
+    expect(translate('en', 'tickets.list.pickupFailed')).toBe('The ticket could not be picked up.')
   })
 })

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAppI18n } from '~/composables/useAppI18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useTicketPages } from '~/composables/useTicketPages'
 import type { MaintenanceTicket, TicketStatus, PendingReason } from '~/types/maintenance'
@@ -59,6 +60,10 @@ const emit = defineEmits<{
   (e: 'closeRefused', ticketId: string, message: string): void
 }>()
 
+// i18n: every user-visible text goes through t()
+// i18n-allow: SLA
+const { t, tEnum } = useAppI18n()
+
 // ── Strictly 5 Canonical Columns ─────────────────────────────────────────────
 const columns: {
   id: TicketStatus
@@ -69,38 +74,38 @@ const columns: {
 }[] = [
   {
     id: 'Open',
-    label: 'Open',
+    get label() { return tEnum('tickets.status', 'Open') },
     andonType: 'cyan',
     nextStatus: 'InProgress',
-    nextLabel: 'Start'
+    get nextLabel() { return t('tickets.kanban.next.Open') }
   },
   {
     id: 'InProgress',
-    label: 'In Progress',
+    get label() { return tEnum('tickets.status', 'InProgress') },
     andonType: 'blue',
     nextStatus: 'Resolved',
-    nextLabel: 'Resolve'
+    get nextLabel() { return t('tickets.kanban.next.InProgress') }
   },
   {
     id: 'Pending',
-    label: 'Pending',
+    get label() { return tEnum('tickets.status', 'Pending') },
     andonType: 'yellow',
     nextStatus: 'InProgress',
-    nextLabel: 'Resume'
+    get nextLabel() { return t('tickets.kanban.next.Pending') }
   },
   {
     id: 'Resolved',
-    label: 'Resolved',
+    get label() { return tEnum('tickets.status', 'Resolved') },
     andonType: 'green',
     nextStatus: 'Closed',
-    nextLabel: 'Close'
+    get nextLabel() { return t('tickets.kanban.next.Resolved') }
   },
   {
     id: 'Closed',
-    label: 'Closed',
+    get label() { return tEnum('tickets.status', 'Closed') },
     andonType: 'slate',
     nextStatus: 'Open',
-    nextLabel: 'Re-Open'
+    get nextLabel() { return t('tickets.kanban.next.Closed') }
   }
 ]
 
@@ -226,7 +231,7 @@ const dragBlockedReason = computed(() =>
 
 function refuseClose(ticketId: string, reason: string) {
   const number = findTicket(ticketId)?.ticketNumber
-  emit('closeRefused', ticketId, `${number ? `${number} cannot be closed` : 'The ticket cannot be closed'}: ${reason}.`)
+  emit('closeRefused', ticketId, number ? t('tickets.kanban.cannotCloseNumber', { number, reason }) : t('tickets.kanban.cannotCloseTicket', { reason }))
 }
 
 // Shared tickets (no organisation) are read-only for organisation users (the backend answers 403): such a card is
@@ -371,8 +376,8 @@ function confirmDeescalate() {
         <Search class="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden="true" />
         <Input
           v-model="search"
-          aria-label="Search tickets"
-          placeholder="Search tickets, stations, people, tags..."
+          :aria-label="t('tickets.kanban.search')"
+          :placeholder="t('tickets.kanban.searchPlaceholder')"
           class="pl-9 h-9 text-xs bg-muted/30 border-border rounded-lg"
           data-testid="kanban-search"
         />
@@ -420,7 +425,7 @@ function confirmDeescalate() {
             data-testid="kanban-close-blocked"
           >
             <Link2 class="size-3 shrink-0" />
-            Cannot close: {{ dragBlockedReason }}
+            {{ t('tickets.kanban.cannotClose', { reason: dragBlockedReason }) }}
           </p>
 
           <!-- Pending Reason Sub-Filter Tabs -->
@@ -428,10 +433,10 @@ function confirmDeescalate() {
             <div class="flex items-center justify-between mb-1.5">
               <span class="text-xs font-medium text-muted-foreground flex items-center gap-1">
                 <SlidersHorizontal class="w-2.5 h-2.5 text-amber-500" />
-                Filter Reason
+                {{ t('tickets.kanban.filterReason') }}
               </span>
               <span class="text-xs font-mono font-bold text-amber-700 dark:text-amber-300">
-                {{ getPendingCountByReason('All') }} Total
+                {{ t('tickets.kanban.total', { count: getPendingCountByReason('All') }) }}
               </span>
             </div>
 
@@ -444,7 +449,7 @@ function confirmDeescalate() {
                   ? 'bg-amber-500 text-amber-950 font-semibold'
                   : 'bg-muted/80 text-muted-foreground hover:text-foreground'"
               >
-                All
+                {{ t('tickets.kanban.all') }}
               </button>
               <button
                 v-for="(cfg, rKey) in PENDING_REASON_CONFIGS"
@@ -456,7 +461,7 @@ function confirmDeescalate() {
                   ? 'bg-amber-500 text-amber-950 font-semibold'
                   : 'bg-muted/80 text-muted-foreground hover:text-foreground'"
               >
-                <span>{{ cfg.label }}</span>
+                <span>{{ tEnum('tickets.pendingReason', rKey) }}</span>
                 <span class="text-xs opacity-75 font-mono">({{ getPendingCountByReason(rKey) }})</span>
               </button>
             </div>
@@ -471,7 +476,7 @@ function confirmDeescalate() {
             class="h-32 flex flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground border border-dashed border-border rounded-lg bg-muted/20"
           >
             <span class="size-2 rounded-full opacity-40" :class="ANDON_STYLES[col.andonType].dotClass" />
-            <span>No Tickets</span>
+            <span>{{ t('tickets.kanban.empty') }}</span>
           </div>
 
           <!-- Card -->
@@ -523,7 +528,7 @@ function confirmDeescalate() {
                     class="text-xs font-mono px-2 py-0.2 rounded-md"
                     :class="getAndonPriorityStyle(ticket.priority).badgeClass"
                   >
-                    {{ getAndonPriorityStyle(ticket.priority).label }}
+                    {{ tEnum('tickets.priority', ticket.priority) }}
                   </Badge>
                 </div>
               </div>
@@ -543,17 +548,17 @@ function confirmDeescalate() {
                     :acknowledged-by="ticket.escalationAcknowledgedBy"
                     :acknowledged-at="ticket.escalationAcknowledgedAt"
                   />
-                  <span class="truncate font-semibold">{{ ticket.escalationTarget || ticket.escalationReason || 'Escalated' }}</span>
+                  <span class="truncate font-semibold">{{ ticket.escalationTarget || ticket.escalationReason || t('tickets.kanban.escalated') }}</span>
                 </div>
                 <button
                   v-if="!cardReadOnly(ticket)"
                   type="button"
                   @click.stop="askDeescalate($event, ticket)"
                   class="text-xs underline hover:text-foreground shrink-0 font-medium cursor-pointer"
-                  :aria-label="`De-escalate ${ticket.ticketNumber}`"
+                  :aria-label="t('tickets.kanban.deescalateLabel', { number: ticket.ticketNumber })"
                   data-testid="kanban-deescalate"
                 >
-                  De-escalate
+                  {{ t('tickets.kanban.deescalate') }}
                 </button>
               </div>
 
@@ -565,7 +570,7 @@ function confirmDeescalate() {
               <!-- Station & Machine Type -->
               <div class="flex items-center gap-1.5 flex-wrap">
                 <p class="text-xs text-indigo-600 dark:text-indigo-400 font-bold truncate">
-                  {{ ticket.stationName || 'Plant Station' }}
+                  {{ ticket.stationName || t('tickets.kanban.plantStation') }}
                 </p>
                 <span v-if="ticket.machineType" class="text-2xs font-mono px-1 rounded bg-muted text-muted-foreground border border-border">
                   {{ ticket.machineType }}
@@ -609,12 +614,12 @@ function confirmDeescalate() {
                   type="button"
                   @click.stop="openPendingSelector($event, ticket)"
                   class="w-full flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-bold transition-colors text-left group/btn"
-                  title="Click to modify pending reason"
+                  :title="t('tickets.kanban.pendingTitle')"
                 >
                   <div class="flex items-center gap-1.5 truncate">
                     <span class="size-1.5 rounded-full bg-amber-500 shrink-0" />
                     <span class="">
-                      Pending: {{ PENDING_REASON_CONFIGS[ticket.pendingReason || 'None']?.label || 'None' }}
+                      {{ t('tickets.kanban.pendingPill', { reason: tEnum('tickets.pendingReason', ticket.pendingReason || 'None') }) }}
                     </span>
                   </div>
                   <ChevronDown class="w-3 h-3 text-amber-600 transition-transform shrink-0" />
@@ -642,7 +647,7 @@ function confirmDeescalate() {
                 <div class="size-4 rounded-full bg-muted flex items-center justify-center text-xs font-bold text-foreground shrink-0">
                   {{ ticket.assignedTechnicianName ? ticket.assignedTechnicianName.charAt(0) : '?' }}
                 </div>
-                <span class="truncate font-medium">{{ ticket.assignedTechnicianName || 'Unassigned' }}</span>
+                <span class="truncate font-medium">{{ ticket.assignedTechnicianName || t('tickets.kanban.unassigned') }}</span>
               </div>
 
               <div v-if="!cardReadOnly(ticket)" class="flex items-center gap-1" data-testid="kanban-card-actions">
@@ -651,9 +656,9 @@ function confirmDeescalate() {
                   v-if="!ticket.isEscalated"
                   @click="openEscalateModal($event, ticket)"
                   class="px-2 py-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-400 text-xs font-bold rounded-lg border border-rose-500/30 transition-colors cursor-pointer"
-                  title="Escalate ticket"
+                  :title="t('tickets.kanban.escalateTitle')"
                 >
-                  Escalate
+                  {{ t('tickets.kanban.escalate') }}
                 </button>
 
                 <!-- InProgress: Set Pending Action -->
@@ -661,9 +666,9 @@ function confirmDeescalate() {
                   v-if="col.id === 'InProgress'"
                   @click.stop="openPendingSelector($event, ticket)"
                   class="px-2 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-400 text-xs font-bold rounded-lg border border-amber-500/30 transition-colors cursor-pointer"
-                  title="Set ticket to Pending"
+                  :title="t('tickets.kanban.setPendingTitle')"
                 >
-                  Pending
+                  {{ t('tickets.kanban.setPending') }}
                 </button>
 
                 <!-- Pending: Direct Resolve Action -->
@@ -671,9 +676,9 @@ function confirmDeescalate() {
                   v-if="col.id === 'Pending'"
                   @click.stop="onQuickMove($event, ticket.id, 'Resolved')"
                   class="px-2 py-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 text-xs font-bold rounded-lg border border-emerald-500/30 transition-colors cursor-pointer"
-                  title="Resolve ticket directly"
+                  :title="t('tickets.kanban.resolveTitle')"
                 >
-                  Resolve
+                  {{ t('tickets.kanban.resolve') }}
                 </button>
 
                 <!-- Quick Transition Button (Close is disabled while linked tasks are open, with the reason) -->
@@ -682,7 +687,7 @@ function confirmDeescalate() {
                   @click="onQuickMove($event, ticket.id, col.nextStatus)"
                   class="px-2 py-1 bg-muted hover:bg-primary text-xs font-semibold text-foreground hover:text-primary-foreground rounded-lg transition-colors flex items-center gap-1 shrink-0 cursor-pointer shadow-2xs aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-muted aria-disabled:hover:text-foreground"
                   :aria-disabled="quickCloseBlock(ticket, col.nextStatus) ? 'true' : undefined"
-                  :title="quickCloseBlock(ticket, col.nextStatus) ? `Cannot close: ${quickCloseBlock(ticket, col.nextStatus)}` : `Move to ${col.nextLabel}`"
+                  :title="quickCloseBlock(ticket, col.nextStatus) ? t('tickets.kanban.cannotClose', { reason: quickCloseBlock(ticket, col.nextStatus) }) : t('tickets.kanban.moveTo', { status: col.nextLabel })"
                   :data-testid="`kanban-quick-${col.nextStatus}`"
                 >
                   <span>{{ col.nextLabel }}</span>
@@ -699,8 +704,8 @@ function confirmDeescalate() {
             :data-testid="`kanban-more-${col.id}`"
             @click="columnShowMore(col.id)"
           >
-            Show {{ Math.min(KANBAN_COLUMN_PAGE, columnRemaining(col.id)) }} more
-            ({{ columnRemaining(col.id) }} not shown)
+            {{ t('tickets.kanban.showMore', { count: Math.min(KANBAN_COLUMN_PAGE, columnRemaining(col.id)) }) }}
+            {{ t('tickets.kanban.notShown', { count: columnRemaining(col.id) }) }}
           </button>
         </div>
       </div>
@@ -717,10 +722,10 @@ function confirmDeescalate() {
           <Clock class="size-5 shrink-0 text-amber-800 dark:text-amber-300" />
           <div class="min-w-0">
             <h4 class="text-sm font-semibold text-foreground">
-              Set Pending Reason
+              {{ t('tickets.kanban.pendingDrawerTitle') }}
             </h4>
             <p class="text-2xs font-mono text-muted-foreground mt-0.5 truncate">
-              {{ activePendingTicket.ticketNumber }} &mdash; {{ activePendingTicket.stationName }}
+              {{ activePendingTicket.ticketNumber }} — {{ activePendingTicket.stationName }}
             </p>
           </div>
         </div>
@@ -729,13 +734,14 @@ function confirmDeescalate() {
             :to="`/dashboard/tickets/${activePendingTicket.id}`"
             class="px-2.5 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-colors flex items-center gap-1 cursor-pointer"
           >
-            <span>Open Full Investigation Page</span>
+            <span>{{ t('tickets.kanban.openFullPage') }}</span>
             <ArrowRight class="size-3" />
           </NuxtLink>
           <Button
             variant="ghost"
             size="icon"
             class="h-8 w-8 text-muted-foreground hover:text-foreground rounded-lg cursor-pointer"
+            :aria-label="t('common.actions.close')"
             @click="closePendingSelector"
           >
             <X class="size-4" />
@@ -745,7 +751,7 @@ function confirmDeescalate() {
 
       <div class="p-5 space-y-4 flex-1 overflow-y-auto">
         <p class="text-xs text-muted-foreground leading-relaxed">
-          Select the industrial condition holding this ticket in the Pending status:
+          {{ t('tickets.kanban.pendingPrompt') }}
         </p>
 
         <!-- 4 Canonical Pending Reasons -->
@@ -764,9 +770,9 @@ function confirmDeescalate() {
               <Package class="size-3.5 text-amber-600 dark:text-amber-400" />
             </div>
             <div class="min-w-0">
-              <div class="text-xs font-semibold leading-tight">{{ cfg.label }}</div>
+              <div class="text-xs font-semibold leading-tight">{{ tEnum('tickets.pendingReason', rKey) }}</div>
               <div class="text-2xs text-muted-foreground line-clamp-2 mt-0.5 leading-tight">
-                {{ cfg.description }}
+                {{ tEnum('tickets.pendingReasonHint', rKey) }}
               </div>
             </div>
           </button>
@@ -775,12 +781,12 @@ function confirmDeescalate() {
         <!-- Pending Details Input -->
         <div class="space-y-1.5">
           <label class="text-xs font-medium text-muted-foreground">
-            Additional Details (optional)
+            {{ t('tickets.kanban.details') }}
           </label>
           <input
             v-model="pendingDraftDetails"
             type="text"
-            placeholder="e.g., PO #49281 ordered from vendor, ETA 2 days"
+            :placeholder="t('tickets.kanban.detailsPlaceholder')"
             class="w-full px-3 py-2 bg-background border border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-amber-500/50"
           />
         </div>
@@ -793,14 +799,14 @@ function confirmDeescalate() {
           class="text-xs border-border cursor-pointer"
           @click="closePendingSelector"
         >
-          Cancel
+          {{ t('common.actions.cancel') }}
         </Button>
         <Button
           size="sm"
           class="bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs px-4 cursor-pointer"
           @click="applyPendingReason"
         >
-          Apply Pending Reason
+          {{ t('tickets.kanban.applyPending') }}
         </Button>
       </div>
     </div>
@@ -808,9 +814,9 @@ function confirmDeescalate() {
     <!-- Ending an escalation is confirmed -->
     <ConfirmActionDialog
       :open="Boolean(deescalateTicket)"
-      :title="`De-escalate ${deescalateTicket?.ticketNumber ?? 'the ticket'}?`"
-      description="The ticket's escalation ends. The ticket itself keeps its status and assignee."
-      confirm-label="De-escalate"
+      :title="deescalateTicket?.ticketNumber ? t('tickets.kanban.deescalateTitle', { number: deescalateTicket.ticketNumber }) : t('tickets.kanban.deescalateTitleGeneric')"
+      :description="t('tickets.kanban.deescalateDescription')"
+      :confirm-label="t('tickets.kanban.deescalate')"
       @update:open="(open: boolean) => { if (!open) deescalateTicket = null }"
       @confirm="confirmDeescalate"
     />
