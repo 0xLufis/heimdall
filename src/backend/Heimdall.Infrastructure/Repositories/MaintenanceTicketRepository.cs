@@ -480,18 +480,23 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         if (existing == null) return null;
         // Global (organisation-less) tickets are read-only for tenants (review r9 A-5).
         TenantWriteScope.EnsureMayChange(_context, existing.OrganizationId);
+        // A repeated "fault cleared" (a retried command, a second PLC edge) leaves a closed ticket as it is, as
+        // ForceCloseAsync does: no second history entry or comment, and its ResolvedAt (MTTR) does not move.
+        if (TicketClosureGate.IsClosed(existing.Status)) return await WithCommentsAsync(existing);
 
         var now = DateTimeOffset.UtcNow;
         string previousStatus = existing.Status;
         string reportedBy = ReportedBySuffix(requestedBy, actor);
         // Closure gate: with blocking linked tasks still open the cleared fault resolves the ticket instead,
         // and it closes once the tasks are done (TicketTaskLinkService auto-close).
-        IReadOnlyList<TicketTaskLink> openTasks = TicketClosureGate.IsClosed(previousStatus)
-            ? Array.Empty<TicketTaskLink>()
-            : await TicketClosureGate.OpenBlockingLinksAsync(_context, existing.Id);
+        IReadOnlyList<TicketTaskLink> openTasks = await TicketClosureGate.OpenBlockingLinksAsync(_context, existing.Id);
         string target = openTasks.Count == 0 ? "Closed" : "Resolved";
+        // Likewise a Resolved ticket still waiting for its linked tasks: the repeat changes nothing.
+        if (string.Equals(previousStatus, target, StringComparison.Ordinal)) return await WithCommentsAsync(existing);
         existing.Status = target;
-        existing.ResolvedAt = now;
+        // A ticket already Resolved keeps the time it was resolved; a reopened one (ResolvedAt of an earlier
+        // resolution still set) is resolved now.
+        if (!string.Equals(previousStatus, TicketStatuses.Resolved, StringComparison.Ordinal) || existing.ResolvedAt == null) existing.ResolvedAt = now;
         if (existing.IsLineStop)
         {
             existing.IsLineStop = false;

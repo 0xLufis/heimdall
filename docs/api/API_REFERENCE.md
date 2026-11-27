@@ -469,7 +469,7 @@ Directly picks up a ticket at the physical machine via action QR scan, timestamp
 
 #### `POST /api/v1/tickets/{id}/auto-close`
 
-Automatically transitions an active ticket to `Closed` when a machine PLC or watchdog condition clears. Like `retract`, the answer is the ticket with its `comments` (including the transition comment just written).
+Automatically transitions an active ticket to `Closed` when a machine PLC or watchdog condition clears. A repeat on a ticket that is already `Closed` (a retried command, a second PLC edge), or on a `Resolved` ticket still waiting for its blocking linked tasks, answers `200` with the ticket unchanged: no second history entry or comment. A `Resolved` ticket that closes keeps its `resolvedAt`. Like `retract`, the answer is the ticket with its `comments` (including the transition comment just written).
 
 * **Request Body**:
 

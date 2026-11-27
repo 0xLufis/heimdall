@@ -52,6 +52,23 @@ public class TicketAutoCloseRetractAuditTests
         return doc.RootElement.EnumerateArray().Last().Clone();
     }
 
+    /// <summary>
+    /// A repeated "fault cleared" on a closed ticket (a retried command, a second PLC edge) changes nothing: no
+    /// second history entry or comment, and ResolvedAt (MTTR) stays.
+    /// </summary>
+    [Fact]
+    public async Task AutoClose_OfAClosedTicket_ChangesNothing()
+    {
+        var (controller, db, ticket) = Setup("Line Supervisor");
+        Assert.IsType<OkObjectResult>(await controller.AutoCloseTicket(ticket.Id, new AutoCloseTicketRequest("M-01", "PLC-7", "Overtemperature cleared", null)));
+        var first = await db.MaintenanceTickets.AsNoTracking().SingleAsync();
+
+        Assert.IsType<OkObjectResult>(await controller.AutoCloseTicket(ticket.Id, new AutoCloseTicketRequest("M-01", "PLC-7", "Overtemperature cleared", null)));
+        var again = await db.MaintenanceTickets.AsNoTracking().SingleAsync();
+        Assert.Equal((first.ResolvedAt, first.ChangeHistory), (again.ResolvedAt, again.ChangeHistory));
+        Assert.Single(await db.TicketComments.ToListAsync());
+    }
+
     [Fact]
     public async Task AutoClose_RecordsHistoryAndComment()
     {
