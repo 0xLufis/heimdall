@@ -220,6 +220,9 @@ const stationFacts = computed(() => {
 // ── Activity timeline ───────────────────────────────────────────────────────
 const timeline = computed(() => (localTicket.value ? ticketTimeline(localTicket.value) : []))
 
+/** A probe state that is not an alarm (the backend writes `Nominal`, the demo seed `WithinLimits`). */
+const probeWithinLimits = (status: string | null | undefined) => status === 'Nominal' || status === 'WithinLimits'
+
 // ── SLA Formatting ──────────────────────────────────────────────────────────
 const slaDisplay = computed(() => {
   const span = (h: number, m: number) => (h > 0 ? t('tickets.page.sla.hm', { h, m }) : t('tickets.page.sla.m', { m }))
@@ -1171,27 +1174,28 @@ async function handleAddComment() {
                   <dd class="text-foreground">{{ localTicket.targetComponentBmk }}</dd>
                 </template>
               </dl>
+              <!-- Cells keep a gap and the numbers stay on one line; the probe name and the state wrap in a narrow card. -->
               <table v-if="localTicket.telemetryProbes?.length" class="w-full text-xs">
                 <caption class="sr-only">{{ t('tickets.page.alarm.probesCaption') }}</caption>
                 <thead>
                   <tr class="text-muted-foreground text-left border-b border-border">
-                    <th scope="col" class="py-1 font-semibold">{{ t('tickets.page.alarm.probe') }}</th>
-                    <th scope="col" class="py-1 font-semibold text-right">{{ t('tickets.page.alarm.value') }}</th>
-                    <th scope="col" class="py-1 font-semibold text-right">{{ t('tickets.page.alarm.nominal') }}</th>
-                    <th scope="col" class="py-1 font-semibold text-right">{{ t('tickets.page.alarm.status') }}</th>
+                    <th scope="col" class="py-1 pr-2 font-semibold">{{ t('tickets.page.alarm.probe') }}</th>
+                    <th scope="col" class="py-1 px-2 font-semibold text-right">{{ t('tickets.page.alarm.value') }}</th>
+                    <th scope="col" class="py-1 px-2 font-semibold text-right">{{ t('tickets.page.alarm.nominal') }}</th>
+                    <th scope="col" class="py-1 pl-2 font-semibold text-right">{{ t('tickets.page.alarm.status') }}</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="probe in localTicket.telemetryProbes" :key="probe.probeId || probe.datapointKey" class="border-b border-border">
-                    <td class="py-1" :title="probe.datapointKey">{{ probe.metricName || probe.datapointKey }}</td>
-                    <td class="py-1 text-right text-foreground font-semibold">
+                    <td class="py-1 pr-2 break-words" :title="probe.datapointKey">{{ probe.metricName || probe.datapointKey }}</td>
+                    <td class="py-1 px-2 text-right text-foreground font-semibold whitespace-nowrap">
                       {{ probe.numericValue ?? probe.stringValue ?? '-' }}<span v-if="probe.unit"> {{ probe.unit }}</span>
                     </td>
-                    <td class="py-1 text-right text-muted-foreground">
+                    <td class="py-1 px-2 text-right text-muted-foreground whitespace-nowrap">
                       <template v-if="probe.nominalLow != null || probe.nominalHigh != null">{{ probe.nominalLow ?? '-' }} .. {{ probe.nominalHigh ?? '-' }}</template>
                       <template v-else>-</template>
                     </td>
-                    <td class="py-1 text-right" :class="probe.triggerStatus === 'Nominal' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">
+                    <td class="py-1 pl-2 text-right" :class="probeWithinLimits(probe.triggerStatus) ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">
                       {{ tEnum('tickets.page.alarm.triggerStatus', probe.triggerStatus) }}
                     </td>
                   </tr>

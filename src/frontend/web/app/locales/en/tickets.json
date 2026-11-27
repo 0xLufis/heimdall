@@ -411,7 +411,11 @@
       "triggerStatus": {
         "Nominal": "Nominal",
         "High": "High",
-        "Low": "Low"
+        "Low": "Low",
+        "ThresholdExceeded": "Threshold exceeded",
+        "AlarmBitSet": "Alarm bit set",
+        "RateOfChangeSpike": "Rate-of-change spike",
+        "WithinLimits": "Within limits"
       }
     },
     "telemetry": {

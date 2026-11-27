@@ -410,7 +410,11 @@
       "triggerStatus": {
         "Nominal": "Névleges",
         "High": "Magas",
-        "Low": "Alacsony"
+        "Low": "Alacsony",
+        "ThresholdExceeded": "Küszöb túllépve",
+        "AlarmBitSet": "Riasztásbit aktív",
+        "RateOfChangeSpike": "Hirtelen változás",
+        "WithinLimits": "Tűréshatáron belül"
       }
     },
     "telemetry": {
