@@ -536,5 +536,57 @@
     "inspectHint": "Select a component to inspect it",
     "openInventory": "Open in Inventory",
     "openController": "Open Controller"
+  },
+  "trackingOption": {
+    "serialized": "Serialized",
+    "bulk": "Bulk stock"
+  },
+  "intake": {
+    "registered": "Registered asset: {name} ({id})",
+    "nextNumber": "next template number",
+    "registerFailed": "Failed to register component",
+    "batchImported": {
+      "one": "Imported batch of {count} item",
+      "other": "Imported batch of {count} items"
+    },
+    "batchEmpty": "Batch must contain at least one valid item",
+    "batchInvalid": "Invalid JSON batch payload: {reason}",
+    "title": "Asset Ingestion & Registration",
+    "subtitle": "Unified hardware intake, batch BOM loading, and barcode registration",
+    "fullPageTitle": "Open dedicated full page intake workbench",
+    "fullPage": "Full Page",
+    "close": "Close intake panel",
+    "single": "Single Item",
+    "batch": "Batch / BOM",
+    "scan": "Scan Code",
+    "template": "Inherit from Blueprint Template (Optional)",
+    "templateNone": "Custom Unique Component",
+    "identifier": "Part Identifier / Code",
+    "identifierPlaceholder": "e.g. CX5140-IPC-01",
+    "manufacturer": "Manufacturer / OEM",
+    "manufacturerPlaceholder": "e.g. Beckhoff / Festo",
+    "name": "Part Name & Model Description",
+    "namePlaceholder": "e.g. Modular Embedded IPC Controller Unit",
+    "quantity": "Intake Quantity",
+    "minThreshold": "Min Threshold",
+    "price": "Unit Purchase Price (EUR)",
+    "serial": "Factory Serial Number (Optional)",
+    "serialPlaceholder": "e.g. SN-892147-2026",
+    "submit": "Complete Component Intake",
+    "batchTitle": "Automated Batch Ingestion",
+    "batchHint": "Paste BOM component list or OEM JSON documentation. Multiple assets are created and linked in one atomic operation.",
+    "batchJson": "JSON Specification Array",
+    "detected": {
+      "one": "Detected: {count} item",
+      "other": "Detected: {count} items"
+    },
+    "batchSubmit": {
+      "one": "Import {count} Asset to Registry",
+      "other": "Import {count} Assets to Registry"
+    },
+    "cameraReady": "Optical Camera Ready",
+    "cameraHint": "Point camera at QR matrix or standard 1D barcode on component housing",
+    "listening": "Listening for Optical Stream...",
+    "simulate": "Simulate Hardware Scan (Test Tags)"
   }
 }

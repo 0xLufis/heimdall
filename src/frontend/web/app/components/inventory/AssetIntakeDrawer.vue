@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { countLabel } from '~/utils/plural'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
 import { ref, computed } from 'vue'
@@ -19,6 +18,10 @@ import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
 import type { AssetTemplateDefinition } from '~/types/inventory'
 import { asFetchError } from '~/utils/fetchError'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 const props = defineProps<{
   open: boolean
@@ -94,14 +97,14 @@ const submitSinglePart = () => {
     }
 
     emit('partLogged', payload)
-    toast.success(`Registered asset: ${payload.displayName} (${payload.customIdentifier || 'next template number'})`)
+    toast.success(t('inventory.intake.registered', { name: payload.displayName, id: payload.customIdentifier || t('inventory.intake.nextNumber') }))
     // Reset form
     singleForm.value.name = ''
     singleForm.value.customIdentifier = ''
     singleForm.value.serialNumber = ''
   } catch (caught) {
     const err = asFetchError(caught)
-    toast.error(err?.message || 'Failed to register component')
+    toast.error(err?.message || t('inventory.intake.registerFailed'))
   } finally {
     isSingleSubmitting.value = false
   }
@@ -126,19 +129,24 @@ const submitBatchIntake = () => {
     const parsed = JSON.parse(rawBatchInput.value)
     if (Array.isArray(parsed) && parsed.length > 0) {
       emit('bulkLogged', parsed)
-      toast.success(`Imported batch of ${parsed.length} items`)
+      toast.success(t('inventory.intake.batchImported', { count: parsed.length }))
     } else {
-      toast.error('Batch must contain at least one valid item')
+      toast.error(t('inventory.intake.batchEmpty'))
     }
   } catch (caught) {
     const e = asFetchError(caught)
     console.error('Invalid JSON batch payload', caught)
-    toast.error('Invalid JSON batch payload: ' + e.message)
+    toast.error(t('inventory.intake.batchInvalid', { reason: e.message }))
   }
 }
 
 // ── 3. Barcode / QR Optical Scanner ────────────────────────────────────────
 const scannedCode = ref('')
+const templateOptions = computed(() => (props.templates ?? []).map(tpl => ({ id: tpl.id, label: `${tpl.name} (${tpl.topLevelCategory})` })))
+const trackingOptions = computed(() => [
+  { value: 'serialized', label: tEnum('inventory.trackingOption', 'serialized') },
+  { value: 'bulk', label: tEnum('inventory.trackingOption', 'bulk') }
+])
 const scanSimulateList = ['IPC-1001', 'FST-VLV-M5', 'BOSCH-SERVO-REX', 'SICK-W16-SENSOR']
 
 const handleSimulatedScan = (code: string) => {
@@ -155,8 +163,8 @@ const handleSimulatedScan = (code: string) => {
       <div class="flex items-center gap-2.5">
         <PackagePlus class="w-4 h-4 shrink-0 text-muted-foreground" />
         <div>
-          <h2 class="text-sm font-bold text-foreground">Asset Ingestion & Registration</h2>
-          <p class="text-2xs text-muted-foreground">Unified hardware intake, batch BOM loading, and barcode registration</p>
+          <h2 class="text-sm font-bold text-foreground">{{ t('inventory.intake.title') }}</h2>
+          <p class="text-2xs text-muted-foreground">{{ t('inventory.intake.subtitle') }}</p>
         </div>
       </div>
 
@@ -165,9 +173,9 @@ const handleSimulatedScan = (code: string) => {
           to="/dashboard/inventory/new"
           @click="emit('close')"
           class="text-xs font-semibold text-primary hover:underline flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/20 transition-colors"
-          title="Open dedicated full page intake workbench"
+          :title="t('inventory.intake.fullPageTitle')"
         >
-          <span>Full Page</span>
+          <span>{{ t('inventory.intake.fullPage') }}</span>
           <ArrowRight class="w-3 h-3" />
         </NuxtLink>
 
@@ -175,7 +183,7 @@ const handleSimulatedScan = (code: string) => {
           type="button"
           @click="emit('close')"
           class="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-          title="Close intake panel"
+          :title="t('inventory.intake.close')"
         >
           <X class="w-4 h-4" />
         </button>
@@ -192,7 +200,7 @@ const handleSimulatedScan = (code: string) => {
           :class="activeMode === 'single' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
         >
           <PackagePlus class="w-3.5 h-3.5 text-primary" />
-          <span>Single Item</span>
+          <span>{{ t('inventory.intake.single') }}</span>
         </button>
 
         <button
@@ -202,7 +210,7 @@ const handleSimulatedScan = (code: string) => {
           :class="activeMode === 'batch' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
         >
           <Layers class="w-3.5 h-3.5 text-cyan-400" />
-          <span>Batch / BOM</span>
+          <span>{{ t('inventory.intake.batch') }}</span>
         </button>
 
         <button
@@ -212,7 +220,7 @@ const handleSimulatedScan = (code: string) => {
           :class="activeMode === 'scanner' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
         >
           <QrCode class="w-3.5 h-3.5 text-emerald-400" />
-          <span>Scan Code</span>
+          <span>{{ t('inventory.intake.scan') }}</span>
         </button>
       </div>
     </div>
@@ -222,16 +230,16 @@ const handleSimulatedScan = (code: string) => {
       <!-- 1. Single Item Registration -->
       <div v-if="activeMode === 'single'" class="space-y-4 text-xs">
         <!-- Blueprint Template Selector -->
-        <div v-if="templates && templates.length > 0" class="p-3 rounded-lg bg-muted/20 border border-border space-y-1.5">
+        <div v-if="templates?.length" class="p-3 rounded-lg bg-muted/20 border border-border space-y-1.5">
           <label class="font-bold text-2xs text-muted-foreground block">
-            Inherit from Blueprint Template (Optional)
+            {{ t('inventory.intake.template') }}
           </label>
           <SearchableSelect
             :model-value="singleForm.templateId"
             @update:model-value="handleTemplateSelect($event)"
-            aria-label="Inherit from Blueprint Template (Optional)"
-            :options="templates.map(t => ({ id: t.id, label: `${t.name} (${t.topLevelCategory})` }))"
-            placeholder="Custom Unique Component"
+            :aria-label="t('inventory.intake.template')"
+            :options="templateOptions"
+            :placeholder="t('inventory.intake.templateNone')"
             clearable
             empty-value=""
             size="sm"
@@ -242,22 +250,22 @@ const handleSimulatedScan = (code: string) => {
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="font-bold text-2xs text-muted-foreground block mb-1">
-              Part Identifier / Code
+              {{ t('inventory.intake.identifier') }}
             </label>
             <Input
               v-model="singleForm.customIdentifier"
-              placeholder="e.g. CX5140-IPC-01"
+              :placeholder="t('inventory.intake.identifierPlaceholder')"
               class="font-mono text-xs"
             />
           </div>
 
           <div>
             <label class="font-bold text-2xs text-muted-foreground block mb-1">
-              Manufacturer / OEM
+              {{ t('inventory.intake.manufacturer') }}
             </label>
             <Input
               v-model="singleForm.manufacturerName"
-              placeholder="e.g. Beckhoff / Festo"
+              :placeholder="t('inventory.intake.manufacturerPlaceholder')"
               class="text-xs"
             />
           </div>
@@ -265,11 +273,11 @@ const handleSimulatedScan = (code: string) => {
 
         <div>
           <label class="font-bold text-2xs text-muted-foreground block mb-1">
-            Part Name & Model Description
+            {{ t('inventory.intake.name') }}
           </label>
           <Input
             v-model="singleForm.name"
-            placeholder="e.g. Modular Embedded IPC Controller Unit"
+            :placeholder="t('inventory.intake.namePlaceholder')"
             class="text-xs font-medium"
           />
         </div>
@@ -277,12 +285,12 @@ const handleSimulatedScan = (code: string) => {
         <div class="grid grid-cols-3 gap-3">
           <div>
             <label class="font-bold text-2xs text-muted-foreground block mb-1">
-              Tracking Paradigm
+              {{ t('inventory.inspector.tracking') }}
             </label>
             <SegmentedControl
               v-model="singleForm.trackingType"
-              aria-label="Tracking Paradigm"
-              :options="[{ value: 'serialized', label: 'Serialized' }, { value: 'bulk', label: 'Bulk stock' }]"
+              :aria-label="t('inventory.inspector.tracking')"
+              :options="trackingOptions"
               block
               class="font-mono"
             />
@@ -290,7 +298,7 @@ const handleSimulatedScan = (code: string) => {
 
           <div>
             <label class="font-bold text-2xs text-muted-foreground block mb-1">
-              Intake Quantity
+              {{ t('inventory.intake.quantity') }}
             </label>
             <input
               v-model.number="singleForm.quantity"
@@ -302,7 +310,7 @@ const handleSimulatedScan = (code: string) => {
 
           <div>
             <label class="font-bold text-2xs text-muted-foreground block mb-1">
-              Min Threshold
+              {{ t('inventory.intake.minThreshold') }}
             </label>
             <input
               v-model.number="singleForm.minQuantity"
@@ -316,7 +324,7 @@ const handleSimulatedScan = (code: string) => {
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="font-bold text-2xs text-muted-foreground block mb-1">
-              Unit Purchase Price (EUR)
+              {{ t('inventory.intake.price') }}
             </label>
             <input
               v-model.number="singleForm.priceEur"
@@ -329,11 +337,11 @@ const handleSimulatedScan = (code: string) => {
 
           <div>
             <label class="font-bold text-2xs text-muted-foreground block mb-1">
-              Storage Bay / Bin
+              {{ t('inventory.inspector.storageBin') }}
             </label>
             <Input
               v-model="singleForm.location"
-              placeholder="e.g. Central Crib / Rack 2B"
+              :placeholder="t('inventory.inspector.storageBinPlaceholder')"
               class="font-mono text-xs"
             />
           </div>
@@ -341,11 +349,11 @@ const handleSimulatedScan = (code: string) => {
 
         <div v-if="singleForm.trackingType === 'serialized'">
           <label class="font-bold text-2xs text-muted-foreground block mb-1">
-            Factory Serial Number (Optional)
+            {{ t('inventory.intake.serial') }}
           </label>
           <Input
             v-model="singleForm.serialNumber"
-            placeholder="e.g. SN-892147-2026"
+            :placeholder="t('inventory.intake.serialPlaceholder')"
             class="font-mono text-xs"
           />
         </div>
@@ -357,7 +365,7 @@ const handleSimulatedScan = (code: string) => {
             class="w-full bg-primary text-primary-foreground font-bold text-xs gap-2 cursor-pointer"
           >
             <CheckCircle2 class="w-4 h-4" />
-            <span>Complete Component Intake</span>
+            <span>{{ t('inventory.intake.submit') }}</span>
           </Button>
         </div>
       </div>
@@ -367,9 +375,9 @@ const handleSimulatedScan = (code: string) => {
         <div class="p-3 rounded-lg bg-cyan-950/20 border border-cyan-500/30 text-cyan-400 text-xs flex items-start gap-2">
           <Layers class="w-4 h-4 shrink-0 mt-0.5 text-cyan-400" />
           <div>
-            <strong class="font-bold">Automated Batch Ingestion</strong>
+            <strong class="font-bold">{{ t('inventory.intake.batchTitle') }}</strong>
             <p class="text-xs text-cyan-300/80 mt-0.5">
-              Paste BOM component list or OEM JSON documentation. Multiple assets are created and linked in one atomic operation.
+              {{ t('inventory.intake.batchHint') }}
             </p>
           </div>
         </div>
@@ -377,10 +385,10 @@ const handleSimulatedScan = (code: string) => {
         <div>
           <div class="flex items-center justify-between mb-1">
             <label class="font-bold text-2xs text-muted-foreground">
-              JSON Specification Array
+              {{ t('inventory.intake.batchJson') }}
             </label>
-            <span class="font-mono text-xs" :class="batchItemsCount > 0 ? 'text-emerald-400 font-bold' : 'text-muted-foreground'">
-              Detected: {{ countLabel(batchItemsCount, 'item') }}
+            <span class="font-mono text-xs" :class="batchItemsCount ? 'text-emerald-400 font-bold' : 'text-muted-foreground'">
+              {{ t('inventory.intake.detected', { count: batchItemsCount }) }}
             </span>
           </div>
           <textarea
@@ -397,7 +405,7 @@ const handleSimulatedScan = (code: string) => {
             class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs gap-2 cursor-pointer"
           >
             <Upload class="w-4 h-4" />
-            <span>Import {{ batchItemsCount }} Assets to Registry</span>
+            <span>{{ t('inventory.intake.batchSubmit', { count: batchItemsCount }) }}</span>
           </Button>
         </div>
       </div>
@@ -407,13 +415,13 @@ const handleSimulatedScan = (code: string) => {
         <div class="p-6 rounded-lg bg-muted/20 border-2 border-dashed border-border text-center space-y-3">
           <Camera class="w-6 h-6 shrink-0 text-emerald-400" />
           <div>
-            <h4 class="font-bold text-foreground">Optical Camera Ready</h4>
-            <p class="text-2xs text-muted-foreground mt-0.5">Point camera at QR matrix or standard 1D barcode on component housing</p>
+            <h4 class="font-bold text-foreground">{{ t('inventory.intake.cameraReady') }}</h4>
+            <p class="text-2xs text-muted-foreground mt-0.5">{{ t('inventory.intake.cameraHint') }}</p>
           </div>
 
           <div class="pt-2">
             <Badge variant="outline" class="font-mono text-xs px-2.5 py-1 text-emerald-400 border-emerald-500/40 bg-emerald-500/5">
-              Listening for Optical Stream...
+              {{ t('inventory.intake.listening') }}
             </Badge>
           </div>
         </div>
@@ -421,7 +429,7 @@ const handleSimulatedScan = (code: string) => {
         <!-- Simulation Quick-Select Chips -->
         <div class="p-3 rounded-lg bg-muted/20 border border-border space-y-2">
           <span class="text-2xs font-mono text-muted-foreground block font-bold">
-            Simulate Hardware Scan (Test Tags)
+            {{ t('inventory.intake.simulate') }}
           </span>
           <div class="flex flex-wrap gap-2">
             <button

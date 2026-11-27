@@ -530,5 +530,54 @@
     "inspectHint": "Válassz elemet a részletekhez",
     "openInventory": "Megnyitás a készletben",
     "openController": "Vezérlő megnyitása"
+  },
+  "trackingOption": {
+    "serialized": "Sorozatszámos",
+    "bulk": "Mennyiségi"
+  },
+  "intake": {
+    "registered": "Tétel felvéve: {name} ({id})",
+    "nextNumber": "a sablon következő sorszáma",
+    "registerFailed": "A tétel felvétele nem sikerült",
+    "batchImported": {
+      "other": "{count} tétel importálva"
+    },
+    "batchEmpty": "A kötegben legalább egy érvényes tételnek kell lennie",
+    "batchInvalid": "Érvénytelen JSON-köteg: {reason}",
+    "title": "Tétel felvétele",
+    "subtitle": "Hardver felvétele egyesével, BOM-kötegből vagy vonalkóddal",
+    "fullPageTitle": "A teljes oldalas felvételi űrlap megnyitása",
+    "fullPage": "Teljes oldal",
+    "close": "Felvételi panel bezárása",
+    "single": "Egy tétel",
+    "batch": "Köteg / BOM",
+    "scan": "Kódolvasás",
+    "template": "Tételsablon alapján (nem kötelező)",
+    "templateNone": "Egyedi tétel, sablon nélkül",
+    "identifier": "Azonosító / cikkszám",
+    "identifierPlaceholder": "pl. CX5140-IPC-01",
+    "manufacturer": "Gyártó",
+    "manufacturerPlaceholder": "pl. Beckhoff / Festo",
+    "name": "Alkatrész neve és típusa",
+    "namePlaceholder": "pl. Moduláris beágyazott ipari PC",
+    "quantity": "Felvett mennyiség",
+    "minThreshold": "Minimum",
+    "price": "Beszerzési egységár (EUR)",
+    "serial": "Gyári sorozatszám (nem kötelező)",
+    "serialPlaceholder": "pl. SN-892147-2026",
+    "submit": "Felvétel befejezése",
+    "batchTitle": "Kötegelt felvétel",
+    "batchHint": "Illeszd be a BOM-listát vagy a gyártói JSON-dokumentációt. Minden tétel egyetlen műveletben jön létre.",
+    "batchJson": "JSON-tömb",
+    "detected": {
+      "other": "Felismerve: {count} tétel"
+    },
+    "batchSubmit": {
+      "other": "{count} tétel felvétele a nyilvántartásba"
+    },
+    "cameraReady": "A kamera kész",
+    "cameraHint": "Irányítsd a kamerát az alkatrész házán lévő QR-kódra vagy vonalkódra",
+    "listening": "Várakozás a kameraképre…",
+    "simulate": "Szimulált beolvasás (teszt címkék)"
   }
 }
