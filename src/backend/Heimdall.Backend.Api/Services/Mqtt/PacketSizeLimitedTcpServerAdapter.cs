@@ -185,12 +185,25 @@ public sealed class PacketSizeLimitedTcpServerAdapter : IMqttServerAdapter
     private long _failedHandshakes;
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IMqttChannelAdapter, MqttPacketSizeLimitingStream> _streams = new();
 
-    public PacketSizeLimitedTcpServerAdapter(int maxPacketSize, ILogger logger, MqttTlsListenerOptions? tls = null)
+    /// <param name="maxPacketSize">Largest packet a client may send.</param>
+    /// <param name="logger">Logger.</param>
+    /// <param name="tls">TLS with a required client certificate on its own port; null: plain TCP on the default endpoint's port.</param>
+    /// <param name="bindAddress">
+    /// The one address to listen on (the plain listener binds loopback in <c>CertificateOnly</c>); null: the default
+    /// endpoint's address, or every interface.
+    /// </param>
+    public PacketSizeLimitedTcpServerAdapter(int maxPacketSize, ILogger logger, MqttTlsListenerOptions? tls = null, IPAddress? bindAddress = null)
     {
         _maxPacketSize = maxPacketSize;
         _logger = logger;
         _tls = tls;
+        _bindAddress = bindAddress;
     }
+
+    private readonly IPAddress? _bindAddress;
+
+    /// <summary>The address the listener is bound to (after start), e.g. loopback or the IPv6 any address.</summary>
+    public IPAddress? BoundAddress => (_listener?.LocalEndpoint as IPEndPoint)?.Address;
 
     /// <summary>True for the TLS listener.</summary>
     public bool IsTls => _tls != null;
@@ -216,7 +229,7 @@ public sealed class PacketSizeLimitedTcpServerAdapter : IMqttServerAdapter
 
         _cts = new CancellationTokenSource();
         var port = _tls?.Port ?? endpoint.Port;
-        var bound = endpoint.BoundInterNetworkAddress;
+        var bound = _bindAddress ?? endpoint.BoundInterNetworkAddress;
         if (bound != null && !bound.Equals(IPAddress.Any))
         {
             _listener = new TcpListener(bound, port);

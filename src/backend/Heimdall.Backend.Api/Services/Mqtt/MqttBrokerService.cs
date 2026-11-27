@@ -139,8 +139,11 @@ public class MqttBrokerService : IMqttBrokerService
                 .WithDefaultEndpointPort(_options.EmbeddedBrokerPort)
                 .Build();
 
-            // MQTTnet's server has no maximum packet size: the adapter enforces it on the read side.
-            _tcpAdapter = new PacketSizeLimitedTcpServerAdapter(_options.MaxPacketSizeBytes, _logger);
+            // MQTTnet's server has no maximum packet size: the adapter enforces it on the read side. In CertificateOnly the plain
+            // listener admits only the backend's own in-process ingestion client, which dials loopback: it listens on loopback
+            // only, so the port is not reachable from the network at all (an external broker runs without this listener).
+            _tcpAdapter = new PacketSizeLimitedTcpServerAdapter(_options.MaxPacketSizeBytes, _logger,
+                bindAddress: _deviceAuthentication.Mode == MqttDeviceAuthenticationMode.CertificateOnly ? System.Net.IPAddress.Loopback : null);
             var adapters = new List<IMqttServerAdapter> { _tcpAdapter };
             if (_deviceAuthenticator is { } authenticator && _deviceAuthentication.TlsPort > 0)
             {
@@ -338,6 +341,9 @@ public class MqttBrokerService : IMqttBrokerService
         Interlocked.Read(ref _refusedConnections),
         _tlsAdapter?.FailedHandshakes ?? 0);
 
+    /// <summary>The address the plain listener is bound to (after start): loopback in <c>CertificateOnly</c>.</summary>
+    public System.Net.IPAddress? PlainListenerAddress => _tcpAdapter?.BoundAddress;
+
     /// <summary>The port the TLS listener is bound to (after start), or 0 when it is off.</summary>
     public int TlsPort => _tlsAdapter?.Port ?? 0;
 
@@ -361,7 +367,8 @@ public class MqttBrokerService : IMqttBrokerService
 
         if (_deviceAuthentication.Mode == MqttDeviceAuthenticationMode.CertificateOnly)
         {
-            _logger.LogInformation("MQTT device authentication: CertificateOnly; port {Port} admits only the backend's own client.", _options.EmbeddedBrokerPort);
+            _logger.LogInformation("MQTT device authentication: CertificateOnly; port {Port} listens on {Address} only and admits only the backend's own client.",
+                _options.EmbeddedBrokerPort, _tcpAdapter?.BoundAddress);
         }
 
         if (_deviceAuthenticator is not { } authenticator) return;

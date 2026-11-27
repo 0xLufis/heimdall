@@ -435,8 +435,9 @@ organisation. Device certificates bind each agent to its own device. The broker 
 5. **Watch the count.** The backend logs at start how many client PCs seen in the last 30 days never connected with a
    certificate, and `GET /api/v1/admin/mqtt-ingestion` shows it live (`deviceAuthentication.sharedKeyDevicesRecent`,
    `sharedKeySessions`). Every shared-key connection is also logged as a warning with its device.
-6. **Switch.** When the count is 0, set `MQTT_DEVICE_AUTHENTICATION=CertificateOnly`, restart, and close 1883 at the
-   firewall. Agents without a certificate can no longer connect; the shared key is then only used by the agent HTTP
+6. **Switch.** When the count is 0, set `MQTT_DEVICE_AUTHENTICATION=CertificateOnly` and restart. The plain port 1883
+   then listens on loopback only (the backend's own ingestion client is its only user); remove its port mapping and close
+   it at the firewall as well. Agents without a certificate can no longer connect; the shared key is then only used by the agent HTTP
    endpoints (crash telemetry, recipe events, machine-raised tickets).
 
 Renewal and loss: certificates are valid 365 days by default (`validityDays`). To renew, issue again from the same

@@ -382,7 +382,7 @@ There is no gRPC in Heimdall. Agents and the fleet simulator publish protobuf me
   MQTT 5 user property `x-agent-key` on every publish (needed only with an external broker). Only in
   `MQTT_DEVICE_AUTHENTICATION=CertificateOrSharedKey` (default during the migration), with a warning per connection,
   and refused for a device pinned to its certificate (`backend.mqtt_device_pins`, written at its first certificate
-  connection). In `CertificateOnly` only the backend's own ingestion client (loopback, per-process secret) connects here.
+  connection). In `CertificateOnly` the listener binds 127.0.0.1 only, and only the backend's own ingestion client (loopback, per-process secret) connects here.
 
 **Agent side**: the agent creates `<state>/mqtt/device-key.pem` (RSA 2048, restricted file) and `device.csr` on first
 start without a certificate and logs the public key's SHA-256. `POST /api/v1/CertificateManagement/mqtt-device` issues

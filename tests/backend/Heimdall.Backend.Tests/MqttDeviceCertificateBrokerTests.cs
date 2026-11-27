@@ -336,6 +336,26 @@ public class MqttDeviceCertificateBrokerTests
         var (device, deviceResult) = await ConnectAsync(fixture, null, null, certificate, tls: true);
         using var ____ = device;
         Assert.Equal(MqttClientConnectResultCode.Success, deviceResult);
+
+        // The plain port listens on loopback only: from the network it is closed, not just refusing agents.
+        Assert.Equal(IPAddress.Loopback, fixture.Broker.PlainListenerAddress);
+        var external = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)
+            .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a));
+        if (external != null)
+        {
+            using var probe = new TcpClient();
+            await Assert.ThrowsAnyAsync<SocketException>(() => probe.ConnectAsync(external, fixture.Broker.Port));
+        }
+    }
+
+    [Fact]
+    public async Task CertificateOrSharedKey_KeepsThePlainPortOnEveryInterface()
+    {
+        await using var fixture = await StartAsync();
+        Assert.NotNull(fixture.Broker.PlainListenerAddress);
+        Assert.False(IPAddress.IsLoopback(fixture.Broker.PlainListenerAddress!));
     }
 
     [Fact]
