@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAppI18n } from '~/composables/useAppI18n'
 import type { DialogContentEmits, DialogContentProps } from 'reka-ui'
 import type { HTMLAttributes } from 'vue'
 import { reactiveOmit } from '@vueuse/core'
@@ -12,6 +13,8 @@ import {
 } from 'reka-ui'
 import { cn } from '~/lib/utils'
 import SheetOverlay from './SheetOverlay.vue'
+
+const { t } = useAppI18n()
 
 interface SheetContentProps extends DialogContentProps {
   class?: HTMLAttributes['class']
@@ -62,7 +65,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
         class="ring-offset-background focus:ring-ring data-[state=open]:bg-secondary absolute top-4 right-4 rounded-lg p-1 opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none cursor-pointer z-50 hover:bg-muted"
       >
         <X class="size-4" />
-        <span class="sr-only">Close</span>
+        <span class="sr-only">{{ t('common.actions.close') }}</span>
       </DialogClose>
     </DialogContent>
   </DialogPortal>

@@ -167,7 +167,7 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
             <component :is="k.icon" class="w-4 h-4 shrink-0" :class="TONE_CLASS[k.tone].icon" aria-hidden="true" />
           </div>
           <span class="text-3xl font-bold tabular-nums leading-tight" :class="TONE_CLASS[k.tone].value">{{ k.value }}</span>
-          <span class="text-xs text-muted-foreground truncate">{{ k.caption }}</span>
+          <span class="text-xs text-muted-foreground line-clamp-2" :title="k.caption">{{ k.caption }}</span>
         </NuxtLink>
       </div>
 
@@ -338,11 +338,11 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
           <dl class="grid grid-cols-3 lg:grid-cols-1 gap-4 content-start">
             <div>
               <dt class="text-xs font-medium text-muted-foreground">{{ t('dashboard.trend.meanTimeToResolve') }}</dt>
-              <dd class="text-2xl font-bold tabular-nums">{{ formatMinuteSpan(tickets.meanTimeToResolveMinutes) }}</dd>
+              <dd class="text-xl sm:text-2xl font-bold tabular-nums whitespace-nowrap">{{ formatMinuteSpan(tickets.meanTimeToResolveMinutes) }}</dd>
             </div>
             <div>
               <dt class="text-xs font-medium text-muted-foreground">{{ t('dashboard.trend.meanReaction') }}</dt>
-              <dd class="text-2xl font-bold tabular-nums">{{ formatMinuteSpan(tickets.meanReactionMinutes) }}</dd>
+              <dd class="text-xl sm:text-2xl font-bold tabular-nums whitespace-nowrap">{{ formatMinuteSpan(tickets.meanReactionMinutes) }}</dd>
             </div>
             <div>
               <dt class="text-xs font-medium text-muted-foreground">{{ t('dashboard.trend.resolved') }}</dt>

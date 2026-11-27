@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAppI18n } from '~/composables/useAppI18n'
 import type { DialogContentEmits, DialogContentProps } from 'reka-ui'
 import type { HTMLAttributes } from 'vue'
 import { reactiveOmit } from '@vueuse/core'
@@ -12,6 +13,8 @@ import {
   useForwardPropsEmits
 } from 'reka-ui'
 import { cn } from '~/lib/utils'
+
+const { t } = useAppI18n()
 
 interface Props extends DialogContentProps {
   class?: HTMLAttributes['class']
@@ -59,7 +62,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
           class="absolute top-4 right-4 p-1 transition-colors rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer z-50"
         >
           <X class="w-4 h-4" />
-          <span class="sr-only">Close</span>
+          <span class="sr-only">{{ t('common.actions.close') }}</span>
         </DialogClose>
       </DialogContent>
     </DialogOverlay>

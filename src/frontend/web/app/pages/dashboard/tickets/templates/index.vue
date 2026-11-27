@@ -407,7 +407,7 @@ onMounted(async () => {
         <div>
           <div class="flex items-center gap-2.5">
             <h1 class="text-2xl font-bold tracking-tight text-foreground">
-              {{ t('tickets.templates.title') }}
+              {{ t('nav.items.ticketTemplates') }}
             </h1>
             <Badge variant="outline" class="border-indigo-500/30 text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 text-xs">
               {{ t('tickets.templates.profiles', { count: templates.length }) }}
