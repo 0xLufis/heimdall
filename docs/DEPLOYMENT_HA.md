@@ -125,6 +125,6 @@ Production runs PostgreSQL 18 (`postgres:18-alpine` in `docker-compose.prod.yml`
 
 1. stops the stack and dumps the cluster with a PostgreSQL 16 container (`pg_dumpall`, to `./backups/heimdall-pg16-<time>.sql`);
 2. copies the old data directory into a backup volume (`<volume>_pg16_<time>`), then empties the data volume;
-3. starts PostgreSQL 18, restores the dump and compares the table count with the old cluster (it stops with an error and keeps the old data when they differ).
+3. starts PostgreSQL 18, restores the dump and checks it: the restore log may hold no `ERROR` except the two a `--clean` dump produces by design (dropping and re-creating the role the session runs as, `POSTGRES_USER`), the table count must match the old cluster's, and so must the exact row counts of the ten largest tables (`PG_UPGRADE_COMPARE_TABLES`). On any difference it prints the unexpected errors or the table, stops and keeps the old data.
 
 Running it again on an upgraded volume does nothing. Start the stack with `just prod-up` afterwards and remove the backup volume once the application is verified. Tested on 2026-11-13 with a seeded 16 volume (data and roles restored on 18.7).
