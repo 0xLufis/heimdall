@@ -14,12 +14,16 @@ import { MACHINE_GROUP_TYPES } from '~/utils/machineGroupTree'
 import { ancestorGroupIds } from '~/utils/groupRollup'
 import type { GroupRollup } from '~/utils/groupRollup'
 import type { DedicationCell, DedicationMatrix } from '~/types/groups'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 /**
  * Machine groups as a live tree: every group with the stations of its subtree, their open / overdue /
  * critical tickets and health, and the teams and technicians dedicated to it (direct or inherited).
  */
 const emit = defineEmits<{ (e: 'manage', id: string): void }>()
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 interface OverviewGroup { id: string; name: string; parentId?: string | null; groupType?: string | null; leadEngineerName?: string | null; description?: string | null }
 interface Overview {
@@ -53,7 +57,7 @@ async function load() {
     // Open the top two levels on the first load.
     if (first) expanded.value = new Set(result.groups.filter(g => !g.parentId || !result.groups.some(p => p.id === g.parentId)).map(g => g.id))
   } catch (caught) {
-    error.value = errorText(caught, 'Machine groups could not be loaded')
+    error.value = errorText(caught, t('groups.overview.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -128,10 +132,10 @@ const stats = computed(() => {
   const overdue = d.overdueTicketCount
   const undedicated = d.dedications ? groups.value.filter(g => !cellsOf(g.id).length).length : null
   return [
-    { label: 'Machine groups', value: groups.value.length },
-    { label: 'Stations', value: d.machineCount },
-    { label: d.ticketsAvailable ? 'Open tickets (SLA overdue)' : 'Open tickets', value: d.ticketsAvailable ? `${d.openTicketCount} (${overdue})` : 'n/a' },
-    { label: 'Groups without dedication', value: undedicated ?? 'n/a' }
+    { key: 'groups', label: t('groups.overview.statGroups'), value: groups.value.length },
+    { key: 'stations', label: t('groups.overview.statStations'), value: d.machineCount },
+    { key: 'tickets', label: d.ticketsAvailable ? t('groups.overview.statOpenOverdue') : t('groups.overview.statOpen'), value: d.ticketsAvailable ? `${d.openTicketCount} (${overdue})` : t('groups.words.notAvailable') },
+    { key: 'undedicated', label: t('groups.overview.statUndedicated'), value: undedicated ?? t('groups.words.notAvailable') }
   ]
 })
 
@@ -142,7 +146,7 @@ defineExpose({ reload: load })
   <div class="space-y-4">
     <SkeletonStatTiles v-if="showSkeleton" />
     <div v-else class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div v-for="s in stats" :key="s.label" class="rounded-lg border border-border bg-card p-3">
+      <div v-for="s in stats" :key="s.key" class="rounded-lg border border-border bg-card p-3">
         <div class="text-xs text-muted-foreground">{{ s.label }}</div>
         <div class="text-xl font-bold tabular-nums">{{ s.value }}</div>
       </div>
@@ -151,28 +155,28 @@ defineExpose({ reload: load })
     <div class="flex flex-col md:flex-row gap-2 md:items-center">
       <div class="relative flex-1">
         <Search class="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-        <Input v-model="search" placeholder="Search groups or dedicated teams" class="pl-9" aria-label="Search groups" />
+        <Input v-model="search" :placeholder="t('groups.overview.search')" class="pl-9" :aria-label="t('groups.overview.searchLabel')" />
       </div>
-      <NativeSelect v-model="typeFilter" class="md:w-40" aria-label="Group type">
-        <NativeSelectOption value="all">All types</NativeSelectOption>
-        <NativeSelectOption v-for="t in MACHINE_GROUP_TYPES" :key="t" :value="t">{{ t }}</NativeSelectOption>
+      <NativeSelect v-model="typeFilter" class="md:w-40" :aria-label="t('groups.overview.groupType')">
+        <NativeSelectOption value="all">{{ t('groups.overview.allTypes') }}</NativeSelectOption>
+        <NativeSelectOption v-for="gt in MACHINE_GROUP_TYPES" :key="gt" :value="gt">{{ tEnum('groups.type', gt) }}</NativeSelectOption>
       </NativeSelect>
-      <Chip v-model="onlyWithTickets">With open tickets</Chip>
-      <Chip v-model="onlyUndedicated">No dedicated team</Chip>
+      <Chip v-model="onlyWithTickets">{{ t('groups.overview.withOpenTickets') }}</Chip>
+      <Chip v-model="onlyUndedicated">{{ t('groups.overview.noDedicatedTeam') }}</Chip>
       <div class="flex gap-1">
-        <Button variant="ghost" size="icon" class="size-8" aria-label="Expand all" title="Expand all" @click="expandAll"><ChevronsUpDown class="size-4" /></Button>
-        <Button variant="ghost" size="icon" class="size-8" aria-label="Collapse all" title="Collapse all" @click="collapseAll"><ChevronsDownUp class="size-4" /></Button>
-        <Button variant="ghost" size="icon" class="size-8" aria-label="Refresh" title="Refresh" :disabled="loading" @click="load"><RefreshCw class="size-4" :class="loading ? 'animate-spin' : ''" /></Button>
+        <Button variant="ghost" size="icon" class="size-8" :aria-label="t('groups.overview.expandAll')" :title="t('groups.overview.expandAll')" @click="expandAll"><ChevronsUpDown class="size-4" /></Button>
+        <Button variant="ghost" size="icon" class="size-8" :aria-label="t('groups.overview.collapseAll')" :title="t('groups.overview.collapseAll')" @click="collapseAll"><ChevronsDownUp class="size-4" /></Button>
+        <Button variant="ghost" size="icon" class="size-8" :aria-label="t('groups.overview.refresh')" :title="t('groups.overview.refresh')" :disabled="loading" @click="load"><RefreshCw class="size-4" :class="loading ? 'animate-spin' : ''" /></Button>
       </div>
     </div>
 
     <div v-if="error" class="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{{ error }}</div>
     <SkeletonCardGrid v-if="showSkeleton" :count="4" grid-class="grid-cols-1" card-class="h-28" />
     <div v-else-if="data && roots.length === 0" class="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
-      No machine groups yet. Use “Manage structure” to create the hierarchy.
+      {{ t('groups.overview.empty') }}
     </div>
     <div v-else-if="data && visibleIds && visibleIds.size === 0" class="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
-      No group matches the filters.
+      {{ t('groups.overview.noMatch') }}
     </div>
     <ul v-else-if="data" class="space-y-2" data-testid="overview-tree">
       <MachineGroupOverviewNode

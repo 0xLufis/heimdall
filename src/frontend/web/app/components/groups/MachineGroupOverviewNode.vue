@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { enumLabel } from '~/utils/enumLabels'
 import { computed } from 'vue'
 import { ChevronRight, ChevronDown, Cpu, AlertTriangle, Clock, Crown, UsersRound } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
@@ -7,6 +6,7 @@ import GroupHealthBar from '~/components/groups/GroupHealthBar.vue'
 import { listItemContext } from '~/utils/contextMenuActions'
 import type { GroupRollup } from '~/utils/groupRollup'
 import type { DedicationCell } from '~/types/groups'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 defineOptions({ name: 'MachineGroupOverviewNode' })
 
@@ -24,6 +24,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ (e: 'toggle', id: string): void; (e: 'manage', id: string): void }>()
 
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
+
 const children = computed(() => props.childrenOf(props.group.id).filter(c => props.visible(c.id)))
 const rollup = computed(() => props.rollups[props.group.id])
 const isOpen = computed(() => props.expanded.has(props.group.id))
@@ -31,8 +34,8 @@ const teams = computed(() => props.cellsOf(props.group.id).filter(c => c.targetT
 const people = computed(() => props.cellsOf(props.group.id).filter(c => c.targetType === 'person'))
 
 const context = computed(() => ({
-  ...listItemContext('Machine group', { id: props.group.id, name: props.group.name }, [
-    { id: 'manage', label: 'Edit Group', icon: 'edit' as const, run: () => emit('manage', props.group.id) }
+  ...listItemContext(t('groups.words.machineGroup'), { id: props.group.id, name: props.group.name }, [
+    { id: 'manage', label: t('groups.overview.editGroup'), icon: 'edit' as const, run: () => emit('manage', props.group.id) }
   ]),
   link: `/dashboard/machine-groups/${props.group.id}`
 }))
@@ -46,7 +49,7 @@ const context = computed(() => ({
           v-if="childrenOf(group.id).length"
           type="button"
           class="mt-0.5 size-6 inline-flex shrink-0 items-center justify-center rounded hover:bg-muted"
-          :aria-label="isOpen ? `Collapse ${group.name}` : `Expand ${group.name}`"
+          :aria-label="isOpen ? t('groups.overview.collapse', { name: group.name }) : t('groups.overview.expand', { name: group.name })"
           :aria-expanded="isOpen"
           @click="emit('toggle', group.id)"
         >
@@ -57,26 +60,26 @@ const context = computed(() => ({
         <div class="min-w-0 flex-1 space-y-2">
           <div class="flex flex-wrap items-center gap-2">
             <NuxtLink :to="`/dashboard/machine-groups/${group.id}`" class="font-semibold text-foreground hover:underline truncate">{{ group.name }}</NuxtLink>
-            <Badge v-if="group.groupType" variant="outline" class="text-2xs">{{ enumLabel(group.groupType) }}</Badge>
+            <Badge v-if="group.groupType" variant="outline" class="text-2xs">{{ tEnum('groups.type', group.groupType) }}</Badge>
             <span v-if="group.leadEngineerName" class="inline-flex items-center gap-1 text-2xs text-amber-700 dark:text-amber-400"><Crown class="size-3" />{{ group.leadEngineerName }}</span>
-            <span v-if="childrenOf(group.id).length" class="text-2xs text-muted-foreground">{{ childrenOf(group.id).length }} {{ childrenOf(group.id).length === 1 ? 'sub-group' : 'sub-groups' }}</span>
+            <span v-if="childrenOf(group.id).length" class="text-2xs text-muted-foreground">{{ t('groups.words.subGroups', { count: childrenOf(group.id).length }) }}</span>
           </div>
           <div v-if="rollup" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-            <span class="inline-flex items-center gap-1 text-muted-foreground"><Cpu class="size-3.5" /><b class="text-foreground tabular-nums">{{ rollup.machineIds.length }}</b> stations</span>
-            <span class="inline-flex items-center gap-1 text-muted-foreground"><b class="text-foreground tabular-nums">{{ rollup.openTickets }}</b> open tickets</span>
-            <span class="inline-flex items-center gap-1" :class="rollup.overdueTickets ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground'"><Clock class="size-3.5" /><b class="tabular-nums">{{ rollup.overdueTickets }}</b> SLA overdue</span>
-            <span class="inline-flex items-center gap-1" :class="rollup.criticalTickets || rollup.lineStops ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground'"><AlertTriangle class="size-3.5" /><b class="tabular-nums">{{ rollup.criticalTickets }}</b> critical · {{ rollup.lineStops }} line stops</span>
+            <span class="inline-flex items-center gap-1 text-muted-foreground"><Cpu class="size-3.5" /><b class="text-foreground tabular-nums">{{ rollup.machineIds.length }}</b> {{ t('groups.overview.nodeStations') }}</span>
+            <span class="inline-flex items-center gap-1 text-muted-foreground"><b class="text-foreground tabular-nums">{{ rollup.openTickets }}</b> {{ t('groups.overview.nodeOpenTickets') }}</span>
+            <span class="inline-flex items-center gap-1" :class="rollup.overdueTickets ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground'"><Clock class="size-3.5" /><b class="tabular-nums">{{ rollup.overdueTickets }}</b> {{ t('groups.overview.nodeSlaOverdue') }}</span>
+            <span class="inline-flex items-center gap-1" :class="rollup.criticalTickets || rollup.lineStops ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground'"><AlertTriangle class="size-3.5" /><b class="tabular-nums">{{ rollup.criticalTickets }}</b> {{ t('groups.overview.nodeCritical', { count: rollup.lineStops }) }}</span>
           </div>
           <GroupHealthBar v-if="rollup && rollup.machineIds.length" :health="rollup.health" />
           <div class="flex flex-wrap items-center gap-1">
             <UsersRound class="size-3.5 text-muted-foreground" />
-            <span v-if="!teams.length && !people.length" class="text-2xs italic text-muted-foreground">No dedicated team</span>
+            <span v-if="!teams.length && !people.length" class="text-2xs italic text-muted-foreground">{{ t('groups.overview.noDedicatedTeam') }}</span>
             <NuxtLink v-for="c in teams" :key="`g-${c.targetId}`" :to="`/dashboard/personnel-groups/${c.targetId}`">
-              <Badge :variant="c.isDirect ? 'default' : 'outline'" class="text-2xs" :title="c.isDirect ? (c.recipeName || 'Direct') : `Inherited from ${c.sourceMachineGroupName}`">
+              <Badge :variant="c.isDirect ? 'default' : 'outline'" class="text-2xs" :title="c.isDirect ? (c.recipeName || t('groups.words.direct')) : t('groups.words.inheritedFrom', { group: c.sourceMachineGroupName })">
                 {{ c.targetName }}<span v-if="!c.isDirect" class="opacity-70">&nbsp;↳</span>
               </Badge>
             </NuxtLink>
-            <Badge v-for="c in people" :key="`p-${c.targetId}`" variant="secondary" class="text-2xs" :title="c.isDirect ? (c.source === 'group_lead' ? 'Group lead' : c.recipeName || 'Direct') : `Inherited from ${c.sourceMachineGroupName}`">
+            <Badge v-for="c in people" :key="`p-${c.targetId}`" variant="secondary" class="text-2xs" :title="c.isDirect ? (c.source === 'group_lead' ? t('groups.words.groupLead') : c.recipeName || t('groups.words.direct')) : t('groups.words.inheritedFrom', { group: c.sourceMachineGroupName })">
               {{ c.targetName }}<span v-if="!c.isDirect" class="opacity-70">&nbsp;↳</span>
             </Badge>
           </div>
