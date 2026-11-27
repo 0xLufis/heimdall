@@ -47,6 +47,8 @@ services:
     ports:
       - "${BACKEND_HTTP_PORT:-5001}:5001"
       - "${MQTT_PORT:-1883}:1883"
+      # TLS listener for agents with a device certificate (MQTT_DEVICE_AUTHENTICATION, docs/guide/DEPLOYMENT_GUIDE.md).
+      - "${MQTT_TLS_PUBLISHED_PORT:-8883}:8883"
     environment:
       - ASPNETCORE_ENVIRONMENT=Production
       - ASPNETCORE_URLS=http://+:5001
@@ -54,6 +56,11 @@ services:
       - REDIS_CONNECTION_STRING=redis:6379,password=${REDIS_PASSWORD:?set REDIS_PASSWORD}
       - MQTT_EMBEDDED_BROKER=true
       - MQTT_EMBEDDED_PORT=1883
+      # Device certificates (security review r10 C-1): CertificateOrSharedKey while installed agents migrate, then CertificateOnly.
+      - MQTT_DEVICE_AUTHENTICATION=${MQTT_DEVICE_AUTHENTICATION:-CertificateOrSharedKey}
+      - MQTT_TLS_PORT=8883
+      # Host names agents dial the broker by (in its TLS certificate from the Heimdall CA; reserved for the platform).
+      - MQTT_TLS_HOSTNAMES=${MQTT_TLS_HOSTNAMES:-}
       - HEIMDALL_AGENT_KEY=${HEIMDALL_AGENT_KEY:?set HEIMDALL_AGENT_KEY (shared agent / MQTT key)}
       # Required in Production: column encryption, and signing of every queued agent command (RSA PEM).
       - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:?set HEIMDALL_ENCRYPTION_KEY (32+ bytes, same value as the frontend)}

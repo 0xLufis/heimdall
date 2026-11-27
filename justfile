@@ -146,12 +146,12 @@ clean:
     set -euo pipefail
     echo ">> Cleaning Heimdall development processes and ports..."
     # Same targeting as `just stop` (session from the PID file + port owners), with a 2 s grace before SIGKILL.
-    {{DEVPROC}} stop "Backend API" --pidfile {{PID_DIR}}/backend.pid --ports 5099,5001,1883 --grace 2
+    {{DEVPROC}} stop "Backend API" --pidfile {{PID_DIR}}/backend.pid --ports 5099,5001,1883,8883 --grace 2
     {{DEVPROC}} stop "Agent Daemon" --pidfile {{PID_DIR}}/agent.pid --ports 5998 --grace 2
     {{DEVPROC}} stop "Nuxt Frontend" --pidfile {{PID_DIR}}/frontend.pid --ports 3000 --grace 2
     {{DEVPROC}} stop "Fleet Simulator" --pidfile {{PID_DIR}}/simulator.pid --ports 5055 --grace 2
     rm -f {{PID_DIR}}/*.pid
-    echo "✓ Environment cleared. Ports 5099, 5001, 1883, 3000, 5055, 5998 released (except ones held by containers)."
+    echo "✓ Environment cleared. Ports 5099, 5001, 1883, 8883, 3000, 5055, 5998 released (except ones held by containers)."
 
 # Stream service logs (backend, backend-file, frontend, agent, simulator, windows, db)
 logs SERVICE="all":
@@ -214,7 +214,7 @@ start-service TARGET:
             if {{DEVPROC}} running --pidfile {{PID_DIR}}/backend.pid; then
                 echo "Backend already running (session $(cat {{PID_DIR}}/backend.pid)); 'just restart backend' restarts it."
             else
-                {{DEVPROC}} ports-free 5099,5001,1883 --service backend
+                {{DEVPROC}} ports-free 5099,5001,1883,8883 --service backend
                 echo ">> Starting Backend REST API & embedded MQTT broker (dotnet watch: rebuild + restart on save)..."
                 # Console output -> .logs/backend.log through the rotating log pipe (a detached sibling: it
                 # ends at EOF and survives Ctrl-C); the backend's own rotating file log -> .logs/backend/.
@@ -299,7 +299,7 @@ stop-service TARGET:
             ;;
         # Each service: every process of its setsid session (PID file), then whoever still holds its ports.
         backend|grpc)
-            {{DEVPROC}} stop "Backend API" --pidfile {{PID_DIR}}/backend.pid --ports 5099,5001,1883
+            {{DEVPROC}} stop "Backend API" --pidfile {{PID_DIR}}/backend.pid --ports 5099,5001,1883,8883
             ;;
         frontend)
             {{DEVPROC}} stop "Nuxt Frontend" --pidfile {{PID_DIR}}/frontend.pid --ports 3000

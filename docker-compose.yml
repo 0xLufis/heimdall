@@ -95,6 +95,7 @@ services:
       - "5099:5099"
       - "5001:5001"
       - "1883:1883"  # Embedded MQTT broker (Heimdall agent telemetry transport)
+      - "8883:8883"  # Its TLS listener for agents with a device certificate
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ASPNETCORE_URLS=http://+:5099;http://+:5001
@@ -103,6 +104,7 @@ services:
       - REDIS_CONNECTION_STRING=redis:6379,password=heimdall_redis_dev_secret
       - MQTT_EMBEDDED_BROKER=true
       - MQTT_EMBEDDED_PORT=1883
+      - MQTT_TLS_HOSTNAMES=backend,localhost
       - HEIMDALL_AGENT_KEY=heimdall-dev-agent-key
     volumes:
       - ./src/shared:/workspace/src/shared

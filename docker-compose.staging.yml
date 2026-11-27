@@ -82,6 +82,8 @@ services:
       - "${BACKEND_HTTP_PORT:-5099}:5099"
       - "${BACKEND_ALT_PORT:-5001}:5001"
       - "${MQTT_PORT:-1883}:1883"
+      # TLS listener for agents with a device certificate (MQTT_DEVICE_AUTHENTICATION, docs/guide/DEPLOYMENT_GUIDE.md).
+      - "${MQTT_TLS_PUBLISHED_PORT:-8883}:8883"
     environment:
       - ASPNETCORE_ENVIRONMENT=Staging
       - ASPNETCORE_URLS=http://+:5099;http://+:5001
@@ -93,6 +95,11 @@ services:
       - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:?set HEIMDALL_ENCRYPTION_KEY in .env.staging.local (32+ characters)}
       - MQTT_EMBEDDED_BROKER=true
       - MQTT_EMBEDDED_PORT=1883
+      # Device certificates (security review r10 C-1): CertificateOrSharedKey while installed agents migrate, then CertificateOnly.
+      - MQTT_DEVICE_AUTHENTICATION=${MQTT_DEVICE_AUTHENTICATION:-CertificateOrSharedKey}
+      - MQTT_TLS_PORT=8883
+      # Host names agents dial the broker by (in its TLS certificate from the Heimdall CA; reserved for the platform).
+      - MQTT_TLS_HOSTNAMES=${MQTT_TLS_HOSTNAMES:-}
       - HEIMDALL_AGENT_KEY=${HEIMDALL_AGENT_KEY:?set HEIMDALL_AGENT_KEY in .env.staging.local}
       # Rate limiting: the BFF (the frontend container, fixed address below) is the one trusted proxy, so the
       # backend counts what it relays by the client address in X-Forwarded-For. It also passes the browser's /api/v1 and
