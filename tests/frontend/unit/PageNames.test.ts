@@ -25,13 +25,13 @@ function headingSource(link: string): string {
 }
 
 /**
- * The page's main heading in English: its `<PageHeader title="…">` or `:title="t('nav.items.…')"`, else the text of its
- * first `<h1>` (literal, or `{{ t('nav.items.…') }}`). A message key reads as its English text.
+ * The page's main heading in English: its `<PageHeader title="…">` or `:title="t('…')"`, else the text of its first
+ * `<h1>` (literal, or `{{ t('…') }}`). A message key (`nav.items.…` or the area's own) reads as its English text.
  */
 function heading(file: string): string | null {
   const source = fs.readFileSync(file, 'utf8')
-  const keyed = (text: string) => text.replace(/\{\{\s*t\('(nav\.items\.\w+)'\)\s*\}\}/g, (_, key: string) => translate('en', key))
-  const translated = source.match(/<PageHeader[^>]*\s:title="t\('(nav\.items\.\w+)'\)"/)
+  const keyed = (text: string) => text.replace(/\{\{\s*t\('([\w.-]+)'\)\s*\}\}/g, (_, key: string) => translate('en', key))
+  const translated = source.match(/<PageHeader[^>]*\s:title="t\('([\w.-]+)'\)"/)
   if (translated) return translate('en', translated[1]!)
   const header = source.match(/<PageHeader[^>]*\stitle="([^"]+)"/)
   if (header) return header[1]!
