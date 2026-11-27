@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 /**
  * Confirmation for destructive actions (delete, revoke) and for consequential changes that are not destructive
@@ -18,7 +22,7 @@ const props = withDefaults(defineProps<{
   confirmVariant?: 'destructive' | 'default'
 }>(), {
   description: '',
-  confirmLabel: 'Delete',
+  confirmLabel: '',
   busy: false,
   confirmVariant: 'destructive'
 })
@@ -38,9 +42,9 @@ const emit = defineEmits<{
       </DialogHeader>
       <slot />
       <DialogFooter class="gap-2">
-        <Button variant="outline" size="sm" :disabled="props.busy" @click="emit('update:open', false)">Cancel</Button>
+        <Button variant="outline" size="sm" :disabled="props.busy" @click="emit('update:open', false)">{{ t('common.actions.cancel') }}</Button>
         <Button :variant="props.confirmVariant" size="sm" :disabled="props.busy" data-testid="confirm-action" @click="emit('confirm')">
-          {{ props.confirmLabel }}
+          {{ props.confirmLabel || t('common.actions.delete') }}
         </Button>
       </DialogFooter>
     </DialogContent>

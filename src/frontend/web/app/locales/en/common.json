@@ -37,7 +37,9 @@
       "one": "{count} result",
       "other": "{count} results"
     },
-    "readOnly": "Read only."
+    "readOnly": "Read only.",
+    "nothingToShow": "Nothing to show.",
+    "noHistory": "No history yet."
   },
   "words": {
     "actions": "Actions",

@@ -34,6 +34,10 @@ import type { RouteLocationRaw } from 'vue-router'
 import { useRouter } from 'vue-router'
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-vue-next'
 import { compareValues, groupRows, sortRows, type TableSort } from '~/utils/dataTable'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 export interface DataTableColumn<R = any> {
   key: string
@@ -62,7 +66,7 @@ const props = withDefaults(defineProps<{
   selectedKey?: string | number | null
 }>(), {
   rowKey: 'id', rowTo: null, sort: null, groupBy: null, groupOrder: null,
-  narrow: 'stack', caption: '', empty: 'Nothing to show.', dense: false, selectedKey: null
+  narrow: 'stack', caption: '', empty: '', dense: false, selectedKey: null
 })
 
 const emit = defineEmits<{
@@ -208,7 +212,7 @@ function onRowClick(row: Row, event: MouseEvent) {
       <tbody v-if="rows.length === 0" :class="stacked ? 'max-sm:block' : ''">
         <tr :class="stacked ? 'max-sm:block' : ''">
           <td :colspan="columns.length" class="px-3 py-8 text-center text-sm text-muted-foreground" :class="stacked ? 'max-sm:block' : ''">
-            <slot name="empty">{{ empty }}</slot>
+            <slot name="empty">{{ empty || t('common.state.nothingToShow') }}</slot>
           </td>
         </tr>
       </tbody>

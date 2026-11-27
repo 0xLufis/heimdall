@@ -36,7 +36,9 @@
     "resultCount": {
       "other": "{count} találat"
     },
-    "readOnly": "Csak olvasható."
+    "readOnly": "Csak olvasható.",
+    "nothingToShow": "Nincs megjeleníthető elem.",
+    "noHistory": "Még nincsenek előzmények."
   },
   "words": {
     "actions": "Műveletek",

@@ -14,6 +14,7 @@
 import type { RouteLocationRaw } from 'vue-router'
 import type { StatusTone } from './StatusBadge.vue'
 import { formatDateTime, relativeTimeLabel } from '~/utils/dateFormat'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 export interface TimelineEntry {
   id?: string | number
@@ -26,7 +27,9 @@ export interface TimelineEntry {
   to?: RouteLocationRaw | null
 }
 
-withDefaults(defineProps<{ entries: readonly TimelineEntry[]; empty?: string }>(), { empty: 'No history yet.' })
+withDefaults(defineProps<{ entries: readonly TimelineEntry[]; empty?: string }>(), { empty: '' })
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const MARK: Record<StatusTone, string> = {
   ok: 'bg-emerald-500', warn: 'bg-amber-500', bad: 'bg-rose-500', info: 'bg-sky-500', neutral: 'bg-muted-foreground/50'
@@ -34,7 +37,7 @@ const MARK: Record<StatusTone, string> = {
 </script>
 
 <template>
-  <p v-if="entries.length === 0" class="text-sm text-muted-foreground px-4 py-6 text-center">{{ empty }}</p>
+  <p v-if="entries.length === 0" class="text-sm text-muted-foreground px-4 py-6 text-center">{{ empty || t('common.state.noHistory') }}</p>
   <ol v-else class="relative" data-timeline>
     <li
       v-for="(entry, index) in entries"

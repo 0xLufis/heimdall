@@ -21,6 +21,7 @@
  */
 import type { Component } from 'vue'
 import { ArrowLeft } from 'lucide-vue-next'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 withDefaults(defineProps<{
   title: string
@@ -29,7 +30,9 @@ withDefaults(defineProps<{
   backTo?: string
   backLabel?: string
   testId?: string
-}>(), { subtitle: '', icon: undefined, backTo: '', backLabel: 'Back', testId: 'page-title' })
+}>(), { subtitle: '', icon: undefined, backTo: '', backLabel: '', testId: 'page-title' })
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 </script>
 
 <template>
@@ -41,7 +44,7 @@ withDefaults(defineProps<{
       data-testid="page-back"
     >
       <ArrowLeft class="size-3.5" aria-hidden="true" />
-      <span>{{ backLabel }}</span>
+      <span>{{ backLabel || t('common.actions.back') }}</span>
     </NuxtLink>
     <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
       <div class="min-w-0">
