@@ -19,6 +19,7 @@ import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import { INVITATION_QUERY_PARAM, invitationPath, signInReturningTo, type AcceptedInvitation, type InvitationPreview } from '~/utils/invitations'
 import type { AuthSessionState } from '~/composables/useAuthSession'
 import { useAppI18n } from '~/composables/useAppI18n'
+import { localizedRoleLabel } from '~/utils/roleDisplay'
 
 definePageMeta({
   layout: false
@@ -90,7 +91,7 @@ async function join() {
           {{ t('auth.signUp.existingAccount', { email: invitation.email, organisation: invitation.organizationName || t('auth.signUp.anOrganisation') }) }}
         </p>
         <p v-else-if="state === 'valid' && invitation" class="text-balance text-sm text-muted-foreground" data-testid="signup-invitation-summary">
-          {{ t('auth.signUp.invited', { organisation: invitation.organizationName || t('auth.signUp.anOrganisation'), role: invitation.userRoleLabel }) }}
+          {{ t('auth.signUp.invited', { organisation: invitation.organizationName || t('auth.signUp.anOrganisation'), role: localizedRoleLabel(invitation.userRole) }) }}
         </p>
         <p v-else-if="state === 'invalid'" class="text-balance text-sm text-muted-foreground" role="alert" data-testid="signup-invitation-refusal">{{ refusal }}</p>
         <p v-else class="text-balance text-sm text-muted-foreground" data-testid="signup-no-invitation">
