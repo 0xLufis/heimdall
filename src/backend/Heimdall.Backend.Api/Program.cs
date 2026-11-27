@@ -372,6 +372,8 @@ builder.Services.Configure<MqttOptions>(builder.Configuration.GetSection(MqttOpt
 // Device certificates on the broker's TLS listener and the devices pinned to them (security review r10 C-1).
 builder.Services.AddSingleton<IMqttDeviceAuthenticator, MqttDeviceAuthenticator>();
 builder.Services.AddSingleton<IMqttDeviceCertificateRenewal, MqttDeviceCertificateRenewalService>();
+builder.Services.AddSingleton<Heimdall.Backend.Api.Security.DeviceRequestVerifier>();
+builder.Services.AddSingleton<Heimdall.Backend.Api.Security.AgentRequestAuthenticator>();
 builder.Services.AddSingleton<IMqttBrokerService, MqttBrokerService>();
 builder.Services.AddScoped<ITelemetryIngestionService, TelemetryIngestionService>();
 // Bounds the client PCs created automatically for unknown devices (rate and unassigned count).
@@ -491,6 +493,14 @@ else
 
 // Endpoints of a disabled platform module answer 503 to every caller, before authentication (as the BFF does).
 app.UseMiddleware<ModuleGateMiddleware>();
+
+// An agent call signed with its device key (DeviceRequestSignature) is verified over the exact body bytes after model
+// binding has read them: buffer such bodies so the verifier can read them again.
+app.Use((context, next) =>
+{
+    if (Heimdall.Backend.Api.Security.DeviceRequestVerifier.IsSigned(context.Request)) context.Request.EnableBuffering();
+    return next(context);
+});
 
 app.UseAuthentication();
 // CSRF / cross-site WebSocket hijacking: cookie (and dev administrator) requests must come from an allowed origin.

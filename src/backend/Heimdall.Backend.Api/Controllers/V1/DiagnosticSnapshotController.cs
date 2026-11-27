@@ -44,34 +44,32 @@ public partial class DiagnosticSnapshotController : ControllerBase
     private readonly IControllerRepository _repository;
     private readonly ILogger<DiagnosticSnapshotController> _logger;
     private readonly BackendFeatureFlags _featureFlags;
-    private readonly IConfiguration? _configuration;
-    private readonly IHostEnvironment? _environment;
+    private readonly AgentRequestAuthenticator _agentAuthentication;
 
+    /// <param name="agentAuthentication">
+    /// Device signatures and the shared-key rules of the agent endpoints; built from <paramref name="configuration"/> and
+    /// <paramref name="environment"/> when not injected (then signed calls are refused and no device counts as pinned).
+    /// </param>
     public DiagnosticSnapshotController(
         IControllerRepository repository,
         ILogger<DiagnosticSnapshotController> logger,
         BackendFeatureFlags? featureFlags = null,
         IConfiguration? configuration = null,
-        IHostEnvironment? environment = null)
+        IHostEnvironment? environment = null,
+        AgentRequestAuthenticator? agentAuthentication = null)
     {
         _repository = repository;
         _logger = logger;
         _featureFlags = featureFlags ?? new BackendFeatureFlags { EnableDevFeatures = true, EnableDebugFeatures = true };
-        _configuration = configuration;
-        _environment = environment;
+        _agentAuthentication = agentAuthentication ?? new AgentRequestAuthenticator(configuration, environment);
     }
-
-    /// <summary>Agent-to-backend HTTP calls carry <c>HEIMDALL_AGENT_KEY</c> in <see cref="AgentCredentials.HttpHeaderName"/> (same policy as MQTT).</summary>
-    private bool IsAuthenticatedAgent(string? presentedKey)
-        => AgentKeyPolicy.IsAccepted(
-            _configuration?[AgentCredentials.KeyEnvironmentVariable],
-            presentedKey,
-            _environment?.IsDevelopmentOrTest() ?? false);
 
     /// <summary>
     /// Stores a post-mortem crash report an edge agent delivers after it restarts (<see cref="AgentCrashReport"/>,
-    /// plus a Critical agent event) for the client PC whose machine identifier it names. Requires the agent key
-    /// header (401). A report without a machine identifier is refused with 400 (the agent sets it aside); one whose
+    /// plus a Critical agent event) for the client PC whose machine identifier it names. Requires a device signature
+    /// (<see cref="DeviceRequestSignature"/>; the device is the certificate's, a report naming another one is refused with
+    /// 403) or the agent key header (<see cref="AgentRequestAuthenticator"/>: refused for a device pinned to its certificate
+    /// and in <c>CertificateOnly</c>), else 401. A report without a machine identifier is refused with 400 (the agent sets it aside); one whose
     /// identifier matches no client PC with 404, storing nothing: the agent keeps it and sends it again, so a crash
     /// before the agent's first report is stored once that report has registered the client PC.
     /// </summary>
@@ -84,11 +82,14 @@ public partial class DiagnosticSnapshotController : ControllerBase
         [FromBody] Heimdall.Contracts.Diagnostics.CrashTelemetryReportDto report,
         [FromHeader(Name = AgentCredentials.HttpHeaderName)] string? agentKey)
     {
-        if (!IsAuthenticatedAgent(agentKey))
+        var caller = await _agentAuthentication.AuthenticateAsync(HttpContext, agentKey, report.MachineIdentifier, HttpContext?.RequestAborted ?? default);
+        if (caller.Refusal is { } refused)
         {
-            _logger.LogWarning("Rejected crash telemetry for {MachineId} ({Hostname}): missing or invalid agent key.", report.MachineIdentifier, report.Hostname);
-            return Unauthorized(new ApiError(ErrorCode.InvalidAgentKey, "A valid agent key is required."));
+            _logger.LogWarning("Rejected crash telemetry for {MachineId} ({Hostname}): {Reason}", report.MachineIdentifier, report.Hostname, caller.Error?.Message);
+            return refused;
         }
+        // A signed call's device is its certificate's, whatever the body says.
+        if (caller.Credential == AgentCredential.DeviceCertificate) report.MachineIdentifier = caller.MachineIdentifier!;
         if (string.IsNullOrWhiteSpace(report.MachineIdentifier))
         {
             return BadRequest(new ApiError(ErrorCode.MissingRequiredField, "machineIdentifier is required: a crash report is stored for the client PC it names."));
@@ -149,20 +150,20 @@ public partial class DiagnosticSnapshotController : ControllerBase
     }
 
     /// <summary>
-    /// Ingests real-time production recipe and configuration drift/change events from edge daemons.
+    /// Ingests real-time production recipe and configuration drift/change events from edge daemons. Authenticated like
+    /// crash telemetry (device signature, or the agent key under the shared-key rules).
     /// </summary>
     [HttpPost("recipe-changed")]
     [AllowAnonymous]
     [PlatformModule(PlatformModuleId.Core, AgentOutboxReason)]
     [EnableRateLimiting(RateLimitPolicies.Reports)]
-    public IActionResult IngestRecipeChangeEvent(
+    public async Task<IActionResult> IngestRecipeChangeEvent(
         [FromBody] Heimdall.Contracts.Diagnostics.RecipeChangedEventDto changeEvent,
         [FromHeader(Name = AgentCredentials.HttpHeaderName)] string? agentKey)
     {
-        if (!IsAuthenticatedAgent(agentKey))
-        {
-            return Unauthorized(new ApiError(ErrorCode.InvalidAgentKey, "A valid agent key is required."));
-        }
+        var caller = await _agentAuthentication.AuthenticateAsync(HttpContext, agentKey, changeEvent.MachineIdentifier, HttpContext?.RequestAborted ?? default);
+        if (caller.Refusal is { } refused) return refused;
+        if (caller.Credential == AgentCredential.DeviceCertificate) changeEvent.MachineIdentifier = caller.MachineIdentifier!;
         if (this.ReporterLimitExceeded(ReporterCategories.RecipeChange, changeEvent.MachineIdentifier) is { } limited) return limited;
 
         _logger.LogInformation(

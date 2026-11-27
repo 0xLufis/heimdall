@@ -19,8 +19,8 @@ public class AnonymousEndpointAuditTests : IClassFixture<CustomWebApplicationFac
     private static readonly Dictionary<string, string> AnonymousAllowList = new()
     {
         ["CopiaController.HandleWebhook"] = "HMAC signature (COPIA_WEBHOOK_SECRET), 503 when unset outside Development / Test",
-        ["DiagnosticSnapshotController.IngestCrashTelemetry"] = "agent key (AgentKeyPolicy)",
-        ["DiagnosticSnapshotController.IngestRecipeChangeEvent"] = "agent key (AgentKeyPolicy)",
+        ["DiagnosticSnapshotController.IngestCrashTelemetry"] = "device signature or agent key (AgentRequestAuthenticator)",
+        ["DiagnosticSnapshotController.IngestRecipeChangeEvent"] = "device signature or agent key (AgentRequestAuthenticator)",
         ["CertificateManagementController.GetTrustBundle"] = "public CA certificates",
         ["CertificateManagementController.GetCrl"] = "public certificate revocation list",
         ["CertificateManagementController.Ocsp"] = "public OCSP responder (CA-signed answers)",
@@ -28,7 +28,7 @@ public class AnonymousEndpointAuditTests : IClassFixture<CustomWebApplicationFac
         ["PkiWorkstationController.ResolveWorkstation"] = "BFF service key",
         ["TerminalTicketController.Create"] = "BFF service key",
         ["TerminalStationController.Get"] = "BFF service key (+ workstation identity, bound stations only)",
-        ["MaintenanceTicketController.CreateMachineRaisedTicket"] = "agent key or BFF service key",
+        ["MaintenanceTicketController.CreateMachineRaisedTicket"] = "device signature, agent key or BFF service key",
         ["TaskTrackerWebhookController.Receive"] = "per-connection webhook secret (HMAC-SHA256 signature or token), refused without one in every environment",
     };
 

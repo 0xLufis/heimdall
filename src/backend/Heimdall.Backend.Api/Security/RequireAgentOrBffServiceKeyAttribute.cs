@@ -17,7 +17,10 @@ public enum MachineCallerDecision
     /// <summary>Outside Development / Test neither key is configured: nobody can call (fail closed).</summary>
     NotConfigured,
     /// <summary>Development / Test only: no key header at all (the agent policy's bypass); acts like the BFF.</summary>
-    DevelopmentBypass
+    DevelopmentBypass,
+
+    /// <summary>A valid device signature (<see cref="DeviceRequestSignature"/>): the device is the certificate's.</summary>
+    Device
 }
 
 /// <summary>
@@ -31,9 +34,16 @@ public static class MachineCallerKeys
     /// <summary><c>HttpContext.Items</c> key holding the <see cref="MachineCallerDecision"/> of an admitted call.</summary>
     public const string DecisionItemKey = "heimdall.machineCaller";
 
+    /// <summary><c>HttpContext.Items</c> key holding the verified device of a <see cref="MachineCallerDecision.Device"/> call.</summary>
+    public const string DeviceItemKey = "heimdall.machineCaller.device";
+
     /// <summary>The decision <see cref="RequireAgentOrBffServiceKeyAttribute"/> admitted the request with, if any.</summary>
     public static MachineCallerDecision? Of(HttpContext? http) =>
         http?.Items.TryGetValue(DecisionItemKey, out var value) == true && value is MachineCallerDecision decision ? decision : null;
+
+    /// <summary>The device a <see cref="MachineCallerDecision.Device"/> call proved with its certificate.</summary>
+    public static string? DeviceOf(HttpContext? http) =>
+        http?.Items.TryGetValue(DeviceItemKey, out var value) == true ? value as string : null;
 
     /// <summary>Decides the caller kind from the configured and presented secrets.</summary>
     public static MachineCallerDecision Decide(
@@ -69,17 +79,36 @@ public static class MachineCallerKeys
 }
 
 /// <summary>
-/// Requires the agent key (<see cref="AgentCredentials.HttpHeaderName"/>) or the BFF service key
-/// (<see cref="BffServiceKey.HeaderName"/>) on an <c>[AllowAnonymous]</c> machine endpoint. Answers 401
-/// for a wrong or missing key and 503 when neither secret is configured outside Development / Test.
+/// Requires a device signature (<see cref="DeviceRequestSignature"/>, judged alone when present), the agent key
+/// (<see cref="AgentCredentials.HttpHeaderName"/>) or the BFF service key (<see cref="BffServiceKey.HeaderName"/>) on an
+/// <c>[AllowAnonymous]</c> machine endpoint. Answers 401 for a wrong or missing credential and 503 when neither secret is
+/// configured outside Development / Test. In <c>MQTT_DEVICE_AUTHENTICATION=CertificateOnly</c> the agent key (and the
+/// Development bypass) is refused; the endpoint checks a shared-key caller's claimed device against the pin table itself
+/// (<see cref="AgentRequestAuthenticator.SharedKeyCallerAsync"/>), since the claim may be in the body.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
-public sealed class RequireAgentOrBffServiceKeyAttribute : Attribute, IAuthorizationFilter
+public sealed class RequireAgentOrBffServiceKeyAttribute : Attribute, IAsyncAuthorizationFilter
 {
-    public void OnAuthorization(AuthorizationFilterContext context)
+    public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
     {
         var http = context.HttpContext;
         var services = http.RequestServices;
+        var agents = services.GetService<AgentRequestAuthenticator>();
+        if (DeviceRequestVerifier.IsSigned(http.Request))
+        {
+            var signed = agents == null
+                ? AgentCallerResult.Refuse(StatusCodes.Status401Unauthorized, ErrorCode.InvalidAgentKey, "Device signatures are not available in this backend.")
+                : await agents.VerifySignedAsync(http, http.Request.Headers[AgentCredentials.MachineIdentifierHeaderName].FirstOrDefault(), http.RequestAborted);
+            if (signed.Admitted)
+            {
+                http.Items[MachineCallerKeys.DecisionItemKey] = MachineCallerDecision.Device;
+                http.Items[MachineCallerKeys.DeviceItemKey] = signed.MachineIdentifier;
+                return;
+            }
+            context.Result = signed.Refusal;
+            return;
+        }
+
         var configuration = services.GetService<IConfiguration>();
         var environment = services.GetService<IHostEnvironment>();
         var decision = MachineCallerKeys.Decide(
@@ -88,6 +117,13 @@ public sealed class RequireAgentOrBffServiceKeyAttribute : Attribute, IAuthoriza
             configuration?[BffServiceKey.EnvironmentVariable],
             http.Request.Headers[BffServiceKey.HeaderName].FirstOrDefault(),
             environment?.IsDevelopmentOrTest() ?? false);
+        if (decision is MachineCallerDecision.Agent or MachineCallerDecision.DevelopmentBypass
+            && agents?.Mode == Heimdall.Contracts.Mqtt.MqttDeviceAuthenticationMode.CertificateOnly)
+        {
+            var refusal = await agents.SharedKeyCallerAsync(AgentCredential.SharedKey, null, http.RequestAborted);
+            context.Result = refusal.Refusal;
+            return;
+        }
         if (decision is MachineCallerDecision.Agent or MachineCallerDecision.BffService or MachineCallerDecision.DevelopmentBypass)
         {
             http.Items[MachineCallerKeys.DecisionItemKey] = decision;

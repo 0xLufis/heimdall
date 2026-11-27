@@ -109,9 +109,10 @@ public class MaintenanceTicketController : ControllerBase
 
     /// <summary>
     /// A machine (edge agent, PLC gateway, fleet simulator) or the BFF raises a ticket for a fault condition;
-    /// no user session, but the agent key (<c>X-Heimdall-Agent-Key</c>) or the BFF service key is required.
-    /// With the agent key the caller names its device in <c>X-Heimdall-Machine-Identifier</c> and the station
-    /// must be bound to that device (station controller); the BFF checked the session's visibility of the
+    /// no user session, but a device signature, the agent key (<c>X-Heimdall-Agent-Key</c>) or the BFF service key is
+    /// required. A signed call's device is its certificate's; with the agent key the caller names its device in
+    /// <c>X-Heimdall-Machine-Identifier</c> (refused when that device is pinned to its certificate). Either way the
+    /// station must be bound to that device (station controller); the BFF checked the session's visibility of the
     /// station itself. The answer carries only the ticket id and number.
     /// </summary>
     [HttpPost("machine-raised")]
@@ -122,9 +123,19 @@ public class MaintenanceTicketController : ControllerBase
         [FromBody] MachineRaisedTicketRequestDto request,
         [FromServices] IMachineRaisedTicketService machineRaisedService)
     {
-        if (Heimdall.Backend.Api.Security.MachineCallerKeys.Of(HttpContext) == Heimdall.Backend.Api.Security.MachineCallerDecision.Agent)
+        var machineCaller = Heimdall.Backend.Api.Security.MachineCallerKeys.Of(HttpContext);
+        if (machineCaller == Heimdall.Backend.Api.Security.MachineCallerDecision.Device)
         {
-            var refusal = await RefuseUnboundStationAsync(request.MachineId);
+            var refusal = await RefuseUnboundStationAsync(request.MachineId, Heimdall.Backend.Api.Security.MachineCallerKeys.DeviceOf(HttpContext));
+            if (refusal != null) return refusal;
+        }
+        else if (machineCaller == Heimdall.Backend.Api.Security.MachineCallerDecision.Agent)
+        {
+            var claimed = HttpContext.Request.Headers[AgentCredentials.MachineIdentifierHeaderName].FirstOrDefault()?.Trim();
+            if (HttpContext.RequestServices.GetService<Heimdall.Backend.Api.Security.AgentRequestAuthenticator>() is { } agents
+                && (await agents.SharedKeyCallerAsync(Heimdall.Backend.Api.Security.AgentCredential.SharedKey, claimed, HttpContext.RequestAborted)).Refusal is ActionResult pinned)
+                return pinned;
+            var refusal = await RefuseUnboundStationAsync(request.MachineId, claimed);
             if (refusal != null) return refusal;
         }
         // A PLC or gateway that raises tickets in a loop is cut off per station, whoever relays it.
@@ -161,12 +172,12 @@ public class MaintenanceTicketController : ControllerBase
     }
 
     /// <summary>
-    /// An agent-key caller may raise tickets only for a station bound to its own device: 400 without
-    /// <c>X-Heimdall-Machine-Identifier</c>, 403 when no station controller links that device to the station.
+    /// An agent (signed or with the agent key) may raise tickets only for a station bound to its own device: 400 without
+    /// a device (<c>X-Heimdall-Machine-Identifier</c> with the agent key), 403 when no station controller links that
+    /// device to the station.
     /// </summary>
-    private async Task<ActionResult?> RefuseUnboundStationAsync(Guid stationId)
+    private async Task<ActionResult?> RefuseUnboundStationAsync(Guid stationId, string? machineIdentifier)
     {
-        var machineIdentifier = HttpContext.Request.Headers[AgentCredentials.MachineIdentifierHeaderName].FirstOrDefault()?.Trim();
         if (string.IsNullOrEmpty(machineIdentifier))
         {
             return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput,
