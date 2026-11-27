@@ -512,6 +512,76 @@ public class MqttDeviceCertificateBrokerTests
         Assert.False(withoutBroker.ValidateCallerAuthentication(fixture.Broker.InternalClientPassword));
     }
 
+    /// <summary>
+    /// The real authenticator, except that the first <see cref="IsPinnedAsync"/> waits for the test: it holds a shared-key
+    /// connect between reading "not pinned" and registering its session.
+    /// </summary>
+    private sealed class GatedPinReads(IMqttDeviceAuthenticator inner) : IMqttDeviceAuthenticator
+    {
+        public TaskCompletionSource PinRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _reads;
+
+        public async Task<bool> IsPinnedAsync(string machineIdentifier, CancellationToken cancellationToken = default)
+        {
+            var pinned = await inner.IsPinnedAsync(machineIdentifier, cancellationToken);
+            if (Interlocked.Increment(ref _reads) == 1)
+            {
+                PinRead.TrySetResult();
+                await Release.Task;
+            }
+            return pinned;
+        }
+
+        public Task<X509Certificate2> GetServerCertificateAsync(CancellationToken cancellationToken = default) => inner.GetServerCertificateAsync(cancellationToken);
+        public Task RefreshTrustAsync(CancellationToken cancellationToken = default) => inner.RefreshTrustAsync(cancellationToken);
+        public bool IsTrustedClientCertificate(X509Certificate2 certificate, IEnumerable<X509Certificate2>? intermediates, out string? reason) =>
+            inner.IsTrustedClientCertificate(certificate, intermediates, out reason);
+        public Task<MqttDeviceCertificateCheck> CheckCertificateAsync(X509Certificate2 certificate, CancellationToken cancellationToken = default) =>
+            inner.CheckCertificateAsync(certificate, cancellationToken);
+        public bool IsPinnedCached(string machineIdentifier) => inner.IsPinnedCached(machineIdentifier);
+        public Task PinAsync(string machineIdentifier, string thumbprint, CancellationToken cancellationToken = default) => inner.PinAsync(machineIdentifier, thumbprint, cancellationToken);
+        public Task LoadPinsAsync(CancellationToken cancellationToken = default) => inner.LoadPinsAsync(cancellationToken);
+        public Task<MqttDevicePinCounts> CountAsync(CancellationToken cancellationToken = default) => inner.CountAsync(cancellationToken);
+    }
+
+    [Fact]
+    public async Task SharedKeyConnect_ThatReadTheDeviceUnpinned_IsRefused_WhenACertificateConnectPinnedItMeanwhile()
+    {
+        // Deterministic replay of the race closed in c1da1c02: the shared-key connect reads "not pinned", the certificate
+        // connect of the same device pins it and closes its shared-key sessions (none registered yet), then the shared-key
+        // connect continues. It must refuse itself instead of registering a session the pin no longer allows.
+        await using var started = await StartAsync();
+        var gated = new GatedPinReads(started.Authenticator);
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["HEIMDALL_AGENT_KEY"] = AgentKey,
+            ["MQTT_TLS_HOSTNAMES"] = "localhost",
+        }).Build();
+        await using var broker = new MqttBrokerService(NullLogger<MqttBrokerService>.Instance,
+            Options.Create(new MqttOptions { EmbeddedBrokerEnabled = true, EmbeddedBrokerPort = FreeTcpPort(), TlsPort = FreeTcpPort() }), configuration,
+            new HostingEnvironment { EnvironmentName = "Production" }, gated);
+        await broker.StartAsync();
+        var fixture = new Fixture { Broker = broker, Pki = started.Pki, Db = started.Db, Authenticator = started.Authenticator, Services = started.Services };
+        await AddPcAsync(fixture, "HW-RACE");
+        using var certificate = await IssueAsync(fixture, "HW-RACE");
+
+        var sharedKeyConnect = ConnectAsync(fixture, MqttUserNames.AgentUserName("HW-RACE"), AgentKey);
+        await gated.PinRead.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var (device, deviceResult) = await ConnectAsync(fixture, null, null, certificate, tls: true);
+        using var _ = device;
+        Assert.Equal(MqttClientConnectResultCode.Success, deviceResult);
+        Assert.True(started.Authenticator.IsPinnedCached("HW-RACE"));
+
+        gated.Release.SetResult();
+        var (keyed, keyedResult) = await sharedKeyConnect.WaitAsync(TimeSpan.FromSeconds(10));
+        using var __ = keyed;
+        Assert.Equal(MqttClientConnectResultCode.NotAuthorized, keyedResult);
+        Assert.Equal(0, broker.DeviceAuthenticationStatus.SharedKeySessions);
+        Assert.True(device.IsConnected);
+    }
+
     private sealed class PostgresFactory(Npgsql.NpgsqlDataSource dataSource) : IDbContextFactory<AppDbContext>
     {
         public AppDbContext CreateDbContext() => ScratchPostgresDatabase.Context(dataSource);
