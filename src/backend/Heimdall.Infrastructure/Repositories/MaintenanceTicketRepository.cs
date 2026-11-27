@@ -448,14 +448,22 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
 
         var now = DateTimeOffset.UtcNow;
         existing.QrScannedAt = now;
-        existing.StartedAt = now;
-        existing.Status = "InProgress";
+        // The rule of a status change to InProgress (UpdateStatusAsync): the first start and its reaction time stay
+        // (a second technician taking over by QR code does not restart the KPI), ResolvedAt stays as it is, and the
+        // transition is recorded.
+        var previousStatus = existing.Status;
+        existing.Status = TicketStatuses.InProgress;
+        if (!string.Equals(previousStatus, TicketStatuses.InProgress, StringComparison.Ordinal))
+        {
+            TicketAuditTrail.AppendChange(existing, ActorOf(acknowledgedBy, technician), "status", previousStatus, TicketStatuses.InProgress, "Picked up by QR code", now);
+        }
+        existing.StartedAt ??= now;
+        existing.ReactionTimeMinutes ??= (existing.StartedAt.Value - existing.CreatedAt).TotalMinutes;
         if (!string.IsNullOrWhiteSpace(technician))
         {
             existing.AssignedTo = technician;
             existing.ReservedBy = technician;
         }
-        existing.ReactionTimeMinutes = (now - existing.CreatedAt).TotalMinutes;
         if (!string.IsNullOrWhiteSpace(acknowledgedBy))
         {
             TicketEscalationAcknowledgement.Apply(existing, acknowledgedBy, now, pickedUp: true);
@@ -586,6 +594,10 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         await _context.SaveChangesAsync();
         return await WithCommentsAsync(existing);
     }
+
+    /// <summary>The author of a reserve or QR pick-up entry: the person acting, else the named technician.</summary>
+    private static string ActorOf(string? acknowledgedBy, string? technician) =>
+        !string.IsNullOrWhiteSpace(acknowledgedBy) ? acknowledgedBy : !string.IsNullOrWhiteSpace(technician) ? technician : "unknown";
 
     /// <summary>" (reported by X)" when <paramref name="other"/> is known and differs from <paramref name="actor"/>.</summary>
     private static string ReportedBySuffix(string? other, string actor, string verb = "reported by")

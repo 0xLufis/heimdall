@@ -455,7 +455,7 @@ Reserves a ticket for a technician before commencing physical work.
 
 #### `POST /api/v1/tickets/{id}/qr-pickup`
 
-Directly picks up a ticket at the physical machine via action QR scan, timestamping reaction time.
+Directly picks up a ticket at the physical machine via action QR scan, timestamping reaction time. It follows the rule of `PATCH .../status` to `InProgress`: `startedAt` and `reactionTimeMinutes` are set only on the first start (a technician taking over a ticket already in progress does not restart the reaction-time KPI), `resolvedAt` of a `Resolved` ticket stays as it is, and a status change is recorded in `changeHistory` (note `Picked up by QR code`, the caller as author). `qrScannedAt` is the time of the latest scan.
 
 * **Request Body**:
 

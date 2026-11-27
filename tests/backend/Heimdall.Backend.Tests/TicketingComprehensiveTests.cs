@@ -221,6 +221,39 @@ public class TicketingComprehensiveTests
         Assert.True(updated.ReactionTimeMinutes >= 11.9);
     }
 
+    /// <summary>
+    /// A QR pick-up of a ticket already in progress (a second technician taking over) keeps the first start and its
+    /// reaction time; one of a Resolved ticket reopens it like a status change (ResolvedAt kept) and records it.
+    /// </summary>
+    [Fact]
+    public async Task QrPickupTicket_KeepsTheFirstStart_AndRecordsTheStatusChange()
+    {
+        var started = DateTimeOffset.UtcNow.AddMinutes(-115);
+        var inProgress = await _repository.CreateAsync(new MaintenanceTicket { Title = "Taken over", Status = "Open", CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-120) });
+        var resolvedAt = DateTimeOffset.UtcNow.AddMinutes(-10);
+        var resolved = await _repository.CreateAsync(new MaintenanceTicket { Title = "Came back", Status = "Open", CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-60) });
+        foreach (var t in await _context.MaintenanceTickets.ToListAsync())
+        {
+            if (t.Id == inProgress.Id) (t.Status, t.StartedAt, t.ReactionTimeMinutes) = ("InProgress", started, 5);
+            else (t.Status, t.StartedAt, t.ReactionTimeMinutes, t.ResolvedAt) = ("Resolved", started, 5, resolvedAt);
+        }
+        await _context.SaveChangesAsync();
+
+        Assert.IsType<OkObjectResult>(await _controller.QrPickupTicket(inProgress.Id, new QrPickupRequest(null!)));
+        Assert.IsType<OkObjectResult>(await _controller.QrPickupTicket(resolved.Id, new QrPickupRequest(null!)));
+
+        var a = await _context.MaintenanceTickets.AsNoTracking().SingleAsync(t => t.Id == inProgress.Id);
+        Assert.Equal((started, 5d), (a.StartedAt!.Value, a.ReactionTimeMinutes!.Value));
+        Assert.NotNull(a.QrScannedAt);
+        Assert.True(string.IsNullOrEmpty(a.ChangeHistory) || !a.ChangeHistory.Contains("\"status\""));
+
+        var b = await _context.MaintenanceTickets.AsNoTracking().SingleAsync(t => t.Id == resolved.Id);
+        Assert.Equal(("InProgress", started, 5d, resolvedAt), (b.Status, b.StartedAt!.Value, b.ReactionTimeMinutes!.Value, b.ResolvedAt!.Value));
+        using var history = System.Text.Json.JsonDocument.Parse(b.ChangeHistory!);
+        var entry = Assert.Single(history.RootElement.EnumerateArray(), e => e.GetProperty("field").GetString() == "status");
+        Assert.Equal(("Resolved", "InProgress"), (entry.GetProperty("oldValue").GetString(), entry.GetProperty("newValue").GetString()));
+    }
+
     [Fact]
     public async Task StoppageStats_CalculatesWeeklyStoppageAndDepartmentBreakdown()
     {
