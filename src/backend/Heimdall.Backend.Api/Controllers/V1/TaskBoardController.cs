@@ -105,9 +105,14 @@ public sealed class TaskBoardController : ControllerBase
         var scope = TenantScopeMiddleware.RequestScope(HttpContext);
         // A tenant caller's task belongs to its organization. A platform administrator's task belongs to the
         // session's active organization, so tickets of that organization can link it; without one it is a shared
-        // task. Never a client header: the browser calls this directly.
-        var organization = scope == TenantScopeMiddleware.NoOrganizationSentinel ? null
-            : scope ?? TenantScopeMiddleware.SessionOrganization(User);
+        // task. Never a client header: the browser calls this directly. A user without an organisation creates
+        // nothing, as on every other create path: its task would be a shared one that no tenant may change.
+        if (scope == TenantScopeMiddleware.NoOrganizationSentinel)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ApiError(ErrorCode.AccessDenied,
+                "Your account has no organisation; tasks cannot be created for it.", null));
+        }
+        var organization = scope ?? TenantScopeMiddleware.SessionOrganization(User);
         var draft = new TaskBoardDraft
         {
             Title = request.Title ?? string.Empty,

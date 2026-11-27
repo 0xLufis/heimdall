@@ -64,6 +64,46 @@ public class MassAssignmentRound2Tests
     }
 
     /// <summary>
+    /// A user without an organisation creates no ticket: it used to become a shared row (no organisation) that every
+    /// tenant's list and line-stop KPI counted and no tenant could close.
+    /// </summary>
+    [Fact]
+    public async Task Ticket_OfAUserWithoutOrganisation_IsRefused()
+    {
+        var factory = TestSupport.NewFactory("ticket-orphan");
+        await using var db = factory.CreateDbContext();
+        db.CurrentOrganizationId = TenantScopeMiddleware.NoOrganizationSentinel;
+        var controller = new MaintenanceTicketController(new MaintenanceTicketRepository(db), new TestHubContext(), new FakeMemoryCacheService(), factory)
+        {
+            ControllerContext = new ControllerContext { HttpContext = Request(TenantScopeMiddleware.NoOrganizationSentinel, "u-orphan") }
+        };
+        var body = TestSupport.Body<CreateTicketRequest>(new MaintenanceTicket { Title = "x", IsLineStop = true, LineStopDurationMinutes = 50000 });
+        var refused = Assert.IsType<ObjectResult>((await controller.CreateTicket(body)).Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+        await using var check = factory.CreateDbContext();
+        Assert.Empty(await check.MaintenanceTickets.ToListAsync());
+    }
+
+    /// <summary>A user without an organisation creates no task board task (it used to become a shared task).</summary>
+    [Fact]
+    public async Task Task_OfAUserWithoutOrganisation_IsRefused()
+    {
+        var factory = TestSupport.NewFactory("task-orphan");
+        await using var db = factory.CreateDbContext();
+        db.CurrentOrganizationId = TenantScopeMiddleware.NoOrganizationSentinel;
+        var links = new Heimdall.Backend.Api.Services.TaskTracking.TicketTaskLinkService(db, new MaintenanceTicketRepository(db),
+            new Heimdall.Backend.Api.Services.TaskTracking.ITaskTrackerProvider[] { new Heimdall.Backend.Api.Services.TaskTracking.HeimdallTaskBoardProvider(db) });
+        var controller = new TaskBoardController(db, links)
+        {
+            ControllerContext = new ControllerContext { HttpContext = Request(TenantScopeMiddleware.NoOrganizationSentinel, "u-orphan") }
+        };
+        var refused = Assert.IsType<ObjectResult>((await controller.Create(new UpsertTaskBoardTaskRequest { Title = "x" }, default)).Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+        await using var check = factory.CreateDbContext();
+        Assert.Empty(await check.TaskBoardTasks.ToListAsync());
+    }
+
+    /// <summary>
     /// The create body is bound to the entity type; only the intake fields may reach the database. Children,
     /// installation links into another tenant, navigation objects, metadata, external id and equipment status
     /// are ignored, and the opening stock is booked in the ledger.

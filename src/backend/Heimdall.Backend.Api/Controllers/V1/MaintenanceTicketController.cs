@@ -231,11 +231,18 @@ public class MaintenanceTicketController : ControllerBase
     private async Task<ActionResult<MaintenanceTicket>> CreateTicketCoreAsync(MaintenanceTicket ticket)
     {
         // A tenant caller's ticket belongs to its organization, whatever the body says; only platform
-        // administrators (unscoped) choose another one.
+        // administrators (unscoped) choose another one. A user without an organisation creates nothing, as on every
+        // other create path (TenantWriteScope.OwnerForNewRow): its ticket would be a shared row that every tenant
+        // sees and none may change.
         var scope = Heimdall.Backend.Api.Security.TenantScopeMiddleware.RequestScope(HttpContext);
+        if (scope == Heimdall.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.AccessDenied,
+                "Your account has no organisation; tickets cannot be created for it."));
+        }
         if (scope != null)
         {
-            ticket.OrganizationId = scope == Heimdall.Backend.Api.Security.TenantScopeMiddleware.NoOrganizationSentinel ? null : scope;
+            ticket.OrganizationId = scope;
         }
         else if (_dbContextFactory != null && ticket.MachineId != null)
         {
