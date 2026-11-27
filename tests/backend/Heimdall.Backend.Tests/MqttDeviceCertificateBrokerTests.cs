@@ -53,7 +53,7 @@ public class MqttDeviceCertificateBrokerTests
     {
         public required MqttBrokerService Broker { get; init; }
         public required PkiService Pki { get; init; }
-        public required PkiTrustAndMappingTests.Factory Db { get; init; }
+        public required IDbContextFactory<AppDbContext> Db { get; init; }
         public required MqttDeviceAuthenticator Authenticator { get; init; }
         public required ServiceProvider Services { get; init; }
 
@@ -65,7 +65,8 @@ public class MqttDeviceCertificateBrokerTests
         }
     }
 
-    private static async Task<Fixture> StartAsync(MqttDeviceAuthenticationMode mode = MqttDeviceAuthenticationMode.CertificateOrSharedKey)
+    private static async Task<Fixture> StartAsync(MqttDeviceAuthenticationMode mode = MqttDeviceAuthenticationMode.CertificateOrSharedKey,
+        IDbContextFactory<AppDbContext>? database = null)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -73,7 +74,7 @@ public class MqttDeviceCertificateBrokerTests
             ["MQTT_TLS_HOSTNAMES"] = "localhost",
             ["MQTT_DEVICE_AUTHENTICATION"] = mode.ToString(),
         }).Build();
-        var db = new PkiTrustAndMappingTests.Factory();
+        var db = database ?? new PkiTrustAndMappingTests.Factory();
         var services = new ServiceCollection();
         services.AddSingleton<IDbContextFactory<AppDbContext>>(db);
         services.AddScoped(_ => new PkiService(db, NullLogger<PkiService>.Instance, configuration));
@@ -481,6 +482,37 @@ public class MqttDeviceCertificateBrokerTests
         {
             if (Directory.Exists(state)) Directory.Delete(state, recursive: true);
         }
+    }
+
+    private sealed class PostgresFactory(Npgsql.NpgsqlDataSource dataSource) : IDbContextFactory<AppDbContext>
+    {
+        public AppDbContext CreateDbContext() => ScratchPostgresDatabase.Context(dataSource);
+    }
+
+    [PostgresFact]
+    public async Task OnPostgres_CertificateConnectPins_SharedKeyIsRefused_AndTheCountsTranslate()
+    {
+        await using var scratch = await ScratchPostgresDatabase.CreateAsync("mqtt_pins", applyMigrations: true);
+        await using var dataSource = scratch.BackendDataSource();
+        await using var fixture = await StartAsync(database: new PostgresFactory(dataSource));
+        await AddPcAsync(fixture, "HW-PG");
+        await using (var db = fixture.Db.CreateDbContext())
+        {
+            var other = new ClientPc { Id = Guid.NewGuid(), Name = "HW-PG-2", MachineIdentifier = "HW-PG-2", MacAddress = "00:00:00:00:99:02", LastOnline = DateTimeOffset.UtcNow };
+            db.ClientPcs.Add(other);
+            await db.SaveChangesAsync();
+        }
+        using var certificate = await IssueAsync(fixture, "HW-PG");
+
+        var (agent, result) = await ConnectAsync(fixture, null, null, certificate, tls: true);
+        using var _ = agent;
+        Assert.Equal(MqttClientConnectResultCode.Success, result);
+        var (keyed, keyedResult) = await ConnectAsync(fixture, MqttUserNames.AgentUserName("HW-PG"), AgentKey);
+        using var __ = keyed;
+        Assert.Equal(MqttClientConnectResultCode.NotAuthorized, keyedResult);
+        Assert.True(await fixture.Authenticator.IsPinnedAsync("HW-PG"));
+        // HW-PG-2 was online recently and never used a certificate: still on the shared key.
+        Assert.Equal(new MqttDevicePinCounts(1, 1, 30), await fixture.Authenticator.CountAsync());
     }
 
     private static X509Certificate2 DeviceLeaf(X509Certificate2 issuer, string machineIdentifier, DateTimeOffset notBefore, DateTimeOffset notAfter)
