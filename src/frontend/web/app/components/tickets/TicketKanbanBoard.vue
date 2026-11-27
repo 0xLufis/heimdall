@@ -27,7 +27,7 @@ import {
 } from 'lucide-vue-next'
 import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.vue'
 import EscalationLevelChip from '~/components/escalations/EscalationLevelChip.vue'
-import type { TicketEscalationState } from '~/utils/escalationMatrix'
+import { localizedStoredTargetLabel, type TicketEscalationState } from '~/utils/escalationMatrix'
 import {
   ANDON_STYLES,
   getAndonColorForStatus,
@@ -548,7 +548,7 @@ function confirmDeescalate() {
                     :acknowledged-by="ticket.escalationAcknowledgedBy"
                     :acknowledged-at="ticket.escalationAcknowledgedAt"
                   />
-                  <span class="truncate font-semibold">{{ ticket.escalationTarget || ticket.escalationReason || t('tickets.kanban.escalated') }}</span>
+                  <span class="truncate font-semibold">{{ localizedStoredTargetLabel(ticket.escalationTarget) || ticket.escalationReason || t('tickets.kanban.escalated') }}</span>
                 </div>
                 <button
                   v-if="!cardReadOnly(ticket)"

@@ -9,7 +9,7 @@ import EscalationLadder from '~/components/escalations/EscalationLadder.vue'
 import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.vue'
 import { asFetchError, backendErrorMessage } from '~/utils/fetchError'
 import {
-  acknowledgementText, countdown, durationSince, escalationActorLabel, formatMinutes, handoverLabel, isAutomaticSource, levelTone, rowLabel, sourceLabel,
+  acknowledgementText, countdown, durationSince, escalationActorLabel, formatMinutes, handoverLabel, isAutomaticSource, levelTone, localizedStoredTargetLabel, localizedTargetLabel, rowLabel, sourceLabel,
   type TicketEscalationState
 } from '~/utils/escalationMatrix'
 import { useAppI18n } from '~/composables/useAppI18n'
@@ -66,6 +66,15 @@ const steps = computed(() => (state.value?.ladder ?? []).filter(s => s.enabled).
   level: s.level, levelId: s.levelId, name: s.name, minutes: s.thresholdMinutes, reached: s.reached, current: s.current
 })))
 const next = computed(() => state.value?.nextDueAt ? countdown(state.value.nextDueAt, now.value) : null)
+/**
+ * The target of a level in the current language: from the ladder step (kind, role code, label) when there is one,
+ * else the label as the server composed it (a role's English name is still recognised).
+ */
+function levelTarget(level: number | null | undefined, fallback: string | null | undefined): string {
+  const step = state.value?.ladder?.find(s => s.level === level)
+  if (step) return localizedTargetLabel(step.targetKind, step.targetValue, step.targetLabel) || (fallback ?? '')
+  return localizedStoredTargetLabel(fallback)
+}
 const visibleLadder = computed(() => (state.value?.ladder ?? []).filter(s => s.enabled || s.reached))
 
 async function deescalate() {
@@ -130,7 +139,7 @@ const actionLabel = (action: string) => (['Escalated', 'Deescalated', 'Closed'].
         <span v-if="state.isEscalated" class="inline-flex items-center gap-1.5 text-sm" data-testid="escalation-current">
           <span class="rounded-full border px-1.5 text-xs font-bold" :class="levelTone(state.level)">L{{ state.level }}</span>
           <strong>{{ state.levelName }}</strong>
-          <span class="text-muted-foreground">{{ t('tickets.escalation.panel.forDuration', { duration: durationSince(state.levelReachedAt, now) }) }} · {{ state.target }} · {{ handoverLabel(state.handover) }}</span>
+          <span class="text-muted-foreground">{{ t('tickets.escalation.panel.forDuration', { duration: durationSince(state.levelReachedAt, now) }) }} · {{ levelTarget(state.level, state.target) }} · {{ handoverLabel(state.handover) }}</span>
           <span class="inline-flex items-center gap-1 text-xs text-muted-foreground">
             <component :is="isAutomaticSource(state.source) ? Bot : User" class="size-3" aria-hidden="true" />{{ sourceLabel(state.source || 'Manual') }}
           </span>
@@ -141,7 +150,7 @@ const actionLabel = (action: string) => (['Escalated', 'Deescalated', 'Closed'].
         <span class="text-xs text-muted-foreground">· {{ t('tickets.escalation.panel.row', { row: rowLabel(state.rowKey) }) }}</span>
         <span v-if="state.suspended" class="inline-flex items-center gap-1 text-xs text-muted-foreground"><PauseCircle class="size-3.5" /> {{ t('tickets.escalation.panel.heldWhilePending') }}</span>
         <span v-else-if="state.nextLevel && next" class="inline-flex items-center gap-1 text-xs font-medium" :class="next.overdue ? 'text-destructive' : 'text-foreground'" data-testid="escalation-next">
-          <AlarmClock class="size-3.5" aria-hidden="true" /> L{{ state.nextLevel }} {{ state.nextLevelName }} {{ next.text }} → {{ state.nextTarget }}
+          <AlarmClock class="size-3.5" aria-hidden="true" /> L{{ state.nextLevel }} {{ state.nextLevelName }} {{ next.text }} → {{ levelTarget(state.nextLevel, state.nextTarget) }}
         </span>
         <div class="ml-auto flex items-center gap-2">
           <NuxtLink to="/dashboard/escalations/matrix" class="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><Grid3x3 class="size-3.5" /> {{ t('tickets.escalation.panel.matrix') }}</NuxtLink>
@@ -191,7 +200,7 @@ const actionLabel = (action: string) => (['Escalated', 'Deescalated', 'Closed'].
             <template v-else-if="s.enabled">{{ t('tickets.escalation.panel.after', { duration: formatMinutes(s.thresholdMinutes), time: when(s.dueAt) }) }}</template>
             <template v-else>{{ t('tickets.escalation.panel.manualOnly') }}</template>
           </span>
-          <span class="block truncate" :title="s.targetLabel">{{ s.targetLabel }} · {{ handoverLabel(s.handover) }}</span>
+          <span class="block truncate" :title="localizedTargetLabel(s.targetKind, s.targetValue, s.targetLabel)">{{ localizedTargetLabel(s.targetKind, s.targetValue, s.targetLabel) }} · {{ handoverLabel(s.handover) }}</span>
           <span v-if="s.recipients.length" class="block truncate text-muted-foreground" :title="s.recipients.map(r => r.name).join(', ')">{{ s.recipients.map(r => r.name).join(', ') }}</span>
         </li>
       </ol>
@@ -205,7 +214,7 @@ const actionLabel = (action: string) => (['Escalated', 'Deescalated', 'Closed'].
             <span class="font-medium">{{ actionLabel(h.action) }}</span>
             <span v-if="h.action === 'Escalated'"> {{ t('tickets.escalation.panel.toLevel', { level: h.level, name: h.levelName }) }}</span>
             · <span class="text-muted-foreground">{{ when(h.occurredAt) }} · {{ sourceLabel(h.source) }}<template v-if="h.actor"> ({{ escalationActorLabel(h.actor) }})</template></span>
-            <span v-if="h.targetLabel" class="block text-muted-foreground">→ {{ h.targetLabel }}<template v-if="h.recipients.length">: {{ h.recipients.map(r => r.name).join(', ') }}</template></span>
+            <span v-if="h.targetLabel" class="block text-muted-foreground">→ {{ localizedTargetLabel(h.targetKind, null, h.targetLabel) }}<template v-if="h.recipients.length">: {{ h.recipients.map(r => r.name).join(', ') }}</template></span>
             <span v-if="h.reason" class="block">{{ h.reason }}</span>
           </li>
         </ol>

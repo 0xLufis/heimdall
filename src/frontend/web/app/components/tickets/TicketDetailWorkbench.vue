@@ -26,7 +26,7 @@ import { ANDON_STYLES, getAndonColorForStatus, getAndonPriorityStyle } from '~/u
 import type { MaintenanceTicket, PendingReason } from '~/types/maintenance'
 import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.vue'
 import TicketResolveDialog from '~/components/tickets/TicketResolveDialog.vue'
-import { handoverLabel, levelBadge, type TicketEscalationState } from '~/utils/escalationMatrix'
+import { handoverLabel, levelBadge, localizedStoredTargetLabel, type TicketEscalationState } from '~/utils/escalationMatrix'
 import { shortId } from '~/utils/entityLinks'
 import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
 import { statusChangeErrorMessage } from '~/utils/taskTracking'
@@ -313,7 +313,7 @@ async function onSubmitComment() {
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="text-xs font-semibold text-rose-700 dark:text-rose-400">
-                <template v-if="levelBadge(ticket.escalationLevel, ticket.isEscalated) !== 'Esc'">{{ levelBadge(ticket.escalationLevel, ticket.isEscalated) }} · </template>{{ t('tickets.workbench.escalatedTo', { target: ticket.escalationTarget || t('tickets.workbench.engineering') }) }}
+                <template v-if="levelBadge(ticket.escalationLevel, ticket.isEscalated) !== 'Esc'">{{ levelBadge(ticket.escalationLevel, ticket.isEscalated) }} · </template>{{ t('tickets.workbench.escalatedTo', { target: localizedStoredTargetLabel(ticket.escalationTarget) || t('tickets.workbench.engineering') }) }}
               </span>
               <Badge v-if="ticket.escalationHandoverState" variant="outline" class="text-xs border-rose-500/30">
                 {{ handoverLabel(ticket.escalationHandoverState) }}

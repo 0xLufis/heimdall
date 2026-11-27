@@ -73,5 +73,26 @@
   },
   "language": {
     "select": "Language"
+  },
+  "roles": {
+    "system_admin": "System Administrator",
+    "heimdall_admin": "Heimdall Platform Administrator",
+    "admin": "Platform Administrator (legacy)",
+    "plant_director": "Plant Director",
+    "it_admin": "IT Infrastructure Administrator",
+    "it_site_admin": "IT Site Administrator",
+    "engineering_admin": "Engineering Administrator",
+    "plant_engineering_manager": "Plant Engineering Manager",
+    "senior_engineering_manager": "Senior Engineering Manager",
+    "group_leader": "Engineering Group Leader",
+    "shift_leader": "Shift Leader",
+    "lead_engineer": "Lead Engineer",
+    "controls_engineer": "Controls Engineer",
+    "engineer": "Engineer",
+    "technician": "Maintenance Technician",
+    "operative_planner": "Operative Line Planner",
+    "operator": "Operator",
+    "manager": "Plant Operations Manager",
+    "user": "User"
   }
 }

@@ -10,7 +10,7 @@
  */
 import { ref, computed, watch, onMounted, onUnmounted, useId } from 'vue'
 import { Search, X, Check, ChevronsUpDown, User, Cpu, GitBranch, Layers, Lock, PlusCircle } from 'lucide-vue-next'
-import { roleLabel } from '~/utils/roles'
+import { localizedRoleLabel } from '~/utils/roleDisplay'
 
 export interface TargetItem {
   id: string
@@ -360,7 +360,7 @@ function clear() {
                   class="px-1.5 py-0.5 text-2xs leading-none rounded border"
                   :class="item.badgeColor || 'border-border bg-muted text-muted-foreground'"
                 >
-                  {{ item.badge || roleLabel(item.role) }}
+                  {{ item.badge || localizedRoleLabel(item.role) }}
                 </span>
 
                 <span

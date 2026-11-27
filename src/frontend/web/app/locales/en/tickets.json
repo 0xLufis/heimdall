@@ -202,6 +202,15 @@
       "escalateTo": "Escalate to L{level}",
       "escalated": "Escalated to L{level} {name}",
       "failed": "The ticket could not be escalated."
+    },
+    "target": {
+      "unassigned": "Unassigned",
+      "responsibleEngineer": "Responsible engineer",
+      "group": "Group",
+      "chooseGroup": "Choose a group",
+      "chooseUser": "Choose a user",
+      "chooseRole": "Choose a role",
+      "externalContact": "External contact"
     }
   },
   "links": {

@@ -202,6 +202,15 @@
       "escalateTo": "Eszkalálás: L{level}",
       "escalated": "Eszkalálva: L{level} {name}",
       "failed": "A hibajegy eszkalálása nem sikerült."
+    },
+    "target": {
+      "unassigned": "Nincs hozzárendelve",
+      "responsibleEngineer": "Felelős mérnök",
+      "group": "Csoport",
+      "chooseGroup": "Válassz csoportot",
+      "chooseUser": "Válassz felhasználót",
+      "chooseRole": "Válassz szerepkört",
+      "externalContact": "Külső kapcsolattartó"
     }
   },
   "links": {

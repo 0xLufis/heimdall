@@ -8,10 +8,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { asFetchError, backendErrorMessage } from '~/utils/fetchError'
 import {
   HANDOVER_MODES, KNOWN_ROLES, TARGET_KINDS,
-  formatMinutes, handoverHint, handoverLabel, levelTone, roleName, rowLabel,
+  formatMinutes, handoverHint, handoverLabel, levelTone, localizedTargetLabel, roleName, rowLabel,
   type EscalationDirectory, type HandoverMode, type TargetKind, type TicketEscalationState
 } from '~/utils/escalationMatrix'
 import { useAppI18n } from '~/composables/useAppI18n'
+import { localizedRoleLabel } from '~/utils/roleDisplay'
 
 /**
  * Manual escalation onto a matrix level: pick the level (its target and handover come from the ticket's matrix
@@ -140,7 +141,7 @@ const inputClass = 'h-9 w-full rounded-md border border-input bg-background px-2
               <span class="font-semibold">{{ s.name }}</span>
               <span v-if="s.current" class="ml-1.5 text-xs font-medium text-muted-foreground">{{ t('tickets.escalation.panel.current') }}</span>
               <span class="block text-xs text-muted-foreground truncate">
-                {{ s.targetLabel }} · {{ handoverLabel(s.handover) }}
+                {{ localizedTargetLabel(s.targetKind, s.targetValue, s.targetLabel) }} · {{ handoverLabel(s.handover) }}
                 <template v-if="s.enabled"> · {{ t('tickets.escalation.dialog.automaticAfter', { duration: formatMinutes(s.thresholdMinutes) }) }}</template>
                 <template v-else> · {{ t('tickets.escalation.panel.manualOnly') }}</template>
               </span>
@@ -152,7 +153,7 @@ const inputClass = 'h-9 w-full rounded-md border border-input bg-background px-2
         <div class="space-y-1.5">
           <label class="inline-flex items-center gap-2 text-sm cursor-pointer">
             <input v-model="override" type="checkbox" class="size-4 accent-orange-600" data-testid="override-target">
-            {{ t('tickets.escalation.dialog.overrideTarget', { target: chosen?.targetLabel ?? t('tickets.escalation.dialog.levelTarget') }) }}
+            {{ t('tickets.escalation.dialog.overrideTarget', { target: chosen ? localizedTargetLabel(chosen.targetKind, chosen.targetValue, chosen.targetLabel) : t('tickets.escalation.dialog.levelTarget') }) }}
           </label>
           <div v-if="override" class="grid gap-2 sm:grid-cols-2">
             <NativeSelect
@@ -188,7 +189,7 @@ const inputClass = 'h-9 w-full rounded-md border border-input bg-background px-2
               v-else-if="overrideKind === 'Role'"
               v-model="overrideValue"
               :aria-label="t('tickets.escalation.dialog.role')"
-              :options="KNOWN_ROLES.map(r => ({ id: r, label: roleName(r) }))"
+              :options="KNOWN_ROLES.map(r => ({ id: r, label: localizedRoleLabel(r) }))"
               :placeholder="t('tickets.escalation.dialog.chooseRole')"
               clearable
               empty-value=""

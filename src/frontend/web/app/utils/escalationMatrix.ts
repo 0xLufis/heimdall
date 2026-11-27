@@ -9,6 +9,8 @@
 
 import { enumLabel } from './enumLabels'
 import { currentAppLocale, hasMessage, translate, type MessageKey } from '~/composables/useAppI18n'
+import { HEIMDALL_ROLES, ROLE_LABELS, isKnownRole, normalizeRole, type HeimdallRole } from '../../shared/roles'
+import { localizedRoleLabel } from './roleDisplay'
 
 /** A message of the current language (`tickets.*`); the English constants below stay for code that matches on them. */
 const tr = (key: MessageKey, params?: Record<string, string | number>) => translate(currentAppLocale(), key, params)
@@ -337,22 +339,67 @@ export function durationSince(iso: string | null | undefined, now: number = Date
   return Number.isFinite(ms) ? formatMinutes(ms / 60_000) : ''
 }
 
-/** The label a cell's target shows before it is resolved to people. */
+/** The label a cell's target shows before it is resolved to people, in the current language. */
 export function targetLabel(target: EscalationTarget | null | undefined): string {
-  if (!target) return 'Unassigned'
+  if (!target) return tr('tickets.escalation.target.unassigned')
   const label = target.label?.trim() || null
   switch (target.kind) {
-    case 'DedicatedEngineer': return 'Responsible engineer'
-    case 'PersonnelGroup': return label ?? (target.value ? 'Group' : 'Choose a group')
-    case 'User': return label ?? target.value ?? 'Choose a user'
-    case 'Role': return label ?? (target.value ? roleName(target.value) : 'Choose a role')
-    case 'External': return target.value?.trim() || label || 'External contact'
-    default: return label ?? target.value ?? 'Unassigned'
+    case 'DedicatedEngineer': return tr('tickets.escalation.target.responsibleEngineer')
+    case 'PersonnelGroup': return label ?? (target.value ? tr('tickets.escalation.target.group') : tr('tickets.escalation.target.chooseGroup'))
+    case 'User': return label ?? target.value ?? tr('tickets.escalation.target.chooseUser')
+    case 'Role': return target.value ? (localizedTargetLabel('Role', target.value, label) || roleName(target.value)) : label ?? tr('tickets.escalation.target.chooseRole')
+    case 'External': return target.value?.trim() || label || tr('tickets.escalation.target.externalContact')
+    default: return label ?? target.value ?? tr('tickets.escalation.target.unassigned')
   }
 }
 
+/** A role code as words, for a role this build does not know (`shift_leader` → "Shift Leader"). */
 export function roleName(role: string): string {
   return role.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+}
+
+/** Whether `label` is one of the English default names the server or the matrix editor gives a role target. */
+function isDefaultRoleLabel(role: HeimdallRole, label: string): boolean {
+  const l = label.trim().toLowerCase()
+  return l === ROLE_LABELS[role].toLowerCase() || l === roleName(role).toLowerCase() || l === `role ${role}`
+}
+
+/**
+ * The label of a resolved escalation target as the server sends it (`targetKind`, `targetValue`, `targetLabel` of a
+ * ladder step or history entry), in the current language where the label is a default the server composed rather
+ * than a name someone typed: a role target whose label is the role's English name ("Shift leader", "Plant
+ * director", "Role manager") shows the role's translated name, the responsible-engineer target its translated label.
+ * Group, user and external names, and any custom label, stay as stored. A history entry has no `targetValue`; its
+ * role is recognised from the label.
+ */
+export function localizedTargetLabel(kind: string | null | undefined, value: string | null | undefined, label: string | null | undefined): string {
+  const text = label?.trim() ?? ''
+  // English shows the label as the server composed it ("Shift leader", not the catalogue's "Shift Leader").
+  if (text && currentAppLocale() === 'en') return text
+  if (kind === 'DedicatedEngineer' && (!text || /^responsible engineer( \(dedications\))?$/i.test(text))) {
+    return tr('tickets.escalation.target.responsibleEngineer')
+  }
+  if (kind === 'Role') {
+    const code = normalizeRole(value)
+    if (isKnownRole(code) && (!text || isDefaultRoleLabel(code, text))) return localizedRoleLabel(code)
+    if (!code && text) {
+      const byLabel = HEIMDALL_ROLES.find(r => isDefaultRoleLabel(r, text))
+      if (byLabel) return localizedRoleLabel(byLabel)
+    }
+  }
+  return text
+}
+
+/**
+ * A target label stored as text without its kind (`ticket.escalationTarget`, `state.target`), in the current
+ * language when it is a default the server composed (a role's English name, the responsible-engineer label); any
+ * other text as stored.
+ */
+export function localizedStoredTargetLabel(text: string | null | undefined): string {
+  const value = text?.trim() ?? ''
+  if (!value) return ''
+  if (/^responsible engineer( \(dedications\))?$/i.test(value)) return tr('tickets.escalation.target.responsibleEngineer')
+  return localizedTargetLabel('Role', null, value) || value
 }
 
 // ─── Structure ─────────────────────────────────────────────────────────────────

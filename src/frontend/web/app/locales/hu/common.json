@@ -72,5 +72,26 @@
   },
   "language": {
     "select": "Nyelv"
+  },
+  "roles": {
+    "system_admin": "Rendszergazda",
+    "heimdall_admin": "Heimdall platformadminisztrátor",
+    "admin": "Platformadminisztrátor (régi)",
+    "plant_director": "Üzemigazgató",
+    "it_admin": "IT-infrastruktúra-adminisztrátor",
+    "it_site_admin": "Telephelyi IT-adminisztrátor",
+    "engineering_admin": "Mérnöki adminisztrátor",
+    "plant_engineering_manager": "Üzemi mérnökségvezető",
+    "senior_engineering_manager": "Vezető mérnökségvezető",
+    "group_leader": "Mérnöki csoportvezető",
+    "shift_leader": "Műszakvezető",
+    "lead_engineer": "Vezető mérnök",
+    "controls_engineer": "Irányítástechnikai mérnök",
+    "engineer": "Mérnök",
+    "technician": "Karbantartó",
+    "operative_planner": "Operatív gyártástervező",
+    "operator": "Operátor",
+    "manager": "Üzemvezető",
+    "user": "Felhasználó"
   }
 }

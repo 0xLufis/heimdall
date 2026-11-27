@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Badge } from '~/components/ui/badge'
-import { roleLabel, splitRoles } from '~/utils/roles'
+import { splitRoles } from '~/utils/roles'
+import { localizedRoleLabel } from '~/utils/roleDisplay'
 
 const props = defineProps<{
   role: string | null | undefined
 }>()
 
-// The catalogue name ("Plant Engineering Manager"), never the stored identifier; an unknown role stays as stored.
+// The catalogue name in the current language ("Plant Engineering Manager" / "Üzemi mérnökségvezető"), never the
+// stored identifier; an unknown role stays as stored.
 const label = computed(() => {
   const roles = splitRoles(props.role)
-  return roles.length ? roles.map(roleLabel).join(', ') : roleLabel(props.role)
+  return roles.length ? roles.map(localizedRoleLabel).join(', ') : localizedRoleLabel(props.role)
 })
 
 const roleConfig = computed(() => {
