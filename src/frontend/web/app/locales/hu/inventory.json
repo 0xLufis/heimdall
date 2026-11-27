@@ -696,5 +696,52 @@
       "saveChanges": "Módosítások mentése",
       "createTemplate": "Sablon létrehozása"
     }
+  },
+  "import": {
+    "title": "Gépdokumentáció importálása (MI / ChatGPT)",
+    "badge": "ChatGPT JSON és BOM",
+    "subtitle": "Egy gép alkatrészeinek (moduláris részegységekkel együtt) importálása gyártói dokumentumokból és LLM által készített BOM-ból; előbb előnézet",
+    "close": "Gépimportálás bezárása",
+    "target": "Célgép",
+    "targetAria": "Célgép",
+    "existing": "Meglévő gép",
+    "new": "Új gép",
+    "externalId": "külső azonosító: {id}",
+    "noExternalIdYet": "még nincs külső azonosítója: megkapja az alább megadottat",
+    "change": "Módosítás",
+    "searchPlaceholder": "Gép keresése név, azonosító vagy külső azonosító alapján",
+    "noExternalId": "nincs külső azonosító",
+    "noMatch": "Nincs „{query}” keresésnek megfelelő gép.",
+    "externalIdPlaceholder": "Külső azonosító (ERP / forrásrendszer), pl. ERP-4711",
+    "machineName": "Gép neve",
+    "matchHint": "Az alkatrészek párosítása külső azonosító alapján történik: ugyanannak a dokumentumnak ugyanabba a gépbe történő ismételt importálása frissíti az alkatrészeket, nem duplikálja őket. A külső azonosító nélküli gép megkapja az itt megadottat, így a későbbi importálások ez alapján találják meg.",
+    "transcript": "ChatGPT / LLM válasz",
+    "loadSample": "Minta IPC és BOM betöltése",
+    "transcriptPlaceholder": "Illeszd be a ChatGPT kimenetét, egy JSON alkatrészlistát vagy BOM-sorokat (név | gyártó | mennyiség | hely)…",
+    "parsed": {
+      "other": "Feldolgozott tételfa előnézete (összesen {count} tétel)"
+    },
+    "children": {
+      "other": "Moduláris részegységek ({count}):"
+    },
+    "previewTitle": "Importálás előnézete (próbafuttatás, semmi sem íródik)",
+    "previewCounts": "{created} új · {updated} frissítve · {unchanged} változatlan",
+    "action": {
+      "Create": "Létrehozás",
+      "Update": "Frissítés",
+      "Unchanged": "Változatlan"
+    },
+    "upToDate": "Minden naprakész; az importálás semmit sem változtat.",
+    "previewButton": {
+      "other": "Importálás előnézete ({count} alkatrész)"
+    },
+    "importButton": {
+      "other": "Importálás ({count} változás)"
+    },
+    "failed": "A gépimportálás nem sikerült.",
+    "summaryNew": "Új gép: ezzel a külső azonosítóval jön létre.",
+    "summarySelected": "Meglévő gép (kiválasztva)",
+    "summaryFound": "Meglévő gép (külső azonosító alapján)",
+    "summaryAdopts": "{how}: megkapja a(z) {externalId} külső azonosítót."
   }
 }

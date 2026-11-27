@@ -706,5 +706,56 @@
       "saveChanges": "Save Changes",
       "createTemplate": "Create Template"
     }
+  },
+  "import": {
+    "title": "Machine Document Import (AI / ChatGPT)",
+    "badge": "ChatGPT JSON & BOM",
+    "subtitle": "Import a machine's parts (with modular sub-components) from vendor documents and LLM BOM transcripts; preview first",
+    "close": "Close machine import",
+    "target": "Target Machine",
+    "targetAria": "Target machine",
+    "existing": "Existing machine",
+    "new": "New machine",
+    "externalId": "external id {id}",
+    "noExternalIdYet": "no external id yet: it takes the one below",
+    "change": "Change",
+    "searchPlaceholder": "Search machines by name, identifier or external id",
+    "noExternalId": "no external id",
+    "noMatch": "No machine matches \"{query}\".",
+    "externalIdPlaceholder": "External id (ERP / source system), e.g. ERP-4711",
+    "machineName": "Machine name",
+    "matchHint": "Parts are matched by external id: importing the same document into the same machine again updates its parts instead of duplicating them. A machine without an external id keeps the one entered here, so later imports find it by that id.",
+    "transcript": "ChatGPT / LLM Response Transcript",
+    "loadSample": "Load Sample IPC & BOM",
+    "transcriptPlaceholder": "Paste ChatGPT output, a JSON parts list or BOM lines (name | manufacturer | quantity | location)...",
+    "parsed": {
+      "one": "Parsed Asset Tree Preview ({count} total item)",
+      "other": "Parsed Asset Tree Preview ({count} total items)"
+    },
+    "children": {
+      "one": "Split Modular Child Components ({count}):",
+      "other": "Split Modular Child Components ({count}):"
+    },
+    "previewTitle": "Import Preview (dry run, nothing written)",
+    "previewCounts": "{created} new · {updated} updated · {unchanged} unchanged",
+    "action": {
+      "Create": "Create",
+      "Update": "Update",
+      "Unchanged": "Unchanged"
+    },
+    "upToDate": "Everything is already up to date; importing changes nothing.",
+    "previewButton": {
+      "one": "Preview Import ({count} part)",
+      "other": "Preview Import ({count} parts)"
+    },
+    "importButton": {
+      "one": "Import ({count} change)",
+      "other": "Import ({count} changes)"
+    },
+    "failed": "The machine import failed.",
+    "summaryNew": "New machine: it is created with this external id.",
+    "summarySelected": "Existing machine (selected)",
+    "summaryFound": "Existing machine (found by external id)",
+    "summaryAdopts": "{how}: it takes the external id {externalId}."
   }
 }
