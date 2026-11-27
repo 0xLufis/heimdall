@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAppI18n } from '~/composables/useAppI18n'
 import { formatDateTime } from '~/utils/dateFormat'
 import { ref, computed } from 'vue'
 import {
@@ -28,6 +29,9 @@ type SortKey =
   | 'ticketNumber' | 'stationName' | 'machineType' | 'errorCode'
   | 'sfc' | 'priority' | 'resolvedAt' | 'mttr' | 'assignedTechnicianName'
 
+// i18n: every user-visible text goes through t()
+// i18n-allow: SFC, MTTR, ERR
+const { t, tEnum } = useAppI18n()
 const RESOLVED_STATUSES = new Set(['Resolved', 'Closed'])
 
 // ── Filtered source ────────────────────────────────────────────────────
@@ -59,7 +63,7 @@ function formatMttr(mins: number): string {
   if (mins === 0) return '—'
   const h = Math.floor(mins / 60)
   const m = mins % 60
-  return h > 0 ? `${h}h ${m}m` : `${m}m`
+  return h > 0 ? t('tickets.metrics.hm', { h, m }) : t('tickets.metrics.m', { m })
 }
 
 function formatDate(iso: string | undefined): string {
@@ -147,7 +151,7 @@ function sortIcon(key: SortKey) {
     <!-- Header -->
     <div class="flex items-center gap-3">
       <CheckCircle2 class="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-      <h2 class="text-sm font-semibold text-foreground">Resolved &amp; Closed Incidents</h2>
+      <h2 class="text-sm font-semibold text-foreground">{{ t('tickets.resolvedLog.title') }}</h2>
       <Badge class="text-xs font-mono bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 border">
         {{ resolvedTickets.length }}
       </Badge>
@@ -159,8 +163,8 @@ function sortIcon(key: SortKey) {
       class="flex flex-col items-center justify-center py-16 text-center border border-dashed border-border rounded-lg"
     >
       <CheckCircle2 class="w-10 h-10 text-muted-foreground/40 mb-3" />
-      <p class="text-sm font-bold text-muted-foreground">No resolved tickets</p>
-      <p class="text-xs text-muted-foreground/80 mt-1">Resolved and Closed tickets appear here</p>
+      <p class="text-sm font-bold text-muted-foreground">{{ t('tickets.resolvedLog.empty') }}</p>
+      <p class="text-xs text-muted-foreground/80 mt-1">{{ t('tickets.resolvedLog.emptyHint') }}</p>
     </div>
 
     <!-- Table -->
@@ -170,15 +174,15 @@ function sortIcon(key: SortKey) {
           <tr class="border-b border-border">
             <th
               v-for="col in [
-                { key: 'ticketNumber', label: 'Ticket #' },
-                { key: 'stationName', label: 'Machine' },
-                { key: 'machineType', label: 'Type' },
-                { key: 'errorCode', label: 'Error' },
+                { key: 'ticketNumber', label: t('tickets.resolvedLog.col.ticketNumber') },
+                { key: 'stationName', label: t('tickets.resolvedLog.col.stationName') },
+                { key: 'machineType', label: t('tickets.resolvedLog.col.machineType') },
+                { key: 'errorCode', label: t('tickets.resolvedLog.col.errorCode') },
                 { key: 'sfc', label: 'SFC' },
-                { key: 'priority', label: 'Priority' },
-                { key: 'resolvedAt', label: 'Resolved At' },
+                { key: 'priority', label: t('tickets.resolvedLog.col.priority') },
+                { key: 'resolvedAt', label: t('tickets.resolvedLog.col.resolvedAt') },
                 { key: 'mttr', label: 'MTTR' },
-                { key: 'assignedTechnicianName', label: 'Resolved By' }
+                { key: 'assignedTechnicianName', label: t('tickets.resolvedLog.col.assignedTechnicianName') }
               ]"
               :key="col.key"
               class="px-4 py-3 font-semibold uppercase tracking-wide text-2xs text-muted-foreground bg-muted/50 whitespace-nowrap cursor-pointer hover:text-foreground select-none group"
@@ -227,7 +231,7 @@ function sortIcon(key: SortKey) {
             </td>
             <td class="px-4 py-3 whitespace-nowrap">
               <Badge class="text-xs font-mono px-1.5 py-0.5 border" :class="priorityClass(ticket.priority)">
-                {{ ticket.priority }}
+                {{ tEnum('tickets.priority', ticket.priority) }}
               </Badge>
             </td>
             <td class="px-4 py-3 whitespace-nowrap text-muted-foreground text-2xs font-mono">
@@ -265,10 +269,10 @@ function sortIcon(key: SortKey) {
               <div class="flex items-center gap-2 mb-1">
                 <span class="text-2xs font-mono text-muted-foreground">{{ selectedTicket.ticketNumber }}</span>
                 <Badge class="text-xs border" :class="statusClass(selectedTicket.status)">
-                  {{ selectedTicket.status }}
+                  {{ tEnum('tickets.status', selectedTicket.status) }}
                 </Badge>
                 <Badge class="text-xs border" :class="priorityClass(selectedTicket.priority)">
-                  {{ selectedTicket.priority }}
+                  {{ tEnum('tickets.priority', selectedTicket.priority) }}
                 </Badge>
               </div>
               <DialogTitle class="text-base font-semibold text-foreground leading-tight">
@@ -282,6 +286,7 @@ function sortIcon(key: SortKey) {
               variant="ghost"
               size="icon"
               class="h-8 w-8 text-muted-foreground hover:text-foreground shrink-0 rounded-lg cursor-pointer"
+              :aria-label="t('common.actions.close')"
               @click="drawerOpen = false"
             >
               <X class="w-4 h-4" />
@@ -291,7 +296,7 @@ function sortIcon(key: SortKey) {
             <span v-if="selectedTicket.stationName" class="flex items-center gap-1">
               <Activity class="w-3 h-3" /> {{ selectedTicket.stationName }}
             </span>
-            <span v-if="selectedTicket.machineType">Type: {{ selectedTicket.machineType }}</span>
+            <span v-if="selectedTicket.machineType">{{ t('tickets.resolvedLog.type', { type: selectedTicket.machineType }) }}</span>
             <span v-if="selectedTicket.errorCode" class="font-mono text-amber-600 dark:text-amber-400">ERR: {{ selectedTicket.errorCode }}</span>
             <span v-if="selectedTicket.sfc" class="font-mono">SFC: {{ selectedTicket.sfc }}</span>
             <span class="flex items-center gap-1"><Clock class="w-3 h-3" /> MTTR: {{ formatMttr(getMttrMinutes(selectedTicket)) }}</span>
@@ -302,7 +307,7 @@ function sortIcon(key: SortKey) {
           <!-- Comment / Audit Timeline -->
           <div v-if="selectedTicket.comments?.length">
             <h3 class="text-2xs font-semibold text-muted-foreground mb-3 flex items-center gap-2">
-              <Activity class="w-3.5 h-3.5" /> Timeline
+              <Activity class="w-3.5 h-3.5" /> {{ t('tickets.resolvedLog.timeline') }}
             </h3>
             <div class="space-y-3 border-l border-border ml-3 pl-5">
               <div
@@ -313,11 +318,11 @@ function sortIcon(key: SortKey) {
                 <div class="absolute -left-[29px] top-1 w-2 h-2 rounded-full border border-border bg-card" />
                 <div v-if="comment.transition" class="flex items-center gap-1 mb-1 flex-wrap">
                   <Badge class="text-xs border px-1.5 py-0 font-mono" :class="transitionClass(comment.transition.fromStatus)">
-                    {{ comment.transition.fromStatus }}
+                    {{ tEnum('tickets.status', comment.transition.fromStatus) }}
                   </Badge>
                   <ArrowRight class="w-3 h-3 text-muted-foreground/60 shrink-0" />
                   <Badge class="text-xs border px-1.5 py-0 font-mono" :class="transitionClass(comment.transition.toStatus)">
-                    {{ comment.transition.toStatus }}
+                    {{ tEnum('tickets.status', comment.transition.toStatus) }}
                   </Badge>
                 </div>
                 <div class="bg-muted/30 border border-border rounded-lg p-3">
@@ -337,7 +342,7 @@ function sortIcon(key: SortKey) {
           <!-- Attachments Gallery -->
           <div v-if="selectedTicket.attachments?.length">
             <h3 class="text-2xs font-semibold text-muted-foreground mb-3 flex items-center gap-2">
-              <Image class="w-3.5 h-3.5" /> Attached Images
+              <Image class="w-3.5 h-3.5" /> {{ t('tickets.resolvedLog.images') }}
             </h3>
             <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">
               <div
@@ -366,6 +371,7 @@ function sortIcon(key: SortKey) {
             variant="ghost"
             size="icon"
             class="h-7 w-7 text-muted-foreground hover:text-foreground rounded-lg cursor-pointer shrink-0"
+            :aria-label="t('common.actions.close')"
             @click="lightboxOpen = false"
           >
             <X class="w-4 h-4" />

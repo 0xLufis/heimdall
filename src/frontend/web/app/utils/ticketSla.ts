@@ -1,5 +1,6 @@
 import type { TicketMetrics } from '~/types/maintenance'
 import { countdown } from './escalationMatrix'
+import { currentAppLocale, translate } from '~/composables/useAppI18n'
 
 /**
  * Ticket SLA figures come from the backend: due dates are set on creation (`TicketSlaPolicy` by
@@ -67,6 +68,7 @@ export function ticketSlaCountdown(
   if (!ticket.slaDueAt || ticket.status === 'Resolved' || ticket.status === 'Closed') return null
   const c = countdown(ticket.slaDueAt, now)
   if (!c.text) return null
-  if (c.text === 'due now') return { text: 'SLA due now', overdue: c.overdue }
-  return { text: c.overdue ? `SLA ${c.text}` : `SLA due ${c.text}`, overdue: c.overdue }
+  const locale = currentAppLocale()
+  if (c.minutes !== null && Math.abs(c.minutes) < 1) return { text: translate(locale, 'tickets.sla.dueNow'), overdue: c.overdue }
+  return { text: translate(locale, c.overdue ? 'tickets.sla.overdue' : 'tickets.sla.due', { text: c.text }), overdue: c.overdue }
 }

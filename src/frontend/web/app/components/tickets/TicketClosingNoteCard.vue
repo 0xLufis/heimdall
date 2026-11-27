@@ -6,7 +6,8 @@ import { Button } from '~/components/ui/button'
 import ClosingNoteForm from '~/components/tickets/ClosingNoteForm.vue'
 import type { ClosingNoteDraft, TicketClosingNote } from '~/types/maintenance'
 import { apiV1, apiV1Url } from '~/utils/apiV1'
-import { CLOSING_NOTE_PARTS, amendRequestBody, closingNoteDraftOf, closingNoteProblems, isFreeTextOnly } from '~/utils/closingNote'
+import { CLOSING_NOTE_PARTS, amendRequestBody, closingNoteDraftOf, closingNotePartLabel, closingNoteProblems, isFreeTextOnly } from '~/utils/closingNote'
+import { useAppI18n } from '~/composables/useAppI18n'
 import { formatDateTime } from '~/utils/dateFormat'
 import { fetchErrorMessage } from '~/utils/fetchError'
 
@@ -24,6 +25,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ changed: [ticket: unknown] }>()
 
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 const editing = ref(false)
 const draft = ref<ClosingNoteDraft>(closingNoteDraftOf(props.note))
 const saving = ref(false)
@@ -32,7 +35,7 @@ const saveError = ref('')
 const legacy = computed(() => isFreeTextOnly(props.note))
 const problems = computed(() => closingNoteProblems(draft.value, 'amend', props.note))
 const changes = computed(() => amendRequestBody(draft.value, props.note))
-const missing = computed(() => CLOSING_NOTE_PARTS.filter(p => !props.note?.[p.key]).map(p => p.label))
+const missing = computed(() => CLOSING_NOTE_PARTS.filter(p => !props.note?.[p.key]).map(p => closingNotePartLabel(p.key)))
 
 function startEdit() {
   draft.value = closingNoteDraftOf(props.note)
@@ -47,10 +50,10 @@ async function save() {
   try {
     const ticket = await apiV1(apiV1Url`tickets/${props.ticketId}/closing-note`, { method: 'PATCH', body: changes.value })
     editing.value = false
-    toast.success('Closing note saved.')
+    toast.success(t('tickets.closingNote.saved'))
     emit('changed', ticket)
   } catch (caught) {
-    saveError.value = fetchErrorMessage(caught, 'The closing note could not be saved.')
+    saveError.value = fetchErrorMessage(caught, t('tickets.closingNote.saveFailed'))
   } finally {
     saving.value = false
   }
@@ -62,33 +65,33 @@ async function save() {
     <div class="flex flex-wrap items-center gap-2">
       <h2 id="closing-note-heading" class="text-sm font-semibold flex items-center gap-1.5">
         <ClipboardCheck class="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-        Closing note
+        {{ t('tickets.closingNote.title') }}
       </h2>
       <span v-if="note?.source === 'Converted'" class="text-2xs rounded border border-border px-1.5 py-0.5 text-muted-foreground" data-testid="closing-note-provenance">
-        Converted from the technician's note{{ note.reviewed ? ', reviewed' : ', not reviewed' }}
+        {{ note.reviewed ? t('tickets.closingNote.convertedReviewed') : t('tickets.closingNote.converted') }}
       </span>
       <span v-if="note?.recordedBy || note?.recordedAt" class="text-xs text-muted-foreground">
-        {{ note?.recordedBy ? `by ${note.recordedBy}` : '' }}{{ note?.recordedAt ? ` · ${formatDateTime(note.recordedAt)}` : '' }}
+        {{ note?.recordedBy ? t('tickets.closingNote.by', { name: note.recordedBy }) : '' }}{{ note?.recordedAt ? ` · ${formatDateTime(note.recordedAt)}` : '' }}
       </span>
       <Button v-if="canEdit && note && !editing" variant="outline" size="sm" class="ml-auto h-7 text-xs gap-1" data-testid="closing-note-edit" @click="startEdit">
-        <Pencil class="size-3" aria-hidden="true" /> {{ missing.length ? 'Complete' : 'Edit' }}
+        <Pencil class="size-3" aria-hidden="true" /> {{ missing.length ? t('tickets.closingNote.complete') : t('common.actions.edit') }}
       </Button>
     </div>
 
-    <p v-if="!note" class="text-xs text-muted-foreground">No closing note was recorded.</p>
+    <p v-if="!note" class="text-xs text-muted-foreground">{{ t('tickets.closingNote.none') }}</p>
 
     <template v-else-if="!editing">
       <p v-if="legacy" class="text-xs text-muted-foreground" data-testid="closing-note-legacy">
-        Recorded as free text only (before structured closing notes, or by a script or machine). Issue and immediate action are not filled in yet.
+        {{ t('tickets.closingNote.legacy') }}
       </p>
       <dl v-else class="grid gap-3 sm:grid-cols-2">
         <div v-for="part in CLOSING_NOTE_PARTS" :key="part.key" :data-testid="`closing-note-show-${part.key}`">
-          <dt class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">{{ part.label }}</dt>
-          <dd class="text-sm whitespace-pre-wrap" :class="note[part.key] ? 'text-foreground' : 'text-muted-foreground italic'">{{ note[part.key] || 'Not recorded yet' }}</dd>
+          <dt class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">{{ closingNotePartLabel(part.key) }}</dt>
+          <dd class="text-sm whitespace-pre-wrap" :class="note[part.key] ? 'text-foreground' : 'text-muted-foreground italic'">{{ note[part.key] || t('tickets.closingNote.notRecorded') }}</dd>
         </div>
       </dl>
       <div v-if="note.freeText" data-testid="closing-note-show-freeText">
-        <p class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">{{ legacy ? 'Original note' : "Technician's note" }}</p>
+        <p class="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">{{ legacy ? t('tickets.closingNote.originalNote') : t('tickets.closingNote.technicianNote') }}</p>
         <p class="text-sm whitespace-pre-wrap text-foreground">{{ note.freeText }}</p>
       </div>
     </template>
@@ -97,14 +100,14 @@ async function save() {
       <ClosingNoteForm v-model="draft" mode="amend" :note="note" :disabled="saving" show-problems :id-prefix="`closing-note-${ticketId}`" />
       <p v-if="saveError" class="text-xs text-destructive" role="alert">{{ saveError }}</p>
       <div class="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" :disabled="saving" @click="editing = false">Cancel</Button>
+        <Button variant="ghost" size="sm" :disabled="saving" @click="editing = false">{{ t('common.actions.cancel') }}</Button>
         <Button
           size="sm"
           :disabled="saving || Object.keys(problems).length > 0 || Object.keys(changes).length === 0"
           data-testid="closing-note-save"
           @click="save"
         >
-          Save closing note
+          {{ t('tickets.closingNote.save') }}
         </Button>
       </div>
     </template>

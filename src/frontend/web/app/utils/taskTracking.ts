@@ -2,6 +2,7 @@ import { apiV1 } from '~/utils/apiV1'
 import { asFetchError, fetchErrorMessage, fetchErrorStatus } from './fetchError'
 import { isGlobalRowReadOnly } from './tenantRows'
 import { POLICY_ROLES, ROLE_LABELS, roleSatisfies } from './roles'
+import { currentAppLocale, translate } from '~/composables/useAppI18n'
 
 /**
  * Task tracking: tasks linked to maintenance (SLA) tickets on the built-in task board, in Jira or in
@@ -263,19 +264,15 @@ export function statusCategoryClass(category: TaskStatusCategory | string | null
 
 /** Short label of a category, for chips when the tracker's own status name is missing. */
 export function statusCategoryLabel(category: TaskStatusCategory | string | null | undefined): string {
-  switch (category) {
-    case 'Done': return 'Done'
-    case 'InProgress': return 'In progress'
-    case 'ToDo': return 'To do'
-    default: return 'Unknown'
-  }
+  const known = category === 'Done' || category === 'InProgress' || category === 'ToDo'
+  return translate(currentAppLocale(), `tickets.links.statusCategory.${known ? category : 'unknown'}`)
 }
 
 export function providerLabel(provider: TaskProvider | string): string {
   switch (provider) {
-    case 'heimdall': return 'Task board'
+    case 'heimdall': return translate(currentAppLocale(), 'tickets.links.provider.heimdall')
     case 'jira': return 'Jira'
-    default: return 'Tracker'
+    default: return translate(currentAppLocale(), 'tickets.links.provider.tracker')
   }
 }
 
@@ -293,7 +290,7 @@ export function openBlockingLinks(links: ReadonlyArray<Pick<TicketTaskLink, 'blo
 export function closureGateLiftRefusal(link: Pick<TicketTaskLink, 'blocksClosure' | 'statusCategory'>, role: unknown): string | null {
   if (openBlockingLinks([link]).length === 0 || roleSatisfies(role, 'DelegationManagement')) return null
   const roles = POLICY_ROLES.DelegationManagement.map(r => ROLE_LABELS[r]).join(', ')
-  return `A blocking task that is not done is unblocked or unlinked only by: ${roles}. Finish the task, or ask one of them.`
+  return translate(currentAppLocale(), 'tickets.links.liftRefusal', { roles })
 }
 
 /**
@@ -307,8 +304,8 @@ export function closureGate(links: ReadonlyArray<TicketTaskLink>): { canClose: b
   return {
     canClose: false,
     reason: open.length === 1
-      ? `Waiting for linked task ${keys} to be done.`
-      : `Waiting for ${open.length} linked tasks to be done: ${keys}.`
+      ? translate(currentAppLocale(), 'tickets.links.gateOne', { keys })
+      : translate(currentAppLocale(), 'tickets.links.gateMany', { count: open.length, keys })
   }
 }
 
@@ -330,7 +327,7 @@ export function blockingTaskCountOf(raw: unknown): number | undefined {
 export function closeBlockedByLinkedTasks(ticket: { status?: string | null; blockingTaskCount?: number | null }): string | null {
   const open = ticket.blockingTaskCount ?? 0
   if (open <= 0 || ticket.status === 'Closed') return null
-  return open === 1 ? '1 linked task still open' : `${open} linked tasks still open`
+  return translate(currentAppLocale(), 'tickets.links.stillOpen', { count: open })
 }
 
 /** The open tasks of a closure-gate refusal (409 TicketClosureBlocked), or null for any other error. */

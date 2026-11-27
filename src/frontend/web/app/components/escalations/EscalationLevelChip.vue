@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Check } from 'lucide-vue-next'
 import { acknowledgementText, levelBadge } from '~/utils/escalationMatrix'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 /**
  * The escalation level chip of a ticket card or row (`L2`): filled while the current level is unacknowledged,
@@ -16,10 +17,12 @@ const props = defineProps<{
   acknowledgedAt?: string | null
 }>()
 
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 const label = computed(() => levelBadge(props.level, props.isEscalated))
 const title = computed(() => props.acknowledged
   ? acknowledgementText(props.acknowledgedBy, props.acknowledgedAt)
-  : 'Escalation not acknowledged yet')
+  : t('tickets.escalation.chip.notAcknowledged'))
 </script>
 
 <template>
@@ -32,6 +35,6 @@ const title = computed(() => props.acknowledged
   >
     <Check v-if="acknowledged" class="size-2.5" aria-hidden="true" />
     {{ label }}
-    <span class="sr-only">{{ acknowledged ? ', acknowledged' : ', not acknowledged' }}</span>
+    <span class="sr-only">{{ acknowledged ? t('tickets.escalation.chip.srAcknowledged') : t('tickets.escalation.chip.srNotAcknowledged') }}</span>
   </span>
 </template>

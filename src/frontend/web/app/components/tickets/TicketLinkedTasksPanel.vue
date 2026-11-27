@@ -23,7 +23,8 @@ import {
   type TaskTrackerConnection,
   type TicketTaskLink
 } from '~/utils/taskTracking'
-import { SEVERITY_HINTS, TASK_PRIORITIES } from '~/utils/taskBoardView'
+import { TASK_PRIORITIES } from '~/utils/taskBoardView'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 /**
  * "Linked tasks" of a maintenance ticket: native board tasks, Jira issues and generic tracker issues
@@ -45,6 +46,14 @@ const emit = defineEmits<{
   gate: [state: { canClose: boolean; reason: string | null }]
   'ticket-changed': [status: string]
 }>()
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
+const priorityChoices = () => [{ value: '', label: t('tickets.links.inherited', { priority: tEnum('tickets.priority', inheritedPriority.value) }) }, ...priorityOptions(undefined, v => tEnum('tickets.priority', v))]
+const severityChoices = () => [
+  { value: '', label: t('tickets.links.default') },
+  ...severityOptions().map(o => ({ ...o, label: tEnum('tickets.taskSeverity', o.value), title: tEnum('tickets.taskSeverityHint', o.value) }))
+]
 
 // Unblocking or unlinking a blocking task that is not done needs DelegationManagement (403 otherwise).
 const { userRole } = useAuthSession()
@@ -83,7 +92,7 @@ async function load() {
     const result = await taskLinksApi.list(props.ticketId)
     links.value = result.links
   } catch (err) {
-    loadError.value = fetchErrorMessage(err, 'Linked tasks could not be loaded.')
+    loadError.value = fetchErrorMessage(err, t('tickets.links.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -111,7 +120,7 @@ async function run(action: () => Promise<unknown>, success?: string) {
     await action()
     if (success) toast.success(success)
   } catch (err) {
-    toast.error(fetchErrorMessage(err, 'The task link could not be changed.'))
+    toast.error(fetchErrorMessage(err, t('tickets.links.changeFailed')))
   } finally {
     busy.value = false
   }
@@ -137,7 +146,7 @@ async function submitLink() {
     })
     links.value = [...links.value, link]
     mode.value = 'none'
-  }, 'Task linked.')
+  }, t('tickets.links.linked'))
 }
 
 async function submitCreate() {
@@ -152,7 +161,7 @@ async function submitCreate() {
     })
     links.value = [...links.value, link]
     mode.value = 'none'
-  }, 'Task created and linked.')
+  }, t('tickets.links.createdAndLinked'))
 }
 
 async function refreshAll() {
@@ -174,7 +183,7 @@ async function unlink(link: TicketTaskLink) {
   await run(async () => {
     await taskLinksApi.remove(props.ticketId, link.id)
     links.value = links.value.filter(l => l.id !== link.id)
-  }, `${link.externalKey} unlinked.`)
+  }, t('tickets.links.unlinked', { key: link.externalKey }))
 }
 
 function sourceLabel(link: TicketTaskLink) {
@@ -189,14 +198,14 @@ defineExpose({ reload: load, links, gate })
     <div class="flex items-center justify-between gap-2">
       <span class="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
         <ListChecks class="size-3.5" />
-        Linked tasks
+        {{ t('tickets.links.title') }}
         <span v-if="links.length" class="font-mono normal-case">({{ links.length }})</span>
       </span>
       <div v-if="supported" class="flex items-center gap-1">
         <Button
           variant="ghost" size="sm" class="h-6 px-2 text-xs gap-1"
           :disabled="busy || loading || links.length === 0"
-          title="Read the current status from the trackers"
+          :title="t('tickets.links.refreshTitle')"
           data-testid="linked-tasks-refresh"
           @click="refreshAll"
         >
@@ -204,19 +213,19 @@ defineExpose({ reload: load, links, gate })
         </Button>
         <template v-if="!readonly">
           <Button variant="outline" size="sm" class="h-6 px-2 text-xs gap-1" :disabled="busy" data-testid="linked-tasks-link" @click="openMode('link')">
-            <Link2 class="size-3" /> Link
+            <Link2 class="size-3" /> {{ t('tickets.links.link') }}
           </Button>
           <Button variant="outline" size="sm" class="h-6 px-2 text-xs gap-1" :disabled="busy" data-testid="linked-tasks-create" @click="openMode('create')">
-            <Plus class="size-3" /> New
+            <Plus class="size-3" /> {{ t('tickets.links.new') }}
           </Button>
         </template>
       </div>
     </div>
 
-    <p v-if="!supported" class="text-xs text-muted-foreground">Tasks can be linked once the ticket is stored in the backend.</p>
+    <p v-if="!supported" class="text-xs text-muted-foreground">{{ t('tickets.links.unsupported') }}</p>
     <p v-else-if="loadError" class="text-xs text-rose-600 dark:text-rose-400">{{ loadError }}</p>
     <p v-else-if="!loading && links.length === 0 && mode === 'none'" class="text-xs text-muted-foreground">
-      No linked tasks. Link a Jira issue or board task that must be done before this ticket can be closed.
+      {{ t('tickets.links.empty') }}
     </p>
 
     <!-- Add / create form -->
@@ -224,11 +233,11 @@ defineExpose({ reload: load, links, gate })
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <NativeSelect
           v-model="target"
-          aria-label="Task tracker"
+          :aria-label="t('tickets.links.tracker')"
           size="sm"
           block
         >
-          <option value="">Heimdall task board</option>
+          <option value="">{{ t('tickets.links.heimdallBoard') }}</option>
           <option v-for="c in enabledConnections" :key="c.id" :value="c.id" :disabled="mode === 'create' && c.provider !== 'jira'">
             {{ c.name }} ({{ providerLabel(c.provider) }})
           </option>
@@ -236,7 +245,7 @@ defineExpose({ reload: load, links, gate })
         <Input
           v-if="mode === 'link'"
           v-model="keyOrUrl"
-          :placeholder="target ? 'Key or URL, e.g. MAINT-42' : 'Task key, e.g. TASK-000012'"
+          :placeholder="target ? t('tickets.links.keyOrUrl') : t('tickets.links.taskKey')"
           class="h-7 text-xs"
           data-testid="linked-tasks-key"
           @keydown.enter="submitLink"
@@ -244,7 +253,7 @@ defineExpose({ reload: load, links, gate })
         <Input
           v-else
           v-model="newTitle"
-          placeholder="Title (default: ticket number and title)"
+          :placeholder="t('tickets.links.newTitle')"
           class="h-7 text-xs"
           data-testid="linked-tasks-title"
           @keydown.enter="submitCreate"
@@ -252,24 +261,24 @@ defineExpose({ reload: load, links, gate })
       </div>
       <div v-if="mode === 'create' && !target" class="space-y-1.5">
         <div class="flex items-center gap-2">
-          <span class="w-14 shrink-0 text-xs text-muted-foreground">Priority</span>
+          <span class="w-14 shrink-0 text-xs text-muted-foreground">{{ t('tickets.links.priority') }}</span>
           <SegmentedControl
             v-model="newPriority"
-            aria-label="Task priority"
+            :aria-label="t('tickets.links.taskPriority')"
             data-testid="linked-tasks-priority"
-            :options="[{ value: '', label: `${inheritedPriority} (ticket)` }, ...priorityOptions()]"
+            :options="priorityChoices()"
             size="sm"
             block
           />
         </div>
         <div class="flex items-center gap-2">
-          <span class="w-14 shrink-0 text-xs text-muted-foreground">Severity</span>
+          <span class="w-14 shrink-0 text-xs text-muted-foreground">{{ t('tickets.links.severity') }}</span>
           <SegmentedControl
             v-model="newSeverity"
-            aria-label="Task severity"
-            :title="newSeverity ? SEVERITY_HINTS[newSeverity] : 'Critical for a line stop, otherwise Moderate'"
+            :aria-label="t('tickets.links.taskSeverity')"
+            :title="newSeverity ? tEnum('tickets.taskSeverityHint', newSeverity) : t('tickets.links.severityDefaultHint')"
             data-testid="linked-tasks-severity"
-            :options="[{ value: '', label: 'Default' }, ...severityOptions()]"
+            :options="severityChoices()"
             size="sm"
             block
           />
@@ -278,24 +287,24 @@ defineExpose({ reload: load, links, gate })
       <div class="flex items-center justify-between gap-2">
         <label class="flex items-center gap-1.5 text-2xs text-muted-foreground">
           <input v-model="blocksClosure" type="checkbox" class="size-3.5">
-          Blocks closing the ticket
+          {{ t('tickets.links.blocksClosing') }}
         </label>
         <div class="flex gap-1">
-          <Button variant="ghost" size="sm" class="h-6 px-2 text-xs" @click="mode = 'none'">Cancel</Button>
+          <Button variant="ghost" size="sm" class="h-6 px-2 text-xs" @click="mode = 'none'">{{ t('common.actions.cancel') }}</Button>
           <Button
             v-if="mode === 'link'"
             size="sm" class="h-6 px-2 text-xs"
             :disabled="busy || !keyOrUrl.trim()"
             data-testid="linked-tasks-submit"
             @click="submitLink"
-          >Link task</Button>
+          >{{ t('tickets.links.linkTask') }}</Button>
           <Button
             v-else
             size="sm" class="h-6 px-2 text-xs"
             :disabled="busy || !canCreateInTarget"
             data-testid="linked-tasks-submit"
             @click="submitCreate"
-          >Create &amp; link</Button>
+          >{{ t('tickets.links.createAndLink') }}</Button>
         </div>
       </div>
     </div>
@@ -337,7 +346,7 @@ defineExpose({ reload: load, links, gate })
           <Button
             variant="ghost" size="sm" class="h-6 w-6 p-0"
             :disabled="busy || readonly || !!liftRefusal(link)"
-            :title="liftRefusal(link) ?? (link.blocksClosure ? 'Blocks closing the ticket (click to stop blocking)' : 'Does not block closing (click to block)')"
+            :title="liftRefusal(link) ?? (link.blocksClosure ? t('tickets.links.blockingTitle') : t('tickets.links.notBlockingTitle'))"
             :data-testid="`linked-task-blocking-${link.externalKey}`"
             @click="toggleBlocking(link)"
           >
@@ -348,7 +357,7 @@ defineExpose({ reload: load, links, gate })
             v-if="!readonly"
             variant="ghost" size="sm" class="h-6 w-6 p-0"
             :disabled="busy || !!liftRefusal(link)"
-            :title="liftRefusal(link) ?? 'Unlink (the task itself stays)'"
+            :title="liftRefusal(link) ?? t('tickets.links.unlinkTitle')"
             :data-testid="`linked-task-unlink-${link.externalKey}`"
             @click="unlink(link)"
           >
@@ -364,7 +373,7 @@ defineExpose({ reload: load, links, gate })
       data-testid="linked-tasks-gate"
     >
       <Lock class="size-3 mt-0.5 shrink-0" />
-      <span>{{ gate.reason }} The ticket can be resolved, but closes only once these tasks are done.</span>
+      <span>{{ gate.reason }} {{ t('tickets.links.gateSuffix') }}</span>
     </p>
   </section>
 </template>

@@ -55,10 +55,15 @@ import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
 import { useRowWriteAccess } from '~/composables/useRowWriteAccess'
 import { candidatePickerItems } from '~/utils/technicianCandidates'
 import SearchableTargetCombobox, { type TargetItem } from '~/components/common/SearchableTargetCombobox.vue'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
 })
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: SLA, SFC
+const { t, tEnum } = useAppI18n()
 
 const route = useRoute()
 const ticketId = computed(() => route.params.id as string)
@@ -74,7 +79,11 @@ const {
 // ── State ───────────────────────────────────────────────────────────────────
 const isLoading = ref(true)
 const localTicket = ref<MaintenanceTicket | null>(null)
-usePageBreadcrumb(() => localTicket.value?.ticketNumber ?? '', { title: () => (localTicket.value ? `${localTicket.value.ticketNumber} ${localTicket.value.title} · Tickets` : 'Tickets') })
+usePageBreadcrumb(() => localTicket.value?.ticketNumber ?? '', {
+  title: () => (localTicket.value
+    ? t('tickets.page.documentTitle', { number: localTicket.value.ticketNumber, title: localTicket.value.title })
+    : t('nav.items.tickets'))
+})
 const error = ref<string | null>(null)
 
 // Action Panel State
@@ -135,12 +144,12 @@ async function loadTicket() {
         tickets.value.unshift(res.ticket)
       }
     } else if (!localTicket.value) {
-      error.value = `Incident ticket '${ticketId.value}' could not be located.`
+      error.value = t('tickets.page.notFound', { id: ticketId.value })
     }
   } catch (caught) {
     const err = asFetchError(caught)
     if (!localTicket.value) {
-      error.value = err?.statusMessage || 'Failed to fetch incident ticket.'
+      error.value = err?.statusMessage || t('tickets.page.loadFailed')
     }
   } finally {
     isLoading.value = false
@@ -211,13 +220,14 @@ const timeline = computed(() => (localTicket.value ? ticketTimeline(localTicket.
 
 // ── SLA Formatting ──────────────────────────────────────────────────────────
 const slaDisplay = computed(() => {
-  if (!localTicket.value) return { text: 'No SLA', overdue: false, hours: 0, mins: 0 }
+  const span = (h: number, m: number) => (h > 0 ? t('tickets.page.sla.hm', { h, m }) : t('tickets.page.sla.m', { m }))
+  if (!localTicket.value) return { text: t('tickets.page.sla.none'), overdue: false, hours: 0, mins: 0 }
   const status = localTicket.value.status
   if (status === 'Closed' || status === 'Resolved') {
-    return { text: 'Target SLA Satisfied', overdue: false, hours: 0, mins: 0 }
+    return { text: t('tickets.page.sla.satisfied'), overdue: false, hours: 0, mins: 0 }
   }
   if (!localTicket.value.slaDueAt) {
-    return { text: 'No SLA Assigned', overdue: false, hours: 0, mins: 0 }
+    return { text: t('tickets.page.sla.notAssigned'), overdue: false, hours: 0, mins: 0 }
   }
 
   const due = new Date(localTicket.value.slaDueAt).getTime()
@@ -229,7 +239,7 @@ const slaDisplay = computed(() => {
     const h = Math.floor(totalMins / 60)
     const m = totalMins % 60
     return {
-      text: `SLA Overdue by ${h > 0 ? `${h}h ` : ''}${m}m`,
+      text: t('tickets.page.sla.overdue', { duration: span(h, m) }),
       overdue: true,
       hours: h,
       mins: m
@@ -239,7 +249,7 @@ const slaDisplay = computed(() => {
     const h = Math.floor(totalMins / 60)
     const m = totalMins % 60
     return {
-      text: `SLA Due in ${h > 0 ? `${h}h ` : ''}${m}m`,
+      text: t('tickets.page.sla.dueIn', { duration: span(h, m) }),
       overdue: false,
       hours: h,
       mins: m
@@ -253,10 +263,10 @@ async function handleStartWork() {
   isChangingStatus.value = true
   try {
     await updateStatus(localTicket.value.id, 'InProgress', currentUser.value)
-    toast.success('Investigation started. Status changed to In Progress.')
+    toast.success(t('tickets.toast.started'))
     await loadTicket()
   } catch {
-    toast.error('Failed to change status to In Progress.')
+    toast.error(t('tickets.toast.startFailed'))
   } finally {
     isChangingStatus.value = false
   }
@@ -278,10 +288,10 @@ async function handleResume(takeOver = false) {
   isChangingStatus.value = true
   try {
     await updateStatus(localTicket.value.id, 'InProgress', takeOver || isUnassigned.value ? currentUser.value : undefined)
-    toast.success(takeOver ? `Work resumed; the ticket is now assigned to ${currentUser.value}.` : 'Work resumed. Status changed to In progress.')
+    toast.success(takeOver ? t('tickets.toast.resumedTakeOver', { name: currentUser.value }) : t('tickets.toast.resumed'))
     await loadTicket()
   } catch (err) {
-    toast.error(fetchErrorMessage(err, 'The ticket could not be resumed.'))
+    toast.error(fetchErrorMessage(err, t('tickets.toast.resumeFailed')))
   } finally {
     isChangingStatus.value = false
   }
@@ -292,12 +302,12 @@ async function handleConfirmPending() {
   isChangingStatus.value = true
   try {
     await setPending(localTicket.value.id, pendingReason.value, pendingDetails.value)
-    toast.warning(`Incident placed in Pending status (${pendingReason.value}).`)
+    toast.warning(t('tickets.toast.pending', { reason: tEnum('tickets.pendingReason', pendingReason.value) }))
     showPendingForm.value = false
     pendingDetails.value = ''
     await loadTicket()
   } catch (err) {
-    toast.error(fetchErrorMessage(err, 'Failed to put ticket in Pending state.'))
+    toast.error(fetchErrorMessage(err, t('tickets.toast.pendingFailed')))
   } finally {
     isChangingStatus.value = false
   }
@@ -305,7 +315,7 @@ async function handleConfirmPending() {
 
 /** The dialog resolved the ticket with its closing note (`POST /api/v1/tickets/{id}/resolve`). */
 async function onResolved() {
-  toast.success('Incident resolved with its closing note.')
+  toast.success(t('tickets.toast.resolved'))
   await loadTicket()
 }
 
@@ -317,10 +327,10 @@ async function handleCloseTicket() {
   isChangingStatus.value = true
   try {
     await updateStatus(localTicket.value.id, 'Closed')
-    toast.success('Ticket closed.')
+    toast.success(t('tickets.toast.closed'))
     await loadTicket()
   } catch (err) {
-    toast.error(statusChangeErrorMessage(err, 'Failed to close ticket.'))
+    toast.error(statusChangeErrorMessage(err, t('tickets.toast.closeFailed')))
   } finally {
     isChangingStatus.value = false
   }
@@ -331,10 +341,10 @@ async function handleReopenTicket() {
   isChangingStatus.value = true
   try {
     await updateStatus(localTicket.value.id, 'Open')
-    toast.info('Ticket reopened.')
+    toast.info(t('tickets.toast.reopened'))
     await loadTicket()
   } catch {
-    toast.error('Failed to reopen ticket.')
+    toast.error(t('tickets.toast.reopenFailed'))
   } finally {
     isChangingStatus.value = false
   }
@@ -344,11 +354,11 @@ async function handleSelfAssign() {
   if (!localTicket.value) return
   try {
     await reserveTicket(localTicket.value.id, currentUser.value)
-    toast.success(`Assigned to ${currentUser.value}`)
+    toast.success(t('tickets.toast.assigned', { name: currentUser.value }))
     await loadTicket()
   } catch (err) {
     // A Closed ticket answers 409 TicketAlreadyClosed, whose message says to reopen it first.
-    toast.error(fetchErrorMessage(err, 'Failed to reserve ticket.'))
+    toast.error(fetchErrorMessage(err, t('tickets.toast.reserveFailed')))
   }
 }
 
@@ -401,12 +411,12 @@ async function handleHandover(item: { id: string, label: string }) {
       method: 'PATCH',
       body: { assignedTechnicianName: item.label, assignedTechnicianId: item.id, changeReason: 'Hand-over' }
     })
-    toast.success(`Handed over to ${item.label}`)
+    toast.success(t('tickets.toast.handedOver', { name: item.label }))
     handoverName.value = ''
     await loadTicket()
   } catch (err) {
     // 400: not a member of the ticket's organisation; 403: a global ticket.
-    toast.error(fetchErrorMessage(err, 'The ticket could not be handed over.'))
+    toast.error(fetchErrorMessage(err, t('tickets.toast.handoverFailed')))
   } finally {
     isHandingOver.value = false
   }
@@ -416,10 +426,10 @@ async function handleQrPickup() {
   if (!localTicket.value) return
   try {
     await qrPickup(localTicket.value.id, currentUser.value)
-    toast.success(`QR Pickup logged: ${currentUser.value} responded to scene`)
+    toast.success(t('tickets.toast.qrPickup', { name: currentUser.value }))
     await loadTicket()
   } catch (err) {
-    toast.error(fetchErrorMessage(err, 'Failed to log QR pickup.'))
+    toast.error(fetchErrorMessage(err, t('tickets.toast.qrPickupFailed')))
   }
 }
 
@@ -445,12 +455,12 @@ async function handleAddComment() {
       }
     }
 
-    toast.success('Comment posted.')
+    toast.success(t('tickets.toast.commentPosted'))
     commentText.value = ''
     commentAttachments.value = []
     await loadTicket()
   } catch {
-    toast.error('Failed to post comment.')
+    toast.error(t('tickets.toast.commentFailed'))
   } finally {
     isSubmittingComment.value = false
   }
@@ -465,11 +475,11 @@ async function handleAddComment() {
     <!-- Error State -->
     <div v-else-if="error" class="bg-rose-500/10 border border-rose-500/20 p-6 rounded-lg text-center space-y-3">
       <AlertTriangle class="size-5 shrink-0 text-rose-600 dark:text-rose-400" />
-      <h3 class="text-base font-bold text-rose-700 dark:text-rose-300">Incident Record Not Found</h3>
+      <h3 class="text-base font-bold text-rose-700 dark:text-rose-300">{{ t('tickets.page.notFoundTitle') }}</h3>
       <p class="text-xs text-muted-foreground">{{ error }}</p>
       <NuxtLink to="/dashboard/tickets">
         <Button size="sm" variant="outline" class="text-xs mt-2">
-          Back to Incidents List
+          {{ t('tickets.page.backToList') }}
         </Button>
       </NuxtLink>
     </div>
@@ -487,21 +497,21 @@ async function handleAddComment() {
           <div>
             <div class="flex items-center gap-2">
               <span class="text-xs font-semibold bg-white text-rose-700 px-2 py-0.5 rounded">
-                CRITICAL LINE STOP
+                {{ t('tickets.page.lineStop.badge') }}
               </span>
               <span class="text-xs font-mono opacity-90">
-                Duration: {{ localTicket.lineStopDurationMinutes || 0 }} min active plant downtime
+                {{ t('tickets.page.lineStop.duration', { minutes: localTicket.lineStopDurationMinutes || 0 }) }}
               </span>
             </div>
             <p class="text-sm font-bold mt-0.5">
-              Station {{ stationFacts.name || shortId(localTicket.stationId) }} has interrupted production flow. High dispatch priority.
+              {{ t('tickets.page.lineStop.message', { station: stationFacts.name || shortId(localTicket.stationId) }) }}
             </p>
           </div>
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
           <Badge variant="outline" class="border-white/40 text-white text-xs bg-white/10">
-            {{ localTicket.responsibleDepartment || 'Operations' }}
+            {{ localTicket.responsibleDepartment || t('tickets.page.operations') }}
           </Badge>
         </div>
       </div>
@@ -518,7 +528,7 @@ async function handleAddComment() {
         <div class="space-y-1.5">
           <div class="flex items-center gap-2.5 flex-wrap">
             <Button as-child variant="ghost" size="icon" class="size-8 rounded-lg text-muted-foreground hover:text-foreground">
-              <NuxtLink to="/dashboard/tickets" aria-label="Back to tickets">
+              <NuxtLink to="/dashboard/tickets" :aria-label="t('tickets.page.backToTickets')">
                 <ArrowLeft class="size-4" aria-hidden="true" />
               </NuxtLink>
             </Button>
@@ -539,9 +549,9 @@ async function handleAddComment() {
                 class="size-2 rounded-full"
                 :class="ANDON_STYLES[getAndonColorForStatus(localTicket.status)].dotClass"
               />
-              <span>{{ enumLabel(localTicket.status) }}</span>
+              <span>{{ tEnum('tickets.status', localTicket.status) }}</span>
               <span v-if="localTicket.status === 'Pending' && localTicket.pendingReason" class="font-normal opacity-80">
-                ({{ enumLabel(localTicket.pendingReason) }})
+                ({{ tEnum('tickets.pendingReason', localTicket.pendingReason) }})
               </span>
             </Badge>
 
@@ -553,12 +563,12 @@ async function handleAddComment() {
                 getAndonPriorityStyle(localTicket.priority).badgeClass
               ]"
             >
-              {{ enumLabel(localTicket.priority) }} priority
+              {{ t('tickets.page.priorityBadge', { priority: tEnum('tickets.priority', localTicket.priority) }) }}
             </Badge>
 
             <!-- Category -->
             <Badge v-if="localTicket.category" variant="outline" class="text-xs bg-muted/30">
-              {{ localTicket.category }}
+              {{ tEnum('tickets.category', localTicket.category) }}
             </Badge>
 
             <!-- SLA Timer Pill -->
@@ -580,15 +590,15 @@ async function handleAddComment() {
             class="text-xs text-amber-800 dark:text-amber-300"
             data-testid="ticket-pending-details"
           >
-            Pending: {{ localTicket.pendingDetails }}
+            {{ t('tickets.page.pendingDetails', { details: localTicket.pendingDetails }) }}
           </p>
 
           <div class="flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
-            <span>Reported by <strong class="text-foreground">{{ localTicket.reportedByUserName || 'Operator' }}</strong></span>
+            <span>{{ t('tickets.page.reportedBy') }} <strong class="text-foreground">{{ localTicket.reportedByUserName || t('tickets.page.operator') }}</strong></span>
             <span>•</span>
-            <span>Created {{ formatDateTime(localTicket.createdAt) }}</span>
+            <span>{{ t('tickets.page.created', { time: formatDateTime(localTicket.createdAt) }) }}</span>
             <span v-if="localTicket.updatedAt && localTicket.updatedAt !== localTicket.createdAt">
-              • Updated {{ formatTime(localTicket.updatedAt) }}
+              {{ t('tickets.page.updated', { time: formatTime(localTicket.updatedAt) }) }}
             </span>
           </div>
         </div>
@@ -604,7 +614,7 @@ async function handleAddComment() {
             class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs h-9 px-3.5 rounded-lg gap-1.5 cursor-pointer"
           >
             <Play class="size-3.5" />
-            <span>Start Investigation</span>
+            <span>{{ t('tickets.actions.startWork') }}</span>
           </Button>
 
           <!-- Put on Hold (InProgress -> Pending) -->
@@ -616,7 +626,7 @@ async function handleAddComment() {
             class="border-amber-500/40 text-amber-800 dark:text-amber-400 hover:bg-amber-500/10 font-semibold text-xs h-9 px-3.5 rounded-lg gap-1.5 cursor-pointer"
           >
             <Clock class="size-3.5" />
-            <span>Hold / Pending</span>
+            <span>{{ t('tickets.actions.hold') }}</span>
           </Button>
 
           <!-- Resume Work (Pending -> InProgress) -->
@@ -626,11 +636,11 @@ async function handleAddComment() {
             @click="handleResume(false)"
             :disabled="isChangingStatus"
             data-testid="ticket-resume-button"
-            :title="assignedToSomeoneElse ? `Keeps the ticket with ${localTicket.assignedTechnicianName}` : undefined"
+            :title="assignedToSomeoneElse ? t('tickets.actions.keepsWith', { name: localTicket.assignedTechnicianName }) : undefined"
             class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs h-9 px-3.5 rounded-lg gap-1.5 cursor-pointer"
           >
             <Play class="size-3.5" />
-            <span>Resume Work</span>
+            <span>{{ t('tickets.actions.resume') }}</span>
           </Button>
           <Button
             v-if="localTicket.status === 'Pending' && assignedToSomeoneElse"
@@ -641,7 +651,7 @@ async function handleAddComment() {
             data-testid="ticket-takeover-resume-button"
             class="text-xs h-9 px-3.5 rounded-lg gap-1.5 cursor-pointer"
           >
-            <span>Take over and resume</span>
+            <span>{{ t('tickets.actions.takeOverResume') }}</span>
           </Button>
 
           <!-- Resolve Incident -->
@@ -653,7 +663,7 @@ async function handleAddComment() {
             class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9 px-3.5 rounded-lg gap-1.5 cursor-pointer"
           >
             <CheckCircle2 class="size-3.5" />
-            <span>Resolve Incident</span>
+            <span>{{ t('tickets.actions.resolve') }}</span>
           </Button>
 
           <!-- Close Ticket -->
@@ -665,7 +675,7 @@ async function handleAddComment() {
               data-testid="ticket-close-button"
               class="bg-slate-700 hover:bg-slate-800 text-white font-semibold text-xs h-9 px-3.5 rounded-lg gap-1.5 cursor-pointer"
             >
-              <span>Close Ticket</span>
+              <span>{{ t('tickets.actions.close') }}</span>
             </Button>
           </span>
 
@@ -679,7 +689,7 @@ async function handleAddComment() {
             class="border-border text-xs h-9 px-3 rounded-lg gap-1.5 cursor-pointer"
           >
             <RotateCcw class="size-3.5" />
-            <span>Re-open</span>
+            <span>{{ t('tickets.actions.reopen') }}</span>
           </Button>
 
           <!-- Escalate Trigger -->
@@ -691,7 +701,7 @@ async function handleAddComment() {
             class="border-rose-500/30 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 font-semibold text-xs h-9 px-3 rounded-lg gap-1.5 cursor-pointer"
           >
             <AlertTriangle class="size-3.5" />
-            <span>Escalate</span>
+            <span>{{ t('tickets.actions.escalate') }}</span>
           </Button>
         </div>
       </div>
@@ -730,15 +740,15 @@ async function handleAddComment() {
           <Flame class="size-6 shrink-0 text-rose-400" />
           <div>
             <div class="font-semibold text-sm text-rose-400 flex items-center gap-2">
-              <span>Line-Stop Alarm Active — Production Halted</span>
+              <span>{{ t('tickets.page.lineStop.alarmTitle') }}</span>
             </div>
             <div class="text-xs text-rose-300/80 font-mono mt-0.5">
-              Affected Station: {{ stationFacts.name || shortId(localTicket.stationId) }} | Critical factory line stoppage timer active
+              {{ t('tickets.page.lineStop.alarmStation', { station: stationFacts.name || shortId(localTicket.stationId) }) }}
             </div>
           </div>
         </div>
         <Badge variant="outline" class="border-rose-500/50 text-rose-400 bg-rose-500/20 text-xs font-mono font-bold px-3 py-1">
-          LINE-STOP ACTIVE
+          {{ t('tickets.page.lineStop.active') }}
         </Badge>
       </div>
 
@@ -748,9 +758,9 @@ async function handleAddComment() {
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2 text-amber-800 dark:text-amber-400 font-bold text-sm">
               <Clock class="size-4" />
-              <span>Place Incident in Pending / Blocked State</span>
+              <span>{{ t('tickets.pending.formTitle') }}</span>
             </div>
-            <Button variant="ghost" size="sm" @click="showPendingForm = false" class="size-7 p-0">
+            <Button variant="ghost" size="sm" @click="showPendingForm = false" class="size-7 p-0" :aria-label="t('common.actions.close')">
               <X class="size-4" />
             </Button>
           </div>
@@ -759,34 +769,34 @@ async function handleAddComment() {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div>
               <label class="block text-2xs font-bold text-muted-foreground mb-1">
-                Pending Reason
+                {{ t('tickets.pending.reason') }}
               </label>
               <ChipGroup
                 v-model="pendingReason"
-                aria-label="Pending Reason"
-                :options="[{ value: 'Parts', label: 'Parts' }, { value: 'ExternalOk', label: 'External OK' }, { value: 'Action', label: 'Action' }, { value: 'SignOff', label: 'Sign-off' }, { value: 'Custom', label: 'Custom / shift handover' }]"
+                :aria-label="t('tickets.pending.reason')"
+                :options="(['Parts', 'ExternalOk', 'Action', 'SignOff', 'Custom'] as const).map(value => ({ value, label: t(`tickets.pending.option.${value}`) }))"
               />
             </div>
             <div>
               <label class="block text-2xs font-bold text-muted-foreground mb-1">
-                Details / Component Tracking Note
+                {{ t('tickets.pending.details') }}
               </label>
               <Input
                 v-model="pendingDetails"
-                placeholder="e.g. Bearing part #SKF-6004 on order from crib"
+                :placeholder="t('tickets.pending.detailsPlaceholder')"
                 class="h-8 text-xs bg-background"
               />
             </div>
           </div>
           <div class="flex justify-end gap-2 pt-2 border-t border-amber-500/20">
-            <Button size="sm" variant="ghost" @click="showPendingForm = false" class="text-xs h-7">Cancel</Button>
+            <Button size="sm" variant="ghost" @click="showPendingForm = false" class="text-xs h-7">{{ t('common.actions.cancel') }}</Button>
             <Button
               size="sm"
               @click="handleConfirmPending"
               :disabled="isChangingStatus"
               class="bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs h-7 px-4 cursor-pointer"
             >
-              Confirm Pending Hold
+              {{ t('tickets.pending.confirm') }}
             </Button>
           </div>
         </CardContent>
@@ -801,36 +811,36 @@ async function handleAddComment() {
           <!-- Description Card -->
           <Card class="border-border bg-card">
             <CardHeader class="pb-3">
-              <CardTitle class="text-sm font-bold">Failure Description & Observations</CardTitle>
+              <CardTitle class="text-sm font-bold">{{ t('tickets.page.description.title') }}</CardTitle>
             </CardHeader>
             <CardContent class="space-y-4">
               <p class="text-xs text-foreground leading-relaxed whitespace-pre-wrap">
-                {{ localTicket.description || 'No detailed failure description provided.' }}
+                {{ localTicket.description || t('tickets.page.description.empty') }}
               </p>
 
               <!-- SFC Serial & Error Code Tagging -->
               <div class="flex items-center gap-3 pt-3 border-t border-border flex-wrap text-xs">
                 <div v-if="localTicket.errorCode" class="flex items-center gap-1.5 font-mono">
-                  <span class="text-muted-foreground font-semibold">Error Code:</span>
+                  <span class="text-muted-foreground font-semibold">{{ t('tickets.page.description.errorCode') }}</span>
                   <Badge variant="outline" class="font-bold border-indigo-500/30 text-indigo-600 dark:text-indigo-400 bg-indigo-500/10">
                     {{ localTicket.errorCode }}
                   </Badge>
                 </div>
 
                 <div v-if="localTicket.errorGroup" class="flex items-center gap-1.5 font-mono">
-                  <span class="text-muted-foreground font-semibold">Group:</span>
+                  <span class="text-muted-foreground font-semibold">{{ t('tickets.page.description.group') }}</span>
                   <span class="text-foreground font-medium">{{ localTicket.errorGroup }}</span>
                 </div>
 
                 <div v-if="localTicket.sfc" class="flex items-center gap-1.5 font-mono">
-                  <span class="text-muted-foreground font-semibold">SFC Serial:</span>
+                  <span class="text-muted-foreground font-semibold">{{ t('tickets.page.description.sfc') }}</span>
                   <Badge variant="outline" class="border-cyan-500/30 text-cyan-600 dark:text-cyan-400 bg-cyan-500/10">
                     {{ localTicket.sfc }}
                   </Badge>
                 </div>
 
                 <div v-if="localTicket.tags && localTicket.tags.length > 0" class="flex items-center gap-1.5 flex-wrap">
-                  <span class="text-muted-foreground font-semibold">Tags:</span>
+                  <span class="text-muted-foreground font-semibold">{{ t('tickets.page.description.tags') }}</span>
                   <Badge
                     v-for="tg in localTicket.tags"
                     :key="tg"
@@ -850,19 +860,19 @@ async function handleAddComment() {
               <div>
                 <CardTitle class="text-sm font-bold flex items-center gap-2">
                   <Paperclip class="size-4 text-muted-foreground" />
-                  <span>Defect Photos & Attachments</span>
+                  <span>{{ t('tickets.page.attachments.title') }}</span>
                   <Badge variant="outline" class="text-xs ml-1 font-mono">
                     {{ localTicket.attachments?.length || 0 }}
                   </Badge>
                 </CardTitle>
                 <CardDescription class="text-xs">
-                  Photographic evidence, error screen captures, and thermal scans.
+                  {{ t('tickets.page.attachments.description') }}
                 </CardDescription>
               </div>
             </CardHeader>
             <CardContent>
               <div v-if="!localTicket.attachments || localTicket.attachments.length === 0" class="text-xs text-muted-foreground italic py-3">
-                No attachments logged for this incident.
+                {{ t('tickets.page.attachments.empty') }}
               </div>
               <div v-else class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div
@@ -892,7 +902,7 @@ async function handleAddComment() {
               >
                 <div class="flex items-center justify-between pb-2 mb-3 border-b border-border">
                   <span class="text-xs font-bold text-foreground truncate">{{ previewImage.name }}</span>
-                  <Button variant="ghost" size="sm" @click="previewImage = null" class="size-6 p-0">
+                  <Button variant="ghost" size="sm" @click="previewImage = null" class="size-6 p-0" :aria-label="t('tickets.page.attachments.closePreview')">
                     <X class="size-3.5" />
                   </Button>
                 </div>
@@ -908,10 +918,10 @@ async function handleAddComment() {
             <CardHeader class="pb-3">
               <CardTitle class="text-sm font-bold flex items-center gap-2">
                 <MessageSquare class="size-4 text-indigo-500" />
-                <span>Timeline & Collaboration Log</span>
+                <span>{{ t('tickets.page.timeline.title') }}</span>
               </CardTitle>
               <CardDescription class="text-xs">
-                Chronological sequence of diagnostics, technician findings, and automated events.
+                {{ t('tickets.page.timeline.description') }}
               </CardDescription>
             </CardHeader>
             <CardContent class="space-y-4">
@@ -921,7 +931,7 @@ async function handleAddComment() {
                   v-if="!localTicket.comments || localTicket.comments.length === 0"
                   class="text-xs text-muted-foreground italic py-2"
                 >
-                  No notes logged yet. Post an update below.
+                  {{ t('tickets.page.timeline.empty') }}
                 </div>
 
                 <template v-for="entry in timeline" :key="entry.id">
@@ -948,7 +958,7 @@ async function handleAddComment() {
                         </div>
                         <span class="font-bold text-foreground">{{ entry.comment.authorName }}</span>
                         <Badge v-if="entry.comment.transition" variant="outline" class="text-xs font-mono">
-                          {{ enumLabel(entry.comment.transition.fromStatus) }} → {{ enumLabel(entry.comment.transition.toStatus) }}
+                          {{ tEnum('tickets.status', entry.comment.transition.fromStatus) }} → {{ tEnum('tickets.status', entry.comment.transition.toStatus) }}
                         </Badge>
                       </div>
                       <span class="text-muted-foreground text-2xs font-mono">
@@ -966,14 +976,14 @@ async function handleAddComment() {
               <!-- New Comment Box -->
               <div v-if="!readOnlyReason" class="pt-3 border-t border-border space-y-3" data-testid="ticket-comment-box">
                 <label for="ticket-note" class="block text-2xs font-semibold text-muted-foreground">
-                  Post Diagnostic Finding / Progress Note
+                  {{ t('tickets.page.comment.label') }}
                 </label>
                 <MentionTextarea
                   id="ticket-note"
                   v-model="commentText"
                   :rows="3"
                   :disabled="isSubmittingComment"
-                  placeholder="Record symptoms checked, readings, adjustments or parts ordered. Type @ to mention a person, station, part or task."
+                  :placeholder="t('tickets.page.comment.placeholder')"
                   class="text-xs"
                   data-testid="ticket-note-input"
                   @submit="handleAddComment"
@@ -982,7 +992,7 @@ async function handleAddComment() {
                 <div class="flex items-center justify-between">
                   <div class="flex items-center gap-2 text-xs text-muted-foreground">
                     <User class="size-3.5" />
-                    <span>Posting as <strong class="text-foreground">{{ currentUser }}</strong></span>
+                    <span>{{ t('tickets.page.comment.postingAs') }} <strong class="text-foreground">{{ currentUser }}</strong></span>
                   </div>
 
                   <Button
@@ -992,7 +1002,7 @@ async function handleAddComment() {
                     class="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs h-8 px-4 rounded-lg gap-1.5 cursor-pointer"
                   >
                     <Send class="size-3.5" />
-                    <span>{{ isSubmittingComment ? 'Posting…' : 'Post Note' }}</span>
+                    <span>{{ isSubmittingComment ? t('tickets.page.comment.posting') : t('tickets.page.comment.post') }}</span>
                   </Button>
                 </div>
               </div>
@@ -1010,12 +1020,12 @@ async function handleAddComment() {
             <CardHeader class="pb-3">
               <CardTitle class="text-sm font-bold flex items-center gap-2">
                 <Factory class="size-4 text-indigo-500" />
-                <span>Equipment & Cell Topology</span>
+                <span>{{ t('tickets.page.equipment.title') }}</span>
               </CardTitle>
             </CardHeader>
             <CardContent class="space-y-3 text-xs">
               <div class="flex justify-between items-center py-1 border-b border-border">
-                <span class="text-muted-foreground">Station:</span>
+                <span class="text-muted-foreground">{{ t('tickets.page.equipment.station') }}</span>
                 <NuxtLink
                   v-if="localTicket.stationId"
                   :to="`/dashboard/machines/${encodeURIComponent(localTicket.stationId)}`"
@@ -1025,15 +1035,15 @@ async function handleAddComment() {
                 <span v-else class="text-muted-foreground">—</span>
               </div>
               <div class="flex justify-between items-center py-1 border-b border-border">
-                <span class="text-muted-foreground">Controller:</span>
+                <span class="text-muted-foreground">{{ t('tickets.page.equipment.controller') }}</span>
                 <span class="font-mono text-foreground text-right truncate max-w-44">{{ stationFacts.controller || (localTicket.controllerId ? shortId(localTicket.controllerId) : '—') }}</span>
               </div>
               <div class="flex justify-between items-center py-1 border-b border-border">
-                <span class="text-muted-foreground">Machine type:</span>
+                <span class="text-muted-foreground">{{ t('tickets.page.equipment.machineType') }}</span>
                 <span class="text-foreground">{{ stationFacts.machineType ? enumLabel(stationFacts.machineType) : '—' }}</span>
               </div>
               <div class="flex justify-between items-center py-1">
-                <span class="text-muted-foreground">Line:</span>
+                <span class="text-muted-foreground">{{ t('tickets.page.equipment.line') }}</span>
                 <span v-if="stationFacts.lineName" class="text-foreground text-right truncate max-w-44">{{ stationFacts.lineName }}</span>
                 <span v-else-if="stationFacts.lineId" class="font-mono text-muted-foreground" :title="stationFacts.lineId">{{ shortId(stationFacts.lineId) }}</span>
                 <span v-else class="text-muted-foreground">—</span>
@@ -1046,7 +1056,7 @@ async function handleAddComment() {
             <CardHeader class="pb-3">
               <CardTitle class="text-sm font-bold flex items-center gap-2">
                 <UserCheck class="size-4 text-indigo-500" />
-                <span>Assigned Specialist</span>
+                <span>{{ t('tickets.page.assignee.title') }}</span>
               </CardTitle>
             </CardHeader>
             <CardContent class="space-y-3.5 text-xs">
@@ -1056,17 +1066,17 @@ async function handleAddComment() {
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="font-bold text-foreground truncate">
-                    {{ localTicket.assignedTechnicianName || 'Unassigned Queue' }}
+                    {{ localTicket.assignedTechnicianName || t('tickets.page.assignee.unassigned') }}
                   </div>
                   <div class="text-2xs text-muted-foreground">
-                    {{ localTicket.responsibleDepartment || 'Operations Floor' }}
+                    {{ localTicket.responsibleDepartment || t('tickets.page.operationsFloor') }}
                   </div>
                 </div>
               </div>
 
               <!-- Quick Assignment Actions: a Closed ticket is reopened first (the backend refuses them, 409 TicketAlreadyClosed). -->
               <p v-if="localTicket.status === 'Closed'" class="text-xs text-muted-foreground" data-testid="ticket-closed-actions-note">
-                The ticket is closed. Reopen it to claim it or log an arrival.
+                {{ t('tickets.page.assignee.closedNote') }}
               </p>
               <div v-else-if="!readOnlyReason" class="space-y-2">
                 <Button
@@ -1077,7 +1087,7 @@ async function handleAddComment() {
                   class="w-full text-xs font-semibold h-8 rounded-lg gap-1.5 cursor-pointer"
                 >
                   <UserCheck class="size-3.5 text-indigo-500" />
-                  <span>Claim / Self-Assign to {{ currentUser }}</span>
+                  <span>{{ t('tickets.page.assignee.claim', { name: currentUser }) }}</span>
                 </Button>
 
                 <Button
@@ -1087,15 +1097,15 @@ async function handleAddComment() {
                   class="w-full text-xs font-semibold h-8 rounded-lg gap-1.5 border-indigo-500/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 cursor-pointer"
                 >
                   <QrCode class="size-3.5" />
-                  <span>Log Scene Arrival (QR Pickup)</span>
+                  <span>{{ t('tickets.page.assignee.qrPickup') }}</span>
                 </Button>
 
                 <div data-testid="ticket-handover">
-                  <label class="block text-2xs font-semibold text-muted-foreground mb-1">Hand over to</label>
+                  <label class="block text-2xs font-semibold text-muted-foreground mb-1">{{ t('tickets.page.handover.label') }}</label>
                   <SearchableTargetCombobox
                     v-model="handoverName"
-                    placeholder="Search a colleague of the ticket's organisation..."
-                    category-label="People"
+                    :placeholder="t('tickets.page.handover.placeholder')"
+                    :category-label="t('tickets.page.handover.people')"
                     icon-type="user"
                     :allow-custom="false"
                     :disabled="isHandingOver"
@@ -1104,9 +1114,9 @@ async function handleAddComment() {
                   />
                   <ConfirmActionDialog
                     :open="!!pendingHandover"
-                    :title="`Hand ${localTicket.ticketNumber} over to ${pendingHandover?.label ?? ''}?`"
-                    :description="`The ticket is assigned to ${pendingHandover?.label ?? ''} instead of ${isUnassigned ? 'nobody' : localTicket.assignedTechnicianName}. The hand-over is recorded in the ticket's history.`"
-                    confirm-label="Hand over"
+                    :title="t('tickets.page.handover.confirmTitle', { number: localTicket.ticketNumber, name: pendingHandover?.label ?? '' })"
+                    :description="t('tickets.page.handover.confirmDescription', { name: pendingHandover?.label ?? '', current: isUnassigned ? t('tickets.page.handover.nobody') : localTicket.assignedTechnicianName })"
+                    :confirm-label="t('tickets.page.handover.confirm')"
                     confirm-variant="default"
                     :busy="isHandingOver"
                     @update:open="cancelHandover"
@@ -1136,37 +1146,37 @@ async function handleAddComment() {
             <CardHeader class="pb-3">
               <CardTitle class="text-sm font-bold flex items-center gap-2">
                 <Activity class="size-4 text-rose-500" />
-                <span>Machine Alarm</span>
+                <span>{{ t('tickets.page.alarm.title') }}</span>
               </CardTitle>
             </CardHeader>
             <CardContent class="space-y-3 font-mono text-xs">
               <TicketErrorDefinitionCard :ticket="localTicket" />
               <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
                 <template v-if="localTicket.alarmCode">
-                  <dt class="text-muted-foreground">Alarm code</dt>
+                  <dt class="text-muted-foreground">{{ t('tickets.page.alarm.code') }}</dt>
                   <dd class="text-foreground font-semibold">{{ localTicket.alarmCode }}</dd>
                 </template>
                 <template v-if="localTicket.plcErrorId">
-                  <dt class="text-muted-foreground">PLC error</dt>
+                  <dt class="text-muted-foreground">{{ t('tickets.page.alarm.plcError') }}</dt>
                   <dd class="text-foreground">{{ localTicket.plcErrorId }}</dd>
                 </template>
                 <template v-if="localTicket.controllerSource">
-                  <dt class="text-muted-foreground">Controller</dt>
+                  <dt class="text-muted-foreground">{{ t('tickets.page.alarm.controller') }}</dt>
                   <dd class="text-foreground break-all">{{ localTicket.controllerSource }}</dd>
                 </template>
                 <template v-if="localTicket.targetComponentBmk">
-                  <dt class="text-muted-foreground">Component</dt>
+                  <dt class="text-muted-foreground">{{ t('tickets.page.alarm.component') }}</dt>
                   <dd class="text-foreground">{{ localTicket.targetComponentBmk }}</dd>
                 </template>
               </dl>
               <table v-if="localTicket.telemetryProbes?.length" class="w-full text-xs">
-                <caption class="sr-only">Telemetry probes captured when the alarm was raised</caption>
+                <caption class="sr-only">{{ t('tickets.page.alarm.probesCaption') }}</caption>
                 <thead>
                   <tr class="text-muted-foreground text-left border-b border-border">
-                    <th scope="col" class="py-1 font-semibold">Probe</th>
-                    <th scope="col" class="py-1 font-semibold text-right">Value</th>
-                    <th scope="col" class="py-1 font-semibold text-right">Nominal</th>
-                    <th scope="col" class="py-1 font-semibold text-right">Status</th>
+                    <th scope="col" class="py-1 font-semibold">{{ t('tickets.page.alarm.probe') }}</th>
+                    <th scope="col" class="py-1 font-semibold text-right">{{ t('tickets.page.alarm.value') }}</th>
+                    <th scope="col" class="py-1 font-semibold text-right">{{ t('tickets.page.alarm.nominal') }}</th>
+                    <th scope="col" class="py-1 font-semibold text-right">{{ t('tickets.page.alarm.status') }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1180,7 +1190,7 @@ async function handleAddComment() {
                       <template v-else>-</template>
                     </td>
                     <td class="py-1 text-right" :class="probe.triggerStatus === 'Nominal' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">
-                      {{ probe.triggerStatus }}
+                      {{ tEnum('tickets.page.alarm.triggerStatus', probe.triggerStatus) }}
                     </td>
                   </tr>
                 </tbody>
@@ -1193,7 +1203,7 @@ async function handleAddComment() {
             <CardHeader class="pb-3">
               <CardTitle class="text-sm font-bold flex items-center gap-2">
                 <Activity class="size-4 text-cyan-500" />
-                <span>Telemetry at Time of Incident</span>
+                <span>{{ t('tickets.page.telemetry.title') }}</span>
               </CardTitle>
             </CardHeader>
             <CardContent class="space-y-2 font-mono text-xs">

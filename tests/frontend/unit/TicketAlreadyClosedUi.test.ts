@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import fs from 'node:fs'
 import path from 'node:path'
 import TicketDetailDrawer from '~/components/tickets/TicketDetailDrawer.vue'
+import { translate } from '~/composables/useAppI18n'
 import type { MaintenanceTicket } from '~/types/maintenance'
 
 /**
@@ -51,14 +52,19 @@ describe('ticket page and board', () => {
   it('the ticket page hides claim and QR pick-up on a Closed ticket and shows refusals with the server\'s message', () => {
     const page = read('pages/dashboard/tickets/[id].vue')
     expect(page).toMatch(/v-if="localTicket\.status === 'Closed'"[^>]*data-testid="ticket-closed-actions-note"/)
-    for (const fallback of ['Failed to reserve ticket.', 'Failed to log QR pickup.', 'Failed to put ticket in Pending state.']) {
-      expect(page).toContain(`fetchErrorMessage(err, '${fallback}')`)
+    // The fallbacks are messages (i18n): the server's message wins, the key's text is shown only without one.
+    const fallbacks = { 'tickets.toast.reserveFailed': 'Failed to reserve ticket.', 'tickets.toast.qrPickupFailed': 'Failed to log QR pickup.', 'tickets.toast.pendingFailed': 'Failed to put ticket in Pending state.' }
+    for (const [key, text] of Object.entries(fallbacks)) {
+      expect(page).toContain(`fetchErrorMessage(err, t('${key}'))`)
+      expect(translate('en', key)).toBe(text)
     }
   })
 
   it('the ticket list\'s reserve and pick-up report a refusal instead of failing silently', () => {
     const page = read('pages/dashboard/tickets/index.vue')
-    expect(page).toContain('fetchErrorMessage(err, \'The ticket could not be reserved.\')')
-    expect(page).toContain('fetchErrorMessage(err, \'The ticket could not be picked up.\')')
+    expect(page).toContain('fetchErrorMessage(err, t(\'tickets.list.reserveFailed\'))')
+    expect(page).toContain('fetchErrorMessage(err, t(\'tickets.list.pickupFailed\'))')
+    expect(translate('en', 'tickets.list.reserveFailed')).toBe('The ticket could not be reserved.')
+    expect(translate('en', 'tickets.list.pickupFailed')).toBe('The ticket could not be picked up.')
   })
 })

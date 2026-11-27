@@ -17,6 +17,11 @@ import {
 import { Card, CardContent } from '~/components/ui/card'
 import { Badge } from '~/components/ui/badge'
 import type { TicketMetrics, StoppageStats } from '~/types/maintenance'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: SLA
+const { t } = useAppI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -93,8 +98,8 @@ function formatMinutes(mins: number | null | undefined): string {
   const total = Math.max(0, Math.round(mins))
   const h = Math.floor(total / 60)
   const m = total % 60
-  if (h === 0) return `${m}m`
-  return `${h}h ${m}m`
+  if (h === 0) return t('tickets.metrics.m', { m })
+  return t('tickets.metrics.hm', { h, m })
 }
 </script>
 
@@ -113,11 +118,11 @@ function formatMinutes(mins: number | null | undefined): string {
           activeFilter === 'open' ? 'ring-2 ring-indigo-500 bg-indigo-500/10 border-indigo-500/40' : 'hover:border-border/80 hover:bg-muted/50',
           'bg-card border-border rounded-lg cursor-pointer transition-colors duration-200 select-none group'
         ]"
-        title="Click to filter by active tickets (click again to clear)"
+        :title="t('tickets.metrics.openTitle')"
       >
         <CardContent class="p-4 flex items-center justify-between">
           <div>
-            <span class="text-xs font-medium text-muted-foreground group-hover:text-foreground transition-colors">Total Open</span>
+            <span class="text-xs font-medium text-muted-foreground group-hover:text-foreground transition-colors">{{ t('tickets.metrics.open') }}</span>
             <div class="text-xl font-bold text-foreground mt-0.5">
               {{ (metrics?.openCount || 0) + (metrics?.inProgressCount || 0) + (metrics?.pendingCount || 0) }}
             </div>
@@ -137,11 +142,11 @@ function formatMinutes(mins: number | null | undefined): string {
           activeFilter === 'critical' ? 'ring-2 ring-rose-500 bg-rose-500/15 border-rose-500/50' : ((metrics?.criticalCount || 0) > 0 ? 'border-rose-500/30 bg-rose-500/5 hover:bg-rose-500/10' : 'hover:border-border/80 hover:bg-muted/50'),
           'bg-card border-border rounded-lg cursor-pointer transition-colors duration-200 select-none group'
         ]"
-        title="Click to filter by Critical severity incidents"
+        :title="t('tickets.metrics.criticalTitle')"
       >
         <CardContent class="p-4 flex items-center justify-between">
           <div>
-            <span class="text-xs font-medium text-rose-700 dark:text-rose-400">Critical</span>
+            <span class="text-xs font-medium text-rose-700 dark:text-rose-400">{{ t('tickets.metrics.critical') }}</span>
             <div class="text-xl font-bold text-rose-700 dark:text-rose-400 mt-0.5">
               {{ metrics?.criticalCount || 0 }}
             </div>
@@ -161,11 +166,11 @@ function formatMinutes(mins: number | null | undefined): string {
           activeFilter === 'pending' ? 'ring-2 ring-amber-500 bg-amber-500/15 border-amber-500/50' : 'hover:border-border/80 hover:bg-muted/50',
           'bg-card border-border rounded-lg cursor-pointer transition-colors duration-200 select-none group'
         ]"
-        title="Click to filter by Pending status"
+        :title="t('tickets.metrics.pendingTitle')"
       >
         <CardContent class="p-4 flex items-center justify-between">
           <div>
-            <span class="text-xs font-medium text-amber-800 dark:text-amber-400">Pending</span>
+            <span class="text-xs font-medium text-amber-800 dark:text-amber-400">{{ t('tickets.metrics.pending') }}</span>
             <div class="text-xl font-bold text-amber-800 dark:text-amber-400 mt-0.5">
               {{ metrics?.pendingCount || 0 }}
             </div>
@@ -185,11 +190,11 @@ function formatMinutes(mins: number | null | undefined): string {
           activeFilter === 'escalated' ? 'ring-2 ring-rose-500 bg-rose-500/15 border-rose-500/50' : ((metrics?.escalatedCount || 0) > 0 ? 'border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/15' : 'hover:border-border/80 hover:bg-muted/50'),
           'bg-card border-border rounded-lg cursor-pointer transition-colors duration-200 select-none group'
         ]"
-        title="Click to filter by Escalated incidents"
+        :title="t('tickets.metrics.escalatedTitle')"
       >
         <CardContent class="p-4 flex items-center justify-between">
           <div>
-            <span class="text-xs font-medium text-rose-700 dark:text-rose-400">Escalated</span>
+            <span class="text-xs font-medium text-rose-700 dark:text-rose-400">{{ t('tickets.metrics.escalated') }}</span>
             <div class="text-xl font-bold text-rose-700 dark:text-rose-400 mt-0.5">
               {{ metrics?.escalatedCount || 0 }}
             </div>
@@ -209,11 +214,11 @@ function formatMinutes(mins: number | null | undefined): string {
           activeFilter === 'resolved' ? 'ring-2 ring-emerald-500 bg-emerald-500/15 border-emerald-500/50' : 'hover:border-border/80 hover:bg-muted/50',
           'bg-card border-border rounded-lg cursor-pointer transition-colors duration-200 select-none group'
         ]"
-        title="Click to view Resolved and Closed tickets"
+        :title="t('tickets.metrics.resolvedTitle')"
       >
         <CardContent class="p-4 flex items-center justify-between">
           <div>
-            <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400">Resolved / Closed</span>
+            <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400">{{ t('tickets.metrics.resolved') }}</span>
             <div class="text-xl font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
               {{ (metrics?.resolvedCount || 0) + (metrics?.closedCount || 0) }}
             </div>
@@ -233,11 +238,11 @@ function formatMinutes(mins: number | null | undefined): string {
           activeFilter === 'sla' ? 'ring-2 ring-indigo-500 bg-indigo-500/15 border-indigo-500/50' : 'hover:border-border/80 hover:bg-muted/50',
           'bg-card border-border rounded-lg cursor-pointer transition-colors duration-200 select-none group'
         ]"
-        title="Click to inspect SLA compliance"
+        :title="t('tickets.metrics.slaTitle')"
       >
         <CardContent class="p-4 flex items-center justify-between">
           <div>
-            <span class="text-xs font-medium text-indigo-700 dark:text-indigo-400">SLA Health</span>
+            <span class="text-xs font-medium text-indigo-700 dark:text-indigo-400">{{ t('tickets.metrics.sla') }}</span>
             <div class="text-xl font-bold text-indigo-700 dark:text-indigo-400 mt-0.5">
               {{ metrics?.slaCompliancePercent != null ? `${metrics.slaCompliancePercent}%` : "—" }}
             </div>
@@ -257,16 +262,16 @@ function formatMinutes(mins: number | null | undefined): string {
         <div class="flex items-center gap-2">
           <Activity class="size-4 text-rose-600 dark:text-rose-400" />
           <h3 class="text-xs font-semibold text-foreground">
-            Plant Floor Monitor &amp; Line Stoppage Analytics
+            {{ t('tickets.metrics.monitorTitle') }}
           </h3>
           <Badge variant="outline" class="border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-bold">
-            7-Day Window
+            {{ t('tickets.metrics.window') }}
           </Badge>
         </div>
 
         <!-- Configuration Toggle: Remote Start Allowed vs QR Only Start -->
         <div class="flex items-center gap-2 bg-muted/40 p-1 rounded-lg border border-border">
-          <span class="text-xs font-medium text-muted-foreground px-1">Start Mode:</span>
+          <span class="text-xs font-medium text-muted-foreground px-1">{{ t('tickets.metrics.startMode') }}</span>
           <button
             type="button"
             @click="toggleRemoteStart"
@@ -276,11 +281,11 @@ function formatMinutes(mins: number | null | undefined): string {
                 ? 'bg-primary text-primary-foreground'
                 : 'bg-muted text-muted-foreground hover:text-foreground'
             ]"
-            title="Toggle between Remote Start Allowed and QR-Only Start"
+            :title="t('tickets.metrics.startModeTitle')"
           >
             <Laptop v-if="localRemoteStart" class="size-3" />
             <QrCode v-else class="size-3" />
-            <span>{{ localRemoteStart ? 'Remote Start Allowed' : 'QR-Only Start Required' }}</span>
+            <span>{{ localRemoteStart ? t('tickets.metrics.remoteStart') : t('tickets.metrics.qrOnly') }}</span>
           </button>
         </div>
       </div>
@@ -291,17 +296,17 @@ function formatMinutes(mins: number | null | undefined): string {
           <div class="flex items-center justify-between">
             <span class="text-2xs font-semibold text-muted-foreground flex items-center gap-1">
               <Flame class="size-3 text-rose-500" />
-              Weekly Line Stoppage Time
+              {{ t('tickets.metrics.weeklyStoppage') }}
             </span>
             <span class="text-2xs font-mono text-muted-foreground font-bold">
-              {{ localStoppageStats.totalLineStopIncidents }} incidents
+              {{ t('tickets.metrics.incidents', { count: localStoppageStats.totalLineStopIncidents }) }}
             </span>
           </div>
           <div class="text-lg font-semibold text-rose-700 dark:text-rose-400">
             {{ formatMinutes(localStoppageStats.totalStoppageMinutesThisWeek) }}
           </div>
           <p class="text-2xs text-muted-foreground">
-            Total active factory line halt duration across all departments this week
+            {{ t('tickets.metrics.weeklyStoppageHint') }}
           </p>
         </div>
 
@@ -309,7 +314,7 @@ function formatMinutes(mins: number | null | undefined): string {
         <div class="p-3 bg-muted/20 border border-border rounded-lg space-y-1.5">
           <span class="text-2xs font-semibold text-muted-foreground flex items-center gap-1">
             <Cpu class="size-3 text-indigo-500" />
-            Top Worst Machines (Downtime)
+            {{ t('tickets.metrics.worstMachines') }}
           </span>
           <div class="space-y-1">
             <div
@@ -326,7 +331,7 @@ function formatMinutes(mins: number | null | undefined): string {
               </span>
             </div>
             <div v-if="localStoppageStats.topWorstMachines.length === 0" class="text-xs text-muted-foreground italic">
-              No machine stoppages recorded
+              {{ t('tickets.metrics.noMachineStoppages') }}
             </div>
           </div>
         </div>
@@ -335,7 +340,7 @@ function formatMinutes(mins: number | null | undefined): string {
         <div class="p-3 bg-muted/20 border border-border rounded-lg space-y-1.5">
           <span class="text-2xs font-semibold text-muted-foreground flex items-center gap-1">
             <Building2 class="size-3 text-cyan-500" />
-            Department Stoppage Attribution
+            {{ t('tickets.metrics.departments') }}
           </span>
           <div class="flex flex-wrap gap-1.5">
             <div
@@ -347,7 +352,7 @@ function formatMinutes(mins: number | null | undefined): string {
               <span class="text-foreground">{{ formatMinutes(d.stoppageMinutes) }}</span>
             </div>
             <div v-if="localStoppageStats.departmentBreakdown.length === 0" class="text-xs text-muted-foreground italic">
-              No department downtime registered
+              {{ t('tickets.metrics.noDepartmentDowntime') }}
             </div>
           </div>
         </div>

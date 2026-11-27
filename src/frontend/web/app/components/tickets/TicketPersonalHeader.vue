@@ -14,6 +14,10 @@ import { Button } from '~/components/ui/button'
 import { authClient } from '~/utils/auth-client'
 import type { MaintenanceTicket } from '~/types/maintenance'
 import { ANDON_STYLES, getAndonColorForStatus } from '~/utils/andonColors'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 const props = defineProps<{
   tickets: MaintenanceTicket[]
@@ -74,14 +78,14 @@ function getStatusBadge(status: string) {
         <div>
           <div class="flex items-center gap-2">
             <h2 class="text-sm font-semibold text-foreground">
-              My Dedicated Incidents &amp; Work Queue
+              {{ t('tickets.personal.title') }}
             </h2>
             <Badge class="bg-indigo-600 text-white text-xs font-semibold px-2 py-0.5 rounded-full">
-              {{ dedicatedTickets.length }} Assigned
+              {{ t('tickets.personal.assigned', { count: dedicatedTickets.length }) }}
             </Badge>
           </div>
           <p class="text-xs text-muted-foreground mt-0.5">
-            Active factory floor tickets currently dedicated to you (<strong class="text-foreground font-semibold">{{ loggedInUser || 'Dedicated Technician' }}</strong>)
+            {{ t('tickets.personal.description') }} (<strong class="text-foreground font-semibold">{{ loggedInUser || t('tickets.personal.technician') }}</strong>)
           </p>
         </div>
       </div>
@@ -94,7 +98,7 @@ function getStatusBadge(status: string) {
           class="bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300 font-bold text-xs flex items-center gap-1.5"
         >
           <Flame class="size-3.5" />
-          <span>{{ lineStopCount }} Line-Stop Incident{{ lineStopCount > 1 ? 's' : '' }}</span>
+          <span>{{ t('tickets.personal.lineStops', { count: lineStopCount }) }}</span>
         </Badge>
         <Badge
           v-if="escalatedCount > 0"
@@ -102,7 +106,7 @@ function getStatusBadge(status: string) {
           class="bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-300 font-bold text-xs flex items-center gap-1.5"
         >
           <AlertTriangle class="size-3.5" />
-          <span>{{ escalatedCount }} Escalated</span>
+          <span>{{ t('tickets.personal.escalated', { count: escalatedCount }) }}</span>
         </Badge>
       </div>
     </div>
@@ -131,7 +135,7 @@ function getStatusBadge(status: string) {
                 class="px-1.5 py-0.5 rounded text-xs font-semibold bg-rose-600 text-white flex items-center gap-0.5"
               >
                 <Flame class="size-2.5" />
-                Line Stop
+                {{ t('tickets.common.lineStop') }}
               </span>
               <!-- Status Badge -->
               <span
@@ -139,7 +143,7 @@ function getStatusBadge(status: string) {
                 :class="getStatusBadge(tkt.status).badgeClass"
               >
                 <span class="size-1.5 rounded-full shrink-0" :class="getStatusBadge(tkt.status).dotClass" />
-                {{ tkt.status }}
+                {{ tEnum('tickets.status', tkt.status) }}
               </span>
             </div>
           </div>
@@ -149,7 +153,7 @@ function getStatusBadge(status: string) {
           </h4>
 
           <div class="flex items-center justify-between text-2xs text-muted-foreground">
-            <span class="truncate">{{ tkt.stationName || tkt.stationId || 'Station' }}</span>
+            <span class="truncate">{{ tkt.stationName || tkt.stationId || t('tickets.personal.station') }}</span>
             <span v-if="tkt.responsibleDepartment" class="font-semibold text-indigo-500 dark:text-indigo-400 text-xs">
               [{{ tkt.responsibleDepartment }}]
             </span>
@@ -171,7 +175,7 @@ function getStatusBadge(status: string) {
               @click="emit('pickupTicket', tkt.id)"
             >
               <Play class="size-2.5 mr-1" />
-              Pickup
+              {{ t('tickets.personal.pickup') }}
             </Button>
             <Button
               v-else-if="tkt.status === 'Pending'"
@@ -180,7 +184,7 @@ function getStatusBadge(status: string) {
               @click="emit('resumeTicket', tkt.id)"
             >
               <Play class="size-2.5 mr-1" />
-              Resume
+              {{ t('tickets.personal.resume') }}
             </Button>
             <Button
               variant="ghost"
@@ -188,7 +192,7 @@ function getStatusBadge(status: string) {
               class="h-6 px-1.5 text-muted-foreground hover:text-foreground"
               @click="emit('selectTicket', tkt)"
             >
-              Details
+              {{ t('tickets.personal.details') }}
               <ChevronRight class="size-3 ml-0.5" />
             </Button>
           </div>

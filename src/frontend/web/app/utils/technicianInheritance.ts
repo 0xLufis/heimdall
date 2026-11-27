@@ -1,5 +1,10 @@
 import type { TechnicianRule, ShiftAbsenceRecord } from '~/types/maintenance'
 import { absenceState } from './absences'
+import { currentAppLocale, translate } from '~/composables/useAppI18n'
+
+/** A suggestion's source in the current language (`tickets.new.source.*`). */
+const tr = (key: 'none' | 'technology' | 'machine' | 'line' | 'machineOverride' | 'technologyRule', tech?: string) =>
+  translate(currentAppLocale(), `tickets.new.source.${key}`, { tech })
 
 export interface ResolvedTechnician {
   technicianId: string
@@ -32,7 +37,7 @@ export function resolvePreferredTechnician(
 
   let resolved: TechnicianRule | undefined
   let source: ResolvedTechnician['source'] = 'default'
-  let sourceLabel = 'No preferred technician'
+  let sourceLabel = tr('none')
 
   if (prioritizeTech) {
     // 1. Technology dedication primarily
@@ -40,7 +45,7 @@ export function resolvePreferredTechnician(
       resolved = rules.find(r => r.scopeType === 'technology' && (r.targetId || '').toLowerCase() === effectiveTech.toLowerCase())
       if (resolved) {
         source = 'technology_rule'
-        sourceLabel = `Technology dedication (${effectiveTech})`
+        sourceLabel = tr('technology', effectiveTech)
       }
     }
 
@@ -49,7 +54,7 @@ export function resolvePreferredTechnician(
       resolved = rules.find(r => r.scopeType === 'machine' && r.targetId === machineId)
       if (resolved) {
         source = 'machine_override'
-        sourceLabel = `Complete machine dedication`
+        sourceLabel = tr('machine')
       }
     }
 
@@ -58,7 +63,7 @@ export function resolvePreferredTechnician(
       resolved = rules.find(r => r.scopeType === 'group' && r.targetId === groupId)
       if (resolved) {
         source = 'group_rule'
-        sourceLabel = `Line / Group rule`
+        sourceLabel = tr('line')
       }
     }
   } else {
@@ -67,7 +72,7 @@ export function resolvePreferredTechnician(
       resolved = rules.find(r => r.scopeType === 'machine' && r.targetId === machineId)
       if (resolved) {
         source = 'machine_override'
-        sourceLabel = `Machine override`
+        sourceLabel = tr('machineOverride')
       }
     }
 
@@ -76,7 +81,7 @@ export function resolvePreferredTechnician(
       resolved = rules.find(r => r.scopeType === 'group' && r.targetId === groupId)
       if (resolved) {
         source = 'group_rule'
-        sourceLabel = `Line / Group rule`
+        sourceLabel = tr('line')
       }
     }
 
@@ -85,7 +90,7 @@ export function resolvePreferredTechnician(
       resolved = rules.find(r => r.scopeType === 'technology' && (r.targetId || '').toLowerCase() === effectiveTech.toLowerCase())
       if (resolved) {
         source = 'technology_rule'
-        sourceLabel = `Technology rule (${effectiveTech})`
+        sourceLabel = tr('technologyRule', effectiveTech)
       }
     }
   }

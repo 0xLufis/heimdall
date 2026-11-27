@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { elapsedPercent, formatMinutes, LADDER_LABEL_CLEARANCE_PCT, ladderScale, levelTone } from '~/utils/escalationMatrix'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 /**
  * A row of the escalation matrix (or a ticket's ladder) on a linear time axis from ticket creation: one marker
@@ -29,7 +30,11 @@ const props = withDefaults(defineProps<{
   compact?: boolean
   /** Text for the screen-reader summary. */
   label?: string
-}>(), { createdAt: null, now: 0, domainMinutes: undefined, compact: false, label: 'Escalation ladder' })
+}>(), { createdAt: null, now: 0, domainMinutes: undefined, compact: false, label: undefined })
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
+const label = computed(() => props.label ?? t('tickets.escalation.ladder.label'))
 
 const scale = computed(() => ladderScale(props.steps.map(s => ({ level: s.level, levelId: s.levelId, minutes: s.minutes })), props.domainMinutes))
 const positioned = computed(() => props.steps.map((s, i) => ({ ...s, percent: scale.value.steps[i]?.percent ?? 0, below: i % 2 === 1 })))
@@ -39,16 +44,21 @@ function tickLabel(tick: { percent: number; label: string }): string {
   if (nowPercent.value !== null && tick.percent > 0 && Math.abs(nowPercent.value - tick.percent) < LADDER_LABEL_CLEARANCE_PCT) return ''
   return tick.label
 }
-const summary = computed(() => props.steps.length === 0
-  ? `${props.label}: no level is enabled.`
-  : `${props.label}: ${props.steps.map(s => `L${s.level} ${s.name} after ${formatMinutes(s.minutes)}${s.current ? ' (current)' : s.reached ? ' (reached)' : ''}`).join('; ')}.`)
+const summary = computed(() => {
+  if (props.steps.length === 0) return t('tickets.escalation.ladder.noLevel', { label: label.value })
+  const steps = props.steps.map((s) => {
+    const params = { level: s.level, name: s.name, duration: formatMinutes(s.minutes) }
+    return s.current ? t('tickets.escalation.ladder.stepCurrent', params) : s.reached ? t('tickets.escalation.ladder.stepReached', params) : t('tickets.escalation.ladder.step', params)
+  })
+  return `${label.value}: ${steps.join('; ')}.`
+})
 </script>
 
 <template>
   <div class="w-full" data-testid="escalation-ladder">
     <p class="sr-only">{{ summary }}</p>
     <div v-if="steps.length === 0" class="text-xs text-muted-foreground italic py-2" aria-hidden="true">
-      No automatic escalation for this row.
+      {{ t('tickets.escalation.ladder.none') }}
     </div>
     <div v-else aria-hidden="true" :class="compact ? 'pt-5 pb-5 px-3' : 'pt-6 pb-9 px-4'">
       <div class="relative h-2">
@@ -80,7 +90,7 @@ const summary = computed(() => props.steps.length === 0
           data-testid="ladder-now"
         >
           <span class="h-6 w-0.5 rounded bg-foreground" />
-          <span class="mt-0.5 text-xs font-semibold text-foreground">now</span>
+          <span class="mt-0.5 text-xs font-semibold text-foreground">{{ t('tickets.escalation.ladder.now') }}</span>
         </div>
         <!-- level markers -->
         <div
@@ -88,7 +98,7 @@ const summary = computed(() => props.steps.length === 0
           :key="step.levelId"
           class="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center"
           :style="{ left: `${step.percent}%` }"
-          :title="`L${step.level} ${step.name} · after ${formatMinutes(step.minutes)}`"
+          :title="t('tickets.escalation.ladder.marker', { level: step.level, name: step.name, duration: formatMinutes(step.minutes) })"
           :data-level="step.level"
         >
           <span

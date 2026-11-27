@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAppI18n } from '~/composables/useAppI18n'
 import { apiV1 } from '~/utils/apiV1'
 import { enumLabel } from '~/utils/enumLabels'
 import { shortId } from '~/utils/entityLinks'
@@ -62,6 +63,10 @@ import type {
 definePageMeta({
   layout: 'shadcn-dashboard'
 })
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: SFC
+const { t, tEnum } = useAppI18n()
 
 const router = useRouter()
 const route = useRoute()
@@ -143,7 +148,7 @@ function applySelectedTemplate() {
   }
 
   showTemplateSelector.value = false
-  toast.success(`Template ${tmpl.errorCode} applied`)
+  toast.success(t('tickets.new.templateApplied', { code: tmpl.errorCode }))
 }
 
 // ── Preferred Technician Suggestion ─────────────────────────────────────────
@@ -182,7 +187,7 @@ function useSuggestedTechnician() {
     form.value.assignedTechnicianId = suggestedTech.value.isAbsent && suggestedTech.value.backupTechnicianName
       ? suggestedTech.value.backupTechnicianId || ''
       : suggestedTech.value.technicianId || ''
-    toast.success(`Assigned to ${techName}`)
+    toast.success(t('tickets.new.assigned', { name: techName }))
   }
 }
 
@@ -298,7 +303,7 @@ function clearDraft() {
     externalOperatorName: ''
   }
   attachments.value = []
-  toast.info('Draft discarded')
+  toast.info(t('tickets.new.draftDiscarded'))
 }
 
 // Watch form deeply to auto-save draft
@@ -411,7 +416,7 @@ async function handleSubmit() {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       await queueOfflineTicket(payload)
       if (typeof localStorage !== 'undefined') localStorage.removeItem(DRAFT_KEY)
-      toast.success('Incident saved offline. Will synchronize automatically when connected.')
+      toast.success(t('tickets.new.savedOffline'))
       await fetchTickets()
       router.push('/dashboard/tickets')
       return
@@ -432,7 +437,7 @@ async function handleSubmit() {
       }
 
       if (typeof localStorage !== 'undefined') localStorage.removeItem(DRAFT_KEY)
-      toast.success('Incident reported successfully')
+      toast.success(t('tickets.new.reported'))
       await fetchTickets()
 
       if (ticketId) {
@@ -441,19 +446,19 @@ async function handleSubmit() {
         router.push('/dashboard/tickets')
       }
     } else {
-      toast.error('Failed to submit incident ticket.')
+      toast.error(t('tickets.new.submitFailed'))
     }
   } catch (err) {
     // The backend refused the ticket (unknown assignee, a machine of another organisation, no
     // permission): say why and keep the form; only an unreachable server queues it offline.
     if (isRequestRefused(err)) {
-      toast.error(fetchErrorMessage(err, 'The ticket was refused.'))
+      toast.error(fetchErrorMessage(err, t('tickets.new.refused')))
       return
     }
     console.warn('Network request failed, queueing offline:', err)
     await queueOfflineTicket(payload)
     if (typeof localStorage !== 'undefined') localStorage.removeItem(DRAFT_KEY)
-    toast.success('Offline mode: Incident queued for synchronization.')
+    toast.success(t('tickets.new.queuedOffline'))
     await fetchTickets()
     router.push('/dashboard/tickets')
   } finally {
@@ -481,7 +486,7 @@ function addTagFromInput(e: KeyboardEvent) {
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
       <div class="flex items-center gap-3">
         <Button as-child variant="ghost" size="icon" class="rounded-lg h-9 w-9 text-muted-foreground hover:text-foreground">
-          <NuxtLink to="/dashboard/tickets" aria-label="Back to tickets">
+          <NuxtLink to="/dashboard/tickets" :aria-label="t('tickets.new.backToTickets')">
             <ArrowLeft class="size-4" aria-hidden="true" />
           </NuxtLink>
         </Button>
@@ -489,11 +494,11 @@ function addTagFromInput(e: KeyboardEvent) {
           <div class="flex items-center gap-2.5">
             <Wrench class="size-5 shrink-0 text-muted-foreground" />
             <h1 class="text-2xl font-bold tracking-tight text-foreground">
-              New ticket
+              {{ t('tickets.new.title') }}
             </h1>
           </div>
           <p class="text-xs text-muted-foreground mt-1">
-            Report a fault on a station; it is routed to the people on duty.
+            {{ t('tickets.new.subtitle') }}
           </p>
         </div>
       </div>
@@ -507,14 +512,14 @@ function addTagFromInput(e: KeyboardEvent) {
           @click="showTemplateSelector = !showTemplateSelector"
           class="border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20 rounded-lg text-xs font-medium gap-1.5 h-8"
         >
-          <span>{{ showTemplateSelector ? 'Hide Templates' : '4-Tier Templates' }}</span>
+          <span>{{ showTemplateSelector ? t('tickets.new.hideTemplates') : t('tickets.new.showTemplates') }}</span>
           <ChevronDown v-if="!showTemplateSelector" class="size-3" />
           <ChevronUp v-else class="size-3" />
         </Button>
 
         <NuxtLink to="/dashboard/tickets/templates">
           <Button variant="outline" size="sm" class="border-border text-xs rounded-lg h-8">
-            Catalog
+            {{ t('tickets.new.catalog') }}
           </Button>
         </NuxtLink>
       </div>
@@ -527,7 +532,7 @@ function addTagFromInput(e: KeyboardEvent) {
     >
       <div class="flex items-center gap-2 text-foreground font-medium">
         <CheckCircle2 class="size-4 text-emerald-500 shrink-0" />
-        <span>Restored unsubmitted draft from your local device session.</span>
+        <span>{{ t('tickets.new.draftRestored') }}</span>
       </div>
       <Button
         variant="ghost"
@@ -536,7 +541,7 @@ function addTagFromInput(e: KeyboardEvent) {
         class="h-7 text-xs text-muted-foreground hover:text-destructive gap-1"
       >
         <RotateCcw class="size-3" />
-        <span>Discard Draft</span>
+        <span>{{ t('tickets.new.discardDraft') }}</span>
       </Button>
     </div>
 
@@ -546,39 +551,39 @@ function addTagFromInput(e: KeyboardEvent) {
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <CardTitle class="text-sm font-bold text-indigo-950 dark:text-indigo-200">
-              Standard Error Catalog (4-Level Hierarchy)
+              {{ t('tickets.new.catalogTitle') }}
             </CardTitle>
           </div>
-          <span class="text-2xs text-muted-foreground">Select category, group, and code to auto-populate failure details</span>
+          <span class="text-2xs text-muted-foreground">{{ t('tickets.new.catalogHint') }}</span>
         </div>
       </CardHeader>
       <CardContent class="px-5 pb-4 space-y-3">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div>
-            <label class="block text-2xs font-bold text-muted-foreground mb-1">1. Category</label>
+            <label class="block text-2xs font-bold text-muted-foreground mb-1">{{ t('tickets.new.step.category') }}</label>
             <SegmentedControl
               v-model="selectedCategory"
-              aria-label="1. Category"
-              :options="CATEGORIES.map(c => ({ value: c, label: enumLabel(c) }))"
+              :aria-label="t('tickets.new.step.category')"
+              :options="CATEGORIES.map(c => ({ value: c, label: tEnum('tickets.category', c) }))"
               block
             />
           </div>
 
           <div>
-            <label class="block text-2xs font-bold text-muted-foreground mb-1">2. Error Group</label>
+            <label class="block text-2xs font-bold text-muted-foreground mb-1">{{ t('tickets.new.step.group') }}</label>
             <SearchableSelect
               v-model="selectedGroup"
-              aria-label="2. Error Group"
+              :aria-label="t('tickets.new.step.group')"
               :options="availableGroups.map(g => ({ id: g, label: g }))"
               size="sm"
             />
           </div>
 
           <div>
-            <label class="block text-2xs font-bold text-muted-foreground mb-1">3. Error Code & Template</label>
+            <label class="block text-2xs font-bold text-muted-foreground mb-1">{{ t('tickets.new.step.code') }}</label>
             <SearchableSelect
               v-model="selectedTemplateId"
-              aria-label="3. Error Code & Template"
+              :aria-label="t('tickets.new.step.code')"
               :options="availableTemplates.map(t => ({ id: t.id, label: `[${t.errorCode}] ${t.shortDescription}` }))"
               size="sm"
             />
@@ -591,7 +596,7 @@ function addTagFromInput(e: KeyboardEvent) {
             @click="applySelectedTemplate"
             class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 h-7 cursor-pointer"
           >
-            Apply Template & Prefill
+            {{ t('tickets.new.applyTemplate') }}
           </Button>
         </div>
       </CardContent>
@@ -602,9 +607,9 @@ function addTagFromInput(e: KeyboardEvent) {
       <div class="flex items-center justify-between pb-3 mb-3 border-b border-border">
         <div class="flex items-center gap-2">
           <Camera class="size-4 text-indigo-500" />
-          <span class="text-xs font-bold text-foreground">Scan Equipment / Machine Action QR</span>
+          <span class="text-xs font-bold text-foreground">{{ t('tickets.new.scannerTitle') }}</span>
         </div>
-        <Button variant="ghost" size="sm" aria-label="Close the scanner" @click="showScanner = false" class="size-7 p-0 rounded-lg">
+        <Button variant="ghost" size="sm" :aria-label="t('tickets.new.closeScanner')" @click="showScanner = false" class="size-7 p-0 rounded-lg">
           <X class="size-4" />
         </Button>
       </div>
@@ -622,16 +627,16 @@ function addTagFromInput(e: KeyboardEvent) {
           <CardHeader class="pb-3">
             <div class="flex items-center gap-2">
               <Factory class="size-4 text-indigo-500" />
-              <CardTitle class="text-sm font-bold">Equipment & Floor Target</CardTitle>
+              <CardTitle class="text-sm font-bold">{{ t('tickets.new.equipmentTitle') }}</CardTitle>
             </div>
             <CardDescription class="text-xs">
-              Select or scan the affected station, machine cluster, and controller node.
+              {{ t('tickets.new.equipmentHint') }}
             </CardDescription>
           </CardHeader>
           <CardContent class="space-y-4">
             <div>
               <label for="new-ticket-station" class="block text-2xs font-semibold text-muted-foreground mb-1.5">
-                Station / Machine Target <span class="text-rose-500" aria-hidden="true">*</span>
+                {{ t('tickets.new.station') }} <span class="text-rose-500" aria-hidden="true">*</span>
               </label>
               <div class="flex gap-2">
                 <MachineSearchCombobox
@@ -640,7 +645,7 @@ function addTagFromInput(e: KeyboardEvent) {
                   input-id="new-ticket-station"
                   :invalid="!!fieldErrors.stationId"
                   :described-by="fieldErrors.stationId ? 'new-ticket-station-error' : undefined"
-                  placeholder="Type machine ID, barcode, or search from discovered fleet..."
+                  :placeholder="t('tickets.new.stationPlaceholder')"
                   class="flex-1"
                   @select="onMachineSelected"
                 />
@@ -651,14 +656,14 @@ function addTagFromInput(e: KeyboardEvent) {
                   class="border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20 rounded-lg text-xs font-semibold gap-1.5 shrink-0 h-9"
                 >
                   <Camera class="size-4" />
-                  <span>Scan QR</span>
+                  <span>{{ t('tickets.new.scanQr') }}</span>
                 </Button>
               </div>
               <p v-if="fieldErrors.stationId" id="new-ticket-station-error" class="mt-1.5 text-xs text-destructive" data-testid="new-ticket-station-error">
                 {{ fieldErrors.stationId }}
               </p>
               <div v-if="form.stationId && form.stationName" class="mt-1.5 text-xs text-muted-foreground flex items-center gap-1.5">
-                <span class="text-indigo-600 dark:text-indigo-400 font-semibold">Identified:</span>
+                <span class="text-indigo-600 dark:text-indigo-400 font-semibold">{{ t('tickets.new.identified') }}</span>
                 <span class="text-foreground font-medium">{{ form.stationName }}</span>
                 <span v-if="form.machineType" class="text-muted-foreground">({{ enumLabel(form.machineType) }})</span>
               </div>
@@ -667,17 +672,17 @@ function addTagFromInput(e: KeyboardEvent) {
             <!-- Station context: read-only, filled from the picked station (names, never raw ids) -->
             <dl class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs" data-testid="new-ticket-station-context">
               <div>
-                <dt class="text-2xs font-semibold text-muted-foreground mb-1">Controller</dt>
+                <dt class="text-2xs font-semibold text-muted-foreground mb-1">{{ t('tickets.new.controller') }}</dt>
                 <dd class="text-foreground font-medium truncate" data-testid="new-ticket-controller">{{ form.controllerId || '—' }}</dd>
               </div>
               <div>
-                <dt class="text-2xs font-semibold text-muted-foreground mb-1">Machine type</dt>
+                <dt class="text-2xs font-semibold text-muted-foreground mb-1">{{ t('tickets.new.machineType') }}</dt>
                 <dd class="text-foreground font-medium truncate" data-testid="new-ticket-machine-type">{{ enumLabel(form.machineType) }}</dd>
               </div>
               <div>
-                <dt class="text-2xs font-semibold text-muted-foreground mb-1">Line</dt>
+                <dt class="text-2xs font-semibold text-muted-foreground mb-1">{{ t('tickets.new.line') }}</dt>
                 <dd class="text-foreground font-medium truncate" data-testid="new-ticket-line" :title="form.lineName ? undefined : form.groupId || undefined">
-                  {{ form.lineName || (form.groupId ? `id ${shortId(form.groupId)}` : '—') }}
+                  {{ form.lineName || (form.groupId ? t('tickets.new.lineId', { id: shortId(form.groupId) }) : '—') }}
                 </dd>
               </div>
             </dl>
@@ -687,22 +692,22 @@ function addTagFromInput(e: KeyboardEvent) {
         <!-- 2. Incident Summary & Failure Description -->
         <Card class="border-border bg-card">
           <CardHeader class="pb-3">
-            <CardTitle class="text-sm font-bold">Failure Details & Observed Symptoms</CardTitle>
+            <CardTitle class="text-sm font-bold">{{ t('tickets.new.detailsTitle') }}</CardTitle>
             <CardDescription class="text-xs">
-              Clear title and detailed symptoms help technicians diagnose issues faster.
+              {{ t('tickets.new.detailsHint') }}
             </CardDescription>
           </CardHeader>
           <CardContent class="space-y-4">
             <div>
               <label for="new-ticket-title" class="block text-2xs font-semibold text-muted-foreground mb-1.5">
-                Incident Title <span class="text-rose-500" aria-hidden="true">*</span>
+                {{ t('tickets.new.incidentTitle') }} <span class="text-rose-500" aria-hidden="true">*</span>
               </label>
               <Input
                 id="new-ticket-title"
                 v-model="form.title"
                 :aria-invalid="fieldErrors.title ? 'true' : undefined"
                 :aria-describedby="fieldErrors.title ? 'new-ticket-title-error' : undefined"
-                placeholder="e.g. Spindle Overheating & Abnormal Vibration on Axis 3"
+                :placeholder="t('tickets.new.incidentTitlePlaceholder')"
                 class="bg-background border-border rounded-lg text-xs font-medium text-foreground"
               />
               <p v-if="fieldErrors.title" id="new-ticket-title-error" class="mt-1.5 text-xs text-destructive" data-testid="new-ticket-title-error">
@@ -712,7 +717,7 @@ function addTagFromInput(e: KeyboardEvent) {
 
             <div>
               <label for="new-ticket-description" class="block text-2xs font-semibold text-muted-foreground mb-1.5">
-                Observed Symptoms & Fault Description <span class="text-rose-500" aria-hidden="true">*</span>
+                {{ t('tickets.new.description') }} <span class="text-rose-500" aria-hidden="true">*</span>
               </label>
               <textarea
                 id="new-ticket-description"
@@ -720,7 +725,7 @@ function addTagFromInput(e: KeyboardEvent) {
                 :aria-invalid="fieldErrors.description ? 'true' : undefined"
                 :aria-describedby="fieldErrors.description ? 'new-ticket-description-error' : undefined"
                 rows="4"
-                placeholder="Describe what occurred, any PLC error codes on the HMI, thermal readings, abnormal noise, or cycle interruption..."
+                :placeholder="t('tickets.new.descriptionPlaceholder')"
                 class="w-full bg-background border border-border rounded-lg p-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-1 focus:ring-primary aria-invalid:border-destructive"
               ></textarea>
               <p v-if="fieldErrors.description" id="new-ticket-description-error" class="mt-1.5 text-xs text-destructive" data-testid="new-ticket-description-error">
@@ -732,12 +737,12 @@ function addTagFromInput(e: KeyboardEvent) {
             <div>
               <label class="block text-2xs font-semibold text-muted-foreground mb-1.5 flex items-center gap-1.5">
                 <Layers class="size-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>Workpiece SFC Serial Number (Shop Floor Control)</span>
-                <span class="text-2xs text-muted-foreground font-normal">(Optional)</span>
+                <span>{{ t('tickets.new.sfc') }}</span>
+                <span class="text-2xs text-muted-foreground font-normal">{{ t('tickets.new.optional') }}</span>
               </label>
               <Input
                 v-model="form.sfc"
-                placeholder="e.g. SFC-BAT-20261015-0941 (Serial active at time of defect)"
+                :placeholder="t('tickets.new.sfcPlaceholder')"
                 class="bg-background border-border rounded-lg text-xs font-mono text-cyan-700 dark:text-cyan-300"
               />
             </div>
@@ -745,7 +750,7 @@ function addTagFromInput(e: KeyboardEvent) {
             <!-- Tags -->
             <div>
               <label class="block text-2xs font-semibold text-muted-foreground mb-1.5">
-                Contextual Tags
+                {{ t('tickets.new.tags') }}
               </label>
               <div class="flex flex-wrap gap-1.5 items-center">
                 <Badge
@@ -759,13 +764,13 @@ function addTagFromInput(e: KeyboardEvent) {
                     type="button"
                     @click="form.tags.splice(idx, 1)"
                     class="text-muted-foreground hover:text-foreground"
-                    :aria-label="`Remove tag ${tag}`"
+                    :aria-label="t('tickets.new.removeTag', { tag })"
                   >
                     <X class="size-3" />
                   </button>
                 </Badge>
                 <Input
-                  placeholder="Type tag and press enter..."
+                  :placeholder="t('tickets.new.tagPlaceholder')"
                   class="w-48 h-7 text-xs bg-background"
                   @keydown.enter.prevent="addTagFromInput"
                 />
@@ -779,16 +784,16 @@ function addTagFromInput(e: KeyboardEvent) {
           <CardHeader class="pb-3">
             <div class="flex items-center gap-2">
               <Paperclip class="size-4 text-muted-foreground" />
-              <CardTitle class="text-sm font-bold">Defect Photos & Attachments</CardTitle>
+              <CardTitle class="text-sm font-bold">{{ t('tickets.new.attachmentsTitle') }}</CardTitle>
             </div>
             <CardDescription class="text-xs">
-              Upload machine photos, error screen captures, or thermal camera frames.
+              {{ t('tickets.new.attachmentsHint') }}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <ImageAttachmentUploader
               v-model="attachments"
-              label="Upload machine or defect photos"
+              :label="t('tickets.new.uploadLabel')"
               :max-files="5"
             />
           </CardContent>
@@ -801,14 +806,14 @@ function addTagFromInput(e: KeyboardEvent) {
         <!-- 1. Priority Selector -->
         <Card class="border-border bg-card">
           <CardHeader class="pb-3">
-            <CardTitle class="text-sm font-bold">Priority Level</CardTitle>
+            <CardTitle class="text-sm font-bold">{{ t('tickets.new.priorityTitle') }}</CardTitle>
           </CardHeader>
           <CardContent class="space-y-2">
             <SegmentedControl
               v-model="form.priority"
-              :options="priorityOptions()"
+              :options="priorityOptions(undefined, v => tEnum('tickets.priority', v))"
               block
-              aria-label="Priority"
+              :aria-label="t('tickets.new.priority')"
               data-testid="ticket-priority"
             />
           </CardContent>
@@ -817,14 +822,14 @@ function addTagFromInput(e: KeyboardEvent) {
         <!-- 2. Category Selector -->
         <Card class="border-border bg-card">
           <CardHeader class="pb-3">
-            <CardTitle class="text-sm font-bold">Category</CardTitle>
+            <CardTitle class="text-sm font-bold">{{ t('tickets.new.categoryTitle') }}</CardTitle>
           </CardHeader>
           <CardContent>
             <SegmentedControl
               v-model="form.category"
-              :options="CATEGORIES.map(c => ({ value: c, label: enumLabel(c) }))"
+              :options="CATEGORIES.map(c => ({ value: c, label: tEnum('tickets.category', c) }))"
               block
-              aria-label="Category"
+              :aria-label="t('tickets.new.categoryTitle')"
               data-testid="ticket-category"
             />
           </CardContent>
@@ -840,20 +845,20 @@ function addTagFromInput(e: KeyboardEvent) {
               <label class="flex items-center gap-2 cursor-pointer font-bold text-xs">
                 <input
                   type="checkbox"
-                  aria-label="Line stop (active downtime)"
+                  :aria-label="t('tickets.new.lineStopLabel')"
                   v-model="form.isLineStop"
                   class="rounded size-4 text-rose-600 focus:ring-rose-500 cursor-pointer"
                 />
                 <span class="flex items-center gap-1.5 text-rose-600 dark:text-rose-400">
                   <Flame class="size-4" />
-                  Line Stop (Active Downtime)
+                  {{ t('tickets.new.lineStop') }}
                 </span>
               </label>
             </div>
           </CardHeader>
           <CardContent v-if="form.isLineStop" class="space-y-3 pt-0">
             <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs">
-              <span class="text-muted-foreground font-medium">Estimated Stoppage Duration:</span>
+              <span class="text-muted-foreground font-medium">{{ t('tickets.new.stoppageDuration') }}</span>
               <div class="flex items-center gap-1.5">
                 <Input
                   v-model.number="form.lineStopDurationMinutes"
@@ -862,7 +867,7 @@ function addTagFromInput(e: KeyboardEvent) {
                   class="w-20 h-7 text-xs bg-background text-right font-mono"
                   placeholder="0"
                 />
-                <span class="text-muted-foreground font-mono">min</span>
+                <span class="text-muted-foreground font-mono">{{ t('tickets.new.minutes') }}</span>
               </div>
             </div>
           </CardContent>
@@ -871,18 +876,18 @@ function addTagFromInput(e: KeyboardEvent) {
         <!-- 4. Department & Attribution -->
         <Card class="border-border bg-card">
           <CardHeader class="pb-3">
-            <CardTitle class="text-sm font-bold">Ownership & Department</CardTitle>
+            <CardTitle class="text-sm font-bold">{{ t('tickets.new.ownershipTitle') }}</CardTitle>
           </CardHeader>
           <CardContent class="space-y-3.5 text-xs">
             <div>
               <label class="block text-2xs font-semibold text-muted-foreground mb-1">
-                Responsible Department
+                {{ t('tickets.new.department') }}
               </label>
               <SearchableSelect
                 v-model="form.responsibleDepartment"
-                aria-label="Responsible Department"
-                :options="[{ id: 'Assy', label: 'Assy (Assembly)' }, { id: 'SMT', label: 'SMT (Surface Mount)' }, { id: 'Test', label: 'Test (End of Line)' }, { id: 'IT', label: 'IT Infrastructure' }, { id: 'MES', label: 'MES Operations' }, { id: 'SAP', label: 'SAP / ERP' }, { id: 'ProcessEngineering', label: 'Process Engineering' }, { id: 'ProductOwner', label: 'Product Owner' }, { id: 'Robotics', label: 'Robotics & Automation' }, { id: 'Vision', label: 'Machine Vision' }]"
-                placeholder="Unassigned"
+                :aria-label="t('tickets.new.department')"
+                :options="(['Assy', 'SMT', 'Test', 'IT', 'MES', 'SAP', 'ProcessEngineering', 'ProductOwner', 'Robotics', 'Vision'] as const).map(id => ({ id, label: t(`tickets.new.dept.${id}`) }))"
+                :placeholder="t('tickets.new.unassigned')"
                 clearable
                 empty-value=""
                 size="sm"
@@ -891,23 +896,23 @@ function addTagFromInput(e: KeyboardEvent) {
 
             <div>
               <label class="block text-2xs font-semibold text-muted-foreground mb-1">
-                Issue Type
+                {{ t('tickets.new.issueType') }}
               </label>
               <ChipGroup
                 v-model="form.issueType"
-                aria-label="Issue Type"
-                :options="[{ value: 'Maintenance', label: 'Maintenance' }, { value: 'Transient', label: 'Transient' }, { value: 'Improvement', label: 'Improvement' }, { value: 'Other', label: 'Other' }]"
+                :aria-label="t('tickets.new.issueType')"
+                :options="(['Maintenance', 'Transient', 'Improvement', 'Other'] as const).map(value => ({ value, label: tEnum('tickets.issueType', value) }))"
               />
             </div>
 
             <div>
               <label class="block text-2xs font-semibold text-muted-foreground mb-1">
-                Originator Type
+                {{ t('tickets.new.originatorType') }}
               </label>
               <ChipGroup
                 v-model="form.originatorType"
-                aria-label="Originator Type"
-                :options="[{ value: 'ManualUser', label: 'Manual user' }, { value: 'MachineAutomatic', label: 'Machine automatic' }, { value: 'ScheduledMaintenance', label: 'Scheduled PM' }]"
+                :aria-label="t('tickets.new.originatorType')"
+                :options="(['ManualUser', 'MachineAutomatic', 'ScheduledMaintenance'] as const).map(value => ({ value, label: t(`tickets.new.originator.${value}`) }))"
               />
             </div>
 
@@ -915,21 +920,21 @@ function addTagFromInput(e: KeyboardEvent) {
             <div class="grid grid-cols-2 gap-2 pt-1 border-t border-border">
               <div>
                 <label class="block text-2xs font-semibold text-muted-foreground mb-1">
-                  Operator Badge ID
+                  {{ t('tickets.new.operatorBadge') }}
                 </label>
                 <Input
                   v-model="form.externalOperatorId"
-                  placeholder="e.g. OP-8821"
+                  :placeholder="t('tickets.new.operatorBadgePlaceholder')"
                   class="h-7 text-xs bg-background"
                 />
               </div>
               <div>
                 <label class="block text-2xs font-semibold text-muted-foreground mb-1">
-                  Operator Name
+                  {{ t('tickets.new.operatorName') }}
                 </label>
                 <Input
                   v-model="form.externalOperatorName"
-                  placeholder="e.g. John Doe"
+                  :placeholder="t('tickets.new.operatorNamePlaceholder')"
                   class="h-7 text-xs bg-background"
                 />
               </div>
@@ -940,7 +945,7 @@ function addTagFromInput(e: KeyboardEvent) {
         <!-- 5. Assigned Technician & Auto-Routing -->
         <Card class="border-border bg-card">
           <CardHeader class="pb-3">
-            <CardTitle class="text-sm font-bold">Technician Assignment</CardTitle>
+            <CardTitle class="text-sm font-bold">{{ t('tickets.new.technicianTitle') }}</CardTitle>
           </CardHeader>
           <CardContent class="space-y-3">
             <!-- Suggested Technician Recommendation -->
@@ -955,10 +960,10 @@ function addTagFromInput(e: KeyboardEvent) {
                     {{ suggestedTech.isAbsent ? (suggestedTech.backupTechnicianName || suggestedTech.technicianName) : suggestedTech.technicianName }}
                   </div>
                   <div class="text-2xs text-muted-foreground">
-                    Suggested via {{ suggestedTech.sourceLabel }}
+                    {{ t('tickets.new.suggestedVia', { source: suggestedTech.sourceLabel }) }}
                   </div>
                   <div v-if="suggestedTech.isAbsent" class="text-xs text-amber-600 dark:text-amber-400 font-medium">
-                    Primary tech away. Rerouted to backup.
+                    {{ t('tickets.new.rerouted') }}
                   </div>
                 </div>
               </div>
@@ -968,7 +973,7 @@ function addTagFromInput(e: KeyboardEvent) {
                 @click="useSuggestedTechnician"
                 class="h-7 text-xs px-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold cursor-pointer shrink-0"
               >
-                Assign
+                {{ t('tickets.new.assign') }}
               </Button>
             </div>
 
@@ -976,8 +981,8 @@ function addTagFromInput(e: KeyboardEvent) {
             <div>
               <SearchableTargetCombobox
                 v-model="form.assignedTechnicianName"
-                placeholder="Search a technician or engineer of your organisation..."
-                category-label="Floor Technicians & Engineers"
+                :placeholder="t('tickets.new.technicianPlaceholder')"
+                :category-label="t('tickets.new.technicianCategory')"
                 icon-type="user"
                 :query-fn="queryCandidateTechnicians"
                 @select="onTechnicianPicked"
@@ -996,8 +1001,8 @@ function addTagFromInput(e: KeyboardEvent) {
               class="w-full h-10 text-xs font-bold bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg flex items-center justify-center gap-2 cursor-pointer"
             >
               <Send class="size-4" />
-              <span v-if="!isSubmitting">Dispatch Incident Ticket</span>
-              <span v-else>Submitting...</span>
+              <span v-if="!isSubmitting">{{ t('tickets.new.submit') }}</span>
+              <span v-else>{{ t('tickets.new.submitting') }}</span>
             </Button>
 
             <NuxtLink to="/dashboard/tickets" class="block w-full">
@@ -1006,7 +1011,7 @@ function addTagFromInput(e: KeyboardEvent) {
                 variant="ghost"
                 class="w-full h-9 text-xs font-semibold text-muted-foreground hover:text-foreground rounded-lg"
               >
-                Cancel & Return
+                {{ t('tickets.new.cancel') }}
               </Button>
             </NuxtLink>
           </CardContent>

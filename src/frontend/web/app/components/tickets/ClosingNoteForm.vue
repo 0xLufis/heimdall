@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ClosingNoteDraft, TicketClosingNote } from '~/types/maintenance'
-import { CLOSING_NOTE_FIELD_MAX, CLOSING_NOTE_FREE_TEXT_MAX, CLOSING_NOTE_PARTS, closingNoteProblems } from '~/utils/closingNote'
+import { CLOSING_NOTE_FIELD_MAX, CLOSING_NOTE_FREE_TEXT_MAX, CLOSING_NOTE_PARTS, closingNotePartHint, closingNotePartLabel, closingNoteProblems } from '~/utils/closingNote'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 /**
  * The one form for a ticket's closing note: Issue and Immediate action (required to resolve), Root cause and
@@ -36,9 +40,9 @@ function update(key: keyof ClosingNoteDraft, value: string) {
   <div class="space-y-3" data-testid="closing-note-form">
     <div v-for="part in CLOSING_NOTE_PARTS" :key="part.key">
       <label :for="`${idPrefix}-${part.key}`" class="block text-xs font-semibold text-foreground mb-1">
-        {{ part.label }}
+        {{ closingNotePartLabel(part.key) }}
         <span v-if="isRequired(part.key, part.required)" class="text-destructive" aria-hidden="true">*</span>
-        <span v-else class="font-normal text-muted-foreground">(optional)</span>
+        <span v-else class="font-normal text-muted-foreground">{{ t('tickets.closingNote.optional') }}</span>
       </label>
       <textarea
         :id="`${idPrefix}-${part.key}`"
@@ -54,12 +58,12 @@ function update(key: keyof ClosingNoteDraft, value: string) {
         @input="update(part.key, ($event.target as HTMLTextAreaElement).value)"
       />
       <p :id="`${idPrefix}-${part.key}-hint`" class="text-2xs" :class="showProblems && problems[part.key] ? 'text-destructive' : 'text-muted-foreground'">
-        {{ showProblems && problems[part.key] ? problems[part.key] : part.hint }}
+        {{ showProblems && problems[part.key] ? problems[part.key] : closingNotePartHint(part.key) }}
       </p>
     </div>
     <div>
       <label :for="`${idPrefix}-freeText`" class="block text-xs font-semibold text-foreground mb-1">
-        Technician's note <span class="font-normal text-muted-foreground">(optional, kept as written)</span>
+        {{ t('tickets.closingNote.technicianNote') }} <span class="font-normal text-muted-foreground">{{ t('tickets.closingNote.technicianNoteHint') }}</span>
       </label>
       <textarea
         :id="`${idPrefix}-freeText`"
