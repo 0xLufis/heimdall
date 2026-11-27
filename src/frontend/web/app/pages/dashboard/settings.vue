@@ -15,6 +15,10 @@ import SettingsProfileTab from '~/components/settings/SettingsProfileTab.vue'
 import SettingsRolesTab from '~/components/settings/SettingsRolesTab.vue'
 import SettingsSecurityTab from '~/components/settings/SettingsSecurityTab.vue'
 import SettingsAppearanceTab from '~/components/settings/SettingsAppearanceTab.vue'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -36,10 +40,10 @@ const activeTab = ref('profile')
         <UserIcon class="size-6 shrink-0 text-muted-foreground" />
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-foreground">
-            User Settings
+            {{ t('settings.page.title') }}
           </h1>
           <p class="text-sm text-muted-foreground mt-0.5">
-            Profile, security and appearance.
+            {{ t('settings.page.subtitle') }}
           </p>
         </div>
       </div>
@@ -47,7 +51,7 @@ const activeTab = ref('profile')
       <div class="flex items-center gap-2">
         <RoleBadge :role="userRole" />
         <Badge variant="outline" class="font-mono text-xs bg-muted border-border text-foreground">
-          Org: {{ activeOrg?.name || 'No organisation' }}
+          {{ t('settings.page.org', { name: activeOrg?.name || t('settings.page.noOrg') }) }}
         </Badge>
       </div>
     </div>
@@ -57,23 +61,23 @@ const activeTab = ref('profile')
       <TabsList class="grid grid-cols-2 md:grid-cols-5 gap-2 bg-muted/60 p-1 rounded-lg border border-border h-auto">
         <TabsTrigger value="profile" class="flex items-center gap-2 text-xs font-medium py-2 rounded-lg data-[state=active]:bg-indigo-600 data-[state=active]:text-white transition-colors cursor-pointer">
           <UserIcon class="h-4 w-4" />
-          <span>Profile</span>
+          <span>{{ t('settings.page.tabs.profile') }}</span>
         </TabsTrigger>
         <TabsTrigger value="roles" class="flex items-center gap-2 text-xs font-medium py-2 rounded-lg data-[state=active]:bg-indigo-600 data-[state=active]:text-white transition-colors cursor-pointer">
           <ShieldIcon class="h-4 w-4" />
-          <span>Roles &amp; Scopes</span>
+          <span>{{ t('settings.page.tabs.roles') }}</span>
         </TabsTrigger>
         <TabsTrigger value="security" class="flex items-center gap-2 text-xs font-medium py-2 rounded-lg data-[state=active]:bg-indigo-600 data-[state=active]:text-white transition-colors cursor-pointer">
           <KeyIcon class="h-4 w-4" />
-          <span>Security &amp; API</span>
+          <span>{{ t('settings.page.tabs.security') }}</span>
         </TabsTrigger>
         <TabsTrigger value="appearance" class="flex items-center gap-2 text-xs font-medium py-2 rounded-lg data-[state=active]:bg-indigo-600 data-[state=active]:text-white transition-colors cursor-pointer">
           <PaletteIcon class="h-4 w-4" />
-          <span>Appearance</span>
+          <span>{{ t('settings.page.tabs.appearance') }}</span>
         </TabsTrigger>
         <TabsTrigger v-if="SettingsPersonasTab && isPersonaSimulationAllowed" value="personas" class="flex items-center gap-2 text-xs font-medium py-2 rounded-lg data-[state=active]:bg-indigo-600 data-[state=active]:text-white transition-colors cursor-pointer">
           <UserCheckIcon class="h-4 w-4" />
-          <span>Personas</span>
+          <span>{{ t('settings.page.tabs.personas') }}</span>
         </TabsTrigger>
       </TabsList>
 

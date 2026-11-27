@@ -2,6 +2,10 @@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { PaletteIcon, SunIcon, MoonIcon, MonitorIcon } from 'lucide-vue-next'
 import LanguageSwitcher from '~/components/common/LanguageSwitcher.vue'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const colorMode = useColorMode()
 </script>
@@ -12,15 +16,15 @@ const colorMode = useColorMode()
       <CardHeader>
         <CardTitle class="text-lg flex items-center gap-2">
           <PaletteIcon class="h-5 w-5 text-muted-foreground" />
-          <span>Theme Appearance & Interface Preferences</span>
+          <span>{{ t('settings.appearance.title') }}</span>
         </CardTitle>
         <CardDescription>
-          Select your color mode and layout behavior across the Heimdall dashboard.
+          {{ t('settings.appearance.description') }}
         </CardDescription>
       </CardHeader>
       <CardContent class="space-y-6">
         <div>
-          <div class="text-xs font-medium text-muted-foreground mb-3">Color Scheme</div>
+          <div class="text-xs font-medium text-muted-foreground mb-3">{{ t('settings.appearance.colorScheme') }}</div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <button
               type="button"
@@ -29,7 +33,7 @@ const colorMode = useColorMode()
               :class="colorMode.preference === 'light' ? 'border-primary bg-primary/5 text-primary' : 'border-border bg-card hover:bg-muted/40'"
             >
               <SunIcon class="h-8 w-8 text-amber-500" />
-              <div class="font-bold text-sm">Light Mode</div>
+              <div class="font-bold text-sm">{{ t('settings.appearance.light') }}</div>
             </button>
 
             <button
@@ -39,7 +43,7 @@ const colorMode = useColorMode()
               :class="colorMode.preference === 'dark' ? 'border-primary bg-primary/5 text-primary' : 'border-border bg-card hover:bg-muted/40'"
             >
               <MoonIcon class="h-8 w-8 text-indigo-500 dark:text-indigo-400" />
-              <div class="font-bold text-sm">Dark Mode (Default)</div>
+              <div class="font-bold text-sm">{{ t('settings.appearance.dark') }}</div>
             </button>
 
             <button
@@ -49,7 +53,7 @@ const colorMode = useColorMode()
               :class="colorMode.preference === 'system' ? 'border-primary bg-primary/5 text-primary' : 'border-border bg-card hover:bg-muted/40'"
             >
               <MonitorIcon class="h-8 w-8 text-muted-foreground" />
-              <div class="font-bold text-sm">System Default</div>
+              <div class="font-bold text-sm">{{ t('settings.appearance.system') }}</div>
             </button>
           </div>
         </div>
@@ -57,8 +61,8 @@ const colorMode = useColorMode()
         <div class="border-t border-border/60 pt-6">
           <div class="flex items-center justify-between mb-3">
             <div>
-              <div class="text-xs font-medium text-muted-foreground">Language &amp; Localization</div>
-              <p class="text-xs text-muted-foreground mt-0.5">Select preferred display language for UI labels, date, and currency standards.</p>
+              <div class="text-xs font-medium text-muted-foreground">{{ t('settings.appearance.language') }}</div>
+              <p class="text-xs text-muted-foreground mt-0.5">{{ t('settings.appearance.languageHint') }}</p>
             </div>
             <LanguageSwitcher variant="inline" />
           </div>
