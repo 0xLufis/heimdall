@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ChevronLeft } from 'lucide-vue-next'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+const { t } = useAppI18n()
 
 interface Links {
   title: string
@@ -23,7 +26,7 @@ const parent = computed(() => props.links.length > 1 ? props.links[props.links.l
     <BreadcrumbList class="flex-nowrap min-w-0">
       <BreadcrumbItem v-if="parent" class="sm:hidden shrink-0">
         <BreadcrumbLink as-child>
-          <NuxtLink :to="parent.href" :aria-label="`Back to ${parent.title}`" :title="parent.title" data-testid="breadcrumb-back">
+          <NuxtLink :to="parent.href" :aria-label="t('nav.frame.backTo', { title: parent.title })" :title="parent.title" data-testid="breadcrumb-back">
             <ChevronLeft class="size-4" aria-hidden="true" />
           </NuxtLink>
         </BreadcrumbLink>

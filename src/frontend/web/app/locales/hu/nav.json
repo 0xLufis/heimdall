@@ -49,6 +49,8 @@
   "frame": {
     "openLauncher": "Kereső és parancsok megnyitása",
     "lockedSection": "Ehhez a részhez magasabb jogosultság kell.",
-    "new": "Új"
+    "new": "Új",
+    "backTo": "Vissza ide: {title}",
+    "launcherSearch": "Keresés vagy ugrás…"
   }
 }

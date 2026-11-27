@@ -981,7 +981,9 @@
     "none": "Nincs regisztrált gép.",
     "noMatch": "Nincs megfelelő regisztrált gép.",
     "hint": "A hibajegyhez regisztrált állomás kell: válassz a listából.",
-    "listLabel": "Állomások"
+    "listLabel": "Állomások",
+    "openList": "Állomáslista megnyitása",
+    "closeList": "Állomáslista bezárása"
   },
   "uploader": {
     "label": "Mellékletek",

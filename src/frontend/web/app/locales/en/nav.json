@@ -49,6 +49,8 @@
   "frame": {
     "openLauncher": "Open the launcher (search and commands)",
     "lockedSection": "Requires elevated privilege to access this section.",
-    "new": "New"
+    "new": "New",
+    "backTo": "Back to {title}",
+    "launcherSearch": "Search or jump to..."
   }
 }

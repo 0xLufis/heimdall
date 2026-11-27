@@ -986,7 +986,9 @@
     "none": "No machines are registered.",
     "noMatch": "No matching registered machines.",
     "hint": "A ticket names a registered station: pick one from the list.",
-    "listLabel": "Stations"
+    "listLabel": "Stations",
+    "openList": "Open the station list",
+    "closeList": "Close the station list"
   },
   "uploader": {
     "label": "Attachments",
