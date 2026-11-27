@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatTime } from '~/utils/dateFormat'
+import { ticketTitleText } from '~/utils/ticketGeneratedText'
 import { computed } from 'vue'
 import {
   UserCheck,
@@ -149,7 +150,7 @@ function getStatusBadge(status: string) {
           </div>
 
           <h4 class="text-xs font-bold text-foreground line-clamp-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-            {{ tkt.title }}
+            {{ ticketTitleText(tkt) }}
           </h4>
 
           <div class="flex items-center justify-between text-2xs text-muted-foreground">

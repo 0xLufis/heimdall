@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useAppI18n } from '~/composables/useAppI18n'
+import { ticketTitleText } from '~/utils/ticketGeneratedText'
 import { formatDateTime } from '~/utils/dateFormat'
 import { ref, computed } from 'vue'
 import {
@@ -276,7 +277,7 @@ function sortIcon(key: SortKey) {
                 </Badge>
               </div>
               <DialogTitle class="text-base font-semibold text-foreground leading-tight">
-                {{ selectedTicket.title }}
+                {{ ticketTitleText(selectedTicket) }}
               </DialogTitle>
               <p v-if="selectedTicket.description" class="text-xs text-muted-foreground mt-1 leading-relaxed">
                 {{ selectedTicket.description }}

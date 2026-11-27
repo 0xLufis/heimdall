@@ -21,6 +21,7 @@ import { isQrAction, type QrAction } from '~/utils/qrActionGenerator'
 import { fetchErrorMessage } from '~/utils/fetchError'
 import LanguageSwitcher from '~/components/common/LanguageSwitcher.vue'
 import { useAppI18n } from '~/composables/useAppI18n'
+import { checkInDescription, checkInTitle, ticketTitleText } from '~/utils/ticketGeneratedText'
 
 definePageMeta({
   layout: false // Standalone lightweight mobile layout
@@ -64,12 +65,12 @@ const actionLabel = computed(() => tEnum('kiosk.mobile.actions', action.value))
  * while loading, when the code names none, or when the server refuses or does not know it: the page then shows the
  * shortened id and the check-in still goes to the server, which decides.
  */
-const ticket = ref<{ ticketNumber?: string, title?: string, status?: string, stationName?: string } | null>(null)
+const ticket = ref<{ ticketNumber?: string, title?: string, originatorType?: string, status?: string, stationName?: string } | null>(null)
 async function loadTicket() {
   if (!ticketId.value) return
   try {
     const res = await $fetch<{ ticket?: Record<string, string | undefined> }>(`/api/tickets/${encodeURIComponent(ticketId.value)}`)
-    ticket.value = res?.ticket ? { ticketNumber: res.ticket.ticketNumber, title: res.ticket.title, status: res.ticket.status, stationName: res.ticket.stationName } : null
+    ticket.value = res?.ticket ? { ticketNumber: res.ticket.ticketNumber, title: res.ticket.title, originatorType: res.ticket.originatorType, status: res.ticket.status, stationName: res.ticket.stationName } : null
   } catch {
     ticket.value = null
   }
@@ -133,8 +134,9 @@ async function handleCheckIn() {
       await $fetch('/api/tickets', {
         method: 'POST',
         body: {
-          title: `Technician On-Site Check-In: ${stationId.value || 'Equipment'}`,
-          description: `Physical QR scan check-in verified by ${currentUser.value}.`,
+          // Stored in English, shown in the reader's language (utils/ticketGeneratedText.ts).
+          title: checkInTitle(stationId.value || 'Equipment'),
+          description: checkInDescription(currentUser.value),
           stationId: stationId.value,
           machineType: machineType.value,
           priority: 'Low',
@@ -258,7 +260,7 @@ onUnmounted(() => {
         </div>
 
         <div v-if="ticket" class="space-y-1" data-testid="mobile-ticket">
-          <p class="text-sm font-semibold text-white">{{ ticket.title }}</p>
+          <p class="text-sm font-semibold text-white">{{ ticketTitleText(ticket) }}</p>
           <p class="text-2xs text-slate-400">{{ t('kiosk.mobile.status') }} <span class="text-slate-200 font-medium">{{ tEnum('tickets.status', ticket.status) }}</span></p>
         </div>
 

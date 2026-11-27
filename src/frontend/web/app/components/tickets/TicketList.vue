@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { assigneeName } from '~/utils/ticketAssignee'
+import { ticketTitleText } from '~/utils/ticketGeneratedText'
 import { useAppI18n } from '~/composables/useAppI18n'
 import { formatDate, formatTime } from '~/utils/dateFormat'
 import { handoverLabel } from '~/utils/escalationMatrix'
@@ -315,6 +316,7 @@ const processedTickets = computed(() => {
     list = list.filter(t =>
       t.ticketNumber.toLowerCase().includes(q) ||
       t.title.toLowerCase().includes(q) ||
+      ticketTitleText(t).toLowerCase().includes(q) ||
       (t.stationName && t.stationName.toLowerCase().includes(q)) ||
       (t.controllerName && t.controllerName.toLowerCase().includes(q)) ||
       (t.assignedTechnicianName && t.assignedTechnicianName.toLowerCase().includes(q)) ||
@@ -703,7 +705,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                 <a
                   :href="`/dashboard/tickets/${encodeURIComponent(tkt.id)}`"
                   class="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 whitespace-nowrap rounded hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                  :aria-label="`Open ${tkt.ticketNumber}: ${tkt.title}`"
+                  :aria-label="`Open ${tkt.ticketNumber}: ${ticketTitleText(tkt)}`"
                   data-testid="ticket-row-link"
                   @click.stop="openFromLink($event, tkt)"
                 >
@@ -723,7 +725,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                       </span>
                     </div>
                     <div class="text-xs text-foreground font-medium line-clamp-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                      {{ tkt.title }}
+                      {{ ticketTitleText(tkt) }}
                     </div>
                   </div>
                 </div>

@@ -14,6 +14,7 @@ import {
   type TerminalTicket
 } from '~/utils/terminalTicketView'
 import { useAppI18n } from '~/composables/useAppI18n'
+import { ticketDescriptionText, ticketTitleText } from '~/utils/ticketGeneratedText'
 
 // i18n: every user-visible text goes through t()
 const { t, tEnum } = useAppI18n()
@@ -89,7 +90,7 @@ const facts = computed(() => {
           {{ t('kiosk.detail.lineStop') }}
         </span>
       </div>
-      <h3 class="font-semibold text-white mt-1 leading-snug" :class="compact ? 'text-sm' : 'text-base'">{{ ticket.title }}</h3>
+      <h3 class="font-semibold text-white mt-1 leading-snug" :class="compact ? 'text-sm' : 'text-base'">{{ ticketTitleText(ticket) }}</h3>
     </div>
 
     <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
@@ -103,7 +104,7 @@ const facts = computed(() => {
       v-if="ticket.description"
       data-testid="terminal-ticket-description"
       class="mt-3 text-sm text-slate-300 whitespace-pre-line"
-    >{{ ticket.description }}</p>
+    >{{ ticketDescriptionText(ticket) }}</p>
 
     <div v-if="ticket.comments?.length" class="mt-3">
       <div class="text-2xs font-bold text-slate-500 mb-1">{{ t('kiosk.detail.latestNotes') }}</div>

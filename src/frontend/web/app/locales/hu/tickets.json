@@ -470,6 +470,11 @@
     "Improvement": "Fejlesztés",
     "ETC": "Egyéb"
   },
+  "generated": {
+    "checkInTitle": "Karbantartó a helyszínen: {station}",
+    "checkInDescription": "Helyszíni QR-kódos bejelentkezés, igazolta: {name}.",
+    "operatorNote": "Operátor megjegyzése: {note}"
+  },
   "history": {
     "field": {
       "assignedTo": "felelős",

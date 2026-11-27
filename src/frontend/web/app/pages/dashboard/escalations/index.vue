@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatDayLabel } from '~/utils/dateFormat'
+import { ticketTitleText } from '~/utils/ticketGeneratedText'
 import { apiV1 } from '~/utils/apiV1'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { AlarmClock, Bot, Grid3x3, OctagonAlert, RefreshCw, Siren, Timer, TrendingDown, User } from 'lucide-vue-next'
@@ -156,7 +157,7 @@ const timelineMax = computed(() => Math.max(1, ...(overview.value?.timeline ?? [
                   <div class="flex items-start justify-between gap-2">
                     <span class="min-w-0">
                       <span class="block text-2xs font-mono text-muted-foreground">{{ ticket.ticketNumber || ticket.ticketId.slice(0, 8) }}</span>
-                      <span class="block text-sm font-semibold leading-snug line-clamp-2">{{ ticket.title }}</span>
+                      <span class="block text-sm font-semibold leading-snug line-clamp-2">{{ ticketTitleText(ticket) }}</span>
                     </span>
                     <span v-if="ticket.isLineStop" class="shrink-0 rounded bg-destructive/10 px-1.5 py-0.5 text-xs font-bold text-destructive">{{ t('tickets.escalation.row.LineStop') }}</span>
                     <span v-else class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-semibold">{{ tEnum('tickets.priority', ticket.priority) }}</span>

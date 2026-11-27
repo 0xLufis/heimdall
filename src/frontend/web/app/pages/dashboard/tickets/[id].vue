@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatDateTime, formatTime } from '~/utils/dateFormat'
+import { ticketDescriptionText, ticketTitleText } from '~/utils/ticketGeneratedText'
 import { ChipGroup } from '~/components/ui/chip'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { uploadTicketAttachment } from '~/utils/ticketAttachmentUpload'
@@ -82,7 +83,7 @@ const isLoading = ref(true)
 const localTicket = ref<MaintenanceTicket | null>(null)
 usePageBreadcrumb(() => localTicket.value?.ticketNumber ?? '', {
   title: () => (localTicket.value
-    ? t('tickets.page.documentTitle', { number: localTicket.value.ticketNumber, title: localTicket.value.title })
+    ? t('tickets.page.documentTitle', { number: localTicket.value.ticketNumber, title: ticketTitleText(localTicket.value) })
     : t('nav.items.tickets'))
 })
 const error = ref<string | null>(null)
@@ -583,7 +584,7 @@ async function handleAddComment() {
           </div>
 
           <h1 class="text-2xl font-bold tracking-tight text-foreground">
-            {{ localTicket.title }}
+            {{ ticketTitleText(localTicket) }}
           </h1>
 
           <p
@@ -816,7 +817,7 @@ async function handleAddComment() {
             </CardHeader>
             <CardContent class="space-y-4">
               <p class="text-xs text-foreground leading-relaxed whitespace-pre-wrap">
-                {{ localTicket.description || t('tickets.page.description.empty') }}
+                {{ ticketDescriptionText(localTicket) || t('tickets.page.description.empty') }}
               </p>
 
               <!-- SFC Serial & Error Code Tagging -->

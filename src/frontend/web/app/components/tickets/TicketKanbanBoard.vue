@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { assigneeName } from '~/utils/ticketAssignee'
+import { ticketTitleText } from '~/utils/ticketGeneratedText'
 import { useAppI18n } from '~/composables/useAppI18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useTicketPages } from '~/composables/useTicketPages'
@@ -488,7 +489,7 @@ function confirmDeescalate() {
             :draggable="cardReadOnly(ticket) ? 'false' : 'true'"
             :title="cardReadOnly(ticket) ?? undefined"
             tabindex="0"
-            :aria-label="`${ticket.ticketNumber}: ${ticket.title}`"
+            :aria-label="`${ticket.ticketNumber}: ${ticketTitleText(ticket)}`"
             data-testid="kanban-card"
             @dragstart="onDragStart($event, ticket.id)"
             @dragend="draggedTicketId = null"
@@ -565,7 +566,7 @@ function confirmDeescalate() {
 
               <!-- Ticket Title -->
               <h5 class="text-xs font-bold text-foreground group-hover:text-foreground/90 line-clamp-2 leading-snug">
-                {{ ticket.title }}
+                {{ ticketTitleText(ticket) }}
               </h5>
 
               <!-- Station & Machine Type -->

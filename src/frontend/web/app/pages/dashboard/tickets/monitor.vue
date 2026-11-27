@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatTime } from '~/utils/dateFormat'
+import { ticketTitleText } from '~/utils/ticketGeneratedText'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import {
   Tv,
@@ -265,7 +266,7 @@ onUnmounted(() => {
                   {{ tkt.stationName || tkt.stationId || t('tickets.monitor.lineAsset') }}
                 </Badge>
               </div>
-              <h3 class="text-2xl font-semibold text-white">{{ tkt.title }}</h3>
+              <h3 class="text-2xl font-semibold text-white">{{ ticketTitleText(tkt) }}</h3>
               <p class="text-sm text-slate-400 line-clamp-1">{{ tkt.description }}</p>
             </div>
 
@@ -311,7 +312,7 @@ onUnmounted(() => {
                   {{ tEnum('tickets.priority', tkt.priority) }}
                 </Badge>
               </div>
-              <h4 class="text-base font-bold text-white line-clamp-1">{{ tkt.title }}</h4>
+              <h4 class="text-base font-bold text-white line-clamp-1">{{ ticketTitleText(tkt) }}</h4>
               <p class="text-xs text-slate-400 mt-1 line-clamp-2">{{ tkt.description || t('tickets.monitor.noDetails') }}</p>
             </div>
 

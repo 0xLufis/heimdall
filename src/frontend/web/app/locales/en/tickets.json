@@ -471,6 +471,11 @@
     "Improvement": "Improvement",
     "ETC": "Other"
   },
+  "generated": {
+    "checkInTitle": "Technician On-Site Check-In: {station}",
+    "checkInDescription": "Physical QR scan check-in verified by {name}.",
+    "operatorNote": "Operator note: {note}"
+  },
   "history": {
     "field": {
       "assignedTo": "assignee",

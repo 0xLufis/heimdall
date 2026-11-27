@@ -44,6 +44,7 @@ import {
   terminalNoDataReason,
   type TerminalTelemetry
 } from '~/utils/terminalTelemetry'
+import { kioskDispatchDescription, kioskDispatchTitle, ticketTitleText } from '~/utils/ticketGeneratedText'
 
 definePageMeta({
   layout: false
@@ -52,7 +53,8 @@ definePageMeta({
 // i18n: every user-visible text goes through t()
 // i18n-allow: PLC, ID, ms, mm, rpm, RMS
 // The kiosk often runs without a signed-in user: its own language switch is in the header (LanguageSwitcher kiosk).
-// What the dispatch sends (preset title, description, category, priority) stays English: it is stored on the ticket.
+// What the dispatch sends (preset title, description, category, priority) stays English: it is stored on the ticket
+// (`utils/ticketGeneratedText.ts` takes it from the English messages and shows it in the reader's language).
 const { t, tEnum } = useAppI18n()
 
 const route = useRoute()
@@ -270,11 +272,9 @@ function toggleLineStop() {
 // 2-Click Issue Reporting State
 interface FaultPreset {
   code: string
-  label: string
   category: string
   priority: 'Critical' | 'High' | 'Medium' | 'Low'
   isLineStop: boolean
-  description: string
   icon: any
   colorClass: string
 }
@@ -282,61 +282,49 @@ interface FaultPreset {
 const faultPresets: FaultPreset[] = [
   {
     code: 'ERR-SAFETY-01',
-    label: 'E-STOP / Safety Interlock',
     category: 'Safety',
     priority: 'Critical',
     isLineStop: true,
-    description: 'Emergency stop circuit engaged or safety door interlock tripped on cell.',
     icon: ShieldAlert,
     colorClass: 'border-red-500/40 bg-red-950/30 text-red-400 hover:bg-red-900/40 hover:border-red-500'
   },
   {
     code: 'ERR-MECH-02',
-    label: 'Mechanical Jam / Feeder Error',
     category: 'Mechanical',
     priority: 'High',
     isLineStop: true,
-    description: 'Part jammed in pneumatic feeder track or indexing nest stalled.',
     icon: Wrench,
     colorClass: 'border-amber-500/40 bg-amber-950/30 text-amber-400 hover:bg-amber-900/40 hover:border-amber-500'
   },
   {
     code: 'ERR-THERM-03',
-    label: 'Spindle Overheat / Cooling Fault',
     category: 'Thermal',
     priority: 'High',
     isLineStop: false,
-    description: 'Spindle or drive thermal limit warning. Chiller loop pressure low.',
     icon: Flame,
     colorClass: 'border-orange-500/40 bg-orange-950/30 text-orange-400 hover:bg-orange-900/40 hover:border-orange-500'
   },
   {
     code: 'ERR-QUAL-04',
-    label: 'Part Quality / Tolerance Drift',
     category: 'Quality',
     priority: 'Medium',
     isLineStop: false,
-    description: 'Consecutive vision inspection rejects or dimensional tolerance drift.',
     icon: AlertTriangle,
     colorClass: 'border-yellow-500/40 bg-yellow-950/30 text-yellow-400 hover:bg-yellow-900/40 hover:border-yellow-500'
   },
   {
     code: 'ERR-COMM-05',
-    label: 'PLC / Fieldbus Comm Loss',
     category: 'Communication',
     priority: 'Critical',
     isLineStop: true,
-    description: 'EtherCAT / PROFINET remote I/O node timeout or drop on industrial bus.',
     icon: Cpu,
     colorClass: 'border-border bg-muted text-muted-foreground hover:bg-muted hover:border-border'
   },
   {
     code: 'ERR-FEED-06',
-    label: 'Material Starvation / Tool Wear',
     category: 'Tooling',
     priority: 'Medium',
     isLineStop: false,
-    description: 'Raw material buffer empty or cutting tool insert wear count reached limit.',
     icon: Layers,
     colorClass: 'border-blue-500/40 bg-blue-950/30 text-blue-400 hover:bg-blue-900/40 hover:border-blue-500'
   }
@@ -528,8 +516,8 @@ async function submitIssue() {
       category: selectedPreset.value.category,
       priority: selectedPreset.value.priority,
       isLineStop,
-      title: `[${selectedPreset.value.code}] ${selectedPreset.value.label}`,
-      description: selectedPreset.value.description,
+      title: kioskDispatchTitle(selectedPreset.value.code),
+      description: kioskDispatchDescription(selectedPreset.value.code),
       operatorNote: customNote.value.trim() || undefined
     }
     const fingerprint = JSON.stringify(body)
@@ -835,7 +823,7 @@ onUnmounted(() => {
             >
               <div class="min-w-0">
                 <div class="text-xs font-mono font-bold text-cyan-400">{{ ticket.ticketNumber }}</div>
-                <div class="text-xs text-slate-300 truncate">{{ ticket.title }}</div>
+                <div class="text-xs text-slate-300 truncate">{{ ticketTitleText(ticket) }}</div>
               </div>
               <span class="shrink-0 text-2xs font-mono font-semibold px-2 py-1 rounded bg-slate-800 text-slate-300">{{ statusLabel(ticket.status) }}</span>
             </button>
@@ -1176,7 +1164,7 @@ onUnmounted(() => {
                         </span>
                       </div>
                       <div class="text-xs text-slate-300 font-medium truncate max-w-[280px] mt-0.5">
-                        {{ ticket.title }}
+                        {{ ticketTitleText(ticket) }}
                       </div>
                     </div>
                     <span class="text-2xs font-mono font-semibold px-2 py-1 rounded bg-slate-800 text-slate-300">

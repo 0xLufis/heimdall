@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { assigneeName } from '~/utils/ticketAssignee'
+import { ticketDescriptionText, ticketTitleText } from '~/utils/ticketGeneratedText'
 import { formatTime } from '~/utils/dateFormat'
 import { ChipGroup } from '~/components/ui/chip'
 import { ref, computed } from 'vue'
@@ -273,7 +274,7 @@ async function onSubmitComment() {
           </Badge>
         </div>
 
-        <h3 class="text-sm font-bold text-foreground truncate">{{ ticket.title }}</h3>
+        <h3 class="text-sm font-bold text-foreground truncate">{{ ticketTitleText(ticket) }}</h3>
       </div>
 
       <div class="flex items-center gap-1 shrink-0">
@@ -528,7 +529,7 @@ async function onSubmitComment() {
           {{ t('tickets.workbench.description') }}
         </span>
         <p class="text-foreground leading-relaxed whitespace-pre-wrap bg-muted/10 p-2.5 rounded-lg border border-border">
-          {{ ticket.description || t('tickets.workbench.noDescription') }}
+          {{ ticketDescriptionText(ticket) || t('tickets.workbench.noDescription') }}
         </p>
       </div>
 
