@@ -63,6 +63,16 @@ public class LuaTelemetryTriggerQueueTests
     }
 
     [Fact]
+    public async Task DisposingTwice_IsHarmless()
+    {
+        // The backend registers the service under two service types; the container disposes it twice at shutdown.
+        var (provider, service) = NewHost();
+        await using var _ = provider;
+        await service.DisposeAsync();
+        await service.DisposeAsync();
+    }
+
+    [Fact]
     public async Task SlowScript_DoesNotHoldIngestion()
     {
         var (provider, service) = NewHost();

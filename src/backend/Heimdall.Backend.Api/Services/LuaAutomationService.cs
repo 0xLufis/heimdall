@@ -111,6 +111,7 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
     private readonly CancellationTokenSource _telemetryTriggerCts = new();
     private readonly Task[] _telemetryTriggerWorkers;
     private long _telemetryTriggersQueued, _telemetryTriggersDropped, _telemetryTriggersFailed;
+    private int _disposed;
 
     /// <summary>Counters of the TelemetryChange queue since start: samples queued, dropped (queue full), failed, waiting.</summary>
     public (long Queued, long Dropped, long Failed, int Pending) TelemetryTriggerStats => (
@@ -164,6 +165,7 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
                 // The script contract stays one run per metric, with context_machine_id, context_metric, context_value.
                 foreach (var (metric, value) in trigger.Metrics)
                 {
+                    cancellationToken.ThrowIfCancellationRequested(); // shutdown: no new run on a container being disposed
                     try
                     {
                         await RunTelemetryChangeScriptsAsync(trigger.MachineId, trigger.OrganizationId, metric, value, cancellationToken);
@@ -189,6 +191,8 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
     /// <summary>Stops the TelemetryChange workers; samples still queued are not run.</summary>
     public async ValueTask DisposeAsync()
     {
+        // Program.cs registers this instance under two service types, so the container disposes it twice.
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _telemetryTriggers.Writer.TryComplete();
         await _telemetryTriggerCts.CancelAsync();
         try
