@@ -4,15 +4,19 @@ import { SearchableSelect } from '~/components/ui/searchable-select'
 import { computed, ref, watch } from 'vue'
 import { BellRing, Hand, Users } from 'lucide-vue-next'
 import {
-  HANDOVER_HINTS, HANDOVER_LABELS, HANDOVER_MODES, KNOWN_ROLES, TARGET_KIND_LABELS, TARGET_KINDS,
-  formatMinutes, parseDuration, roleName,
+  HANDOVER_MODES, KNOWN_ROLES, TARGET_KINDS,
+  formatMinutes, handoverHint, handoverLabel, parseDuration, roleName,
   type EscalationCell, type EscalationDirectory, type HandoverMode, type MatrixIssue, type TargetKind
 } from '~/utils/escalationMatrix'
+import { useAppI18n } from '~/composables/useAppI18n'
+import { localizedRoleLabel } from '~/utils/roleDisplay'
 
 /**
  * Inline editor of one matrix cell (inside the grid's popover): enabled, threshold (minutes or "2h 30m"), target
  * (kind and the group / user / role / contact), handover. Every change is emitted at once; the grid validates.
  */
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 const props = defineProps<{
   cell: EscalationCell
   rowLabel: string
@@ -50,6 +54,7 @@ function pick(list: { id: string; name: string }[] | undefined, id: string) {
   emit('update', { target: { kind: kind.value, value: id || null, label: entry?.name ?? null } })
 }
 
+/** The stored label stays the English role name (server data); the UI shows the role in the current language. */
 function setRole(role: string) {
   emit('update', { target: { kind: 'Role', value: role || null, label: role ? roleName(role) : null } })
 }
@@ -78,27 +83,27 @@ const inputClass = 'h-8 w-full rounded-md border border-input bg-background px-2
           data-testid="cell-enabled"
           @change="emit('update', { enabled: ($event.target as HTMLInputElement).checked })"
         >
-        Enabled
+        {{ t('escalations.cell.enabled') }}
       </label>
     </div>
 
     <fieldset :disabled="readonly || !cell.enabled" class="space-y-3 disabled:opacity-60">
       <div class="space-y-1">
-        <label class="text-xs font-medium" for="cell-threshold">Escalate after (since the ticket was created)</label>
+        <label class="text-xs font-medium" for="cell-threshold">{{ t('escalations.cell.threshold') }}</label>
         <div class="flex gap-2">
           <input
             id="cell-threshold"
             v-model="thresholdText"
             :class="inputClass"
             inputmode="text"
-            placeholder="e.g. 30, 2h, 1d 4h"
+            :placeholder="t('escalations.cell.thresholdPlaceholder')"
             data-testid="cell-threshold"
             :aria-invalid="parsedThreshold === null"
             @blur="commitThreshold"
             @keydown.enter.prevent="commitThreshold"
           >
           <span class="shrink-0 self-center text-xs text-muted-foreground tabular-nums w-20 text-right">
-            {{ parsedThreshold === null ? 'not a duration' : formatMinutes(parsedThreshold) }}
+            {{ parsedThreshold === null ? t('escalations.cell.notADuration') : formatMinutes(parsedThreshold) }}
           </span>
         </div>
         <div class="flex flex-wrap gap-1">
@@ -114,7 +119,7 @@ const inputClass = 'h-8 w-full rounded-md border border-input bg-background px-2
       </div>
 
       <div class="space-y-1">
-        <label class="text-xs font-medium" for="cell-target-kind">Escalate to</label>
+        <label class="text-xs font-medium" for="cell-target-kind">{{ t('escalations.cell.escalateTo') }}</label>
         <NativeSelect
           id="cell-target-kind"
           :model-value="kind"
@@ -123,39 +128,39 @@ const inputClass = 'h-8 w-full rounded-md border border-input bg-background px-2
           size="sm"
           block
         >
-          <option v-for="k in TARGET_KINDS" :key="k" :value="k">{{ TARGET_KIND_LABELS[k] }}</option>
+          <option v-for="k in TARGET_KINDS" :key="k" :value="k">{{ tEnum('tickets.escalation.targetKind', k) }}</option>
         </NativeSelect>
         <p v-if="kind === 'DedicatedEngineer'" class="text-2xs text-muted-foreground">
-          The station's responsible engineer from Dedications, resolved when the ticket escalates.
+          {{ t('escalations.cell.engineerHint') }}
         </p>
         <SearchableSelect
           v-else-if="kind === 'PersonnelGroup'"
           :model-value="cell.target.value ?? ''"
-          aria-label="Personnel group"
+          :aria-label="t('tickets.escalation.dialog.personnelGroup')"
           data-testid="cell-target-group"
           @update:model-value="pick(directory?.groups, $event)"
           :options="[...(cell.target.value && !directory?.groups.some(g => g.id === cell.target.value) ? [{ id: cell.target.value, label: cell.target.label ?? cell.target.value }] : []), ...(directory?.groups ?? []).map(g => ({ id: g.id, label: g.name, sublabel: g.detail ?? undefined }))]"
-          placeholder="Choose a group…"
+          :placeholder="t('tickets.escalation.dialog.chooseGroup')"
           size="sm"
         />
         <SearchableSelect
           v-else-if="kind === 'User'"
           :model-value="cell.target.value ?? ''"
-          aria-label="User"
+          :aria-label="t('tickets.escalation.dialog.user')"
           data-testid="cell-target-user"
           @update:model-value="pick(directory?.users, $event)"
           :options="[...(cell.target.value && !directory?.users.some(u => u.id === cell.target.value) ? [{ id: cell.target.value, label: cell.target.label ?? cell.target.value }] : []), ...(directory?.users ?? []).map(u => ({ id: u.id, label: u.name, sublabel: u.detail ?? undefined }))]"
-          placeholder="Choose a user…"
+          :placeholder="t('tickets.escalation.dialog.chooseUser')"
           size="sm"
         />
         <SearchableSelect
           v-else-if="kind === 'Role'"
           :model-value="cell.target.value ?? ''"
-          aria-label="Role"
+          :aria-label="t('tickets.escalation.dialog.role')"
           data-testid="cell-target-role"
           @update:model-value="setRole($event)"
-          :options="roles.map(r => ({ id: r, label: roleName(r) }))"
-          placeholder="Choose a role…"
+          :options="roles.map(r => ({ id: r, label: localizedRoleLabel(r) }))"
+          :placeholder="t('tickets.escalation.dialog.chooseRole')"
           clearable
           empty-value=""
           size="sm"
@@ -165,33 +170,33 @@ const inputClass = 'h-8 w-full rounded-md border border-input bg-background px-2
           :class="inputClass"
           :value="cell.target.value ?? ''"
           maxlength="255"
-          placeholder="e.g. OEM hotline +49 …"
-          aria-label="External contact"
+          :placeholder="t('escalations.cell.externalPlaceholder')"
+          :aria-label="t('tickets.escalation.dialog.externalContact')"
           data-testid="cell-target-external"
           @change="setExternal(($event.target as HTMLInputElement).value)"
         >
       </div>
 
       <div class="space-y-1">
-        <span class="text-xs font-medium">Handover</span>
-        <div class="grid grid-cols-3 gap-1" role="radiogroup" aria-label="Handover">
+        <span class="text-xs font-medium">{{ t('tickets.escalation.dialog.handover') }}</span>
+        <div class="grid grid-cols-3 gap-1" role="radiogroup" :aria-label="t('tickets.escalation.dialog.handover')">
           <button
             v-for="mode in HANDOVER_MODES"
             :key="mode"
             type="button"
             role="radio"
             :aria-checked="cell.handover === mode"
-            :title="HANDOVER_HINTS[mode]"
+            :title="handoverHint(mode)"
             class="flex flex-col items-center gap-0.5 rounded-md border px-1 py-1.5 text-xs cursor-pointer hover:bg-muted"
             :class="cell.handover === mode ? 'border-foreground bg-muted font-semibold' : 'border-border text-muted-foreground'"
             :data-handover="mode"
             @click="emit('update', { handover: mode as HandoverMode })"
           >
             <component :is="HANDOVER_ICONS[mode]" class="size-3.5" aria-hidden="true" />
-            {{ HANDOVER_LABELS[mode] }}
+            {{ handoverLabel(mode) }}
           </button>
         </div>
-        <p class="text-2xs text-muted-foreground">{{ HANDOVER_HINTS[cell.handover as HandoverMode] }}</p>
+        <p class="text-2xs text-muted-foreground">{{ handoverHint(cell.handover) }}</p>
       </div>
     </fieldset>
 

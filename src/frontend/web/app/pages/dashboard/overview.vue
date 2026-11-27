@@ -22,6 +22,7 @@ import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
 import SkeletonPanes from '~/components/skeletons/SkeletonPanes.vue'
 import PinnedTelemetryWidgets from '~/components/dashboard/PinnedTelemetryWidgets.vue'
 import DynamicUiExtensions from '~/components/lua/DynamicUiExtensions.vue'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 definePageMeta({
   layout: 'shadcn-dashboard',
@@ -33,6 +34,8 @@ definePageMeta({
  * controllers, spares below minimum) and how the last week went. Everything comes from the caller's own
  * data (`GET /api/dashboard/summary`); every tile and row links to where the work is done.
  */
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 const { user } = useAuthSession()
 const { isModuleEnabled } = useFeatureFlags()
 const showTickets = computed(() => isModuleEnabled('ticketing'))
@@ -56,16 +59,16 @@ const kpis = computed<Kpi[]>(() => {
   const c = tickets.value?.counts
   if (showTickets.value && c) {
     list.push(
-      { key: 'line-stops', label: 'Line stops', value: c.lineStops, caption: c.lineStops ? 'Production halted' : 'No line stopped', tone: c.lineStops ? 'critical' : 'good', icon: AlertOctagon, to: '/dashboard/tickets' },
-      { key: 'sla-breached', label: 'SLA breached', value: c.slaBreached, caption: c.slaDueSoon ? `${c.slaDueSoon} more due within 1h` : 'None due within 1h', tone: c.slaBreached ? 'critical' : c.slaDueSoon ? 'warning' : 'good', icon: AlarmClock, to: '/dashboard/tickets' },
-      { key: 'open', label: 'Open tickets', value: c.open, caption: c.escalated ? `${c.escalated} escalated` : 'None escalated', tone: 'neutral', icon: Ticket, to: '/dashboard/tickets' },
-      { key: 'unassigned', label: 'Unassigned', value: c.unassigned, caption: c.unassigned ? 'Waiting for a technician' : 'All open work assigned', tone: c.unassigned ? 'warning' : 'good', icon: UserX, to: '/dashboard/tickets' },
-      { key: 'awaiting-close', label: 'Awaiting close', value: c.awaitingClose, caption: 'Resolved, not yet closed', tone: 'neutral', icon: CheckCheck, to: '/dashboard/tickets' }
+      { key: 'line-stops', label: t('dashboard.kpi.lineStops'), value: c.lineStops, caption: c.lineStops ? t('dashboard.kpi.productionHalted') : t('dashboard.kpi.noLineStopped'), tone: c.lineStops ? 'critical' : 'good', icon: AlertOctagon, to: '/dashboard/tickets' },
+      { key: 'sla-breached', label: t('dashboard.kpi.slaBreached'), value: c.slaBreached, caption: c.slaDueSoon ? t('dashboard.kpi.dueWithinHour', { count: c.slaDueSoon }) : t('dashboard.kpi.noneDueWithinHour'), tone: c.slaBreached ? 'critical' : c.slaDueSoon ? 'warning' : 'good', icon: AlarmClock, to: '/dashboard/tickets' },
+      { key: 'open', label: t('dashboard.kpi.openTickets'), value: c.open, caption: c.escalated ? t('dashboard.kpi.escalated', { count: c.escalated }) : t('dashboard.kpi.noneEscalated'), tone: 'neutral', icon: Ticket, to: '/dashboard/tickets' },
+      { key: 'unassigned', label: t('dashboard.kpi.unassigned'), value: c.unassigned, caption: c.unassigned ? t('dashboard.kpi.waitingForTechnician') : t('dashboard.kpi.allAssigned'), tone: c.unassigned ? 'warning' : 'good', icon: UserX, to: '/dashboard/tickets' },
+      { key: 'awaiting-close', label: t('dashboard.kpi.awaitingClose'), value: c.awaitingClose, caption: t('dashboard.kpi.resolvedNotClosed'), tone: 'neutral', icon: CheckCheck, to: '/dashboard/tickets' }
     )
   }
   const k = controllers.value
   if (k) {
-    list.push({ key: 'controllers-offline', label: 'Controllers offline', value: k.offlineCount, caption: `${k.online} of ${k.total} reporting`, tone: k.offlineCount ? 'warning' : 'good', icon: MonitorOff, to: '/dashboard/clients' })
+    list.push({ key: 'controllers-offline', label: t('dashboard.kpi.controllersOffline'), value: k.offlineCount, caption: t('dashboard.kpi.reporting', { online: k.online, total: k.total }), tone: k.offlineCount ? 'warning' : 'good', icon: MonitorOff, to: '/dashboard/clients' })
   }
   return list
 })
@@ -113,15 +116,15 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
     <!-- Header -->
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0">
-        <h1 class="text-2xl font-bold tracking-tight text-foreground">Dashboard</h1>
+        <h1 class="text-2xl font-bold tracking-tight text-foreground">{{ t('nav.items.dashboard') }}</h1>
         <p class="text-sm text-muted-foreground">
           <span v-if="today">{{ today }}</span>
-          <span v-if="updatedAt"> · updated {{ updatedAt }}</span>
+          <span v-if="updatedAt"> · {{ t('dashboard.page.updated', { time: updatedAt }) }}</span>
         </p>
       </div>
       <div class="flex items-center gap-2">
         <span v-if="error && summary" class="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1" role="status">
-          <AlertTriangle class="w-3.5 h-3.5" /> Showing the last data: {{ error }}
+          <AlertTriangle class="w-3.5 h-3.5" /> {{ t('dashboard.page.staleData', { error }) }}
         </span>
         <button
           type="button"
@@ -130,7 +133,7 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
           @click="refresh()"
         >
           <RefreshCw class="w-3.5 h-3.5" :class="refreshing ? 'animate-spin' : ''" />
-          Refresh
+          {{ t('common.actions.refresh') }}
         </button>
       </div>
     </div>
@@ -144,8 +147,8 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
     </template>
 
     <div v-else-if="!summary" class="rounded-lg border border-border p-8 text-center text-sm text-muted-foreground" role="alert">
-      {{ error || 'The dashboard could not be loaded.' }}
-      <button type="button" class="ml-2 text-primary hover:underline cursor-pointer" @click="refresh()">Try again</button>
+      {{ error || t('dashboard.page.loadFailed') }}
+      <button type="button" class="ml-2 text-primary hover:underline cursor-pointer" @click="refresh()">{{ t('common.actions.retry') }}</button>
     </div>
 
     <template v-else>
@@ -172,15 +175,15 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
       <div class="space-y-2" data-testid="ops-pinned">
         <div class="flex items-center justify-between">
           <h2 class="text-xs font-bold text-muted-foreground flex items-center gap-2">
-            <Pin class="w-3.5 h-3.5" /> Pinned telemetry
+            <Pin class="w-3.5 h-3.5" /> {{ t('dashboard.pinned.title') }}
           </h2>
           <NuxtLink to="/dashboard/telemetry?tab=live" class="text-xs text-primary hover:underline flex items-center gap-1">
-            Telemetry hub <ExternalLink class="w-3 h-3" />
+            {{ t('dashboard.pinned.hub') }} <ExternalLink class="w-3 h-3" />
           </NuxtLink>
         </div>
         <PinnedTelemetryWidgets v-if="pinnedTelemetry.length > 0" :pins="pinnedTelemetry" @unpin="unpinFromOverview" />
         <p v-else class="rounded-lg border border-dashed border-border px-4 py-3 text-xs text-muted-foreground" data-testid="pinned-empty">
-          Nothing pinned. Open the <NuxtLink to="/dashboard/telemetry?tab=live" class="text-primary hover:underline">telemetry hub</NuxtLink>, choose a station and use the pin on a measurement to keep its current value here. Pins are kept in this browser.
+          {{ t('dashboard.pinned.emptyBefore') }} <NuxtLink to="/dashboard/telemetry?tab=live" class="text-primary hover:underline">{{ t('dashboard.pinned.emptyLink') }}</NuxtLink>{{ t('dashboard.pinned.emptyAfter') }}
         </p>
       </div>
 
@@ -189,13 +192,13 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
         <Card class="lg:col-span-2 gap-0 py-0 overflow-hidden" data-testid="ops-attention">
           <CardHeader class="flex flex-row items-center justify-between px-4 py-3 border-b border-border">
             <CardTitle class="text-sm font-semibold flex items-center gap-2">
-              <AlertOctagon class="w-4 h-4 text-muted-foreground" /> Needs attention
+              <AlertOctagon class="w-4 h-4 text-muted-foreground" /> {{ t('dashboard.attention.title') }}
             </CardTitle>
-            <NuxtLink to="/dashboard/tickets" class="text-xs text-primary hover:underline flex items-center gap-1">All tickets <ArrowRight class="w-3 h-3" /></NuxtLink>
+            <NuxtLink to="/dashboard/tickets" class="text-xs text-primary hover:underline flex items-center gap-1">{{ t('dashboard.attention.allTickets') }} <ArrowRight class="w-3 h-3" /></NuxtLink>
           </CardHeader>
           <CardContent class="p-0">
-            <p v-if="!tickets" class="px-4 py-6 text-sm text-muted-foreground">Tickets could not be loaded.</p>
-            <p v-else-if="tickets.attention.length === 0" class="px-4 py-6 text-sm text-muted-foreground">No open tickets. Nothing needs attention.</p>
+            <p v-if="!tickets" class="px-4 py-6 text-sm text-muted-foreground">{{ t('dashboard.attention.ticketsLoadFailed') }}</p>
+            <p v-else-if="tickets.attention.length === 0" class="px-4 py-6 text-sm text-muted-foreground">{{ t('dashboard.attention.empty') }}</p>
             <ul v-else class="divide-y divide-border">
               <li v-for="row in tickets.attention" :key="row.id">
                 <NuxtLink :to="ticketLink(row)" class="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40 transition-colors" data-testid="attention-row">
@@ -203,40 +206,40 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-0.5 min-w-0">
                       <span class="font-mono text-2xs text-muted-foreground shrink-0">{{ row.ticketNumber }}</span>
-                      <Badge v-if="row.isLineStop" variant="outline" class="text-2xs px-1.5 py-0 border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10 shrink-0">Line stop</Badge>
-                      <Badge v-if="row.isEscalated" variant="outline" class="text-2xs px-1.5 py-0 shrink-0">Escalated</Badge>
+                      <Badge v-if="row.isLineStop" variant="outline" class="text-2xs px-1.5 py-0 border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10 shrink-0">{{ t('dashboard.attention.lineStop') }}</Badge>
+                      <Badge v-if="row.isEscalated" variant="outline" class="text-2xs px-1.5 py-0 shrink-0">{{ t('dashboard.attention.escalated') }}</Badge>
                       <span class="text-sm text-foreground truncate min-w-0 basis-full sm:basis-auto">{{ row.title }}</span>
                     </div>
                     <div class="text-xs text-muted-foreground truncate">
-                      {{ row.stationName || 'No station' }} · {{ row.assignee || 'Unassigned' }} · {{ ticketStatus(row.status).label }}
+                      {{ row.stationName || t('dashboard.attention.noStation') }} · {{ row.assignee || t('dashboard.attention.unassigned') }} · {{ ticketStatus(row.status).label }}
                     </div>
                   </div>
-                  <Badge variant="outline" class="text-2xs px-1.5 py-0 shrink-0 hidden sm:inline-flex" :class="PRIORITY_CLASS[row.priority] || PRIORITY_CLASS.Low">{{ row.priority }}</Badge>
+                  <Badge variant="outline" class="text-2xs px-1.5 py-0 shrink-0 hidden sm:inline-flex" :class="PRIORITY_CLASS[row.priority] || PRIORITY_CLASS.Low">{{ tEnum('tickets.priority', row.priority) }}</Badge>
                   <span class="text-xs tabular-nums shrink-0 sm:w-28 text-right whitespace-nowrap" :class="SLA_CLASS[sla(row).tone]">{{ sla(row).label }}</span>
                 </NuxtLink>
               </li>
             </ul>
             <div v-if="tickets && tickets.counts.open > tickets.attention.length" class="px-4 py-2 border-t border-border text-xs text-muted-foreground">
-              {{ tickets.counts.open - tickets.attention.length }} more open
+              {{ t('dashboard.attention.moreOpen', { count: tickets.counts.open - tickets.attention.length }) }}
             </div>
           </CardContent>
         </Card>
 
         <Card class="gap-0 py-0 overflow-hidden" data-testid="ops-stations">
           <CardHeader class="px-4 py-3 border-b border-border">
-            <CardTitle class="text-sm font-semibold flex items-center gap-2"><Factory class="w-4 h-4 text-muted-foreground" /> Stations with open issues</CardTitle>
+            <CardTitle class="text-sm font-semibold flex items-center gap-2"><Factory class="w-4 h-4 text-muted-foreground" /> {{ t('dashboard.stations.title') }}</CardTitle>
           </CardHeader>
           <CardContent class="p-0">
-            <p v-if="!tickets" class="px-4 py-6 text-sm text-muted-foreground">Tickets could not be loaded.</p>
-            <p v-else-if="tickets.stations.length === 0" class="px-4 py-6 text-sm text-muted-foreground">No station has an open ticket.</p>
+            <p v-if="!tickets" class="px-4 py-6 text-sm text-muted-foreground">{{ t('dashboard.attention.ticketsLoadFailed') }}</p>
+            <p v-else-if="tickets.stations.length === 0" class="px-4 py-6 text-sm text-muted-foreground">{{ t('dashboard.stations.empty') }}</p>
             <ul v-else class="divide-y divide-border">
               <li v-for="s in tickets.stations" :key="s.stationId">
                 <NuxtLink :to="stationLink(s.stationId)" class="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40 transition-colors">
                   <div class="min-w-0 flex-1">
                     <div class="text-sm text-foreground truncate">{{ s.stationName }}</div>
-                    <div class="text-xs text-muted-foreground">oldest open {{ formatAgo(s.oldestOpenAt) }}</div>
+                    <div class="text-xs text-muted-foreground">{{ t('dashboard.stations.oldestOpen', { ago: formatAgo(s.oldestOpenAt) }) }}</div>
                   </div>
-                  <Badge v-if="s.lineStops" variant="outline" class="text-2xs px-1.5 py-0 border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10">{{ s.lineStops }} stop{{ s.lineStops > 1 ? 's' : '' }}</Badge>
+                  <Badge v-if="s.lineStops" variant="outline" class="text-2xs px-1.5 py-0 border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10">{{ t('dashboard.stations.stops', { count: s.lineStops }) }}</Badge>
                   <span class="text-sm font-semibold tabular-nums">{{ s.openTickets }}</span>
                 </NuxtLink>
               </li>
@@ -249,60 +252,60 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
       <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         <Card v-if="showTickets" class="gap-0 py-0 overflow-hidden" data-testid="ops-mine">
           <CardHeader class="flex flex-row items-center justify-between px-4 py-3 border-b border-border">
-            <CardTitle class="text-sm font-semibold flex items-center gap-2"><UserCheck class="w-4 h-4 text-muted-foreground" /> Assigned to me</CardTitle>
+            <CardTitle class="text-sm font-semibold flex items-center gap-2"><UserCheck class="w-4 h-4 text-muted-foreground" /> {{ t('dashboard.mine.title') }}</CardTitle>
             <span v-if="tickets" class="text-xs text-muted-foreground tabular-nums">{{ tickets.counts.assignedToMe }}</span>
           </CardHeader>
           <CardContent class="p-0">
-            <p v-if="!tickets" class="px-4 py-6 text-sm text-muted-foreground">Tickets could not be loaded.</p>
-            <p v-else-if="tickets.mine.length === 0" class="px-4 py-6 text-sm text-muted-foreground">Nothing open is assigned to you.</p>
+            <p v-if="!tickets" class="px-4 py-6 text-sm text-muted-foreground">{{ t('dashboard.attention.ticketsLoadFailed') }}</p>
+            <p v-else-if="tickets.mine.length === 0" class="px-4 py-6 text-sm text-muted-foreground">{{ t('dashboard.mine.empty') }}</p>
             <ul v-else class="divide-y divide-border">
               <li v-for="row in tickets.mine" :key="row.id">
                 <NuxtLink :to="ticketLink(row)" class="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40 transition-colors">
                   <div class="min-w-0 flex-1">
                     <div class="text-sm text-foreground truncate">{{ row.title }}</div>
-                    <div class="text-xs text-muted-foreground truncate">{{ row.ticketNumber }} · {{ row.stationName || 'No station' }}</div>
+                    <div class="text-xs text-muted-foreground truncate">{{ row.ticketNumber }} · {{ row.stationName || t('dashboard.attention.noStation') }}</div>
                   </div>
                   <span class="text-xs tabular-nums shrink-0 whitespace-nowrap" :class="SLA_CLASS[sla(row).tone]">{{ sla(row).label }}</span>
                 </NuxtLink>
               </li>
             </ul>
             <NuxtLink v-if="tickets && tickets.counts.assignedToMe > tickets.mine.length" :to="myTicketsLink" class="block px-4 py-2 border-t border-border text-xs text-primary hover:underline">
-              All {{ tickets.counts.assignedToMe }} of mine
+              {{ t('dashboard.mine.all', { count: tickets.counts.assignedToMe }) }}
             </NuxtLink>
           </CardContent>
         </Card>
 
         <Card class="gap-0 py-0 overflow-hidden" data-testid="ops-controllers">
           <CardHeader class="flex flex-row items-center justify-between px-4 py-3 border-b border-border">
-            <CardTitle class="text-sm font-semibold flex items-center gap-2"><MonitorOff class="w-4 h-4 text-muted-foreground" /> Controllers not reporting</CardTitle>
-            <NuxtLink to="/dashboard/clients" class="text-xs text-primary hover:underline">Client PCs</NuxtLink>
+            <CardTitle class="text-sm font-semibold flex items-center gap-2"><MonitorOff class="w-4 h-4 text-muted-foreground" /> {{ t('dashboard.controllers.title') }}</CardTitle>
+            <NuxtLink to="/dashboard/clients" class="text-xs text-primary hover:underline">{{ t('nav.items.clientPcs') }}</NuxtLink>
           </CardHeader>
           <CardContent class="p-0">
-            <p v-if="!controllers" class="px-4 py-6 text-sm text-muted-foreground">Controllers could not be loaded.</p>
-            <p v-else-if="controllers.offlineCount === 0" class="px-4 py-6 text-sm text-muted-foreground">All {{ controllers.total }} controllers reported in the last 5 minutes.</p>
+            <p v-if="!controllers" class="px-4 py-6 text-sm text-muted-foreground">{{ t('dashboard.controllers.loadFailed') }}</p>
+            <p v-else-if="controllers.offlineCount === 0" class="px-4 py-6 text-sm text-muted-foreground">{{ t('dashboard.controllers.allReporting', { count: controllers.total }) }}</p>
             <ul v-else class="divide-y divide-border">
               <li v-for="c in controllers.offline" :key="c.id">
                 <NuxtLink :to="controllerPath(c.id)" class="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40 transition-colors">
                   <span class="w-2 h-2 rounded-full bg-muted-foreground/40 shrink-0" aria-hidden="true" />
                   <span class="text-sm text-foreground truncate flex-1 font-mono">{{ c.name }}</span>
-                  <span class="text-xs text-muted-foreground shrink-0">last seen {{ formatAgo(c.lastSeen) }}</span>
+                  <span class="text-xs text-muted-foreground shrink-0">{{ t('dashboard.controllers.lastSeen', { ago: formatAgo(c.lastSeen) }) }}</span>
                 </NuxtLink>
               </li>
             </ul>
             <div v-if="controllers && controllers.offlineCount > controllers.offline.length" class="px-4 py-2 border-t border-border text-xs text-muted-foreground">
-              {{ controllers.offlineCount - controllers.offline.length }} more not reporting
+              {{ t('dashboard.controllers.moreNotReporting', { count: controllers.offlineCount - controllers.offline.length }) }}
             </div>
           </CardContent>
         </Card>
 
         <Card v-if="showInventory" class="gap-0 py-0 overflow-hidden" data-testid="ops-spares">
           <CardHeader class="flex flex-row items-center justify-between px-4 py-3 border-b border-border">
-            <CardTitle class="text-sm font-semibold flex items-center gap-2"><Package class="w-4 h-4 text-muted-foreground" /> Spares below minimum</CardTitle>
-            <NuxtLink to="/dashboard/inventory" class="text-xs text-primary hover:underline">Inventory</NuxtLink>
+            <CardTitle class="text-sm font-semibold flex items-center gap-2"><Package class="w-4 h-4 text-muted-foreground" /> {{ t('dashboard.spares.title') }}</CardTitle>
+            <NuxtLink to="/dashboard/inventory" class="text-xs text-primary hover:underline">{{ t('nav.items.inventory') }}</NuxtLink>
           </CardHeader>
           <CardContent class="p-0">
-            <p v-if="!spares" class="px-4 py-6 text-sm text-muted-foreground">Spares could not be loaded.</p>
-            <p v-else-if="spares.items.length === 0" class="px-4 py-6 text-sm text-muted-foreground">Every stocked spare is above its minimum.</p>
+            <p v-if="!spares" class="px-4 py-6 text-sm text-muted-foreground">{{ t('dashboard.spares.loadFailed') }}</p>
+            <p v-else-if="spares.items.length === 0" class="px-4 py-6 text-sm text-muted-foreground">{{ t('dashboard.spares.empty') }}</p>
             <ul v-else class="divide-y divide-border">
               <li v-for="p in spares.items" :key="p.id">
                 <NuxtLink :to="{ path: '/dashboard/inventory', query: { placement: 'all', query: p.identifier } }" class="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40 transition-colors">
@@ -311,13 +314,13 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
                     <div class="text-xs text-muted-foreground truncate">{{ p.identifier }}<span v-if="p.location"> · {{ p.location }}</span></div>
                   </div>
                   <Badge variant="outline" class="text-2xs px-1.5 py-0 shrink-0" :class="p.stockAlertStatus === 'out_of_stock' ? 'border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10' : 'border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/10'">
-                    {{ p.stockAlertStatus === 'out_of_stock' ? 'Depleted' : 'Low' }} {{ p.quantity }}/{{ p.minQuantity }}
+                    {{ p.stockAlertStatus === 'out_of_stock' ? t('dashboard.spares.depleted') : t('dashboard.spares.low') }} {{ p.quantity }}/{{ p.minQuantity }}
                   </Badge>
                 </NuxtLink>
               </li>
             </ul>
             <div v-if="spares && spares.outOfStock + spares.lowStock > spares.items.length" class="px-4 py-2 border-t border-border text-xs text-muted-foreground">
-              {{ spares.outOfStock + spares.lowStock - spares.items.length }} more below minimum
+              {{ t('dashboard.spares.moreBelowMinimum', { count: spares.outOfStock + spares.lowStock - spares.items.length }) }}
             </div>
           </CardContent>
         </Card>
@@ -326,7 +329,7 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
       <!-- Last 7 days -->
       <Card v-if="showTickets && tickets" class="gap-0 py-0 overflow-hidden" data-testid="ops-trend">
         <CardHeader class="px-4 py-3 border-b border-border">
-          <CardTitle class="text-sm font-semibold flex items-center gap-2"><TrendingUp class="w-4 h-4 text-muted-foreground" /> Last 7 days</CardTitle>
+          <CardTitle class="text-sm font-semibold flex items-center gap-2"><TrendingUp class="w-4 h-4 text-muted-foreground" /> {{ t('dashboard.trend.title') }}</CardTitle>
         </CardHeader>
         <CardContent class="p-4 grid grid-cols-1 lg:grid-cols-4 gap-6">
           <div class="lg:col-span-3 min-w-0">
@@ -334,15 +337,15 @@ onUnmounted(() => window.removeEventListener('heimdall:pinned-telemetry-changed'
           </div>
           <dl class="grid grid-cols-3 lg:grid-cols-1 gap-4 content-start">
             <div>
-              <dt class="text-xs font-medium text-muted-foreground">Mean time to resolve</dt>
+              <dt class="text-xs font-medium text-muted-foreground">{{ t('dashboard.trend.meanTimeToResolve') }}</dt>
               <dd class="text-2xl font-bold tabular-nums">{{ formatMinuteSpan(tickets.meanTimeToResolveMinutes) }}</dd>
             </div>
             <div>
-              <dt class="text-xs font-medium text-muted-foreground">Mean reaction</dt>
+              <dt class="text-xs font-medium text-muted-foreground">{{ t('dashboard.trend.meanReaction') }}</dt>
               <dd class="text-2xl font-bold tabular-nums">{{ formatMinuteSpan(tickets.meanReactionMinutes) }}</dd>
             </div>
             <div>
-              <dt class="text-xs font-medium text-muted-foreground">Resolved</dt>
+              <dt class="text-xs font-medium text-muted-foreground">{{ t('dashboard.trend.resolved') }}</dt>
               <dd class="text-2xl font-bold tabular-nums">{{ tickets.trend.reduce((n, d) => n + d.resolved, 0) }}</dd>
             </div>
           </dl>

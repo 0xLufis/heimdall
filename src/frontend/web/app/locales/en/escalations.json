@@ -1,0 +1,203 @@
+{
+  "rowHint": {
+    "LineStop": "Any priority while the line is stopped (overrides the priority rows)",
+    "Critical": "Priority Critical",
+    "High": "Priority High",
+    "Medium": "Priority Medium (and unknown priorities)",
+    "Low": "Priority Low"
+  },
+  "common": {
+    "staleData": "Showing the last data: {error}",
+    "off": "off",
+    "matrix": "Escalation matrix",
+    "builtInDefault": "Built-in default",
+    "version": "Version {version}"
+  },
+  "overview": {
+    "subtitle": "Escalated tickets by level, with the countdown to their next level.",
+    "runnerLastRan": "Automatic escalation last ran {duration} ago.",
+    "loadFailed": "The escalations could not be loaded.",
+    "kpi": {
+      "escalatedNow": "Escalated now",
+      "automaticManual": "{automatic} automatic · {manual} manual",
+      "nextLevelSoon": "Next level within 1 h",
+      "actBeforeClimb": "Act before they climb",
+      "nothingClimbing": "Nothing about to climb",
+      "levelsReached": "Levels reached · {days} d",
+      "closed": {
+        "one": "{count} escalation closed",
+        "other": "{count} escalations closed"
+      },
+      "meanTimeToDeescalate": "Mean time to de-escalate",
+      "fromFirstLevel": "From first level to close"
+    },
+    "lanes": {
+      "title": "Escalated now",
+      "ticketCount": {
+        "one": "{count} ticket",
+        "other": "{count} tickets"
+      },
+      "empty": "No ticket at this level",
+      "to": "To",
+      "auto": "auto",
+      "manual": "manual",
+      "atLevel": "at level {duration}",
+      "topLevel": "top level of its row"
+    },
+    "timeline": {
+      "title": "Levels reached per day · last {count} days",
+      "zone": "Days in {zone}. Darker cells: more escalations.",
+      "day": "Day",
+      "automaticManual": "Automatic / manual",
+      "dstChange": "Daylight-saving change: this day is not 24 hours long",
+      "hours": "{count} h",
+      "legendAutomatic": "automatic (matrix, rules, scripts)",
+      "legendManual": "manual"
+    }
+  },
+  "matrix": {
+    "subtitle": "When an unresolved ticket escalates, to whom, and how. The clock runs from the moment the ticket was created.",
+    "history": "History",
+    "addLevel": "Add level",
+    "discard": "Discard",
+    "fixErrorsFirst": "Fix the errors first",
+    "saveAsNewVersion": "Save as a new version",
+    "noChanges": "No changes",
+    "loadFailed": "The escalation matrix could not be loaded.",
+    "inheritedPlatform": "inherited from the platform default",
+    "inheritedBuiltIn": "inherited from the built-in default",
+    "savedBy": "Saved {time} by {name}",
+    "runnerLastRan": "Automatic escalation last ran {time}",
+    "runnerNever": "Automatic escalation has not run yet",
+    "holdWhilePending": "Hold escalation while a ticket is Pending",
+    "readOnly": "Read-only: managers and administrators edit the matrix",
+    "unsaved": "Unsaved changes",
+    "savedToast": "Escalation matrix saved as version {version}",
+    "conflict": "Someone saved a newer version meanwhile. Open the history to see it, then reload and apply your changes again.",
+    "saveFailed": "The matrix could not be saved.",
+    "restoreConfirm": {
+      "title": "Restore and discard your unsaved changes?",
+      "description": "The changes you made since the last save are lost.",
+      "confirm": "Discard and restore"
+    },
+    "restoredDefault": "Restored the built-in default as version {version}",
+    "restoredVersion": "Restored version {from} as version {version}",
+    "restoreFailed": "The version could not be restored.",
+    "leaveConfirm": {
+      "title": "Leave without saving?",
+      "description": "The escalation matrix has unsaved changes. They are lost when you leave.",
+      "confirm": "Leave without saving"
+    },
+    "preview": {
+      "title": "What happens to a ticket",
+      "withChanges": "(with your changes)",
+      "fixErrors": "Fix the errors to preview.",
+      "failed": "The preview could not be computed.",
+      "priority": "Priority",
+      "openFor": "Open for {duration}",
+      "elapsedLabel": "Minutes the ticket has been open",
+      "row": "Row",
+      "nowAt": "now at",
+      "notEscalated": "not escalated yet",
+      "next": "next",
+      "afterTo": "after {duration} → {target}",
+      "topOfRow": "top of this row",
+      "ladder": "Preview ladder",
+      "stepAfter": "after {duration} · {handover}"
+    },
+    "save": {
+      "title": "Save the escalation matrix",
+      "description": "Saved as version {version}. Open tickets follow it from the next escalation round.",
+      "changeNote": "Change note",
+      "changeNotePlaceholder": "Why the matrix changes (e.g. new OEM support contract for the press lines)",
+      "saveVersion": "Save version"
+    }
+  },
+  "grid": {
+    "header": "Ticket class · level",
+    "levelNameLabel": "Name of level {level}",
+    "moveLeft": "Move {name} left",
+    "moveRight": "Move {name} right",
+    "moveUp": "Move {name} up",
+    "remove": "Remove {name}",
+    "rowEnabledTitle": "Row escalates automatically",
+    "rowDisabledTitle": "Row disabled",
+    "rowEnabledLabel": "{row} row enabled",
+    "on": "on",
+    "offCell": "— off —",
+    "cellAfter": "after {duration} to {target}",
+    "hasErrorsSuffix": ", has errors",
+    "hasErrors": "has errors",
+    "timeline": "Timeline",
+    "ladder": "{row} ladder",
+    "levels": "Levels"
+  },
+  "cell": {
+    "enabled": "Enabled",
+    "threshold": "Escalate after (since the ticket was created)",
+    "thresholdPlaceholder": "e.g. 30, 2h, 1d 4h",
+    "notADuration": "not a duration",
+    "escalateTo": "Escalate to",
+    "engineerHint": "The station's responsible engineer from Dedications, resolved when the ticket escalates.",
+    "externalPlaceholder": "e.g. OEM hotline +49 …"
+  },
+  "history": {
+    "title": "Matrix history",
+    "description": "Every save is kept. Restoring saves the old matrix as a new version.",
+    "loadFailed": "The version history could not be loaded.",
+    "versionLoadFailed": "Version {version} could not be loaded.",
+    "empty": "Nothing saved yet: the matrix in force is the inherited or built-in default.",
+    "compareDefault": "Compare with the built-in default",
+    "inForce": "in force",
+    "restoredFrom": "restored v{version}",
+    "against": "{name} against version {version} (in force)",
+    "whatChanges": "What restoring it would change (in force ⇒ restored):",
+    "identical": "Identical to the matrix in force.",
+    "restoreDefault": "Restore the default",
+    "restoreVersion": "Restore version {version}",
+    "kind": {
+      "level": "level",
+      "row": "row",
+      "cell": "cell",
+      "setting": "setting"
+    }
+  },
+  "diff": {
+    "addedLevel": "Added level L{level} \"{name}\"",
+    "renamedLevel": "Renamed L{level} \"{from}\" → \"{to}\"",
+    "removedLevel": "Removed level L{level} \"{name}\"",
+    "reordered": "Reordered levels: {levels}",
+    "pendingNoLonger": "Pending tickets no longer escalate",
+    "pendingToo": "Pending tickets escalate too",
+    "rowEnabled": "{row} row enabled",
+    "rowDisabled": "{row} row disabled",
+    "cell": "{row} L{level}: {from} ⇒ {to}"
+  },
+  "validation": {
+    "missing": "The matrix is missing or not readable.",
+    "atLeastOneLevel": "Define at least one level.",
+    "atMostLevels": "At most {max} levels are allowed.",
+    "levelId": "L{level} needs an id of letters, digits, '-' or '_' (at most 32).",
+    "levelIdRepeated": "L{level} repeats the id '{id}'.",
+    "levelName": "L{level} needs a name.",
+    "levelNameLong": "L{level}: the name is longer than {max} characters.",
+    "levelNameTaken": "L{level}: another level is already called '{name}'.",
+    "unknownRow": "Unknown row '{row}'; rows are {rows}.",
+    "rowTwice": "The row '{row}' appears twice.",
+    "unknownLevel": "{row}: a cell refers to the unknown level '{level}'.",
+    "thresholdRange": "{where}: the threshold must be between 0 minutes and 30 days.",
+    "thresholdOrder": "{where}: {minutes} min must be later than {previous} ({previousMinutes} min); thresholds increase along a row.",
+    "unknownKind": "{where}: unknown target kind '{kind}'.",
+    "chooseGroup": "{where}: choose a personnel group.",
+    "chooseUser": "{where}: choose a user.",
+    "chooseRole": "{where}: choose a role.",
+    "chooseContact": "{where}: choose a contact.",
+    "targetLong": "{where}: the target is longer than {max} characters.",
+    "notARole": "{where}: '{value}' is not a Heimdall role.",
+    "handover": "{where}: handover must be Notification, HandOff or ParallelWork.",
+    "rowNoLevel": "{row}: no level is enabled, so these tickets never escalate automatically.",
+    "rowMissing": "The row '{row}' is missing.",
+    "lineStopLater": "Line stop L{level} ({lineStop} min) escalates later than Critical L{level} ({critical} min).",
+    "levelUnused": "L{level} ({name}) is not used by any row."
+  }
+}

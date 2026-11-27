@@ -9,6 +9,7 @@ import { pinnedReading, formatPinnedValue } from '~/utils/pinnedTelemetry'
 import type { StationOscillationData, StationTelemetryKpi } from '~/composables/useStationTelemetry'
 import LiveTelemetryGrid from '~/components/telemetry/LiveTelemetryGrid.vue'
 import PinnedTelemetryWidgets from '~/components/dashboard/PinnedTelemetryWidgets.vue'
+import { translate } from '~/composables/useAppI18n'
 
 const stationStore = vi.hoisted(() => ({ kpis: {} as Record<string, unknown>, live: {} as Record<string, unknown> }))
 vi.mock('~/composables/useStationTelemetry', async (importOriginal) => {
@@ -113,7 +114,8 @@ describe('overview section', () => {
   const page = fs.readFileSync(path.resolve(__dirname, '../../../src/frontend/web/app/pages/dashboard/overview.vue'), 'utf8')
   it('is always there: the pinned tiles, else an empty state that says how to pin', () => {
     expect(page).toContain('<PinnedTelemetryWidgets v-if="pinnedTelemetry.length > 0"')
-    expect(page).toMatch(/data-testid="pinned-empty"[\s\S]*use the pin on a measurement/)
+    expect(page).toMatch(/data-testid="pinned-empty"[\s\S]*dashboard\.pinned\.emptyAfter/)
+    expect(translate('en', 'dashboard.pinned.emptyAfter')).toContain('use the pin on a measurement')
     expect(page).not.toContain('currentValue')
   })
 })

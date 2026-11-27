@@ -1,0 +1,102 @@
+{
+  "span": {
+    "lessThanMinute": "<1m",
+    "minutes": "{m}m",
+    "hours": "{h}h",
+    "hoursMinutes": "{h}h {m}m",
+    "days": "{d}d",
+    "daysHours": "{d}d {h}h",
+    "ago": "{span} ago",
+    "slaNone": "No SLA",
+    "slaOverdue": "{span} overdue",
+    "slaLeft": "{span} left"
+  },
+  "page": {
+    "updated": "updated {time}",
+    "staleData": "Showing the last data: {error}",
+    "loadFailed": "The dashboard could not be loaded."
+  },
+  "kpi": {
+    "lineStops": "Line stops",
+    "productionHalted": "Production halted",
+    "noLineStopped": "No line stopped",
+    "slaBreached": "SLA breached",
+    "dueWithinHour": "{count} more due within 1h",
+    "noneDueWithinHour": "None due within 1h",
+    "openTickets": "Open tickets",
+    "escalated": "{count} escalated",
+    "noneEscalated": "None escalated",
+    "unassigned": "Unassigned",
+    "waitingForTechnician": "Waiting for a technician",
+    "allAssigned": "All open work assigned",
+    "awaitingClose": "Awaiting close",
+    "resolvedNotClosed": "Resolved, not yet closed",
+    "controllersOffline": "Controllers offline",
+    "reporting": "{online} of {total} reporting"
+  },
+  "pinned": {
+    "title": "Pinned telemetry",
+    "hub": "Telemetry hub",
+    "emptyBefore": "Nothing pinned. Open the",
+    "emptyLink": "telemetry hub",
+    "emptyAfter": ", choose a station and use the pin on a measurement to keep its current value here. Pins are kept in this browser.",
+    "noData": "No data",
+    "notReported": "The station has not reported telemetry.",
+    "reported": "reported {time}",
+    "timeUnknown": "time unknown",
+    "unpin": "Unpin {metric} of {station}"
+  },
+  "attention": {
+    "title": "Needs attention",
+    "allTickets": "All tickets",
+    "ticketsLoadFailed": "Tickets could not be loaded.",
+    "empty": "No open tickets. Nothing needs attention.",
+    "lineStop": "Line stop",
+    "escalated": "Escalated",
+    "noStation": "No station",
+    "unassigned": "Unassigned",
+    "moreOpen": "{count} more open"
+  },
+  "stations": {
+    "title": "Stations with open issues",
+    "empty": "No station has an open ticket.",
+    "oldestOpen": "oldest open {ago}",
+    "stops": {
+      "one": "{count} stop",
+      "other": "{count} stops"
+    }
+  },
+  "mine": {
+    "title": "Assigned to me",
+    "empty": "Nothing open is assigned to you.",
+    "all": "All {count} of mine"
+  },
+  "controllers": {
+    "title": "Controllers not reporting",
+    "loadFailed": "Controllers could not be loaded.",
+    "allReporting": "All {count} controllers reported in the last 5 minutes.",
+    "lastSeen": "last seen {ago}",
+    "moreNotReporting": "{count} more not reporting"
+  },
+  "spares": {
+    "title": "Spares below minimum",
+    "loadFailed": "Spares could not be loaded.",
+    "empty": "Every stocked spare is above its minimum.",
+    "depleted": "Depleted",
+    "low": "Low",
+    "moreBelowMinimum": "{count} more below minimum"
+  },
+  "trend": {
+    "title": "Last 7 days",
+    "meanTimeToResolve": "Mean time to resolve",
+    "meanReaction": "Mean reaction",
+    "resolved": "Resolved",
+    "opened": "Opened",
+    "perDay": "Tickets per day · days in {zone}",
+    "chartLabel": "Tickets opened and resolved per day ({zone} days), last {count} days",
+    "soFar": "so far",
+    "empty": "No ticket was opened or resolved in these days.",
+    "caption": "Tickets opened and resolved per day",
+    "day": "Day"
+  }
+}

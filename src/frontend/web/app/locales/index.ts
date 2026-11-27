@@ -12,18 +12,24 @@ import enNav from './en/nav.json'
 import enTickets from './en/tickets.json'
 import enInventory from './en/inventory.json'
 import enKiosk from './en/kiosk.json'
+import enDashboard from './en/dashboard.json'
+import enEscalations from './en/escalations.json'
 import huCommon from './hu/common.json'
 import huNav from './hu/nav.json'
 import huTickets from './hu/tickets.json'
 import huInventory from './hu/inventory.json'
 import huKiosk from './hu/kiosk.json'
+import huDashboard from './hu/dashboard.json'
+import huEscalations from './hu/escalations.json'
 
 export const en = {
   common: enCommon,
   nav: enNav,
   tickets: enTickets,
   inventory: enInventory,
-  kiosk: enKiosk
+  kiosk: enKiosk,
+  dashboard: enDashboard,
+  escalations: enEscalations
 }
 
 export type Messages = typeof en
@@ -39,7 +45,9 @@ export const hu: MessageTree = {
   nav: huNav,
   tickets: huTickets,
   inventory: huInventory,
-  kiosk: huKiosk
+  kiosk: huKiosk,
+  dashboard: huDashboard,
+  escalations: huEscalations
 }
 
 /** Every key of the English messages, `area.group.name`; a plural message is one key (its forms are not). */
