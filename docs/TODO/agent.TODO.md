@@ -36,8 +36,10 @@
 
 - [x] Device certificates on the broker (mutual TLS with the Heimdall PKI, 2026-11-27): TLS listener 8883 with client-certificate validation (Heimdall CA, registry, revocation, organisation binding), identity from the `urn:heimdall:machine:` URI, `MQTT_DEVICE_AUTHENTICATION` (`CertificateOrSharedKey` with pinning, `CertificateOnly`), agent key pair and CSR on the host, `POST certificatemanagement/mqtt-device` delivering the certificate by signed command. Remaining:
   - [ ] Enrolment still needs one manual step per agent (the request travels from the host to the endpoint by hand); an authenticated automatic path needs a secret the shared key does not give (e.g. a one-time enrolment token in the installer / MDM package).
-  - [ ] Automatic renewal before expiry (today: issue again from the same request).
-  - [ ] The agent HTTP endpoints (`crash-telemetry`, `recipe-changed`, `tickets/machine-raised`) still authenticate with the shared key; move them to the device certificate (mTLS at the proxy or a signed request).
+  - [x] Automatic renewal before expiry (2026-11-27): fresh key per renewal, request over the certificate session (`certificate_renewal` topic), backend re-check, signed delivery, audit, limits.
+  - [x] The agent HTTP endpoints (`crash-telemetry`, `recipe-changed`, `tickets/machine-raised`) take a device request signature (2026-11-27); the shared key there follows `MQTT_DEVICE_AUTHENTICATION` and the pin table.
+  - [ ] The nonce cache of signed HTTP calls is per backend instance; with several instances it needs a shared store (Redis `SET NX`).
+  - [ ] The fleet simulator and PLC gateways still use the shared key on `machine-raised` (no device certificate): fine in `CertificateOrSharedKey`, refused in `CertificateOnly`.
   - [ ] Production: switch each installation to `CertificateOnly` once its fleet is migrated (operator).
 - [ ] Once a per-device key exists: encrypt secret-bearing command fields (`UPDATE_CONFIG` PLC passwords, PFX passwords, `PLUGIN_CONTROL` configure secrets) to the device, and at rest in `queued_agent_commands`.
 

@@ -391,7 +391,34 @@ certificate copied to `<state>/mqtt/device.crt` works too. With a usable certifi
 validity) the agent connects to the TLS port and checks the broker against the Heimdall CA of `TrustedCaCertificatesPem`
 (`MqttBrokerTrust`); without one it uses the shared key if `AuthType` is not `HeimdallCert` / `UserCert`.
 
-**Topic ACL** (embedded broker, `MqttBrokerService` / `MqttTopicAuthorization`): the connection validator binds an agent to the machine identifier of its certificate (TLS listener) or of its user name (`MqttUserNames`; empty, over 200 characters or containing `/`, `+`, `#` is refused). That connection may publish (and leave as last will) only on `heimdall/devices/{its id}/system_info|plc_memory|telemetry|events` and subscribe only to `heimdall/devices/{its id}/commands` (topic segment = `MqttTopics.SanitizeIdentifier`); wildcards, shared subscriptions and other devices' topics are refused (`NotAuthorized` SUBACK; a refused publish is dropped and the client disconnected, counted and logged). A will on another device's topic is not delivered. The backend's own ingestion client connects as `heimdall_backend` with a per-process random secret (`IMqttBrokerService.InternalClientPassword`, never configured or logged); `heimdall_backend` with the agent key is refused, so no agent-key holder can read every device's `commands`. Agents older than the ACL connect as plain `heimdall_agent` and are refused (`NotAuthorized`, logged with the upgrade hint) unless `MQTT_REQUIRE_AGENT_IDENTITY=false` (`Mqtt:RequireAgentIdentity`), a compatibility switch for the upgrade window: such unbound connections may publish and subscribe on any single device's topics (still no wildcards), so the cross-device isolation does not hold for them. The fleet simulator opens one connection per simulated device (`MqttFleetTransport` in `simulators/fleet/mqtt_transport.py`, reusing the lifecycle connection that carries the device's will).
+**Renewal** (automatic): once the certificate is due (a third of its lifetime before expiry, at most 30 days before,
+moved earlier by a fixed per-device share of up to a tenth of that window; `MqttDeviceCertificateRenewalSchedule`) the
+agent generates a fresh key in `<state>/mqtt/renewal-key.pem` and publishes its PKCS#10 request (PEM) on
+`heimdall/devices/{id}/certificate_renewal`, repeated after 15 minutes doubling to 12 hours until the new certificate
+arrives. Only a session that authenticated with that device's certificate may publish there (a shared-key or legacy
+session, or another device's topic, is refused and disconnected); the broker handles the request itself and never
+forwards it. `MqttDeviceCertificateRenewalService` checks the session's certificate again as at CONNECT (it may have been
+revoked or have expired since), requires the device to be pinned, and issues for the same client PC, machine identifier
+and organisation, with the replaced certificate's lifetime, for the request's key; the certificate is queued like the
+first one (`MqttClientCertificatePem`, signed `SET_MASTER_POLICY`, delivered with the response to the next
+`system_info`) and audited (`MqttDeviceCertificateRenewed`). The PUBACK carries the outcome for MQTT 5 clients
+(`Success`, `QuotaExceeded`, `NotAuthorized` with the session closed, `PayloadFormatInvalid`). Limits: one request per
+device per minute, one issued renewal per device per 12 hours. The replaced certificate is not revoked: it stays valid
+until it expires, so a lost delivery or a failed first connection with the new one does not lock the device out. The
+agent reconnects with the renewed certificate (paired with the renewal key); only after that connection worked the
+renewal key replaces `device-key.pem`. The certificate of the last working connection is kept in `connected.crt`; if the
+renewed one is refused, the agent goes on with it and the old key. An expired certificate cannot renew (the TLS
+handshake refuses it): the device is enrolled again (`PRODUCTION_AND_STAGING_GUIDE.md` 4.5). Dev builds only:
+`HEIMDALL_DEV_MQTT_RENEW_NOW=1` on the agent makes the certificate due at once.
+
+**Agent HTTP calls** (crash telemetry, recipe events): with a usable device certificate the agent signs each call with
+the device key instead of sending the shared key (`DeviceRequestSignature`: headers `X-Heimdall-Device-Certificate`,
+`-Timestamp`, `-Nonce`, `-Signature`, RSA-PSS SHA-256 over method, path from `/api/` on, timestamp, nonce and the body's
+SHA-256). The backend verifies it against the same certificate checks as the broker (`DeviceRequestVerifier`), with a
+5-minute clock window and a nonce cache; the device is the certificate's. Without a certificate the agent sends the
+shared key as before. Details: `SECURITY_AND_COMPLIANCE.md` section 4 item 5.
+
+**Topic ACL** (embedded broker, `MqttBrokerService` / `MqttTopicAuthorization`): the connection validator binds an agent to the machine identifier of its certificate (TLS listener) or of its user name (`MqttUserNames`; empty, over 200 characters or containing `/`, `+`, `#` is refused). That connection may publish (and leave as last will) only on `heimdall/devices/{its id}/system_info|plc_memory|telemetry|events` (a certificate session also on its own `certificate_renewal`, see *Renewal*) and subscribe only to `heimdall/devices/{its id}/commands` (topic segment = `MqttTopics.SanitizeIdentifier`); wildcards, shared subscriptions and other devices' topics are refused (`NotAuthorized` SUBACK; a refused publish is dropped and the client disconnected, counted and logged). A will on another device's topic is not delivered. The backend's own ingestion client connects as `heimdall_backend` with a per-process random secret (`IMqttBrokerService.InternalClientPassword`, never configured or logged); `heimdall_backend` with the agent key is refused, so no agent-key holder can read every device's `commands`. Agents older than the ACL connect as plain `heimdall_agent` and are refused (`NotAuthorized`, logged with the upgrade hint) unless `MQTT_REQUIRE_AGENT_IDENTITY=false` (`Mqtt:RequireAgentIdentity`), a compatibility switch for the upgrade window: such unbound connections may publish and subscribe on any single device's topics (still no wildcards), so the cross-device isolation does not hold for them. The fleet simulator opens one connection per simulated device (`MqttFleetTransport` in `simulators/fleet/mqtt_transport.py`, reusing the lifecycle connection that carries the device's will).
 
 **External broker** (`MQTT_EMBEDDED_BROKER=false`): the ACL above is the embedded broker's; configure the same on the external broker. Mosquitto example (`mosquitto.conf`: `allow_anonymous false`, `password_file`, `acl_file`; one password entry per agent user name or a plugin that checks the agent key):
 

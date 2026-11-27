@@ -437,13 +437,35 @@ organisation. Device certificates bind each agent to its own device. The broker 
    `sharedKeySessions`). Every shared-key connection is also logged as a warning with its device.
 6. **Switch.** When the count is 0, set `MQTT_DEVICE_AUTHENTICATION=CertificateOnly` and restart. The plain port 1883
    then listens on loopback only (the backend's own ingestion client is its only user); remove its port mapping and close
-   it at the firewall as well. Agents without a certificate can no longer connect; the shared key is then only used by the agent HTTP
-   endpoints (crash telemetry, recipe events, machine-raised tickets).
+   it at the firewall as well. Agents without a certificate can no longer connect, and the agent HTTP endpoints (crash
+   telemetry, recipe events, machine-raised tickets) accept only calls signed with the device key (agents with a
+   certificate sign them already; in `CertificateOrSharedKey` the shared key works there too, except for pinned devices).
 
-Renewal and loss: certificates are valid 365 days by default (`validityDays`). To renew, issue again from the same
-request (the key stays). If a host is reinstalled and its key is lost, delete its row from `backend.mqtt_device_pins`
-only if it must fall back to the shared key temporarily; otherwise issue a certificate for its new request. Revoke a
-stolen certificate under PKI; the broker refuses it at the next connect.
+**Renewal.** Certificates are valid 365 days by default (`validityDays`). The agent renews its certificate by itself: a
+third of the lifetime before expiry, at most 30 days before, it generates a fresh key and sends a request over its
+certificate session; the backend issues for the same device and organisation and delivers it with the next command
+delivery; the agent reconnects with it and keeps the old key until that worked. The log shows `... is due for renewal:
+request 1 sent` on the agent and `MQTT device ... renewed its certificate` on the backend; each renewal is in the audit
+log (`MqttDeviceCertificateRenewed`). Limits: one renewal per device per 12 hours. The old certificate is not revoked
+and expires on its own. Nothing to do for the operator unless a renewal keeps failing (the agent logs every attempt; a
+revoked certificate or a removed pin is refused).
+
+**Expired, lost or stolen.** An expired certificate can neither connect nor renew. Enrol the device again: issue a
+certificate from its request (`<state>/mqtt/device.csr`, for its current key) with
+`POST /api/v1/CertificateManagement/mqtt-device` and copy the returned `certificatePem` to `<state>/mqtt/device.crt` on
+the host; the agent uses it at its next connection attempt (the signed command alone cannot reach an agent that cannot
+connect). To replace the key as well, delete `<state>/mqtt/device-key.pem` and restart the agent first: it writes a new
+request. A reinstalled host whose key is lost is enrolled the same way. Delete its row from `backend.mqtt_device_pins`
+only if it must fall back to the shared key temporarily (`CertificateOrSharedKey` only). Revoke a stolen certificate
+under PKI; the broker refuses it at the next connect and at its next renewal request, the HTTP endpoints at the next
+call.
+
+**Removing the shared key.** Once `CertificateOnly` runs and every agent connects with its certificate (the count
+above is 0), no agent path needs `HEIMDALL_AGENT_KEY`: remove it from the agents. Keep it on the backend while anything
+else still uses it: the fleet simulator and dev tools (Development), an external broker setup that authenticates agents
+with it (`MQTT_EMBEDDED_BROKER=false`, `x-agent-key`), and PLC gateways or scripts that raise machine tickets with
+`X-Heimdall-Agent-Key`. With none of those, remove it from the backend too; the broker then refuses every shared-key
+connection as `NotAuthorized` (outside Development / Test).
 
 ---
 
