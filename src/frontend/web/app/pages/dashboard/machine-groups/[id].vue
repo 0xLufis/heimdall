@@ -23,6 +23,7 @@ import { disciplineName } from '~/utils/dedicationMatrix'
 import type { GroupRollup } from '~/utils/groupRollup'
 import type { DedicationCell, DedicationMatrixPersonnelGroup, DedicationMatrixTechnician, DedicationTargetType } from '~/types/groups'
 import { ticketTitleText } from '~/utils/ticketGeneratedText'
+import { assigneeName } from '~/utils/ticketAssignee'
 
 definePageMeta({ layout: 'shadcn-dashboard' })
 
@@ -311,7 +312,7 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
                   <Badge :variant="ticket.priority === 'Critical' ? 'destructive' : 'outline'" class="text-2xs">{{ tEnum('tickets.priority', ticket.priority) }}</Badge>
                 </div>
                 <div class="text-xs text-muted-foreground">
-                  {{ ticket.stationName || t('groups.detail.groupTicket') }} · {{ tEnum('tickets.status', ticket.status) }}<span v-if="ticket.assignedTechnicianName"> · {{ ticket.assignedTechnicianName }}</span>
+                  {{ ticket.stationName || t('groups.detail.groupTicket') }} · {{ tEnum('tickets.status', ticket.status) }}<span v-if="assigneeName(ticket.assignedTechnicianName)"> · {{ assigneeName(ticket.assignedTechnicianName) }}</span>
                   <span v-if="ticket.isLineStop" class="text-rose-600 dark:text-rose-400"> {{ t('groups.detail.lineStop') }}</span>
                   <span v-if="isOverdue(ticket)" class="text-rose-600 dark:text-rose-400"> {{ t('groups.detail.slaOverdue') }}</span>
                 </div>

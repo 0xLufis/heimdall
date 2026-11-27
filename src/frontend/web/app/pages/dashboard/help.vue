@@ -150,7 +150,7 @@ definePageMeta({
 
           <!-- Modbus TCP -->
           <div class="p-4 rounded-lg bg-muted/30 border border-border space-y-2">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-bold text-foreground">{{ t('help.protocols.modbusTitle') }}</span>
               <Badge class="bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-2xs">{{ t('help.protocols.legacy') }}</Badge>
             </div>

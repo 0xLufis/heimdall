@@ -436,7 +436,7 @@ const filteredCatalog = computed(() => {
                 class="pl-8 text-xs h-8 bg-background border-border"
               />
             </div>
-            <div class="flex items-center gap-1 text-xs" role="group" :aria-label="t('telemetry.live.statusFilterLabel')">
+            <div class="flex flex-wrap items-center gap-1 text-xs" role="group" :aria-label="t('telemetry.live.statusFilterLabel')">
               <button
                 v-for="opt in (['all', 'reporting', 'attention', 'silent'] as const)"
                 :key="opt"

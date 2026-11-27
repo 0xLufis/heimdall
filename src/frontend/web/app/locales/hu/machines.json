@@ -12,7 +12,7 @@
     "noMatch": "Nincs a szűrőknek megfelelő állomás."
   },
   "toolbar": {
-    "searchPlaceholder": "Szűrés állomásra, azonosítóra, gyártósorra vagy vezérlőre",
+    "searchPlaceholder": "Állomás, azonosító, gyártósor, vezérlő…",
     "searchLabel": "Gépek szűrése",
     "view": "Nézet",
     "views": {

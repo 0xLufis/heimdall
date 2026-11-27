@@ -25,7 +25,7 @@
     "standardized": "Szabványos",
     "opc": "IEC 62541-nek megfelelő peremkommunikáció kölcsönös tanúsítványcserével (mTLS) és bináris csomópont-előfizetésekkel.",
     "modbusTitle": "Modbus TCP és buszcsatolók",
-    "legacy": "Régi eszközök támogatása",
+    "legacy": "Régi eszközökhöz",
     "modbus": "Tartóregiszterek és digitális bemenetek lekérdezése régi terepbusz-csatolókból és távoli I/O-blokkokból.",
     "tamperTitle": "Kriptográfiai manipulációvédelem:",
     "tamper": "A telemetriacsomagokat AES-256-GCM hardverkötés zárja le, és xxHash64 változáskiértékelés ellenőrzi.",

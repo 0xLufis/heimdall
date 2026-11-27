@@ -12,7 +12,7 @@
     "noMatch": "No station matches the current filters."
   },
   "toolbar": {
-    "searchPlaceholder": "Filter by station, identifier, line or controller",
+    "searchPlaceholder": "Station, identifier, line, controller…",
     "searchLabel": "Filter machines",
     "view": "View",
     "views": {
