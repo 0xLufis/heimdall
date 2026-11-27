@@ -246,6 +246,15 @@ becomes a global; it cannot shadow an API table or a standard global). What each
 Every dry run adds `context_dry_run = true`. A telemetry trigger runs every active `TelemetryChange` script for every
 ingested metric of a station: start such a script with a cheap filter on `context_metric` and return early.
 
+Ingested telemetry does not run the scripts inside ingestion. Ingestion feeds the ring buffer ([4.8](#48-telemetry))
+at once and puts the sample in a queue; two background workers, shared by all organisations, run the scripts shortly
+after, still once per metric. While a script waits, newer samples may already be in the ring buffer, so
+`telemetry.get_latest` can return a newer value than `context_value`. The queue holds 1,024 samples: when the scripts
+fall that far behind (a slow or looping script holds a worker for its whole time budget), the runs of further samples
+are dropped and counted, and the backend logs a warning. Their points still reach the ring buffer. A trigger run
+writes the script's last-execution fields when its outcome (success, error text) changes and otherwise at most every
+30 seconds. `POST /api/v1/lua/telemetry/evaluate` is not queued: it runs the scripts and answers with their results.
+
 ### 4.2 What a run returns
 
 A run's result (`LuaExecutionResult`, the answer of the run endpoints) is `{ success, returnValue, output, error,
@@ -392,7 +401,7 @@ return { stations = #ids, responders = #responders }
 
 The server's telemetry functions read a **process-local ring buffer**: the newest 200 points per station and metric
 (at most 200 metrics per station, 10,000 stations), fed by the backend's station telemetry ingestion (every numeric
-metric, before the `TelemetryChange` scripts run), by `POST /api/v1/lua/telemetry/evaluate` and by `telemetry.emit`.
+metric, before the `TelemetryChange` scripts are queued), by `POST /api/v1/lua/telemetry/evaluate` and by `telemetry.emit`.
 It is not the stored minute history: it starts empty after a restart and each backend instance has its own. The buffer
 is keyed by the **machine id**; `machine_id` may be the id, the custom identifier or the name of a station, which is
 resolved to its id after the visibility check, so `telemetry.get_latest('L01-CNC-01', 'temperature')` reads the series
@@ -1273,6 +1282,9 @@ the others come from `docs/TODO/`.
 * The trigger `MachineStateChange` is offered by the scripts page but nothing fires it: such a script never runs.
 * The periodic `SlaPreventiveCheck` runs record no run history (only the script's last-execution status); use
   `Scheduled` when a run history or targets matter.
+* The two workers that run queued `TelemetryChange` scripts are shared by all organisations: one organisation's slow
+  or looping script delays, and under overload drops, other organisations' trigger runs (no longer ingestion). A script
+  that keeps timing out is not paused; its owner sees the time-out in the script's last-execution status.
 * The telemetry buffer holds 200 points per series, is per backend instance and starts empty after a restart; there is
   no Lua access to the stored minute history.
 * `telemetry.emit` feeds only the Lua buffer (not dashboards, history or alert rules) and its metadata is dropped.

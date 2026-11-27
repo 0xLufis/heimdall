@@ -64,6 +64,11 @@ public class StationTelemetryAndTenantRealtimeTests
             return EvaluateTelemetryChangeAsync(machineId, metric, value, cancellationToken);
         }
 
+        public async Task QueueTelemetryChangeForMachineAsync(string machineId, string? machineOrganizationId, IReadOnlyList<(string Metric, double Value)> metrics, CancellationToken cancellationToken = default)
+        {
+            foreach (var (metric, value) in metrics) await EvaluateTelemetryChangeForMachineAsync(machineId, machineOrganizationId, metric, value, cancellationToken);
+        }
+
         public Task<IReadOnlyList<LuaScriptRecord>> ListScriptsAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<LuaScriptRecord?> GetScriptAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<LuaScriptRecord> CreateScriptAsync(LuaScriptRecord script, string? createdBy = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();

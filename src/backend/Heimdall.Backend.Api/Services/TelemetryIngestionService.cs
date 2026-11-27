@@ -862,7 +862,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     }
 
     /// <summary>
-    /// Hands a station sample to the station sinks (alert rules, telemetry history) and to Lua TelemetryChange
+    /// Hands a station sample to the station sinks (alert rules, telemetry history) and queues it for Lua TelemetryChange
     /// scripts; every consumer is failure-isolated.
     /// </summary>
     private async Task DispatchStationMetricsAsync(StationTelemetrySample sample)
@@ -881,19 +881,15 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
         if (_luaAutomation != null)
         {
-            var machineKey = sample.MachineId.ToString();
-            foreach (var (metric, value) in sample.Metrics)
+            try
             {
-                try
-                {
-                    // Feeds the Lua telemetry ring buffer and runs TelemetryChange-triggered scripts.
-                    // The machine's organisation's scripts and the global ones only, each in its owner's scope.
-                    await _luaAutomation.EvaluateTelemetryChangeForMachineAsync(machineKey, sample.OrganizationId, metric, value);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Lua telemetry evaluation failed for {Machine}/{Metric}", sample.MachineId, metric);
-                }
+                // Feeds the Lua telemetry ring buffer and queues the TelemetryChange scripts (the machine's organisation's
+                // and the global ones, each in its owner's scope); the scripts run on the Lua workers, not on this one.
+                await _luaAutomation.QueueTelemetryChangeForMachineAsync(sample.MachineId.ToString(), sample.OrganizationId, sample.Metrics);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Lua telemetry evaluation failed for {Machine}", sample.MachineId);
             }
         }
     }
@@ -902,7 +898,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     /// Station telemetry path: PLC block with station fields → merged snapshot in the distributed
     /// cache (read by GET /api/v1/analytics/station-kpis) → SignalR StationOscillationReceived /
     /// StationTelemetryReceived to the station's organization group → station telemetry sinks
-    /// (alert rules, telemetry history) → Lua TelemetryChange scripts.
+    /// (alert rules, telemetry history) → Lua TelemetryChange queue (the scripts run on the Lua workers).
     /// Every stage is failure-isolated: none of them can fail the ingestion itself. Returns the
     /// station the block was attributed to (null when it carries no station telemetry or no unique
     /// station is bound), so the change gate can attribute later unchanged copies of the block.

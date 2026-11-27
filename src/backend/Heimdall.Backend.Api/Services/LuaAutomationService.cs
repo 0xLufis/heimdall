@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 using Heimdall.Backend.Api.Security;
 using Heimdall.Backend.Api.Services.LuaAccess;
@@ -29,8 +30,12 @@ using Microsoft.Extensions.Logging;
 /// rebuilt lazily from the database, and the ids of the active scripts per trigger (see
 /// <see cref="ActiveScriptIdsTtl"/>). Handler closures are never cached; invoking an action re-executes
 /// the owning script in a fresh sandbox, with the top level's writes recorded and dropped and the handler's applied.
+///
+/// Ingested telemetry reaches TelemetryChange scripts through a bounded queue drained by
+/// <see cref="TelemetryTriggerWorkers"/> background workers (<see cref="QueueTelemetryChangeForMachineAsync"/>), so a slow
+/// script never holds an MQTT ingestion worker.
 /// </summary>
-public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
+public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner, IAsyncDisposable
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<LuaAutomationService> _logger;
@@ -64,6 +69,133 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
         _logger = logger;
         _options = options ?? new LuaSandboxOptions();
         _httpContextAccessor = httpContextAccessor;
+        _telemetryTriggers = Channel.CreateBounded<TelemetryTrigger>(new BoundedChannelOptions(TelemetryTriggerQueueCapacity)
+        {
+            FullMode = BoundedChannelFullMode.Wait, // TryWrite then fails instead of blocking: the sample is dropped and counted
+            SingleReader = false,
+            SingleWriter = false
+        });
+        _telemetryTriggerWorkers = new Task[TelemetryTriggerWorkers];
+        // The singleton may be created inside a request: without suppressing the flow the workers would inherit that
+        // request's HttpContext (RequestTenant) and run every queued script in its tenant's scope.
+        using (ExecutionContext.SuppressFlow())
+        {
+            for (var i = 0; i < TelemetryTriggerWorkers; i++)
+            {
+                _telemetryTriggerWorkers[i] = Task.Run(() => TelemetryTriggerWorkerAsync(_telemetryTriggerCts.Token));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ TelemetryChange queue
+
+    // shortcut: the trigger workers are shared by all organisations, so one tenant's slow or looping TelemetryChange script
+    // delays (and under overload drops) other tenants' trigger runs, though no longer ingestion; upgrade to a queue and
+    // worker budget per organisation when a tenant's scripts are seen to starve the others (watch TelemetryTriggerStats).
+
+    /// <summary>Background workers that run queued TelemetryChange scripts (fixed: each run may hold one for its time budget).</summary>
+    public const int TelemetryTriggerWorkers = 2;
+
+    /// <summary>Station samples that may wait for their TelemetryChange runs; a sample beyond it is dropped and counted.</summary>
+    public const int TelemetryTriggerQueueCapacity = 1024;
+
+    /// <summary>One ingested station sample waiting for its TelemetryChange runs.</summary>
+    private sealed record TelemetryTrigger(string MachineId, string? OrganizationId, IReadOnlyList<(string Metric, double Value)> Metrics);
+
+    private readonly Channel<TelemetryTrigger> _telemetryTriggers;
+    private readonly CancellationTokenSource _telemetryTriggerCts = new();
+    private readonly Task[] _telemetryTriggerWorkers;
+    private long _telemetryTriggersQueued, _telemetryTriggersDropped, _telemetryTriggersFailed;
+
+    /// <summary>Counters of the TelemetryChange queue since start: samples queued, dropped (queue full), failed, waiting.</summary>
+    public (long Queued, long Dropped, long Failed, int Pending) TelemetryTriggerStats => (
+        Interlocked.Read(ref _telemetryTriggersQueued),
+        Interlocked.Read(ref _telemetryTriggersDropped),
+        Interlocked.Read(ref _telemetryTriggersFailed),
+        _telemetryTriggers.Reader.Count);
+
+    public async Task QueueTelemetryChangeForMachineAsync(string machineId, string? machineOrganizationId, IReadOnlyList<(string Metric, double Value)> metrics,
+        CancellationToken cancellationToken = default)
+    {
+        if (metrics.Count == 0) return;
+        // The ring buffer is fed here, inline: it is in memory (no query for an ingested station id), and it must not
+        // lose points when the queue is full, because telemetry.get_latest / get_history and scheduled scripts read it.
+        await using (var scope = CreateScope())
+        {
+            var provider = scope.ServiceProvider.GetRequiredService<ILuaPlantDataProvider>();
+            foreach (var (metric, value) in metrics)
+            {
+                await provider.EmitTelemetryAsync(machineId, metric, value, null, cancellationToken);
+            }
+        }
+
+        var organizationId = string.IsNullOrEmpty(machineOrganizationId) ? null : machineOrganizationId;
+        if (_activeScriptIds.TryGetValue(LuaScriptTriggerType.TelemetryChange, out var cached)
+            && Environment.TickCount64 - cached.LoadedAtMs < (long)ActiveScriptIdsTtl.TotalMilliseconds
+            && !cached.Scripts.Any(s => EligibleForMachine(s, organizationId)))
+        {
+            return; // the usual case: no script would run, so nothing is queued
+        }
+
+        if (_telemetryTriggers.Writer.TryWrite(new TelemetryTrigger(machineId, organizationId, metrics)))
+        {
+            Interlocked.Increment(ref _telemetryTriggersQueued);
+            return;
+        }
+        var dropped = Interlocked.Increment(ref _telemetryTriggersDropped);
+        if (dropped == 1 || dropped % 1000 == 0)
+        {
+            _logger.LogWarning("Lua TelemetryChange queue is full ({Capacity} samples waiting); dropped the runs of a sample of station {Machine} ({Dropped} dropped so far)",
+                TelemetryTriggerQueueCapacity, machineId, dropped);
+        }
+    }
+
+    private async Task TelemetryTriggerWorkerAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await foreach (var trigger in _telemetryTriggers.Reader.ReadAllAsync(cancellationToken))
+            {
+                // The script contract stays one run per metric, with context_machine_id, context_metric, context_value.
+                foreach (var (metric, value) in trigger.Metrics)
+                {
+                    try
+                    {
+                        await RunTelemetryChangeScriptsAsync(trigger.MachineId, trigger.OrganizationId, metric, value, cancellationToken);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        Interlocked.Increment(ref _telemetryTriggersFailed);
+                        _logger.LogWarning(ex, "Lua telemetry evaluation failed for {Machine}/{Metric}", trigger.MachineId, metric);
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // shutdown
+        }
+    }
+
+    /// <summary>Stops the TelemetryChange workers; samples still queued are not run.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        _telemetryTriggers.Writer.TryComplete();
+        await _telemetryTriggerCts.CancelAsync();
+        try
+        {
+            await Task.WhenAll(_telemetryTriggerWorkers).WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+        {
+            // A run abandoned by the sandbox watchdog may outlive the wait; it holds no lock the shutdown needs.
+        }
+        _telemetryTriggerCts.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     /// <summary>
@@ -503,13 +635,6 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
 
     private async Task<IReadOnlyList<LuaExecutionResult>> EvaluateTelemetryChangeCoreAsync(string machineId, string? machineOrganizationId, string metric, double value, CancellationToken cancellationToken)
     {
-        var context = new Dictionary<string, object?>
-        {
-            ["context_machine_id"] = machineId,
-            ["context_metric"] = metric,
-            ["context_value"] = value
-        };
-
         await using (var scope = CreateScope())
         {
             // Record the incoming point so telemetry.get_latest/get_history observe it.
@@ -517,12 +642,28 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
                 .EmitTelemetryAsync(machineId, metric, value, null, cancellationToken);
         }
 
-        // Only the machine's organisation's scripts and the global ones see its telemetry; a machine without
-        // an organisation triggers only global scripts.
-        return await RunActiveScriptsAsync(LuaScriptTriggerType.TelemetryChange, context,
-            script => script.OrganizationId == null || (machineOrganizationId != null && script.OrganizationId == machineOrganizationId),
-            cancellationToken);
+        return await RunTelemetryChangeScriptsAsync(machineId, machineOrganizationId, metric, value, cancellationToken);
     }
+
+    /// <summary>Runs the TelemetryChange scripts that see the machine's telemetry, once, for one metric.</summary>
+    private Task<IReadOnlyList<LuaExecutionResult>> RunTelemetryChangeScriptsAsync(string machineId, string? machineOrganizationId, string metric, double value,
+        CancellationToken cancellationToken)
+    {
+        var context = new Dictionary<string, object?>
+        {
+            ["context_machine_id"] = machineId,
+            ["context_metric"] = metric,
+            ["context_value"] = value
+        };
+        return RunActiveScriptsAsync(LuaScriptTriggerType.TelemetryChange, context, script => EligibleForMachine(script, machineOrganizationId), cancellationToken);
+    }
+
+    /// <summary>
+    /// Only the machine's organisation's scripts and the global ones see its telemetry; a machine without an organisation
+    /// triggers only global scripts.
+    /// </summary>
+    private static bool EligibleForMachine(ActiveScript script, string? machineOrganizationId) =>
+        script.OrganizationId == null || (machineOrganizationId != null && script.OrganizationId == machineOrganizationId);
 
     public Task<IReadOnlyList<LuaExecutionResult>> EvaluateSlaPreventiveRulesAsync(CancellationToken cancellationToken = default)
     {
@@ -663,13 +804,15 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
         CancellationToken cancellationToken,
         bool trigger = false)
     {
+        var previousSuccess = script.LastExecutionSuccess;
+        var previousError = script.LastExecutionError;
         // Every real run executes as the script's run-as user, with that user's rights as they are now.
         var (refusal, _) = await AdmitRunAsync(services, db, script, null, cancellationToken, trigger);
         if (refusal != null)
         {
             _logger.LogWarning("Lua script '{Name}' ({Id}) not run: {Reason}", script.Name, script.Id, refusal);
             var refused = RefusedRun(script, refusal);
-            await PersistExecutionStatusAsync(db, script);
+            if (!trigger || TriggerStatusDue(script, previousSuccess, previousError)) await PersistExecutionStatusAsync(db, script);
             return refused;
         }
 
@@ -679,8 +822,31 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
             _logger.LogWarning("Lua script '{Name}' ({Id}) failed: {Error}", script.Name, script.Id, result.Error);
         }
 
-        await PersistExecutionStatusAsync(db, script);
+        if (!trigger || TriggerStatusDue(script, previousSuccess, previousError)) await PersistExecutionStatusAsync(db, script);
         return result;
+    }
+
+    /// <summary>
+    /// How often a trigger run with an unchanged outcome writes the script's last-execution fields. A TelemetryChange
+    /// script runs for every metric of every sample; an update of its row per run would make the script row the busiest
+    /// row of the database. A changed outcome (success, error text) is written at once.
+    /// </summary>
+    public static readonly TimeSpan TriggerStatusPersistInterval = TimeSpan.FromSeconds(30);
+
+    private readonly ConcurrentDictionary<Guid, long> _triggerStatusPersistedAtMs = new();
+
+    /// <summary>Whether a trigger run's status is written: the outcome changed, or the last write is older than the interval.</summary>
+    private bool TriggerStatusDue(LuaScriptRecord script, bool? previousSuccess, string? previousError)
+    {
+        var now = Environment.TickCount64;
+        var changed = script.LastExecutionSuccess != previousSuccess || !string.Equals(script.LastExecutionError, previousError, StringComparison.Ordinal);
+        if (!changed && _triggerStatusPersistedAtMs.TryGetValue(script.Id, out var at) && now - at < (long)TriggerStatusPersistInterval.TotalMilliseconds)
+        {
+            return false;
+        }
+        if (_triggerStatusPersistedAtMs.Count > 10_000) _triggerStatusPersistedAtMs.Clear();
+        _triggerStatusPersistedAtMs[script.Id] = now;
+        return true;
     }
 
     private async Task PersistExecutionStatusAsync(AppDbContext db, LuaScriptRecord script)

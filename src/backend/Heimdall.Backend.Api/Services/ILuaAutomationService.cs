@@ -41,6 +41,14 @@ public interface ILuaAutomationService
     /// without an organisation). Other organisations' scripts never see it.
     /// </summary>
     Task<IReadOnlyList<LuaExecutionResult>> EvaluateTelemetryChangeForMachineAsync(string machineId, string? machineOrganizationId, string metric, double value, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The ingestion entry point for a station sample of a machine owned by <paramref name="machineOrganizationId"/>:
+    /// feeds every metric into the Lua telemetry ring buffer at once and queues the TelemetryChange runs (one per metric,
+    /// the same scripts and scopes as <see cref="EvaluateTelemetryChangeForMachineAsync"/>) for background workers. It
+    /// never waits for a script; when the queue is full the sample's runs are dropped and counted.
+    /// </summary>
+    Task QueueTelemetryChangeForMachineAsync(string machineId, string? machineOrganizationId, IReadOnlyList<(string Metric, double Value)> metrics, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<LuaExecutionResult>> EvaluateSlaPreventiveRulesAsync(CancellationToken cancellationToken = default);
 }
 
