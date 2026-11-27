@@ -639,6 +639,43 @@ public class MqttDeviceCertificateBrokerTests
     }
 
     [Fact]
+    public async Task AgentStore_UsesACertificateCopiedByHand_WhenThePushedOneExpired()
+    {
+        await using var fixture = await StartAsync();
+        string state = Path.Combine(Path.GetTempPath(), "heimdall_mqtt_device_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new MqttDeviceCertificateStore(state, () => "HW-REENROL", NullLogger.Instance);
+            var csr = store.EnsureRequest()!;
+            string expiredPem;
+            await using (var db = fixture.Db.CreateDbContext())
+            {
+                var caRow = await db.TrustedCaCertificates.FirstAsync(c => c.Status == "Active");
+                using var ca = X509Certificate2.CreateFromPem(caRow.RawPem!, caRow.PrivateKeyPem!);
+                var request = CertificateRequest.LoadSigningRequestPem(csr, HashAlgorithmName.SHA256, CertificateRequestLoadOptions.UnsafeLoadCertificateExtensions);
+                var expiredRequest = new CertificateRequest(new X500DistinguishedName("CN=HW-REENROL"), request.PublicKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                foreach (var extension in request.CertificateExtensions) expiredRequest.CertificateExtensions.Add(extension);
+                using var expired = expiredRequest.Create(ca, new DateTimeOffset(ca.NotBefore.ToUniversalTime()), DateTimeOffset.UtcNow.AddMinutes(-1), RandomNumberGenerator.GetBytes(8));
+                expiredPem = expired.ExportCertificatePem();
+            }
+            Assert.Null(store.TryLoad(expiredPem, DateTime.Now, out var problem));
+            Assert.Contains("valid from", problem, StringComparison.Ordinal);
+
+            // Re-enrolment: a new certificate for the same request, copied to device.crt, is used although the pushed one remains.
+            var issued = await fixture.Pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", MachineIdentifier = "HW-REENROL", CsrPem = csr }, "test");
+            await File.WriteAllTextAsync(store.CertificatePath, issued.CertificatePem);
+            using var loaded = store.TryLoad(expiredPem, DateTime.Now, out var none);
+            Assert.NotNull(loaded);
+            Assert.Null(none);
+            Assert.Equal(issued.Record.Thumbprint, loaded!.Thumbprint);
+        }
+        finally
+        {
+            if (Directory.Exists(state)) Directory.Delete(state, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task AgentStore_RefusesACertificateForAnotherKeyOrDevice()
     {
         await using var fixture = await StartAsync();

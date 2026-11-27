@@ -23,7 +23,8 @@ using Microsoft.Extensions.Logging;
 /// <c>POST /api/v1/CertificateManagement/mqtt-device</c>, which issues the certificate and sends it back to the agent as
 /// <c>MqttClientCertificatePem</c> in a signed configuration update.</item>
 /// </list>
-/// The certificate comes from <c>MqttClientCertificatePem</c> or from <c>device.crt</c> next to the key (copied by hand). It
+/// The certificate comes from <c>MqttClientCertificatePem</c> or from <c>device.crt</c> next to the key (copied by hand;
+/// also used when the pushed one is unusable, e.g. expired, which is how an expired device is enrolled again). It
 /// is used only when it matches the key, names this device and is time-valid; otherwise the agent says why and connects as
 /// before (shared agent key) when its configuration allows that.
 /// <para>
@@ -134,6 +135,18 @@ public sealed class MqttDeviceCertificateStore
                 {
                     _lastProblem = null;
                     return primary;
+                }
+
+                // A certificate copied by hand (re-enrolment of a device whose pushed certificate expired) beats the pushed one.
+                if (!string.IsNullOrWhiteSpace(certificatePem) && File.Exists(CertificatePath))
+                {
+                    var copied = TryLoadCandidate(File.ReadAllText(CertificatePath), now, allowRenewalKey: true, out _);
+                    if (copied != null)
+                    {
+                        _lastProblem = null;
+                        reason = null;
+                        return copied;
+                    }
                 }
 
                 if (File.Exists(LastConnectedPath))
