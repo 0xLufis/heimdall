@@ -4,12 +4,16 @@
  * ComponentManagement; the backend's refusals (400 with the reason, 403 for a shared supplier) are shown in the dialog.
  */
 import { apiV1 } from '~/utils/apiV1'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogScrollContent, DialogTitle } from '~/components/ui/dialog'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { fetchErrorMessage } from '~/utils/fetchError'
 import { emptySupplierForm, supplierBody, supplierToForm, type SupplierForm, type SupplierRow } from '~/utils/suppliers'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const props = defineProps<{ open: boolean; supplier?: SupplierRow | null }>()
 const emit = defineEmits<{ 'update:open': [value: boolean]; saved: [supplier: SupplierRow] }>()
@@ -24,15 +28,15 @@ watch(() => [props.open, props.supplier?.id] as const, ([open]) => {
   problems.value = []
 }, { immediate: true })
 
-const FIELDS: Array<{ key: keyof SupplierForm; label: string; type?: string; placeholder?: string }> = [
-  { key: 'name', label: 'Name (required)' },
-  { key: 'contactPerson', label: 'Contact person' },
-  { key: 'email', label: 'E-mail', type: 'email' },
-  { key: 'phoneNumber', label: 'Phone', type: 'tel' },
-  { key: 'website', label: 'Website', type: 'url', placeholder: 'https://' },
-  { key: 'leadTimeDays', label: 'Lead time (days)', type: 'number' },
-  { key: 'address', label: 'Address' }
-]
+const FIELDS = computed<Array<{ key: keyof SupplierForm; label: string; type?: string; placeholder?: string }>>(() => [
+  { key: 'name', label: t('inventory.suppliers.nameRequired') },
+  { key: 'contactPerson', label: t('inventory.suppliers.contactPerson') },
+  { key: 'email', label: t('inventory.suppliers.email'), type: 'email' },
+  { key: 'phoneNumber', label: t('inventory.suppliers.phone'), type: 'tel' },
+  { key: 'website', label: t('inventory.suppliers.website'), type: 'url', placeholder: 'https://' },
+  { key: 'leadTimeDays', label: t('inventory.suppliers.leadTimeDays'), type: 'number' },
+  { key: 'address', label: t('inventory.suppliers.address') }
+])
 
 async function save() {
   const checked = supplierBody(form.value)
@@ -46,7 +50,7 @@ async function save() {
     emit('saved', saved)
     emit('update:open', false)
   } catch (caught) {
-    problems.value = [fetchErrorMessage(caught, 'The supplier could not be saved.')]
+    problems.value = [fetchErrorMessage(caught, t('inventory.suppliers.saveFailed'))]
   } finally {
     saving.value = false
   }
@@ -58,8 +62,8 @@ async function save() {
     <DialogScrollContent class="sm:max-w-lg">
       <form class="contents" data-testid="supplier-form" @submit.prevent="save">
         <DialogHeader>
-          <DialogTitle>{{ supplier ? `Edit ${supplier.name}` : 'New supplier' }}</DialogTitle>
-          <DialogDescription>{{ supplier ? 'Saving replaces every field; an emptied field is cleared.' : 'The supplier belongs to your organisation.' }}</DialogDescription>
+          <DialogTitle>{{ supplier ? t('inventory.suppliers.editTitle', { name: supplier.name }) : t('inventory.suppliers.new') }}</DialogTitle>
+          <DialogDescription>{{ supplier ? t('inventory.suppliers.editHint') : t('inventory.suppliers.newHint') }}</DialogDescription>
         </DialogHeader>
         <div class="grid gap-3 sm:grid-cols-2">
           <div v-for="f in FIELDS" :key="f.key" class="space-y-1" :class="{ 'sm:col-span-2': f.key === 'name' || f.key === 'address' }">
@@ -67,7 +71,7 @@ async function save() {
             <Input :id="`supplier-${f.key}`" v-model="form[f.key]" :type="f.type || 'text'" :placeholder="f.placeholder" class="h-9 text-sm bg-background" :data-testid="`supplier-${f.key}`" />
           </div>
           <div class="space-y-1 sm:col-span-2">
-            <label for="supplier-notes" class="text-xs font-semibold text-muted-foreground">Notes</label>
+            <label for="supplier-notes" class="text-xs font-semibold text-muted-foreground">{{ t('common.words.notes') }}</label>
             <textarea id="supplier-notes" v-model="form.notes" rows="3" class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring" data-testid="supplier-notes" />
           </div>
         </div>
@@ -75,8 +79,8 @@ async function save() {
           <li v-for="p in problems" :key="p">{{ p }}</li>
         </ul>
         <DialogFooter>
-          <Button type="button" variant="ghost" size="sm" @click="emit('update:open', false)">Cancel</Button>
-          <Button type="submit" size="sm" :disabled="saving" data-testid="supplier-save">{{ saving ? 'Saving…' : supplier ? 'Save' : 'Create supplier' }}</Button>
+          <Button type="button" variant="ghost" size="sm" @click="emit('update:open', false)">{{ t('common.actions.cancel') }}</Button>
+          <Button type="submit" size="sm" :disabled="saving" data-testid="supplier-save">{{ saving ? t('common.state.saving') : supplier ? t('common.actions.save') : t('inventory.suppliers.create') }}</Button>
         </DialogFooter>
       </form>
     </DialogScrollContent>
