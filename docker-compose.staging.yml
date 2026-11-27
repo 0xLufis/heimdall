@@ -181,7 +181,8 @@ services:
       - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:?set HEIMDALL_ENCRYPTION_KEY in .env.staging.local (32+ characters)}
       # Same value as the backend's (kiosk endpoints).
       - HEIMDALL_BFF_SERVICE_KEY=${HEIMDALL_BFF_SERVICE_KEY:-}
-      - DATABASE_URL=postgresql://dotnet_backend:${DOTNET_BACKEND_PASSWORD:?set DOTNET_BACKEND_PASSWORD in .env.staging.local}@postgres:5432/${POSTGRES_DB:-heimdall_staging_db}
+      # The web server's own role (the auth schema only), as in production.
+      - DATABASE_URL=postgresql://nuxt_frontend:${NUXT_FRONTEND_PASSWORD:?set NUXT_FRONTEND_PASSWORD in .env.staging.local}@postgres:5432/${POSTGRES_DB:-heimdall_staging_db}
       # Remote-desktop gateway (docs/guide/CONFIGURATION_REFERENCE.md): read at run time by the BFF, which also
       # tells the browser whether to use it. Off unless set in .env.
       - HEIMDALL_REMOTE_DESKTOP_GATEWAY=${HEIMDALL_REMOTE_DESKTOP_GATEWAY:-false}

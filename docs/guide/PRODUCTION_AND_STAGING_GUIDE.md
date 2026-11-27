@@ -41,6 +41,7 @@ Ensure the target server or runner has the following packages:
 | `just prod-restart` | `just prod-down && sleep 1 && just prod-up` | Safely restarts the entire production stack. |
 | `just prod-status` | `docker compose -f docker-compose.prod.yml ps` | Displays healthcheck statuses, port mappings, and container uptimes. |
 | `just prod-logs [svc]` | `docker compose -f docker-compose.prod.yml logs -f [svc]` | Streams production logs for `backend`, `frontend`, `postgres`, `redis`, or all services. |
+| `just prod-frontend-db-role` | `infra/database/frontend-role.sh` in the postgres container | Creates or updates the web server's database role `nuxt_frontend` and grants it the `auth` tables again (idempotent), then starts the frontend. |
 
 #### Step-by-Step Production Deployment
 
@@ -62,6 +63,19 @@ just prod-status
 # 5. Tail application logs
 just prod-logs backend
 ```
+
+**The web server's database role.** The web server connects as `nuxt_frontend`, which may read and write the tables of
+the `auth` schema and nothing else, not as the database superuser (`POSTGRES_USER`). Set `NUXT_FRONTEND_PASSWORD`
+(`openssl rand -hex 32`); the compose file refuses to start without it. On a new data volume the postgres container
+creates the role at its first start (`infra/database/frontend-role.sh`, an init script). Run
+`just prod-frontend-db-role` (idempotent) in these cases:
+
+- once on an **existing installation**: its volume was initialised before the role existed, and PostgreSQL runs init
+  scripts only on an empty volume. Until then the frontend cannot sign in to the database (`password authentication
+  failed for user "nuxt_frontend"`);
+- after applying **Drizzle migrations** to the `auth` schema (first installation and every update that brings one):
+  run them as `POSTGRES_USER`; tables a migration moves into `auth` from another schema get no grants by themselves;
+- after changing `NUXT_FRONTEND_PASSWORD`, and after `just prod-pg-upgrade`.
 
 ---
 
@@ -269,7 +283,8 @@ Every environment requires specific variables defined in `.env` (or `/etc/heimda
 | `POSTGRES_DB` | `heimdall_staging_db` | `heimdall_db` | Relational database schema name. |
 | `POSTGRES_USER` | `heimdall_admin` | `heimdall_admin` | PostgreSQL admin username. |
 | `POSTGRES_PASSWORD` | Strong password (required) | Cryptographically random password (required) | PostgreSQL master user password. No compose default. |
-| `EF_ADMIN_PASSWORD`, `DOTNET_BACKEND_PASSWORD`, `NUXT_FRONTEND_PASSWORD`, `DRIZZLE_ADMIN_PASSWORD` | Required (staging) | n/a (production uses `POSTGRES_USER`) | Passwords of the application roles `infra/database/init/01-init-roles.sh` creates in the staging database; the backend connects as `ef_admin`, the BFF as `dotnet_backend`. No defaults. |
+| `NUXT_FRONTEND_PASSWORD` | Required | Required (`openssl rand -hex 32`: it goes into a connection URL) | Password of `nuxt_frontend`, the web server's database role: read and write on the `auth` schema, nothing else. Production creates it with `infra/database/frontend-role.sh` (section 2.2); staging with `infra/database/init/01-init-roles.sh`. No default: the stack does not start without it. |
+| `EF_ADMIN_PASSWORD`, `DOTNET_BACKEND_PASSWORD`, `DRIZZLE_ADMIN_PASSWORD` | Required (staging) | n/a (the backend uses `POSTGRES_USER`) | Passwords of the other application roles `infra/database/init/01-init-roles.sh` creates in the staging database; the backend connects as `ef_admin`. No defaults. |
 | `DATABASE_URL` | `postgresql://...:5432/heimdall_staging_db` | `postgresql://...:5432/heimdall_db?sslmode=require` | Connection URI used by Drizzle ORM and Nitro BFF. |
 | `ConnectionStrings__DefaultConnection` | `Host=...;Database=heimdall_staging_db;...` | `Host=...;Database=heimdall_db;SslMode=Require;...` | Connection string used by ASP.NET Core EF Core. |
 | `REDIS_PASSWORD` | Strong password (required) | Cryptographically random password (required) | Redis authentication secret (`requirepass`; Redis holds the backend's L2 cache, session entries included, which the backend signs, so a Redis writer cannot add or change one). No compose default. |

@@ -41,36 +41,38 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-E
     CREATE SCHEMA IF NOT EXISTS auth;
 
     -- 3. Public Schema Permissions
-    GRANT USAGE ON SCHEMA public TO dotnet_backend, nuxt_frontend, ef_admin, drizzle_admin;
-    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO dotnet_backend, nuxt_frontend;
-    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO dotnet_backend, nuxt_frontend;
+    GRANT USAGE ON SCHEMA public TO dotnet_backend, ef_admin, drizzle_admin;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO dotnet_backend;
+    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO dotnet_backend;
     GRANT ALL PRIVILEGES ON SCHEMA public TO ef_admin, drizzle_admin;
 
     -- 4. backend Schema Permissions
-    GRANT ALL PRIVILEGES ON DATABASE heimdall_dev_db TO ef_admin, drizzle_admin;
+    GRANT ALL PRIVILEGES ON DATABASE "$POSTGRES_DB" TO ef_admin, drizzle_admin;
     GRANT USAGE, CREATE ON SCHEMA backend TO ef_admin, drizzle_admin;
     GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA backend TO ef_admin, drizzle_admin;
     GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA backend TO ef_admin, drizzle_admin;
 
-    GRANT USAGE, CREATE ON SCHEMA backend TO dotnet_backend, nuxt_frontend;
-    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA backend TO dotnet_backend, nuxt_frontend;
-    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA backend TO dotnet_backend, nuxt_frontend;
+    GRANT USAGE, CREATE ON SCHEMA backend TO dotnet_backend;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA backend TO dotnet_backend;
+    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA backend TO dotnet_backend;
 
     -- 4b. Auth Schema Permissions
     GRANT ALL PRIVILEGES ON SCHEMA auth TO ef_admin, drizzle_admin;
-    GRANT USAGE, CREATE ON SCHEMA auth TO dotnet_backend, nuxt_frontend;
+    GRANT USAGE, CREATE ON SCHEMA auth TO dotnet_backend;
+    -- The web server (nuxt_frontend) reads and writes the auth schema only (infra/database/frontend-role.sh in production).
+    GRANT USAGE ON SCHEMA auth TO nuxt_frontend;
     GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA auth TO ef_admin, drizzle_admin;
     GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA auth TO dotnet_backend, nuxt_frontend;
     GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA auth TO ef_admin, drizzle_admin;
     GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA auth TO dotnet_backend, nuxt_frontend;
 
     -- 5. Default Privileges
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO dotnet_backend, nuxt_frontend;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO dotnet_backend, nuxt_frontend;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO dotnet_backend;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO dotnet_backend;
 
-    ALTER DEFAULT PRIVILEGES IN SCHEMA backend GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO dotnet_backend, nuxt_frontend;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA backend GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO dotnet_backend;
     ALTER DEFAULT PRIVILEGES IN SCHEMA backend GRANT ALL PRIVILEGES ON TABLES TO ef_admin, drizzle_admin;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA backend GRANT USAGE, SELECT ON SEQUENCES TO dotnet_backend, nuxt_frontend, ef_admin, drizzle_admin;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA backend GRANT USAGE, SELECT ON SEQUENCES TO dotnet_backend, ef_admin, drizzle_admin;
 
     ALTER DEFAULT PRIVILEGES IN SCHEMA auth GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO dotnet_backend, nuxt_frontend;
     ALTER DEFAULT PRIVILEGES IN SCHEMA auth GRANT USAGE, SELECT ON SEQUENCES TO dotnet_backend, nuxt_frontend;

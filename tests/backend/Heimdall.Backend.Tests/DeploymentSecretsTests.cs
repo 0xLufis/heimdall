@@ -116,6 +116,38 @@ public class DeploymentSecretsTests
         Assert.All(published, p => Assert.StartsWith(prefix, p, StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// Audit 2026-11: the production web server connected as the superuser, staging's as dotnet_backend. Both use
+    /// nuxt_frontend now, whose grants cover the auth schema only, and production creates the role on a new volume.
+    /// </summary>
+    [Theory]
+    [InlineData("docker-compose.prod.yml")]
+    [InlineData("docker-compose.staging.yml")]
+    public void TheWebServer_ConnectsAsNuxtFrontend(string file)
+    {
+        string compose = Read(file);
+        var urls = Regex.Matches(Service(compose, "frontend"), @"^      - DATABASE_URL=(.*)$", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToList();
+        Assert.Single(urls);
+        Assert.StartsWith("postgresql://nuxt_frontend:${NUXT_FRONTEND_PASSWORD:?", urls[0], StringComparison.Ordinal);
+        string postgres = Service(compose, "postgres");
+        Assert.Contains("NUXT_FRONTEND_PASSWORD: ${NUXT_FRONTEND_PASSWORD:?", postgres, StringComparison.Ordinal);
+        if (file == "docker-compose.prod.yml")
+            Assert.Contains("- ./infra/database/frontend-role.sh:/docker-entrypoint-initdb.d/10-frontend-role.sh:ro", postgres, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheRoleScripts_GrantNuxtFrontendTheAuthSchemaOnly()
+    {
+        foreach (string script in new[] { "infra/database/init/01-init-roles.sh", "infra/database/frontend-role.sh" })
+        {
+            var grants = Read(script).Split('\n').Where(l => Regex.IsMatch(l, @"^\s*(GRANT|ALTER DEFAULT PRIVILEGES)\b") && l.Contains("nuxt_frontend", StringComparison.Ordinal)).ToList();
+            Assert.NotEmpty(grants);
+            Assert.All(grants, g => Assert.Matches(@"SCHEMA auth\b|ON DATABASE", g));
+        }
+        // A fixed database name failed the init script (and the container) for any POSTGRES_DB but the dev one.
+        Assert.DoesNotContain("ON DATABASE heimdall_dev_db", Read("infra/database/init/01-init-roles.sh"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheOptInOperationsPorts_BindToLoopbackOnly()
     {

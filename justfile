@@ -642,6 +642,14 @@ prod-status:
 prod-logs SERVICE="all":
     docker compose -f docker-compose.prod.yml logs -f --tail=60 {{ if SERVICE == "all" { "" } else { quote(SERVICE) } }}
 
+# Production guide 2.2: on an existing installation, and after every Drizzle migration (idempotent).
+# Create or update the web server's database role nuxt_frontend and grant it the auth tables
+prod-frontend-db-role:
+    @docker compose -f docker-compose.prod.yml up -d --wait postgres
+    @docker compose -f docker-compose.prod.yml exec -T -u postgres postgres bash /docker-entrypoint-initdb.d/10-frontend-role.sh
+    @docker compose -f docker-compose.prod.yml up -d frontend
+    @echo "✓ Role nuxt_frontend ready; the frontend connects with it."
+
 # ------------------------------------------------------------------------------
 # Verification & Testing Suites
 # ------------------------------------------------------------------------------

@@ -11,8 +11,12 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-heimdall_admin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       PGDATA: /var/lib/postgresql/data
+      # The web server's own role, nuxt_frontend (the auth schema only; infra/database/frontend-role.sh). Created on a
+      # new volume by the init script below; on an existing volume run `just prod-frontend-db-role` once.
+      NUXT_FRONTEND_PASSWORD: ${NUXT_FRONTEND_PASSWORD:?set NUXT_FRONTEND_PASSWORD (role nuxt_frontend; existing installation - run just prod-frontend-db-role)}
     volumes:
       - heimdall_prod_pgdata:/var/lib/postgresql/data
+      - ./infra/database/frontend-role.sh:/docker-entrypoint-initdb.d/10-frontend-role.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-heimdall_admin} -d ${POSTGRES_DB:-heimdall_db} || exit 1"]
       interval: 5s
@@ -138,7 +142,8 @@ services:
       - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:?set HEIMDALL_ENCRYPTION_KEY}
       # Same value as the backend's (kiosk endpoints).
       - HEIMDALL_BFF_SERVICE_KEY=${HEIMDALL_BFF_SERVICE_KEY:-}
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-heimdall_admin}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-heimdall_db}
+      # Not the superuser: nuxt_frontend may read and write the auth schema only (see the postgres service).
+      - DATABASE_URL=postgresql://nuxt_frontend:${NUXT_FRONTEND_PASSWORD:?set NUXT_FRONTEND_PASSWORD (role nuxt_frontend; existing installation - run just prod-frontend-db-role)}@postgres:5432/${POSTGRES_DB:-heimdall_db}
       # Remote-desktop gateway (docs/guide/CONFIGURATION_REFERENCE.md): read at run time by the BFF, which also
       # tells the browser whether to use it. Off unless set in .env.
       - HEIMDALL_REMOTE_DESKTOP_GATEWAY=${HEIMDALL_REMOTE_DESKTOP_GATEWAY:-false}
