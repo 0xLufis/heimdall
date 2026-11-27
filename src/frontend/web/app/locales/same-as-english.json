@@ -21,5 +21,11 @@
 
   "dashboard": [],
 
-  "escalations": []
+  "escalations": [],
+
+  "tasks": [
+    "board.ticketTitle"
+  ],
+
+  "auth": []
 }

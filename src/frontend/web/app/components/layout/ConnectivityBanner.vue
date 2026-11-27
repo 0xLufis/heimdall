@@ -9,6 +9,10 @@ import { RefreshCw, WifiOff, Wifi, Radio } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { connectivityBanner } from '~/utils/connectivity'
 import { listenToConnectivity, useConnectivity } from '~/composables/useConnectivity'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const state = useConnectivity()
 onMounted(() => listenToConnectivity())
@@ -48,7 +52,7 @@ function reload() {
     <component :is="ICONS[banner.tone]" class="size-4 shrink-0" aria-hidden="true" />
     <span class="min-w-0 flex-1">{{ banner.text }}</span>
     <Button v-if="banner.offerReload" size="sm" variant="outline" class="h-7 text-xs gap-1.5 bg-transparent" data-testid="connectivity-reload" @click="reload">
-      <RefreshCw class="size-3.5" aria-hidden="true" /> Reload page
+      <RefreshCw class="size-3.5" aria-hidden="true" /> {{ t('auth.connectivity.reload') }}
     </Button>
   </div>
 </template>

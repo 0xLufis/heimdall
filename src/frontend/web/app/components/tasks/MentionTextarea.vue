@@ -9,7 +9,8 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Loader2 } from 'lucide-vue-next'
 import { ChipGroup } from '~/components/ui/chip'
 import { fetchErrorMessage } from '~/utils/fetchError'
-import { MENTION_KINDS, MENTION_KIND_LABELS, activeMentionQuery, insertMention } from '~/utils/taskMentions'
+import { MENTION_KINDS, activeMentionQuery, insertMention, mentionKindLabel } from '~/utils/taskMentions'
+import { useAppI18n } from '~/composables/useAppI18n'
 import { taskBoardApi, type MentionCandidate, type MentionKind } from '~/utils/taskTracking'
 
 defineOptions({ inheritAttrs: false })
@@ -27,6 +28,9 @@ const props = withDefaults(defineProps<{
 }>(), { rows: 4, placeholder: '', id: undefined, ariaLabel: undefined, disabled: false, class: '', debounceMs: 250 })
 const emit = defineEmits<{ 'update:modelValue': [value: string]; submit: [] }>()
 
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
+
 const textarea = ref<HTMLTextAreaElement | null>(null)
 const active = ref<{ start: number; query: string } | null>(null)
 /** The `@` the user dismissed with Escape: the picker stays closed for it. */
@@ -38,7 +42,7 @@ const error = ref<string | null>(null)
 const highlighted = ref(0)
 const listId = `mention-picker-${Math.random().toString(36).slice(2, 9)}`
 
-const KIND_OPTIONS = [{ value: '', label: 'All' }, ...MENTION_KINDS.map(k => ({ value: k, label: MENTION_KIND_LABELS[k].many }))]
+const KIND_OPTIONS = computed(() => [{ value: '', label: t('tasks.mentions.all') }, ...MENTION_KINDS.map(k => ({ value: k, label: mentionKindLabel(k, true) }))])
 const open = computed(() => !!active.value && dismissedAt.value !== active.value.start && !props.disabled)
 const tooShort = computed(() => (active.value?.query.trim().length ?? 0) < 2)
 
@@ -76,7 +80,7 @@ async function search(query: string) {
   } catch (err) {
     if (mine !== sequence) return
     candidates.value = []
-    error.value = fetchErrorMessage(err, 'Mentions could not be searched.')
+    error.value = fetchErrorMessage(err, t('tasks.mentions.searchFailed'))
   } finally {
     if (mine === sequence) loading.value = false
   }
@@ -169,12 +173,12 @@ const optionId = (i: number) => `${listId}-${i}`
       data-testid="mention-picker"
       @mousedown.prevent
     >
-      <ChipGroup v-model="kind" :options="KIND_OPTIONS" size="sm" aria-label="Mention kind" class="px-1 pb-1" data-testid="mention-kinds" />
-      <p v-if="tooShort" class="px-2 py-1.5 text-xs text-muted-foreground">Type two or more characters after @ to mention a person, ticket, station, part, task, controller or group.</p>
+      <ChipGroup v-model="kind" :options="KIND_OPTIONS" size="sm" :aria-label="t('tasks.mentions.kindLabel')" class="px-1 pb-1" data-testid="mention-kinds" />
+      <p v-if="tooShort" class="px-2 py-1.5 text-xs text-muted-foreground">{{ t('tasks.mentions.tooShort') }}</p>
       <p v-else-if="error" class="px-2 py-1.5 text-xs text-rose-600 dark:text-rose-400">{{ error }}</p>
-      <p v-else-if="loading && !candidates.length" class="flex items-center gap-1.5 px-2 py-1.5 text-xs text-muted-foreground"><Loader2 class="size-3 animate-spin" />Searching…</p>
-      <p v-else-if="!candidates.length" class="px-2 py-1.5 text-xs text-muted-foreground">Nothing found for “{{ active?.query }}”.</p>
-      <ul :id="listId" role="listbox" :aria-label="`Mention ${active?.query ?? ''}`">
+      <p v-else-if="loading && !candidates.length" class="flex items-center gap-1.5 px-2 py-1.5 text-xs text-muted-foreground"><Loader2 class="size-3 animate-spin" />{{ t('tasks.mentions.searching') }}</p>
+      <p v-else-if="!candidates.length" class="px-2 py-1.5 text-xs text-muted-foreground">{{ t('tasks.mentions.nothingFound', { query: active?.query ?? '' }) }}</p>
+      <ul :id="listId" role="listbox" :aria-label="t('tasks.mentions.listLabel', { query: active?.query ?? '' })">
         <li
           v-for="(c, i) in candidates"
           :id="optionId(i)"
@@ -187,7 +191,7 @@ const optionId = (i: number) => `${listId}-${i}`
           @mouseenter="highlighted = i"
           @click="pick(c)"
         >
-          <span class="shrink-0 text-2xs font-semibold uppercase text-muted-foreground w-24 truncate">{{ MENTION_KIND_LABELS[c.kind]?.one ?? c.kind }}</span>
+          <span class="shrink-0 text-2xs font-semibold uppercase text-muted-foreground w-24 truncate">{{ mentionKindLabel(c.kind) }}</span>
           <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
           <span v-if="c.detail" class="truncate text-xs text-muted-foreground max-w-[40%]">{{ c.detail }}</span>
         </li>

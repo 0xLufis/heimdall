@@ -7,11 +7,14 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { Cpu, Factory, Layers, ListTodo, Package, Ticket, User, Users } from 'lucide-vue-next'
 import { vCtx } from '~/utils/contextMenuDirective'
-import { MENTION_KIND_LABELS, mentionContext, mentionHref, tasksMentioningPath } from '~/utils/taskMentions'
+import { mentionContext, mentionHref, mentionKindLabel, tasksMentioningPath } from '~/utils/taskMentions'
+import { useAppI18n } from '~/composables/useAppI18n'
 import type { MentionKind } from '~/utils/taskTracking'
 
 const props = defineProps<{ kind: MentionKind; id: string; label: string }>()
 const router = useRouter()
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const ICONS = { user: User, ticket: Ticket, machine: Factory, part: Package, task: ListTodo, client: Cpu, 'machine-group': Layers, 'personnel-group': Users } as const
 const icon = computed(() => ICONS[props.kind] ?? ListTodo)
@@ -24,7 +27,7 @@ const context = computed(() => mentionContext(props.kind, props.id, props.label,
     v-ctx="context"
     :to="href"
     class="inline-flex max-w-full items-center gap-1 rounded border border-primary/30 bg-primary/5 px-1 py-px align-baseline text-[0.95em] font-medium text-foreground no-underline hover:border-primary hover:bg-primary/10"
-    :title="`${MENTION_KIND_LABELS[kind].one}: ${label} (right-click: tasks mentioning this)`"
+    :title="t('tasks.mentions.chipTitle', { kind: mentionKindLabel(kind), label })"
     :data-mention="`${kind}:${id}`"
-  ><component :is="icon" class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" /><span class="sr-only">{{ MENTION_KIND_LABELS[kind].one }}:</span><span class="truncate">{{ label }}</span></NuxtLink>
+  ><component :is="icon" class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" /><span class="sr-only">{{ mentionKindLabel(kind) }}:</span><span class="truncate">{{ label }}</span></NuxtLink>
 </template>

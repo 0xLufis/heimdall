@@ -7,9 +7,12 @@
 import { computed } from 'vue'
 import MentionChip from '~/components/tasks/MentionChip.vue'
 import { mentionSegments } from '~/utils/taskMentions'
+import { useAppI18n } from '~/composables/useAppI18n'
 import type { TaskMention } from '~/utils/taskTracking'
 
 const props = withDefaults(defineProps<{ text: string | null | undefined; mentions?: readonly TaskMention[]; empty?: string }>(), { mentions: () => [], empty: '' })
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 const segments = computed(() => mentionSegments(props.text, props.mentions))
 </script>
 
@@ -24,7 +27,7 @@ const segments = computed(() => mentionSegments(props.text, props.mentions))
       <span
         v-else
         class="text-muted-foreground"
-        :title="`Not linked: unknown, not visible to you, or of another organisation (${segment.kind}:${segment.id})`"
+        :title="t('tasks.mentions.unresolvedTitle', { ref: `${segment.kind}:${segment.id}` })"
         data-mention-unresolved
       >@{{ segment.label }}</span>
     </template>

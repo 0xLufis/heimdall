@@ -1,5 +1,6 @@
 import type { SearchableSelectOption } from '~/lib/choice'
 import type { TaskBoardTask, TaskBoardTaskInput } from './taskTracking'
+import { currentAppLocale, translate } from '~/composables/useAppI18n'
 
 /**
  * The assignee of a board task as a picker value: a person of the user directory (`auth.user.id`, sent as
@@ -39,10 +40,10 @@ export function assigneeOptions(users: readonly DirectoryUser[], organizationId:
     .map(u => ({ id: u.id, label: u.name?.trim() || u.email || u.id, sublabel: u.email ?? undefined }))
     .sort((a, b) => a.label.localeCompare(b.label))
   if (current?.assigneeUserId && !people.some(p => p.id === current.assigneeUserId)) {
-    people.unshift({ id: current.assigneeUserId, label: current.assignee || current.assigneeUserId, sublabel: 'Current assignee' })
+    people.unshift({ id: current.assigneeUserId, label: current.assignee || current.assigneeUserId, sublabel: translate(currentAppLocale(), 'tasks.assignee.current') })
   }
   if (!current?.assigneeUserId && current?.assignee) {
-    people.unshift({ id: `${FREE_TEXT_PREFIX}${current.assignee}`, label: current.assignee, sublabel: 'Free text, not a person of the directory' })
+    people.unshift({ id: `${FREE_TEXT_PREFIX}${current.assignee}`, label: current.assignee, sublabel: translate(currentAppLocale(), 'tasks.assignee.freeText') })
   }
   return people
 }

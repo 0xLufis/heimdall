@@ -8,6 +8,7 @@ import { computed } from 'vue'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { useTaskAssignees } from '~/composables/useTaskAssignees'
 import { assigneeOptions } from '~/utils/taskAssignee'
+import { useAppI18n } from '~/composables/useAppI18n'
 import type { TaskBoardTask } from '~/utils/taskTracking'
 
 defineOptions({ inheritAttrs: false })
@@ -21,9 +22,11 @@ const props = withDefaults(defineProps<{
   size?: 'sm' | 'md'
   ariaLabel?: string
   class?: string
-}>(), { organizationId: null, current: null, size: 'md', ariaLabel: 'Assignee', class: '' })
+}>(), { organizationId: null, current: null, size: 'md', ariaLabel: undefined, class: '' })
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 const { users, error } = useTaskAssignees()
 const options = computed(() => assigneeOptions(users.value, props.organizationId, props.current))
 </script>
@@ -38,10 +41,10 @@ const options = computed(() => assigneeOptions(users.value, props.organizationId
     allow-custom
     clearable
     empty-value=""
-    placeholder="Unassigned"
-    search-placeholder="Name, e-mail or free text"
-    :empty-message="error ?? 'No person matches: Enter keeps the text as a free-text assignee'"
-    :aria-label="ariaLabel"
+    :placeholder="t('tasks.words.unassigned')"
+    :search-placeholder="t('tasks.assignee.searchPlaceholder')"
+    :empty-message="error ?? t('tasks.assignee.noMatch')"
+    :aria-label="ariaLabel ?? t('tasks.words.assignee')"
     @update:model-value="emit('update:modelValue', String($event ?? ''))"
   />
 </template>

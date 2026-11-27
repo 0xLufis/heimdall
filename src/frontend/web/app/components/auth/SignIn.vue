@@ -4,6 +4,11 @@ import { authClient } from '~/utils/auth-client'
 import { asFetchError } from '~/utils/fetchError'
 import type { AuthSessionState } from '~/composables/useAuthSession'
 import { SIGN_IN_RETURN_PARAM, safeReturnPath } from '~/utils/invitations'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: SSO, GitHub, Google
+const { t } = useAppI18n()
 
 // Where to go after signing in: `?redirect=<path inside the app>` (an invitation an existing account
 // accepts), never another origin (safeReturnPath); the dashboard otherwise.
@@ -60,7 +65,7 @@ async function onSubmit(event: Event) {
         })
 
     if (res?.error) {
-      error.value = res.error.message || 'Failed to sign in'
+      error.value = res.error.message || t('auth.signIn.failed')
     } else {
       const authSession = useState<AuthSessionState | null>('auth_user_session', () => null)
       authSession.value = { authenticated: true, user: res?.data?.user }
@@ -70,7 +75,7 @@ async function onSubmit(event: Event) {
     const e = asFetchError(caught)
     // The error can carry request details; log its message only (never the sign-in response or credentials).
     console.error('[SignIn] Sign-in failed:', e?.message || 'unknown error')
-    error.value = 'An unexpected error occurred'
+    error.value = t('auth.signIn.unexpected')
   } finally {
     isLoading.value = false
   }
@@ -101,7 +106,7 @@ async function handleAzureSso() {
         authSession.value = { authenticated: true, user: res.user }
         await navigateTo(afterSignIn.value)
       } else {
-        error.value = 'Microsoft Entra ID authentication failed'
+        error.value = t('auth.signIn.entraFailed')
       }
     } else {
       await authClient.signIn.social({
@@ -112,7 +117,7 @@ async function handleAzureSso() {
   } catch (caught) {
     const e = asFetchError(caught)
     console.error('[SignIn] Microsoft SSO error:', caught)
-    error.value = e?.message || 'Failed to authenticate via Microsoft Entra ID'
+    error.value = e?.message || t('auth.signIn.entraError')
   } finally {
     isSsoLoading.value = false
   }
@@ -125,7 +130,7 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
       callbackURL: afterSignIn.value
     })
   } catch (e) {
-    error.value = `Failed to sign in with ${provider}`
+    error.value = t('auth.signIn.socialFailed', { provider: provider === 'github' ? 'GitHub' : 'Google' })
   }
 }
 </script>
@@ -150,9 +155,9 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
             <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
           </svg>
           <div class="text-left">
-            <div class="text-xs font-bold tracking-tight">Sign in with Microsoft Entra ID</div>
+            <div class="text-xs font-bold tracking-tight">{{ t('auth.signIn.entra') }}</div>
             <div class="text-2xs text-muted-foreground font-mono">
-              {{ ssoStatus?.isConfigured ? 'Enterprise Azure Cloud SSO' : 'Plant Directory SSO (Sandbox)' }}
+              {{ ssoStatus?.isConfigured ? t('auth.signIn.entraConfigured') : t('auth.signIn.entraSandbox') }}
             </div>
           </div>
         </div>
@@ -200,20 +205,20 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
       </div>
       <div class="relative flex justify-center text-xs">
         <span class="bg-card px-2.5 text-muted-foreground font-mono text-2xs font-semibold">
-          Or with operator token
+          {{ t('auth.signIn.orToken') }}
         </span>
       </div>
     </div>
 
     <div class="grid gap-2">
       <Label for="email" class="text-xs font-medium text-muted-foreground">
-        Identity Identifier
+        {{ t('auth.signIn.identifier') }}
       </Label>
       <Input
         id="email"
         v-model="email"
         type="text"
-        placeholder="Email or Username"
+        :placeholder="t('auth.signIn.identifierPlaceholder')"
         :disabled="isLoading"
         auto-capitalize="none"
         auto-complete="email"
@@ -224,13 +229,13 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
     <div class="grid gap-2">
       <div class="flex items-center">
         <Label for="password" class="text-xs font-medium text-muted-foreground">
-          Access Token
+          {{ t('auth.signIn.password') }}
         </Label>
         <NuxtLink
           to="/auth/forgot-password"
           class="ml-auto inline-block text-xs underline underline-offset-4 opacity-70 hover:opacity-100"
         >
-          Recovery?
+          {{ t('auth.signIn.recovery') }}
         </NuxtLink>
       </div>
       <div class="relative">
@@ -239,7 +244,7 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
           v-model="password"
           :type="showPassword ? 'text' : 'password'"
           class="pr-10"
-          placeholder="Enter your password"
+          :placeholder="t('auth.signIn.passwordPlaceholder')"
           required
         />
         <Button
@@ -257,7 +262,7 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
           />
           <Icon v-else name="i-lucide-eye-off" class="size-4" aria-hidden="true" />
           <span class="sr-only">
-            {{ showPassword ? "Show password" : "Hide password" }}
+            {{ showPassword ? t('auth.signIn.hidePassword') : t('auth.signIn.showPassword') }}
           </span>
         </Button>
       </div>
@@ -275,13 +280,13 @@ async function handleSocialSignIn(provider: 'github' | 'google') {
       :disabled="isLoading"
     >
       <Loader2 v-if="isLoading" class="mr-2 h-4 w-4 animate-spin" />
-      {{ isLoading ? 'Authenticating...' : 'Sign In' }}
+      {{ isLoading ? t('auth.signIn.submitting') : t('auth.signIn.submit') }}
     </button>
   </form>
   <div class="mt-4 text-center text-sm text-muted-foreground">
-    No account yet? Accounts are created
+    {{ t('auth.signIn.noAccount') }}
     <NuxtLink to="/auth/signup" class="underline underline-offset-4 font-bold text-foreground">
-      by invitation
+      {{ t('auth.signIn.byInvitation') }}
     </NuxtLink>
   </div>
 </template>

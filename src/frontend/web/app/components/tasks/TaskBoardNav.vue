@@ -5,6 +5,10 @@
  * layout in place (`update:view`); elsewhere all three are links.
  */
 import { BarChart3, LayoutGrid, List } from 'lucide-vue-next'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 type BoardView = 'board' | 'list'
 const props = defineProps<{
@@ -15,9 +19,9 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'update:view', view: BoardView): void }>()
 
 const LINKS = [
-  { id: 'board', label: 'Board', to: '/dashboard/tasks?view=board', icon: LayoutGrid },
-  { id: 'list', label: 'List', to: '/dashboard/tasks?view=list', icon: List },
-  { id: 'overview', label: 'Overview', to: '/dashboard/tasks/overview', icon: BarChart3 }
+  { id: 'board', label: 'tasks.views.board', to: '/dashboard/tasks?view=board', icon: LayoutGrid },
+  { id: 'list', label: 'tasks.views.list', to: '/dashboard/tasks?view=list', icon: List },
+  { id: 'overview', label: 'tasks.views.overview', to: '/dashboard/tasks/overview', icon: BarChart3 }
 ] as const
 
 const itemClass = (id: string) => [
@@ -27,7 +31,7 @@ const itemClass = (id: string) => [
 </script>
 
 <template>
-  <nav aria-label="Task board views" class="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5" data-testid="task-board-nav">
+  <nav :aria-label="t('tasks.views.nav')" class="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5" data-testid="task-board-nav">
     <template v-for="link in LINKS" :key="link.id">
       <button
         v-if="inPlace && link.id !== 'overview'"
@@ -36,14 +40,14 @@ const itemClass = (id: string) => [
         :class="itemClass(link.id)"
         :data-testid="`task-board-nav-${link.id}`"
         @click="emit('update:view', link.id as BoardView)"
-      ><component :is="link.icon" class="size-3.5" aria-hidden="true" />{{ link.label }}</button>
+      ><component :is="link.icon" class="size-3.5" aria-hidden="true" />{{ t(link.label) }}</button>
       <NuxtLink
         v-else
         :to="link.to"
         :aria-current="current === link.id ? 'page' : undefined"
         :class="itemClass(link.id)"
         :data-testid="`task-board-nav-${link.id}`"
-      ><component :is="link.icon" class="size-3.5" aria-hidden="true" />{{ link.label }}</NuxtLink>
+      ><component :is="link.icon" class="size-3.5" aria-hidden="true" />{{ t(link.label) }}</NuxtLink>
     </template>
   </nav>
 </template>

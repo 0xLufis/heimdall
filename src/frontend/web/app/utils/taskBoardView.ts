@@ -1,4 +1,5 @@
 import { getAndonPriorityStyle } from './andonColors'
+import { currentAppLocale, translate } from '~/composables/useAppI18n'
 import { openBlockers, type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity } from './taskTracking'
 
 /**
@@ -191,7 +192,7 @@ export function assigneesOf(tasks: readonly TaskBoardTask[]): string[] {
 // ---------------------------------------------------------------- badges
 
 export interface LevelBadge {
-  /** Visible text: the level itself (color is never the only signal). */
+  /** Visible text: the level itself in the current language (color is never the only signal). */
   label: string
   /** Accessible name / tooltip: "Priority: High". */
   title: string
@@ -200,7 +201,8 @@ export interface LevelBadge {
 
 export function priorityBadge(priority: string | null | undefined): LevelBadge {
   const value = (TASK_PRIORITIES as readonly string[]).includes(priority ?? '') ? priority! : 'Medium'
-  return { label: value, title: `Priority: ${value}`, className: getAndonPriorityStyle(value).badgeClass }
+  const label = translate(currentAppLocale(), `tickets.priority.${value}`)
+  return { label, title: translate(currentAppLocale(), 'tasks.rules.priorityTitle', { priority: label }), className: getAndonPriorityStyle(value).badgeClass }
 }
 
 export function severityBadge(severity: string | null | undefined): LevelBadge {
@@ -211,7 +213,9 @@ export function severityBadge(severity: string | null | undefined): LevelBadge {
     Moderate: 'bg-sky-500/10 text-sky-800 dark:text-sky-300 border border-sky-500/30 font-medium',
     Minor: 'bg-muted text-muted-foreground border border-border font-medium'
   }[value]
-  return { label: value, title: `Severity: ${value} (${SEVERITY_HINTS[value]})`, className }
+  const locale = currentAppLocale()
+  const label = translate(locale, `tickets.taskSeverity.${value}`)
+  return { label, title: translate(locale, 'tasks.rules.severityTitle', { severity: label, hint: translate(locale, `tickets.taskSeverityHint.${value}`) }), className }
 }
 
 // ---------------------------------------------------------------- persistence

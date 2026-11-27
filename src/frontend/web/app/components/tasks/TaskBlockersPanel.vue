@@ -18,6 +18,7 @@ import { taskPath } from '~/utils/entityLinks'
 import { fetchErrorMessage } from '~/utils/fetchError'
 import { blockerCandidates } from '~/utils/taskBoardView'
 import { blockerList, openBlockers, statusCategoryLabel, taskBoardApi, type TaskBoardTask, type TaskRef } from '~/utils/taskTracking'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 const props = defineProps<{
   task: TaskBoardTask
@@ -28,20 +29,22 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ updated: [task: TaskBoardTask] }>()
 
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
+
 const STATUS_TONE: Record<string, StatusTone> = { ToDo: 'neutral', InProgress: 'info', Done: 'ok' }
-const columns: DataTableColumn<TaskRef>[] = [
-  { key: 'key', label: 'Key', class: 'whitespace-nowrap' },
-  { key: 'title', label: 'Title', primary: true },
-  { key: 'status', label: 'Status' },
-  { key: 'assignee', label: 'Assignee', hideBelow: 'md' }
-]
-const blockerColumns: DataTableColumn<TaskRef>[] = [...columns, { key: 'actions', label: '', align: 'right' }]
-const shownColumns = computed(() => (props.readOnlyReason ? columns : blockerColumns))
+const columns = computed<DataTableColumn<TaskRef>[]>(() => [
+  { key: 'key', label: t('tasks.words.key'), class: 'whitespace-nowrap' },
+  { key: 'title', label: t('tasks.words.title'), primary: true },
+  { key: 'status', label: t('tasks.words.status') },
+  { key: 'assignee', label: t('tasks.words.assignee'), hideBelow: 'md' }
+])
+const shownColumns = computed(() => (props.readOnlyReason ? columns.value : [...columns.value, { key: 'actions', label: '', align: 'right' } as DataTableColumn<TaskRef>]))
 const refTo = (r: TaskRef) => taskPath(r.key || r.id)
 
 const open = computed(() => openBlockers(props.task))
 const options = computed(() => blockerCandidates(props.task, props.tasks)
-  .map(t => ({ id: t.id, label: `${t.taskKey ?? 'Task'} · ${t.title}`, sublabel: `${statusCategoryLabel(t.status)}${t.assignee ? ` · ${t.assignee}` : ''}` })))
+  .map(c => ({ id: c.id, label: `${c.taskKey ?? t('tasks.words.task')} · ${c.title}`, sublabel: `${statusCategoryLabel(c.status)}${c.assignee ? ` · ${c.assignee}` : ''}` })))
 
 const picked = ref<string | null>(null)
 const busy = ref(false)
@@ -53,7 +56,7 @@ async function add() {
     emit('updated', await taskBoardApi.addBlocker(props.task.id, picked.value))
     picked.value = null
   } catch (err) {
-    toast.error(fetchErrorMessage(err, 'The blocker could not be added.'))
+    toast.error(fetchErrorMessage(err, t('tasks.links.blockerAddFailed')))
   } finally {
     busy.value = false
   }
@@ -69,7 +72,7 @@ async function addBlocked() {
     emit('updated', await taskBoardApi.get(props.task.id))
     pickedBlocked.value = null
   } catch (err) {
-    toast.error(fetchErrorMessage(err, 'The dependency could not be added.'))
+    toast.error(fetchErrorMessage(err, t('tasks.links.dependencyAddFailed')))
   } finally {
     busy.value = false
   }
@@ -81,7 +84,7 @@ async function removeBlocked(blocked: TaskRef) {
     await taskBoardApi.removeBlocker(blocked.id, props.task.id)
     emit('updated', await taskBoardApi.get(props.task.id))
   } catch (err) {
-    toast.error(fetchErrorMessage(err, 'The dependency could not be removed.'))
+    toast.error(fetchErrorMessage(err, t('tasks.links.dependencyRemoveFailed')))
   } finally {
     busy.value = false
   }
@@ -92,7 +95,7 @@ async function remove(blocker: TaskRef) {
   try {
     emit('updated', await taskBoardApi.removeBlocker(props.task.id, blocker.id))
   } catch (err) {
-    toast.error(fetchErrorMessage(err, 'The blocker could not be removed.'))
+    toast.error(fetchErrorMessage(err, t('tasks.links.blockerRemoveFailed')))
   } finally {
     busy.value = false
   }
@@ -101,15 +104,15 @@ async function remove(blocker: TaskRef) {
 
 <template>
   <PageSection
-    title="Blockers"
+    :title="t('tasks.links.blockers')"
     :count="task.blockedBy.length + task.blocks.length"
-    description="A task waits for its blockers: it can only be moved to Done once every blocker is done."
+    :description="t('tasks.links.blockersHint')"
     data-testid="task-blockers"
   >
     <div class="space-y-4 p-4">
       <p v-if="open.length" class="flex items-start gap-1.5 text-xs text-amber-800 dark:text-amber-300" data-testid="task-blocked-reason">
         <Lock class="size-3.5 mt-0.5 shrink-0" aria-hidden="true" />
-        <span>Blocked: waiting for {{ blockerList(open) }}.</span>
+        <span>{{ t('tasks.links.blockedReason', { blockers: blockerList(open) }) }}</span>
       </p>
       <p v-if="readOnlyReason" class="flex items-start gap-1.5 text-xs text-muted-foreground" data-testid="task-blockers-read-only">
         <Lock class="size-3.5 mt-0.5 shrink-0" aria-hidden="true" />
@@ -117,16 +120,16 @@ async function remove(blocker: TaskRef) {
       </p>
 
       <div class="space-y-2">
-        <h3 class="text-xs font-semibold text-muted-foreground">Blocked by</h3>
-        <DataTable :columns="shownColumns" :rows="task.blockedBy" row-key="id" :row-to="refTo" caption="Blocked by" empty="Nothing blocks this task." dense data-testid="task-blocked-by">
+        <h3 class="text-xs font-semibold text-muted-foreground">{{ t('tasks.links.blockedBy') }}</h3>
+        <DataTable :columns="shownColumns" :rows="task.blockedBy" row-key="id" :row-to="refTo" :caption="t('tasks.links.blockedBy')" :empty="t('tasks.links.nothingBlocks')" dense data-testid="task-blocked-by">
           <template #cell-key="{ row }"><span class="font-mono text-xs text-muted-foreground">{{ row.key ?? '—' }}</span></template>
           <template #cell-title="{ row }"><NuxtLink :to="refTo(row)" class="font-medium hover:underline">{{ row.title }}</NuxtLink></template>
           <template #cell-status="{ row }"><StatusBadge plain :tone="STATUS_TONE[row.status] ?? 'neutral'" :label="statusCategoryLabel(row.status)" /></template>
-          <template #cell-assignee="{ row }">{{ row.assignee || 'Unassigned' }}</template>
+          <template #cell-assignee="{ row }">{{ row.assignee || t('tasks.words.unassigned') }}</template>
           <template #cell-actions="{ row }">
             <Button
               variant="ghost" size="sm" class="h-7 w-7 p-0" :disabled="busy"
-              :aria-label="`Remove blocker ${row.key ?? row.title}`" :title="`Remove blocker ${row.key ?? row.title}`"
+              :aria-label="t('tasks.links.removeBlocker', { name: row.key ?? row.title })" :title="t('tasks.links.removeBlocker', { name: row.key ?? row.title })"
               :data-testid="`task-blocker-remove-${row.key}`"
               @click.stop.prevent="remove(row)"
             ><X class="size-3.5" /></Button>
@@ -139,28 +142,28 @@ async function remove(blocker: TaskRef) {
               :options="options"
               size="sm"
               clearable
-              placeholder="Add a blocker…"
-              search-placeholder="Key or title"
-              empty-message="No other task of this organisation"
-              aria-label="Task that has to be done first"
+              :placeholder="t('tasks.links.addBlocker')"
+              :search-placeholder="t('tasks.words.keyOrTitle')"
+              :empty-message="t('tasks.links.noOtherTask')"
+              :aria-label="t('tasks.create.blockerLabel')"
               data-testid="task-blocker-picker"
             />
           </div>
-          <Button size="sm" class="h-8 gap-1 text-xs" :disabled="!picked || busy" data-testid="task-blocker-submit" @click="add"><Plus class="size-3.5" />Add blocker</Button>
+          <Button size="sm" class="h-8 gap-1 text-xs" :disabled="!picked || busy" data-testid="task-blocker-submit" @click="add"><Plus class="size-3.5" />{{ t('tasks.links.addBlockerButton') }}</Button>
         </div>
       </div>
 
       <div class="space-y-2">
-        <h3 class="text-xs font-semibold text-muted-foreground">Blocks</h3>
-        <DataTable :columns="shownColumns" :rows="task.blocks" row-key="id" :row-to="refTo" caption="Blocks" empty="No task waits for this one." dense data-testid="task-blocks">
+        <h3 class="text-xs font-semibold text-muted-foreground">{{ t('tasks.links.blocks') }}</h3>
+        <DataTable :columns="shownColumns" :rows="task.blocks" row-key="id" :row-to="refTo" :caption="t('tasks.links.blocks')" :empty="t('tasks.links.noneWaits')" dense data-testid="task-blocks">
           <template #cell-key="{ row }"><span class="font-mono text-xs text-muted-foreground">{{ row.key ?? '—' }}</span></template>
           <template #cell-title="{ row }"><NuxtLink :to="refTo(row)" class="font-medium hover:underline">{{ row.title }}</NuxtLink></template>
           <template #cell-status="{ row }"><StatusBadge plain :tone="STATUS_TONE[row.status] ?? 'neutral'" :label="statusCategoryLabel(row.status)" /></template>
-          <template #cell-assignee="{ row }">{{ row.assignee || 'Unassigned' }}</template>
+          <template #cell-assignee="{ row }">{{ row.assignee || t('tasks.words.unassigned') }}</template>
           <template #cell-actions="{ row }">
             <Button
               variant="ghost" size="sm" class="h-7 w-7 p-0" :disabled="busy"
-              :aria-label="`${row.key ?? row.title} no longer waits for this task`" :title="`${row.key ?? row.title} no longer waits for this task`"
+              :aria-label="t('tasks.links.noLongerWaits', { name: row.key ?? row.title })" :title="t('tasks.links.noLongerWaits', { name: row.key ?? row.title })"
               :data-testid="`task-blocked-remove-${row.key}`"
               @click.stop.prevent="removeBlocked(row)"
             ><X class="size-3.5" /></Button>
@@ -173,14 +176,14 @@ async function remove(blocker: TaskRef) {
               :options="options"
               size="sm"
               clearable
-              placeholder="Add a task that waits for this one…"
-              search-placeholder="Key or title"
-              empty-message="No other task of this organisation"
-              aria-label="Task that waits for this one"
+              :placeholder="t('tasks.links.addWaiting')"
+              :search-placeholder="t('tasks.words.keyOrTitle')"
+              :empty-message="t('tasks.links.noOtherTask')"
+              :aria-label="t('tasks.links.waitingLabel')"
               data-testid="task-blocked-picker"
             />
           </div>
-          <Button size="sm" class="h-8 gap-1 text-xs" :disabled="!pickedBlocked || busy" data-testid="task-blocked-submit" @click="addBlocked"><Plus class="size-3.5" />Add</Button>
+          <Button size="sm" class="h-8 gap-1 text-xs" :disabled="!pickedBlocked || busy" data-testid="task-blocked-submit" @click="addBlocked"><Plus class="size-3.5" />{{ t('tasks.links.add') }}</Button>
         </div>
       </div>
     </div>

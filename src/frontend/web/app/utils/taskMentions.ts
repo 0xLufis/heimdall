@@ -1,6 +1,7 @@
 import { buildEntityLink, controllerPath, groupPath, machinePath, taskPath } from './entityLinks'
 import type { MentionKind, TaskMention, UnresolvedMention } from './taskTracking'
 import type { ContextMenuContextData } from '~/types/contextMenu'
+import { currentAppLocale, translate } from '~/composables/useAppI18n'
 
 /**
  * Mentions in task descriptions and comments: the token grammar `@[label](kind:id)` (mirror of `TaskMentions` in
@@ -12,7 +13,7 @@ import type { ContextMenuContextData } from '~/types/contextMenu'
 
 export const MENTION_KINDS: readonly MentionKind[] = ['user', 'ticket', 'machine', 'part', 'task', 'client', 'machine-group', 'personnel-group']
 
-/** What each kind is called in the UI (singular, plural). */
+/** What each kind is called in English (singular, plural); the UI shows {@link mentionKindLabel}. */
 export const MENTION_KIND_LABELS: Record<MentionKind, { one: string; many: string }> = {
   user: { one: 'Person', many: 'People' },
   ticket: { one: 'Ticket', many: 'Tickets' },
@@ -22,6 +23,12 @@ export const MENTION_KIND_LABELS: Record<MentionKind, { one: string; many: strin
   client: { one: 'Controller', many: 'Controllers' },
   'machine-group': { one: 'Machine group', many: 'Machine groups' },
   'personnel-group': { one: 'Personnel group', many: 'Personnel groups' }
+}
+
+/** What a kind is called in the current language, singular or (`plural`) plural; an unknown kind as itself. */
+export function mentionKindLabel(kind: MentionKind | string, plural = false): string {
+  if (!(kind in MENTION_KIND_LABELS)) return kind
+  return translate(currentAppLocale(), `tasks.mentions.${plural ? 'kinds' : 'kind'}.${kind}`)
 }
 
 const ALIASES: Record<string, MentionKind> = {
@@ -211,8 +218,8 @@ export function unresolvedSummary(unresolved: readonly UnresolvedMention[] | nul
   if (!unresolved?.length) return null
   const names = unresolved.slice(0, 5).map(u => u.label).join(', ')
   return unresolved.length === 1
-    ? `1 mention stays plain text (unknown, not visible to you, or of another organisation): ${names}.`
-    : `${unresolved.length} mentions stay plain text (unknown, not visible to you, or of another organisation): ${names}${unresolved.length > 5 ? ', …' : ''}.`
+    ? translate(currentAppLocale(), 'tasks.mentions.unresolvedOne', { names })
+    : translate(currentAppLocale(), 'tasks.mentions.unresolvedMany', { count: unresolved.length, names: `${names}${unresolved.length > 5 ? ', …' : ''}` })
 }
 
 // ---------------------------------------------------------------- the @ picker of an editor
@@ -252,7 +259,7 @@ export function insertMention(text: string, start: number, caret: number, token:
  * navigation) plus "Show tasks mentioning this", which `run` performs (the board's `mentions=` filter).
  */
 export function mentionContext(kind: MentionKind, id: string, label: string, run: () => void): ContextMenuContextData {
-  const commands = [{ id: 'tasks-mentioning', label: 'Show tasks mentioning this', icon: 'open' as const, run }]
+  const commands = [{ id: 'tasks-mentioning', label: translate(currentAppLocale(), 'tasks.mentions.showTasks'), icon: 'open' as const, run }]
   const link = mentionHref(kind, id)
   switch (kind) {
     case 'machine': return { entityType: 'machine', entityId: id, entityName: label, machineId: id, machineName: label, link, commands }
@@ -260,6 +267,6 @@ export function mentionContext(kind: MentionKind, id: string, label: string, run
     case 'ticket': return { entityType: 'ticket', entityId: id, entityName: label, link, commands }
     case 'part': return { entityType: 'inventory', entityId: id, entityName: label, link, commands }
     case 'user': return { entityType: 'user', entityId: id, entityName: label, link, commands }
-    default: return { entityType: 'general', kindLabel: MENTION_KIND_LABELS[kind].one, entityId: id, entityName: label, link, commands }
+    default: return { entityType: 'general', kindLabel: mentionKindLabel(kind), entityId: id, entityName: label, link, commands }
   }
 }

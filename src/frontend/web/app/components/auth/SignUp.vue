@@ -12,6 +12,11 @@ import { Loader2 } from 'lucide-vue-next'
 import { authClient } from '~/utils/auth-client'
 import { formatDateTime } from '~/utils/dateFormat'
 import type { InvitationPreview } from '~/utils/invitations'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: jdoe
+const { t } = useAppI18n()
 
 const props = defineProps<{ token: string; invitation: InvitationPreview }>()
 
@@ -42,12 +47,12 @@ async function onSubmit(event: Event) {
     const { error: authError } = await authClient.signUp.email(request)
 
     if (authError) {
-      error.value = authError.message || 'The account could not be created'
+      error.value = authError.message || t('auth.signUp.createFailed')
     } else {
       navigateTo('/dashboard')
     }
   } catch {
-    error.value = 'An unexpected error occurred'
+    error.value = t('auth.signIn.unexpected')
   } finally {
     isLoading.value = false
   }
@@ -57,26 +62,26 @@ async function onSubmit(event: Event) {
 <template>
   <form class="grid gap-6" data-testid="signup-form" @submit="onSubmit">
     <div class="grid gap-2">
-      <Label for="email" class="text-xs font-medium text-muted-foreground">Email</Label>
+      <Label for="email" class="text-xs font-medium text-muted-foreground">{{ t('auth.signUp.email') }}</Label>
       <Input id="email" :model-value="invitation.email" type="email" readonly aria-describedby="email-hint" class="bg-muted/50 text-muted-foreground" data-testid="signup-email" />
       <p id="email-hint" class="text-xs text-muted-foreground">
-        The invitation is for this address. The link works until {{ formatDateTime(invitation.expiresAt) }}.
+        {{ t('auth.signUp.emailHint', { time: formatDateTime(invitation.expiresAt) }) }}
       </p>
     </div>
 
     <div class="grid grid-cols-2 gap-4">
       <div class="grid gap-2">
-        <Label for="name" class="text-xs font-medium text-muted-foreground">Name</Label>
-        <Input id="name" v-model="name" placeholder="John Doe" required autocomplete="name" :disabled="isLoading" />
+        <Label for="name" class="text-xs font-medium text-muted-foreground">{{ t('auth.signUp.name') }}</Label>
+        <Input id="name" v-model="name" :placeholder="t('auth.signUp.namePlaceholder')" required autocomplete="name" :disabled="isLoading" />
       </div>
       <div class="grid gap-2">
-        <Label for="username" class="text-xs font-medium text-muted-foreground">Username</Label>
+        <Label for="username" class="text-xs font-medium text-muted-foreground">{{ t('auth.signUp.username') }}</Label>
         <Input id="username" v-model="username" placeholder="jdoe" required autocomplete="username" :disabled="isLoading" />
       </div>
     </div>
 
     <div class="grid gap-2">
-      <Label for="password" class="text-xs font-medium text-muted-foreground">Password</Label>
+      <Label for="password" class="text-xs font-medium text-muted-foreground">{{ t('auth.signUp.password') }}</Label>
       <PasswordInput id="password" v-model="password" required autocomplete="new-password" :disabled="isLoading" />
     </div>
 
@@ -86,14 +91,14 @@ async function onSubmit(event: Event) {
 
     <Button type="submit" class="w-full font-bold py-6 h-auto" :disabled="isLoading" data-testid="signup-submit">
       <Loader2 v-if="isLoading" class="mr-2 h-4 w-4 animate-spin" />
-      {{ isLoading ? 'Creating account…' : 'Create account' }}
+      {{ isLoading ? t('auth.signUp.creating') : t('auth.signUp.create') }}
     </Button>
   </form>
 
   <div class="mt-4 text-center text-sm text-muted-foreground">
-    Already registered?
+    {{ t('auth.signUp.alreadyRegistered') }}
     <NuxtLink to="/auth/login" class="underline underline-offset-4 font-bold text-foreground">
-      Sign in
+      {{ t('auth.signIn.title') }}
     </NuxtLink>
   </div>
 </template>

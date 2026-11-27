@@ -366,7 +366,10 @@ export function blockerList(blockers: readonly TaskRef[]): string {
   return blockers.map(b => `${b.key ?? b.title} (${statusCategoryLabel(b.status)})`).join(', ')
 }
 
-/** Shown instead of the edit, move, delete and dependency actions of a shared task the viewer may not change. */
+/**
+ * Shown instead of the edit, move, delete and dependency actions of a shared task the viewer may not change (the
+ * English text; `taskReadOnlyReason` answers it in the current language, `tasks.rules.sharedReadOnly`).
+ */
 export const SHARED_TASK_READ_ONLY_REASON = 'Shared task (no organisation): read-only for organisation users, only platform administrators change it. You can still comment.'
 
 /**
@@ -376,7 +379,7 @@ export const SHARED_TASK_READ_ONLY_REASON = 'Shared task (no organisation): read
  * ticket links are not affected.
  */
 export function taskReadOnlyReason(task: Pick<TaskBoardTask, 'organizationId'> | null | undefined, plantWideAccess: boolean): string | null {
-  return isGlobalRowReadOnly(task, plantWideAccess) ? SHARED_TASK_READ_ONLY_REASON : null
+  return isGlobalRowReadOnly(task, plantWideAccess) ? translate(currentAppLocale(), 'tasks.rules.sharedReadOnly') : null
 }
 
 /**
@@ -387,21 +390,22 @@ export function doneRefusalReason(task: Pick<TaskBoardTask, 'taskKey' | 'title' 
   const open = openBlockers(task)
   if (!task.isBlocked && open.length === 0) return null
   const name = task.taskKey ?? task.title
-  if (open.length === 0) return `${name} cannot be done while a task blocking it is not done.`
-  return open.length === 1
-    ? `${name} cannot be done while its blocker ${blockerList(open)} is not done.`
-    : `${name} cannot be done while its blockers ${blockerList(open)} are not done.`
+  if (open.length === 0) return translate(currentAppLocale(), 'tasks.rules.doneWhileBlocked', { name })
+  return blockedDoneMessage(name, open)
+}
+
+/** "<task> cannot be done while its blocker(s) <list> is / are not done." in the current language. */
+function blockedDoneMessage(name: string, open: readonly TaskRef[]): string {
+  const key = open.length === 1 ? 'tasks.rules.doneBlockerOne' : 'tasks.rules.doneBlockerMany'
+  return translate(currentAppLocale(), key, { name, blockers: blockerList(open) })
 }
 
 /** A user-facing message for a failed task move / edit: the open blockers of a 409 `TaskBlocked`, else the server's message. */
-export function taskMoveErrorMessage(caught: unknown, fallback = 'The task could not be moved.'): string {
+export function taskMoveErrorMessage(caught: unknown, fallback = translate(currentAppLocale(), 'tasks.toast.moveFailed')): string {
   const blocked = taskBlockedError(caught)
   if (blocked) {
     if (blocked.openBlockers.length === 0) return blocked.message || fetchErrorMessage(caught, fallback)
-    const name = blocked.taskKey ?? 'The task'
-    return blocked.openBlockers.length === 1
-      ? `${name} cannot be done while its blocker ${blockerList(blocked.openBlockers)} is not done.`
-      : `${name} cannot be done while its blockers ${blockerList(blocked.openBlockers)} are not done.`
+    return blockedDoneMessage(blocked.taskKey ?? translate(currentAppLocale(), 'tasks.words.theTask'), blocked.openBlockers)
   }
   return fetchErrorMessage(caught, fallback)
 }
