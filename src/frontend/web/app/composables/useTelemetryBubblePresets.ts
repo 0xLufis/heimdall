@@ -9,6 +9,7 @@ import {
   type BubblePreset
 } from '~/utils/telemetryBubblePresets'
 import { asFetchError } from '~/utils/fetchError'
+import { currentAppLocale, translate } from '~/composables/useAppI18n'
 
 const PRESETS_URL = '/api/user/preferences/telemetry-bubble-presets'
 
@@ -45,7 +46,7 @@ export function useTelemetryBubblePresets(initial: BubbleFields = { ...BUILT_IN_
       return true
     } catch (caught) {
       const err = asFetchError(caught)
-      error.value = err?.data?.message || err?.statusMessage || 'The preset could not be saved.'
+      error.value = err?.data?.message || err?.statusMessage || translate(currentAppLocale(), 'map.presets.saveFailed')
       return false
     } finally {
       saving.value = false

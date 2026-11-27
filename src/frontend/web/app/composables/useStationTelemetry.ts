@@ -1,6 +1,7 @@
 import { ref, shallowRef, shallowReactive, computed, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import type { MaintenanceEvent, MaintenanceTicket } from '~/types/maintenance'
 import { fetchErrorMessage } from '~/utils/fetchError'
+import { currentAppLocale, translate } from '~/composables/useAppI18n'
 
 /**
  * Station-level production KPIs.
@@ -524,17 +525,17 @@ export const useStationTelemetry = () => {
 
     let earliestDueText: string | null = null
     if (breached > 0) {
-      earliestDueText = `${breached} SLA Breached`
+      earliestDueText = translate(currentAppLocale(), 'map.sla.breached', { count: breached })
     } else if (earliestDueTime !== null) {
       const diffMin = Math.round((earliestDueTime - now) / 60000)
       if (diffMin <= 0) {
-        earliestDueText = 'Due now'
+        earliestDueText = translate(currentAppLocale(), 'map.sla.dueNow')
       } else if (diffMin < 60) {
-        earliestDueText = `Due in ${diffMin}m`
+        earliestDueText = translate(currentAppLocale(), 'map.sla.dueInMinutes', { minutes: diffMin })
       } else {
         const hours = Math.floor(diffMin / 60)
         const mins = diffMin % 60
-        earliestDueText = `Due in ${hours}h ${mins}m`
+        earliestDueText = translate(currentAppLocale(), 'map.sla.dueInHours', { hours, minutes: mins })
       }
     }
 

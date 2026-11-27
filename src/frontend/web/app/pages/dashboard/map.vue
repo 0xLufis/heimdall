@@ -23,10 +23,15 @@ import { skeletonWidth } from '~/utils/pageSkeleton'
 import { pinStationsByHandle } from '~/utils/mapPinStations'
 import { machinePath } from '~/utils/entityLinks'
 import { STATION_PIN_TONES, STATION_PIN_TONE_ORDER, PIN_LOW_OEE_PERCENT } from '~/utils/stationPinState'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
 })
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: OEE, RPM, mm, DXF
+const { t, tEnum } = useAppI18n()
 
 const router = useRouter()
 const route = useRoute()
@@ -383,15 +388,15 @@ onMounted(() => {
         @click="resetMapView"
         @keydown.enter="resetMapView"
         class="flex items-center gap-3 cursor-pointer select-none group p-1 -m-1 rounded-lg transition-colors hover:bg-muted/60"
-        title="Click to reset map selection and reload CAD data"
+        :title="t('map.page.resetHint')"
       >
         <MapIcon class="size-6 shrink-0 text-muted-foreground" />
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-foreground transition-colors">
-            Plant Map
+            {{ t('map.page.title') }}
           </h1>
           <p class="text-sm text-muted-foreground mt-0.5 transition-colors">
-            Machines, sensors and controllers on the DXF floor plan.
+            {{ t('map.page.subtitle') }}
           </p>
         </div>
       </div>
@@ -408,7 +413,7 @@ onMounted(() => {
           </PopoverTrigger>
           <PopoverContent align="end" class="w-80 p-1.5 bg-card border-border shadow-2xl text-foreground max-h-96 overflow-y-auto rounded-lg">
             <div class="px-3 py-1.5 text-xs font-medium text-muted-foreground border-b border-border mb-1">
-              Select Plant CAD Drawing
+              {{ t('map.page.selectDrawing') }}
             </div>
             <div
               v-for="plan in availableFloorPlans"
@@ -430,7 +435,7 @@ onMounted(() => {
 
         <div class="flex items-center gap-2 px-3 py-1 bg-emerald-500/10 border border-emerald-500/20 rounded-lg h-8">
           <span class="size-2 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>
-          <span class="text-xs font-medium text-emerald-600 dark:text-emerald-400">Live Sync</span>
+          <span class="text-xs font-medium text-emerald-600 dark:text-emerald-400">{{ t('map.page.liveSync') }}</span>
         </div>
       </div>
     </div>
@@ -450,7 +455,7 @@ onMounted(() => {
               :class="showTelemetryOverlays ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'"
             >
               <Activity class="size-3.5" :class="showTelemetryOverlays ? 'text-emerald-300' : ''" />
-              <span>Telemetry HUD</span>
+              <span>{{ t('map.hud.telemetry') }}</span>
               <span
                 class="size-1.5 rounded-full"
                 :class="showTelemetryOverlays ? 'bg-emerald-400' : 'bg-slate-500'"
@@ -466,9 +471,9 @@ onMounted(() => {
                 @click="overlayFilterMode = 'alerts_only'"
                 class="px-2 py-1 rounded-lg text-2xs font-medium transition-colors"
                 :class="overlayFilterMode === 'alerts_only' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold' : 'text-slate-400 hover:text-slate-200'"
-                :title="`Pins only on stations that are faulted or in warning, SLA-critical, below ${PIN_LOW_OEE_PERCENT} % OEE, or with open tickets`"
+                :title="t('map.hud.alertsTitle', { percent: PIN_LOW_OEE_PERCENT })"
               >
-                Alerts & SLA
+                {{ t('map.hud.alerts') }}
               </button>
 
               <button
@@ -476,9 +481,9 @@ onMounted(() => {
                 @click="overlayFilterMode = 'all'"
                 class="px-2 py-1 rounded-lg text-2xs font-medium transition-colors"
                 :class="overlayFilterMode === 'all' ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-semibold' : 'text-slate-400 hover:text-slate-200'"
-                title="A colour-coded pin on every visible station"
+                :title="t('map.hud.allTitle')"
               >
-                All Nodes
+                {{ t('map.hud.all') }}
               </button>
 
               <button
@@ -486,9 +491,9 @@ onMounted(() => {
                 @click="overlayFilterMode = 'hover_only'"
                 class="px-2 py-1 rounded-lg text-2xs font-medium transition-colors"
                 :class="overlayFilterMode === 'hover_only' ? 'bg-slate-800 text-slate-200 font-semibold' : 'text-slate-400 hover:text-slate-200'"
-                title="A pin only on the hovered or selected station"
+                :title="t('map.hud.hoverTitle')"
               >
-                Hover Focus
+                {{ t('map.hud.hover') }}
               </button>
 
               <button
@@ -496,10 +501,10 @@ onMounted(() => {
                 @click="bubbleFields = { ...bubbleFields, oscillation: !bubbleFields.oscillation }"
                 class="px-2 py-1 rounded-lg text-2xs font-medium transition-colors flex items-center gap-1"
                 :class="showOscillationBadge ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-semibold' : 'text-slate-400 hover:text-slate-200'"
-                title="Toggle sub-second machine oscillation & vibration readings"
+                :title="t('map.hud.dynamicsTitle')"
               >
                 <Radio class="size-3" :class="showOscillationBadge ? 'text-cyan-400' : ''" />
-                <span>Dynamics</span>
+                <span>{{ t('map.hud.dynamics') }}</span>
               </button>
 
               <TelemetryBubblePresetPicker v-model:fields="bubbleFields" />
@@ -509,7 +514,7 @@ onMounted(() => {
           <!-- Right: Fleet Stats Ticker -->
           <div class="hidden md:flex items-center gap-3 px-3 py-1 bg-slate-950/90 rounded-lg border border-slate-800 text-xs font-mono">
             <div v-if="kpisFirstLoad" class="flex items-center gap-3" role="status" aria-busy="true">
-              <span class="sr-only">Loading fleet telemetry</span>
+              <span class="sr-only">{{ t('map.hud.loadingFleet') }}</span>
               <Skeleton class="h-3 w-20 bg-slate-800" />
               <Skeleton class="h-3 w-20 bg-slate-800" />
               <Skeleton class="h-3 w-24 bg-slate-800" />
@@ -521,21 +526,21 @@ onMounted(() => {
               </div>
               <span class="text-slate-700">•</span>
               <div class="flex items-center gap-1.5 text-slate-300">
-                <span class="text-slate-500">Yield:</span>
+                <span class="text-slate-500">{{ t('map.hud.yield') }}</span>
                 <span class="font-bold text-cyan-400">{{ fleetKpiSummary.avgYield ?? '—' }}%</span>
               </div>
               <span class="text-slate-700">•</span>
               <div class="flex items-center gap-1.5 text-slate-300">
-                <span class="text-slate-500">Rate:</span>
-                <span class="font-bold text-indigo-400">{{ fleetKpiSummary.totalThroughput ?? '—' }} pcs/h</span>
+                <span class="text-slate-500">{{ t('map.hud.rate') }}</span>
+                <span class="font-bold text-indigo-400">{{ t('map.hud.piecesPerHour', { count: fleetKpiSummary.totalThroughput ?? '—' }) }}</span>
               </div>
             </template>
             <div
               v-else
               class="flex items-center gap-1.5 text-slate-400"
-              :title="stationKpisError || 'The backend has not reported any station KPIs yet'"
+              :title="stationKpisError || t('map.hud.noKpisYet')"
             >
-              <span>{{ stationKpisError ? 'Telemetry unavailable' : 'No station telemetry' }}</span>
+              <span>{{ stationKpisError ? t('map.hud.telemetryUnavailable') : t('map.hud.noStationTelemetry') }}</span>
             </div>
             <span class="text-slate-700">•</span>
             <div class="flex items-center gap-1.5">
@@ -544,7 +549,7 @@ onMounted(() => {
                 class="font-bold px-1.5 py-0.2 rounded text-2xs"
                 :class="fleetKpiSummary.breachedCount > 0 ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40' : 'bg-amber-500/20 text-amber-400 border border-amber-500/40'"
               >
-                {{ fleetKpiSummary.totalSlaTickets }} Tickets
+                {{ t('map.hud.tickets', { count: fleetKpiSummary.totalSlaTickets }) }}
               </span>
             </div>
           </div>
@@ -577,9 +582,9 @@ onMounted(() => {
         <div class="absolute bottom-4 left-4 right-24 p-2.5 bg-card/90 backdrop-blur-md rounded-lg border border-border shadow-sm flex flex-wrap items-center gap-x-3 gap-y-1 z-10 pointer-events-none text-2xs" data-pin-legend>
           <div v-for="tone in STATION_PIN_TONE_ORDER" :key="tone" class="flex items-center gap-1.5">
             <span class="size-2.5 rounded-full shrink-0" :style="{ backgroundColor: STATION_PIN_TONES[tone].color }"></span>
-            <span class="font-medium text-foreground">{{ STATION_PIN_TONES[tone].label }}</span>
+            <span class="font-medium text-foreground">{{ t(`map.pinTone.${tone}`) }}</span>
           </div>
-          <span class="text-muted-foreground sm:border-l sm:border-border sm:pl-3">Click a pin for details • Scroll to zoom • Drag to pan</span>
+          <span class="text-muted-foreground sm:border-l sm:border-border sm:pl-3">{{ t('map.legend.hint') }}</span>
         </div>
       </div>
 
@@ -589,19 +594,19 @@ onMounted(() => {
           <CardHeader class="p-4 border-b border-border bg-muted/40">
             <CardTitle class="text-xs font-semibold text-muted-foreground flex items-center gap-2">
               <MapPinIcon class="size-3.5 text-indigo-600 dark:text-indigo-400" />
-              Spatial Anchors ({{ pinnedAssets.length }})
+              {{ t('map.anchors.title', { count: pinnedAssets.length }) }}
             </CardTitle>
           </CardHeader>
 
           <!-- Active Station Live Telemetry Inspection Card -->
           <div v-if="activePin && activeStationPath" class="px-3 pt-3 bg-muted/60 text-2xs">
             <NuxtLink :to="activeStationPath" class="font-semibold text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground" data-testid="map-open-station">
-              Open station {{ activePin }}
+              {{ t('map.anchors.openStation', { station: activePin }) }}
             </NuxtLink>
           </div>
           <div v-if="activePin && !activeStationKpi" class="p-3 bg-muted/60 border-b border-border text-2xs text-muted-foreground">
             <span class="font-mono font-bold text-foreground">{{ activePin }}</span>
-            — no production telemetry reported for this station.
+            {{ t('map.anchors.noTelemetry') }}
           </div>
           <div v-if="activeStationKpi" class="p-3 bg-muted/60 border-b border-border flex flex-col gap-2">
             <div class="flex items-center justify-between">
@@ -614,7 +619,7 @@ onMounted(() => {
                 }"
                 class="text-2xs px-1.5 py-0.2 rounded font-semibold border"
               >
-                {{ activeStationKpi.operationalStatus }}
+                {{ tEnum('kiosk.telemetry.state', activeStationKpi.operationalStatus) }}
               </span>
             </div>
             <p class="text-2xs text-muted-foreground truncate">{{ activeStationKpi.name }}</p>
@@ -626,12 +631,12 @@ onMounted(() => {
                 <p class="text-xs font-bold font-mono text-emerald-600 dark:text-emerald-400">{{ activeStationKpi.oee ?? '—' }}%</p>
               </div>
               <div class="border-l border-border">
-                <span class="text-xs text-muted-foreground font-medium">Yield</span>
+                <span class="text-xs text-muted-foreground font-medium">{{ t('map.anchors.yield') }}</span>
                 <p class="text-xs font-bold font-mono text-cyan-600 dark:text-cyan-400">{{ activeStationKpi.yield ?? '—' }}%</p>
               </div>
               <div class="border-l border-border">
-                <span class="text-xs text-muted-foreground font-medium">Rate</span>
-                <p class="text-xs font-bold font-mono text-indigo-600 dark:text-indigo-400">{{ activeStationKpi.partsPerHour ?? '—' }}/h</p>
+                <span class="text-xs text-muted-foreground font-medium">{{ t('map.anchors.rate') }}</span>
+                <p class="text-xs font-bold font-mono text-indigo-600 dark:text-indigo-400">{{ t('map.anchors.perHour', { count: activeStationKpi.partsPerHour ?? '—' }) }}</p>
               </div>
             </div>
 
@@ -639,7 +644,7 @@ onMounted(() => {
             <div v-if="activeStationOscillation" class="flex items-center justify-between p-1.5 bg-cyan-500/10 border border-cyan-500/20 rounded-lg text-2xs font-mono">
               <div class="flex items-center gap-1.5 text-cyan-600 dark:text-cyan-300">
                 <Radio class="size-3 text-cyan-500 shrink-0" />
-                <span>Vib: <strong>{{ activeStationOscillation.vibrationMmS !== null ? activeStationOscillation.vibrationMmS.toFixed(2) : '—' }}</strong> mm/s</span>
+                <span>{{ t('map.anchors.vibration') }} <strong>{{ activeStationOscillation.vibrationMmS !== null ? activeStationOscillation.vibrationMmS.toFixed(2) : '—' }}</strong> mm/s</span>
               </div>
               <span class="text-muted-foreground">{{ activeStationOscillation.spindleRpm !== null ? Math.round(activeStationOscillation.spindleRpm) : '—' }} RPM</span>
             </div>
@@ -648,14 +653,14 @@ onMounted(() => {
             <div v-if="activeStationSla && activeStationSla.openTickets > 0" class="flex items-center justify-between p-1.5 bg-amber-500/10 border border-amber-500/30 rounded-lg text-2xs">
               <div class="flex items-center gap-1.5 text-amber-700 dark:text-amber-300 font-medium truncate mr-1">
                 <AlertTriangle class="size-3 shrink-0" />
-                <span>{{ activeStationSla.openTickets }} Active Tickets</span>
+                <span>{{ t('map.anchors.activeTickets', { count: activeStationSla.openTickets }) }}</span>
               </div>
               <span class="font-mono font-bold text-amber-600 dark:text-amber-400 shrink-0">{{ activeStationSla.earliestDueText }}</span>
             </div>
           </div>
           <CardContent ref="sidebarScrollContainer" class="p-0 overflow-y-auto flex-1 bg-muted/10">
             <div v-if="anchorsFirstLoad" class="divide-y divide-border/60" role="status" aria-busy="true" data-testid="map-anchors-skeleton">
-              <span class="sr-only">Loading spatial anchors</span>
+              <span class="sr-only">{{ t('map.anchors.loading') }}</span>
               <div v-for="i in 6" :key="i" class="p-4 space-y-2">
                 <div class="flex justify-between items-center gap-3">
                   <Skeleton class="h-3.5" :class="skeletonWidth(i)" />
@@ -666,8 +671,8 @@ onMounted(() => {
             </div>
             <div v-else-if="pinnedAssets.length === 0" class="p-10 text-center">
               <MapPinIcon class="size-5 shrink-0 text-muted-foreground" />
-              <p class="text-xs font-medium text-muted-foreground">No pins assigned yet</p>
-              <p class="text-2xs text-muted-foreground/70 mt-1">Click an object on the map to inspect or assign</p>
+              <p class="text-xs font-medium text-muted-foreground">{{ t('map.anchors.empty') }}</p>
+              <p class="text-2xs text-muted-foreground/70 mt-1">{{ t('map.anchors.emptyHint') }}</p>
             </div>
             <div v-else class="divide-y divide-border/60">
               <div
@@ -684,10 +689,10 @@ onMounted(() => {
               >
                 <div class="flex justify-between items-start mb-1">
                   <p class="text-xs font-semibold text-foreground group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors">{{ asset.name }}</p>
-                  <span class="text-2xs font-medium px-1.5 py-0.5 bg-muted text-indigo-700 dark:text-indigo-400 border border-border rounded">{{ asset.type }}</span>
+                  <span class="text-2xs font-medium px-1.5 py-0.5 bg-muted text-indigo-700 dark:text-indigo-400 border border-border rounded">{{ asset.type === 'Client PC' ? t('map.anchors.clientPc') : t('map.anchors.machine') }}</span>
                 </div>
                 <div class="flex items-center justify-between mt-1">
-                  <span class="text-2xs font-mono text-muted-foreground group-hover:text-foreground transition-colors">Ref: {{ asset.handle }}</span>
+                  <span class="text-2xs font-mono text-muted-foreground group-hover:text-foreground transition-colors">{{ t('map.anchors.ref', { handle: asset.handle }) }}</span>
                   <MonitorIcon v-if="asset.type === 'Client PC'" class="size-3.5 text-muted-foreground" />
                   <Cpu v-else class="size-3.5 text-muted-foreground" />
                 </div>

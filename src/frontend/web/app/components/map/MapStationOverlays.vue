@@ -62,6 +62,8 @@ const emit = defineEmits<{
   (e: 'view-ticket', ticketId: string): void
 }>()
 
+// i18n: every user-visible text goes through t() (pins and cards render their own text)
+
 const { getStationKpi, getStationSla } = useStationTelemetry()
 
 const resolveKpi = (handle: string): StationTelemetryKpi | null =>
