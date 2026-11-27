@@ -16,6 +16,20 @@ jobs:
   backend-test:
     name: Backend CI (.NET 10)
     runs-on: ubuntu-latest
+    # The PostgreSQL-only tests ([PostgresFact]: migrations, trigram search, paging, retention) are skipped without
+    # HEIMDALL_TEST_POSTGRES. Each creates and drops its own database, so the superuser of this service is enough.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
@@ -32,6 +46,8 @@ jobs:
         run: dotnet build --no-restore --configuration Release
 
       - name: Run Backend Unit & Integration Tests
+        env:
+          HEIMDALL_TEST_POSTGRES: Host=localhost;Port=5432;Username=postgres;Password=postgres
         run: dotnet test --no-build --configuration Release --verbosity normal
 
       - name: Dependency Vulnerability Audit (.NET)
@@ -91,14 +107,43 @@ jobs:
       - name: Install Dependencies
         run: bun install --frozen-lockfile
 
+      # Shown as a failed step with a warning, without failing the job: an advisory without a fixed version must
+      # not block every build, but it must be visible.
       - name: Dependency Vulnerability Audit (Bun)
-        run: bun audit || true
+        continue-on-error: true
+        run: bun audit
 
       - name: Generate Nuxt Types & Tsconfig
         run: bun x nuxt prepare
+
+      # CONTRIBUTING.md section 4. vue-tsc is not a dependency of the web app; pinned here so CI checks with a known version.
+      - name: Type Check (vue-tsc)
+        run: bun x vue-tsc@3.3.14 -b --noEmit
 
       - name: Run Frontend Vitest Suite
         run: bun x vitest run
 
       - name: Build Frontend Application
         run: bun run build
+
+  simulator-test:
+    name: Simulator CI (Python)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: simulators/fleet
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install Pinned Requirements
+        run: pip install -r requirements.txt
+
+      # What `just test-simulator` runs.
+      - name: Run Simulator Tests
+        run: python -m unittest discover -p "test_*.py"
