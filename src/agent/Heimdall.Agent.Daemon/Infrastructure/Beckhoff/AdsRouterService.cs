@@ -16,7 +16,7 @@ using TwinCAT.Ads.TcpRouter;
 /// Beckhoff's managed AMS/TCP router (<c>Beckhoff.TwinCAT.Ads.TcpRouter</c>) inside the agent, for
 /// hosts without a TwinCAT router (Linux, Windows without TwinCAT XAR). Started on first use by an ADS
 /// driver with <c>RouterMode = Embedded</c>; it listens on the AMS/TCP port 48898 for the PLCs and the
-/// agent's ADS clients (there is no setting for the port), so it cannot run next to a
+/// agent's ADS clients (TCP loopback, also on Linux; there is no setting for the port), so it cannot run next to a
 /// TwinCAT router or the dev ADS simulation server (both use 48898). One local AMS Net ID per agent:
 /// every embedded driver must configure the same <c>LocalAmsNetId</c>. The PLC needs a static route
 /// back to this Net ID and the host's IP address (TwinCAT XAE: Routes / Add Route, or
@@ -91,7 +91,10 @@ public sealed class AdsRouterService : IAsyncDisposable
     /// <summary>Starts a router and keeps it only once it runs; otherwise stops it again and throws.</summary>
     private async Task StartRouterAsync(string local, CancellationToken cancellationToken)
     {
-        var router = new AmsTcpIpRouter(AmsNetId.Parse(local), _loggerFactory);
+        // The local ADS clients reach the router over TCP loopback (127.0.0.1:48898). The library's default on Linux is a
+        // Unix socket at /run/ams/tcsyssrv.ams.sock (TwinCAT for Linux), which does not exist on a host without TwinCAT
+        // (or is not writable for the agent's user): the bind fails and the router ends right after the start.
+        var router = new AmsTcpIpRouter(AmsNetId.Parse(local), ChannelPortType.Loopback, _loggerFactory);
         var cts = new CancellationTokenSource();
         var token = cts.Token;
         var task = Task.Run(() => router.StartAsync(token), CancellationToken.None);
