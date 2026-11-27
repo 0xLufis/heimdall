@@ -5,7 +5,8 @@ before using it in more than one place; change a term here first, then in `src/f
 strings are added: [TRANSLATION.md](TRANSLATION.md).
 
 Status: first version (2026-11-27), written for the tickets, inventory and kiosk screens; extended the same day for
-the dashboard home page, escalations, the task board, the sign-in pages and the shared page parts. Terms marked **review** were
+the dashboard home page, escalations, the task board, the sign-in pages and the shared page parts; extended again for
+machines, machine groups, the plant map, telemetry, client PCs, the people pages, user settings and help. Terms marked **review** were
 chosen with an alternative in mind; the owner decides.
 
 ## Style
@@ -223,6 +224,65 @@ The role catalogue's names (`common.roles.*`); the stored role codes never chang
 | tracking type | nyilvántartás módja | **review** |
 | In service (operational state) | Javítás alatt | **review** |
 | Production Certified Mode | Éles üzemmód | **review** |
+
+### Machines, plant map and telemetry
+
+| English | Hungarian | Notes |
+| --- | --- | --- |
+| component (of a machine or controller) | komponens | an installed part stays *beépített alkatrész*; **review** |
+| machine group / sub-group | gépcsoport / alcsoport | |
+| group types | Üzletág / Projekt / Gyártósor / Részsor / Gép / Technológiai / Vevő / Kézi | *Részsor* **review** |
+| recipe (grouping, delegation) | recept; *kiosztási szabály* for a delegation recipe | **review** |
+| coverage | lefedettség | |
+| escalation ladder | eszkalációs lépcső | **review** |
+| service journal | szerviznapló | |
+| schematic | kapcsolási rajz | **review** |
+| digital twin | digitális iker | |
+| quick view | gyorsnézet | **review** |
+| live state | élő állapot | |
+| live PLC states (sentence case) | Üzemel / Várakozik / Figyelem / Hiba / Karbantartás / Nincs jel | upper case on the terminal (above) |
+| Operational (badge) | Üzemben | |
+| decommission / dismantle / disposition | üzemen kívül helyezés (*Üzemen kívül*) / teljes leszerelés / kivonás | **review** |
+| BOM | darabjegyzék | |
+| binding (telemetry to a component) | hozzárendelés | **review** |
+| metric | mérőszám | **review** |
+| data point catalogue | adatpont-katalógus | |
+| layout template | elrendezéssablon | |
+| alert rule | riasztási szabály | |
+| telemetry hub | telemetriaközpont | **review** |
+| reporting / silent (station) | jelentkező / néma | **review** |
+| pin (on the map or floor plan) / place on the plan | jelölő / elhelyezés | **review** |
+| preset (telemetry bubble) | előbeállítás | **review** |
+| throughput, rate, tact time | kibocsátás, ütem, ütemidő | |
+| yield / first-pass yield | kihozatal / első menetes kihozatal | **review** |
+| scrap | selejt | |
+| parts per hour | db/ó (*Darab / óra* as a column title) | |
+| active power / line frequency | hatásos teljesítmény / hálózati frekvencia | |
+| online / offline (controller) | elérhető / nem elérhető | badge *ELÉRHETŐ* / *NINCS JEL*; **review** |
+| DXF handle | DXF-azonosító | **review** |
+| spatial anchors / lateral link | Elhelyezett elemek / oldalirányú kapcsolat | **review** |
+| hostname / edge controller | gépnév / peremvezérlő | |
+| quick metrics (pinned on a client PC) | gyorsmutatók | *Kitűzés a gyorsmutatók közé* |
+| schedules (team) | Műszak / Irodai munkaidő / Készenlét | |
+
+### People, settings and help
+
+| English | Hungarian | Notes |
+| --- | --- | --- |
+| delegation | kiosztás | routes work to teams, hence not *helyettesítés*; **review** |
+| dedication, dedicated to | kijelölés, *Kijelölve ide* | *kijelölési tábla* for the board; **review** |
+| discipline | szakterület | Gépészet, Irányítástechnika, Villamosság, Biztonság, Minőség, Folyamat, Szerszámozás, Általános |
+| incident log | hibanapló | |
+| Telemetry Studio | Telemetriastúdió | **review** |
+
+### Generated ticket text
+
+| English | Hungarian | Notes |
+| --- | --- | --- |
+| Technician On-Site Check-In: {station} | Karbantartó a helyszínen: {station} | QR check-in ticket title, shown translated, stored English; **review** |
+| Physical QR scan check-in verified by {name}. | Helyszíni QR-kódos bejelentkezés, igazolta: {name}. | **review** |
+| Operator note: {note} | Operátor megjegyzése: {note} | |
+| probe state: threshold exceeded / alarm bit set / rate-of-change spike / within limits | Küszöb túllépve / Riasztásbit aktív / Hirtelen változás / Tűréshatáron belül | *Hirtelen változás* **review** |
 
 ### Messages
 

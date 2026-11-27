@@ -7,15 +7,22 @@ changes the page in place, without a reload.
 
 Translated so far: the frame (sidebar, breadcrumb, tab titles), tickets (with templates and the monitor), inventory
 (with templates, document import and intake), the kiosk, the dashboard home page, escalations, the task board, the
-sign-in pages, the landing page and the offline banner, plus the shared page parts they use (page and empty states,
-tables, confirm dialogs, role names, backend error messages). Machines, telemetry and the admin pages are still
-English. Terms: [TRANSLATION_GLOSSARY.md](TRANSLATION_GLOSSARY.md).
+sign-in pages, the landing page and the offline banner, machines (list, station page with its tabs, 3D twin), machine
+groups, the plant map, the telemetry live page (without its alert rules tab), the client PC list, the personnel
+groups and dedications pages, the delegations page frame (its editor is still English), user settings (without the
+security tab) and help, plus the shared page parts they use (page and empty states, tables, confirm dialogs, role
+names, backend error messages).
+
+The administrator pages stay English for now, on purpose: Lua scripts, Template Studio, agent plugins, integrations,
+users, organisations, security groups, PKI, system settings, Identity Studio, and the telemetry templates designer.
+Translating them is a later decision. Terms: [TRANSLATION_GLOSSARY.md](TRANSLATION_GLOSSARY.md).
 
 ## How it works
 
 * Messages live in `app/locales/<language>/<area>.json`: `common` (buttons, states, time words), `nav` (sidebar and
   breadcrumb), `tickets`, `inventory`, `kiosk`. The file name is the first part of the key: `tickets.json` holds
-  `tickets.*`. Further areas: `dashboard`, `escalations`, `tasks`, `auth`. `app/locales/index.ts` lists the files.
+  `tickets.*`. Further areas: `dashboard`, `escalations`, `tasks`, `auth`, `machines`, `groups`, `map`, `clients`,
+  `telemetry`, `people`, `settings`, `help`. `app/locales/index.ts` lists the files.
 * English is the source language. Every key exists in English, and keys are typed against it: a misspelt key fails
   `vue-tsc`.
 * `useAppI18n()` (`app/composables/useAppI18n.ts`) is the helper. There is no vue-i18n and no `@nuxtjs/i18n`.
@@ -33,6 +40,16 @@ English. Terms: [TRANSLATION_GLOSSARY.md](TRANSLATION_GLOSSARY.md).
     labels are stored names and stay.
   * **Ticket history**: fixed backend notes ("Resolved with closing note", "Handed over", the acknowledgement title)
     are mapped by field and exact text in `utils/ticketHistory.ts`; notes with run-time parts stay as stored.
+  * **Ticket text the app generates**: the station terminal's dispatch (title `[ERR-…] <fault label>`, the fault's
+    description, `Operator note: …`) and the QR phone page's station check-in (*Technician On-Site Check-In:
+    {station}*, *Physical QR scan check-in verified by {name}.*) are stored in English, so a plant's tickets read the
+    same in reports, search and Lua whatever language the operator's screen had. `ticketTitleText()` and
+    `ticketDescriptionText()` (`utils/ticketGeneratedText.ts`) recognise exactly that text (kiosk tickets by their
+    originator `TerminalKiosk`, the check-in as a manual ticket) and show it in the reader's language; the operator's
+    typed note, a title edited later and text a Lua script or the machine wrote stay as stored. The kiosk takes the
+    English text it sends from `locales/en/kiosk.json`, so a changed English label changes what new tickets store and
+    what is recognised together (tickets stored with the old label then show as stored). Use these helpers wherever a
+    ticket's title or description is shown.
 
 ## Adding a string
 
