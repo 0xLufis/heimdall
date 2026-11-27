@@ -404,10 +404,8 @@
       "controller": "Controller",
       "component": "Component",
       "probesCaption": "Telemetry probes captured when the alarm was raised",
-      "probe": "Probe",
       "value": "Value",
       "nominal": "Nominal",
-      "status": "Status",
       "triggerStatus": {
         "Nominal": "Nominal",
         "High": "High",
@@ -717,7 +715,8 @@
       "one": "({count} incident matched)",
       "other": "({count} incidents matched)"
     },
-    "clearFilter": "Clear Filter"
+    "clearFilter": "Clear Filter",
+    "openRowLabel": "Open {number}: {title}"
   },
   "table": {
     "col": {

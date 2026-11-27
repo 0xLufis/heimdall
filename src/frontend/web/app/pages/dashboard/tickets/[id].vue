@@ -1174,33 +1174,27 @@ async function handleAddComment() {
                   <dd class="text-foreground">{{ localTicket.targetComponentBmk }}</dd>
                 </template>
               </dl>
-              <!-- Cells keep a gap and the numbers stay on one line; the probe name and the state wrap in a narrow card. -->
-              <table v-if="localTicket.telemetryProbes?.length" class="w-full text-xs">
-                <caption class="sr-only">{{ t('tickets.page.alarm.probesCaption') }}</caption>
-                <thead>
-                  <tr class="text-muted-foreground text-left border-b border-border">
-                    <th scope="col" class="py-1 pr-2 font-semibold">{{ t('tickets.page.alarm.probe') }}</th>
-                    <th scope="col" class="py-1 px-2 font-semibold text-right">{{ t('tickets.page.alarm.value') }}</th>
-                    <th scope="col" class="py-1 px-2 font-semibold text-right">{{ t('tickets.page.alarm.nominal') }}</th>
-                    <th scope="col" class="py-1 pl-2 font-semibold text-right">{{ t('tickets.page.alarm.status') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="probe in localTicket.telemetryProbes" :key="probe.probeId || probe.datapointKey" class="border-b border-border">
-                    <td class="py-1 pr-2 break-words" :title="probe.datapointKey">{{ probe.metricName || probe.datapointKey }}</td>
-                    <td class="py-1 px-2 text-right text-foreground font-semibold whitespace-nowrap">
-                      {{ probe.numericValue ?? probe.stringValue ?? '-' }}<span v-if="probe.unit"> {{ probe.unit }}</span>
-                    </td>
-                    <td class="py-1 px-2 text-right text-muted-foreground whitespace-nowrap">
-                      <template v-if="probe.nominalLow != null || probe.nominalHigh != null">{{ probe.nominalLow ?? '-' }} .. {{ probe.nominalHigh ?? '-' }}</template>
-                      <template v-else>-</template>
-                    </td>
-                    <td class="py-1 pl-2 text-right" :class="probeWithinLimits(probe.triggerStatus) ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">
+              <!-- One block per probe, not a four-column table: the card sits in the narrow side column, where the
+                   columns ran into each other and datapoint keys (no spaces) pushed the table out of the card. -->
+              <ul
+                v-if="localTicket.telemetryProbes?.length"
+                class="divide-y divide-border border-y border-border text-xs"
+                :aria-label="t('tickets.page.alarm.probesCaption')"
+                data-testid="ticket-alarm-probes"
+              >
+                <li v-for="probe in localTicket.telemetryProbes" :key="probe.probeId || probe.datapointKey" class="py-1.5 space-y-0.5">
+                  <div class="flex items-start justify-between gap-2">
+                    <span class="min-w-0 [overflow-wrap:anywhere]" :title="probe.datapointKey">{{ probe.metricName || probe.datapointKey }}</span>
+                    <span class="shrink-0 text-right" :class="probeWithinLimits(probe.triggerStatus) ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">
                       {{ tEnum('tickets.page.alarm.triggerStatus', probe.triggerStatus) }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+                    </span>
+                  </div>
+                  <div class="flex flex-wrap gap-x-4 text-muted-foreground">
+                    <span>{{ t('tickets.page.alarm.value') }}: <strong class="text-foreground">{{ probe.numericValue ?? probe.stringValue ?? '-' }}<template v-if="probe.unit"> {{ probe.unit }}</template></strong></span>
+                    <span v-if="probe.nominalLow != null || probe.nominalHigh != null">{{ t('tickets.page.alarm.nominal') }}: {{ probe.nominalLow ?? '-' }} .. {{ probe.nominalHigh ?? '-' }}</span>
+                  </div>
+                </li>
+              </ul>
             </CardContent>
           </Card>
 

@@ -403,10 +403,8 @@
       "controller": "Vezérlő",
       "component": "Alkatrész",
       "probesCaption": "A riasztáskor rögzített telemetriamérések",
-      "probe": "Mérés",
       "value": "Érték",
       "nominal": "Névleges",
-      "status": "Állapot",
       "triggerStatus": {
         "Nominal": "Névleges",
         "High": "Magas",
@@ -713,7 +711,8 @@
     "matched": {
       "other": "({count} találat)"
     },
-    "clearFilter": "Szűrő törlése"
+    "clearFilter": "Szűrő törlése",
+    "openRowLabel": "{number} megnyitása: {title}"
   },
   "table": {
     "col": {

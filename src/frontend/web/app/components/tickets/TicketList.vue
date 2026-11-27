@@ -705,7 +705,7 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
                 <a
                   :href="`/dashboard/tickets/${encodeURIComponent(tkt.id)}`"
                   class="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 whitespace-nowrap rounded hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                  :aria-label="`Open ${tkt.ticketNumber}: ${ticketTitleText(tkt)}`"
+                  :aria-label="t('tickets.list.openRowLabel', { number: tkt.ticketNumber, title: ticketTitleText(tkt) })"
                   data-testid="ticket-row-link"
                   @click.stop="openFromLink($event, tkt)"
                 >
