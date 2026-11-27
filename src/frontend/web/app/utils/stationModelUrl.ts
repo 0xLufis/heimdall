@@ -7,7 +7,9 @@
  * `/api/v1/machine/{id}/model`, which the browser loads on the web origin. Links saved while the BFF served the
  * file (`/api/machines/{id}/model`) are still accepted and read from the backend path (`stationModelViewUrl`).
  */
-export type StationModelUrlCheck = { ok: true; value: string | null } | { ok: false; error: string }
+/** Why a link was refused: the UI shows `machines.modelLink.invalid.<code>`; `error` is the English sentence (BFF). */
+export type StationModelUrlProblem = 'tooLong' | 'notUrl' | 'otherOrigin' | 'notPath' | 'unsafePath' | 'notGltf'
+export type StationModelUrlCheck = { ok: true; value: string | null } | { ok: false; code: StationModelUrlProblem; error: string }
 
 const MODEL_EXTENSIONS = /\.(glb|gltf)$/i
 const GUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
@@ -41,7 +43,7 @@ export function stationModelViewUrl(url: string | null | undefined): string | nu
 export function validateStationModelUrl(input: unknown, origin?: string): StationModelUrlCheck {
   const raw = typeof input === 'string' ? input.trim() : ''
   if (!raw) return { ok: true, value: null }
-  if (raw.length > 2048) return { ok: false, error: 'The link is too long.' }
+  if (raw.length > 2048) return { ok: false, code: 'tooLong', error: 'The link is too long.' }
 
   let path = raw
   if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) {
@@ -49,16 +51,16 @@ export function validateStationModelUrl(input: unknown, origin?: string): Statio
     try {
       url = new URL(raw)
     } catch {
-      return { ok: false, error: 'The link is not a valid URL.' }
+      return { ok: false, code: 'notUrl', error: 'The link is not a valid URL.' }
     }
     if (!origin || url.origin !== new URL(origin).origin) {
-      return { ok: false, error: 'Models are loaded from this web UI only: use a path such as /models/station.glb.' }
+      return { ok: false, code: 'otherOrigin', error: 'Models are loaded from this web UI only: use a path such as /models/station.glb.' }
     }
     path = `${url.pathname}${url.search}`
   }
-  if (!path.startsWith('/') || path.startsWith('//')) return { ok: false, error: 'Use a path on this web UI, starting with /.' }
-  if (path.includes('..') || path.includes('\\')) return { ok: false, error: 'The path may not contain .. or backslashes.' }
+  if (!path.startsWith('/') || path.startsWith('//')) return { ok: false, code: 'notPath', error: 'Use a path on this web UI, starting with /.' }
+  if (path.includes('..') || path.includes('\\')) return { ok: false, code: 'unsafePath', error: 'The path may not contain .. or backslashes.' }
   if (STORED_MODEL_PATH.test(path)) return { ok: true, value: path }
-  if (!MODEL_EXTENSIONS.test(path.split('?')[0]!)) return { ok: false, error: 'The viewer loads glTF models (.glb or .gltf).' }
+  if (!MODEL_EXTENSIONS.test(path.split('?')[0]!)) return { ok: false, code: 'notGltf', error: 'The viewer loads glTF models (.glb or .gltf).' }
   return { ok: true, value: path }
 }

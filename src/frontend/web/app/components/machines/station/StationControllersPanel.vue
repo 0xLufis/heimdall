@@ -23,14 +23,23 @@ import { useControllers } from '~/composables/useControllers'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
 import type { StationTree } from '~/composables/useStationTopology'
 import type { IndustrialController } from '~/types/domain'
-import { controllerState } from '~/utils/stationStatus'
+import { controllerOnline, controllerState } from '~/utils/stationStatus'
 import { relativeTimeLabel } from '~/utils/dateFormat'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 const props = withDefaults(defineProps<{
   machine?: any | null
   tree: StationTree | null
   title?: string
-}>(), { machine: null, title: 'Controllers' })
+}>(), { machine: null, title: '' })
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: IP, MAC, VLAN, CPU
+const { t } = useAppI18n()
+
+/** The controller's state in the current language (the tone comes from `controllerState`). */
+const stateLabel = (lastOnline: string | null | undefined) =>
+  !lastOnline ? t('machines.controllers.state.never') : controllerOnline(lastOnline, now.value) ? t('machines.controllers.state.online') : t('machines.controllers.state.offline')
 
 // Fleet controller store (CPU / RAM / last seen). Read here; this panel does not start a poll.
 const { controllers: fleet } = useControllers({ poll: false })
@@ -49,7 +58,7 @@ const rows = computed<Row[]>(() => {
     return {
       ...(known || {}),
       id: c.id,
-      name: c.name || c.hostname || known?.name || 'Controller',
+      name: c.name || c.hostname || known?.name || t('machines.controllers.fallbackName'),
       hostname: c.hostname || known?.hostname || c.name || '',
       macAddress: c.macAddress || known?.macAddress || '',
       ipAddress: c.ipAddress || known?.ipAddress,
@@ -85,8 +94,8 @@ const copySsh = async (controller: IndustrialController) => {
 </script>
 
 <template>
-  <PageSection :title="title" :count="rows.length" flush data-testid="station-controllers">
-    <EmptyState v-if="rows.length === 0" compact :icon="Monitor" title="No controller is bound to this station." />
+  <PageSection :title="title || t('machines.controllers.title')" :count="rows.length" flush data-testid="station-controllers">
+    <EmptyState v-if="rows.length === 0" compact :icon="Monitor" :title="t('machines.controllers.empty')" />
     <ul v-else class="divide-y divide-border">
       <li
         v-for="ctrl in rows"
@@ -96,27 +105,27 @@ const copySsh = async (controller: IndustrialController) => {
       >
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
           <EntityLink kind="controller" :id="ctrl.id" :name="ctrl.hostname || ctrl.name" mono class="font-medium" />
-          <StatusBadge :tone="controllerState(ctrl.lastOnline, now).tone" :label="controllerState(ctrl.lastOnline, now).label" />
-          <span class="text-xs text-muted-foreground">Last seen {{ relativeTimeLabel(ctrl.lastOnline, now) }}</span>
+          <StatusBadge :tone="controllerState(ctrl.lastOnline, now).tone" :label="stateLabel(ctrl.lastOnline)" />
+          <span class="text-xs text-muted-foreground">{{ t('machines.controllers.lastSeen', { time: relativeTimeLabel(ctrl.lastOnline, now) }) }}</span>
         </div>
         <dl class="flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
           <div class="flex gap-1.5"><dt class="text-muted-foreground">IP</dt><dd class="font-mono">{{ ctrl.ipAddress || '—' }}</dd></div>
           <div class="flex gap-1.5"><dt class="text-muted-foreground">MAC</dt><dd class="font-mono">{{ ctrl.macAddress || '—' }}</dd></div>
           <div class="flex gap-1.5"><dt class="text-muted-foreground">VLAN</dt><dd class="tabular-nums">{{ ctrl.vlanId ?? '—' }}</dd></div>
           <div class="flex gap-1.5"><dt class="text-muted-foreground">CPU</dt><dd class="tabular-nums">{{ percent(ctrl.telemetry?.cpuUsagePercent) }}</dd></div>
-          <div class="flex gap-1.5"><dt class="text-muted-foreground">Memory</dt><dd class="tabular-nums">{{ percent(ctrl.telemetry?.ramUsagePercent) }}</dd></div>
+          <div class="flex gap-1.5"><dt class="text-muted-foreground">{{ t('machines.controllers.memory') }}</dt><dd class="tabular-nums">{{ percent(ctrl.telemetry?.ramUsagePercent) }}</dd></div>
         </dl>
         <div class="flex flex-wrap items-center gap-2">
           <RbacTooltip :disabled="!canExecuteRemote" :tooltip="RBAC_TOOLTIPS.REMOTE_EXECUTION">
             <Button size="sm" variant="outline" :disabled="!canExecuteRemote || !ctrl.id" class="h-8 text-xs gap-1.5 cursor-pointer" @click="openRemote(ctrl)">
               <Monitor class="size-3.5" />
-              <span>Remote View</span>
+              <span>{{ t('machines.controllers.remoteView') }}</span>
             </Button>
           </RbacTooltip>
           <Button size="sm" variant="ghost" :disabled="!ctrl.ipAddress && !ctrl.hostname" class="h-8 text-xs gap-1.5 cursor-pointer" @click="copySsh(ctrl)">
             <Check v-if="copiedId === ctrl.id" class="size-3.5 text-emerald-600" />
             <Copy v-else class="size-3.5" />
-            <span>{{ copiedId === ctrl.id ? 'Copied' : 'Copy SSH command' }}</span>
+            <span>{{ copiedId === ctrl.id ? t('machines.controllers.copied') : t('machines.controllers.copySsh') }}</span>
           </Button>
         </div>
       </li>

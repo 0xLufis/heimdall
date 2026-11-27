@@ -30,6 +30,10 @@ import { parseMachinesQuery, filterMachineDirectory, machinesRedirect, queryText
 import { controllerPath, machinePath } from '~/utils/entityLinks'
 import SkeletonTable from '~/components/skeletons/SkeletonTable.vue'
 import ListEmptyState from '~/components/common/ListEmptyState.vue'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -197,7 +201,7 @@ onReconnectRefresh(() => fetchData())
 
 <template>
   <div class="space-y-5 pb-12">
-    <PageHeader title="Machines" subtitle="Stations, their controllers and components." :icon="Factory">
+    <PageHeader :title="t('machines.directory.title')" :subtitle="t('machines.directory.subtitle')" :icon="Factory">
       <template #actions>
         <Button
           variant="outline"
@@ -207,7 +211,7 @@ onReconnectRefresh(() => fetchData())
           class="h-8 text-xs gap-1.5"
         >
           <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': loading }" />
-          <span>Refresh</span>
+          <span>{{ t('common.actions.refresh') }}</span>
         </Button>
       </template>
     </PageHeader>
@@ -227,12 +231,12 @@ onReconnectRefresh(() => fetchData())
     <!-- No station at all (a new organisation, or no organisation): the next step instead of a filter message -->
     <ListEmptyState
       v-else-if="machines.length === 0"
-      noun="stations"
+      :noun="t('machines.directory.emptyNoun')"
       :icon="Factory"
-      next-step="Stations come from the plant map and from registered client PCs: pin a machine block on the plant map, or register the station's controller."
+      :next-step="t('machines.directory.emptyNextStep')"
     >
-      <Button as-child size="sm" class="h-8 text-xs"><NuxtLink to="/dashboard/map">Open the plant map</NuxtLink></Button>
-      <Button as-child size="sm" variant="outline" class="h-8 text-xs"><NuxtLink to="/dashboard/clients">Client PCs</NuxtLink></Button>
+      <Button as-child size="sm" class="h-8 text-xs"><NuxtLink to="/dashboard/map">{{ t('machines.directory.openPlantMap') }}</NuxtLink></Button>
+      <Button as-child size="sm" variant="outline" class="h-8 text-xs"><NuxtLink to="/dashboard/clients">{{ t('machines.directory.clientPcs') }}</NuxtLink></Button>
     </ListEmptyState>
 
     <!-- View: table grouped by line (default) -->
@@ -274,21 +278,21 @@ onReconnectRefresh(() => fetchData())
     <div v-else-if="activeView === 'schematic'" class="space-y-4">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg bg-card border border-border">
         <div class="flex items-center gap-2.5 min-w-0">
-          <span class="text-xs text-muted-foreground shrink-0">Station</span>
+          <span class="text-xs text-muted-foreground shrink-0">{{ t('machines.directory.station') }}</span>
           <SearchableSelect
             v-model="selectedSchematicStationId"
-            aria-label="Station"
-            :options="filteredMachines.map(m => ({ id: m.id, label: m.displayName || m.name, sublabel: m.lineGroupName || m.groupId || 'Unassigned' }))"
+            :aria-label="t('machines.directory.station')"
+            :options="filteredMachines.map(m => ({ id: m.id, label: m.displayName || m.name, sublabel: m.lineGroupName || m.groupId || t('machines.directory.unassigned') }))"
             size="sm"
           />
         </div>
         <NuxtLink v-if="currentSchematicStation" :to="machinePath(currentSchematicStation.id, 'twin')" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground shrink-0">
-          Open the station's page
+          {{ t('machines.directory.openStationPage') }}
         </NuxtLink>
       </div>
 
       <div v-if="!currentSchematicStation" class="text-center py-12 border border-dashed border-border rounded-lg">
-        <p class="text-sm text-muted-foreground">No station matches the current filters.</p>
+        <p class="text-sm text-muted-foreground">{{ t('machines.directory.noMatch') }}</p>
       </div>
       <StationPhysicalView
         v-else

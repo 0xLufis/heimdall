@@ -19,6 +19,10 @@ import StationLifecyclePanel from '~/components/machines/station/StationLifecycl
 import StationDedicationsPanel from '~/components/machines/station/StationDedicationsPanel.vue'
 import { machinePath } from '~/utils/entityLinks'
 import { stationStatus } from '~/utils/stationStatus'
+import { useAppI18n, type MessageKey } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 type WorkbenchTab = 'tree' | '3d-twin' | 'diagnostics' | 'lifecycle' | 'dedications'
 
@@ -60,12 +64,12 @@ const titleId = `station-workbench-title-${useId() ?? ''}`
 const status = computed(() => stationStatus(props.machine?.status))
 const pageLink = computed(() => (stationKey.value ? machinePath(stationKey.value) : null))
 
-const TABS: Array<{ value: WorkbenchTab; label: string; icon: any }> = [
-  { value: 'tree', label: 'Hardware Topology & BOM', icon: FolderTree },
-  { value: '3d-twin', label: '3D Digital Twin', icon: Box },
-  { value: 'diagnostics', label: 'Controller Diagnostics', icon: Activity },
-  { value: 'lifecycle', label: 'Station Lifecycle', icon: Wrench },
-  { value: 'dedications', label: 'Dedications', icon: Users }
+const TABS: Array<{ value: WorkbenchTab; label: MessageKey; icon: any }> = [
+  { value: 'tree', label: 'machines.workbench.tabs.tree', icon: FolderTree },
+  { value: '3d-twin', label: 'machines.workbench.tabs.twin', icon: Box },
+  { value: 'diagnostics', label: 'machines.workbench.tabs.diagnostics', icon: Activity },
+  { value: 'lifecycle', label: 'machines.workbench.tabs.lifecycle', icon: Wrench },
+  { value: 'dedications', label: 'machines.workbench.tabs.dedications', icon: Users }
 ]
 </script>
 
@@ -87,7 +91,7 @@ const TABS: Array<{ value: WorkbenchTab; label: string; icon: any }> = [
           <div class="flex flex-wrap items-center gap-2">
             <Monitor class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <h2 :id="titleId" class="text-base font-semibold tracking-tight text-foreground break-words">
-              {{ machine?.displayName || machine?.name || 'Station' }}
+              {{ machine?.displayName || machine?.name || t('machines.workbench.station') }}
             </h2>
             <StatusBadge :tone="status.tone" :label="status.label" />
           </div>
@@ -105,15 +109,15 @@ const TABS: Array<{ value: WorkbenchTab; label: string; icon: any }> = [
             class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-border text-xs font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
             data-testid="workbench-open-page"
           >
-            <span>Open page</span>
+            <span>{{ t('machines.workbench.openPage') }}</span>
             <ArrowUpRight class="size-3.5" aria-hidden="true" />
           </NuxtLink>
           <button
             type="button"
             @click="emit('update:open', false)"
             class="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-            title="Close workbench"
-            aria-label="Close workbench"
+            :title="t('machines.workbench.close')"
+            :aria-label="t('machines.workbench.close')"
             data-autofocus
           >
             <X class="size-4" />
@@ -126,7 +130,7 @@ const TABS: Array<{ value: WorkbenchTab; label: string; icon: any }> = [
         <DynamicUiExtensions zone="MachineDetails" :context="{ machine_id: machine.id || machine.customIdentifier }" :station="machine" />
       </div>
 
-      <div class="flex items-end gap-1 mt-3 -mb-px overflow-x-auto" role="tablist" aria-label="Station sections">
+      <div class="flex items-end gap-1 mt-3 -mb-px overflow-x-auto" role="tablist" :aria-label="t('machines.workbench.sections')">
         <button
           v-for="tab in TABS"
           :key="tab.value"
@@ -138,7 +142,7 @@ const TABS: Array<{ value: WorkbenchTab; label: string; icon: any }> = [
           @click="activeTab = tab.value"
         >
           <component :is="tab.icon" class="size-3.5" aria-hidden="true" />
-          <span>{{ tab.label }}</span>
+          <span>{{ t(tab.label) }}</span>
         </button>
       </div>
     </div>

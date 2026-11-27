@@ -22,9 +22,13 @@ import EntityLink from '~/components/common/EntityLink.vue'
 import { useDedications } from '~/composables/useDedications'
 import type { MachineDedications } from '~/types/maintenance'
 import { asFetchError } from '~/utils/fetchError'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 const props = withDefaults(defineProps<{ machine?: any | null; active?: boolean }>(), { machine: null, active: true })
 const emit = defineEmits<{ refresh: [] }>()
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const { fetchMachineDedications, dedicateToMachine, removeMachineDedication } = useDedications()
 
@@ -35,7 +39,15 @@ const selectedUserId = ref('')
 const selectedGroupId = ref('')
 const selectedTechnology = ref('General')
 const submitting = ref(false)
-const feedback = ref<{ ok: boolean; text: string } | null>(null)
+/**
+ * The last change's outcome, turned into a sentence where it is shown (so it follows a language switch): a success
+ * names what was done, a failure carries the server's message or the generic one.
+ */
+type Feedback =
+  | { ok: true; kind: 'person' | 'group'; name: string; technology: string }
+  | { ok: true; kind: 'removed' }
+  | { ok: false; kind: 'assign' | 'remove'; message: string }
+const feedback = ref<Feedback | null>(null)
 const users = ref<any[]>([])
 const groups = ref<any[]>([])
 
@@ -96,17 +108,17 @@ const assign = async () => {
       const user = users.value.find(u => u.id === selectedUserId.value)
       if (!user) return
       await dedicateToMachine(id, 'person', user.id, user.name || user.email, user.email, selectedTechnology.value)
-      feedback.value = { ok: true, text: `Dedicated ${user.name || user.email} (${selectedTechnology.value}) to this machine successfully.` }
+      feedback.value = { ok: true, kind: 'person', name: user.name || user.email, technology: selectedTechnology.value }
     } else {
       const group = groups.value.find(g => g.id === selectedGroupId.value)
       if (!group) return
       await dedicateToMachine(id, 'group', group.id, group.name, undefined, selectedTechnology.value)
-      feedback.value = { ok: true, text: `Dedicated maintenance group ${group.name} (${selectedTechnology.value}) to this machine successfully.` }
+      feedback.value = { ok: true, kind: 'group', name: group.name, technology: selectedTechnology.value }
     }
     await load()
     emit('refresh')
   } catch (caught) {
-    feedback.value = { ok: false, text: asFetchError(caught)?.message || 'Failed to assign dedication.' }
+    feedback.value = { ok: false, kind: 'assign', message: asFetchError(caught)?.message || '' }
   } finally {
     submitting.value = false
   }
@@ -118,36 +130,51 @@ const unassign = async (targetId?: string, technology?: string) => {
   loading.value = true
   try {
     await removeMachineDedication(id, { targetId, technology })
-    feedback.value = { ok: true, text: 'Machine dedication removed.' }
+    feedback.value = { ok: true, kind: 'removed' }
     await load()
     emit('refresh')
   } catch (caught) {
-    feedback.value = { ok: false, text: asFetchError(caught)?.message || 'Failed to remove dedication.' }
+    feedback.value = { ok: false, kind: 'remove', message: asFetchError(caught)?.message || '' }
   } finally {
     loading.value = false
   }
 }
 
-const directKind = computed(() => {
+const directKind = computed<'person' | 'group' | 'none'>(() => {
   const d = data.value
-  if (d?.directDedications?.some(x => x.targetType === 'person') || d?.dedicatedPerson) return 'Direct Specialist'
-  if (d?.directDedications?.some(x => x.targetType === 'group') || d?.dedicatedGroup) return 'Direct Group'
-  return 'Not Assigned'
+  if (d?.directDedications?.some(x => x.targetType === 'person') || d?.dedicatedPerson) return 'person'
+  if (d?.directDedications?.some(x => x.targetType === 'group') || d?.dedicatedGroup) return 'group'
+  return 'none'
 })
+
+const feedbackText = computed(() => {
+  const f = feedback.value
+  if (!f) return ''
+  if (!f.ok) return f.message || t(f.kind === 'assign' ? 'machines.dedications.assignFailed' : 'machines.dedications.removeFailed')
+  if (f.kind === 'removed') return t('machines.dedications.removed')
+  return t(f.kind === 'person' ? 'machines.dedications.assignedPerson' : 'machines.dedications.assignedGroup', { name: f.name, technology: technologyLabel(f.technology) })
+})
+
+/** The built-in technology scopes are words of this UI; a technology the server sends is shown as sent. */
+const BUILT_IN_TECHNOLOGIES = ['General', 'Controls', 'Mechanical'] as const
+function technologyLabel(tech: string | null | undefined): string {
+  const value = tech || 'General'
+  return (BUILT_IN_TECHNOLOGIES as readonly string[]).includes(value) ? t(`machines.dedications.technology.${value as typeof BUILT_IN_TECHNOLOGIES[number]}`) : value
+}
 </script>
 
 <template>
   <div class="space-y-4" data-testid="station-dedications">
-    <p v-if="loading && !data" class="py-8 text-center text-sm text-muted-foreground" role="status">Loading dedications…</p>
+    <p v-if="loading && !data" class="py-8 text-center text-sm text-muted-foreground" role="status">{{ t('machines.dedications.loading') }}</p>
 
     <template v-else>
-      <PageSection title="Current Machine Dedication" flush>
+      <PageSection :title="t('machines.dedications.currentTitle')" flush>
         <template #actions>
-          <StatusBadge :tone="directKind === 'Not Assigned' ? 'neutral' : 'ok'" :label="directKind" />
+          <StatusBadge :tone="directKind === 'none' ? 'neutral' : 'ok'" :label="t(`machines.dedications.kind.${directKind}`)" />
         </template>
 
         <div class="px-4 py-2.5 border-b border-border flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
-          <span class="text-muted-foreground">Technologies of this station</span>
+          <span class="text-muted-foreground">{{ t('machines.dedications.technologies') }}</span>
           <span v-for="tech in data?.technologies || []" :key="tech" class="rounded-md border border-border px-1.5 py-0.5 text-xs">{{ tech }}</span>
           <span v-if="!data?.technologies?.length" class="text-muted-foreground">—</span>
         </div>
@@ -163,17 +190,17 @@ const directKind = computed(() => {
                 <Users v-if="ded.targetType === 'group'" class="size-3.5 text-muted-foreground" aria-hidden="true" />
                 <EntityLink v-if="ded.targetType !== 'group'" kind="user" :id="ded.targetId" :label="ded.targetName" plain class="font-medium" />
                 <span v-else class="font-medium">{{ ded.targetName }}</span>
-                <span class="rounded-md border border-border px-1.5 py-0.5 text-xs">{{ ded.technology }}</span>
-                <StatusBadge v-if="ded.isGroupMemberOverride" tone="warn" label="Group Member Override" />
+                <span class="rounded-md border border-border px-1.5 py-0.5 text-xs">{{ technologyLabel(ded.technology) }}</span>
+                <StatusBadge v-if="ded.isGroupMemberOverride" tone="warn" :label="t('machines.dedications.groupMemberOverride')" />
               </div>
-              <p class="text-xs text-muted-foreground mt-0.5">{{ ded.targetEmail || (ded.targetType === 'group' ? 'Maintenance group' : ded.targetId) }}</p>
+              <p class="text-xs text-muted-foreground mt-0.5">{{ ded.targetEmail || (ded.targetType === 'group' ? t('machines.dedications.maintenanceGroup') : ded.targetId) }}</p>
               <p v-if="ded.isGroupMemberOverride" class="text-xs text-amber-800 dark:text-amber-300 mt-1">
-                Direct assignment supersedes '{{ ded.overriddenGroupName }}' group dedication for {{ ded.technology }} on this machine.
+                {{ t('machines.dedications.supersedesFor', { group: ded.overriddenGroupName, technology: technologyLabel(ded.technology) }) }}
               </p>
             </div>
             <Button variant="outline" size="sm" class="h-8 text-xs gap-1.5 cursor-pointer shrink-0" @click="unassign(ded.targetId, ded.technology)">
               <Trash2 class="size-3.5" />
-              Unassign
+              {{ t('machines.dedications.unassign') }}
             </Button>
           </li>
         </ul>
@@ -183,79 +210,79 @@ const directKind = computed(() => {
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               <EntityLink kind="user" :id="data.dedicatedPerson.userId" :label="data.dedicatedPerson.userName" plain class="font-medium" />
-              <span class="rounded-md border border-border px-1.5 py-0.5 text-xs">{{ data.dedicatedPerson.technology || 'General' }}</span>
-              <StatusBadge v-if="data.dedicatedPerson.isGroupMemberOverride" tone="warn" label="Group Member Override" />
+              <span class="rounded-md border border-border px-1.5 py-0.5 text-xs">{{ technologyLabel(data.dedicatedPerson.technology) }}</span>
+              <StatusBadge v-if="data.dedicatedPerson.isGroupMemberOverride" tone="warn" :label="t('machines.dedications.groupMemberOverride')" />
             </div>
             <p class="text-xs text-muted-foreground mt-0.5">{{ data.dedicatedPerson.email || data.dedicatedPerson.userId }}</p>
             <p v-if="data.dedicatedPerson.isGroupMemberOverride" class="text-xs text-amber-800 dark:text-amber-300 mt-1">
-              Direct assignment supersedes '{{ data.dedicatedPerson.overriddenGroupName }}' group dedication on this machine.
+              {{ t('machines.dedications.supersedes', { group: data.dedicatedPerson.overriddenGroupName }) }}
             </p>
           </div>
           <Button variant="outline" size="sm" class="h-8 text-xs gap-1.5 cursor-pointer shrink-0" @click="unassign()">
             <Trash2 class="size-3.5" />
-            Unassign
+            {{ t('machines.dedications.unassign') }}
           </Button>
         </div>
 
         <p v-else class="px-4 py-5 text-sm text-muted-foreground">
-          Nobody is dedicated directly. Assign a person or group per technology below, or rely on the automatic group coverage.
+          {{ t('machines.dedications.nobody') }}
         </p>
       </PageSection>
 
-      <PageSection title="Dedicate to Machine">
+      <PageSection :title="t('machines.dedications.dedicateTitle')">
         <form class="space-y-3 max-w-xl" @submit.prevent="assign">
           <div class="flex flex-wrap items-end gap-3">
             <div class="space-y-1.5">
-              <Label class="block text-xs text-muted-foreground">Assign a</Label>
-              <SegmentedControl v-model="targetType" aria-label="Dedication target" :options="[{ value: 'person', label: 'Person' }, { value: 'group', label: 'Group' }]" />
+              <Label class="block text-xs text-muted-foreground">{{ t('machines.dedications.assignA') }}</Label>
+              <SegmentedControl v-model="targetType" :aria-label="t('machines.dedications.target')" :options="[{ value: 'person', label: t('machines.dedications.person') }, { value: 'group', label: t('machines.dedications.group') }]" />
             </div>
             <div class="space-y-1.5 flex-1 min-w-40">
-              <Label class="text-xs text-muted-foreground">Technology scope</Label>
+              <Label class="text-xs text-muted-foreground">{{ t('machines.dedications.technologyScope') }}</Label>
               <SearchableSelect
                 v-model="selectedTechnology"
-                aria-label="Technology Scope"
-                :options="technologies.map(tech => ({ id: tech, label: tech === 'General' ? 'General (whole machine)' : tech }))"
+                :aria-label="t('machines.dedications.technologyScopeLabel')"
+                :options="technologies.map(tech => ({ id: tech, label: tech === 'General' ? t('machines.dedications.generalWholeMachine') : technologyLabel(tech) }))"
                 size="sm"
               />
             </div>
           </div>
           <div v-if="targetType === 'person'" class="space-y-1.5">
-            <Label class="text-xs text-muted-foreground">Specialist / engineer</Label>
+            <Label class="text-xs text-muted-foreground">{{ t('machines.dedications.specialist') }}</Label>
             <SearchableSelect
               v-model="selectedUserId"
-              aria-label="Select Specialist / Engineer"
+              :aria-label="t('machines.dedications.specialistLabel')"
               :options="users.map(u => ({ id: u.id, label: u.name || u.email, sublabel: u.role || undefined }))"
-              placeholder="Choose a technician or engineer"
+              :placeholder="t('machines.dedications.specialistPlaceholder')"
               size="sm"
             />
           </div>
           <div v-else class="space-y-1.5">
-            <Label class="text-xs text-muted-foreground">Maintenance group</Label>
+            <Label class="text-xs text-muted-foreground">{{ t('machines.dedications.maintenanceGroup') }}</Label>
             <SearchableSelect
               v-model="selectedGroupId"
-              aria-label="Select Maintenance Group"
+              :aria-label="t('machines.dedications.groupLabel')"
               :options="groups.map(g => ({ id: g.id, label: g.name, sublabel: g.discipline || undefined }))"
-              placeholder="Choose a maintenance team"
+              :placeholder="t('machines.dedications.groupPlaceholder')"
               size="sm"
             />
           </div>
           <Button type="submit" :disabled="submitting || (targetType === 'person' ? !selectedUserId : !selectedGroupId)" class="h-9 text-sm gap-2 cursor-pointer">
             <RefreshCw v-if="submitting" class="size-3.5 animate-spin" />
             <Check v-else class="size-3.5" />
-            <span>Assign Dedication ({{ selectedTechnology }})</span>
+            <span>{{ t('machines.dedications.assign', { technology: technologyLabel(selectedTechnology) }) }}</span>
           </Button>
           <p
             v-if="feedback"
             role="status"
             class="text-sm rounded-md border px-3 py-2"
             :class="feedback.ok ? 'border-emerald-600/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300' : 'border-rose-600/40 bg-rose-500/10 text-rose-800 dark:text-rose-300'"
-          >{{ feedback.text }}</p>
+          >{{ feedbackText }}</p>
         </form>
       </PageSection>
 
       <PageSection
-        title="Technological Groups (Auto Coverage)"
-        :description="`Teams that cover this station through its technology (${machine?.machineType || 'General'}). A dedicated member of a group supersedes the group.`"
+        :title="t('machines.dedications.techGroupsTitle')"
+        :description="t('machines.dedications.techGroupsDescription', { technology: machine?.machineType || technologyLabel('General') })"
         flush
       >
         <ul v-if="data?.technologicalGroupDedications?.length" class="divide-y divide-border">
@@ -263,20 +290,20 @@ const directKind = computed(() => {
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2 text-sm">
                 <NuxtLink :to="`/dashboard/personnel-groups/${tg.groupId}`" class="font-medium hover:underline">{{ tg.groupName }}</NuxtLink>
-                <span class="rounded-md border border-border px-1.5 py-0.5 text-xs">{{ tg.technology }}</span>
+                <span class="rounded-md border border-border px-1.5 py-0.5 text-xs">{{ technologyLabel(tg.technology) }}</span>
               </div>
               <p class="text-xs text-muted-foreground mt-0.5">
-                <template v-if="tg.isSuperseded">Dedicated member <strong class="text-foreground font-medium">{{ tg.supersededByUserName }}</strong> supersedes this group on this machine.</template>
-                <template v-else>Active automatically: the machine runs {{ tg.technology }} technology.</template>
+                <template v-if="tg.isSuperseded">{{ t('machines.dedications.supersededBy', { name: tg.supersededByUserName }) }}</template>
+                <template v-else>{{ t('machines.dedications.activeAuto', { technology: technologyLabel(tg.technology) }) }}</template>
               </p>
             </div>
-            <StatusBadge :tone="tg.isSuperseded ? 'warn' : 'ok'" :label="tg.isSuperseded ? 'Superseded' : 'Active'" />
+            <StatusBadge :tone="tg.isSuperseded ? 'warn' : 'ok'" :label="tg.isSuperseded ? t('machines.dedications.superseded') : t('machines.dedications.active')" />
           </li>
         </ul>
-        <p v-else class="px-4 py-5 text-sm text-muted-foreground">No technological group matches this station's configuration.</p>
+        <p v-else class="px-4 py-5 text-sm text-muted-foreground">{{ t('machines.dedications.noTechGroup') }}</p>
       </PageSection>
 
-      <PageSection v-if="data?.inheritedDedications?.length" title="Inherited Dedications (Hierarchy)" description="From the machine groups this station belongs to." flush>
+      <PageSection v-if="data?.inheritedDedications?.length" :title="t('machines.dedications.inheritedTitle')" :description="t('machines.dedications.inheritedDescription')" flush>
         <ul class="divide-y divide-border">
           <li v-for="inh in data.inheritedDedications" :key="inh.machineGroupId" class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-sm">
             <div class="min-w-0">

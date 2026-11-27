@@ -60,15 +60,23 @@ export function formatComponentValue(v: Pick<ComponentLiveValue, 'value' | 'unit
  * Cleans editor rows into the backend body: trims, drops empty rows and exact duplicates; returns
  * the first problem instead when a row is invalid.
  */
-export function normalizeComponentTelemetryBindings(rows: ComponentTelemetryBinding[]): { ok: true; bindings: ComponentTelemetryBinding[] } | { ok: false; error: string } {
+/**
+ * A refused row: `code` and `params` name the message (`machines.bindings.invalid.<code>`) the editor shows in the
+ * current language; `error` is the same sentence in English.
+ */
+export type ComponentTelemetryBindingProblem =
+  | { ok: false; code: 'noComponent' | 'badMetric'; params: { metric: string }; error: string }
+  | { ok: false; code: 'tooMany'; params: { max: number }; error: string }
+
+export function normalizeComponentTelemetryBindings(rows: ComponentTelemetryBinding[]): { ok: true; bindings: ComponentTelemetryBinding[] } | ComponentTelemetryBindingProblem {
   const seen = new Set<string>()
   const bindings: ComponentTelemetryBinding[] = []
   for (const row of rows) {
     const componentId = (row.componentId ?? '').trim()
     const metric = (row.metric ?? '').trim()
     if (!componentId && !metric) continue
-    if (!componentId) return { ok: false, error: `Pick a component for metric '${metric}'.` }
-    if (!METRIC_KEY.test(metric)) return { ok: false, error: `Metric '${metric}' must be 1-64 characters of letters, digits, '.', '_', '-', '~'.` }
+    if (!componentId) return { ok: false, code: 'noComponent', params: { metric }, error: `Pick a component for metric '${metric}'.` }
+    if (!METRIC_KEY.test(metric)) return { ok: false, code: 'badMetric', params: { metric }, error: `Metric '${metric}' must be 1-64 characters of letters, digits, '.', '_', '-', '~'.` }
     const key = `${componentId.toLowerCase()}|${metric}`
     if (seen.has(key)) continue
     seen.add(key)
@@ -76,6 +84,6 @@ export function normalizeComponentTelemetryBindings(rows: ComponentTelemetryBind
     const unit = row.unit?.trim()
     bindings.push({ componentId, metric, ...(label ? { label } : {}), ...(unit ? { unit } : {}) })
   }
-  if (bindings.length > MAX_COMPONENT_TELEMETRY_BINDINGS) return { ok: false, error: `At most ${MAX_COMPONENT_TELEMETRY_BINDINGS} bindings per station.` }
+  if (bindings.length > MAX_COMPONENT_TELEMETRY_BINDINGS) return { ok: false, code: 'tooMany', params: { max: MAX_COMPONENT_TELEMETRY_BINDINGS }, error: `At most ${MAX_COMPONENT_TELEMETRY_BINDINGS} bindings per station.` }
   return { ok: true, bindings }
 }

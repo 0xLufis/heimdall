@@ -18,6 +18,11 @@ import { useStationTelemetry } from '~/composables/useStationTelemetry'
 import { computeOverlayPlacement } from '~/utils/telemetryOverlayPlacement'
 import { useComponentTelemetry } from '~/composables/useComponentTelemetry'
 import { componentTelemetryForNode, formatComponentValue } from '~/utils/componentTelemetry'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: mm
+const { t, tEnum } = useAppI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -294,7 +299,7 @@ const handleMouseLeave = () => {
     <div class="absolute top-3 left-3 flex flex-wrap items-center gap-2 z-10 pointer-events-none">
       <Badge variant="outline" class="bg-background/80 text-xs font-mono font-medium border-border/80 text-foreground px-2.5 py-1">
         <Box class="w-3.5 h-3.5 mr-1.5 text-cyan-400" />
-        3D Digital Twin
+        {{ t('machines.viewer.badge') }}
       </Badge>
 
       <Badge
@@ -302,7 +307,7 @@ const handleMouseLeave = () => {
         variant="secondary"
         class="bg-background/70 text-2xs font-mono text-muted-foreground px-2 py-0.5 border border-border/40"
       >
-        {{ availableNodeNames.length }} CAD Nodes
+        {{ t('machines.viewer.nodes', { count: availableNodeNames.length }) }}
       </Badge>
     </div>
 
@@ -312,7 +317,7 @@ const handleMouseLeave = () => {
         variant="ghost"
         size="icon-sm"
         class="h-7 w-7 text-muted-foreground hover:text-foreground"
-        title="Reset Camera (Isometric View)"
+        :title="t('machines.viewer.resetCamera')"
         @click="resetCamera"
       >
         <RotateCcw class="w-3.5 h-3.5" />
@@ -322,7 +327,7 @@ const handleMouseLeave = () => {
         variant="ghost"
         size="icon-sm"
         :class="['h-7 w-7', isWireframe ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:text-foreground']"
-        title="Toggle Wireframe Mode"
+        :title="t('machines.viewer.wireframe')"
         @click="toggleWireframe"
       >
         <Layers class="w-3.5 h-3.5" />
@@ -332,7 +337,7 @@ const handleMouseLeave = () => {
         variant="ghost"
         size="icon-sm"
         :class="['h-7 w-7', isStatusOverlayEnabled ? 'text-emerald-400 bg-emerald-500/10' : 'text-muted-foreground hover:text-foreground']"
-        title="Toggle Real-Time Maintenance Health Colors"
+        :title="t('machines.viewer.healthColors')"
         @click="toggleStatusOverlay"
       >
         <Activity class="w-3.5 h-3.5" />
@@ -342,7 +347,7 @@ const handleMouseLeave = () => {
         variant="ghost"
         size="icon-sm"
         :class="['h-7 w-7', show3dOverlays ? 'text-cyan-400 bg-cyan-500/10' : 'text-muted-foreground hover:text-foreground']"
-        title="Toggle 3D HUD Telemetry Overlays"
+        :title="t('machines.viewer.hud')"
         @click="show3dOverlays = !show3dOverlays"
       >
         <Radio class="w-3.5 h-3.5" :class="show3dOverlays ? 'text-cyan-400' : ''" />
@@ -374,7 +379,7 @@ const handleMouseLeave = () => {
                   ? 'border-amber-400 ring-1 ring-amber-400/40'
                   : 'border-slate-700/80 hover:border-cyan-500/60'
             ]"
-            :title="`Slot ${nodeName}: Click to focus in 3D & view details`"
+            :title="t('machines.viewer.slotTitle', { name: String(nodeName) })"
           >
             <span
               class="w-1.5 h-1.5 rounded-full shrink-0"
@@ -407,14 +412,14 @@ const handleMouseLeave = () => {
                 type="button"
                 @click.stop="expandedNode = null"
                 class="p-0.5 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition-colors"
-                title="Collapse"
+                :title="t('machines.viewer.collapse')"
               >
                 <RotateCcw class="size-3" />
               </button>
             </div>
 
             <div class="text-2xs text-slate-300 truncate">
-              {{ findComponentForNode(String(nodeName))?.displayName || findComponentForNode(String(nodeName))?.name || 'No component bound to this slot' }}
+              {{ findComponentForNode(String(nodeName))?.displayName || findComponentForNode(String(nodeName))?.name || t('machines.viewer.noComponent') }}
             </div>
 
             <!-- Metrics bound to this component (per-component telemetry) -->
@@ -423,7 +428,7 @@ const handleMouseLeave = () => {
                 v-for="v in nodeTelemetry(String(nodeName))!.values"
                 :key="v.metric"
                 class="bg-slate-900/80 p-1 rounded border border-cyan-900/60 text-2xs font-mono"
-                :title="v.timestamp ? `${v.metric} · ${v.source ?? ''} · ${v.timestamp}` : `${v.metric} · no value yet`"
+                :title="v.timestamp ? `${v.metric} · ${v.source ?? ''} · ${v.timestamp}` : t('machines.viewer.noValueYet', { metric: v.metric })"
               >
                 <span class="text-2xs text-slate-400 block font-sans truncate">{{ v.label || v.metric }}</span>
                 <span class="font-bold" :class="v.source === 'live' ? 'text-cyan-300' : 'text-slate-300'">{{ formatComponentValue(v) }}</span>
@@ -433,19 +438,19 @@ const handleMouseLeave = () => {
             <!-- Station-level live dynamics (telemetry is reported per station, not per CAD node) -->
             <div v-if="stationOscillation" class="grid grid-cols-2 gap-1.5 text-center">
               <div class="bg-slate-900/80 p-1 rounded border border-slate-800 text-2xs font-mono">
-                <span class="text-2xs text-slate-400 block font-sans">Station vibration</span>
+                <span class="text-2xs text-slate-400 block font-sans">{{ t('machines.viewer.stationVibration') }}</span>
                 <span
                   class="font-bold"
                   :class="stationOscillation.vibrationMmS !== null && stationOscillation.vibrationMmS > VIBRATION_ALERT_MM_S ? 'text-amber-300' : 'text-cyan-300'"
                 >{{ stationOscillation.vibrationMmS !== null ? stationOscillation.vibrationMmS.toFixed(2) : '—' }} mm/s</span>
               </div>
               <div class="bg-slate-900/80 p-1 rounded border border-slate-800 text-2xs font-mono">
-                <span class="text-2xs text-slate-400 block font-sans">Station temp.</span>
+                <span class="text-2xs text-slate-400 block font-sans">{{ t('machines.viewer.stationTemp') }}</span>
                 <span class="font-bold text-amber-300">{{ stationOscillation.temperatureC !== null ? stationOscillation.temperatureC.toFixed(1) : '—' }} °C</span>
               </div>
             </div>
             <div v-else class="hud-3d-no-telemetry text-2xs text-slate-400">
-              No live telemetry received for this station.
+              {{ t('machines.viewer.noTelemetry') }}
             </div>
 
             <div class="flex items-center justify-between gap-1 pt-0.5">
@@ -454,14 +459,14 @@ const handleMouseLeave = () => {
                 @click.stop="focusComponent(String(nodeName))"
                 class="flex-1 py-1 px-2 rounded bg-cyan-600/30 hover:bg-cyan-600/50 border border-cyan-500/40 text-2xs font-semibold text-cyan-200 transition-colors text-center"
               >
-                Focus 3D View
+                {{ t('machines.viewer.focus') }}
               </button>
               <button
                 type="button"
                 @click.stop="expandedNode = null"
                 class="py-1 px-2 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-2xs text-slate-300"
               >
-                Close
+                {{ t('common.actions.close') }}
               </button>
             </div>
           </div>
@@ -486,7 +491,7 @@ const handleMouseLeave = () => {
               : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
           ]"
         >
-          {{ activeSlotData.equipmentStatus }}
+          {{ tEnum('machines.equipmentStatus', activeSlotData.equipmentStatus) }}
         </Badge>
       </div>
 
@@ -495,7 +500,7 @@ const handleMouseLeave = () => {
       </div>
 
       <div class="flex items-center gap-2 text-2xs text-muted-foreground font-mono">
-        <span v-if="activeSlotData.serialNumber">S/N: {{ activeSlotData.serialNumber }}</span>
+        <span v-if="activeSlotData.serialNumber">{{ t('machines.viewer.serial', { serial: activeSlotData.serialNumber }) }}</span>
         <span v-if="activeSlotData.serialNumber && activeSlotData.technology">•</span>
         <span v-if="activeSlotData.technology">{{ activeSlotData.technology }}</span>
       </div>
@@ -503,7 +508,7 @@ const handleMouseLeave = () => {
 
     <!-- Bottom Right Controls Help Hint -->
     <div class="absolute bottom-3 right-3 text-2xs text-muted-foreground/60 font-mono pointer-events-none select-none bg-background/40 px-2 py-1 rounded border border-border/20">
-      Left Drag: Orbit • Right Drag: Pan • Scroll: Zoom • Click: Pick
+      {{ t('machines.viewer.controlsHint') }}
     </div>
 
     <!-- No model linked to this station -->
@@ -512,10 +517,10 @@ const handleMouseLeave = () => {
       class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/90 z-20 p-6 text-center"
     >
       <Box class="w-8 h-8 text-muted-foreground mb-2" />
-      <span class="text-sm font-semibold text-foreground mb-1">No 3D model linked to this station</span>
+      <span class="text-sm font-semibold text-foreground mb-1">{{ t('machines.viewer.noModel') }}</span>
       <span class="text-xs text-muted-foreground max-w-md">
-        Link a glTF model with "3D model link" below the viewer (endpoint managers; stored as the station's
-        <code class="font-mono text-foreground">model3dUrl</code>) or on one of its component CAD references.
+        {{ t('machines.viewer.noModelHintBefore') }}
+        <code class="font-mono text-foreground">{{ 'model3dUrl' }}</code>{{ t('machines.viewer.noModelHintAfter') }}
       </span>
     </div>
 
@@ -526,7 +531,7 @@ const handleMouseLeave = () => {
     >
       <Loader2 class="w-8 h-8 text-primary animate-spin mb-3" />
       <span class="text-xs font-mono text-muted-foreground">
-        Loading 3D Digital Twin Mesh... {{ loadProgress }}%
+        {{ t('machines.viewer.loading', { progress: loadProgress }) }}
       </span>
     </div>
 
@@ -536,11 +541,11 @@ const handleMouseLeave = () => {
       class="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/90 z-20 p-6 text-center"
     >
       <AlertCircle class="w-8 h-8 text-destructive mb-2" />
-      <span class="text-sm font-semibold text-destructive mb-1">Failed to Load CAD Model</span>
+      <span class="text-sm font-semibold text-destructive mb-1">{{ t('machines.viewer.loadFailed') }}</span>
       <span class="text-xs text-muted-foreground max-w-md mb-4">{{ error }}</span>
       <Button variant="outline" size="sm" @click="reloadModel(viewUrl)">
         <RotateCcw class="w-3.5 h-3.5 mr-1.5" />
-        Retry Load
+        {{ t('machines.viewer.retry') }}
       </Button>
     </div>
   </div>

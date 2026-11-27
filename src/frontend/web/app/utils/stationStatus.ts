@@ -1,7 +1,8 @@
 import type { StatusTone } from '~/components/common/StatusBadge.vue'
 import { currentAppLocale, translate } from '~/composables/useAppI18n'
 import { ticketIsOpen as sharedTicketIsOpen } from '../../shared/ticketStatus'
-import { POLICY_ROLES, ROLE_LABELS, roleSatisfies } from '../../shared/roles'
+import { POLICY_ROLES, roleSatisfies } from '../../shared/roles'
+import { localizedRoleLabel } from '~/utils/roleDisplay'
 
 /**
  * Words and tones for the states a station and a controller can be in (Vue-free, unit-tested), so
@@ -11,22 +12,25 @@ import { POLICY_ROLES, ROLE_LABELS, roleSatisfies } from '../../shared/roles'
 /** Lifecycle status of the machine record: active, maintenance, decommissioned, dismantled. */
 export function stationStatus(status: string | null | undefined): { label: string; tone: StatusTone } {
   const s = (status || 'active').trim().toLowerCase()
-  if (s === 'active') return { label: 'Active', tone: 'ok' }
-  if (s === 'maintenance') return { label: 'Maintenance', tone: 'warn' }
-  if (s === 'decommissioned') return { label: 'Decommissioned', tone: 'neutral' }
-  if (s === 'dismantled') return { label: 'Dismantled', tone: 'neutral' }
+  // The terminal's lifecycle words (`kiosk.station.lifecycle.*`), so every screen names a station state alike.
+  const label = (key: 'active' | 'maintenance' | 'decommissioned' | 'dismantled') => translate(currentAppLocale(), `kiosk.station.lifecycle.${key}`)
+  if (s === 'active') return { label: label('active'), tone: 'ok' }
+  if (s === 'maintenance') return { label: label('maintenance'), tone: 'warn' }
+  if (s === 'decommissioned') return { label: label('decommissioned'), tone: 'neutral' }
+  if (s === 'dismantled') return { label: label('dismantled'), tone: 'neutral' }
   return { label: s.charAt(0).toUpperCase() + s.slice(1), tone: 'neutral' }
 }
 
 /** State the station's PLC last reported (`StationTelemetryKpi.operationalStatus`). */
 export function operationalState(state: string | null | undefined): { label: string; tone: StatusTone } {
+  const label = (key: 'RUNNING' | 'IDLE' | 'WARNING' | 'FAULTED' | 'MAINTENANCE' | 'noSignal') => translate(currentAppLocale(), `machines.liveState.${key}`)
   switch ((state || '').trim().toUpperCase()) {
-    case 'RUNNING': return { label: 'Running', tone: 'ok' }
-    case 'IDLE': return { label: 'Idle', tone: 'info' }
-    case 'WARNING': return { label: 'Warning', tone: 'warn' }
-    case 'FAULTED': return { label: 'Faulted', tone: 'bad' }
-    case 'MAINTENANCE': return { label: 'Maintenance', tone: 'warn' }
-    default: return { label: 'No signal', tone: 'neutral' }
+    case 'RUNNING': return { label: label('RUNNING'), tone: 'ok' }
+    case 'IDLE': return { label: label('IDLE'), tone: 'info' }
+    case 'WARNING': return { label: label('WARNING'), tone: 'warn' }
+    case 'FAULTED': return { label: label('FAULTED'), tone: 'bad' }
+    case 'MAINTENANCE': return { label: label('MAINTENANCE'), tone: 'warn' }
+    default: return { label: label('noSignal'), tone: 'neutral' }
   }
 }
 
@@ -78,6 +82,9 @@ export function formatReading(value: number | null | undefined, digits = 1): str
 export interface StationStatusAction {
   /** The status `PUT /api/v1/Machine/{id}/status` is sent. */
   status: 'active' | 'maintenance' | 'inactive'
+  /** Which change this is (stable across languages, unlike `label`). */
+  kind: 'return-to-service' | 'end-maintenance' | 'set-maintenance' | 'reactivate' | 'set-inactive'
+  /** The button label in the current language. */
   label: string
   /** Null when the viewer's role may make the change; else the sentence naming who may. */
   refusal: string | null
@@ -85,9 +92,20 @@ export interface StationStatusAction {
 
 const RETIRED_STATION_STATUSES = new Set(['decommissioned', 'dismantled'])
 
-function rolesSentence(policy: 'MaintenanceOperations' | 'EndpointConfigManagement', purpose: string): string {
-  return `Requires one of these roles to ${purpose}: ${POLICY_ROLES[policy].map(role => ROLE_LABELS[role]).join(', ')}.`
+function rolesSentence(policy: 'MaintenanceOperations' | 'EndpointConfigManagement'): string {
+  const key = policy === 'MaintenanceOperations' ? 'machines.statusAction.requiresMaintenance' : 'machines.statusAction.requiresUse'
+  return translate(currentAppLocale(), key, { roles: POLICY_ROLES[policy].map(role => localizedRoleLabel(role)).join(', ') })
 }
+
+const ACTION_LABEL_KEYS: Record<StationStatusAction['kind'], string> = {
+  'return-to-service': 'machines.statusAction.returnToService',
+  'end-maintenance': 'machines.statusAction.endMaintenance',
+  'set-maintenance': 'machines.statusAction.setMaintenance',
+  'reactivate': 'machines.statusAction.reactivate',
+  'set-inactive': 'machines.statusAction.setInactive'
+}
+const action = (status: StationStatusAction['status'], kind: StationStatusAction['kind'], refusal: string | null): StationStatusAction =>
+  ({ status, kind, label: translate(currentAppLocale(), ACTION_LABEL_KEYS[kind]), refusal })
 
 /**
  * The status changes the station page offers for a station in `current`, each with the refusal for `role` (null when
@@ -97,13 +115,13 @@ function rolesSentence(policy: 'MaintenanceOperations' | 'EndpointConfigManageme
  */
 export function stationStatusActions(current: string | null | undefined, role: unknown): StationStatusAction[] {
   const s = (current || 'active').trim().toLowerCase()
-  const operate = roleSatisfies(role, 'MaintenanceOperations') ? null : rolesSentence('MaintenanceOperations', 'change the maintenance state')
-  const configure = roleSatisfies(role, 'EndpointConfigManagement') ? null : rolesSentence('EndpointConfigManagement', 'take a station out of use or back into use')
-  if (RETIRED_STATION_STATUSES.has(s)) return [{ status: 'active', label: 'Return to service', refusal: configure }]
+  const operate = roleSatisfies(role, 'MaintenanceOperations') ? null : rolesSentence('MaintenanceOperations')
+  const configure = roleSatisfies(role, 'EndpointConfigManagement') ? null : rolesSentence('EndpointConfigManagement')
+  if (RETIRED_STATION_STATUSES.has(s)) return [action('active', 'return-to-service', configure)]
   const actions: StationStatusAction[] = []
-  if (s === 'maintenance') actions.push({ status: 'active', label: 'End maintenance', refusal: operate })
-  else actions.push({ status: 'maintenance', label: 'Set to maintenance', refusal: operate })
-  if (s === 'inactive') actions.push({ status: 'active', label: 'Reactivate', refusal: operate })
-  else actions.push({ status: 'inactive', label: 'Set inactive', refusal: configure })
+  if (s === 'maintenance') actions.push(action('active', 'end-maintenance', operate))
+  else actions.push(action('maintenance', 'set-maintenance', operate))
+  if (s === 'inactive') actions.push(action('active', 'reactivate', operate))
+  else actions.push(action('inactive', 'set-inactive', configure))
   return actions
 }

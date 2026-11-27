@@ -27,5 +27,7 @@
     "board.ticketTitle"
   ],
 
-  "auth": []
+  "auth": [],
+
+  "machines": []
 }
