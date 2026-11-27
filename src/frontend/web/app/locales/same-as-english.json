@@ -10,7 +10,9 @@
 
   "tickets": [],
 
-  "inventory": [],
+  "inventory": [
+    "inspector.serial"
+  ],
 
   "kiosk": []
 }

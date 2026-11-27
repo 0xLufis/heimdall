@@ -1,1 +1,195 @@
-{}
+{
+  "stock": {
+    "serialized": "Sorozatszámos",
+    "depleted": "Elfogyott",
+    "low": "Alacsony",
+    "optimal": "Megfelelő",
+    "depletedCount": "Elfogyott ({count})",
+    "lowCount": "Alacsony ({count})",
+    "inStockCount": "Készleten ({count})"
+  },
+  "condition": {
+    "scrap": "Selejtezett",
+    "obsolete": "Elavult",
+    "donor": "Bontásra (alkatrészforrás)",
+    "broken": "Hibás / üzemen kívül",
+    "underRepair": "Javítás alatt",
+    "new": "Új",
+    "used": "Használt"
+  },
+  "table": {
+    "empty": "Nincs a feltételeknek megfelelő készlettétel.",
+    "identity": "Azonosító és típus",
+    "manufacturer": "Gyártó",
+    "location": "Tárolóhely",
+    "stockLevel": "Készletszint",
+    "unitValue": "Egységár",
+    "defaultManufacturer": "Gyári (OEM)",
+    "defaultLocation": "Központi raktár"
+  },
+  "category": {
+    "Hardware": "Hardver",
+    "Software": "Szoftver",
+    "hardware": "Hardver",
+    "software": "Szoftver",
+    "HardwareComponent": "Hardverelem",
+    "SoftwareAsset": "Szoftvereszköz"
+  },
+  "actions": {
+    "dispatch": "Alkatrész kiadása",
+    "auditHistory": "Eseménynapló",
+    "editItem": "Tétel szerkesztése",
+    "inspectItem": "Tétel megnyitása"
+  },
+  "conditionShort": {
+    "new": "ÚJ",
+    "used": "HASZNÁLT",
+    "donor": "BONTÁSRA",
+    "obsolete": "ELAVULT",
+    "scrap": "SELEJT"
+  },
+  "grid": {
+    "emptyTitle": "Nincs találat a készletben",
+    "emptyHint": "Módosítsd a keresést vagy a szűrőket.",
+    "qty": "Menny.: {count}",
+    "dispatchTitle": "Alkatrész kiadása vagy felhasználása állomáson",
+    "dispatch": "Kiadás",
+    "historyTitle": "Mozgások eseménynaplója",
+    "history": "Előzmények"
+  },
+  "page": {
+    "subtitle": "Berendezések, alkatrészek és pótalkatrész-készlet.",
+    "intake": "Tétel felvétele",
+    "quickDrawerTitle": "Gyorsfelvételi panel megnyitása",
+    "quickDrawer": "Gyorsfelvétel",
+    "machineImportTitle": "Egy gép alkatrészeinek importálása ChatGPT- vagy BOM-dokumentumból (előbb előnézet)",
+    "machineImport": "Gépimport",
+    "searchPlaceholder": "Keresés: azonosító, sorozatszám, tárolóhely…",
+    "placement": "Elhelyezés",
+    "placementInStock": "Készleten",
+    "placementInMachine": "Gépbe építve",
+    "placementAll": "Minden hely",
+    "allClasses": "Minden típus",
+    "viewTable": "Táblázatos nézet",
+    "viewGrid": "Kártyanézet",
+    "viewSchematic": "Cella fizikai vázlata",
+    "emptyNextStep": "Az első tételt a Tétel felvétele gombbal lehet felvenni (pótalkatrész, szerszám, vezérlő). Az állomásokba épített alkatrészek a Minden hely szűrővel láthatók.",
+    "showMore": "Továbbiak ({count} még nem látható)",
+    "noOrganisation": "A fiók nem tartozik szervezethez, így nem vehető fel készlettétel.",
+    "notSaved": "Az alkatrész mentése nem sikerült.",
+    "imported": "Importálva ({machine}): {created} új, {updated} frissített, {unchanged} változatlan alkatrész.",
+    "theMachine": "gép"
+  },
+  "rollup": {
+    "all": "Összes tétel",
+    "optimal": "Megfelelő készlet",
+    "low": "Alacsony készlet",
+    "depleted": "Elfogyott",
+    "serialized": "Sorozatszámos tételek",
+    "bulk": "Fogyóanyagok"
+  },
+  "tabs": {
+    "registry": "Alkatrész-nyilvántartás",
+    "templates": "Tételsablonok",
+    "provisioning": "Kiadás",
+    "policy": "Pótalkatrész-szabályok és SLA"
+  },
+  "audit": {
+    "conditionNote": "Állapot: {condition}"
+  },
+  "auditAction": {
+    "log_part": "Felvétel",
+    "bulk_log": "Tömeges felvétel",
+    "use_part": "Felhasználás",
+    "serialize_on_use": "Sorozatszámozás felhasználáskor",
+    "condition_update": "Állapotváltozás",
+    "operational_state_update": "Üzemállapot-változás",
+    "resell_price_update": "Eladási ár módosítása",
+    "relocate": "Áthelyezés",
+    "scrap": "Selejtezés",
+    "policy_update": "Szabálymódosítás",
+    "restock": "Feltöltés",
+    "stock_adjust": "Készletkorrekció"
+  },
+  "tracking": {
+    "serialized": "sorozatszámos",
+    "bulk": "mennyiségi"
+  },
+  "operationalState": {
+    "working": "Működik",
+    "degraded": "Korlátozott",
+    "failed": "Meghibásodott",
+    "broken": "Hibás",
+    "in_service": "Javítás alatt"
+  },
+  "conditionGrade": {
+    "new": "Új",
+    "used": "Használt",
+    "donor": "Bontásra",
+    "obsolete": "Elavult",
+    "scrap": "Selejt"
+  },
+  "inspector": {
+    "defaultReason": "Csere megelőző karbantartás keretében",
+    "dispatchedToast": "Kiadva: {count} db {part} → {target}",
+    "dispatchFailed": "Az alkatrész kiadása nem sikerült.",
+    "updatedToast": "Beállítások mentve: {part}",
+    "saveFailed": "A beállítások mentése nem sikerült.",
+    "auditFailed": "A tétel eseménynaplója nem tölthető be.",
+    "serial": "SN: {serial}",
+    "openRecord": "Teljes adatlap megnyitása",
+    "close": "Panel bezárása",
+    "tabSpecs": "Adatok",
+    "tabEdit": "Gyors szerkesztés",
+    "tabAudit": "Napló",
+    "inStock": "Készleten",
+    "units": {
+      "other": "db"
+    },
+    "thresholdMin": "Minimum: {count}",
+    "unitValuation": "Egységérték",
+    "costBasis": "Beszerzési ár: {price}",
+    "locationHeading": "Fizikai hely és állomás",
+    "slot": "Raktár / rekesz:",
+    "station": "Hozzárendelt állomás:",
+    "unassigned": "Nincs állomáshoz rendelve (tartalék)",
+    "specsHeading": "Műszaki adatok",
+    "classification": "Típus",
+    "tracking": "Nyilvántartás módja",
+    "operationalState": "Üzemállapot",
+    "owner": "Tulajdonos részleg",
+    "defaultOwner": "Gyártás",
+    "lastSync": "Utolsó módosítás",
+    "modify": "Beállítások módosítása",
+    "dispatchHeading": "Kiadás a gyártótérre",
+    "dispatchHint": "A mennyiség azonnal lekerül a raktárkészletről, és a kijelölt cellához vagy munkalaphoz kerül.",
+    "dispatchQty": "Kiadott mennyiség (max.: {max})",
+    "toConsume": {
+      "other": "db felhasználása"
+    },
+    "costCenter": "Költséghely",
+    "cc1": "1. sor – előszerelő cella (CC-PROD-01)",
+    "cc2": "2. sor – csavarozás és rögzítés (CC-PROD-02)",
+    "cc3": "Sorleállás miatti sürgős karbantartás (CC-MAINT-99)",
+    "cc4": "Mérnökség és szerszámkalibrálás (CC-TOOL-04)",
+    "targetStation": "Célállomás (nem kötelező)",
+    "genericPool": "Általános tartalékkészlet",
+    "justification": "Indoklás / munkalap megjegyzés",
+    "justificationPlaceholder": "pl. törött orsócsapágy cseréje a 2. műszakban",
+    "dispatched": "Kiadva",
+    "confirmDispatch": "Kiadás megerősítése",
+    "storageBin": "Tárolóhely / rekesz",
+    "storageBinPlaceholder": "pl. Központi raktár / 4B rekesz",
+    "minThreshold": "Minimális készlet riasztási szintje",
+    "resellOverride": "Becsült eladási érték felülírása (EUR)",
+    "conditionGrade": "Állapot",
+    "auditHeading": "Rögzített életciklus-események",
+    "events": {
+      "other": "{count} esemény"
+    },
+    "auditEmpty": "Ehhez a tételhez még nincs rögzített esemény.",
+    "quantityShift": "Mennyiség: {from} → {to}",
+    "by": "Rögzítette: {name}",
+    "operator": "operátor"
+  }
+}

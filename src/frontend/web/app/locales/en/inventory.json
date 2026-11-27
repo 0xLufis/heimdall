@@ -1,1 +1,198 @@
-{}
+{
+  "stock": {
+    "serialized": "Serialized",
+    "depleted": "Depleted",
+    "low": "Low",
+    "optimal": "Optimal",
+    "depletedCount": "Depleted ({count})",
+    "lowCount": "Low ({count})",
+    "inStockCount": "In Stock ({count})"
+  },
+  "condition": {
+    "scrap": "Scrapped",
+    "obsolete": "Obsolete",
+    "donor": "Donor (parts source)",
+    "broken": "Broken / decommissioned",
+    "underRepair": "Under repair",
+    "new": "New",
+    "used": "Used"
+  },
+  "table": {
+    "empty": "No inventory items match the current criteria.",
+    "identity": "Asset Identity & Class",
+    "manufacturer": "Manufacturer",
+    "location": "Location / Storage",
+    "stockLevel": "Stock Level",
+    "unitValue": "Unit Value",
+    "defaultManufacturer": "OEM Standard",
+    "defaultLocation": "Warehouse Central"
+  },
+  "category": {
+    "Hardware": "Hardware",
+    "Software": "Software",
+    "hardware": "Hardware",
+    "software": "Software",
+    "HardwareComponent": "Hardware component",
+    "SoftwareAsset": "Software asset"
+  },
+  "actions": {
+    "dispatch": "Dispatch part",
+    "auditHistory": "Audit history",
+    "editItem": "Edit item",
+    "inspectItem": "Inspect item"
+  },
+  "conditionShort": {
+    "new": "NEW",
+    "used": "USED",
+    "donor": "DONOR",
+    "obsolete": "OBSOLETE",
+    "scrap": "SCRAP"
+  },
+  "grid": {
+    "emptyTitle": "No inventory items matched",
+    "emptyHint": "Try modifying the search term or adjusting filter tags.",
+    "qty": "Qty: {count}",
+    "dispatchTitle": "Dispatch or use part on station",
+    "dispatch": "Dispatch",
+    "historyTitle": "View movement audit history",
+    "history": "History"
+  },
+  "page": {
+    "subtitle": "Equipment, components and spare-part stock.",
+    "intake": "Ingest & Intake Asset",
+    "quickDrawerTitle": "Open in-page quick intake drawer",
+    "quickDrawer": "Quick Drawer",
+    "machineImportTitle": "Import a machine's parts from a ChatGPT / BOM document (preview first)",
+    "machineImport": "Machine Import",
+    "searchPlaceholder": "Search part ID, serial number, storage crib location...",
+    "placement": "Placement",
+    "placementInStock": "In Stock",
+    "placementInMachine": "In Machine",
+    "placementAll": "All Locations",
+    "allClasses": "All Classes",
+    "viewTable": "Dense Table View",
+    "viewGrid": "Card Grid View",
+    "viewSchematic": "Physical Cell Schematic",
+    "emptyNextStep": "Take in the first part with Ingest & Intake Asset (spare parts, tools, controllers). Parts installed in stations are listed under the All placement.",
+    "showMore": "Show more ({count} not shown)",
+    "noOrganisation": "Your account has no organisation; inventory items cannot be created for it.",
+    "notSaved": "The part was not saved.",
+    "imported": "Imported into {machine}: {created} new, {updated} updated, {unchanged} unchanged parts.",
+    "theMachine": "the machine"
+  },
+  "rollup": {
+    "all": "All Units",
+    "optimal": "Optimal Stock",
+    "low": "Low Stock Alert",
+    "depleted": "Critical Depleted",
+    "serialized": "Serialized Equipment",
+    "bulk": "Bulk Consumables"
+  },
+  "tabs": {
+    "registry": "Parts & Asset Registry",
+    "templates": "Blueprint Templates",
+    "provisioning": "Provisioning Station",
+    "policy": "Spares Policy & SLA"
+  },
+  "audit": {
+    "conditionNote": "Condition: {condition}"
+  },
+  "auditAction": {
+    "log_part": "Logged",
+    "bulk_log": "Bulk logged",
+    "use_part": "Used",
+    "serialize_on_use": "Serialized on use",
+    "condition_update": "Condition changed",
+    "operational_state_update": "State changed",
+    "resell_price_update": "Resell price changed",
+    "relocate": "Relocated",
+    "scrap": "Scrapped",
+    "policy_update": "Policy changed",
+    "restock": "Restocked",
+    "stock_adjust": "Stock adjusted"
+  },
+  "tracking": {
+    "serialized": "serialized",
+    "bulk": "bulk"
+  },
+  "operationalState": {
+    "working": "Working",
+    "degraded": "Degraded",
+    "failed": "Failed",
+    "broken": "Broken",
+    "in_service": "Under repair"
+  },
+  "conditionGrade": {
+    "new": "New",
+    "used": "Used",
+    "donor": "Donor",
+    "obsolete": "Obsolete",
+    "scrap": "Scrap"
+  },
+  "inspector": {
+    "defaultReason": "Preventive Maintenance replacement",
+    "dispatchedToast": "Dispatched {count}x {part} to {target}",
+    "dispatchFailed": "Failed to dispatch part.",
+    "updatedToast": "Updated settings for {part}",
+    "saveFailed": "Failed to save component settings.",
+    "auditFailed": "Unable to retrieve audit history for this item.",
+    "serial": "SN: {serial}",
+    "openRecord": "Open full asset record",
+    "close": "Close inspector",
+    "tabSpecs": "Specs",
+    "tabEdit": "Quick Edit",
+    "tabAudit": "Audit Log",
+    "inStock": "In-Stock Stock",
+    "units": {
+      "one": "unit",
+      "other": "units"
+    },
+    "thresholdMin": "Threshold Min: {count}",
+    "unitValuation": "Unit Valuation",
+    "costBasis": "Cost Basis: {price}",
+    "locationHeading": "Physical Location & Cell Binding",
+    "slot": "Warehouse Crib / Slot:",
+    "station": "Assigned Station Cell:",
+    "unassigned": "Unassigned Spares Stock",
+    "specsHeading": "Hardware Architecture Specs",
+    "classification": "Classification",
+    "tracking": "Tracking Paradigm",
+    "operationalState": "Operational State",
+    "owner": "Owner Department",
+    "defaultOwner": "Manufacturing Operations",
+    "lastSync": "Last Recorded Sync",
+    "modify": "Modify Settings",
+    "dispatchHeading": "Direct Shopfloor Dispatch",
+    "dispatchHint": "Deduct quantity immediately from warehouse crib and assign to designated cell or work order.",
+    "dispatchQty": "Dispatch Quantity (Max: {max})",
+    "toConsume": {
+      "one": "unit to consume",
+      "other": "units to consume"
+    },
+    "costCenter": "Target Cost Center / Accounting Unit",
+    "cc1": "Line 1 - Pre-Assembly Cell (CC-PROD-01)",
+    "cc2": "Line 2 - Screwing & Fastening (CC-PROD-02)",
+    "cc3": "Emergency Line-Stop Maintenance (CC-MAINT-99)",
+    "cc4": "Engineering & Tooling Calibration (CC-TOOL-04)",
+    "targetStation": "Target Machine Station (Optional)",
+    "genericPool": "Generic Floor Spares Pool",
+    "justification": "Justification / Work Order Note",
+    "justificationPlaceholder": "e.g. Broken spindle bearing replacement on shift 2",
+    "dispatched": "Dispatched Successfully!",
+    "confirmDispatch": "Confirm Dispatch Allocation",
+    "storageBin": "Storage Location Bin / Crib",
+    "storageBinPlaceholder": "e.g. Warehouse Central / Bin 4B",
+    "minThreshold": "Effective Minimum Stock Alert Threshold",
+    "resellOverride": "Estimated Resell / Fair Value Override (EUR)",
+    "conditionGrade": "Condition Grade",
+    "auditHeading": "Recorded Lifecycle Transactions",
+    "events": {
+      "one": "{count} event",
+      "other": "{count} events"
+    },
+    "auditEmpty": "No transaction history logged for this component yet.",
+    "quantityShift": "Quantity shifted from {from} to {to}",
+    "by": "By: {name}",
+    "operator": "Operator"
+  }
+}

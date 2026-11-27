@@ -1,4 +1,5 @@
 import type { InventoryAuditLog, PartAuditRecord } from '~/types/inventory'
+import { currentAppLocale, enumText, translate } from '~/composables/useAppI18n'
 
 /**
  * A usage-ledger row (backend `InventoryUsageRecord`, mapped by the BFF to `PartAuditRecord`) as the
@@ -9,7 +10,9 @@ export function ledgerRowToAuditLog(r: PartAuditRecord): InventoryAuditLog {
   const delta = typeof r.quantityDelta === 'number' ? r.quantityDelta : undefined
   const cc = r.costCenter
   const costCenter = cc ? [cc.prodLine, cc.project, cc.department].filter(Boolean).join(' / ') : ''
-  const condition = typeof r.newState?.condition === 'string' ? `Condition: ${r.newState.condition}` : ''
+  const condition = typeof r.newState?.condition === 'string'
+    ? translate(currentAppLocale(), 'inventory.audit.conditionNote', { condition: enumText('inventory.condition', r.newState.condition) })
+    : ''
   return {
     id: r.id,
     action: r.action,
