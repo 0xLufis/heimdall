@@ -24,6 +24,8 @@ import {
   QrCode
 } from 'lucide-vue-next'
 import TerminalAckModal from '~/components/terminal/TerminalAckModal.vue'
+import LanguageSwitcher from '~/components/common/LanguageSwitcher.vue'
+import { useAppI18n, type MessageKey } from '~/composables/useAppI18n'
 import TerminalQrCard from '~/components/terminal/TerminalQrCard.vue'
 import TerminalTicketDetail from '~/components/terminal/TerminalTicketDetail.vue'
 import type { TerminalTicket } from '~/utils/terminalTicketView'
@@ -46,6 +48,12 @@ import {
 definePageMeta({
   layout: false
 })
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: PLC, ID, ms, mm, rpm, RMS
+// The kiosk often runs without a signed-in user: its own language switch is in the header (LanguageSwitcher kiosk).
+// What the dispatch sends (preset title, description, category, priority) stays English: it is stored on the ticket.
+const { t, tEnum } = useAppI18n()
 
 const route = useRoute()
 const router = useRouter()
@@ -163,14 +171,14 @@ const isOverlay = computed(() => resolveTerminalLayout(route.query.overlay, view
 const OVERLAY_BOUNDS_KEY = 'heimdall_terminal_overlay_bounds'
 const canCollapse = ref(false)
 
-const stationTitle = computed(() => machineData.value?.displayName || machineData.value?.name || 'Production Station')
+const stationTitle = computed(() => machineData.value?.displayName || machineData.value?.name || t('kiosk.station.fallbackTitle'))
 /** The station's lifecycle status as the BFF reports it; null when unknown (never assumed active). */
 const stationStatus = computed<string | null>(() => {
   const status = machineData.value?.status
   return typeof status === 'string' && status.trim() ? status.trim().toLowerCase() : null
 })
 const stationStatusLabel = computed(() =>
-  stationStatus.value ? stationStatus.value.charAt(0).toUpperCase() + stationStatus.value.slice(1) : 'No data'
+  stationStatus.value ? tEnum('kiosk.station.lifecycle', stationStatus.value) : t('kiosk.station.noData')
 )
 const stationDotClass = computed(() =>
   stationStatus.value === 'active' ? 'bg-emerald-400' : stationStatus.value === 'maintenance' ? 'bg-amber-400' : 'bg-slate-500'
@@ -184,9 +192,9 @@ const controllerHostname = computed<string | null>(() =>
  * stream delivers. Never a fixed "LINK OK".
  */
 const linkStatus = computed<{ label: string; tone: 'ok' | 'bad' | 'neutral' }>(() => {
-  if (lastPollOk.value === null) return { label: 'CONNECTING', tone: 'neutral' }
-  if (!lastPollOk.value) return { label: 'LINK LOST', tone: 'bad' }
-  return { label: stream.signalState.value === 'live' ? 'LINK OK · LIVE' : 'LINK OK', tone: 'ok' }
+  if (lastPollOk.value === null) return { label: t('kiosk.link.connecting'), tone: 'neutral' }
+  if (!lastPollOk.value) return { label: t('kiosk.link.lost'), tone: 'bad' }
+  return { label: stream.signalState.value === 'live' ? t('kiosk.link.okLive') : t('kiosk.link.ok'), tone: 'ok' }
 })
 /**
  * Polls fail after the station was shown (backend down, 404, 5xx, 429): the screen keeps the last data,
@@ -200,7 +208,14 @@ const linkClass = computed(() => linkStatus.value.tone === 'ok'
   ? 'text-emerald-400 bg-emerald-950/30 border-emerald-500/30'
   : linkStatus.value.tone === 'bad' ? 'text-red-300 bg-red-950/40 border-red-500/50' : 'text-slate-400 bg-slate-900 border-slate-700')
 const dispatchLabel = computed(() =>
-  submitting.value ? 'Dispatching ticket...' : selectedPreset.value ? `Dispatch ${selectedPreset.value.code}` : 'Select a fault first'
+  submitting.value
+    ? t('kiosk.report.dispatching')
+    : selectedPreset.value ? t('kiosk.report.dispatchCode', { code: selectedPreset.value.code }) : t('kiosk.report.selectFirst')
+)
+const fullDispatchLabel = computed(() =>
+  submitting.value
+    ? t('kiosk.report.fullDispatching')
+    : selectedPreset.value ? t('kiosk.report.fullDispatch', { code: selectedPreset.value.code }) : t('kiosk.report.fullSelect')
 )
 
 useHead({
@@ -327,6 +342,12 @@ const faultPresets: FaultPreset[] = [
   }
 ]
 
+/** A preset's label or description on screen, in the app's language (the English text is what the ticket stores). */
+const presetText = (preset: FaultPreset, part: 'label' | 'description') => t(`kiosk.faults.${preset.code}.${part}` as MessageKey)
+const presetCategory = (preset: FaultPreset) => tEnum('kiosk.faults.category', preset.category)
+const priorityLabel = (priority: string | null | undefined) => tEnum('tickets.priority', priority)
+const statusLabel = (status: string | null | undefined) => tEnum('tickets.status', status)
+
 // Click 1 selection
 const selectedPreset = ref<FaultPreset | null>(null)
 const customNote = ref('')
@@ -447,7 +468,7 @@ async function fetchTerminalData(byUser = false, force = false) {
   } catch (err) {
     if (seq !== pollSeq || disposed) return
     const failure = timedOut
-      ? { message: `The server did not answer within ${POLL_TIMEOUT_MS / 1000} s.`, notAssigned: false }
+      ? { message: t('kiosk.connection.timeout', { seconds: POLL_TIMEOUT_MS / 1000 }), notAssigned: false }
       : describeTerminalLoadError(err, machineData.value?.customIdentifier || machineId.value)
     lastPollOk.value = false
     authError.value = failure.message
@@ -544,8 +565,8 @@ async function submitIssue() {
     // Idempotency-Key (kept until it succeeds), so it cannot create a second ticket.
     const mayExist = status === undefined || (err?.data?.data as { mayHaveBeenCreated?: unknown } | undefined)?.mayHaveBeenCreated === true
     const msg = status === undefined
-      ? 'No answer from the server; the ticket may have been created. Check the station\'s ticket list before dispatching again.'
-      : err?.statusMessage || err?.data?.message || err?.message || 'Failed to dispatch ticket. Please inform station lead.'
+      ? t('kiosk.report.noAnswer')
+      : err?.statusMessage || err?.data?.message || err?.message || t('kiosk.report.failed')
     dispatchError.value = msg
     if (mayExist) {
       toast.warning(msg)
@@ -628,8 +649,8 @@ onUnmounted(() => {
           v-if="devBypass"
           data-testid="terminal-dev-bypass"
           class="inline-block mt-0.5 px-1.5 py-px rounded border border-amber-500/50 bg-amber-500/10 text-amber-300 text-2xs font-bold"
-          title="The terminal BFF runs with the development bypass: this terminal is not authenticated."
-        >dev mode — no authentication</span>
+          :title="t('kiosk.header.devBypassTitle')"
+        >{{ t('kiosk.header.devBypass') }}</span>
       </div>
       <div class="shrink-0 text-lg font-semibold font-mono tabular-nums text-cyan-400">{{ currentTime || '00:00:00' }}</div>
       <button
@@ -639,18 +660,19 @@ onUnmounted(() => {
         class="shrink-0 w-12 h-12 rounded-lg border flex items-center justify-center cursor-pointer"
         :class="showStationQr ? 'bg-cyan-500/20 border-cyan-400 text-cyan-100' : 'bg-slate-800 border-slate-700 text-slate-100'"
         :aria-pressed="showStationQr"
-        aria-label="Show the station QR code"
-        title="Show the station QR code"
+        :aria-label="t('kiosk.header.showQrLabel')"
+        :title="t('kiosk.header.showQrLabel')"
         @click="toggleStationQr"
       >
         <QrCode class="w-6 h-6" />
       </button>
+      <LanguageSwitcher variant="kiosk" />
       <button
         type="button"
         data-testid="terminal-expand"
         class="shrink-0 w-12 h-12 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 flex items-center justify-center cursor-pointer"
-        aria-label="Expand to the full terminal view"
-        title="Expand to the full terminal view"
+        :aria-label="t('kiosk.header.expand')"
+        :title="t('kiosk.header.expand')"
         @click="expandToFullView"
       >
         <Maximize2 class="w-6 h-6" />
@@ -662,11 +684,11 @@ onUnmounted(() => {
       <div class="flex items-center gap-3">
         <Lock class="w-6 h-6 shrink-0 text-amber-400" />
         <div>
-          <h2 class="text-lg font-bold text-white leading-tight">Pair this terminal</h2>
-          <p class="text-xs text-slate-400">Enter the workstation token of this station.</p>
+          <h2 class="text-lg font-bold text-white leading-tight">{{ t('kiosk.pairing.title') }}</h2>
+          <p class="text-xs text-slate-400">{{ t('kiosk.pairing.hint') }}</p>
         </div>
       </div>
-      <label for="terminal-token-overlay" class="text-xs font-medium text-slate-400">Workstation Token</label>
+      <label for="terminal-token-overlay" class="text-xs font-medium text-slate-400">{{ t('kiosk.pairing.tokenLabel') }}</label>
       <input
         id="terminal-token-overlay"
         v-model="pairingInput"
@@ -676,7 +698,7 @@ onUnmounted(() => {
         autocapitalize="off"
         spellcheck="false"
         enterkeyhint="go"
-        placeholder="Workstation token"
+        :placeholder="t('kiosk.pairing.tokenPlaceholder')"
         class="w-full h-14 bg-slate-900 border border-slate-700 rounded-lg px-4 text-lg text-white font-mono focus:outline-none focus:border-cyan-500"
         @keyup.enter="handlePairTerminal"
       />
@@ -687,7 +709,7 @@ onUnmounted(() => {
         @click="handlePairTerminal"
       >
         <Check class="w-5 h-5" />
-        <span>Authenticate & Bind Station</span>
+        <span>{{ t('kiosk.pairing.submit') }}</span>
       </button>
     </div>
 
@@ -699,8 +721,8 @@ onUnmounted(() => {
           data-testid="terminal-connection-lost"
           class="p-3 bg-red-950/80 border border-red-500/60 rounded-lg text-red-200 text-sm"
         >
-          <div class="font-bold">Data from {{ lastDataTime }}, connection lost</div>
-          <div class="text-xs font-mono text-red-300/90">{{ authError || 'Unable to load machine terminal data.' }} Retrying automatically…</div>
+          <div class="font-bold">{{ t('kiosk.connection.lostAt', { time: lastDataTime }) }}</div>
+          <div class="text-xs font-mono text-red-300/90">{{ authError || t('kiosk.connection.loadFailed') }} {{ t('kiosk.connection.retrying') }}</div>
         </div>
 
         <TerminalQrCard
@@ -719,7 +741,7 @@ onUnmounted(() => {
 
         <div v-if="dispatchError" class="p-3 bg-rose-950/80 border border-rose-500/50 rounded-lg flex items-center justify-between gap-3 text-rose-300 text-sm">
           <span class="min-w-0">{{ dispatchError }}</span>
-          <button type="button" class="shrink-0 h-10 px-3 rounded-lg border border-rose-500/50 text-rose-200 text-xs font-bold cursor-pointer" @click="dispatchError = ''">Dismiss</button>
+          <button type="button" class="shrink-0 h-10 px-3 rounded-lg border border-rose-500/50 text-rose-200 text-xs font-bold cursor-pointer" @click="dispatchError = ''">{{ t('kiosk.report.dismiss') }}</button>
         </div>
 
         <!-- Key values: the station's real readings, "No data" until reported -->
@@ -730,25 +752,25 @@ onUnmounted(() => {
         >{{ telemetryFreshness.text }}</div>
         <div class="grid grid-cols-4 gap-2" :class="{ 'opacity-60': telemetryFreshness.stale }">
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-2 min-w-0">
-            <div class="text-2xs font-bold text-slate-400">PLC</div>
+            <div class="text-2xs font-bold text-slate-400">{{ t('kiosk.telemetry.plc') }}</div>
             <div class="text-sm font-semibold font-mono truncate" :class="telemetryStateClass" data-testid="terminal-telemetry-state">{{ telemetryState.label }}</div>
           </div>
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-2 min-w-0">
-            <div class="text-2xs font-bold text-slate-400">Cycle ms</div>
+            <div class="text-2xs font-bold text-slate-400">{{ t('kiosk.telemetry.cycleShort') }}</div>
             <div class="text-sm font-semibold font-mono truncate" :class="terminalValueClass(liveTelemetry.cycleTimeMs, 'text-cyan-400')" data-testid="terminal-telemetry-cycle">{{ formatTelemetryValue(liveTelemetry.cycleTimeMs, 1) }}</div>
           </div>
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-2 min-w-0">
-            <div class="text-2xs font-bold text-slate-400">Temp °C</div>
+            <div class="text-2xs font-bold text-slate-400">{{ t('kiosk.telemetry.temperatureShort') }}</div>
             <div class="text-sm font-semibold font-mono truncate" :class="terminalValueClass(liveTelemetry.temperatureC, 'text-orange-400')" data-testid="terminal-telemetry-temperature">{{ formatTelemetryValue(liveTelemetry.temperatureC, 1) }}</div>
           </div>
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-2 min-w-0">
-            <div class="text-2xs font-bold text-slate-400">Vib mm/s</div>
+            <div class="text-2xs font-bold text-slate-400">{{ t('kiosk.telemetry.vibrationShort') }}</div>
             <div class="text-sm font-semibold font-mono truncate" :class="terminalValueClass(liveTelemetry.vibrationMmS, 'text-yellow-400')" data-testid="terminal-telemetry-vibration">{{ formatTelemetryValue(liveTelemetry.vibrationMmS, 2) }}</div>
           </div>
         </div>
 
         <!-- Click 1: fault preset -->
-        <div class="text-xs font-bold text-slate-400">1 &bull; Select fault</div>
+        <div class="text-xs font-bold text-slate-400">{{ t('kiosk.report.selectFault') }}</div>
         <div class="grid grid-cols-2 gap-2">
           <button
             v-for="preset in faultPresets"
@@ -765,7 +787,7 @@ onUnmounted(() => {
               <component :is="preset.icon" class="w-5 h-5" />
               <span class="text-2xs font-mono font-bold px-1.5 py-0.5 rounded bg-black/40">{{ preset.code }}</span>
             </div>
-            <div class="text-sm font-semibold leading-tight text-white">{{ preset.label }}</div>
+            <div class="text-sm font-semibold leading-tight text-white">{{ presetText(preset, 'label') }}</div>
             <div v-if="selectedPreset?.code === preset.code" class="absolute -top-1.5 -right-1.5 w-6 h-6 bg-cyan-500 rounded-full flex items-center justify-center text-slate-950">
               <Check class="w-4 h-4 stroke-[3]" />
             </div>
@@ -778,14 +800,14 @@ onUnmounted(() => {
           :class="isLineStopOverride ? 'bg-red-950 border-red-500 text-red-400' : 'bg-slate-900 border-slate-700 text-slate-300'"
           @click="toggleLineStop"
         >
-          Line Stop: {{ isLineStopOverride ? 'HALTED (YES)' : 'NO' }}
+          {{ isLineStopOverride ? t('kiosk.report.lineStopYes') : t('kiosk.report.lineStopNo') }}
         </button>
         <input
           v-model="customNote"
           type="text"
           inputmode="text"
           enterkeyhint="done"
-          placeholder="Optional operator note..."
+          :placeholder="t('kiosk.report.noteCompact')"
           class="w-full h-12 bg-slate-900 border border-slate-700 rounded-lg px-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
         />
 
@@ -799,22 +821,22 @@ onUnmounted(() => {
             @close="closeTicket"
           />
           <template v-else>
-            <div class="text-xs font-bold text-slate-400 mb-2" data-testid="terminal-active-count">Active Dispatches ({{ openTickets.length }})</div>
-            <div v-if="openTickets.length === 0" class="text-xs text-slate-500 font-mono">No active tickets for this station.</div>
+            <div class="text-xs font-bold text-slate-400 mb-2" data-testid="terminal-active-count">{{ t('kiosk.tickets.activeCompact', { count: openTickets.length }) }}</div>
+            <div v-if="openTickets.length === 0" class="text-xs text-slate-500 font-mono">{{ t('kiosk.tickets.none') }}</div>
             <button
-              v-for="t in openTickets.slice(0, 3)"
-              :key="t.id"
+              v-for="ticket in openTickets.slice(0, 3)"
+              :key="ticket.id"
               type="button"
               data-testid="terminal-ticket-row"
               class="w-full text-left flex items-center justify-between gap-2 py-2 border-t border-slate-800 first:border-t-0 cursor-pointer active:bg-slate-800/60"
-              :aria-label="`Open ticket ${t.ticketNumber} (read-only)`"
-              @click="openTicket(t)"
+              :aria-label="t('kiosk.tickets.openTicket', { number: ticket.ticketNumber })"
+              @click="openTicket(ticket)"
             >
               <div class="min-w-0">
-                <div class="text-xs font-mono font-bold text-cyan-400">{{ t.ticketNumber }}</div>
-                <div class="text-xs text-slate-300 truncate">{{ t.title }}</div>
+                <div class="text-xs font-mono font-bold text-cyan-400">{{ ticket.ticketNumber }}</div>
+                <div class="text-xs text-slate-300 truncate">{{ ticket.title }}</div>
               </div>
-              <span class="shrink-0 text-2xs font-mono font-semibold px-2 py-1 rounded bg-slate-800 text-slate-300">{{ t.status }}</span>
+              <span class="shrink-0 text-2xs font-mono font-semibold px-2 py-1 rounded bg-slate-800 text-slate-300">{{ statusLabel(ticket.status) }}</span>
             </button>
           </template>
         </div>
@@ -840,13 +862,13 @@ onUnmounted(() => {
 
     <!-- Load failure that is not about credentials (station not found, backend unavailable): keeps polling -->
     <div v-else-if="!isAuthenticated && !needsPairing && !loading" data-testid="terminal-load-error" class="flex-1 flex flex-col items-center justify-center gap-2 p-4 text-center">
-      <p class="text-sm font-mono text-red-400">{{ authError || 'Unable to load machine terminal data.' }}</p>
-      <p class="text-xs text-slate-500">Retrying automatically…</p>
+      <p class="text-sm font-mono text-red-400">{{ authError || t('kiosk.connection.loadFailed') }}</p>
+      <p class="text-xs text-slate-500">{{ t('kiosk.connection.retrying') }}</p>
     </div>
 
     <!-- First load still running (also the server-rendered page): no station panel with empty values yet -->
     <div v-else data-testid="terminal-loading" class="flex-1 flex items-center justify-center p-4 text-sm font-mono text-slate-400">
-      Loading station…
+      {{ t('kiosk.connection.loading') }}
     </div>
   </div>
 
@@ -859,17 +881,17 @@ onUnmounted(() => {
         <div>
           <div class="flex items-center gap-2">
             <span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-800 text-cyan-400 border border-slate-700">
-              Station Terminal
+              {{ t('kiosk.header.stationTerminal') }}
             </span>
             <span class="text-xs text-slate-400 font-mono">
-              ID: {{ machineData?.customIdentifier || machineId }}
+              {{ t('kiosk.header.id', { id: machineData?.customIdentifier || machineId }) }}
             </span>
             <span
               v-if="devBypass"
               data-testid="terminal-dev-bypass"
               class="text-2xs font-bold px-2 py-0.5 rounded border border-amber-500/50 bg-amber-500/10 text-amber-300"
-              title="The terminal BFF runs with the development bypass: this terminal is not authenticated."
-            >dev mode — no authentication</span>
+              :title="t('kiosk.header.devBypassTitle')"
+            >{{ t('kiosk.header.devBypass') }}</span>
           </div>
           <h1 class="text-2xl font-semibold tracking-tight text-white mt-0.5">
             {{ stationTitle }}
@@ -888,7 +910,7 @@ onUnmounted(() => {
           ]"
         >
           <span class="w-3 h-3 rounded-full" :class="stationDotClass" />
-          <span data-testid="terminal-station-status">Status: {{ stationStatusLabel }}</span>
+          <span data-testid="terminal-station-status">{{ t('kiosk.header.status', { status: stationStatusLabel }) }}</span>
         </div>
 
         <div
@@ -908,7 +930,7 @@ onUnmounted(() => {
           <span>{{ linkStatus.label }}</span>
         </div>
         <div class="text-right">
-          <div class="text-xs font-mono text-slate-400">Station Clock</div>
+          <div class="text-xs font-mono text-slate-400">{{ t('kiosk.header.stationClock') }}</div>
           <div class="text-2xl font-semibold font-mono text-cyan-400">{{ currentTime || '00:00:00' }}</div>
         </div>
         <button
@@ -918,23 +940,24 @@ onUnmounted(() => {
           class="h-12 px-4 rounded-lg border text-sm font-bold flex items-center gap-2 cursor-pointer"
           :class="showStationQr ? 'bg-cyan-500/20 border-cyan-400 text-cyan-100' : 'bg-slate-800 border-slate-700 text-slate-100'"
           :aria-pressed="showStationQr"
-          title="Show the station QR code"
+          :title="t('kiosk.header.showQrLabel')"
           @click="toggleStationQr"
         >
           <QrCode class="w-5 h-5" />
-          <span>{{ showStationQr ? 'Hide QR' : 'Show QR' }}</span>
+          <span>{{ showStationQr ? t('kiosk.header.hideQr') : t('kiosk.header.showQr') }}</span>
         </button>
+        <LanguageSwitcher variant="kiosk" />
         <button
           v-if="canCollapse"
           type="button"
           data-testid="terminal-collapse"
           class="h-12 px-4 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 text-sm font-bold flex items-center gap-2 cursor-pointer"
-          aria-label="Back to the compact overlay"
-          title="Back to the compact overlay"
+          :aria-label="t('kiosk.header.collapse')"
+          :title="t('kiosk.header.collapse')"
           @click="collapseToOverlay"
         >
           <Minimize2 class="w-5 h-5" />
-          <span>Overlay</span>
+          <span>{{ t('kiosk.header.overlay') }}</span>
         </button>
       </div>
     </header>
@@ -945,13 +968,13 @@ onUnmounted(() => {
         <div class="w-16 h-16 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mx-auto mb-4">
           <Lock class="w-8 h-8" />
         </div>
-        <h2 class="text-2xl font-bold text-white mb-2">Workstation Terminal Pairing</h2>
+        <h2 class="text-2xl font-bold text-white mb-2">{{ t('kiosk.pairing.fullTitle') }}</h2>
         <p class="text-sm text-slate-400 mb-6">
-          This touchscreen kiosk requires a registered workstation hardware token or client X.509 certificate to access machine telemetry.
+          {{ t('kiosk.pairing.fullHint') }}
         </p>
 
         <div class="text-left mb-6">
-          <label for="terminal-token-full" class="text-xs font-medium text-slate-400 mb-2 block">Workstation Token</label>
+          <label for="terminal-token-full" class="text-xs font-medium text-slate-400 mb-2 block">{{ t('kiosk.pairing.tokenLabel') }}</label>
           <div class="relative">
             <KeyRound class="w-5 h-5 text-slate-500 absolute left-3 top-4" />
             <input
@@ -963,7 +986,7 @@ onUnmounted(() => {
               autocapitalize="off"
               spellcheck="false"
               enterkeyhint="go"
-              placeholder="e.g. kiosk-token-op10"
+              :placeholder="t('kiosk.pairing.tokenExample')"
               class="w-full h-14 bg-slate-950 border border-slate-700 rounded-lg pl-11 pr-4 text-white font-mono text-base focus:outline-none focus:border-cyan-500"
               @keyup.enter="handlePairTerminal"
             />
@@ -980,7 +1003,7 @@ onUnmounted(() => {
           class="w-full py-3.5 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
         >
           <Check class="w-5 h-5" />
-          <span>Authenticate & Bind Station</span>
+          <span>{{ t('kiosk.pairing.submit') }}</span>
         </button>
       </div>
     </div>
@@ -992,8 +1015,8 @@ onUnmounted(() => {
         data-testid="terminal-connection-lost"
         class="p-4 mb-4 bg-red-950/80 border border-red-500/60 rounded-lg text-red-200"
       >
-        <div class="text-base font-bold">Data from {{ lastDataTime }}, connection lost</div>
-        <div class="text-sm font-mono text-red-300/90">{{ authError || 'Unable to load machine terminal data.' }} Retrying automatically…</div>
+        <div class="text-base font-bold">{{ t('kiosk.connection.lostAt', { time: lastDataTime }) }}</div>
+        <div class="text-sm font-mono text-red-300/90">{{ authError || t('kiosk.connection.loadFailed') }} {{ t('kiosk.connection.retrying') }}</div>
       </div>
 
       <!-- STATION QR CODE (IN-PAGE PANEL, ZERO POPUPS) -->
@@ -1015,7 +1038,7 @@ onUnmounted(() => {
       <!-- In-Page Error Banner if Dispatch Fails -->
       <div v-if="dispatchError" class="p-4 mb-4 bg-rose-950/80 border border-rose-500/50 rounded-lg flex items-center justify-between text-rose-300 text-sm">
         <span>{{ dispatchError }}</span>
-        <button @click="dispatchError = ''" class="text-rose-400 hover:text-white text-xs underline cursor-pointer">Dismiss</button>
+        <button @click="dispatchError = ''" class="text-rose-400 hover:text-white text-xs underline cursor-pointer">{{ t('kiosk.report.dismiss') }}</button>
       </div>
 
       <div class="grid grid-cols-12 gap-6 flex-1">
@@ -1024,9 +1047,9 @@ onUnmounted(() => {
           <div class="flex items-center justify-between">
             <h2 class="text-sm font-semibold text-slate-400 flex items-center gap-2">
               <Gauge class="w-4 h-4 text-cyan-400" />
-              <span>PLC Telemetry (Read-Only)</span>
+              <span>{{ t('kiosk.telemetry.title') }}</span>
             </h2>
-            <span class="text-xs font-mono text-slate-500">Polled every {{ POLL_INTERVAL_MS / 1000 }} s</span>
+            <span class="text-xs font-mono text-slate-500">{{ t('kiosk.telemetry.polled', { seconds: POLL_INTERVAL_MS / 1000 }) }}</span>
           </div>
           <div
             v-if="telemetryFreshness.text"
@@ -1041,7 +1064,7 @@ onUnmounted(() => {
             <!-- Metric 1: PLC State -->
             <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
               <div class="flex items-center justify-between text-xs text-slate-400">
-                <span class="font-bold">PLC State</span>
+                <span class="font-bold">{{ t('kiosk.telemetry.plcState') }}</span>
                 <Activity class="w-4 h-4 text-cyan-400" />
               </div>
               <div class="text-3xl font-semibold font-mono mt-2" :class="telemetryStateClass" data-testid="terminal-telemetry-state">
@@ -1052,7 +1075,7 @@ onUnmounted(() => {
             <!-- Metric 2: Cycle Time -->
             <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
               <div class="flex items-center justify-between text-xs text-slate-400">
-                <span class="font-bold">Cycle Time</span>
+                <span class="font-bold">{{ t('kiosk.telemetry.cycleTime') }}</span>
                 <Clock class="w-4 h-4 text-cyan-400" />
               </div>
               <div class="text-3xl font-semibold font-mono mt-2" :class="terminalValueClass(liveTelemetry.cycleTimeMs, 'text-cyan-400')" data-testid="terminal-telemetry-cycle">
@@ -1063,7 +1086,7 @@ onUnmounted(() => {
             <!-- Metric 3: Temperature -->
             <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
               <div class="flex items-center justify-between text-xs text-slate-400">
-                <span class="font-bold">Temperature</span>
+                <span class="font-bold">{{ t('kiosk.telemetry.temperature') }}</span>
                 <Thermometer class="w-4 h-4 text-orange-400" />
               </div>
               <div class="text-3xl font-semibold font-mono mt-2" :class="terminalValueClass(liveTelemetry.temperatureC, 'text-orange-400')" data-testid="terminal-telemetry-temperature">
@@ -1074,7 +1097,7 @@ onUnmounted(() => {
             <!-- Metric 4: Vibration -->
             <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
               <div class="flex items-center justify-between text-xs text-slate-400">
-                <span class="font-bold">Vibration (RMS)</span>
+                <span class="font-bold">{{ t('kiosk.telemetry.vibration') }}</span>
                 <Zap class="w-4 h-4 text-yellow-400" />
               </div>
               <div class="text-3xl font-semibold font-mono mt-2" :class="terminalValueClass(liveTelemetry.vibrationMmS, 'text-yellow-400')" data-testid="terminal-telemetry-vibration">
@@ -1085,7 +1108,7 @@ onUnmounted(() => {
             <!-- Metric 5: Spindle Speed -->
             <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
               <div class="flex items-center justify-between text-xs text-slate-400">
-                <span class="font-bold">Spindle Speed</span>
+                <span class="font-bold">{{ t('kiosk.telemetry.spindleSpeed') }}</span>
                 <Gauge class="w-4 h-4 text-cyan-400" />
               </div>
               <div class="text-3xl font-semibold font-mono mt-2" :class="terminalValueClass(liveTelemetry.spindleRpm, 'text-cyan-400')" data-testid="terminal-telemetry-rpm">
@@ -1096,13 +1119,13 @@ onUnmounted(() => {
             <!-- Metric 6: Production Count -->
             <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-4 flex flex-col justify-between">
               <div class="flex items-center justify-between text-xs text-slate-400">
-                <span class="font-bold">Parts Produced</span>
+                <span class="font-bold">{{ t('kiosk.telemetry.partsProduced') }}</span>
                 <Layers class="w-4 h-4 text-cyan-400" />
               </div>
               <div class="text-3xl font-semibold font-mono mt-2" :class="terminalValueClass(liveTelemetry.totalPartsProduced, 'text-white')" data-testid="terminal-telemetry-parts">
                 {{ formatTelemetryValue(liveTelemetry.totalPartsProduced, 0) }}
               </div>
-              <div class="text-2xs text-slate-500 mt-1 font-mono" data-testid="terminal-telemetry-scrap">Scrap: {{ formatTelemetryValue(liveTelemetry.scrapParts, 0) }}</div>
+              <div class="text-2xs text-slate-500 mt-1 font-mono" data-testid="terminal-telemetry-scrap">{{ t('kiosk.telemetry.scrap', { count: formatTelemetryValue(liveTelemetry.scrapParts, 0) }) }}</div>
             </div>
           </div>
 
@@ -1118,45 +1141,45 @@ onUnmounted(() => {
               <div class="flex items-center justify-between mb-3">
                 <h3 class="text-xs font-bold text-slate-400 flex items-center gap-2">
                   <Clock class="w-4 h-4 text-slate-400" />
-                  <span data-testid="terminal-active-count">Active Shift Dispatches ({{ openTickets.length }})</span>
+                  <span data-testid="terminal-active-count">{{ t('kiosk.tickets.activeFull', { count: openTickets.length }) }}</span>
                 </h3>
-                <span class="text-2xs text-slate-500 font-mono">Read-Only View</span>
+                <span class="text-2xs text-slate-500 font-mono">{{ t('kiosk.tickets.readOnlyView') }}</span>
               </div>
 
               <div v-if="openTickets.length === 0" class="text-center py-6 text-slate-500 text-xs font-mono">
-                No active tickets for this station.
+                {{ t('kiosk.tickets.none') }}
               </div>
               <div v-if="listedTickets.length > 0" class="space-y-2 overflow-y-auto max-h-48 pr-1">
-                <template v-for="(t, i) in listedTickets" :key="t.id">
+                <template v-for="(ticket, i) in listedTickets" :key="ticket.id">
                   <div
-                    v-if="!isOpenTicket(t) && (i === 0 || isOpenTicket(listedTickets[i - 1]!))"
+                    v-if="!isOpenTicket(ticket) && (i === 0 || isOpenTicket(listedTickets[i - 1]!))"
                     data-testid="terminal-recently-closed"
                     class="pt-2 text-2xs font-bold text-slate-500"
-                  >Recently closed</div>
+                  >{{ t('kiosk.tickets.recentlyClosed') }}</div>
                   <button
                     type="button"
                     data-testid="terminal-ticket-row"
                     class="w-full text-left bg-slate-950/60 border border-slate-800/80 rounded-lg p-3 flex items-center justify-between cursor-pointer hover:border-cyan-500/50 transition-colors"
-                    :class="{ 'opacity-60': !isOpenTicket(t) }"
-                    :aria-label="`Open ticket ${t.ticketNumber} (read-only)`"
-                    @click="openTicket(t)"
+                    :class="{ 'opacity-60': !isOpenTicket(ticket) }"
+                    :aria-label="t('kiosk.tickets.openTicket', { number: ticket.ticketNumber })"
+                    @click="openTicket(ticket)"
                   >
                     <div>
                       <div class="flex items-center gap-2">
-                        <span class="text-xs font-mono font-bold text-cyan-400">{{ t.ticketNumber }}</span>
+                        <span class="text-xs font-mono font-bold text-cyan-400">{{ ticket.ticketNumber }}</span>
                         <span
                           class="text-2xs px-1.5 py-0.5 rounded font-bold"
-                          :class="t.priority === 'Critical' ? 'bg-red-950 text-red-400' : 'bg-amber-950 text-amber-400'"
+                          :class="ticket.priority === 'Critical' ? 'bg-red-950 text-red-400' : 'bg-amber-950 text-amber-400'"
                         >
-                          {{ t.priority }}
+                          {{ priorityLabel(ticket.priority) }}
                         </span>
                       </div>
                       <div class="text-xs text-slate-300 font-medium truncate max-w-[280px] mt-0.5">
-                        {{ t.title }}
+                        {{ ticket.title }}
                       </div>
                     </div>
                     <span class="text-2xs font-mono font-semibold px-2 py-1 rounded bg-slate-800 text-slate-300">
-                      {{ t.status }}
+                      {{ statusLabel(ticket.status) }}
                     </span>
                   </button>
                 </template>
@@ -1172,16 +1195,16 @@ onUnmounted(() => {
               <div class="flex items-center gap-2">
                 <span class="w-2.5 h-2.5 rounded-full bg-red-500" />
                 <h2 class="text-lg font-semibold text-white">
-                  2-Click Issue Reporting
+                  {{ t('kiosk.report.title') }}
                 </h2>
               </div>
               <p class="text-xs text-slate-400 mt-0.5">
-                Click 1: Select Fault Code Preset &bull; Click 2: Dispatch Ticket to Floor Technicians
+                {{ t('kiosk.report.steps') }}
               </p>
             </div>
 
             <div class="text-right">
-              <span class="text-xs font-mono font-semibold text-slate-400">Step 1 of 2</span>
+              <span class="text-xs font-mono font-semibold text-slate-400">{{ t('kiosk.report.stepOf') }}</span>
             </div>
           </div>
 
@@ -1206,10 +1229,10 @@ onUnmounted(() => {
               </div>
               <div>
                 <div class="text-sm font-semibold leading-tight mt-2 text-white">
-                  {{ preset.label }}
+                  {{ presetText(preset, 'label') }}
                 </div>
                 <div class="text-2xs opacity-75 font-mono mt-0.5">
-                  Priority: {{ preset.priority }}
+                  {{ t('kiosk.report.priority', { priority: priorityLabel(preset.priority) }) }}
                 </div>
               </div>
 
@@ -1224,18 +1247,18 @@ onUnmounted(() => {
           <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-4 mt-auto">
             <div class="flex items-center justify-between mb-2">
               <div class="text-xs font-bold text-slate-400">
-                Selected Fault Preset
+                {{ t('kiosk.report.selectedPreset') }}
               </div>
               <div v-if="selectedPreset" class="text-xs font-mono text-cyan-400 font-bold">
-                {{ selectedPreset.code }} &bull; {{ selectedPreset.category }}
+                {{ selectedPreset.code }} &bull; {{ presetCategory(selectedPreset) }}
               </div>
             </div>
 
             <div v-if="selectedPreset" class="text-sm text-slate-200 font-medium mb-3">
-              {{ selectedPreset.description }}
+              {{ presetText(selectedPreset, 'description') }}
             </div>
             <div v-else class="text-sm text-slate-500 italic mb-3">
-              Touch any fault preset card above to configure ticket...
+              {{ t('kiosk.report.touchHint') }}
             </div>
 
             <!-- Quick Touch Line-Stop Toggle -->
@@ -1247,14 +1270,14 @@ onUnmounted(() => {
                   class="px-3 py-1.5 rounded-lg border text-xs font-bold font-mono transition-colors"
                   :class="isLineStopOverride ? 'bg-red-950 border-red-500 text-red-400' : 'bg-slate-900 border-slate-700 text-slate-400'"
                 >
-                  Line Stop: {{ isLineStopOverride ? 'HALTED (YES)' : 'NO' }}
+                  {{ isLineStopOverride ? t('kiosk.report.lineStopYes') : t('kiosk.report.lineStopNo') }}
                 </button>
               </div>
 
               <input
                 v-model="customNote"
                 type="text"
-                placeholder="Optional operator touch note..."
+                :placeholder="t('kiosk.report.noteFull')"
                 class="flex-1 ml-4 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
               />
             </div>
@@ -1273,7 +1296,7 @@ onUnmounted(() => {
             ]"
           >
             <Send class="w-6 h-6" :class="{ 'animate-spin': submitting }" />
-            <span>{{ submitting ? 'DISPATCHING TICKET...' : (selectedPreset ? `CLICK 2: DISPATCH ${selectedPreset.code} TICKET NOW` : 'SELECT PRESET ABOVE TO DISPATCH') }}</span>
+            <span>{{ fullDispatchLabel }}</span>
           </button>
         </section>
       </div>
@@ -1281,13 +1304,13 @@ onUnmounted(() => {
 
     <!-- Load failure that is not about credentials (station not found, backend unavailable): keeps polling -->
     <div v-else-if="!isAuthenticated && !needsPairing && !loading" data-testid="terminal-load-error" class="flex-1 flex flex-col items-center justify-center gap-2 p-6 min-h-[70vh] text-center">
-      <p class="text-base font-mono text-red-400">{{ authError || 'Unable to load machine terminal data.' }}</p>
-      <p class="text-sm text-slate-500">Retrying automatically…</p>
+      <p class="text-base font-mono text-red-400">{{ authError || t('kiosk.connection.loadFailed') }}</p>
+      <p class="text-sm text-slate-500">{{ t('kiosk.connection.retrying') }}</p>
     </div>
 
     <!-- First load still running (also the server-rendered page): no station panel with empty values yet -->
     <div v-else data-testid="terminal-loading" class="flex-1 flex items-center justify-center p-6 min-h-[70vh] text-base font-mono text-slate-400">
-      Loading station…
+      {{ t('kiosk.connection.loading') }}
     </div>
   </div>
 </template>

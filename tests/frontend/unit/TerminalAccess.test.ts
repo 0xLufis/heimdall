@@ -9,7 +9,8 @@ describe('kiosk terminal access messages', () => {
   it('explains a 403 from the certificate path as a station the workstation is not assigned to', () => {
     const failure = describeTerminalLoadError({ statusCode: 403, statusMessage: 'This workstation is not bound to the requested station.' }, 'L01-OP010')
     expect(failure).toEqual({ message: 'This workstation is not assigned to station L01-OP010.', notAssigned: true })
-    expect(describeTerminalLoadError({ status: 403 }, '  ').message).toBe('This workstation is not assigned to station this station.')
+    // Without a station name the sentence names none (it read "station this station" before).
+    expect(describeTerminalLoadError({ status: 403 }, '  ').message).toBe('This workstation is not assigned to this station.')
   })
 
   it('keeps the token message for 401 and the server text otherwise', () => {
@@ -64,7 +65,7 @@ describe('kiosk terminal access messages', () => {
     expect(page).toContain('describeTerminalLoadError(err,')
     expect(page).toContain('devBypass.value = isDevBypass(res)')
     expect(page.match(/data-testid="terminal-dev-bypass"/g)).toHaveLength(2)
-    expect(page.match(/dev mode — no authentication/g)?.length).toBe(2)
+    expect(page.match(/t\('kiosk\.header\.devBypass'\)/g)?.length).toBe(2)
     expect(page.match(/data-testid="terminal-auth-error"/g)).toHaveLength(2)
   })
 })

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { machinePath, shortId } from '~/utils/entityLinks'
-import { enumLabel } from '~/utils/enumLabels'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -20,10 +19,18 @@ import { useMaintenance } from '~/composables/useMaintenance'
 import { authClient } from '~/utils/auth-client'
 import { isQrAction, type QrAction } from '~/utils/qrActionGenerator'
 import { fetchErrorMessage } from '~/utils/fetchError'
+import LanguageSwitcher from '~/components/common/LanguageSwitcher.vue'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 definePageMeta({
   layout: false // Standalone lightweight mobile layout
 })
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: HEIMDALL
+// A phone at the station, maybe not signed in yet: the page has its own language switch. What a check-in writes to
+// the server (ticket title and description) stays English.
+const { t, tEnum } = useAppI18n()
 
 const route = useRoute()
 const router = useRouter()
@@ -49,16 +56,8 @@ const prefillPriority = computed<string>(() => {
 })
 const prefillTitle = computed<string>(() => (queryString('prefillTitle') || queryString('title')).slice(0, 200))
 
-/** A readable name per QR action (r10: the page printed the raw action id "check-in"). */
-const ACTION_LABELS: Record<string, string> = {
-  'report-incident': 'Report an incident',
-  'view-ticket': 'Open the ticket',
-  'check-in': 'Check in at the station',
-  'inspect-machine': 'Inspect the station',
-  'view-station': 'Open the station',
-  'verify-pm': 'Verify preventive maintenance'
-}
-const actionLabel = computed(() => ACTION_LABELS[action.value] ?? enumLabel(action.value))
+/** A readable name per QR action (r10: the page printed the raw action id "check-in"); `kiosk.mobile.actions`. */
+const actionLabel = computed(() => tEnum('kiosk.mobile.actions', action.value))
 
 /**
  * The ticket the code names, read through the BFF as the signed-in user (number, title, status, station). Null
@@ -76,7 +75,7 @@ async function loadTicket() {
   }
 }
 /** The station as a name: the ticket's station name when the ticket names one, else the scanned identifier. */
-const stationLabel = computed(() => ticket.value?.stationName || stationId.value || 'Station not named in the code')
+const stationLabel = computed(() => ticket.value?.stationName || stationId.value || t('kiosk.mobile.stationNotNamed'))
 
 const isExecuting = ref(false)
 const checkInSuccess = ref(false)
@@ -85,7 +84,10 @@ let countdownTimer: ReturnType<typeof setInterval> | null = null
 
 // Subscribe once at setup; calling useSession() inside a computed re-subscribes on every evaluation.
 const session = authClient.useSession?.()
-const currentUser = computed(() => session?.value?.data?.user?.name || 'On-Duty Floor Technician')
+/** Who scanned, as shown; the check-in sends the English placeholder when nobody is signed in (it is stored). */
+const signedInName = computed(() => session?.value?.data?.user?.name || '')
+const currentUser = computed(() => signedInName.value || 'On-Duty Floor Technician')
+const shownUser = computed(() => signedInName.value || t('kiosk.mobile.onDutyTechnician'))
 
 function navigateToReport() {
   if (countdownTimer) clearInterval(countdownTimer)
@@ -145,9 +147,9 @@ async function handleCheckIn() {
       })
     }
     checkInSuccess.value = true
-    toast.success(`Check-in registered for ${ticket.value?.ticketNumber || stationLabel.value}`)
+    toast.success(t('kiosk.mobile.checkInRegistered', { target: ticket.value?.ticketNumber || stationLabel.value }))
   } catch (caught) {
-    toast.error('Failed to complete check-in: ' + (fetchErrorMessage(caught, 'Network error')))
+    toast.error(t('kiosk.mobile.checkInFailed', { reason: fetchErrorMessage(caught, t('kiosk.mobile.networkError')) }))
   } finally {
     isExecuting.value = false
   }
@@ -209,17 +211,20 @@ onUnmounted(() => {
           <div class="flex items-center gap-2">
             <h1 class="text-base font-semibold tracking-tight text-white">HEIMDALL</h1>
             <Badge class="bg-indigo-500/20 text-indigo-400 border-indigo-500/30 text-2xs font-bold">
-              QR action
+              {{ t('kiosk.mobile.qrAction') }}
             </Badge>
           </div>
         </div>
       </div>
 
-      <NuxtLink to="/dashboard">
-        <Button variant="ghost" size="sm" class="text-xs text-slate-400 hover:text-white">
-          App Home
-        </Button>
-      </NuxtLink>
+      <div class="flex items-center gap-2">
+        <LanguageSwitcher variant="kiosk" />
+        <NuxtLink to="/dashboard">
+          <Button variant="ghost" size="sm" class="text-xs text-slate-400 hover:text-white">
+            {{ t('kiosk.mobile.appHome') }}
+          </Button>
+        </NuxtLink>
+      </div>
     </header>
 
     <!-- Main Action Card Container -->
@@ -229,7 +234,7 @@ onUnmounted(() => {
         <div class="flex items-start justify-between gap-3">
           <div class="space-y-1">
             <span class="text-2xs font-semibold text-indigo-400">
-              Scanned Equipment Target
+              {{ t('kiosk.mobile.scannedTarget') }}
             </span>
             <h2 class="text-lg font-bold text-white leading-tight">
               {{ stationLabel }}
@@ -244,7 +249,7 @@ onUnmounted(() => {
                 {{ groupId }}
               </Badge>
               <Badge v-if="ticketId" variant="outline" class="text-2xs border-indigo-500/40 text-indigo-300 bg-indigo-500/10" data-testid="mobile-ticket-number">
-                {{ ticket?.ticketNumber || `id ${shortId(ticketId)}` }}
+                {{ ticket?.ticketNumber || t('kiosk.mobile.ticketId', { id: shortId(ticketId) }) }}
               </Badge>
             </div>
           </div>
@@ -254,22 +259,22 @@ onUnmounted(() => {
 
         <div v-if="ticket" class="space-y-1" data-testid="mobile-ticket">
           <p class="text-sm font-semibold text-white">{{ ticket.title }}</p>
-          <p class="text-2xs text-slate-400">Status: <span class="text-slate-200 font-medium">{{ enumLabel(ticket.status) }}</span></p>
+          <p class="text-2xs text-slate-400">{{ t('kiosk.mobile.status') }} <span class="text-slate-200 font-medium">{{ tEnum('tickets.status', ticket.status) }}</span></p>
         </div>
 
         <!-- Intent Breakdown -->
         <div class="p-3.5 rounded-lg bg-slate-950/60 border border-slate-800/80 space-y-2 text-xs">
           <div class="flex items-center justify-between text-2xs">
-            <span class="text-slate-400 font-medium">Action:</span>
+            <span class="text-slate-400 font-medium">{{ t('kiosk.mobile.action') }}</span>
             <span class="font-bold text-indigo-400" data-testid="mobile-action-label">{{ actionLabel }}</span>
           </div>
           <div v-if="prefillTitle" class="flex items-center justify-between text-2xs">
-            <span class="text-slate-400 font-medium">Preset Title:</span>
+            <span class="text-slate-400 font-medium">{{ t('kiosk.mobile.presetTitle') }}</span>
             <span class="font-medium text-slate-200 truncate max-w-[200px]">{{ prefillTitle }}</span>
           </div>
           <div class="flex items-center justify-between text-2xs">
-            <span class="text-slate-400 font-medium">Scanned By:</span>
-            <span class="font-mono text-slate-300">{{ currentUser }}</span>
+            <span class="text-slate-400 font-medium">{{ t('kiosk.mobile.scannedBy') }}</span>
+            <span class="font-mono text-slate-300">{{ shownUser }}</span>
           </div>
         </div>
 
@@ -282,18 +287,18 @@ onUnmounted(() => {
             @click="navigateToReport"
           >
             <AlertTriangle class="size-4" />
-            <span>Launch Incident Studio</span>
+            <span>{{ t('kiosk.mobile.launchReport') }}</span>
             <ArrowRight class="size-4 ml-auto" />
           </Button>
 
           <p v-if="autoRedirectCountdown !== null" class="text-center text-xs text-slate-400">
-            Auto-opening in <strong>{{ autoRedirectCountdown }}s</strong> &bull;
+            {{ t('kiosk.mobile.autoOpening') }} <strong>{{ t('kiosk.mobile.seconds', { seconds: autoRedirectCountdown }) }}</strong> &bull;
             <button
               type="button"
               @click="cancelAutoRedirect"
               class="underline text-indigo-400 hover:text-white cursor-pointer ml-1"
             >
-              Cancel auto-redirect
+              {{ t('kiosk.mobile.cancelRedirect') }}
             </button>
           </p>
         </div>
@@ -306,7 +311,7 @@ onUnmounted(() => {
             @click="navigateToTicket"
           >
             <ExternalLink class="size-4" />
-            <span>Open Dedicated Ticket Page</span>
+            <span>{{ t('kiosk.mobile.openTicketPage') }}</span>
             <ArrowRight class="size-4 ml-auto" />
           </Button>
         </div>
@@ -315,15 +320,15 @@ onUnmounted(() => {
         <div v-else-if="action === 'check-in'" class="space-y-3 pt-2">
           <div v-if="checkInSuccess" class="p-4 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-center space-y-1">
             <CheckCircle2 class="size-8 mx-auto text-emerald-400" />
-            <div class="font-bold text-sm">Physical Check-In Verified!</div>
-            <div class="text-2xs text-emerald-400/80">Arrival logged to telemetry log.</div>
+            <div class="font-bold text-sm">{{ t('kiosk.mobile.checkInVerified') }}</div>
+            <div class="text-2xs text-emerald-400/80">{{ t('kiosk.mobile.arrivalLogged') }}</div>
             <Button
               variant="outline"
               size="sm"
               class="mt-2 text-xs border-emerald-500/40 text-emerald-300"
               @click="navigateToTicket"
             >
-              Continue to Ticket Workbench
+              {{ t('kiosk.mobile.continueToTicket') }}
             </Button>
           </div>
 
@@ -335,7 +340,7 @@ onUnmounted(() => {
             @click="handleCheckIn"
           >
             <CheckCircle2 class="size-4" />
-            <span>{{ isExecuting ? 'Registering Arrival...' : 'Confirm Physical Check-In' }}</span>
+            <span>{{ isExecuting ? t('kiosk.mobile.registering') : t('kiosk.mobile.confirmCheckIn') }}</span>
           </Button>
         </div>
 
@@ -347,7 +352,7 @@ onUnmounted(() => {
             @click="navigateToMachine"
           >
             <Cpu class="size-4" />
-            <span>Inspect Machine Telemetry</span>
+            <span>{{ t('kiosk.mobile.inspectMachine') }}</span>
             <ArrowRight class="size-4 ml-auto" />
           </Button>
         </div>

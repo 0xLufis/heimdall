@@ -199,7 +199,7 @@ describe('kiosk page: no invented status, controller or link (review terminal-04
       expect(PAGE_SOURCE).not.toContain(literal)
     }
     expect(PAGE_SOURCE).toContain('setInterval(() => { void fetchTerminalData() }, POLL_INTERVAL_MS)')
-    expect(PAGE_SOURCE).toContain('Polled every {{ POLL_INTERVAL_MS / 1000 }} s')
+    expect(PAGE_SOURCE).toContain("t('kiosk.telemetry.polled', { seconds: POLL_INTERVAL_MS / 1000 })")
   })
 })
 

@@ -4,7 +4,8 @@
  * `GET /api/terminal/machine/:id`).
  */
 
-import { fetchErrorStatus, retryAfterSeconds, tooManyRequestsMessage } from '~/utils/fetchError'
+import { fetchErrorStatus, retryAfterSeconds } from '~/utils/fetchError'
+import { currentAppLocale, translate } from '~/composables/useAppI18n'
 
 export interface TerminalLoadFailure {
   /** Text shown on the pairing screen. */
@@ -13,21 +14,32 @@ export interface TerminalLoadFailure {
   notAssigned: boolean
 }
 
-/** The failure text for a rejected terminal load; `stationLabel` names the requested station. */
+/**
+ * The failure text for a rejected terminal load, in the app's language (`kiosk.connection` messages); `stationLabel`
+ * names the requested station. A server's own message (404, 5xx) is shown as the server wrote it.
+ */
 export function describeTerminalLoadError(err: unknown, stationLabel: string): TerminalLoadFailure {
   const e = (err ?? {}) as { statusCode?: number, status?: number, statusMessage?: string, data?: { statusMessage?: string } }
   const status = e.statusCode ?? e.status
-  const station = stationLabel.trim() || 'this station'
+  const locale = currentAppLocale()
+  const station = stationLabel.trim()
   if (status === 403) {
-    return { message: `This workstation is not assigned to station ${station}.`, notAssigned: true }
+    return {
+      message: station ? translate(locale, 'kiosk.connection.notAssigned', { station }) : translate(locale, 'kiosk.connection.notAssignedUnnamed'),
+      notAssigned: true
+    }
   }
   if (status === 401) {
-    return { message: 'Station token invalid or unauthenticated.', notAssigned: false }
+    return { message: translate(locale, 'kiosk.connection.tokenInvalid'), notAssigned: false }
   }
   if (status === 429) {
-    return { message: tooManyRequestsMessage(err), notAssigned: false }
+    const seconds = retryAfterSeconds(err)
+    const message = seconds === null
+      ? translate(locale, 'kiosk.connection.tooManyRequests')
+      : translate(locale, 'kiosk.connection.tooManyRequestsIn', { seconds })
+    return { message, notAssigned: false }
   }
-  return { message: e.statusMessage || e.data?.statusMessage || 'Unable to load machine terminal data.', notAssigned: false }
+  return { message: e.statusMessage || e.data?.statusMessage || translate(locale, 'kiosk.connection.loadFailed'), notAssigned: false }
 }
 
 /** True when the BFF let the terminal in without any authentication (development bypass). */

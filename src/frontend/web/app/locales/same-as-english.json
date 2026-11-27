@@ -12,5 +12,7 @@
 
   "inventory": [],
 
-  "kiosk": []
+  "kiosk": [
+    "telemetry.plc"
+  ]
 }

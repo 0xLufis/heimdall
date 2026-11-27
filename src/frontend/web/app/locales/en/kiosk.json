@@ -1,1 +1,236 @@
-{}
+{
+  "language": {
+    "switch": "Language: {current}. Switch to {next}"
+  },
+  "header": {
+    "stationTerminal": "Station Terminal",
+    "id": "ID: {id}",
+    "status": "Status: {status}",
+    "stationClock": "Station Clock",
+    "showQrLabel": "Show the station QR code",
+    "showQr": "Show QR",
+    "hideQr": "Hide QR",
+    "expand": "Expand to the full terminal view",
+    "collapse": "Back to the compact overlay",
+    "overlay": "Overlay",
+    "devBypass": "dev mode — no authentication",
+    "devBypassTitle": "The terminal BFF runs with the development bypass: this terminal is not authenticated."
+  },
+  "station": {
+    "fallbackTitle": "Production Station",
+    "noData": "No data",
+    "lifecycle": {
+      "active": "Active",
+      "maintenance": "Maintenance",
+      "inactive": "Inactive",
+      "decommissioned": "Decommissioned",
+      "dismantled": "Dismantled"
+    }
+  },
+  "link": {
+    "connecting": "CONNECTING",
+    "lost": "LINK LOST",
+    "ok": "LINK OK",
+    "okLive": "LINK OK · LIVE"
+  },
+  "connection": {
+    "lostAt": "Data from {time}, connection lost",
+    "retrying": "Retrying automatically…",
+    "loadFailed": "Unable to load machine terminal data.",
+    "timeout": "The server did not answer within {seconds} s.",
+    "loading": "Loading station…",
+    "notAssigned": "This workstation is not assigned to station {station}.",
+    "notAssignedUnnamed": "This workstation is not assigned to this station.",
+    "tokenInvalid": "Station token invalid or unauthenticated.",
+    "tooManyRequests": "Too many requests. Try again in a moment.",
+    "tooManyRequestsIn": "Too many requests. Try again in {seconds} s."
+  },
+  "pairing": {
+    "title": "Pair this terminal",
+    "hint": "Enter the workstation token of this station.",
+    "fullTitle": "Workstation Terminal Pairing",
+    "fullHint": "This touchscreen kiosk requires a registered workstation hardware token or client X.509 certificate to access machine telemetry.",
+    "tokenLabel": "Workstation Token",
+    "tokenPlaceholder": "Workstation token",
+    "tokenExample": "e.g. kiosk-token-op10",
+    "submit": "Authenticate & Bind Station"
+  },
+  "telemetry": {
+    "title": "PLC Telemetry (Read-Only)",
+    "polled": "Polled every {seconds} s",
+    "plc": "PLC",
+    "cycleShort": "Cycle ms",
+    "temperatureShort": "Temp °C",
+    "vibrationShort": "Vib mm/s",
+    "plcState": "PLC State",
+    "cycleTime": "Cycle Time",
+    "temperature": "Temperature",
+    "vibration": "Vibration (RMS)",
+    "spindleSpeed": "Spindle Speed",
+    "partsProduced": "Parts Produced",
+    "scrap": "Scrap: {count}",
+    "noData": "No data",
+    "state": {
+      "RUNNING": "RUNNING",
+      "IDLE": "IDLE",
+      "WARNING": "WARNING",
+      "MAINTENANCE": "MAINTENANCE",
+      "FAULTED": "FAULTED",
+      "STALE": "STALE",
+      "OFFLINE": "OFFLINE",
+      "UNKNOWN": "UNKNOWN"
+    },
+    "lastValueAt": "Last value at {time}",
+    "lastValueUnknown": "Last value at an unknown time",
+    "dataAt": "Data at {time}",
+    "noValuesFrom": "No PLC values received from {host} yet.",
+    "noValues": "No PLC values received for this station yet."
+  },
+  "report": {
+    "selectFault": "1 • Select fault",
+    "title": "2-Click Issue Reporting",
+    "steps": "Click 1: Select Fault Code Preset • Click 2: Dispatch Ticket to Floor Technicians",
+    "stepOf": "Step 1 of 2",
+    "selectedPreset": "Selected Fault Preset",
+    "touchHint": "Touch any fault preset card above to configure ticket...",
+    "priority": "Priority: {priority}",
+    "lineStopYes": "Line Stop: HALTED (YES)",
+    "lineStopNo": "Line Stop: NO",
+    "noteCompact": "Optional operator note...",
+    "noteFull": "Optional operator touch note...",
+    "dispatching": "Dispatching ticket...",
+    "dispatchCode": "Dispatch {code}",
+    "selectFirst": "Select a fault first",
+    "fullDispatching": "DISPATCHING TICKET...",
+    "fullDispatch": "CLICK 2: DISPATCH {code} TICKET NOW",
+    "fullSelect": "SELECT PRESET ABOVE TO DISPATCH",
+    "dismiss": "Dismiss",
+    "noAnswer": "No answer from the server; the ticket may have been created. Check the station's ticket list before dispatching again.",
+    "failed": "Failed to dispatch ticket. Please inform station lead."
+  },
+  "faults": {
+    "category": {
+      "Safety": "Safety",
+      "Mechanical": "Mechanical",
+      "Thermal": "Thermal",
+      "Quality": "Quality",
+      "Communication": "Communication",
+      "Tooling": "Tooling"
+    },
+    "ERR-SAFETY-01": {
+      "label": "E-STOP / Safety Interlock",
+      "description": "Emergency stop circuit engaged or safety door interlock tripped on cell."
+    },
+    "ERR-MECH-02": {
+      "label": "Mechanical Jam / Feeder Error",
+      "description": "Part jammed in pneumatic feeder track or indexing nest stalled."
+    },
+    "ERR-THERM-03": {
+      "label": "Spindle Overheat / Cooling Fault",
+      "description": "Spindle or drive thermal limit warning. Chiller loop pressure low."
+    },
+    "ERR-QUAL-04": {
+      "label": "Part Quality / Tolerance Drift",
+      "description": "Consecutive vision inspection rejects or dimensional tolerance drift."
+    },
+    "ERR-COMM-05": {
+      "label": "PLC / Fieldbus Comm Loss",
+      "description": "EtherCAT / PROFINET remote I/O node timeout or drop on industrial bus."
+    },
+    "ERR-FEED-06": {
+      "label": "Material Starvation / Tool Wear",
+      "description": "Raw material buffer empty or cutting tool insert wear count reached limit."
+    }
+  },
+  "tickets": {
+    "activeCompact": "Active Dispatches ({count})",
+    "activeFull": "Active Shift Dispatches ({count})",
+    "none": "No active tickets for this station.",
+    "readOnlyView": "Read-Only View",
+    "recentlyClosed": "Recently closed",
+    "openTicket": "Open ticket {number} (read-only)"
+  },
+  "ack": {
+    "dispatched": "Ticket Dispatched Successfully",
+    "station": "Station: {name}",
+    "fallbackNumber": "TKT-DISPATCHED",
+    "notified": "Floor maintenance notified",
+    "alarm": "Alarm:",
+    "priority": "Priority:",
+    "dismiss": "Dismiss ({seconds}s)"
+  },
+  "detail": {
+    "label": "Ticket {number} (read-only)",
+    "back": "Back",
+    "readOnly": "Read-only",
+    "lineStop": "Line stop",
+    "reported": "Reported",
+    "updated": "Updated",
+    "assignedTo": "Assigned to",
+    "notAssigned": "Not assigned yet",
+    "technicianOnSite": "Technician on site",
+    "notCheckedIn": "Not checked in",
+    "unknown": "Unknown",
+    "workStarted": "Work started",
+    "resolved": "Resolved",
+    "alarm": "Alarm",
+    "category": "Category",
+    "type": "Type",
+    "reportedBy": "Reported by",
+    "waitingFor": "Waiting for",
+    "latestNotes": "Latest notes",
+    "showQr": "Show QR code",
+    "hideQr": "Hide QR code"
+  },
+  "qr": {
+    "titleTicket": "QR code · {number}",
+    "titleStation": "QR code · {name}",
+    "stationFallback": "Station",
+    "hide": "Hide",
+    "choiceGroup": "What the QR code does",
+    "imageAlt": "QR code. {hint}",
+    "closedTicket": "This ticket is closed: there is no check-in until it is reopened.",
+    "checkIn": "Check in",
+    "checkInHint": "Technician on site: scan to register your arrival for this ticket.",
+    "openOnPhone": "Open on phone",
+    "openOnPhoneHint": "Scan to open this ticket on your phone.",
+    "reportOnPhone": "Report on phone",
+    "reportOnPhoneHint": "Scan to report an incident for this station from your phone.",
+    "stationOnPhone": "Station on phone",
+    "stationOnPhoneHint": "Scan to open this station on your phone."
+  },
+  "mobile": {
+    "qrAction": "QR action",
+    "appHome": "App Home",
+    "scannedTarget": "Scanned Equipment Target",
+    "stationNotNamed": "Station not named in the code",
+    "ticketId": "id {id}",
+    "status": "Status:",
+    "action": "Action:",
+    "presetTitle": "Preset Title:",
+    "scannedBy": "Scanned By:",
+    "onDutyTechnician": "On-Duty Floor Technician",
+    "actions": {
+      "report-incident": "Report an incident",
+      "view-ticket": "Open the ticket",
+      "check-in": "Check in at the station",
+      "inspect-machine": "Inspect the station",
+      "view-station": "Open the station",
+      "verify-pm": "Verify preventive maintenance"
+    },
+    "launchReport": "Launch Incident Studio",
+    "autoOpening": "Auto-opening in",
+    "seconds": "{seconds}s",
+    "cancelRedirect": "Cancel auto-redirect",
+    "openTicketPage": "Open Dedicated Ticket Page",
+    "checkInVerified": "Physical Check-In Verified!",
+    "arrivalLogged": "Arrival logged to telemetry log.",
+    "continueToTicket": "Continue to Ticket Workbench",
+    "registering": "Registering Arrival...",
+    "confirmCheckIn": "Confirm Physical Check-In",
+    "inspectMachine": "Inspect Machine Telemetry",
+    "checkInRegistered": "Check-in registered for {target}",
+    "checkInFailed": "Failed to complete check-in: {reason}",
+    "networkError": "Network error"
+  }
+}

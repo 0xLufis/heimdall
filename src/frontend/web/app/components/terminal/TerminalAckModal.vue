@@ -2,6 +2,10 @@
 import { CheckCircle2 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 defineProps<{
   open: boolean
@@ -25,17 +29,17 @@ const emit = defineEmits<{
         <div>
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
             <Badge variant="outline" class="text-2xs px-2 py-0.5 border-emerald-500/40 text-emerald-400 bg-emerald-500/10 font-mono">
-              Ticket Dispatched Successfully
+              {{ t('kiosk.ack.dispatched') }}
             </Badge>
-            <span class="text-xs font-mono text-slate-400">Station: {{ ackData?.stationName }}</span>
+            <span class="text-xs font-mono text-slate-400">{{ t('kiosk.ack.station', { name: ackData?.stationName }) }}</span>
           </div>
           <h2 class="text-xl font-semibold text-white mt-0.5">
-            {{ ackData?.ticketNumber || 'TKT-DISPATCHED' }}
-            <span class="text-sm font-normal text-slate-300 ml-2">({{ ackData?.message || 'Floor maintenance notified' }})</span>
+            {{ ackData?.ticketNumber || t('kiosk.ack.fallbackNumber') }}
+            <span class="text-sm font-normal text-slate-300 ml-2">({{ ackData?.message || t('kiosk.ack.notified') }})</span>
           </h2>
           <div class="flex items-center gap-3 text-xs font-mono text-slate-400 mt-1">
-            <span>Alarm: <strong class="text-cyan-400">{{ ackData?.errorCode }}</strong></span>
-            <span>Priority: <strong class="text-rose-400 font-bold">{{ ackData?.priority }}</strong></span>
+            <span>{{ t('kiosk.ack.alarm') }} <strong class="text-cyan-400">{{ ackData?.errorCode }}</strong></span>
+            <span>{{ t('kiosk.ack.priority') }} <strong class="text-rose-400 font-bold">{{ tEnum('tickets.priority', ackData?.priority) }}</strong></span>
           </div>
         </div>
       </div>
@@ -47,7 +51,7 @@ const emit = defineEmits<{
           @click="emit('close')"
           class="h-10 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer"
         >
-          Dismiss ({{ countdown }}s)
+          {{ t('kiosk.ack.dismiss', { seconds: countdown }) }}
         </Button>
       </div>
     </div>

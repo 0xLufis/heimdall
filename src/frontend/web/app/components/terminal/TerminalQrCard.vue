@@ -11,6 +11,10 @@ import { QrCode } from 'lucide-vue-next'
 import { useActionQr } from '~/composables/useActionQr'
 import type { QrAction } from '~/utils/qrActionGenerator'
 import type { TerminalStation, TerminalTicket } from '~/utils/terminalTicketView'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const props = defineProps<{
   station: TerminalStation
@@ -30,12 +34,12 @@ interface QrChoice {
 const ticketClosed = computed(() => props.ticket?.status === 'Closed')
 const choices = computed<QrChoice[]>(() => props.ticket
   ? [
-      ...(ticketClosed.value ? [] : [{ action: 'check-in' as const, label: 'Check in', hint: 'Technician on site: scan to register your arrival for this ticket.' }]),
-      { action: 'view-ticket', label: 'Open on phone', hint: 'Scan to open this ticket on your phone.' }
+      ...(ticketClosed.value ? [] : [{ action: 'check-in' as const, label: t('kiosk.qr.checkIn'), hint: t('kiosk.qr.checkInHint') }]),
+      { action: 'view-ticket', label: t('kiosk.qr.openOnPhone'), hint: t('kiosk.qr.openOnPhoneHint') }
     ]
   : [
-      { action: 'report-incident', label: 'Report on phone', hint: 'Scan to report an incident for this station from your phone.' },
-      { action: 'view-station', label: 'Station on phone', hint: 'Scan to open this station on your phone.' }
+      { action: 'report-incident', label: t('kiosk.qr.reportOnPhone'), hint: t('kiosk.qr.reportOnPhoneHint') },
+      { action: 'view-station', label: t('kiosk.qr.stationOnPhone'), hint: t('kiosk.qr.stationOnPhoneHint') }
     ])
 
 const selected = ref<QrAction>(choices.value[0]!.action)
@@ -59,8 +63,8 @@ watch([() => props.station, () => props.ticket, selected], () => {
 }, { immediate: true, deep: true })
 
 const title = computed(() => props.ticket
-  ? `QR code · ${props.ticket.ticketNumber}`
-  : `QR code · ${props.station.displayName || props.station.name || props.station.customIdentifier || 'Station'}`)
+  ? t('kiosk.qr.titleTicket', { number: props.ticket.ticketNumber })
+  : t('kiosk.qr.titleStation', { name: props.station.displayName || props.station.name || props.station.customIdentifier || t('kiosk.qr.stationFallback') }))
 const hint = computed(() => choices.value.find(c => c.action === selected.value)?.hint ?? '')
 const size = computed(() => (props.compact ? 200 : 260))
 </script>
@@ -79,7 +83,7 @@ const size = computed(() => (props.compact ? 200 : 260))
         </div>
         <p class="text-sm text-slate-300 mt-1" data-testid="terminal-qr-hint">{{ hint }}</p>
         <p v-if="ticketClosed" class="text-xs text-slate-400 mt-1" data-testid="terminal-qr-closed">
-          This ticket is closed: there is no check-in until it is reopened.
+          {{ t('kiosk.qr.closedTicket') }}
         </p>
       </div>
       <button
@@ -88,11 +92,11 @@ const size = computed(() => (props.compact ? 200 : 260))
         class="shrink-0 h-10 px-3 rounded-lg border border-slate-700 text-slate-300 text-xs font-bold cursor-pointer hover:border-slate-500"
         @click="emit('close')"
       >
-        Hide
+        {{ t('kiosk.qr.hide') }}
       </button>
     </div>
 
-    <div class="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="What the QR code does">
+    <div class="mt-3 grid grid-cols-2 gap-2" role="group" :aria-label="t('kiosk.qr.choiceGroup')">
       <button
         v-for="c in choices"
         :key="c.action"
@@ -116,7 +120,7 @@ const size = computed(() => (props.compact ? 200 : 260))
           :src="qrDataUrl"
           :width="size"
           :height="size"
-          :alt="`QR code. ${hint}`"
+          :alt="t('kiosk.qr.imageAlt', { hint })"
           data-testid="terminal-qr-image"
           class="block"
         >

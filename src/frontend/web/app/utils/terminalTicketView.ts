@@ -3,6 +3,7 @@
  * see server/utils/terminalTickets.ts).
  */
 import { formatDateTime } from './dateFormat'
+import { currentAppLocale, translate } from '~/composables/useAppI18n'
 
 export interface TerminalTicket {
   id: string
@@ -49,8 +50,9 @@ export interface TerminalStation {
  * "Unknown" when it does not say (a station view without the field must not claim nobody came).
  */
 export function terminalCheckInLabel(qrScannedAt: string | null | undefined): string {
-  if (qrScannedAt === null) return 'Not checked in'
-  return formatTerminalTime(qrScannedAt) || 'Unknown'
+  const locale = currentAppLocale()
+  if (qrScannedAt === null) return translate(locale, 'kiosk.detail.notCheckedIn')
+  return formatTerminalTime(qrScannedAt) || translate(locale, 'kiosk.detail.unknown')
 }
 
 /** Kiosk labels use the app's one date format (`2026-11-12 08:20`); empty for a missing or invalid timestamp. */

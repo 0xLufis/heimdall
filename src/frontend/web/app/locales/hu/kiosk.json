@@ -1,1 +1,236 @@
-{}
+{
+  "language": {
+    "switch": "Nyelv: {current}. Váltás erre: {next}"
+  },
+  "header": {
+    "stationTerminal": "Állomásterminál",
+    "id": "Azonosító: {id}",
+    "status": "Állapot: {status}",
+    "stationClock": "Állomásidő",
+    "showQrLabel": "Az állomás QR-kódjának megjelenítése",
+    "showQr": "QR-kód",
+    "hideQr": "QR elrejtése",
+    "expand": "Váltás teljes nézetre",
+    "collapse": "Vissza a kompakt nézetre",
+    "overlay": "Kompakt",
+    "devBypass": "fejlesztői mód – nincs hitelesítés",
+    "devBypassTitle": "A terminál BFF fejlesztői megkerüléssel fut: ez a terminál nincs hitelesítve."
+  },
+  "station": {
+    "fallbackTitle": "Gyártóállomás",
+    "noData": "Nincs adat",
+    "lifecycle": {
+      "active": "Aktív",
+      "maintenance": "Karbantartás",
+      "inactive": "Inaktív",
+      "decommissioned": "Üzemen kívül",
+      "dismantled": "Leszerelve"
+    }
+  },
+  "link": {
+    "connecting": "KAPCSOLÓDÁS",
+    "lost": "NINCS KAPCSOLAT",
+    "ok": "KAPCSOLAT OK",
+    "okLive": "KAPCSOLAT OK · ÉLŐ"
+  },
+  "connection": {
+    "lostAt": "Utolsó adat: {time} – a kapcsolat megszakadt",
+    "retrying": "Automatikus újrapróbálkozás…",
+    "loadFailed": "Az állomás adatai nem tölthetők be.",
+    "timeout": "A szerver {seconds} másodpercen belül nem válaszolt.",
+    "loading": "Állomás betöltése…",
+    "notAssigned": "Ez a munkaállomás nincs hozzárendelve ehhez az állomáshoz: {station}.",
+    "notAssignedUnnamed": "Ez a munkaállomás nincs hozzárendelve ehhez az állomáshoz.",
+    "tokenInvalid": "Érvénytelen állomástoken, vagy a terminál nincs hitelesítve.",
+    "tooManyRequests": "Túl sok kérés. Próbáld újra kicsit később.",
+    "tooManyRequestsIn": "Túl sok kérés. Próbáld újra {seconds} másodperc múlva."
+  },
+  "pairing": {
+    "title": "Terminál párosítása",
+    "hint": "Add meg az állomás munkaállomás-tokenjét.",
+    "fullTitle": "Terminál párosítása",
+    "fullHint": "Ez az érintőképernyős terminál csak regisztrált munkaállomás-tokennel vagy X.509 kliens-tanúsítvánnyal fér hozzá az állomás adataihoz.",
+    "tokenLabel": "Munkaállomás-token",
+    "tokenPlaceholder": "Munkaállomás-token",
+    "tokenExample": "pl. kiosk-token-op10",
+    "submit": "Hitelesítés és hozzárendelés"
+  },
+  "telemetry": {
+    "title": "PLC-adatok (csak olvasható)",
+    "polled": "Frissítés {seconds} másodpercenként",
+    "plc": "PLC",
+    "cycleShort": "Ciklus ms",
+    "temperatureShort": "Hőm. °C",
+    "vibrationShort": "Rezg. mm/s",
+    "plcState": "PLC-állapot",
+    "cycleTime": "Ciklusidő",
+    "temperature": "Hőmérséklet",
+    "vibration": "Rezgés (RMS)",
+    "spindleSpeed": "Orsófordulat",
+    "partsProduced": "Legyártott darab",
+    "scrap": "Selejt: {count}",
+    "noData": "Nincs adat",
+    "state": {
+      "RUNNING": "ÜZEMEL",
+      "IDLE": "VÁRAKOZIK",
+      "WARNING": "FIGYELEM",
+      "MAINTENANCE": "KARBANTARTÁS",
+      "FAULTED": "HIBA",
+      "STALE": "ELAVULT",
+      "OFFLINE": "NINCS JEL",
+      "UNKNOWN": "ISMERETLEN"
+    },
+    "lastValueAt": "Utolsó érték: {time}",
+    "lastValueUnknown": "Az utolsó érték ideje ismeretlen",
+    "dataAt": "Adat ideje: {time}",
+    "noValuesFrom": "Még nem érkezett PLC-érték innen: {host}.",
+    "noValues": "Ehhez az állomáshoz még nem érkezett PLC-érték."
+  },
+  "report": {
+    "selectFault": "1 • Hiba kiválasztása",
+    "title": "Hibabejelentés két érintéssel",
+    "steps": "1. érintés: hibakód kiválasztása • 2. érintés: hibajegy küldése a karbantartóknak",
+    "stepOf": "1. lépés a 2-ből",
+    "selectedPreset": "Kiválasztott hiba",
+    "touchHint": "Érints meg fent egy hibakártyát a hibajegy összeállításához…",
+    "priority": "Prioritás: {priority}",
+    "lineStopYes": "Sorleállás: IGEN, a sor áll",
+    "lineStopNo": "Sorleállás: NEM",
+    "noteCompact": "Operátori megjegyzés (nem kötelező)…",
+    "noteFull": "Operátori megjegyzés (nem kötelező)…",
+    "dispatching": "Hibajegy küldése…",
+    "dispatchCode": "{code} küldése",
+    "selectFirst": "Előbb válassz hibát",
+    "fullDispatching": "HIBAJEGY KÜLDÉSE…",
+    "fullDispatch": "2. ÉRINTÉS: {code} HIBAJEGY KÜLDÉSE",
+    "fullSelect": "A KÜLDÉSHEZ VÁLASSZ FENT EGY HIBÁT",
+    "dismiss": "Bezárás",
+    "noAnswer": "Nem jött válasz a szervertől; a hibajegy létrejöhetett. Újraküldés előtt nézd meg az állomás hibajegyeit.",
+    "failed": "A hibajegy küldése nem sikerült. Szólj a műszakvezetőnek."
+  },
+  "faults": {
+    "category": {
+      "Safety": "Biztonság",
+      "Mechanical": "Mechanika",
+      "Thermal": "Hőtechnika",
+      "Quality": "Minőség",
+      "Communication": "Kommunikáció",
+      "Tooling": "Szerszám"
+    },
+    "ERR-SAFETY-01": {
+      "label": "VÉSZ-STOP / biztonsági reteszelés",
+      "description": "Működésbe lépett a vészleállító kör, vagy kioldott a cella ajtóreteszelése."
+    },
+    "ERR-MECH-02": {
+      "label": "Mechanikus elakadás / adagolóhiba",
+      "description": "Alkatrész akadt el a pneumatikus adagolópályán, vagy megállt az osztófészek."
+    },
+    "ERR-THERM-03": {
+      "label": "Orsó-túlmelegedés / hűtési hiba",
+      "description": "Az orsó vagy a hajtás elérte a hőmérsékleti határt. Alacsony a hűtőkör nyomása."
+    },
+    "ERR-QUAL-04": {
+      "label": "Minőségi hiba / tűréseltérés",
+      "description": "Egymás után több kamerás ellenőrzési selejt, vagy kúszik a méret a tűrésből."
+    },
+    "ERR-COMM-05": {
+      "label": "PLC / terepibusz-kapcsolat megszakadt",
+      "description": "EtherCAT / PROFINET távoli I/O-csomópont időtúllépése vagy kiesése az ipari buszon."
+    },
+    "ERR-FEED-06": {
+      "label": "Anyaghiány / szerszámkopás",
+      "description": "Kiürült az alapanyag-puffer, vagy a váltólapka elérte a kopási határt."
+    }
+  },
+  "tickets": {
+    "activeCompact": "Aktív hibajegyek ({count})",
+    "activeFull": "A műszak aktív hibajegyei ({count})",
+    "none": "Az állomásnak nincs aktív hibajegye.",
+    "readOnlyView": "Csak olvasható",
+    "recentlyClosed": "Nemrég lezárva",
+    "openTicket": "{number} hibajegy megnyitása (csak olvasható)"
+  },
+  "ack": {
+    "dispatched": "Hibajegy elküldve",
+    "station": "Állomás: {name}",
+    "fallbackNumber": "ELKÜLDVE",
+    "notified": "A karbantartók értesítést kaptak",
+    "alarm": "Riasztás:",
+    "priority": "Prioritás:",
+    "dismiss": "Bezárás ({seconds} mp)"
+  },
+  "detail": {
+    "label": "{number} hibajegy (csak olvasható)",
+    "back": "Vissza",
+    "readOnly": "Csak olvasható",
+    "lineStop": "Sorleállás",
+    "reported": "Bejelentve",
+    "updated": "Módosítva",
+    "assignedTo": "Felelős",
+    "notAssigned": "Még nincs felelős",
+    "technicianOnSite": "Karbantartó a helyszínen",
+    "notCheckedIn": "Még nem jelentkezett be",
+    "unknown": "Ismeretlen",
+    "workStarted": "Munka megkezdve",
+    "resolved": "Megoldva",
+    "alarm": "Riasztás",
+    "category": "Kategória",
+    "type": "Típus",
+    "reportedBy": "Bejelentő",
+    "waitingFor": "Várakozás oka",
+    "latestNotes": "Legutóbbi megjegyzések",
+    "showQr": "QR-kód megjelenítése",
+    "hideQr": "QR-kód elrejtése"
+  },
+  "qr": {
+    "titleTicket": "QR-kód · {number}",
+    "titleStation": "QR-kód · {name}",
+    "stationFallback": "Állomás",
+    "hide": "Elrejtés",
+    "choiceGroup": "Mit csináljon a QR-kód",
+    "imageAlt": "QR-kód. {hint}",
+    "closedTicket": "Ez a hibajegy le van zárva: újranyitásig nem lehet bejelentkezni rá.",
+    "checkIn": "Bejelentkezés",
+    "checkInHint": "Karbantartó a helyszínen: olvasd be, hogy rögzítsd az érkezésedet ehhez a hibajegyhez.",
+    "openOnPhone": "Megnyitás telefonon",
+    "openOnPhoneHint": "Olvasd be a hibajegy megnyitásához a telefonodon.",
+    "reportOnPhone": "Bejelentés telefonon",
+    "reportOnPhoneHint": "Olvasd be, hogy a telefonodról jelents hibát ennél az állomásnál.",
+    "stationOnPhone": "Állomás telefonon",
+    "stationOnPhoneHint": "Olvasd be az állomás megnyitásához a telefonodon."
+  },
+  "mobile": {
+    "qrAction": "QR-művelet",
+    "appHome": "Kezdőlap",
+    "scannedTarget": "Beolvasott berendezés",
+    "stationNotNamed": "A kód nem nevez meg állomást",
+    "ticketId": "azonosító: {id}",
+    "status": "Állapot:",
+    "action": "Művelet:",
+    "presetTitle": "Előre megadott cím:",
+    "scannedBy": "Beolvasta:",
+    "onDutyTechnician": "Ügyeletes karbantartó",
+    "actions": {
+      "report-incident": "Hiba bejelentése",
+      "view-ticket": "Hibajegy megnyitása",
+      "check-in": "Bejelentkezés az állomásnál",
+      "inspect-machine": "Állomás ellenőrzése",
+      "view-station": "Állomás megnyitása",
+      "verify-pm": "Megelőző karbantartás ellenőrzése"
+    },
+    "launchReport": "Hibabejelentés indítása",
+    "autoOpening": "Automatikus megnyitás:",
+    "seconds": "{seconds} mp",
+    "cancelRedirect": "Automatikus megnyitás leállítása",
+    "openTicketPage": "Hibajegy oldalának megnyitása",
+    "checkInVerified": "Bejelentkezés rögzítve",
+    "arrivalLogged": "Az érkezés bekerült a naplóba.",
+    "continueToTicket": "Tovább a hibajegyhez",
+    "registering": "Érkezés rögzítése…",
+    "confirmCheckIn": "Bejelentkezés megerősítése",
+    "inspectMachine": "Állomás adatainak megtekintése",
+    "checkInRegistered": "Bejelentkezés rögzítve: {target}",
+    "checkInFailed": "A bejelentkezés nem sikerült: {reason}",
+    "networkError": "Hálózati hiba"
+  }
+}

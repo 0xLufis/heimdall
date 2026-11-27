@@ -9,6 +9,10 @@
  * as "No data", never as a plausible number.
  */
 import { formatDateTime } from './dateFormat'
+import { currentAppLocale, translate } from '~/composables/useAppI18n'
+
+/** Kiosk text in the app's language (`kiosk.telemetry` messages); the BFF, which imports this file too, gets English. */
+const tr = (key: string, params?: Record<string, string | number>) => translate(currentAppLocale(), `kiosk.telemetry.${key}`, params)
 
 export interface TerminalTelemetry {
   /**
@@ -34,8 +38,13 @@ export const TERMINAL_TELEMETRY_METRICS = [
 
 export type TerminalTelemetryMetric = typeof TERMINAL_TELEMETRY_METRICS[number]
 
-/** Shown for a value the station has not reported. */
+/** Shown for a value the station has not reported (English; on screen {@link terminalNoDataText} in the app's language). */
 export const TERMINAL_NO_DATA = 'No data'
+
+/** "No data" in the app's language. */
+export function terminalNoDataText(): string {
+  return tr('noData')
+}
 
 const finiteOrNull = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null
@@ -79,23 +88,26 @@ export function emptyTerminalTelemetry(): TerminalTelemetry {
 
 /** A reading with `digits` decimals (integers without), or "No data". 0 is a reading and shows as 0. */
 export function formatTelemetryValue(value: number | null | undefined, digits = 1): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return TERMINAL_NO_DATA
-  return value.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: 0 })
+  if (typeof value !== 'number' || !Number.isFinite(value)) return terminalNoDataText()
+  return value.toLocaleString(currentAppLocale() === 'hu' ? 'hu-HU' : 'en-US', { maximumFractionDigits: digits, minimumFractionDigits: 0 })
 }
 
 export type TerminalStateTone = 'ok' | 'info' | 'warn' | 'bad' | 'neutral'
 
-/** Label and tone of the station state; "No data" when nothing was reported. */
+/** Label (in the app's language) and tone of the station state; "No data" when nothing was reported. */
 export function terminalStateDisplay(state: string | null | undefined): { label: string; tone: TerminalStateTone } {
   const s = (state || '').trim().toUpperCase()
   switch (s) {
-    case 'RUNNING': return { label: 'RUNNING', tone: 'ok' }
-    case 'IDLE': return { label: 'IDLE', tone: 'info' }
-    case 'WARNING': return { label: 'WARNING', tone: 'warn' }
-    case 'MAINTENANCE': return { label: 'MAINTENANCE', tone: 'warn' }
-    case 'FAULTED': return { label: 'FAULTED', tone: 'bad' }
+    case 'RUNNING': return { label: tr('state.RUNNING'), tone: 'ok' }
+    case 'IDLE': return { label: tr('state.IDLE'), tone: 'info' }
+    case 'WARNING': return { label: tr('state.WARNING'), tone: 'warn' }
+    case 'MAINTENANCE': return { label: tr('state.MAINTENANCE'), tone: 'warn' }
+    case 'FAULTED': return { label: tr('state.FAULTED'), tone: 'bad' }
     case '':
-    case 'NO_DATA': return { label: TERMINAL_NO_DATA, tone: 'neutral' }
+    case 'NO_DATA': return { label: terminalNoDataText(), tone: 'neutral' }
+    case 'STALE':
+    case 'OFFLINE':
+    case 'UNKNOWN': return { label: tr(`state.${s}`), tone: 'neutral' }
     default: return { label: s, tone: 'neutral' }
   }
 }
@@ -125,11 +137,11 @@ export function terminalTelemetryFreshness(telemetry: TerminalTelemetry | null |
   const state = telemetry?.state?.toUpperCase() ?? null
   if (state === 'STALE' || state === 'OFFLINE') {
     const at = shortTime(telemetry?.lastDataAt)
-    return { stale: true, text: at ? `Last value at ${at}` : 'Last value at an unknown time' }
+    return { stale: true, text: at ? tr('lastValueAt', { time: at }) : tr('lastValueUnknown') }
   }
   const at = shortTime(telemetry?.lastDataAt)
-  if (at) return { stale: false, text: `Data at ${at}` }
-  return { stale: false, text: !state || state === 'NO_DATA' ? TERMINAL_NO_DATA : '' }
+  if (at) return { stale: false, text: tr('dataAt', { time: at }) }
+  return { stale: false, text: !state || state === 'NO_DATA' ? terminalNoDataText() : '' }
 }
 
 /**
@@ -202,5 +214,5 @@ export function terminalValueClass(value: number | null | undefined, readingClas
 /** Why every tile says "No data": no PLC value received from the station's controller yet; null when any is known. */
 export function terminalNoDataReason(telemetry: TerminalTelemetry | null | undefined, controllerHostname: string | null): string | null {
   if (telemetry && TERMINAL_TELEMETRY_METRICS.some(m => telemetry[m] !== null && telemetry[m] !== undefined)) return null
-  return controllerHostname ? `No PLC values received from ${controllerHostname} yet.` : 'No PLC values received for this station yet.'
+  return controllerHostname ? tr('noValuesFrom', { host: controllerHostname }) : tr('noValues')
 }

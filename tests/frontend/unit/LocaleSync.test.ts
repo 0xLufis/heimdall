@@ -95,11 +95,11 @@ function hardcodedTemplateText(source: string): string[] {
     const left = words.filter(w => !allowed.has(w))
     if (left.length) found.push(text.trim().replace(/\s+/g, ' ').slice(0, 80))
   }
-  const stripped = template.replace(/<!--[\s\S]*?-->/g, '')
+  const stripped = template.replace(/<!--[\s\S]*?-->/g, '').replace(/&[a-z]+;|&#\d+;/g, ' ')
   for (const m of stripped.matchAll(/\s(?:placeholder|title|label|aria-label|alt|description|empty-text|tooltip)="([^"]*)"/g)) check(m[1]!)
   const textOnly = stripped
     .replace(/\{\{[\s\S]*?\}\}/g, ' ')
-    .replace(/<[^>]*>/g, '\n')
+    .replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, '\n')
   for (const line of textOnly.split('\n')) if (line.trim()) check(line)
   return found
 }

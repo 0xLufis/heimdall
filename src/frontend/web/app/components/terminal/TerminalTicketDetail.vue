@@ -13,6 +13,10 @@ import {
   type TerminalStation,
   type TerminalTicket
 } from '~/utils/terminalTicketView'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 const props = defineProps<{
   ticket: TerminalTicket
@@ -27,21 +31,21 @@ const showQr = ref(false)
 watch(() => props.ticket.id, () => { showQr.value = false })
 
 const facts = computed(() => {
-  const t = props.ticket
+  const tk = props.ticket
   const rows: { label: string; value: string }[] = [
-    { label: 'Reported', value: formatTerminalTime(t.createdAt) || '—' },
-    { label: 'Assigned to', value: t.assignedTechnicianName || 'Not assigned yet' },
-    { label: 'Technician on site', value: terminalCheckInLabel(t.qrScannedAt) }
+    { label: t('kiosk.detail.reported'), value: formatTerminalTime(tk.createdAt) || '—' },
+    { label: t('kiosk.detail.assignedTo'), value: tk.assignedTechnicianName || t('kiosk.detail.notAssigned') },
+    { label: t('kiosk.detail.technicianOnSite'), value: terminalCheckInLabel(tk.qrScannedAt) }
   ]
   // Shown only when the server sent them (the station view has no update time).
-  if (t.updatedAt) rows.splice(1, 0, { label: 'Updated', value: formatTerminalTime(t.updatedAt) || '—' })
-  if (t.startedAt) rows.push({ label: 'Work started', value: formatTerminalTime(t.startedAt) || '—' })
-  if (t.resolvedAt) rows.push({ label: 'Resolved', value: formatTerminalTime(t.resolvedAt) || '—' })
-  if (t.errorCode) rows.push({ label: 'Alarm', value: t.errorCode })
-  if (t.category) rows.push({ label: 'Category', value: t.category })
-  if (t.issueType) rows.push({ label: 'Type', value: t.issueType })
-  if (t.reportedByUserName) rows.push({ label: 'Reported by', value: t.reportedByUserName })
-  if (t.pendingReason) rows.push({ label: 'Waiting for', value: t.pendingReason })
+  if (tk.updatedAt) rows.splice(1, 0, { label: t('kiosk.detail.updated'), value: formatTerminalTime(tk.updatedAt) || '—' })
+  if (tk.startedAt) rows.push({ label: t('kiosk.detail.workStarted'), value: formatTerminalTime(tk.startedAt) || '—' })
+  if (tk.resolvedAt) rows.push({ label: t('kiosk.detail.resolved'), value: formatTerminalTime(tk.resolvedAt) || '—' })
+  if (tk.errorCode) rows.push({ label: t('kiosk.detail.alarm'), value: tk.errorCode })
+  if (tk.category) rows.push({ label: t('kiosk.detail.category'), value: tEnum('tickets.category', tk.category) })
+  if (tk.issueType) rows.push({ label: t('kiosk.detail.type'), value: tEnum('tickets.issueType', tk.issueType) })
+  if (tk.reportedByUserName) rows.push({ label: t('kiosk.detail.reportedBy'), value: tk.reportedByUserName })
+  if (tk.pendingReason) rows.push({ label: t('kiosk.detail.waitingFor'), value: tEnum('tickets.pendingReason', tk.pendingReason) })
   return rows
 })
 </script>
@@ -50,7 +54,7 @@ const facts = computed(() => {
   <section
     data-testid="terminal-ticket-detail"
     class="w-full"
-    :aria-label="`Ticket ${ticket.ticketNumber} (read-only)`"
+    :aria-label="t('kiosk.detail.label', { number: ticket.ticketNumber })"
   >
     <div class="flex items-center justify-between gap-2">
       <button
@@ -60,11 +64,11 @@ const facts = computed(() => {
         @click="emit('close')"
       >
         <ArrowLeft class="w-4 h-4" />
-        Back
+        {{ t('kiosk.detail.back') }}
       </button>
       <span class="text-2xs font-mono text-slate-500 flex items-center gap-1">
         <Lock class="w-3 h-3" />
-        Read-only
+        {{ t('kiosk.detail.readOnly') }}
       </span>
     </div>
 
@@ -72,17 +76,17 @@ const facts = computed(() => {
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-xs font-mono font-bold text-cyan-400">{{ ticket.ticketNumber }}</span>
         <span class="text-2xs px-1.5 py-0.5 rounded border font-bold" :class="terminalPriorityClass(ticket.priority)">
-          {{ ticket.priority }}
+          {{ tEnum('tickets.priority', ticket.priority) }}
         </span>
         <span class="text-2xs font-mono font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-200" data-testid="terminal-ticket-status">
-          {{ ticket.status }}
+          {{ tEnum('tickets.status', ticket.status) }}
         </span>
         <span
           v-if="ticket.isLineStop"
           class="text-2xs px-1.5 py-0.5 rounded border border-red-500/50 bg-red-500/10 text-red-300 font-bold flex items-center gap-1"
         >
           <Zap class="w-3 h-3" />
-          Line stop
+          {{ t('kiosk.detail.lineStop') }}
         </span>
       </div>
       <h3 class="font-semibold text-white mt-1 leading-snug" :class="compact ? 'text-sm' : 'text-base'">{{ ticket.title }}</h3>
@@ -102,7 +106,7 @@ const facts = computed(() => {
     >{{ ticket.description }}</p>
 
     <div v-if="ticket.comments?.length" class="mt-3">
-      <div class="text-2xs font-bold text-slate-500 mb-1">Latest notes</div>
+      <div class="text-2xs font-bold text-slate-500 mb-1">{{ t('kiosk.detail.latestNotes') }}</div>
       <ul class="space-y-1.5">
         <li
           v-for="(c, i) in ticket.comments"
@@ -123,7 +127,7 @@ const facts = computed(() => {
       @click="showQr = !showQr"
     >
       <QrCode class="w-5 h-5" />
-      {{ showQr ? 'Hide QR code' : 'Show QR code' }}
+      {{ showQr ? t('kiosk.detail.hideQr') : t('kiosk.detail.showQr') }}
     </button>
     <TerminalQrCard
       v-if="showQr"
