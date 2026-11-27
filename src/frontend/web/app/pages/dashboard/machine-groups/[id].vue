@@ -22,6 +22,7 @@ import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { disciplineName } from '~/utils/dedicationMatrix'
 import type { GroupRollup } from '~/utils/groupRollup'
 import type { DedicationCell, DedicationMatrixPersonnelGroup, DedicationMatrixTechnician, DedicationTargetType } from '~/types/groups'
+import { ticketTitleText } from '~/utils/ticketGeneratedText'
 
 definePageMeta({ layout: 'shadcn-dashboard' })
 
@@ -306,7 +307,7 @@ const machineLabel = (m: DetailMachine) => m.customIdentifier && m.name && m.cus
             <ul v-else-if="detail.openTickets.length" class="divide-y divide-border max-h-80 overflow-auto">
               <li v-for="ticket in detail.openTickets" :key="ticket.id" v-ctx:ticket="ticket" class="px-4 py-2 space-y-0.5">
                 <div class="flex items-center gap-2">
-                  <NuxtLink :to="`/dashboard/tickets/${ticket.ticketNumber || ticket.id}`" class="text-sm font-medium hover:underline truncate flex-1">{{ ticket.ticketNumber ? `${ticket.ticketNumber} · ` : '' }}{{ ticket.title }}</NuxtLink>
+                  <NuxtLink :to="`/dashboard/tickets/${ticket.ticketNumber || ticket.id}`" class="text-sm font-medium hover:underline truncate flex-1">{{ ticket.ticketNumber ? `${ticket.ticketNumber} · ` : '' }}{{ ticketTitleText(ticket) }}</NuxtLink>
                   <Badge :variant="ticket.priority === 'Critical' ? 'destructive' : 'outline'" class="text-2xs">{{ tEnum('tickets.priority', ticket.priority) }}</Badge>
                 </div>
                 <div class="text-xs text-muted-foreground">

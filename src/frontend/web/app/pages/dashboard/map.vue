@@ -24,6 +24,7 @@ import { pinStationsByHandle } from '~/utils/mapPinStations'
 import { machinePath } from '~/utils/entityLinks'
 import { STATION_PIN_TONES, STATION_PIN_TONE_ORDER, PIN_LOW_OEE_PERCENT } from '~/utils/stationPinState'
 import { useAppI18n } from '~/composables/useAppI18n'
+import { ticketTitleText } from '~/utils/ticketGeneratedText'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -272,7 +273,7 @@ const handleObjectContextMenu = (handle: string, blockName: string, e: MouseEven
     controllerHostname: resolvedController?.hostname,
     ownerTeam,
     ownerPerson,
-    tickets: relevantTickets.map(t => ({ id: t.id, title: t.title, status: t.status }))
+    tickets: relevantTickets.map(t => ({ id: t.id, title: ticketTitleText(t), status: t.status }))
   }
 
   openContextMenu(e, contextData)
