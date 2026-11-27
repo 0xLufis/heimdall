@@ -440,7 +440,11 @@ public class MqttDeviceCertificateBrokerTests
 
             QueuedAgentCommand command;
             await using (var db = fixture.Db.CreateDbContext())
+            {
                 command = await db.QueuedAgentCommands.SingleAsync(c => c.ClientPcId == pc.Id);
+                var audit = await db.AuditLogs.SingleAsync(a => a.Action == MqttDeviceCertificateIssuance.IssuedAuditAction && a.EntityId == pc.Id.ToString());
+                Assert.Contains(answer.PublicKeySha256, audit.NewValuesJson, StringComparison.Ordinal);
+            }
             Assert.Equal("SET_MASTER_POLICY", command.Type);
             Assert.Equal("HW-AGENT", command.TargetMachineIdentifier);
             Assert.True(config.ApplyAuthenticatedConfigUpdate(command.Payload, out var problem), problem);
