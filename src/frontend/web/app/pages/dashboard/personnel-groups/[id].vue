@@ -21,7 +21,17 @@ import { useInitialLoad } from '~/composables/useInitialLoad'
 import { listItemContext } from '~/utils/contextMenuActions'
 import { DISCIPLINE_OPTIONS, SHIFT_PATTERN_SUGGESTIONS, disciplineName, initials, matrixRows } from '~/utils/dedicationMatrix'
 import type { PersonnelGroupDetail, PersonnelGroupMember } from '~/types/groups'
-import { roleLabel as heimdallRoleLabel } from '~/utils/roles'
+import { localizedRoleLabel as heimdallRoleLabel } from '~/utils/roleDisplay'
+import { hasMessage, useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
+/** Discipline name in the current language; a name the catalogue does not know is shown as stored. */
+const disciplineText = (value: number | string | null | undefined) => {
+  const name = disciplineName(value)
+  return hasMessage(`people.discipline.${name}`) ? tEnum('people.discipline', name) : name
+}
+const disciplineOptions = computed(() => DISCIPLINE_OPTIONS.map(d => ({ value: d.value, label: tEnum('people.discipline', d.label) })))
 
 definePageMeta({ layout: 'shadcn-dashboard' })
 
@@ -35,7 +45,7 @@ const detail = ref<PersonnelGroupDetail | null>(null)
 const notFound = ref(false)
 const loadError = ref<string | null>(null)
 const { showSkeleton, track } = useInitialLoad(() => !!detail.value)
-usePageBreadcrumb(() => detail.value?.name ?? '', { title: () => (detail.value ? `${detail.value.name} · Personnel Groups` : 'Personnel Groups') })
+usePageBreadcrumb(() => detail.value?.name ?? '', { title: () => (detail.value ? t('people.groups.detail.tabTitle', { name: detail.value.name }) : t('people.groups.title')) })
 
 async function loadDetail() {
   try {
@@ -45,7 +55,7 @@ async function loadDetail() {
   } catch (caught) {
     const status = (caught as any)?.statusCode ?? (caught as any)?.response?.status
     if (status === 404) notFound.value = true
-    else loadError.value = errorText(caught, 'Could not load the group')
+    else loadError.value = errorText(caught, t('people.groups.detail.loadFailed'))
   }
 }
 
@@ -118,8 +128,8 @@ async function removeMember(member: PersonnelGroupMember) {
 }
 function memberContext(member: PersonnelGroupMember) {
   return {
-    ...listItemContext('Team member', { id: member.userId, name: member.userName || member.userId, code: member.email || undefined }, [
-      { id: 'remove', label: 'Remove from Group', icon: 'delete' as const, danger: true, disabled: !canManage.value, run: () => removeMember(member) }
+    ...listItemContext(t('people.groups.detail.memberKind'), { id: member.userId, name: member.userName || member.userId, code: member.email || undefined }, [
+      { id: 'remove', label: t('people.groups.detail.removeFromGroup'), icon: 'delete' as const, danger: true, disabled: !canManage.value, run: () => removeMember(member) }
     ]),
     link: `/dashboard/users/${encodeURIComponent(member.userId)}`
   }
@@ -154,8 +164,8 @@ async function removeDedication(machineGroupId: string) {
 }
 function coverageContext(row: { group: { id: string; name: string }; cell: { isDirect: boolean } }) {
   return {
-    ...listItemContext('Dedication', { id: row.group.id, name: row.group.name }, [
-      { id: 'remove', label: 'Remove Dedication', icon: 'delete' as const, danger: true, disabled: !canManage.value || !row.cell.isDirect, run: () => removeDedication(row.group.id) }
+    ...listItemContext(t('people.groups.detail.dedicationKind'), { id: row.group.id, name: row.group.name }, [
+      { id: 'remove', label: t('people.groups.detail.removeDedicationAction'), icon: 'delete' as const, danger: true, disabled: !canManage.value || !row.cell.isDirect, run: () => removeDedication(row.group.id) }
     ]),
     link: `/dashboard/machine-groups/${row.group.id}`
   }
@@ -169,7 +179,7 @@ async function deleteGroup() {
   if (ok) router.push('/dashboard/personnel-groups')
 }
 
-const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role === 'escalation' ? 'Escalation' : 'Maintenance team'
+const roleLabel = (role: string) => t(role === 'primary' ? 'people.groups.detail.recipeRole.primary' : role === 'escalation' ? 'people.groups.detail.recipeRole.escalation' : 'people.groups.detail.recipeRole.maintenance')
 </script>
 
 <template>
@@ -178,59 +188,59 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
       <div class="min-w-0">
         <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-3">
           <UsersRound class="h-6 w-6 shrink-0 text-muted-foreground" />
-          <span class="truncate" data-testid="group-title">{{ detail?.name ?? 'Personnel group' }}</span>
+          <span class="truncate" data-testid="group-title">{{ detail?.name ?? t('people.groups.detail.fallbackTitle') }}</span>
         </h1>
         <div v-if="detail" class="flex flex-wrap items-center gap-2 mt-2 text-xs text-muted-foreground">
-          <Badge variant="outline">{{ disciplineName(detail.discipline) }}</Badge>
-          <span class="inline-flex items-center gap-1"><Clock class="size-3.5" />{{ detail.shiftPattern || 'No shift pattern' }}</span>
-          <span>· {{ detail.members.length }} members</span>
-          <span>· {{ detail.organizationId ? 'Organisation group' : 'Global group' }}</span>
+          <Badge variant="outline">{{ disciplineText(detail.discipline) }}</Badge>
+          <span class="inline-flex items-center gap-1"><Clock class="size-3.5" />{{ detail.shiftPattern || t('people.groups.noShiftPattern') }}</span>
+          <span>· {{ t('people.groups.memberCount', { count: detail.members.length }) }}</span>
+          <span>· {{ detail.organizationId ? t('people.groups.detail.organisationGroup') : t('people.groups.detail.globalGroup') }}</span>
         </div>
         <GroupingViewNav current="personnel-groups" class="mt-3" />
       </div>
       <div class="flex items-center gap-2">
         <NuxtLink to="/dashboard/personnel-groups">
-          <Button variant="outline" size="sm" class="rounded-lg text-xs"><ArrowLeft class="w-3.5 h-3.5 mr-1.5" />All groups</Button>
+          <Button variant="outline" size="sm" class="rounded-lg text-xs"><ArrowLeft class="w-3.5 h-3.5 mr-1.5" />{{ t('people.groups.detail.allGroups') }}</Button>
         </NuxtLink>
         <NuxtLink :to="{ path: '/dashboard/dedications', query: { team: groupId } }">
-          <Button variant="outline" size="sm" class="rounded-lg text-xs"><Grid3x3 class="w-3.5 h-3.5 mr-1.5" />On the board</Button>
+          <Button variant="outline" size="sm" class="rounded-lg text-xs"><Grid3x3 class="w-3.5 h-3.5 mr-1.5" />{{ t('people.groups.detail.onBoard') }}</Button>
         </NuxtLink>
         <template v-if="canManage && detail">
-          <Button variant="outline" size="sm" class="rounded-lg text-xs" @click="startEdit"><Pencil class="w-3.5 h-3.5 mr-1.5" />Edit</Button>
-          <Button variant="outline" size="sm" class="rounded-lg text-xs text-destructive" @click="confirmDelete = true"><Trash2 class="w-3.5 h-3.5 mr-1.5" />Delete</Button>
+          <Button variant="outline" size="sm" class="rounded-lg text-xs" @click="startEdit"><Pencil class="w-3.5 h-3.5 mr-1.5" />{{ t('people.groups.detail.edit') }}</Button>
+          <Button variant="outline" size="sm" class="rounded-lg text-xs text-destructive" @click="confirmDelete = true"><Trash2 class="w-3.5 h-3.5 mr-1.5" />{{ t('people.groups.detail.delete') }}</Button>
         </template>
       </div>
     </div>
 
     <SkeletonPanes v-if="showSkeleton" layout="detail" />
     <div v-else-if="notFound" class="rounded-lg border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
-      This personnel group does not exist or belongs to another organisation.
+      {{ t('people.groups.detail.notFound') }}
     </div>
     <div v-else-if="loadError && !detail" class="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{{ loadError }}</div>
     <template v-else-if="detail">
       <form v-if="editing" class="rounded-lg border border-border bg-card p-4 grid grid-cols-1 md:grid-cols-4 gap-3 items-end" @submit.prevent="saveEdit">
         <label class="space-y-1 text-xs font-medium md:col-span-2">
-          <span>Name</span>
+          <span>{{ t('people.groups.name') }}</span>
           <Input v-model="form.name" required />
         </label>
         <label class="space-y-1 text-xs font-medium">
-          <span>Discipline</span>
+          <span>{{ t('people.groups.column.discipline') }}</span>
           <NativeSelect v-model="form.discipline" block>
-            <NativeSelectOption v-for="d in DISCIPLINE_OPTIONS" :key="d.value" :value="d.value">{{ d.label }}</NativeSelectOption>
+            <NativeSelectOption v-for="d in disciplineOptions" :key="d.value" :value="d.value">{{ d.label }}</NativeSelectOption>
           </NativeSelect>
         </label>
         <label class="space-y-1 text-xs font-medium">
-          <span>Shift pattern</span>
+          <span>{{ t('people.groups.shiftPattern') }}</span>
           <Input v-model="form.shiftPattern" list="shift-pattern-edit" />
           <datalist id="shift-pattern-edit"><option v-for="s in SHIFT_PATTERN_SUGGESTIONS" :key="s" :value="s" /></datalist>
         </label>
         <label class="space-y-1 text-xs font-medium md:col-span-3">
-          <span>Description</span>
+          <span>{{ t('people.groups.description') }}</span>
           <Input v-model="form.description" />
         </label>
         <div class="flex gap-2 justify-end">
-          <Button type="button" variant="outline" size="sm" @click="editing = false">Cancel</Button>
-          <Button type="submit" size="sm" :disabled="!form.name.trim() || views.busy.value">Save</Button>
+          <Button type="button" variant="outline" size="sm" @click="editing = false">{{ t('people.groups.cancel') }}</Button>
+          <Button type="submit" size="sm" :disabled="!form.name.trim() || views.busy.value">{{ t('people.groups.save') }}</Button>
         </div>
       </form>
 
@@ -240,24 +250,24 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
         <!-- Members -->
         <section class="xl:col-span-3 rounded-lg border border-border bg-card" aria-labelledby="members-heading">
           <header class="flex items-center justify-between px-4 py-3 border-b border-border">
-            <h2 id="members-heading" class="text-sm font-semibold flex items-center gap-2"><UsersRound class="size-4" />Members</h2>
+            <h2 id="members-heading" class="text-sm font-semibold flex items-center gap-2"><UsersRound class="size-4" />{{ t('people.groups.detail.members') }}</h2>
             <span class="text-xs text-muted-foreground tabular-nums">{{ detail.members.length }}</span>
           </header>
           <div v-if="canManage" class="flex flex-col sm:flex-row gap-2 p-3 border-b border-border bg-muted/20">
-            <Input v-model="memberSearch" placeholder="Filter people" class="sm:w-48" aria-label="Filter people" />
+            <Input v-model="memberSearch" :placeholder="t('people.groups.detail.filterPeople')" class="sm:w-48" :aria-label="t('people.groups.detail.filterPeople')" />
             <SearchableSelect
               v-model="newMemberId"
-              :options="availableCandidates.map(c => ({ id: c.id, label: c.name, sublabel: [c.role ? heimdallRoleLabel(c.role) : '', c.isOutOfOffice ? 'out of office' : ''].filter(Boolean).join(' · ') || undefined }))"
-              placeholder="Choose a person…"
+              :options="availableCandidates.map(c => ({ id: c.id, label: c.name, sublabel: [c.role ? heimdallRoleLabel(c.role) : '', c.isOutOfOffice ? t('people.groups.detail.outOfOffice') : ''].filter(Boolean).join(' · ') || undefined }))"
+              :placeholder="t('people.groups.detail.choosePerson')"
               clearable
               empty-value=""
               size="sm"
               class="flex-1"
-              aria-label="Person to add"
+              :aria-label="t('people.groups.detail.personToAdd')"
               data-testid="member-picker"
             />
             <Button size="sm" :disabled="!newMemberId || views.busy.value" data-testid="add-member" @click="addMember">
-              <UserPlus class="size-3.5 mr-1.5" />Add
+              <UserPlus class="size-3.5 mr-1.5" />{{ t('people.groups.detail.add') }}
             </Button>
           </div>
           <ul v-if="detail.members.length" class="divide-y divide-border">
@@ -267,72 +277,72 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
                 <NuxtLink :to="`/dashboard/users/${encodeURIComponent(m.userId)}`" class="text-sm font-medium hover:underline truncate block">{{ m.userName || m.userId }}</NuxtLink>
                 <div class="text-xs text-muted-foreground truncate">{{ m.email || m.userId }}<span v-if="m.role"> · {{ heimdallRoleLabel(m.role) }}</span></div>
               </div>
-              <span class="hidden sm:block text-xs text-muted-foreground">since {{ formatDate(m.joinedAt) }}</span>
-              <Button v-if="canManage" variant="ghost" size="icon" class="size-8" :aria-label="`Remove ${m.userName || m.userId}`" :disabled="views.busy.value" @click="removeMember(m)">
+              <span class="hidden sm:block text-xs text-muted-foreground">{{ t('people.groups.detail.since', { date: formatDate(m.joinedAt) }) }}</span>
+              <Button v-if="canManage" variant="ghost" size="icon" class="size-8" :aria-label="t('people.groups.detail.removeMember', { name: m.userName || m.userId })" :disabled="views.busy.value" @click="removeMember(m)">
                 <UserMinus class="size-4" />
               </Button>
             </li>
           </ul>
-          <p v-else class="p-6 text-center text-sm text-muted-foreground">No members yet.</p>
+          <p v-else class="p-6 text-center text-sm text-muted-foreground">{{ t('people.groups.detail.noMembers') }}</p>
         </section>
 
         <!-- Dedications -->
         <section class="xl:col-span-2 space-y-4" aria-labelledby="dedications-heading">
           <div class="rounded-lg border border-border bg-card">
             <header class="flex items-center justify-between px-4 py-3 border-b border-border">
-              <h2 id="dedications-heading" class="text-sm font-semibold flex items-center gap-2"><FolderTree class="size-4" />Machine groups</h2>
-              <span v-if="matrix" class="text-xs text-muted-foreground">{{ directCount }} direct · {{ coverage.length - directCount }} inherited</span>
+              <h2 id="dedications-heading" class="text-sm font-semibold flex items-center gap-2"><FolderTree class="size-4" />{{ t('people.groups.detail.machineGroups') }}</h2>
+              <span v-if="matrix" class="text-xs text-muted-foreground">{{ t('people.groups.detail.directInherited', { direct: directCount, inherited: coverage.length - directCount }) }}</span>
             </header>
             <div v-if="canManage && matrix" class="flex gap-2 p-3 border-b border-border bg-muted/20">
               <SearchableSelect
                 v-model="newDedicationGroupId"
                 :options="dedicationOptions.map(r => ({ id: r.group.id, label: `${'\u00a0\u00a0'.repeat(r.depth)}${r.group.name}`, sublabel: `${'\u00a0\u00a0'.repeat(r.depth)}${r.group.groupType}` }))"
-                placeholder="Dedicate to machine group…"
+                :placeholder="t('people.groups.detail.dedicatePlaceholder')"
                 clearable
                 empty-value=""
                 size="sm"
                 class="flex-1"
-                aria-label="Machine group to dedicate"
+                :aria-label="t('people.groups.detail.dedicateLabel')"
                 data-testid="dedication-picker"
               />
-              <Button size="sm" :disabled="!newDedicationGroupId || views.busy.value" @click="addDedication"><Plus class="size-3.5 mr-1" />Add</Button>
+              <Button size="sm" :disabled="!newDedicationGroupId || views.busy.value" @click="addDedication"><Plus class="size-3.5 mr-1" />{{ t('people.groups.detail.add') }}</Button>
             </div>
-            <p v-if="!matrix" class="p-4 text-sm text-muted-foreground">The dedications board is unavailable.</p>
+            <p v-if="!matrix" class="p-4 text-sm text-muted-foreground">{{ t('people.groups.detail.boardUnavailable') }}</p>
             <ul v-else-if="coverage.length" class="divide-y divide-border">
               <li v-for="row in coverage" :key="row.group.id" v-ctx="coverageContext(row)" class="flex items-center gap-2 px-4 py-2" :style="{ paddingLeft: `${1 + row.depth * 0.75}rem` }" data-testid="coverage-row">
                 <NuxtLink :to="`/dashboard/machine-groups/${row.group.id}`" class="text-sm hover:underline truncate flex-1">{{ row.group.name }}</NuxtLink>
                 <Badge :variant="row.cell.isDirect ? 'default' : 'outline'" class="text-2xs">
-                  {{ row.cell.isDirect ? 'Direct' : `via ${row.cell.sourceMachineGroupName}` }}
+                  {{ row.cell.isDirect ? t('people.groups.detail.direct') : t('people.groups.detail.via', { group: row.cell.sourceMachineGroupName }) }}
                 </Badge>
-                <Button v-if="canManage && row.cell.isDirect" variant="ghost" size="icon" class="size-7" :aria-label="`Remove dedication to ${row.group.name}`" @click="removeDedication(row.group.id)">
+                <Button v-if="canManage && row.cell.isDirect" variant="ghost" size="icon" class="size-7" :aria-label="t('people.groups.detail.removeDedication', { group: row.group.name })" @click="removeDedication(row.group.id)">
                   <X class="size-3.5" />
                 </Button>
               </li>
             </ul>
-            <p v-else class="p-4 text-sm text-muted-foreground">Not dedicated to any machine group.</p>
+            <p v-else class="p-4 text-sm text-muted-foreground">{{ t('people.groups.detail.notDedicated') }}</p>
           </div>
 
           <div class="rounded-lg border border-border bg-card">
-            <header class="px-4 py-3 border-b border-border text-sm font-semibold">Delegation recipes</header>
+            <header class="px-4 py-3 border-b border-border text-sm font-semibold">{{ t('people.groups.detail.recipes') }}</header>
             <ul v-if="detail.recipeDedications.length" class="divide-y divide-border">
               <li v-for="r in detail.recipeDedications" :key="r.recipeId" class="px-4 py-2.5 space-y-1">
                 <div class="flex items-center gap-2">
                   <span class="text-sm font-medium truncate flex-1">{{ r.recipeName }}</span>
                   <Badge variant="outline" class="text-2xs">{{ roleLabel(r.role) }}</Badge>
-                  <Badge v-if="!r.isActive" variant="secondary" class="text-2xs">Inactive</Badge>
+                  <Badge v-if="!r.isActive" variant="secondary" class="text-2xs">{{ t('people.groups.detail.inactive') }}</Badge>
                 </div>
                 <div class="text-xs text-muted-foreground">
-                  {{ disciplineName(r.discipline) }}<span v-if="r.technology"> · {{ r.technology }}</span>
+                  {{ disciplineText(r.discipline) }}<span v-if="r.technology"> · {{ r.technology }}</span>
                   <span v-if="r.machineGroups.length"> · {{ r.machineGroups.map(g => g.name).join(', ') }}</span>
-                  <span v-else> · no machine group</span>
+                  <span v-else> · {{ t('people.groups.detail.noMachineGroup') }}</span>
                 </div>
               </li>
             </ul>
-            <p v-else class="p-4 text-sm text-muted-foreground">No delegation recipe routes work to this group.</p>
+            <p v-else class="p-4 text-sm text-muted-foreground">{{ t('people.groups.detail.noRecipes') }}</p>
           </div>
 
           <div v-if="detail.machineDedications.length" class="rounded-lg border border-border bg-card">
-            <header class="px-4 py-3 border-b border-border text-sm font-semibold flex items-center gap-2"><Cpu class="size-4" />Directly dedicated stations</header>
+            <header class="px-4 py-3 border-b border-border text-sm font-semibold flex items-center gap-2"><Cpu class="size-4" />{{ t('people.groups.detail.stations') }}</header>
             <ul class="divide-y divide-border">
               <li v-for="d in detail.machineDedications" :key="d.ruleId" class="px-4 py-2 flex items-center gap-2 text-sm">
                 <NuxtLink :to="machinePath(d.machineId)" class="hover:underline flex-1 truncate">{{ d.customIdentifier || d.machineName }}</NuxtLink>
@@ -346,8 +356,8 @@ const roleLabel = (role: string) => role === 'primary' ? 'Primary team' : role =
 
     <ConfirmActionDialog
       v-model:open="confirmDelete"
-      :title="`Delete ${detail?.name ?? 'group'}?`"
-      description="Members are removed from the group. A group that delegation recipes still route work to cannot be deleted."
+      :title="t('people.groups.deleteTitle', { name: detail?.name ?? t('people.groups.deleteFallback') })"
+      :description="t('people.groups.deleteDescription')"
       :busy="views.busy.value"
       @confirm="deleteGroup"
     />
