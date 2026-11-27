@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { countLabel } from '~/utils/plural'
 import { apiV1 } from '~/utils/apiV1'
 import { formatDateTime } from '~/utils/dateFormat'
 import { SearchableSelect } from '~/components/ui/searchable-select'
@@ -22,7 +21,7 @@ import {
   FileWarning
 } from 'lucide-vue-next'
 import EmptyState from '~/components/common/EmptyState.vue'
-import { enumLabel } from '~/utils/enumLabels'
+import { useAppI18n } from '~/composables/useAppI18n'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Badge } from '~/components/ui/badge'
@@ -41,6 +40,9 @@ import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
 import { useConfirmDialog } from '~/composables/useConfirmDialog'
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 /** In-app confirmations (the browser's confirm() cannot be styled and is blocked by some kiosk browsers). */
 const confirmDialog = useConfirmDialog()
@@ -119,8 +121,8 @@ async function fetchTemplates() {
     // (no access or an error with a retry) in place of the list, never the catalogue as if it were stored.
     templates.value = []
     loadFailure.value = pageLoadFailure(caught, {
-      forbidden: 'Ticket templates are shown to signed-in users. Sign in again if your session has ended.',
-      fallback: 'The ticket templates could not be loaded.'
+      forbidden: t('tickets.templates.forbidden'),
+      fallback: t('tickets.templates.loadFailed')
     })
   } finally {
     isLoading.value = false
@@ -177,14 +179,14 @@ function openEditForm(tmpl: ErrorTemplate) {
 
 async function handleSubmitForm() {
   if (!form.value.errorCode.trim() || !form.value.shortDescription.trim()) {
-    formError.value = 'Error code and short description are required.'
+    formError.value = t('tickets.templates.required')
     return
   }
 
   const numericText = form.value.numericCode.trim()
   const numericCode = numericText === '' ? null : Number(numericText)
   if (numericCode !== null && (!Number.isInteger(numericCode) || numericCode < 0)) {
-    formError.value = 'The numeric code must be a whole number (0 or more).'
+    formError.value = t('tickets.templates.numericInvalid')
     return
   }
 
@@ -238,8 +240,8 @@ async function handleSubmitForm() {
   } catch (caught) {
     const err = asFetchError(caught)
     formError.value = err?.statusCode === 403
-      ? 'Saving error templates needs the functional settings permission.'
-      : fetchErrorMessage(err, 'Failed to save template.')
+      ? t('tickets.templates.saveForbidden')
+      : fetchErrorMessage(err, t('tickets.templates.saveFailed'))
   } finally {
     isSubmitting.value = false
   }
@@ -250,18 +252,19 @@ const importMessage = ref<string | null>(null)
 
 /** Loads the standard catalogue into the organisation (backend upsert by error code; existing codes are updated). */
 async function importStandardCatalogue() {
-  if (!(await confirmDialog.ask({ title: 'Import the standard error template catalogue?', description: 'The templates are imported into this organisation. Templates with the same error code are overwritten.', confirmLabel: 'Import catalogue', variant: 'default' }))) return
+  if (!(await confirmDialog.ask({ title: t('tickets.templates.importTitle'), description: t('tickets.templates.importDescription'), confirmLabel: t('tickets.templates.importConfirm'), variant: 'default' }))) return
   isImporting.value = true
   importMessage.value = null
   try {
     const res = await $fetch<{ created: number; updated: number; unchanged?: number; rejected: string[]; catalogRevision?: number }>('/api/tickets/templates/import', { method: 'POST', body: { seed: true } })
-    importMessage.value = `Imported: ${res.created} created, ${res.updated} updated (new version)` +
-      `${res.unchanged ? `, ${res.unchanged} unchanged` : ''}${res.rejected?.length ? `, ${res.rejected.length} rejected` : ''}` +
-      `${res.catalogRevision ? ` - catalog revision ${res.catalogRevision}` : ''}.`
+    importMessage.value = t('tickets.templates.importResult', { created: res.created, updated: res.updated }) +
+      `${res.unchanged ? t('tickets.templates.importUnchanged', { count: res.unchanged }) : ''}` +
+      `${res.rejected?.length ? t('tickets.templates.importRejected', { count: res.rejected.length }) : ''}` +
+      `${res.catalogRevision ? t('tickets.templates.importRevision', { revision: res.catalogRevision }) : ''}.`
     await Promise.all([fetchTemplates(), fetchCatalog()])
   } catch (caught) {
     const err = asFetchError(caught)
-    importMessage.value = err?.data?.message || err?.statusMessage || 'Import failed.'
+    importMessage.value = err?.data?.message || err?.statusMessage || t('tickets.templates.importFailed')
   } finally {
     isImporting.value = false
   }
@@ -269,7 +272,7 @@ async function importStandardCatalogue() {
 
 async function handleDeleteTemplate() {
   if (!editingTemplateId.value) return
-  if (!(await confirmDialog.ask({ title: `Delete template ${form.value.errorCode}?`, description: 'The ticket template is deleted; tickets already raised with it keep their text. This cannot be undone.', confirmLabel: 'Delete template' }))) return
+  if (!(await confirmDialog.ask({ title: t('tickets.templates.deleteTitle', { code: form.value.errorCode }), description: t('tickets.templates.deleteDescription'), confirmLabel: t('tickets.templates.deleteConfirm') }))) return
   isSubmitting.value = true
   formError.value = null
   try {
@@ -279,8 +282,8 @@ async function handleDeleteTemplate() {
   } catch (caught) {
     const err = asFetchError(caught)
     formError.value = err?.statusCode === 403
-      ? 'This template cannot be deleted with your permissions (shared templates: platform administrators only).'
-      : fetchErrorMessage(err, 'Failed to delete template.')
+      ? t('tickets.templates.deleteForbidden')
+      : fetchErrorMessage(err, t('tickets.templates.deleteFailed'))
   } finally {
     isSubmitting.value = false
   }
@@ -315,9 +318,9 @@ function instantiateTicket(tmpl: ErrorTemplate) {
 
 /** Right-click menu of a template card: the card's own actions. */
 function templateContext(tmpl: ErrorTemplate) {
-  return listItemContext('Ticket template', { id: tmpl.id, name: tmpl.shortDescription || tmpl.errorCode, code: tmpl.errorCode }, [
-    { id: 'create-ticket', label: 'Create Ticket From Template', icon: 'add', run: () => instantiateTicket(tmpl) },
-    ...(canManageFunctionalSettings.value ? [{ id: 'edit', label: 'Edit Template', icon: 'edit' as const, run: () => openEditForm(tmpl) }] : [])
+  return listItemContext(t('tickets.templates.contextKind'), { id: tmpl.id, name: tmpl.shortDescription || tmpl.errorCode, code: tmpl.errorCode }, [
+    { id: 'create-ticket', label: t('tickets.templates.createTicket'), icon: 'add', run: () => instantiateTicket(tmpl) },
+    ...(canManageFunctionalSettings.value ? [{ id: 'edit', label: t('tickets.templates.editTemplate'), icon: 'edit' as const, run: () => openEditForm(tmpl) }] : [])
   ])
 }
 
@@ -367,7 +370,7 @@ async function openHistory(tmpl: ErrorTemplate) {
     historyVersions.value = await apiV1<ErrorTemplateVersion[]>(`ticket-templates/${encodeURIComponent(tmpl.id)}/versions`)
   } catch (caught) {
     const err = asFetchError(caught)
-    historyError.value = err?.statusCode === 404 ? 'No recorded versions for this template.' : fetchErrorMessage(err, 'Failed to load the version history.')
+    historyError.value = err?.statusCode === 404 ? t('tickets.templates.noVersions') : fetchErrorMessage(err, t('tickets.templates.historyFailed'))
   } finally {
     historyLoading.value = false
   }
@@ -397,30 +400,30 @@ onMounted(async () => {
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
       <div class="flex items-center gap-3">
         <Button as-child variant="ghost" size="icon" class="rounded-lg h-9 w-9 text-muted-foreground hover:text-foreground">
-          <NuxtLink to="/dashboard/tickets" aria-label="Back to tickets">
+          <NuxtLink to="/dashboard/tickets" :aria-label="t('tickets.page.backToTickets')">
             <ArrowLeft class="size-4" aria-hidden="true" />
           </NuxtLink>
         </Button>
         <div>
           <div class="flex items-center gap-2.5">
             <h1 class="text-2xl font-bold tracking-tight text-foreground">
-              Ticket Templates
+              {{ t('tickets.templates.title') }}
             </h1>
             <Badge variant="outline" class="border-indigo-500/30 text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 text-xs">
-              {{ templates.length }} Profiles
+              {{ t('tickets.templates.profiles', { count: templates.length }) }}
             </Badge>
             <Badge
               v-if="catalog"
               variant="outline"
               class="text-xs"
               data-testid="templates-catalog-revision"
-              :title="catalog.revisions[0] ? `Last change: ${catalog.revisions[0].source}, ${countLabel(catalog.revisions[0].changedDefinitions, 'definition')}, ${formatDateTime(catalog.revisions[0].createdAt)}` : 'No changes recorded yet'"
+              :title="catalog.revisions[0] ? t('tickets.templates.lastChange', { source: catalog.revisions[0].source, definitions: t('tickets.templates.definitions', { count: catalog.revisions[0].changedDefinitions }), date: formatDateTime(catalog.revisions[0].createdAt) }) : t('tickets.templates.noChanges')"
             >
-              Catalog rev. {{ catalog.revision }}
+              {{ t('tickets.templates.catalogRev', { revision: catalog.revision }) }}
             </Badge>
           </div>
           <p class="text-sm text-muted-foreground mt-0.5">
-            Standardized failure modes, automated PLC telemetry signatures, and Beckhoff TwinCAT .TcDUT export
+            {{ t('tickets.templates.subtitle') }}
           </p>
         </div>
       </div>
@@ -431,10 +434,10 @@ onMounted(async () => {
           size="sm"
           @click="triggerDownloadDut"
           class="border-border bg-card hover:bg-muted text-foreground rounded-lg px-3 h-8 text-xs font-medium flex items-center gap-1.5 transition-colors"
-          title="Export TwinCAT 3 .TcDUT IEC 61131-3 error enum file"
+          :title="t('tickets.templates.exportTitle')"
         >
           <Download class="size-3.5 text-indigo-600 dark:text-indigo-400" />
-          <span>Export TwinCAT .TcDUT</span>
+          <span>{{ t('tickets.templates.export') }}</span>
         </Button>
 
         <RbacButton
@@ -443,12 +446,12 @@ onMounted(async () => {
           capability="canManageFunctionalSettings"
           :disabled="isImporting"
           data-testid="templates-import-standard"
-          title="Import the standard error template catalogue into this organisation"
+          :title="t('tickets.templates.importStandardTitle')"
           class="rounded-lg px-3 h-8 text-xs font-medium flex items-center gap-1.5"
           @click="importStandardCatalogue"
         >
           <RefreshCw class="size-3.5" :class="{ 'animate-spin': isImporting }" />
-          <span>Import standard catalogue</span>
+          <span>{{ t('tickets.templates.importStandard') }}</span>
         </RbacButton>
 
         <RbacButton
@@ -458,7 +461,7 @@ onMounted(async () => {
           class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg px-3.5 h-8 text-xs font-medium flex items-center gap-1.5 transition-colors"
         >
           <Plus class="size-3.5" />
-          <span>New Template</span>
+          <span>{{ t('tickets.templates.newTemplate') }}</span>
         </RbacButton>
       </div>
     </div>
@@ -476,7 +479,7 @@ onMounted(async () => {
           :class="activeCategory === 'All' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'"
           class="rounded-lg h-8 text-xs"
         >
-          All
+          {{ t('common.words.all') }}
         </Button>
         <Button
           v-for="cat in CATEGORIES"
@@ -487,7 +490,7 @@ onMounted(async () => {
           :class="activeCategory === cat ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'"
           class="rounded-lg h-8 text-xs"
         >
-          {{ enumLabel(cat) }}
+          {{ tEnum('tickets.category', cat) }}
         </Button>
       </div>
 
@@ -497,7 +500,7 @@ onMounted(async () => {
           <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
           <Input
             v-model="searchQuery"
-            placeholder="Search code, title, tags..."
+            :placeholder="t('tickets.templates.searchPlaceholder')"
             class="pl-8 h-8 text-xs bg-background rounded-lg border-border"
           />
         </div>
@@ -505,18 +508,18 @@ onMounted(async () => {
         <!-- Machine Type Filter -->
         <SearchableSelect
           v-model="selectedMachineType"
-          aria-label="Machine type"
+          :aria-label="t('tickets.templates.machineType')"
           class="w-52"
-          :options="[{ id: 'All', label: 'All Machine Types' }, ...MACHINE_TYPES.map(m => ({ id: m, label: m }))]"
+          :options="[{ id: 'All', label: t('tickets.templates.allMachineTypes') }, ...MACHINE_TYPES.map(m => ({ id: m, label: m }))]"
           size="sm"
         />
 
         <!-- Technology Filter -->
         <SearchableSelect
           v-model="selectedTechnology"
-          aria-label="Technology"
+          :aria-label="t('tickets.templates.technology')"
           class="w-44"
-          :options="[{ id: 'All', label: 'All Technologies' }, ...TECHNOLOGIES.map(t => ({ id: t, label: t }))]"
+          :options="[{ id: 'All', label: t('tickets.templates.allTechnologies') }, ...TECHNOLOGIES.map(t => ({ id: t, label: t }))]"
           size="sm"
         />
       </div>
@@ -527,7 +530,7 @@ onMounted(async () => {
     <PageState
       v-else-if="loadFailure"
       :kind="loadFailure.kind"
-      entity="template list"
+      :entity="t('tickets.templates.entity')"
       :message="loadFailure.message"
       data-testid="templates-load-failure"
       @retry="fetchTemplates"
@@ -535,17 +538,17 @@ onMounted(async () => {
     <EmptyState
       v-else-if="templates.length === 0 && filtersActive"
       :icon="FileWarning"
-      title="No templates match these filters"
-      description="Change the category, technology or search, or clear the filters."
+      :title="t('tickets.templates.emptyFilteredTitle')"
+      :description="t('tickets.templates.emptyFilteredHint')"
       data-testid="templates-empty-filtered"
     >
-      <Button size="sm" variant="outline" class="h-8 text-xs" @click="clearFilters">Clear filters</Button>
+      <Button size="sm" variant="outline" class="h-8 text-xs" @click="clearFilters">{{ t('tickets.templates.clearFilters') }}</Button>
     </EmptyState>
     <EmptyState
       v-else-if="templates.length === 0"
       :icon="FileWarning"
-      title="No ticket templates yet"
-      description="Templates describe known faults (error code, category, recommended actions) so tickets start filled in. Import the standard catalogue or create one."
+      :title="t('tickets.templates.emptyTitle')"
+      :description="t('tickets.templates.emptyHint')"
       data-testid="templates-empty"
     >
       <RbacButton
@@ -557,11 +560,11 @@ onMounted(async () => {
         @click="importStandardCatalogue"
       >
         <RefreshCw class="size-3.5" :class="{ 'animate-spin': isImporting }" />
-        <span>Import standard catalogue</span>
+        <span>{{ t('tickets.templates.importStandard') }}</span>
       </RbacButton>
       <RbacButton size="sm" capability="canManageFunctionalSettings" class="h-8 text-xs gap-1.5" @click="openCreateForm">
         <Plus class="size-3.5" />
-        <span>New template</span>
+        <span>{{ t('tickets.templates.newTemplate') }}</span>
       </RbacButton>
     </EmptyState>
     <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 transition-opacity" :class="{ 'opacity-70': isLoading }" :aria-busy="isLoading">
@@ -577,12 +580,12 @@ onMounted(async () => {
               <NuxtLink
                 :to="`/dashboard/tickets/templates/${encodeURIComponent(tmpl.id || tmpl.errorCode)}`"
                 class="font-mono text-xs font-medium text-foreground bg-muted px-2 py-0.5 rounded-md border border-border hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                :title="`Open ${tmpl.errorCode}: definition and version history`"
+                :title="t('tickets.templates.openTitle', { code: tmpl.errorCode })"
                 data-testid="template-open"
               >{{ tmpl.errorCode }}</NuxtLink>
-              <span v-if="tmpl.numericCode != null" class="font-mono text-2xs text-muted-foreground" title="Numeric PLC error code">#{{ tmpl.numericCode }}</span>
+              <span v-if="tmpl.numericCode != null" class="font-mono text-2xs text-muted-foreground" :title="t('tickets.templates.numericTitle')">#{{ tmpl.numericCode }}</span>
               <Badge variant="outline" :class="getCategoryColor(tmpl.category)" class="text-2xs font-semibold">
-                {{ tmpl.category }}
+                {{ tEnum('tickets.category', tmpl.category) }}
               </Badge>
             </div>
             <div class="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
@@ -592,7 +595,7 @@ onMounted(async () => {
                 size="sm"
                 @click="openHistory(tmpl)"
                 class="h-7 px-1.5 rounded-md text-2xs font-mono text-muted-foreground hover:text-foreground flex items-center gap-1"
-                :title="`Version ${tmpl.currentVersion}: show version history`"
+                :title="t('tickets.templates.versionTitle', { version: tmpl.currentVersion })"
                 data-testid="template-version-history"
               >
                 <History class="size-3" />
@@ -603,9 +606,9 @@ onMounted(async () => {
                 variant="ghost"
                 size="icon"
                 @click="openEditForm(tmpl)"
-                :aria-label="`Edit ${tmpl.errorCode}`"
+                :aria-label="t('tickets.templates.editAria', { code: tmpl.errorCode })"
                 class="size-7 rounded-md text-muted-foreground hover:text-foreground"
-                title="Edit Template"
+                :title="t('tickets.templates.editTemplate')"
               >
                 <Edit2 class="size-3.5" />
               </Button>
@@ -624,11 +627,11 @@ onMounted(async () => {
           <!-- PLC Function Block & Error Code -->
           <div v-if="tmpl.sampleFbState" class="p-2 rounded-lg bg-muted/60 border border-border/80 space-y-1 font-mono text-xs">
             <div class="flex items-center justify-between text-muted-foreground">
-              <span>PLC Block:</span>
+              <span>{{ t('tickets.templates.plcBlock') }}</span>
               <span class="font-semibold text-foreground">{{ tmpl.sampleFbState.blockName }}</span>
             </div>
             <div v-if="tmpl.sampleFbState.errorCode" class="flex items-center justify-between text-muted-foreground">
-              <span>Error Word:</span>
+              <span>{{ t('tickets.templates.errorWord') }}</span>
               <span class="text-indigo-600 dark:text-indigo-400 font-bold">{{ tmpl.sampleFbState.errorCode }}</span>
             </div>
           </div>
@@ -653,14 +656,14 @@ onMounted(async () => {
 
           <!-- Bottom Footer Action -->
           <div class="pt-2 border-t border-border flex items-center justify-between">
-            <span class="text-2xs text-muted-foreground">Initial: <strong class="text-foreground">Open</strong></span>
+            <span class="text-2xs text-muted-foreground">{{ t('tickets.templates.initial') }} <strong class="text-foreground">{{ tEnum('tickets.status', 'Open') }}</strong></span>
             <Button
               size="sm"
               variant="outline"
               @click="instantiateTicket(tmpl)"
               class="h-7 px-2.5 text-xs text-indigo-600 dark:text-indigo-400 border-indigo-500/30 hover:bg-indigo-500/10 rounded-lg flex items-center gap-1"
             >
-              <span>Use Template</span>
+              <span>{{ t('tickets.templates.useTemplate') }}</span>
               <ArrowRight class="size-3" />
             </Button>
           </div>
@@ -678,10 +681,10 @@ onMounted(async () => {
           <div class="flex items-center gap-2">
             <FileText class="size-4 text-primary" />
             <h3 class="text-sm font-bold text-foreground">
-              {{ isEditing ? 'Edit Ticket Template' : 'Create 4-Tier Ticket Template' }}
+              {{ isEditing ? t('tickets.templates.formEditTitle') : t('tickets.templates.formCreateTitle') }}
             </h3>
           </div>
-          <Button variant="ghost" size="icon" class="size-7 rounded-lg text-muted-foreground" aria-label="Close the form" @click="showForm = false">
+          <Button variant="ghost" size="icon" class="size-7 rounded-lg text-muted-foreground" :aria-label="t('tickets.templates.closeForm')" @click="showForm = false">
             <X class="size-4" />
           </Button>
         </div>
@@ -692,58 +695,58 @@ onMounted(async () => {
           </div>
           <div v-if="formSuccess" class="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-2">
             <CheckCircle2 class="size-4" />
-            <span>Template saved successfully!</span>
+            <span>{{ t('tickets.templates.saved') }}</span>
           </div>
 
           <div class="grid grid-cols-2 gap-4">
             <div>
-              <label class="text-2xs font-bold text-muted-foreground">Error Code (enum name) *</label>
-              <Input v-model="form.errorCode" class="mt-1 h-8 text-xs font-mono" placeholder="E-MOT-01" required />
+              <label class="text-2xs font-bold text-muted-foreground">{{ t('tickets.templates.errorCode') }}</label>
+              <Input v-model="form.errorCode" class="mt-1 h-8 text-xs font-mono" :placeholder="'E-MOT-01'" required />
             </div>
             <div>
-              <label class="text-2xs font-bold text-muted-foreground">Numeric Code</label>
+              <label class="text-2xs font-bold text-muted-foreground">{{ t('tickets.templates.numericCode') }}</label>
               <Input v-model="form.numericCode" inputmode="numeric" class="mt-1 h-8 text-xs font-mono" placeholder="4012" data-testid="template-numeric-code" />
             </div>
           </div>
           <p class="text-2xs text-muted-foreground -mt-2">
-            Changing the name, the number or any other field records a new version; PLCs built against an older catalog revision keep resolving to the version they knew.
+            {{ t('tickets.templates.versionHint') }}
           </p>
 
           <!-- Full width: in half a column the four categories wrapped onto a second row. -->
           <div>
-            <label class="text-2xs font-bold text-muted-foreground">Category *</label>
+            <label class="text-2xs font-bold text-muted-foreground">{{ t('tickets.templates.category') }}</label>
             <SegmentedControl
               v-model="form.category"
-              aria-label="Category"
-              :options="CATEGORIES.map(cat => ({ value: cat, label: cat }))"
+              :aria-label="t('tickets.templates.categoryAria')"
+              :options="CATEGORIES.map(cat => ({ value: cat, label: tEnum('tickets.category', cat) }))"
               block
               class="mt-1"
             />
           </div>
 
           <div>
-            <label class="text-2xs font-bold text-muted-foreground">Short Description *</label>
-            <Input v-model="form.shortDescription" class="mt-1 h-8 text-xs" placeholder="Axis Position Divergence" required />
+            <label class="text-2xs font-bold text-muted-foreground">{{ t('tickets.templates.shortDescription') }}</label>
+            <Input v-model="form.shortDescription" class="mt-1 h-8 text-xs" :placeholder="t('tickets.templates.shortDescriptionPlaceholder')" required />
           </div>
 
           <div>
-            <label class="text-2xs font-bold text-muted-foreground">Detailed Description</label>
+            <label class="text-2xs font-bold text-muted-foreground">{{ t('tickets.templates.detailedDescription') }}</label>
             <textarea
               v-model="form.detailedDescription"
               rows="3"
               class="mt-1 w-full rounded-md border border-border bg-background p-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-              placeholder="Root causes, recovery instructions, tool checks..."
+              :placeholder="t('tickets.templates.detailedDescriptionPlaceholder')"
             ></textarea>
           </div>
 
           <div class="grid grid-cols-2 gap-4">
             <div>
-              <label class="text-2xs font-bold text-muted-foreground">Error Group</label>
-              <Input v-model="form.errorGroup" class="mt-1 h-8 text-xs" placeholder="Motion & Drive" />
+              <label class="text-2xs font-bold text-muted-foreground">{{ t('tickets.templates.errorGroup') }}</label>
+              <Input v-model="form.errorGroup" class="mt-1 h-8 text-xs" :placeholder="t('tickets.templates.errorGroupPlaceholder')" />
             </div>
             <div>
-              <label class="text-2xs font-bold text-muted-foreground">Initial State (Enforced)</label>
-              <Input model-value="Open" disabled aria-label="Initial state" class="mt-1 h-8 text-xs bg-muted" />
+              <label class="text-2xs font-bold text-muted-foreground">{{ t('tickets.templates.initialState') }}</label>
+              <Input :model-value="tEnum('tickets.status', 'Open')" disabled :aria-label="t('tickets.templates.initialStateAria')" class="mt-1 h-8 text-xs bg-muted" />
             </div>
           </div>
 
@@ -751,27 +754,27 @@ onMounted(async () => {
           <div class="p-3 bg-muted/40 rounded-lg border border-border space-y-3">
             <h4 class="text-xs font-bold text-foreground flex items-center gap-1.5">
               <Cpu class="size-3.5 text-indigo-600 dark:text-indigo-400" />
-              <span>TwinCAT PLC Function Block Binding</span>
+              <span>{{ t('tickets.templates.fbBinding') }}</span>
             </h4>
             <div class="grid grid-cols-3 gap-2">
               <div>
-                <label class="text-2xs text-muted-foreground">FB Name</label>
-                <Input v-model="form.fbBlockName" class="mt-0.5 h-7 text-xs font-mono" placeholder="FB_AxisControl" />
+                <label class="text-2xs text-muted-foreground">{{ t('tickets.templates.fbName') }}</label>
+                <Input v-model="form.fbBlockName" class="mt-0.5 h-7 text-xs font-mono" :placeholder="'FB_AxisControl'" />
               </div>
               <div>
-                <label class="text-2xs text-muted-foreground">State</label>
-                <Input v-model="form.fbState" class="mt-0.5 h-7 text-xs font-mono" placeholder="ERROR_STOP" />
+                <label class="text-2xs text-muted-foreground">{{ t('tickets.templates.fbState') }}</label>
+                <Input v-model="form.fbState" class="mt-0.5 h-7 text-xs font-mono" :placeholder="'ERROR_STOP'" />
               </div>
               <div>
-                <label class="text-2xs text-muted-foreground">Hex Code</label>
-                <Input v-model="form.fbErrorCode" class="mt-0.5 h-7 text-xs font-mono" placeholder="16#4330" />
+                <label class="text-2xs text-muted-foreground">{{ t('tickets.templates.hexCode') }}</label>
+                <Input v-model="form.fbErrorCode" class="mt-0.5 h-7 text-xs font-mono" :placeholder="'16#4330'" />
               </div>
             </div>
           </div>
 
           <!-- Technologies Checklist -->
           <div>
-            <label class="text-2xs font-bold text-muted-foreground">Assigned Technologies</label>
+            <label class="text-2xs font-bold text-muted-foreground">{{ t('tickets.templates.technologies') }}</label>
             <div class="mt-1.5 flex flex-wrap gap-1.5">
               <label
                 v-for="tech in TECHNOLOGIES"
@@ -792,19 +795,19 @@ onMounted(async () => {
 
           <!-- Tags -->
           <div>
-            <label class="text-2xs font-bold text-muted-foreground">Default Tags (Comma separated)</label>
-            <Input v-model="form.defaultTags" class="mt-1 h-8 text-xs font-mono" placeholder="#Motion, #Axis, #Servo" />
+            <label class="text-2xs font-bold text-muted-foreground">{{ t('tickets.templates.tags') }}</label>
+            <Input v-model="form.defaultTags" class="mt-1 h-8 text-xs font-mono" :placeholder="'#Motion, #Axis, #Servo'" />
           </div>
 
           <div class="pt-3 border-t border-border flex items-center justify-end gap-2">
             <Button v-if="isEditing" type="button" variant="ghost" size="sm" :disabled="isSubmitting" class="mr-auto rounded-lg h-8 text-xs text-destructive" @click="handleDeleteTemplate">
-              Delete
+              {{ t('common.actions.delete') }}
             </Button>
             <Button type="button" variant="outline" size="sm" @click="showForm = false" class="rounded-lg h-8 text-xs">
-              Cancel
+              {{ t('common.actions.cancel') }}
             </Button>
             <Button type="submit" size="sm" :disabled="isSubmitting" class="rounded-lg h-8 text-xs bg-primary text-primary-foreground font-medium">
-              {{ isSubmitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Create Template' }}
+              {{ isSubmitting ? t('common.state.saving') : isEditing ? t('tickets.templates.saveChanges') : t('tickets.templates.createTemplate') }}
             </Button>
           </div>
         </form>
@@ -820,14 +823,14 @@ onMounted(async () => {
       <div class="flex items-center justify-between p-4 border-b border-border bg-muted/40">
         <div class="flex items-center gap-2">
           <History class="size-4 text-primary" />
-          <h3 class="text-sm font-bold text-foreground">Version history: <span class="font-mono">{{ historyTemplate.errorCode }}</span></h3>
+          <h3 class="text-sm font-bold text-foreground">{{ t('tickets.templates.historyTitle') }} <span class="font-mono">{{ historyTemplate.errorCode }}</span></h3>
         </div>
-        <Button variant="ghost" size="icon" class="size-7 rounded-lg text-muted-foreground" aria-label="Close the history" @click="historyTemplate = null">
+        <Button variant="ghost" size="icon" class="size-7 rounded-lg text-muted-foreground" :aria-label="t('tickets.templates.closeHistory')" @click="historyTemplate = null">
           <X class="size-4" />
         </Button>
       </div>
       <div class="p-4 space-y-3 text-xs">
-        <p v-if="historyLoading" class="text-muted-foreground">Loading...</p>
+        <p v-if="historyLoading" class="text-muted-foreground">{{ t('common.state.loading') }}</p>
         <p v-else-if="historyError" class="text-rose-600 dark:text-rose-400">{{ historyError }}</p>
         <ol v-else class="space-y-2">
           <li v-for="v in historyVersions" :key="v.version" class="rounded-lg border border-border p-2.5 space-y-1">
@@ -835,11 +838,11 @@ onMounted(async () => {
               <Badge variant="outline" class="text-xs font-mono">v{{ v.version }}</Badge>
               <span class="font-mono font-semibold text-foreground">{{ v.errorCode }}</span>
               <span v-if="v.numericCode != null" class="font-mono text-muted-foreground">#{{ v.numericCode }}</span>
-              <Badge v-for="k in changeKindLabels(v.changeKind)" :key="k" variant="outline" class="text-xs">{{ k }}</Badge>
+              <Badge v-for="k in changeKindLabels(v.changeKind)" :key="k" variant="outline" class="text-xs">{{ tEnum('tickets.templates.changeKind', k) }}</Badge>
             </div>
             <p class="text-foreground">{{ v.shortDescription }}</p>
             <p class="text-2xs text-muted-foreground">
-              Catalog rev. {{ v.catalogRevision }} - {{ formatDateTime(v.validFrom) }}<span v-if="v.createdBy"> - {{ v.createdBy }}</span>
+              {{ t('tickets.templates.catalogRev', { revision: v.catalogRevision }) }} - {{ formatDateTime(v.validFrom) }}<span v-if="v.createdBy"> - {{ v.createdBy }}</span>
               <span class="font-mono" :title="v.contentHash"> - {{ v.contentHash.slice(0, 10) }}</span>
             </p>
           </li>
