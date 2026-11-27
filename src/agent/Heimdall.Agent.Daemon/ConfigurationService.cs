@@ -84,6 +84,20 @@ public class AgentConfig
     /// </summary>
     public string? MqttTrustedBrokerCertificatesPem { get; set; }
 
+    /// <summary>
+    /// The MQTT device certificate the Heimdall CA issued for this agent's own key (<c>&lt;state&gt;/mqtt/device-key.pem</c>,
+    /// generated on the host, never sent anywhere), PEM, leaf first. Public data: the backend sends it in a signed
+    /// configuration update when an administrator issues it (<c>POST /api/v1/CertificateManagement/mqtt-device</c>). With
+    /// it the agent connects over TLS to <see cref="MqttTlsPort"/> and proves its device identity with the certificate
+    /// instead of the shared agent key (<c>MqttDeviceCertificateStore</c>).
+    /// </summary>
+    public string? MqttClientCertificatePem { get; set; }
+
+    /// <summary>
+    /// Port of the broker's TLS listener for client certificates (default 8883; <c>MQTT_TLS_PORT</c> overrides it).
+    /// </summary>
+    public int? MqttTlsPort { get; set; }
+
     // Master Governance & Encryption Template Flags
     /// <summary>
     /// Enforces hardware-bound key derivation for local encrypted secrets.

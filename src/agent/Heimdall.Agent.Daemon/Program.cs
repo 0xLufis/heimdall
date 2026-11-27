@@ -192,6 +192,11 @@ builder.Services.AddSingleton<IComponentContributor, IndustrialOtComponentContri
 builder.Services.AddSingleton<Heimdall.Agent.Daemon.Interfaces.ISystemInfoService, SystemInfoService>();
 builder.Services.AddSingleton<SystemInfoService>(sp => (SystemInfoService)sp.GetRequiredService<Heimdall.Agent.Daemon.Interfaces.ISystemInfoService>());
 
+// The MQTT device certificate: key generated in <state>/mqtt, certificate pushed by the backend (security review r10 C-1).
+builder.Services.AddSingleton(sp => new Heimdall.Agent.Daemon.Infrastructure.MqttDeviceCertificateStore(
+    agentPaths.StateDirectory,
+    () => sp.GetRequiredService<Heimdall.Agent.Daemon.Infrastructure.Identity.IMachineIdentity>().MachineIdentifier,
+    sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("MqttDeviceCertificate")));
 builder.Services.AddSingleton<Heimdall.Agent.Daemon.Interfaces.IMqttAgentClient, Heimdall.Agent.Daemon.Infrastructure.MqttAgentClient>();
 
 builder.Services.AddSingleton<TelemetrySanityFilter>();

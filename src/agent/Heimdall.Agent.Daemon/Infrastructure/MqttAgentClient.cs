@@ -43,16 +43,24 @@ public class MqttAgentClient : IMqttAgentClient
 
     private readonly Func<string, string?> _environment;
     private readonly Heimdall.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? _identity;
+    private readonly MqttDeviceCertificateStore? _deviceCertificates;
+    private volatile bool _connectedWithCertificate;
+
+    /// <summary>Whether the current connection authenticated with a client certificate (no shared key is sent then).</summary>
+    public bool ConnectedWithCertificate => IsConnected && _connectedWithCertificate;
 
     /// <param name="environment">Reads environment variables (tests pass their own; default: the process environment).</param>
     /// <param name="identity">The device identity the connection is bound to (user name <c>heimdall_agent:{machineIdentifier}</c>).</param>
+    /// <param name="deviceCertificates">The agent's own MQTT device certificate (key generated on this host); null: none.</param>
     public MqttAgentClient(
         ILogger<MqttAgentClient> logger,
         IConfigurationService configService,
         RepeatedFailureLog? connectFailures = null,
         Func<string, string?>? environment = null,
-        Heimdall.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? identity = null)
+        Heimdall.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? identity = null,
+        MqttDeviceCertificateStore? deviceCertificates = null)
     {
+        _deviceCertificates = deviceCertificates;
         _logger = logger;
         _configService = configService;
         _connectFailures = connectFailures ?? new RepeatedFailureLog();
@@ -84,6 +92,21 @@ public class MqttAgentClient : IMqttAgentClient
                 if (env is "0" || env.Equals("false", StringComparison.OrdinalIgnoreCase) || env.Equals("no", StringComparison.OrdinalIgnoreCase)) return false;
             }
             return _configService.Config.MqttUseTls;
+        }
+    }
+
+    /// <summary>
+    /// Port of the broker's TLS listener for a connection with a client certificate: <c>MQTT_TLS_PORT</c>, else
+    /// <see cref="AgentConfig.MqttTlsPort"/>, else (TLS configured explicitly) <c>MQTT_BROKER_PORT</c>, else 8883.
+    /// </summary>
+    public int CertificatePort
+    {
+        get
+        {
+            if (int.TryParse(_environment("MQTT_TLS_PORT"), out var envPort) && envPort is > 0 and <= 65535) return envPort;
+            if (_configService.Config.MqttTlsPort is { } configured and > 0 and <= 65535) return configured;
+            if (UseTls && int.TryParse(_environment("MQTT_BROKER_PORT"), out var brokerPort) && brokerPort is > 0 and <= 65535) return brokerPort;
+            return DefaultTlsPort;
         }
     }
 
@@ -130,7 +153,7 @@ public class MqttAgentClient : IMqttAgentClient
 
             var (host, port) = ResolveBrokerEndpoint();
             var config = _configService.Config;
-            var agentKey = AgentKey.Current();
+            string? agentKey = AgentKey.Current();
 
             // Client certificate (HeimdallCert / UserCert): with its private key, or no connection at all.
             var certificates = new X509Certificate2Collection();
@@ -143,6 +166,22 @@ public class MqttAgentClient : IMqttAgentClient
                     return false;
                 }
                 certificates.Add(certificate);
+            }
+            else if (_deviceCertificates != null)
+            {
+                // The device certificate issued for this host's own key (security review r10 C-1). Without one the agent prepares
+                // its signing request and connects with the shared key, which its AuthType allows.
+                var device = _deviceCertificates.TryLoad(config.MqttClientCertificatePem, DateTime.Now, out _);
+                if (device != null) certificates.Add(device);
+                else _deviceCertificates.EnsureRequest();
+            }
+
+            // With a certificate: the broker's TLS listener, and the certificate proves the device; the shared key is not sent.
+            bool withCertificate = certificates.Count > 0;
+            if (withCertificate)
+            {
+                port = CertificatePort;
+                agentKey = null;
             }
 
             if (_connectFailures.ConsecutiveFailures == 0)
@@ -162,8 +201,10 @@ public class MqttAgentClient : IMqttAgentClient
                 .WithCleanSession()
                 .WithTimeout(TimeSpan.FromSeconds(10));
 
-            // Always a user name: it carries the device binding even when no agent key is configured (development).
-            clientOptionsBuilder.WithCredentials(UserName, agentKey);
+            // Always a user name: it carries the device binding even when no agent key is configured (development). Over the
+            // TLS listener the broker checks that it names the certificate's device.
+            if (agentKey != null) clientOptionsBuilder.WithCredentials(UserName, agentKey);
+            else clientOptionsBuilder.WithCredentials(UserName, (byte[]?)null);
 
             ApplyLastWill(clientOptionsBuilder, agentKey);
 
@@ -188,6 +229,7 @@ public class MqttAgentClient : IMqttAgentClient
             var connectResult = await _client.ConnectAsync(clientOptionsBuilder.Build(), cancellationToken);
             if (connectResult.ResultCode == MqttClientConnectResultCode.Success)
             {
+                _connectedWithCertificate = withCertificate;
                 int failedAttempts = _connectFailures.Succeed(out var outage);
                 if (failedAttempts > 0)
                 {
@@ -196,7 +238,8 @@ public class MqttAgentClient : IMqttAgentClient
                 }
                 else
                 {
-                    _logger.LogInformation("Edge Agent successfully connected to MQTT Broker ({Host}:{Port})", host, port);
+                    _logger.LogInformation("Edge Agent successfully connected to MQTT Broker ({Host}:{Port}, {Credential})", host, port,
+                        withCertificate ? "client certificate" : "shared agent key");
                 }
 
                 // Re-subscribe to commands if machine identifier was previously registered
@@ -424,7 +467,6 @@ public class MqttAgentClient : IMqttAgentClient
         await _publishLock.WaitAsync(cancellationToken);
         try
         {
-            var agentKey = AgentKey.Current();
             var qosLevel = qos switch
             {
                 0 => MqttQualityOfServiceLevel.AtMostOnce,
@@ -432,12 +474,17 @@ public class MqttAgentClient : IMqttAgentClient
                 _ => MqttQualityOfServiceLevel.AtLeastOnce
             };
 
-            var mqttMsg = new MqttApplicationMessageBuilder()
+            var builder = new MqttApplicationMessageBuilder()
                 .WithTopic(topic)
                 .WithPayload(payload)
-                .WithQualityOfServiceLevel(qosLevel)
-                .WithUserProperty("x-agent-key", (ReadOnlyMemory<byte>)System.Text.Encoding.UTF8.GetBytes(agentKey))
-                .Build();
+                .WithQualityOfServiceLevel(qosLevel);
+            // The shared key travels with each message for brokers that cannot vouch for the sender; a certificate connection
+            // does not send it (the embedded broker vouches for the authenticated connection itself).
+            if (!_connectedWithCertificate)
+            {
+                builder.WithUserProperty("x-agent-key", (ReadOnlyMemory<byte>)System.Text.Encoding.UTF8.GetBytes(AgentKey.Current()));
+            }
+            var mqttMsg = builder.Build();
 
             var result = await _client!.PublishAsync(mqttMsg, cancellationToken);
             if (result.IsSuccess) return MqttPublishStatus.Delivered;

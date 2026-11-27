@@ -3,9 +3,19 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Heimdall.Agent.Daemon;
+using Heimdall.Agent.Daemon.Infrastructure;
+using Heimdall.Agent.Daemon.Infrastructure.Identity;
+using Heimdall.Backend.Api.Controllers.V1;
+using Heimdall.Backend.Api.Dtos;
+using Heimdall.Backend.Api.Security;
 using Heimdall.Backend.Api.Services.Mqtt;
+using Heimdall.Infrastructure.Security;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Heimdall.Backend.Api.Services.Pki;
 using Heimdall.Contracts.Mqtt;
+using Heimdall.Contracts.Security;
 using Heimdall.Shared.Data;
 using Heimdall.Shared.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -375,6 +385,102 @@ public class MqttDeviceCertificateBrokerTests
         var (agent, result) = await ConnectAsync(fixture, MqttUserNames.AgentUserName("HW-H"), null, certificate, tls: true);
         using var _ = agent;
         Assert.NotEqual(MqttClientConnectResultCode.Success, result);
+    }
+
+    private sealed class FixedIdentity(string id) : IMachineIdentity
+    {
+        public string MachineIdentifier => id;
+        public string Source => "test";
+        public string ResolveMacAddress(IEnumerable<NetworkAdapterInfo>? adapters = null) => string.Empty;
+    }
+
+    [Fact]
+    public async Task Agent_FromSigningRequest_ToCertificateConnection_WithoutTheSharedKey()
+    {
+        await using var fixture = await StartAsync();
+        var pc = await AddPcAsync(fixture, "HW-AGENT");
+        string state = Path.Combine(Path.GetTempPath(), "heimdall_mqtt_device_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new MqttDeviceCertificateStore(state, () => "HW-AGENT", NullLogger.Instance);
+            var config = new ConfigurationService(NullLogger<ConfigurationService>.Instance,
+                new AgentConfig { AuthType = "NoAuth", TrustedCaCertificatesPem = await fixture.Pki.GetTrustBundlePemAsync() });
+            var environment = new Dictionary<string, string?>
+            {
+                ["MQTT_BROKER_HOST"] = "localhost",
+                ["MQTT_BROKER_PORT"] = fixture.Broker.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["MQTT_TLS_PORT"] = fixture.Broker.TlsPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            };
+            await using var agent = new MqttAgentClient(NullLogger<MqttAgentClient>.Instance, config, environment: k => environment.GetValueOrDefault(k),
+                identity: new FixedIdentity("HW-AGENT"), deviceCertificates: store);
+
+            // No certificate yet: the agent prepares its request and tries the shared key (the development key, refused here).
+            Assert.False(await agent.EnsureConnectedAsync());
+            Assert.True(File.Exists(store.RequestPath));
+            if (!OperatingSystem.IsWindows())
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(store.KeyPath));
+
+            // An administrator issues it from the request; the backend queues it for the agent as a signed configuration update.
+            using var signer = new CommandSigner(privateKeyPem: null, allowTemporaryKey: true);
+            var http = new DefaultHttpContext { User = TestSupport.Caller(null, "u-admin", HeimdallRoles.SystemAdmin) };
+            http.Items[TenantScopeMiddleware.ScopeItemKey] = TenantScopeMiddleware.UnscopedCacheScope;
+            var controller = new CertificateManagementController(fixture.Db, NullLogger<CertificateManagementController>.Instance, fixture.Pki, signer: signer)
+            { ControllerContext = new ControllerContext { HttpContext = http } };
+            var answer = Assert.IsType<MqttDeviceCertificateResponse>(Assert.IsType<OkObjectResult>(await controller.IssueMqttDeviceCertificate(
+                new MqttDeviceCertificateRequest { ClientPcId = pc.Id, CsrPem = await File.ReadAllTextAsync(store.RequestPath) })).Value);
+            Assert.True(answer.CommandQueued);
+            using (var key = RSA.Create())
+            {
+                key.ImportFromPem(await File.ReadAllTextAsync(store.KeyPath));
+                Assert.Equal(MqttDeviceCertificateStore.Fingerprint(key), answer.PublicKeySha256);
+            }
+
+            QueuedAgentCommand command;
+            await using (var db = fixture.Db.CreateDbContext())
+                command = await db.QueuedAgentCommands.SingleAsync(c => c.ClientPcId == pc.Id);
+            Assert.Equal("SET_MASTER_POLICY", command.Type);
+            Assert.Equal("HW-AGENT", command.TargetMachineIdentifier);
+            Assert.True(config.ApplyAuthenticatedConfigUpdate(command.Payload, out var problem), problem);
+
+            // The next connect uses the certificate on the TLS listener, and publishes without the shared key.
+            await agent.DisconnectGracefullyAsync();
+            Assert.True(await agent.EnsureConnectedAsync());
+            Assert.True(agent.ConnectedWithCertificate);
+            Assert.True(await agent.PublishRawAsync(MqttTopics.SystemInfo("HW-AGENT"), [1]));
+            Assert.True(fixture.Authenticator.IsPinnedCached("HW-AGENT"));
+        }
+        finally
+        {
+            if (Directory.Exists(state)) Directory.Delete(state, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AgentStore_RefusesACertificateForAnotherKeyOrDevice()
+    {
+        await using var fixture = await StartAsync();
+        await AddPcAsync(fixture, "HW-OTHER");
+        string state = Path.Combine(Path.GetTempPath(), "heimdall_mqtt_device_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new MqttDeviceCertificateStore(state, () => "HW-SELF", NullLogger.Instance);
+            Assert.NotNull(store.EnsureRequest());
+            // Issued with a key generated by the PKI (not this host's): unusable here.
+            using var foreignKey = await IssueAsync(fixture, "HW-OTHER");
+            Assert.Null(store.TryLoad(foreignKey.ExportCertificatePem(), DateTime.Now, out var otherKey));
+            Assert.Contains("another key", otherKey, StringComparison.Ordinal);
+
+            // For this host's key but another device: unusable as well.
+            var issued = await fixture.Pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", MachineIdentifier = "HW-OTHER", CsrPem = await File.ReadAllTextAsync(store.RequestPath) }, "test");
+            Assert.Null(store.TryLoad(issued.CertificatePem, DateTime.Now, out var otherDevice));
+            Assert.Contains("HW-OTHER", otherDevice, StringComparison.Ordinal);
+            Assert.Null(store.TryLoad(null, DateTime.Now, out var none));
+            Assert.Null(none);
+        }
+        finally
+        {
+            if (Directory.Exists(state)) Directory.Delete(state, recursive: true);
+        }
     }
 
     private static X509Certificate2 DeviceLeaf(X509Certificate2 issuer, string machineIdentifier, DateTimeOffset notBefore, DateTimeOffset notAfter)

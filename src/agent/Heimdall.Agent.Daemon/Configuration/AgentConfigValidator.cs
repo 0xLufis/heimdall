@@ -148,6 +148,18 @@ public static class AgentConfigValidator
                 "contains no parseable PEM certificate; the MQTT broker will be refused over TLS", true));
         }
 
+        if (!string.IsNullOrWhiteSpace(config.MqttClientCertificatePem) && !IsParseableCertificateBundle(config.MqttClientCertificatePem))
+        {
+            // Kept on load: an unreadable certificate is not used (the agent says why and falls back as configured).
+            issues.Add(new ConfigIssue(nameof(AgentConfig.MqttClientCertificatePem),
+                "contains no parseable PEM certificate; the MQTT device certificate is not used", true));
+        }
+
+        if (config.MqttTlsPort is { } tlsPort && tlsPort is < 1 or > 65535)
+        {
+            issues.Add(new ConfigIssue(nameof(AgentConfig.MqttTlsPort), $"{tlsPort} is not a TCP port (1..65535)", true));
+        }
+
         // --- Policy enumerations --------------------------------------------------------------
         string? canonicalEnvironment = Canonical(Environments, config.Environment);
         if (canonicalEnvironment == null)
