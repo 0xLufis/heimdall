@@ -1,4 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+
+// The simulated Teams presence is a dev feature, read when technicianRulesStore loads: explicit dev mode only.
+vi.hoisted(() => { process.env.HEIMDALL_ENABLE_DEV = 'true' })
 import {
   ERROR_TEMPLATES,
   CATEGORIES,

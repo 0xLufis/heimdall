@@ -77,7 +77,8 @@ export default defineNuxtConfig({
   spaLoadingTemplate: 'spa-loading-template.html',
   runtimeConfig: {
     databaseUrl: process.env.DATABASE_URL,
-    enableDevFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEV) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_DEV !== 'false'),
+    // Explicit only, as the server's isExplicitDevMode (server/utils/devMode.ts): a non-production NODE_ENV alone is not enough.
+    enableDevFeatures: process.env.HEIMDALL_ENABLE_DEV === 'true',
     enableDebugFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEBUG) ?? parseEnvBoolean(process.env.HEIMDALL_DEBUG) ?? false,
     enableSimulation: parseEnvBoolean(process.env.HEIMDALL_ENABLE_SIMULATION) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_SIMULATION !== 'false'),
     enableTicketing: resolveModuleFlagsFromEnv(process.env).enableTicketing,
@@ -89,7 +90,7 @@ export default defineNuxtConfig({
       // default: server/plugins/remoteDesktopRuntimeConfig.ts sets it per page from the run-time
       // HEIMDALL_REMOTE_DESKTOP_GATEWAY, the switch the relay itself reads.
       remoteDesktopGateway: process.env.HEIMDALL_REMOTE_DESKTOP_GATEWAY === 'true',
-      enableDevFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEV) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_DEV !== 'false'),
+      enableDevFeatures: process.env.HEIMDALL_ENABLE_DEV === 'true',
       enableDebugFeatures: parseEnvBoolean(process.env.HEIMDALL_ENABLE_DEBUG) ?? parseEnvBoolean(process.env.HEIMDALL_DEBUG) ?? false,
       enableSimulation: parseEnvBoolean(process.env.HEIMDALL_ENABLE_SIMULATION) ?? (process.env.NODE_ENV !== 'production' && process.env.HEIMDALL_ENABLE_SIMULATION !== 'false'),
       enableTicketing: resolveModuleFlagsFromEnv(process.env).enableTicketing,

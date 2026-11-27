@@ -135,7 +135,7 @@ only together with a valid key. Metric: counter `heimdall.rate_limit.rejections`
 | `BACKEND_API_URL` | `http://localhost:5099` | Backend base URL the BFF calls (`server/utils/backendBaseUrl.ts`). |
 | `BACKEND_FETCH_TIMEOUT_MS` | `10000` | Default timeout of BFF → backend calls (machine import uses 120 s); a timeout answers 504. |
 | `SIGNALR_HUB_URL` | dev: `http://localhost:5099/hubs/maintenance`, prod: `/hubs/maintenance` | Hub URL the browser connects to; keep it same-origin in production. |
-| `HEIMDALL_ENABLE_DEV` | `false` | **Dev builds only** (section 0). Dev features in the BFF (SSO simulation, kiosk dev bypass, dev routes). Never active with `NODE_ENV=production`. |
+| `HEIMDALL_ENABLE_DEV` | `false` | **Dev builds only** (section 0). Dev features in the BFF (SSO simulation, kiosk dev bypass, dev routes, the bootstrap administrator `admin@heimdall.dev`). Only the exact value `true` turns them on; unset is off whatever `NODE_ENV` says. The SSO simulation and the kiosk dev bypass are never active with `NODE_ENV=production`. |
 | `HEIMDALL_TERMINAL_DEV_BYPASS` | on with `HEIMDALL_ENABLE_DEV` | **Dev builds only**. `false` keeps the kiosk terminal's dev auth bypass off while the other dev features stay on. |
 | `NUXT_PUBLIC_ENABLE_DEV_FEATURES` | — | Runtime-config override of the client's dev-feature flag; has no effect in a production build. |
 | `HEIMDALL_ENABLE_DEBUG` / `HEIMDALL_DEBUG` | `false` | **Dev builds only** (section 0). Debug UI: diagnostic snapshot panel, raw-stream delta option, alert-rule sandbox (also with dev features), persona simulation (also with dev features). |

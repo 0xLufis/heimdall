@@ -212,20 +212,20 @@ default, so it would invalidate existing sessions and MFA secrets. A variable th
 `0.0.0.0:3000` and the dev backend on `0.0.0.0:5099`, so on a shared network these shortcuts are reachable by
 other hosts. Use the switch above or a firewall there. A plain `bun run dev` does not load `.env.dev`.
 
-**Two dev gates in the BFF.** Both require a dev build (`__HEIMDALL_DEV__`: `nuxi dev`, Vitest or
-`HEIMDALL_DEV_BUILD=true`) and differ at run time:
+**One dev switch in the BFF.** Dev features require a dev build (`__HEIMDALL_DEV__`: `nuxi dev`, Vitest or
+`HEIMDALL_DEV_BUILD=true`) and an explicit `HEIMDALL_ENABLE_DEV=true` at run time; a non-production `NODE_ENV` alone
+never turns them on. Two helpers apply that rule:
 
-* `featureFlags.enableDevFeatures` (`server/utils/featureFlags.ts`, and `useFeatureFlags().enableDevFeatures` in the
-  app): `HEIMDALL_ENABLE_DEV` when it is set, otherwise **on whenever `NODE_ENV` is not `production`**. A plain
-  `bun run dev` therefore has it on. It gates the dev routes (`/api/ad-mock`; `/api/simulator` uses the simulation flag derived from it), the dev boot plugin
-  (`ensureAdminUser`), the inventory tree / filter sample fallback, the simulated Teams presence and the dev UI aids
-  (sample root CA, QR scanner aids, telemetry template preview).
-* `isExplicitDevMode()` (`server/utils/devMode.ts`): only `HEIMDALL_ENABLE_DEV=true` (or a Vitest run). It gates the
-  stronger shortcuts and sample stores: the SSO simulation, the BFF parts store pre-fill, the demo machine fleet of
+* `featureFlags.enableDevFeatures` (`server/utils/featureFlags.ts`, and in the app the `enableDevFeatures` runtime
+  config that `useFeatureFlags()` reads; only unit tests without runtime config still default it to on): gates the dev routes (`/api/ad-mock`; `/api/simulator` uses the
+  simulation flag derived from it), the dev boot plugin (`ensureAdminUser`, which creates the bootstrap administrator
+  `admin@heimdall.dev` with the password published in this repository), the inventory tree / filter sample fallback,
+  the simulated Teams presence and the dev UI aids (sample root CA, QR scanner aids, telemetry template preview).
+* `isExplicitDevMode()` (`server/utils/devMode.ts`): the same switch, plus every Vitest run. It gates the stronger
+  shortcuts and sample stores: the SSO simulation, the BFF parts store pre-fill, the demo machine fleet of
   `machinesStore`, the AD reconciliation sample directory and the sign-in directory match.
-So `HEIMDALL_ENABLE_DEV=false` turns both off, while an unset variable with a non-production `NODE_ENV` turns on only
-the first. The semantics are left as they are for now; a sample source that should follow the stricter gate uses
-`__HEIMDALL_DEV__ && isExplicitDevMode()`.
+
+A plain `bun run dev` therefore starts without dev features; `just start frontend` sets the switch from `.env.dev`.
 
 Nuxt DevTools is off by default: it keeps module graphs and inspectors in the Vite main process, which keeps growing over a long session. Start with `HEIMDALL_NUXT_DEVTOOLS=true just start frontend` (or `HEIMDALL_NUXT_DEVTOOLS=true bun run dev`) when you need it; it never runs outside `NODE_ENV=development` (`app/utils/devToolingFlags.ts`).
 

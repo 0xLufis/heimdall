@@ -53,7 +53,7 @@ describe('Composables Review and Dev Gating Suite', () => {
   describe('Server Store Feature Gating', () => {
     it('provides ticket store structure in development mode', () => {
       process.env.NODE_ENV = 'development'
-      delete process.env.HEIMDALL_ENABLE_DEV
+      process.env.HEIMDALL_ENABLE_DEV = 'true'
 
       expect(featureFlags.enableDevFeatures).toBe(true)
       const tickets = listCachedTickets(SYSTEM_TICKET_SCOPE)

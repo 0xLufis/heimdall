@@ -23,13 +23,16 @@ describe('Frontend & Nitro Feature Flags Suite', () => {
   })
 
   describe('Server Feature Flags (featureFlags.ts)', () => {
-    it('enables dev features in development/test by default', () => {
+    it('keeps dev features off in development without an explicit HEIMDALL_ENABLE_DEV=true', () => {
+      // One rule with isExplicitDevMode (devMode.ts): an unset variable would otherwise create the bootstrap
+      // administrator with the password published in this repository.
       process.env.NODE_ENV = 'development'
       delete process.env.HEIMDALL_ENABLE_DEV
+      expect(getFeatureFlags().enableDevFeatures).toBe(false)
+      expect(featureFlags.enableDevFeatures).toBe(false)
 
-      const flags = getFeatureFlags()
-      expect(flags.enableDevFeatures).toBe(true)
-      expect(featureFlags.enableDevFeatures).toBe(true)
+      process.env.HEIMDALL_ENABLE_DEV = 'true'
+      expect(getFeatureFlags().enableDevFeatures).toBe(true)
     })
 
     it('disables dev features in production by default', () => {

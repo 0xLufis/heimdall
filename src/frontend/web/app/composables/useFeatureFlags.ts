@@ -35,7 +35,8 @@ function loadClientModuleOverrides() {
 /**
  * Returns static snapshot of current application feature flags based on
  * runtime configuration or process environment.
- * - enableDevFeatures: Enabled if HEIMDALL_ENABLE_DEV === 'true' or NODE_ENV !== 'production'. In production, default is false.
+ * - enableDevFeatures: HEIMDALL_ENABLE_DEV when set, else the runtime config (nuxt.config.ts: explicit HEIMDALL_ENABLE_DEV=true
+ *   only). Without runtime config (unit tests) on whenever NODE_ENV is not 'production'; the server gates never use this.
  * - enableDebugFeatures: Dev builds only (`__HEIMDALL_DEV__`); there enabled if HEIMDALL_ENABLE_DEBUG === 'true' or HEIMDALL_DEBUG === 'true'.
  * - enableSimulation: Enabled if HEIMDALL_ENABLE_SIMULATION === 'true' or (enableDevFeatures && HEIMDALL_ENABLE_SIMULATION !== 'false').
  * - enableTicketing, enableInventory, enableTelemetry: Resolved from environment variables, presets, or runtime config.
