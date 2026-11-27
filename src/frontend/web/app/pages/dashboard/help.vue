@@ -11,6 +11,10 @@ import {
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '~/components/ui/card'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -25,10 +29,10 @@ definePageMeta({
         <HelpCircle class="size-6 shrink-0 text-muted-foreground" />
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-foreground">
-            Help
+            {{ t('help.title') }}
           </h1>
           <p class="text-sm text-muted-foreground mt-0.5">
-            Operator guides and procedures.
+            {{ t('help.subtitle') }}
           </p>
         </div>
       </div>
@@ -37,13 +41,13 @@ definePageMeta({
         <NuxtLink to="/dashboard/telemetry/templates">
           <Button variant="outline" size="sm" class="border-border bg-card hover:bg-accent text-foreground rounded-lg h-8 text-xs font-medium gap-1.5 transition-colors cursor-pointer">
             <Radio class="size-3.5 text-primary" />
-            <span>Telemetry Studio</span>
+            <span>{{ t('help.telemetryStudio') }}</span>
           </Button>
         </NuxtLink>
         <NuxtLink to="/dashboard/tickets">
           <Button size="sm" class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg h-8 px-3.5 text-xs font-medium gap-1.5 transition-colors cursor-pointer">
             <AlertOctagon class="size-3.5" />
-            <span>Incident Log</span>
+            <span>{{ t('help.incidentLog') }}</span>
           </Button>
         </NuxtLink>
       </div>
@@ -56,47 +60,47 @@ definePageMeta({
           <Search class="size-4 shrink-0 text-muted-foreground" />
           <div>
             <CardTitle class="text-base font-semibold text-foreground">
-              Heimdall Search & Global Navigation
+              {{ t('help.search.title') }}
             </CardTitle>
             <CardDescription class="text-xs text-muted-foreground mt-0.5">
-              High-throughput universal indexing across all fleet nodes, machine stations, and work orders
+              {{ t('help.search.description') }}
             </CardDescription>
           </div>
         </div>
       </CardHeader>
       <CardContent class="p-5 space-y-4">
         <p class="text-xs text-foreground/90 leading-relaxed">
-          Heimdall Search provides an instant fuzzy-search indexing engine accessible throughout the application. Operators and automation engineers can locate any plant asset in milliseconds using either physical hardware IDs, network attributes, or Active Directory organizational units.
+          {{ t('help.search.intro') }}
         </p>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
           <div class="p-3.5 rounded-lg bg-muted/40 border border-border space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold text-foreground">Global Shortcut</span>
-              <kbd class="px-2 py-0.5 rounded bg-muted border border-border text-foreground font-mono text-2xs">Ctrl + K</kbd>
+              <span class="text-xs font-semibold text-foreground">{{ t('help.search.shortcut') }}</span>
+              <kbd class="px-2 py-0.5 rounded bg-muted border border-border text-foreground font-mono text-2xs">{{ 'Ctrl + K' }}</kbd>
             </div>
             <p class="text-2xs text-muted-foreground">
-              Opens the global modal search palette from any dashboard view or terminal session.
+              {{ t('help.search.shortcutHint') }}
             </p>
           </div>
 
           <div class="p-3.5 rounded-lg bg-muted/40 border border-border space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold text-foreground">Host & MAC Syntax</span>
+              <span class="text-xs font-semibold text-foreground">{{ t('help.search.mac') }}</span>
               <Badge variant="outline" class="bg-primary/10 text-primary border-primary/30 text-2xs font-mono">00:01:05:*</Badge>
             </div>
             <p class="text-2xs text-muted-foreground">
-              Filter industrial IPCs by partial MAC address or hostname prefix (e.g., <code class="text-foreground font-mono">BKHF-IPC-01</code>).
+              {{ t('help.search.macBefore') }} <code class="text-foreground font-mono">{{ 'BKHF-IPC-01' }}</code>).
             </p>
           </div>
 
           <div class="p-3.5 rounded-lg bg-muted/40 border border-border space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold text-foreground">OU Tag Filters</span>
-              <Badge variant="outline" class="bg-muted text-foreground border-border text-2xs font-mono">*Line-A*</Badge>
+              <span class="text-xs font-semibold text-foreground">{{ t('help.search.ou') }}</span>
+              <Badge variant="outline" class="bg-muted text-foreground border-border text-2xs font-mono">{{ '*Line-A*' }}</Badge>
             </div>
             <p class="text-2xs text-muted-foreground">
-              Type OU patterns or asset tags (<code class="text-foreground font-mono">Beckhoff</code>, <code class="text-foreground font-mono">Vision</code>) to isolate clusters.
+              {{ t('help.search.ouBefore') }}<code class="text-foreground font-mono">{{ 'Beckhoff' }}</code>, <code class="text-foreground font-mono">{{ 'Vision' }}</code>{{ t('help.search.ouAfter') }}
             </p>
           </div>
         </div>
@@ -110,10 +114,10 @@ definePageMeta({
           <Cpu class="size-4 shrink-0 text-muted-foreground" />
           <div>
             <CardTitle class="text-base font-semibold text-foreground">
-              OT Telemetry & Industrial Fieldbus Protocols
+              {{ t('help.protocols.title') }}
             </CardTitle>
             <CardDescription class="text-xs text-muted-foreground mt-0.5">
-              Protocol specifications, delta evaluation algorithms, and local spool encryption
+              {{ t('help.protocols.description') }}
             </CardDescription>
           </div>
         </div>
@@ -123,47 +127,47 @@ definePageMeta({
           <!-- Beckhoff ADS -->
           <div class="p-4 rounded-lg bg-muted/30 border border-border space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-foreground">Beckhoff TwinCAT ADS</span>
-              <Badge class="bg-primary/10 text-primary border border-primary/30 text-2xs">High-Frequency</Badge>
+              <span class="text-xs font-bold text-foreground">{{ 'Beckhoff TwinCAT ADS' }}</span>
+              <Badge class="bg-primary/10 text-primary border border-primary/30 text-2xs">{{ t('help.protocols.highFrequency') }}</Badge>
             </div>
             <p class="text-xs text-muted-foreground">
-              Direct symbol-based memory access using TwinCAT ADS protocol. Polls PLC cycle variables with sub-millisecond deadband filtering.
+              {{ t('help.protocols.ads') }}
             </p>
-            <div class="text-2xs text-muted-foreground/70 font-mono pt-1">Default Port: 48898 (TCP)</div>
+            <div class="text-2xs text-muted-foreground/70 font-mono pt-1">{{ t('help.protocols.defaultPort', { port: 48898 }) }}</div>
           </div>
 
           <!-- OPC UA -->
           <div class="p-4 rounded-lg bg-muted/30 border border-border space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-foreground">OPC UA Client / Gateway</span>
-              <Badge class="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-2xs">Standardized</Badge>
+              <span class="text-xs font-bold text-foreground">{{ t('help.protocols.opcClient') }}</span>
+              <Badge class="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-2xs">{{ t('help.protocols.standardized') }}</Badge>
             </div>
             <p class="text-xs text-muted-foreground">
-              IEC 62541 compliant edge communication with mutual certificate exchange (mTLS) and binary node subscriptions.
+              {{ t('help.protocols.opc') }}
             </p>
-            <div class="text-2xs text-muted-foreground/70 font-mono pt-1">Default Port: 4840 (TCP)</div>
+            <div class="text-2xs text-muted-foreground/70 font-mono pt-1">{{ t('help.protocols.defaultPort', { port: 4840 }) }}</div>
           </div>
 
           <!-- Modbus TCP -->
           <div class="p-4 rounded-lg bg-muted/30 border border-border space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-foreground">Modbus TCP & Couplers</span>
-              <Badge class="bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-2xs">Legacy Support</Badge>
+              <span class="text-xs font-bold text-foreground">{{ t('help.protocols.modbusTitle') }}</span>
+              <Badge class="bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-2xs">{{ t('help.protocols.legacy') }}</Badge>
             </div>
             <p class="text-xs text-muted-foreground">
-              Polling of holding registers and digital inputs from legacy fieldbus bus couplers and remote I/O blocks.
+              {{ t('help.protocols.modbus') }}
             </p>
-            <div class="text-2xs text-muted-foreground/70 font-mono pt-1">Default Port: 502 (TCP)</div>
+            <div class="text-2xs text-muted-foreground/70 font-mono pt-1">{{ t('help.protocols.defaultPort', { port: 502 }) }}</div>
           </div>
         </div>
 
         <div class="p-3.5 rounded-lg bg-muted/30 border border-border flex items-center justify-between text-xs text-muted-foreground">
           <div class="flex items-center gap-2">
             <ShieldCheck class="size-4 text-primary shrink-0" />
-            <span><strong class="text-foreground">Cryptographic Tamper Protection:</strong> Telemetry packets are sealed with AES-256-GCM hardware binding and verified with xxHash64 delta evaluation.</span>
+            <span><strong class="text-foreground">{{ t('help.protocols.tamperTitle') }}</strong> {{ t('help.protocols.tamper') }}</span>
           </div>
           <NuxtLink to="/dashboard/telemetry/configure" class="text-primary hover:underline font-medium whitespace-nowrap ml-4 flex items-center gap-1">
-            Configure Policy <ArrowRight class="size-3" />
+            {{ t('help.protocols.configurePolicy') }} <ArrowRight class="size-3" />
           </NuxtLink>
         </div>
       </CardContent>
@@ -176,10 +180,10 @@ definePageMeta({
           <AlertOctagon class="size-4 shrink-0 text-rose-600 dark:text-rose-400" />
           <div>
             <CardTitle class="text-base font-semibold text-foreground">
-              Incident Management & Line Stop Standard Operating Procedure (SOP)
+              {{ t('help.incidents.title') }}
             </CardTitle>
             <CardDescription class="text-xs text-muted-foreground mt-0.5">
-              4-tier severity matrix, automated escalation triggers, and technician dispatch workflow
+              {{ t('help.incidents.description') }}
             </CardDescription>
           </div>
         </div>
@@ -189,41 +193,41 @@ definePageMeta({
           <!-- Critical -->
           <div class="p-3.5 rounded-lg bg-rose-500/10 border border-rose-500/30 space-y-1.5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-rose-700 dark:text-rose-400">Critical</span>
-              <span class="text-2xs font-mono text-rose-700 dark:text-rose-400 font-semibold">SLA: 15 min</span>
+              <span class="text-xs font-bold text-rose-700 dark:text-rose-400">{{ t('help.incidents.critical') }}</span>
+              <span class="text-2xs font-mono text-rose-700 dark:text-rose-400 font-semibold">{{ t('help.incidents.sla15m') }}</span>
             </div>
-            <p class="text-xs text-foreground font-medium">Immediate Line Halt</p>
-            <p class="text-2xs text-muted-foreground">Spindle seizure, E-stop trip, safety gate interlock failure. Triggers automated shift broadcast.</p>
+            <p class="text-xs text-foreground font-medium">{{ t('help.incidents.criticalTitle') }}</p>
+            <p class="text-2xs text-muted-foreground">{{ t('help.incidents.criticalText') }}</p>
           </div>
 
           <!-- High -->
           <div class="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/30 space-y-1.5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-amber-700 dark:text-amber-400">High</span>
-              <span class="text-2xs font-mono text-amber-700 dark:text-amber-400 font-semibold">SLA: 1 hour</span>
+              <span class="text-xs font-bold text-amber-700 dark:text-amber-400">{{ t('help.incidents.high') }}</span>
+              <span class="text-2xs font-mono text-amber-700 dark:text-amber-400 font-semibold">{{ t('help.incidents.sla1h') }}</span>
             </div>
-            <p class="text-xs text-foreground font-medium">Degraded Output</p>
-            <p class="text-2xs text-muted-foreground">Robot servo thermal warning, cycle time divergence > 20%, continuous minor jams.</p>
+            <p class="text-xs text-foreground font-medium">{{ t('help.incidents.highTitle') }}</p>
+            <p class="text-2xs text-muted-foreground">{{ t('help.incidents.highText') }}</p>
           </div>
 
           <!-- Medium -->
           <div class="p-3.5 rounded-lg bg-primary/10 border border-primary/30 space-y-1.5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-primary">Medium</span>
-              <span class="text-2xs font-mono text-primary font-semibold">SLA: 4 hours</span>
+              <span class="text-xs font-bold text-primary">{{ t('help.incidents.medium') }}</span>
+              <span class="text-2xs font-mono text-primary font-semibold">{{ t('help.incidents.sla4h') }}</span>
             </div>
-            <p class="text-xs text-foreground font-medium">Preventative Maintenance</p>
-            <p class="text-2xs text-muted-foreground">Filter replacement due, lubrication level low, camera lens calibration required.</p>
+            <p class="text-xs text-foreground font-medium">{{ t('help.incidents.mediumTitle') }}</p>
+            <p class="text-2xs text-muted-foreground">{{ t('help.incidents.mediumText') }}</p>
           </div>
 
           <!-- Low -->
           <div class="p-3.5 rounded-lg bg-muted/40 border border-border space-y-1.5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-muted-foreground">Low</span>
-              <span class="text-2xs font-mono text-muted-foreground font-semibold">SLA: 24 hours</span>
+              <span class="text-xs font-bold text-muted-foreground">{{ t('help.incidents.low') }}</span>
+              <span class="text-2xs font-mono text-muted-foreground font-semibold">{{ t('help.incidents.sla24h') }}</span>
             </div>
-            <p class="text-xs text-foreground font-medium">General Inspection</p>
-            <p class="text-2xs text-muted-foreground">Minor cosmetic fixture scratch, non-blocking label print smudge, cable dressing.</p>
+            <p class="text-xs text-foreground font-medium">{{ t('help.incidents.lowTitle') }}</p>
+            <p class="text-2xs text-muted-foreground">{{ t('help.incidents.lowText') }}</p>
           </div>
         </div>
       </CardContent>
@@ -236,10 +240,10 @@ definePageMeta({
           <ShieldCheck class="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <div>
             <CardTitle class="text-base font-semibold text-foreground">
-              Security Governance, mTLS & Active Directory Architecture
+              {{ t('help.security.title') }}
             </CardTitle>
             <CardDescription class="text-xs text-muted-foreground mt-0.5">
-              Zero-trust identity, hardware sealing, and directory boundary enforcement
+              {{ t('help.security.description') }}
             </CardDescription>
           </div>
         </div>
@@ -247,16 +251,16 @@ definePageMeta({
       <CardContent class="p-5 space-y-4">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="p-4 rounded-lg bg-muted/30 border border-border space-y-2">
-            <div class="text-xs font-semibold text-foreground">Active Directory & Entra ID Ingestion</div>
+            <div class="text-xs font-semibold text-foreground">{{ t('help.security.adTitle') }}</div>
             <p class="text-xs text-muted-foreground leading-relaxed">
-              Industrial controllers are automatically mapped to security zones based on their Active Directory Organizational Unit (OU). Read/write access requires dual-approval and an assigned technical owner.
+              {{ t('help.security.ad') }}
             </p>
           </div>
 
           <div class="p-4 rounded-lg bg-muted/30 border border-border space-y-2">
-            <div class="text-xs font-semibold text-foreground">Cryptographic Ed25519 Dispatch</div>
+            <div class="text-xs font-semibold text-foreground">{{ t('help.security.signTitle') }}</div>
             <p class="text-xs text-muted-foreground leading-relaxed">
-              All telemetry recipe updates and remote diagnostic commands dispatched from the central platform are signed using Ed25519 digital signatures, preventing replay and man-in-the-middle attacks on the OT floor.
+              {{ t('help.security.sign') }}
             </p>
           </div>
         </div>

@@ -206,6 +206,7 @@ const TRANSLATED_AREA_FILES = [
   'pages/dashboard/delegations.vue',
   'pages/dashboard/escalations/index.vue',
   'pages/dashboard/escalations/matrix.vue',
+  'pages/dashboard/help.vue',
   'pages/dashboard/inventory/[id].vue',
   'pages/dashboard/inventory/index.vue',
   'pages/dashboard/inventory/new.vue',
