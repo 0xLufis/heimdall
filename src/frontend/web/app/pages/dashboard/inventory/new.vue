@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { countLabel } from '~/utils/plural'
 import { ChipGroup } from '~/components/ui/chip'
 import { SearchableSelect } from '~/components/ui/searchable-select'
 import { SegmentedControl } from '~/components/ui/segmented-control'
@@ -31,10 +30,14 @@ import { Label } from '~/components/ui/label'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import type { InventoryPart, PartLifecycleCondition, PartOperationalState } from '~/types/inventory'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
 })
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 const router = typeof useRouter === 'function' ? useRouter() : null
 const navigate = (path: string) => {
@@ -104,25 +107,30 @@ const singleErrors = computed(() => {
   const errors: Record<string, string> = {}
   // From a numbered template the identifier may stay empty: the backend reserves the next one on save.
   if (!singleForm.value.sku.trim() && !templateNumbersIdentifier.value) {
-    errors.sku = 'Part Number / SKU is required.'
+    errors.sku = t('inventory.new.errSku')
   }
   if (!singleForm.value.name.trim()) {
-    errors.name = 'Asset name is required.'
+    errors.name = t('inventory.new.errName')
   }
   if (singleForm.value.quantity < 1) {
-    errors.quantity = 'Quantity must be at least 1.'
+    errors.quantity = t('inventory.new.errQuantity')
   }
   if (singleForm.value.minSafetyStock < 0) {
-    errors.minSafetyStock = 'Safety stock cannot be negative.'
+    errors.minSafetyStock = t('inventory.new.errSafetyStock')
   }
   if ((singleForm.value.purchasePrice ?? 0) < 0) {
-    errors.purchasePrice = 'Purchase price cannot be negative.'
+    errors.purchasePrice = t('inventory.new.errPrice')
   }
   if (singleForm.value.trackingType === 'serialized' && !singleForm.value.serialNumber.trim()) {
-    errors.serialNumber = 'Serial number is required for serialized equipment.'
+    errors.serialNumber = t('inventory.new.errSerial')
   }
   return errors
 })
+
+/** The classification as shown (the value sent stays `Hardware`, `Software` or `Spare Part`). */
+const classificationLabel = computed(() => singleForm.value.classification === 'Spare Part'
+  ? t('inventory.new.sparePart')
+  : tEnum('inventory.category', singleForm.value.classification))
 
 const isSingleFormValid = computed(() => Object.keys(singleErrors.value).length === 0)
 
@@ -156,19 +164,19 @@ const removeSpec = (index: number) => {
 // Template Application
 const selectedTemplate = computed(() => {
   if (!selectedTemplateId.value) return null
-  return templates.value.find(t => t.id === selectedTemplateId.value) || null
+  return templates.value.find(tmpl => tmpl.id === selectedTemplateId.value) || null
 })
 /** The selected template numbers its instances (`IPC-{number}`): an empty SKU gets the next number on save. */
 const templateNumbersIdentifier = computed(() => !!selectedTemplate.value?.identifierPattern)
 const skuPlaceholder = computed(() => templateNumbersIdentifier.value
-  ? `Auto: ${selectedTemplate.value!.identifierPattern.replace('{number}', '####')} (next number reserved on save)`
-  : 'e.g. HW-1042 or SKU-8821')
+  ? t('inventory.new.skuAuto', { pattern: selectedTemplate.value!.identifierPattern.replace('{number}', '####') })
+  : t('inventory.new.skuPlaceholder'))
 
 const handleTemplateChange = (templateId: string) => {
   selectedTemplateId.value = templateId
   if (!templateId) return
 
-  const tmpl = templates.value.find(t => t.id === templateId)
+  const tmpl = templates.value.find(candidate => candidate.id === templateId)
   if (!tmpl) return
 
   // Inherit specifications & classifications
@@ -215,7 +223,7 @@ const handleTemplateChange = (templateId: string) => {
     }
   }
 
-  toast.info(`Inherited specifications from template: ${tmpl.name}`)
+  toast.info(t('inventory.new.inherited', { name: tmpl.name }))
 }
 
 // Price Conversion
@@ -228,7 +236,7 @@ const convertedPrice = computed(() => {
 // Submit Single Part
 const handleSubmitSingle = async () => {
   if (!isSingleFormValid.value) {
-    toast.error('Please resolve validation errors before submitting.')
+    toast.error(t('inventory.new.fixErrors'))
     return
   }
 
@@ -273,13 +281,13 @@ const handleSubmitSingle = async () => {
     }
 
     const created = await logPart(payload)
-    toast.success(`Asset "${payload.name}" (${created?.customIdentifier || payload.customIdentifier}) successfully ingested!`)
+    toast.success(t('inventory.new.ingested', { name: payload.name ?? '', id: created?.customIdentifier || payload.customIdentifier || '' }))
     // The new part's page, where stock, installation and history continue (r9 E6); the list when no id came back.
     navigate(created?.id ? `/dashboard/inventory/${encodeURIComponent(created.id)}` : '/dashboard/inventory')
   } catch (caught) {
     const err = asFetchError(caught)
     console.error('Failed to log part:', caught)
-    toast.error(fetchErrorMessage(err, 'Failed to ingest asset. Please check fields and retry.'))
+    toast.error(fetchErrorMessage(err, t('inventory.new.ingestFailed')))
   } finally {
     isSingleSubmitting.value = false
   }
@@ -341,7 +349,7 @@ SW-TWINCAT-03,TwinCAT 3 NC PTP Runtime License,Software,serialized,LIC-TC3-88712
 
 const loadSample = () => {
   rawBatchContent.value = batchFormat.value === 'json' ? sampleJson : sampleCsv
-  toast.info(`Loaded sample ${batchFormat.value.toUpperCase()} dataset`)
+  toast.info(t('inventory.new.sampleLoaded', { format: batchFormat.value.toUpperCase() }))
 }
 
 // Parse CSV Helper
@@ -375,19 +383,19 @@ const parsedBatchResult = computed(() => {
     if (batchFormat.value === 'json') {
       const parsed = JSON.parse(text)
       if (!Array.isArray(parsed)) {
-        return { items: [], error: 'Root JSON element must be an array of objects [ { ... }, { ... } ].' }
+        return { items: [], error: t('inventory.new.errRootArray') }
       }
       return { items: parsed, error: null }
     } else {
       const items = parseCsv(text)
       if (items.length === 0) {
-        return { items: [], error: 'No valid data rows found in CSV text.' }
+        return { items: [], error: t('inventory.new.errNoCsvRows') }
       }
       return { items, error: null }
     }
   } catch (caught) {
     const err = asFetchError(caught)
-    return { items: [], error: `Parsing error: ${err.message}` }
+    return { items: [], error: t('inventory.new.errParsing', { message: err.message }) }
   }
 })
 
@@ -401,7 +409,7 @@ const handleFileUpload = (event: Event) => {
   const isJson = file.name.endsWith('.json')
 
   if (!isCsv && !isJson) {
-    toast.error('Unsupported file format. Please upload a .json or .csv file.')
+    toast.error(t('inventory.new.errFileFormat'))
     return
   }
 
@@ -409,7 +417,7 @@ const handleFileUpload = (event: Event) => {
   const reader = new FileReader()
   reader.onload = (e) => {
     rawBatchContent.value = String(e.target?.result || '')
-    toast.success(`Loaded file: ${file.name}`)
+    toast.success(t('inventory.new.fileLoaded', { name: file.name }))
   }
   reader.readAsText(file)
 }
@@ -418,7 +426,7 @@ const handleFileUpload = (event: Event) => {
 const handleSubmitBatch = async () => {
   const { items, error } = parsedBatchResult.value
   if (error || items.length === 0) {
-    toast.error(error || 'No items available to import.')
+    toast.error(error || t('inventory.new.errNoItems'))
     return
   }
 
@@ -456,12 +464,12 @@ const handleSubmitBatch = async () => {
     })
 
     await bulkLogParts(normalizedParts)
-    toast.success(`Successfully imported ${normalizedParts.length} assets into the registry!`)
+    toast.success(t('inventory.new.batchImported', { count: normalizedParts.length }))
     navigate('/dashboard/inventory')
   } catch (caught) {
     const err = asFetchError(caught)
     console.error('Batch import failed:', caught)
-    toast.error(fetchErrorMessage(err, 'Failed to complete batch import.'))
+    toast.error(fetchErrorMessage(err, t('inventory.new.batchFailed')))
   } finally {
     isBatchSubmitting.value = false
   }
@@ -484,10 +492,10 @@ onMounted(async () => {
         <div>
           <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2.5">
             <PackagePlus class="w-7 h-7 text-primary" />
-            <span>Add inventory</span>
+            <span>{{ t('inventory.new.title') }}</span>
           </h1>
           <p class="text-xs text-muted-foreground mt-1">
-            Register a component or spare part, or import a batch.
+            {{ t('inventory.new.subtitle') }}
           </p>
         </div>
 
@@ -495,7 +503,7 @@ onMounted(async () => {
           <NuxtLink to="/dashboard/inventory">
             <Button variant="outline" size="sm" class="h-8 text-xs gap-1.5 cursor-pointer">
               <ArrowLeft class="w-3.5 h-3.5" />
-              <span>Back to Registry</span>
+              <span>{{ t('inventory.new.back') }}</span>
             </Button>
           </NuxtLink>
         </div>
@@ -512,7 +520,7 @@ onMounted(async () => {
           :class="activeMode === 'single' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
         >
           <Cpu class="w-4 h-4" />
-          <span>Single Item Intake</span>
+          <span>{{ t('inventory.new.single') }}</span>
         </button>
 
         <button
@@ -522,7 +530,7 @@ onMounted(async () => {
           :class="activeMode === 'batch' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
         >
           <FileSpreadsheet class="w-4 h-4" />
-          <span>Batch CSV / JSON Import</span>
+          <span>{{ t('inventory.new.batch') }}</span>
           <Badge v-if="parsedBatchResult.items.length > 0" variant="outline" class="text-xs px-1 py-0 font-mono">
             {{ parsedBatchResult.items.length }}
           </Badge>
@@ -531,7 +539,7 @@ onMounted(async () => {
 
       <div class="hidden sm:flex items-center gap-2 text-xs text-muted-foreground pr-2 font-mono">
         <ShieldCheck class="w-3.5 h-3.5 text-emerald-500" />
-        <span>Production Certified Mode</span>
+        <span>{{ t('inventory.new.certified') }}</span>
       </div>
     </div>
 
@@ -544,11 +552,11 @@ onMounted(async () => {
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <h3 class="text-xs font-bold text-foreground">
-              Inherit Blueprint Specifications (Class Template)
+              {{ t('inventory.new.inheritTitle') }}
             </h3>
           </div>
           <span class="text-2xs text-muted-foreground">
-            Optional: Automatically prefill specs, tolerances, and identifier masks
+            {{ t('inventory.new.inheritHint') }}
           </span>
         </div>
 
@@ -557,10 +565,10 @@ onMounted(async () => {
             <SearchableSelect
               v-model="selectedTemplateId"
               @change="handleTemplateChange(selectedTemplateId)"
-              aria-label="Template"
+              :aria-label="t('inventory.new.template')"
               data-testid="intake-template"
-              :options="templates.map(tmpl => ({ id: tmpl.id, label: `${tmpl.name} (${tmpl.topLevelCategory} - ${tmpl.identifierPattern})` }))"
-              placeholder="Manual Standalone Component (No Template)"
+              :options="templates.map(tmpl => ({ id: tmpl.id, label: `${tmpl.name} (${tEnum('inventory.category', tmpl.topLevelCategory)} - ${tmpl.identifierPattern})` }))"
+              :placeholder="t('inventory.new.noTemplate')"
               clearable
               empty-value=""
             />
@@ -568,9 +576,9 @@ onMounted(async () => {
 
           <div v-if="selectedTemplate" class="flex items-center gap-2 text-xs text-muted-foreground">
             <Badge variant="outline" class="font-mono text-xs text-primary border-primary/30">
-              Pattern: {{ selectedTemplate.identifierPattern }}
+              {{ t('inventory.new.pattern', { pattern: selectedTemplate.identifierPattern }) }}
             </Badge>
-            <span class="truncate">OEM: {{ selectedTemplate.fixedFields?.manufacturer || 'Generic' }}</span>
+            <span class="truncate">{{ t('inventory.new.oem', { name: selectedTemplate.fixedFields?.manufacturer || t('inventory.new.generic') }) }}</span>
           </div>
         </div>
       </div>
@@ -583,20 +591,20 @@ onMounted(async () => {
           <div class="p-5 rounded-lg bg-card border border-border space-y-4">
             <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
               <Hash class="w-4 h-4 text-primary" />
-              <span>Identity & Classification</span>
+              <span>{{ t('inventory.new.identity') }}</span>
             </h3>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <!-- Part Number / SKU -->
               <div class="space-y-1.5">
                 <div class="flex items-center justify-between">
-                  <Label class="text-xs font-bold text-foreground">Part Number / SKU *</Label>
+                  <Label class="text-xs font-bold text-foreground">{{ t('inventory.new.sku') }}</Label>
                   <button
                     type="button"
                     @click="generateSku"
                     class="text-xs text-primary hover:underline font-mono cursor-pointer"
                   >
-                    Generate SKU
+                    {{ t('inventory.new.generateSku') }}
                   </button>
                 </div>
                 <Input
@@ -612,7 +620,7 @@ onMounted(async () => {
 
               <!-- Classification -->
               <div class="space-y-1.5">
-                <Label class="text-xs font-bold text-foreground">Classification *</Label>
+                <Label class="text-xs font-bold text-foreground">{{ t('inventory.new.classification') }}</Label>
                 <div class="grid grid-cols-3 gap-1 p-0.5 bg-muted/40 border border-border rounded-lg text-xs">
                   <button
                     type="button"
@@ -620,7 +628,7 @@ onMounted(async () => {
                     class="py-1 rounded-md transition-colors cursor-pointer text-center font-medium"
                     :class="singleForm.classification === 'Hardware' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
                   >
-                    Hardware
+                    {{ tEnum('inventory.category', 'Hardware') }}
                   </button>
                   <button
                     type="button"
@@ -628,7 +636,7 @@ onMounted(async () => {
                     class="py-1 rounded-md transition-colors cursor-pointer text-center font-medium"
                     :class="singleForm.classification === 'Software' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
                   >
-                    Software
+                    {{ tEnum('inventory.category', 'Software') }}
                   </button>
                   <button
                     type="button"
@@ -636,7 +644,7 @@ onMounted(async () => {
                     class="py-1 rounded-md transition-colors cursor-pointer text-center font-medium"
                     :class="singleForm.classification === 'Spare Part' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
                   >
-                    Spare Part
+                    {{ t('inventory.new.sparePart') }}
                   </button>
                 </div>
               </div>
@@ -644,10 +652,10 @@ onMounted(async () => {
 
             <!-- Name -->
             <div class="space-y-1.5">
-              <Label class="text-xs font-bold text-foreground">Asset Name / Title *</Label>
+              <Label class="text-xs font-bold text-foreground">{{ t('inventory.new.name') }}</Label>
               <Input
                 v-model="singleForm.name"
-                placeholder="e.g. Siemens SIMATIC S7 Controller / KUKA In-line Servo Drive Alpha"
+                :placeholder="t('inventory.new.namePlaceholder')"
                 class="text-xs"
                 :class="singleErrors.name && nameTouched ? 'border-rose-500' : ''"
                 @update:model-value="nameTouched = true"
@@ -660,11 +668,11 @@ onMounted(async () => {
 
             <!-- Description -->
             <div class="space-y-1.5">
-              <Label class="text-xs font-bold text-foreground">Technical Description</Label>
+              <Label class="text-xs font-bold text-foreground">{{ t('inventory.new.description') }}</Label>
               <textarea
                 v-model="singleForm.description"
                 rows="2"
-                placeholder="Operational purpose, tolerances, mounting constraints, or replacement instructions..."
+                :placeholder="t('inventory.new.descriptionPlaceholder')"
                 class="w-full bg-background border border-border rounded-lg p-2.5 text-xs text-foreground focus:outline-hidden focus:border-primary resize-none"
               />
             </div>
@@ -674,16 +682,16 @@ onMounted(async () => {
           <div class="p-5 rounded-lg bg-card border border-border space-y-4">
             <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
               <Barcode class="w-4 h-4 text-cyan-500" />
-              <span>Tracking Paradigm & Serialization</span>
+              <span>{{ t('inventory.new.tracking') }}</span>
             </h3>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div class="space-y-1.5">
-                <Label class="text-xs font-bold text-foreground">Tracking Type</Label>
+                <Label class="text-xs font-bold text-foreground">{{ t('inventory.new.trackingType') }}</Label>
                 <SegmentedControl
                   v-model="singleForm.trackingType"
-                  aria-label="Tracking Type"
-                  :options="[{ value: 'serialized', label: 'Serialized' }, { value: 'bulk', label: 'Bulk consumable' }]"
+                  :aria-label="t('inventory.new.trackingType')"
+                  :options="[{ value: 'serialized', label: t('inventory.trackingOption.serialized') }, { value: 'bulk', label: t('inventory.new.bulkConsumable') }]"
                   block
                 />
               </div>
@@ -692,7 +700,7 @@ onMounted(async () => {
               <div class="space-y-1.5">
                 <div class="flex items-center justify-between">
                   <Label class="text-xs font-bold text-foreground">
-                    Serial Number {{ singleForm.trackingType === 'serialized' ? '*' : '(Optional)' }}
+                    {{ singleForm.trackingType === 'serialized' ? t('inventory.new.serialRequired') : t('inventory.new.serialOptional') }}
                   </Label>
                   <button
                     v-if="singleForm.trackingType === 'serialized'"
@@ -700,12 +708,12 @@ onMounted(async () => {
                     @click="generateSerialNumber"
                     class="text-xs text-primary hover:underline font-mono cursor-pointer"
                   >
-                    Auto-Generate
+                    {{ t('inventory.new.autoGenerate') }}
                   </button>
                 </div>
                 <Input
                   v-model="singleForm.serialNumber"
-                  placeholder="e.g. SN-2026-94812"
+                  :placeholder="t('inventory.new.serialPlaceholder')"
                   class="font-mono text-xs"
                   :disabled="singleForm.trackingType === 'bulk'"
                   :class="singleErrors.serialNumber ? 'border-rose-500' : ''"
@@ -719,21 +727,21 @@ onMounted(async () => {
             <!-- Condition & Operational State -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div class="space-y-1.5">
-                <Label class="text-xs font-bold text-foreground">Lifecycle Condition</Label>
+                <Label class="text-xs font-bold text-foreground">{{ t('inventory.new.condition') }}</Label>
                 <SegmentedControl
                   v-model="singleForm.condition"
-                  aria-label="Lifecycle Condition"
-                  :options="[{ value: 'new', label: 'New' }, { value: 'used', label: 'Used' }, { value: 'donor', label: 'Donor' }, { value: 'obsolete', label: 'Obsolete' }, { value: 'scrap', label: 'Scrap' }]"
+                  :aria-label="t('inventory.new.condition')"
+                  :options="(['new', 'used', 'donor', 'obsolete', 'scrap'] as const).map(value => ({ value, label: t(`inventory.conditionGrade.${value}`) }))"
                   block
                 />
               </div>
 
               <div class="space-y-1.5">
-                <Label class="text-xs font-bold text-foreground">Operational Status</Label>
+                <Label class="text-xs font-bold text-foreground">{{ t('inventory.new.operational') }}</Label>
                 <ChipGroup
                   v-model="singleForm.operationalState"
-                  aria-label="Operational Status"
-                  :options="[{ value: 'working', label: 'Working' }, { value: 'in_service', label: 'In service' }, { value: 'evaluation', label: 'Pending evaluation' }, { value: 'broken', label: 'Broken' }]"
+                  :aria-label="t('inventory.new.operational')"
+                  :options="[{ value: 'working', label: t('inventory.new.stateWorking') }, { value: 'in_service', label: t('inventory.new.stateInService') }, { value: 'evaluation', label: t('inventory.new.stateEvaluation') }, { value: 'broken', label: t('inventory.new.stateBroken') }]"
                 />
               </div>
             </div>
@@ -744,7 +752,7 @@ onMounted(async () => {
             <div class="flex items-center justify-between">
               <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
                 <SlidersHorizontal class="w-4 h-4 text-amber-500" />
-                <span>Technical Specifications</span>
+                <span>{{ t('inventory.new.specs') }}</span>
               </h3>
               <Button
                 type="button"
@@ -754,12 +762,12 @@ onMounted(async () => {
                 class="h-7 text-xs gap-1 cursor-pointer"
               >
                 <Plus class="w-3.5 h-3.5" />
-                <span>Add Spec Property</span>
+                <span>{{ t('inventory.new.addSpec') }}</span>
               </Button>
             </div>
 
             <p class="text-2xs text-amber-700 dark:text-amber-300" data-testid="intake-specs-not-stored">
-              The registry does not store specifications yet: what you enter here helps you fill in the form but is not saved with the part.
+              {{ t('inventory.new.specsNotStored') }}
             </p>
 
             <div class="space-y-2.5">
@@ -770,12 +778,12 @@ onMounted(async () => {
               >
                 <Input
                   v-model="spec.key"
-                  placeholder="Key (e.g. Voltage, Torque, Bus Protocol)"
+                  :placeholder="t('inventory.new.specKey')"
                   class="w-1/3 text-xs font-mono font-medium"
                 />
                 <Input
                   v-model="spec.value"
-                  placeholder="Value (e.g. 24V DC, 15 Nm, PROFINET)"
+                  :placeholder="t('inventory.new.specValue')"
                   class="flex-1 text-xs font-mono"
                 />
                 <Button
@@ -784,21 +792,21 @@ onMounted(async () => {
                   size="sm"
                   @click="removeSpec(index)"
                   class="h-8 w-8 p-0 text-muted-foreground hover:text-rose-500 cursor-pointer"
-                  title="Remove spec"
+                  :title="t('inventory.new.removeSpec')"
                 >
                   <Trash2 class="w-3.5 h-3.5" />
                 </Button>
               </div>
 
               <div v-if="singleForm.specs.length === 0" class="p-4 text-center text-xs text-muted-foreground border border-dashed border-border rounded-lg">
-                No technical specifications configured. Click "Add Spec Property" to define engineering parameters.
+                {{ t('inventory.new.noSpecs') }}
               </div>
             </div>
 
             <!-- Dynamic Instance Schema Fields from Selected Template -->
             <div v-if="selectedTemplate?.instanceSpecificFieldsSchema && selectedTemplate.instanceSpecificFieldsSchema.length > 0" class="pt-3 border-t border-border space-y-3">
               <span class="text-xs font-bold text-foreground block">
-                Template Instance Fields ({{ selectedTemplate.name }})
+                {{ t('inventory.new.instanceFields', { name: selectedTemplate.name }) }}
               </span>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div
@@ -811,7 +819,7 @@ onMounted(async () => {
                   </Label>
                   <Input
                     v-model="singleForm.schemaValues[field.key]"
-                    :placeholder="field.description || `Enter ${field.label || field.key}`"
+                    :placeholder="field.description || t('inventory.new.enterField', { field: field.label || field.key })"
                     class="text-xs font-mono"
                   />
                 </div>
@@ -826,15 +834,15 @@ onMounted(async () => {
           <div class="p-5 rounded-lg bg-card border border-border space-y-4">
             <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
               <Boxes class="w-4 h-4 text-primary" />
-              <span>Storage Logistics & Stock Levels</span>
+              <span>{{ t('inventory.new.storage') }}</span>
             </h3>
 
             <!-- Storage Crib / Bin Location -->
             <div class="space-y-1.5">
-              <Label class="text-xs font-bold text-foreground">Storage Location (Crib / Bin)</Label>
+              <Label class="text-xs font-bold text-foreground">{{ t('inventory.new.location') }}</Label>
               <Input
                 v-model="singleForm.location"
-                placeholder="e.g. Crib A - Shelf 02 / Bin 14"
+                :placeholder="t('inventory.new.locationPlaceholder')"
                 class="text-xs font-mono"
               />
               <div class="flex flex-wrap gap-1.5 pt-1">
@@ -853,7 +861,7 @@ onMounted(async () => {
             <!-- Quantity & Safety Stock Buffers -->
             <div class="grid grid-cols-2 gap-3">
               <div class="space-y-1.5">
-                <Label class="text-xs font-bold text-foreground">Intake Quantity *</Label>
+                <Label class="text-xs font-bold text-foreground">{{ t('inventory.new.quantity') }}</Label>
                 <Input
                   v-model.number="singleForm.quantity"
                   type="number"
@@ -863,12 +871,12 @@ onMounted(async () => {
                   :class="singleErrors.quantity ? 'border-rose-500' : ''"
                 />
                 <span class="text-2xs text-muted-foreground block">
-                  {{ singleForm.trackingType === 'serialized' ? 'Fixed to 1 for serialized unit' : 'Current count to register' }}
+                  {{ singleForm.trackingType === 'serialized' ? t('inventory.new.quantityFixed') : t('inventory.new.quantityCurrent') }}
                 </span>
               </div>
 
               <div class="space-y-1.5">
-                <Label class="text-xs font-bold text-foreground">Min Safety Stock *</Label>
+                <Label class="text-xs font-bold text-foreground">{{ t('inventory.new.minStock') }}</Label>
                 <Input
                   v-model.number="singleForm.minSafetyStock"
                   type="number"
@@ -877,7 +885,7 @@ onMounted(async () => {
                   :class="singleErrors.minSafetyStock ? 'border-rose-500' : ''"
                 />
                 <span class="text-2xs text-muted-foreground block">
-                  Triggers low stock alarm
+                  {{ t('inventory.new.minStockHint') }}
                 </span>
               </div>
             </div>
@@ -887,17 +895,17 @@ onMounted(async () => {
           <div class="p-5 rounded-lg bg-card border border-border space-y-4">
             <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
               <Building class="w-4 h-4 text-emerald-500" />
-              <span>Procurement & Commercial Valuation</span>
+              <span>{{ t('inventory.new.procurement') }}</span>
             </h3>
 
             <!-- Manufacturer and supplier: matched to the registered ones by name; an unknown name is not saved -->
             <div class="space-y-1.5">
-              <Label for="intake-manufacturer" class="text-xs font-bold text-foreground">Manufacturer</Label>
+              <Label for="intake-manufacturer" class="text-xs font-bold text-foreground">{{ t('inventory.new.manufacturer') }}</Label>
               <Input
                 id="intake-manufacturer"
                 v-model="singleForm.manufacturerName"
                 list="intake-manufacturers"
-                placeholder="e.g. Siemens AG, Festo"
+                :placeholder="t('inventory.new.manufacturerPlaceholder')"
                 class="text-xs"
                 data-testid="intake-manufacturer"
               />
@@ -907,12 +915,12 @@ onMounted(async () => {
             </div>
 
             <div class="space-y-1.5">
-              <Label for="intake-supplier" class="text-xs font-bold text-foreground">Supplier / Vendor</Label>
+              <Label for="intake-supplier" class="text-xs font-bold text-foreground">{{ t('inventory.new.supplier') }}</Label>
               <Input
                 id="intake-supplier"
                 v-model="singleForm.supplierName"
                 list="intake-suppliers"
-                placeholder="e.g. Phoenix Contact, Siemens AG, Festo"
+                :placeholder="t('inventory.new.supplierPlaceholder')"
                 class="text-xs"
                 data-testid="intake-supplier"
               />
@@ -920,15 +928,14 @@ onMounted(async () => {
                 <option v-for="sup in indexedFields.suppliers" :key="sup" :value="sup" />
               </datalist>
               <p class="text-2xs text-muted-foreground">
-                Pick a registered manufacturer and supplier; a name that is not registered is not saved
-                (suppliers are added on the Suppliers page, where their lead time is kept too).
+                {{ t('inventory.new.supplierHint') }}
               </p>
             </div>
 
             <!-- Purchase Price & Live Currency Conversion -->
             <div class="space-y-2 pt-2 border-t border-border">
               <div class="flex items-center justify-between">
-                <Label class="text-xs font-bold text-foreground">Unit Purchase Price</Label>
+                <Label class="text-xs font-bold text-foreground">{{ t('inventory.new.price') }}</Label>
                 <div class="flex items-center p-0.5 bg-muted/50 rounded-md border border-border text-xs">
                   <button
                     v-for="curr in currencies"
@@ -951,14 +958,14 @@ onMounted(async () => {
                     type="number"
                     :min="0"
                     step="0.01"
-                    placeholder="0.00"
-                    aria-label="Unit purchase price in euro"
+                    :placeholder="'0.00'"
+                    :aria-label="t('inventory.new.priceAria')"
                     class="pl-7 font-mono text-xs font-bold"
                   />
                 </div>
 
                 <div class="p-2.5 rounded-lg bg-muted/30 border border-border text-right">
-                  <span class="text-2xs text-muted-foreground font-mono block">Converted Value</span>
+                  <span class="text-2xs text-muted-foreground font-mono block">{{ t('inventory.new.converted') }}</span>
                   <span class="text-sm font-mono font-semibold text-foreground">
                     {{ convertedPrice }} {{ selectedCurrency }}
                   </span>
@@ -971,25 +978,25 @@ onMounted(async () => {
           <div class="p-5 rounded-lg bg-card border-2 border-primary/20 space-y-4">
             <h4 class="text-xs font-bold uppercase tracking-wide text-primary flex items-center gap-2">
               <ShieldCheck class="w-4 h-4 text-primary" />
-              <span>Intake Verification Summary</span>
+              <span>{{ t('inventory.new.summary') }}</span>
             </h4>
 
             <div class="space-y-1.5 text-xs divide-y divide-border/60">
               <div class="py-1 flex justify-between">
-                <span class="text-muted-foreground">Part SKU:</span>
-                <span class="font-mono font-bold text-foreground">{{ singleForm.sku || 'N/A' }}</span>
+                <span class="text-muted-foreground">{{ t('inventory.new.summarySku') }}</span>
+                <span class="font-mono font-bold text-foreground">{{ singleForm.sku || t('inventory.new.notAvailable') }}</span>
               </div>
               <div class="py-1 flex justify-between">
-                <span class="text-muted-foreground">Classification:</span>
-                <span class="font-medium text-foreground">{{ singleForm.classification }} ({{ singleForm.trackingType }})</span>
+                <span class="text-muted-foreground">{{ t('inventory.new.summaryClassification') }}</span>
+                <span class="font-medium text-foreground">{{ classificationLabel }} ({{ tEnum('inventory.tracking', singleForm.trackingType) }})</span>
               </div>
               <div class="py-1 flex justify-between">
-                <span class="text-muted-foreground">Location:</span>
+                <span class="text-muted-foreground">{{ t('inventory.new.summaryLocation') }}</span>
                 <span class="font-mono text-foreground">{{ singleForm.location }}</span>
               </div>
               <div class="py-1 flex justify-between">
-                <span class="text-muted-foreground">Total Registration:</span>
-                <span class="font-mono font-bold text-emerald-500">{{ countLabel(singleForm.quantity, 'unit') }}</span>
+                <span class="text-muted-foreground">{{ t('inventory.new.summaryTotal') }}</span>
+                <span class="font-mono font-bold text-emerald-500">{{ t('inventory.new.units', { count: singleForm.quantity }) }}</span>
               </div>
             </div>
 
@@ -1001,7 +1008,7 @@ onMounted(async () => {
             >
               <PackagePlus v-if="!isSingleSubmitting" class="w-4 h-4" />
               <RotateCcw v-else class="w-4 h-4 animate-spin" />
-              <span>{{ isSingleSubmitting ? 'Ingesting Asset...' : 'Ingest Asset to Registry' }}</span>
+              <span>{{ isSingleSubmitting ? t('inventory.new.ingesting') : t('inventory.new.ingest') }}</span>
             </Button>
           </div>
         </div>
@@ -1020,10 +1027,10 @@ onMounted(async () => {
               <div>
                 <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
                   <Upload class="w-4 h-4 text-primary" />
-                  <span>Batch Ingestion Payload</span>
+                  <span>{{ t('inventory.new.batchTitle') }}</span>
                 </h3>
                 <p class="text-xs text-muted-foreground mt-0.5">
-                  Paste structured CSV/JSON data or drop your BOM / ERP export file
+                  {{ t('inventory.new.batchHint') }}
                 </p>
               </div>
 
@@ -1036,7 +1043,7 @@ onMounted(async () => {
                     class="px-2.5 py-1 rounded-md font-mono cursor-pointer transition-colors"
                     :class="batchFormat === 'json' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
                   >
-                    JSON
+                    {{ 'JSON' }}
                   </button>
                   <button
                     type="button"
@@ -1055,7 +1062,7 @@ onMounted(async () => {
                   @click="loadSample"
                   class="h-7 text-xs gap-1 cursor-pointer font-medium"
                 >
-                  <span>Load Sample</span>
+                  <span>{{ t('inventory.new.loadSample') }}</span>
                 </Button>
               </div>
             </div>
@@ -1066,10 +1073,10 @@ onMounted(async () => {
             >
               <Upload class="w-6 h-6 text-muted-foreground" />
               <div class="text-xs text-foreground font-semibold">
-                Click to browse or drag and drop BOM file
+                {{ t('inventory.new.dropTitle') }}
               </div>
               <p class="text-2xs text-muted-foreground font-mono">
-                Accepts .json (array of parts) or .csv (comma separated with headers)
+                {{ t('inventory.new.dropHint') }}
               </p>
               <input
                 type="file"
@@ -1082,15 +1089,15 @@ onMounted(async () => {
             <!-- Raw Textarea Editor -->
             <div class="space-y-1.5">
               <div class="flex items-center justify-between text-xs">
-                <Label class="font-bold text-foreground">Raw Data Content</Label>
+                <Label class="font-bold text-foreground">{{ t('inventory.new.raw') }}</Label>
                 <span class="text-muted-foreground font-mono text-2xs">
-                  Format: {{ batchFormat.toUpperCase() }}
+                  {{ t('inventory.new.format', { format: batchFormat.toUpperCase() }) }}
                 </span>
               </div>
               <textarea
                 v-model="rawBatchContent"
                 rows="14"
-                placeholder="Paste JSON array or CSV records here..."
+                :placeholder="t('inventory.new.rawPlaceholder')"
                 class="w-full bg-background border border-border rounded-lg p-3 font-mono text-xs text-foreground focus:outline-hidden focus:border-primary resize-y"
               />
             </div>
@@ -1106,7 +1113,7 @@ onMounted(async () => {
                 <CheckCircle2 v-if="!parsedBatchResult.error && parsedBatchResult.items.length > 0" class="w-4 h-4 text-emerald-500" />
                 <AlertTriangle v-else-if="parsedBatchResult.error" class="w-4 h-4 text-rose-500" />
                 <FileText v-else class="w-4 h-4 text-primary" />
-                <span>Parser Diagnostics</span>
+                <span>{{ t('inventory.new.diagnostics') }}</span>
               </span>
 
               <Badge
@@ -1114,7 +1121,7 @@ onMounted(async () => {
                 class="text-xs font-mono"
                 :class="parsedBatchResult.error ? 'border-rose-500/40 text-rose-500' : 'border-emerald-500/40 text-emerald-500'"
               >
-                {{ parsedBatchResult.error ? 'Syntax Error' : `${parsedBatchResult.items.length} Ready` }}
+                {{ parsedBatchResult.error ? t('inventory.new.syntaxError') : t('inventory.new.ready', { count: parsedBatchResult.items.length }) }}
               </Badge>
             </h3>
 
@@ -1122,7 +1129,7 @@ onMounted(async () => {
             <div v-if="parsedBatchResult.error" class="p-3 rounded-lg bg-rose-950/20 border border-rose-500/30 text-rose-400 text-xs">
               <p class="font-bold flex items-center gap-1.5">
                 <AlertTriangle class="w-3.5 h-3.5" />
-                <span>Parse Failure:</span>
+                <span>{{ t('inventory.new.parseFailure') }}</span>
               </p>
               <p class="font-mono text-xs mt-1 break-all">{{ parsedBatchResult.error }}</p>
             </div>
@@ -1130,16 +1137,16 @@ onMounted(async () => {
             <!-- Ready Summary -->
             <div v-else-if="parsedBatchResult.items.length > 0" class="p-3 rounded-lg bg-emerald-950/20 border border-emerald-500/30 text-emerald-400 text-xs space-y-1.5">
               <div class="flex items-center justify-between font-bold">
-                <span>Payload Validated</span>
-                <span class="font-mono">{{ parsedBatchResult.items.length }} Records Detected</span>
+                <span>{{ t('inventory.new.validated') }}</span>
+                <span class="font-mono">{{ t('inventory.new.detected', { count: parsedBatchResult.items.length }) }}</span>
               </div>
               <p class="text-xs text-emerald-300/80">
-                Ready to commit directly to master parts inventory and provision ledger.
+                {{ t('inventory.new.readyHint') }}
               </p>
             </div>
 
             <div v-else class="p-6 text-center text-xs text-muted-foreground border border-dashed border-border rounded-lg">
-              No data entered yet. Paste JSON/CSV content or click "Load Sample" to test parsing.
+              {{ t('inventory.new.noData') }}
             </div>
 
             <!-- Commit Button -->
@@ -1151,15 +1158,15 @@ onMounted(async () => {
             >
               <Upload v-if="!isBatchSubmitting" class="w-4 h-4" />
               <RotateCcw v-else class="w-4 h-4 animate-spin" />
-              <span>{{ isBatchSubmitting ? 'Importing Batch...' : `Import ${parsedBatchResult.items.length} Assets to Registry` }}</span>
+              <span>{{ isBatchSubmitting ? t('inventory.new.importing') : t('inventory.intake.batchSubmit', { count: parsedBatchResult.items.length }) }}</span>
             </Button>
           </div>
 
           <!-- Parsed Records Table Preview -->
           <div v-if="parsedBatchResult.items.length > 0" class="p-4 rounded-lg bg-card border border-border space-y-3">
             <h4 class="text-xs font-bold text-foreground uppercase tracking-wide flex items-center justify-between">
-              <span>Preview Records (First 5)</span>
-              <span class="font-mono text-2xs text-muted-foreground">Showing 1-{{ Math.min(5, parsedBatchResult.items.length) }} of {{ parsedBatchResult.items.length }}</span>
+              <span>{{ t('inventory.new.previewTitle') }}</span>
+              <span class="font-mono text-2xs text-muted-foreground">{{ t('inventory.new.showing', { shown: Math.min(5, parsedBatchResult.items.length), total: parsedBatchResult.items.length }) }}</span>
             </h4>
 
             <div class="space-y-2 overflow-x-auto max-h-96">
@@ -1173,11 +1180,11 @@ onMounted(async () => {
                     {{ item.sku || item.customIdentifier || `REC-${idx + 1}` }}
                   </Badge>
                   <span class="font-mono text-xs font-bold text-foreground">
-                    Qty: {{ item.quantity || 1 }}
+                    {{ t('inventory.new.qty', { count: item.quantity || 1 }) }}
                   </span>
                 </div>
                 <div class="font-bold text-foreground truncate">
-                  {{ item.name || 'Unnamed Asset' }}
+                  {{ item.name || t('inventory.new.unnamed') }}
                 </div>
                 <div class="flex items-center justify-between text-2xs text-muted-foreground font-mono pt-1 border-t border-border/40">
                   <span>{{ item.location || 'Central Crib' }}</span>
