@@ -5,12 +5,15 @@ import { useElementWidth } from '~/composables/useElementWidth'
 import { countScale } from '~/utils/chartScale'
 import type { DashboardTrendDay } from '~/types/dashboard'
 import { timeZoneLabel } from '~/utils/timeZones'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 /**
  * Tickets opened vs resolved per day (grouped bars). Colours are categorical slots 1 / 2 of the dataviz
  * reference palette (the app's `--viz-series-*` tokens), validated on the card surfaces (#ffffff light, #15181e dark). Identity is
  * never colour alone: legend, per-day tooltip and a table for screen readers.
  */
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 const props = withDefaults(defineProps<{
   days: DashboardTrendDay[]
   /** IANA zone whose calendar days the buckets are (the caller's organisation; UTC by default). */
@@ -58,9 +61,12 @@ const groups = computed(() => props.days.map((d, i) => {
   return { ...d, i, center, openedX: left, resolvedX: center + BAR_GAP / 2, label: dayLabel(d.date), isLast: i === props.days.length - 1 }
 }))
 
-/** Axis tick: the weekday of the bucket ("Fri"); the table and tooltip carry the full `Fri 2026-11-20`. */
+/**
+ * Axis tick: the weekday of the bucket ("Fri", "P"); the table and tooltip carry the full `Fri 2026-11-20`. The
+ * weekday is the label's first word: Hungarian abbreviations are one to three letters long.
+ */
 function dayLabel(date: string): string {
-  return formatDayLabel(date).slice(0, 3)
+  return formatDayLabel(date).split(' ')[0] ?? ''
 }
 function fullDate(date: string): string {
   return formatDayLabel(date)
@@ -74,12 +80,12 @@ const tooltipLeftPct = computed(() => tooltip.value ? Math.min(78, Math.max(4, (
 <template>
   <div ref="root" class="trend-chart relative">
     <div class="flex items-center gap-4 text-2xs text-muted-foreground mb-2" aria-hidden="true">
-      <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm swatch-opened" />Opened</span>
-      <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm swatch-resolved" />Resolved</span>
-      <span class="ml-auto" data-testid="trend-zone">Tickets per day · days in {{ zoneLabel }}</span>
+      <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm swatch-opened" />{{ t('dashboard.trend.opened') }}</span>
+      <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm swatch-resolved" />{{ t('dashboard.trend.resolved') }}</span>
+      <span class="ml-auto" data-testid="trend-zone">{{ t('dashboard.trend.perDay', { zone: zoneLabel }) }}</span>
     </div>
 
-    <svg :viewBox="`0 0 ${WIDTH} ${HEIGHT}`" class="w-full h-auto block" role="img" :aria-label="`Tickets opened and resolved per day (${zoneLabel} days), last ${days.length} days`" @mouseleave="hovered = null">
+    <svg :viewBox="`0 0 ${WIDTH} ${HEIGHT}`" class="w-full h-auto block" role="img" :aria-label="t('dashboard.trend.chartLabel', { zone: zoneLabel, count: days.length })" @mouseleave="hovered = null">
       <!-- Recessive grid: solid hairlines at whole-number ticks from zero. -->
       <g>
         <template v-for="tick in axis.ticks" :key="tick">
@@ -105,18 +111,18 @@ const tooltipLeftPct = computed(() => tooltip.value ? Math.min(78, Math.max(4, (
       class="absolute top-6 pointer-events-none rounded-md border border-border bg-popover text-popover-foreground px-2.5 py-1.5 text-2xs min-w-[130px]"
       :style="{ left: tooltipLeftPct + '%' }"
     >
-      <div class="font-medium mb-1">{{ fullDate(tooltip.date) }}<span v-if="tooltip.isLast" class="font-normal text-muted-foreground"> · so far</span></div>
-      <div class="flex items-center justify-between gap-3"><span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-sm swatch-opened" />Opened</span><span class="font-semibold tabular-nums">{{ tooltip.opened }}</span></div>
-      <div class="flex items-center justify-between gap-3"><span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-sm swatch-resolved" />Resolved</span><span class="font-semibold tabular-nums">{{ tooltip.resolved }}</span></div>
+      <div class="font-medium mb-1">{{ fullDate(tooltip.date) }}<span v-if="tooltip.isLast" class="font-normal text-muted-foreground"> · {{ t('dashboard.trend.soFar') }}</span></div>
+      <div class="flex items-center justify-between gap-3"><span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-sm swatch-opened" />{{ t('dashboard.trend.opened') }}</span><span class="font-semibold tabular-nums">{{ tooltip.opened }}</span></div>
+      <div class="flex items-center justify-between gap-3"><span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-sm swatch-resolved" />{{ t('dashboard.trend.resolved') }}</span><span class="font-semibold tabular-nums">{{ tooltip.resolved }}</span></div>
     </div>
 
     <p v-if="isEmpty" class="absolute inset-x-0 top-1/2 text-center text-xs text-muted-foreground pointer-events-none" data-testid="trend-empty">
-      No ticket was opened or resolved in these days.
+      {{ t('dashboard.trend.empty') }}
     </p>
 
     <table class="sr-only">
-      <caption>Tickets opened and resolved per day</caption>
-      <thead><tr><th scope="col">Day</th><th scope="col">Opened</th><th scope="col">Resolved</th></tr></thead>
+      <caption>{{ t('dashboard.trend.caption') }}</caption>
+      <thead><tr><th scope="col">{{ t('dashboard.trend.day') }}</th><th scope="col">{{ t('dashboard.trend.opened') }}</th><th scope="col">{{ t('dashboard.trend.resolved') }}</th></tr></thead>
       <tbody>
         <tr v-for="d in days" :key="d.date"><th scope="row">{{ fullDate(d.date) }}</th><td>{{ d.opened }}</td><td>{{ d.resolved }}</td></tr>
       </tbody>

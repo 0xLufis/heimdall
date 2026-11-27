@@ -1,0 +1,101 @@
+{
+  "span": {
+    "lessThanMinute": "<1 p",
+    "minutes": "{m} p",
+    "hours": "{h} ó",
+    "hoursMinutes": "{h} ó {m} p",
+    "days": "{d} n",
+    "daysHours": "{d} n {h} ó",
+    "ago": "{span} ezelőtt",
+    "slaNone": "Nincs SLA",
+    "slaOverdue": "{span} késésben",
+    "slaLeft": "még {span}"
+  },
+  "page": {
+    "updated": "frissítve: {time}",
+    "staleData": "Az utolsó adatok láthatók: {error}",
+    "loadFailed": "Az irányítópult betöltése nem sikerült."
+  },
+  "kpi": {
+    "lineStops": "Sorleállások",
+    "productionHalted": "A termelés áll",
+    "noLineStopped": "Nincs leállt sor",
+    "slaBreached": "SLA-túllépés",
+    "dueWithinHour": "további {count} 1 órán belül esedékes",
+    "noneDueWithinHour": "1 órán belül semmi sem esedékes",
+    "openTickets": "Nyitott hibajegyek",
+    "escalated": "{count} eszkalálva",
+    "noneEscalated": "Nincs eszkalált",
+    "unassigned": "Felelős nélkül",
+    "waitingForTechnician": "Karbantartóra vár",
+    "allAssigned": "Minden nyitott munkának van felelőse",
+    "awaitingClose": "Lezárásra vár",
+    "resolvedNotClosed": "Megoldva, még nincs lezárva",
+    "controllersOffline": "Offline vezérlők",
+    "reporting": "{total} vezérlőből {online} jelentkezik"
+  },
+  "pinned": {
+    "title": "Kitűzött telemetria",
+    "hub": "Telemetriaközpont",
+    "emptyBefore": "Nincs kitűzött mérés. Nyisd meg a",
+    "emptyLink": "telemetriaközpontot",
+    "emptyAfter": ", válassz állomást, és egy mérés gombostűjével tűzd ki ide az aktuális értékét. A kitűzések ebben a böngészőben maradnak.",
+    "noData": "Nincs adat",
+    "notReported": "Az állomás még nem küldött telemetriát.",
+    "reported": "jelentve: {time}",
+    "timeUnknown": "ismeretlen időpont",
+    "unpin": "{metric} ({station}) levétele"
+  },
+  "attention": {
+    "title": "Figyelmet igényel",
+    "allTickets": "Összes hibajegy",
+    "ticketsLoadFailed": "A hibajegyek betöltése nem sikerült.",
+    "empty": "Nincs nyitott hibajegy. Semmi sem igényel figyelmet.",
+    "lineStop": "Sorleállás",
+    "escalated": "Eszkalált",
+    "noStation": "Nincs állomás",
+    "unassigned": "Nincs felelős",
+    "moreOpen": "további {count} nyitott"
+  },
+  "stations": {
+    "title": "Állomások nyitott hibákkal",
+    "empty": "Egyik állomásnak sincs nyitott hibajegye.",
+    "oldestOpen": "legrégebbi nyitott: {ago}",
+    "stops": {
+      "other": "{count} leállás"
+    }
+  },
+  "mine": {
+    "title": "Hozzám rendelve",
+    "empty": "Nincs hozzád rendelt nyitott munka.",
+    "all": "Mind a {count} saját"
+  },
+  "controllers": {
+    "title": "Nem jelentkező vezérlők",
+    "loadFailed": "A vezérlők betöltése nem sikerült.",
+    "allReporting": "Mind a {count} vezérlő jelentkezett az elmúlt 5 percben.",
+    "lastSeen": "utoljára: {ago}",
+    "moreNotReporting": "további {count} nem jelentkezik"
+  },
+  "spares": {
+    "title": "Minimum alatti alkatrészek",
+    "loadFailed": "Az alkatrészek betöltése nem sikerült.",
+    "empty": "Minden készleten tartott alkatrész a minimum felett van.",
+    "depleted": "Elfogyott",
+    "low": "Alacsony",
+    "moreBelowMinimum": "további {count} a minimum alatt"
+  },
+  "trend": {
+    "title": "Utolsó 7 nap",
+    "meanTimeToResolve": "Átlagos megoldási idő",
+    "meanReaction": "Átlagos reakcióidő",
+    "resolved": "Megoldva",
+    "opened": "Megnyitva",
+    "perDay": "Hibajegyek naponta · napok: {zone}",
+    "chartLabel": "Megnyitott és megoldott hibajegyek naponta ({zone} szerinti napok), utolsó {count} nap",
+    "soFar": "eddig",
+    "empty": "Ezekben a napokban nem nyitottak és nem oldottak meg hibajegyet.",
+    "caption": "Megnyitott és megoldott hibajegyek naponta",
+    "day": "Nap"
+  }
+}

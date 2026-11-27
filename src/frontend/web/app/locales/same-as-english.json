@@ -17,5 +17,7 @@
 
   "kiosk": [
     "telemetry.plc"
-  ]
+  ],
+
+  "dashboard": []
 }
