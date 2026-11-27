@@ -5,6 +5,7 @@ import ControllerCard from '~/components/controllers/ControllerCard.vue'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
 import { useRbacPermission } from '~/composables/useRbacPermission'
 import { useGlobalContextMenu } from '~/composables/useGlobalContextMenu'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 defineProps<{
   controllers: IndustrialController[]
@@ -20,6 +21,8 @@ const emit = defineEmits<{
   (e: 'quick-view', controller: IndustrialController): void
 }>()
 
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 const { canManageEndpoints, canExecuteRemote } = useRbacPermission()
 const { openContextMenu } = useGlobalContextMenu()
 
@@ -45,7 +48,7 @@ const handleCardContextMenu = (pc: IndustrialController, e: MouseEvent) => {
 
     <div v-else-if="controllers.length === 0" class="p-16 text-center bg-card border border-border rounded-lg text-muted-foreground">
       <Monitor class="w-12 h-12 mx-auto mb-3 opacity-30" />
-      <p class="text-xs font-medium text-muted-foreground">No industrial controllers connected</p>
+      <p class="text-xs font-medium text-muted-foreground">{{ t('clients.grid.empty') }}</p>
     </div>
 
     <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

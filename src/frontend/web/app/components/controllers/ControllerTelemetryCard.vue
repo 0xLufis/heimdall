@@ -26,10 +26,15 @@ import { Input } from '~/components/ui/input'
 import AgentLifecycleTimeline from '~/components/controllers/AgentLifecycleTimeline.vue'
 import AgentClockWarning from '~/components/controllers/AgentClockWarning.vue'
 import PlcDriverHealthPanel from '~/components/controllers/PlcDriverHealthPanel.vue'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 const props = defineProps<{
   controller: IndustrialController
 }>()
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: MAC, IP, UUID, DXF
+const { t } = useAppI18n()
 
 const emit = defineEmits<{
   (e: 'link-dxf', controller: IndustrialController): void
@@ -49,7 +54,9 @@ const { organizationLabel } = useOrganizationNames()
 const lifecycleHistory = useAgentLifecycleHistory(computed(() => props.controller.id))
 const lifecycleTimeline = computed(() => mergeTimelines(lifecycleHistory.entries.value, props.controller.agentLifecycleTimeline))
 
-type PropertyCategory = 'Identity & Network' | 'Resources' | 'PLC & Runtime' | 'Reported System Info' | 'Installed Components' | 'Stations & Ownership'
+/** Category ids; their words are `clients.card.category.<id>`. */
+type PropertyCategory = 'identity' | 'resources' | 'plc' | 'system' | 'components' | 'stations'
+const categoryLabel = (category: string) => t(`clients.card.category.${category as PropertyCategory | 'All'}`)
 
 interface ControllerProperty {
   id: string
@@ -132,7 +139,7 @@ const STRUCTURED_METADATA_KEYS = new Set(['AdsPlcMemory', 'RemoteAccess', 'Beckh
  */
 const allProperties = computed<ControllerProperty[]>(() => {
   const c = props.controller
-  const t = c.telemetry
+  const tel = c.telemetry
   const meta = (c.systemMetadata && typeof c.systemMetadata === 'object' ? c.systemMetadata : {}) as Record<string, any>
   const list: ControllerProperty[] = []
   const add = (prop: ControllerProperty) => { if (prop.value !== '') list.push(prop) }
@@ -140,53 +147,53 @@ const allProperties = computed<ControllerProperty[]>(() => {
   // 1. Identity & network
   add({
     id: 'status',
-    name: 'Connection Status',
-    category: 'Identity & Network',
-    value: t?.isOnline ? `Online · last report ${relativeTime(c.lastOnline)}` : `Offline · last report ${relativeTime(c.lastOnline)}`,
-    status: t?.isOnline ? 'success' : 'warning',
-    badge: t?.isOnline ? 'ONLINE' : 'OFFLINE',
-    description: 'A controller counts as online when its agent reported within the last 5 minutes'
+    name: t('clients.card.prop.status'),
+    category: 'identity',
+    value: tel?.isOnline ? t('clients.card.prop.statusOnline', { time: relativeTime(c.lastOnline) }) : t('clients.card.prop.statusOffline', { time: relativeTime(c.lastOnline) }),
+    status: tel?.isOnline ? 'success' : 'warning',
+    badge: tel?.isOnline ? t('clients.card.badgeOnline') : t('clients.card.badgeOffline'),
+    description: t('clients.card.prop.statusHint')
   })
-  add({ id: 'hostname', name: 'Hostname', category: 'Identity & Network', value: c.hostname || '', status: 'neutral' })
-  add({ id: 'ip_address', name: 'IP Address', category: 'Identity & Network', value: c.ipAddress || '', status: 'neutral' })
-  add({ id: 'mac_address', name: 'MAC Address', category: 'Identity & Network', value: c.macAddress || '', status: 'neutral' })
-  add({ id: 'machine_identifier', name: 'Machine Identifier', category: 'Identity & Network', value: c.machineIdentifier || '', status: 'neutral', description: 'Identity the edge agent reports under' })
-  add({ id: 'ad_ou', name: 'Directory OU', category: 'Identity & Network', value: c.adOuPath || '', status: 'neutral' })
-  add({ id: 'cad_pin', name: 'Floor-plan Tag', category: 'Identity & Network', value: c.pinnedObjectHandle || '', status: 'info' })
+  add({ id: 'hostname', name: t('clients.card.prop.hostname'), category: 'identity', value: c.hostname || '', status: 'neutral' })
+  add({ id: 'ip_address', name: t('clients.card.prop.ipAddress'), category: 'identity', value: c.ipAddress || '', status: 'neutral' })
+  add({ id: 'mac_address', name: t('clients.card.prop.macAddress'), category: 'identity', value: c.macAddress || '', status: 'neutral' })
+  add({ id: 'machine_identifier', name: t('clients.card.prop.machineIdentifier'), category: 'identity', value: c.machineIdentifier || '', status: 'neutral', description: t('clients.card.prop.machineIdentifierHint') })
+  add({ id: 'ad_ou', name: t('clients.card.prop.adOu'), category: 'identity', value: c.adOuPath || '', status: 'neutral' })
+  add({ id: 'cad_pin', name: t('clients.card.prop.cadPin'), category: 'identity', value: c.pinnedObjectHandle || '', status: 'info' })
   const vnc = meta.RemoteAccess?.Vnc || meta.RemoteAccess?.vnc
   if (vnc && typeof vnc === 'object') {
     add({
       id: 'remote_vnc',
-      name: 'Remote Desktop Endpoint',
-      category: 'Identity & Network',
-      value: `${vnc.Host || vnc.host || '(web UI host)'}:${vnc.Port ?? vnc.port}/${vnc.Path || vnc.path || 'websockify'}`,
+      name: t('clients.card.prop.remoteVnc'),
+      category: 'identity',
+      value: `${vnc.Host || vnc.host || t('clients.card.prop.webUiHost')}:${vnc.Port ?? vnc.port}/${vnc.Path || vnc.path || 'websockify'}`,
       status: 'info',
       badge: 'VNC',
-      description: 'noVNC endpoint linked to this controller'
+      description: t('clients.card.prop.remoteVncHint')
     })
   }
 
   // 2. Resources (agent-reported averages)
-  if (typeof t?.cpuUsagePercent === 'number') {
+  if (typeof tel?.cpuUsagePercent === 'number') {
     add({
       id: 'cpu_load',
-      name: 'CPU Load',
-      category: 'Resources',
-      value: `${t.cpuUsagePercent.toFixed(1)} %`,
-      status: t.cpuUsagePercent > 85 ? 'error' : t.cpuUsagePercent > 65 ? 'warning' : 'success',
-      badge: `${Math.round(t.cpuUsagePercent)}%`,
-      description: 'Average CPU utilisation from the last agent report'
+      name: t('clients.card.prop.cpuLoad'),
+      category: 'resources',
+      value: `${tel.cpuUsagePercent.toFixed(1)} %`,
+      status: tel.cpuUsagePercent > 85 ? 'error' : tel.cpuUsagePercent > 65 ? 'warning' : 'success',
+      badge: `${Math.round(tel.cpuUsagePercent)}%`,
+      description: t('clients.card.prop.cpuLoadHint')
     })
   }
-  if (typeof t?.ramUsagePercent === 'number') {
+  if (typeof tel?.ramUsagePercent === 'number') {
     add({
       id: 'ram_load',
-      name: 'Memory Usage',
-      category: 'Resources',
-      value: `${t.ramUsagePercent.toFixed(1)} %`,
-      status: t.ramUsagePercent > 90 ? 'error' : t.ramUsagePercent > 75 ? 'warning' : 'success',
-      badge: `${Math.round(t.ramUsagePercent)}%`,
-      description: 'Average memory utilisation from the last agent report'
+      name: t('clients.card.prop.ramLoad'),
+      category: 'resources',
+      value: `${tel.ramUsagePercent.toFixed(1)} %`,
+      status: tel.ramUsagePercent > 90 ? 'error' : tel.ramUsagePercent > 75 ? 'warning' : 'success',
+      badge: `${Math.round(tel.ramUsagePercent)}%`,
+      description: t('clients.card.prop.ramLoadHint')
     })
   }
   const disk = c.freeDiskSpace as any
@@ -195,9 +202,9 @@ const allProperties = computed<ControllerProperty[]>(() => {
     const osFree = disk?.osDriveFreeGB ?? disk?.OsDriveFreeGB
     add({
       id: 'disk_free',
-      name: 'Free Disk Space',
-      category: 'Resources',
-      value: `${totalFree.toFixed(1)} GB free${typeof osFree === 'number' ? ` · OS drive ${osFree.toFixed(1)} GB` : ''}`,
+      name: t('clients.card.prop.diskFree'),
+      category: 'resources',
+      value: `${t('clients.card.prop.gbFree', { gb: totalFree.toFixed(1) })}${typeof osFree === 'number' ? t('clients.card.prop.osDrive', { gb: osFree.toFixed(1) }) : ''}`,
       status: typeof osFree === 'number' && osFree < 10 ? 'warning' : 'success',
       badge: `${Math.round(totalFree)} GB`
     })
@@ -205,33 +212,33 @@ const allProperties = computed<ControllerProperty[]>(() => {
     if (drives && typeof drives === 'object') {
       for (const [drive, free] of Object.entries(drives)) {
         if (typeof free !== 'number') continue
-        add({ id: `disk_${drive}`, name: `Drive ${drive}`, category: 'Resources', value: `${free.toFixed(1)} GB free`, status: free < 10 ? 'warning' : 'neutral' })
+        add({ id: `disk_${drive}`, name: t('clients.card.prop.drive', { drive }), category: 'resources', value: t('clients.card.prop.gbFree', { gb: free.toFixed(1) }), status: free < 10 ? 'warning' : 'neutral' })
       }
     }
   }
 
   // 3. PLC & runtime (only what an agent or PLC block reported)
-  const rt = (t?.beckhoffRT || meta.BeckhoffRT) as Record<string, any> | undefined
+  const rt = (tel?.beckhoffRT || meta.BeckhoffRT) as Record<string, any> | undefined
   if (rt && typeof rt === 'object') {
     for (const [key, value] of Object.entries(rt)) {
-      add({ id: `rt_${key}`, name: humanize(key), category: 'PLC & Runtime', value: stringify(value), status: 'info' })
+      add({ id: `rt_${key}`, name: humanize(key), category: 'plc', value: stringify(value), status: 'info' })
     }
   }
   const plc = meta.AdsPlcMemory as Record<string, any> | undefined
   if (plc && typeof plc === 'object') {
-    add({ id: 'plc_ams', name: 'AMS Net ID', category: 'PLC & Runtime', value: plc.AmsNetId ? `${plc.AmsNetId}${plc.AmsPort ? ` (port ${plc.AmsPort})` : ''}` : '', status: 'neutral' })
-    add({ id: 'plc_symbol', name: 'Last PLC Symbol', category: 'PLC & Runtime', value: stringify(plc.SymbolName), status: 'info', description: stringify(plc.PlcTypeName) || undefined })
-    add({ id: 'plc_quality', name: 'PLC Data Quality', category: 'PLC & Runtime', value: stringify(plc.Quality), status: /good/i.test(stringify(plc.Quality)) ? 'success' : 'warning' })
-    add({ id: 'plc_updated', name: 'Last PLC Block', category: 'PLC & Runtime', value: plc.LastUpdated ? relativeTime(plc.LastUpdated) : '', status: 'neutral' })
+    add({ id: 'plc_ams', name: 'AMS Net ID', category: 'plc', value: plc.AmsNetId ? `${plc.AmsNetId}${plc.AmsPort ? t('clients.card.prop.amsPort', { port: plc.AmsPort }) : ''}` : '', status: 'neutral' })
+    add({ id: 'plc_symbol', name: t('clients.card.prop.plcSymbol'), category: 'plc', value: stringify(plc.SymbolName), status: 'info', description: stringify(plc.PlcTypeName) || undefined })
+    add({ id: 'plc_quality', name: t('clients.card.prop.plcQuality'), category: 'plc', value: stringify(plc.Quality), status: /good/i.test(stringify(plc.Quality)) ? 'success' : 'warning' })
+    add({ id: 'plc_updated', name: t('clients.card.prop.plcUpdated'), category: 'plc', value: plc.LastUpdated ? relativeTime(plc.LastUpdated) : '', status: 'neutral' })
   }
 
   // 4. Everything else the agent reported about the system
   for (const [key, value] of Object.entries(meta)) {
     if (STRUCTURED_METADATA_KEYS.has(key)) continue
-    add({ id: `meta_${key}`, name: humanize(key), category: 'Reported System Info', value: stringify(value), status: 'neutral' })
+    add({ id: `meta_${key}`, name: humanize(key), category: 'system', value: stringify(value), status: 'neutral' })
   }
-  if (!meta.OsVersion && !meta.OperatingSystem && t?.osVersion) {
-    add({ id: 'os_version', name: 'Operating System', category: 'Reported System Info', value: t.osVersion, status: 'neutral' })
+  if (!meta.OsVersion && !meta.OperatingSystem && tel?.osVersion) {
+    add({ id: 'os_version', name: t('clients.card.prop.os'), category: 'system', value: tel.osVersion, status: 'neutral' })
   }
 
   // 5. Registered hardware / software components
@@ -242,8 +249,8 @@ const allProperties = computed<ControllerProperty[]>(() => {
     add({
       id: `item_${item.id}`,
       name: item.displayName || item.name,
-      category: 'Installed Components',
-      value: details || item.itemType || 'Registered component',
+      category: 'components',
+      value: details || item.itemType || t('clients.card.prop.registeredComponent'),
       status: 'neutral',
       badge: item.itemType
     })
@@ -253,17 +260,17 @@ const allProperties = computed<ControllerProperty[]>(() => {
   for (const st of c.controlledMachines || []) {
     add({
       id: `station_${st.id}`,
-      name: 'Controlled Station',
-      category: 'Stations & Ownership',
+      name: t('clients.card.prop.controlledStation'),
+      category: 'stations',
       value: st.customIdentifier ? `${st.customIdentifier} · ${st.name}` : st.name,
       status: 'info',
       badge: st.pinnedObjectHandle || undefined
     })
   }
   for (const team of c.responsibleTeams || []) {
-    add({ id: `team_${team.id}`, name: 'Responsible Team', category: 'Stations & Ownership', value: team.name, status: 'neutral' })
+    add({ id: `team_${team.id}`, name: t('clients.card.prop.responsibleTeam'), category: 'stations', value: team.name, status: 'neutral' })
   }
-  add({ id: 'organization', name: 'Organization', category: 'Stations & Ownership', value: organizationLabel(c.organizationId), status: 'neutral' })
+  add({ id: 'organization', name: t('clients.card.prop.organization'), category: 'stations', value: organizationLabel(c.organizationId), status: 'neutral' })
 
   return list
 })
@@ -284,7 +291,7 @@ const filteredProperties = computed(() => {
     list = list.filter(p =>
       p.name.toLowerCase().includes(q) ||
       p.value.toLowerCase().includes(q) ||
-      p.category.toLowerCase().includes(q) ||
+      categoryLabel(p.category).toLowerCase().includes(q) ||
       (p.description && p.description.toLowerCase().includes(q)) ||
       (p.badge && p.badge.toLowerCase().includes(q))
     )
@@ -293,12 +300,12 @@ const filteredProperties = computed(() => {
 })
 
 const CATEGORY_ORDER: PropertyCategory[] = [
-  'Identity & Network',
-  'Resources',
-  'PLC & Runtime',
-  'Reported System Info',
-  'Installed Components',
-  'Stations & Ownership'
+  'identity',
+  'resources',
+  'plc',
+  'system',
+  'components',
+  'stations'
 ]
 
 /** Only categories this controller actually has data for. */
@@ -337,7 +344,7 @@ const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC
           <p class="text-xs font-mono text-muted-foreground flex items-center gap-2 mt-0.5">
             <span>MAC: {{ controller.macAddress }}</span>
             <span class="text-muted-foreground/40">•</span>
-            <span>IP: {{ controller.ipAddress || 'not reported' }}</span>
+            <span>IP: {{ controller.ipAddress || t('clients.card.notReported') }}</span>
             <span class="text-muted-foreground/40">•</span>
             <span class="text-primary font-medium">UUID: {{ controller.id.substring(0, 8) }}</span>
           </p>
@@ -350,29 +357,29 @@ const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC
           class="text-xs font-mono font-medium px-2.5 py-0.5 rounded-md"
           :class="controller.telemetry?.isOnline ? 'border-emerald-500/30 text-emerald-700 dark:text-emerald-400 bg-emerald-500/10' : 'border-border text-muted-foreground bg-muted/40'"
         >
-          {{ controller.telemetry?.isOnline ? 'Live Telemetry Active' : 'Offline' }}
+          {{ controller.telemetry?.isOnline ? t('clients.card.liveTelemetry') : t('clients.card.offline') }}
         </Badge>
         <Button
           variant="outline"
           size="sm"
           @click="emit('quick-view', controller)"
           class="h-8 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground border-0 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
-          title="Launch Remote Quick View Session"
+          :title="t('clients.card.remoteSessionTitle')"
         >
           <Eye class="size-3.5" />
-          <span>Remote Session</span>
+          <span>{{ t('clients.card.remoteSession') }}</span>
         </Button>
         <Button
           v-if="canManageEndpoints"
           variant="outline"
           size="sm"
           class="h-8 rounded-lg text-xs font-semibold flex items-center gap-1.5"
-          title="Queue a configuration update or a file check; the agent applies it on its next sync"
+          :title="t('clients.card.agentCommandTitle')"
           data-testid="controller-queue-command"
           @click="emit('queue-command', controller)"
         >
           <Send class="size-3.5" />
-          <span>Agent command</span>
+          <span>{{ t('clients.card.agentCommand') }}</span>
         </Button>
       </div>
     </div>
@@ -385,15 +392,15 @@ const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC
         <MapPin class="size-4 shrink-0 text-muted-foreground" />
         <div>
           <div class="flex items-center gap-2">
-            <span class="text-xs text-muted-foreground">AutoCAD (DXF) Spatial Tag:</span>
+            <span class="text-xs text-muted-foreground">{{ t('clients.card.dxfTag') }}</span>
             <span v-if="controller.pinnedObjectHandle" class="text-xs font-mono font-medium text-primary bg-primary/10 border border-primary/30 px-2.5 py-0.5 rounded-md">
               {{ controller.pinnedObjectHandle }}
             </span>
             <span v-else class="text-xs font-mono text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-md">
-              Unpinned (No CAD Coordinate Linked)
+              {{ t('clients.card.unpinned') }}
             </span>
           </div>
-          <p class="text-xs text-muted-foreground mt-0.5">Physical equipment coordinate mapping on the factory floor plan.</p>
+          <p class="text-xs text-muted-foreground mt-0.5">{{ t('clients.card.dxfTagHint') }}</p>
         </div>
       </div>
 
@@ -406,7 +413,7 @@ const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC
           class="h-8 rounded-lg bg-primary/10 hover:bg-primary/20 border-primary/30 text-primary text-xs font-medium flex items-center gap-1.5 cursor-pointer"
         >
           <MapPin class="size-3" />
-          <span>Locate on CAD Map</span>
+          <span>{{ t('clients.card.locate') }}</span>
         </Button>
         <p v-if="pinReadOnlyReason" class="text-xs text-muted-foreground" data-testid="controller-pin-read-only">{{ pinReadOnlyReason }}</p>
         <Button
@@ -417,7 +424,7 @@ const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC
           class="h-8 rounded-lg bg-card hover:bg-accent border-border text-foreground text-xs font-medium flex items-center gap-1.5 cursor-pointer"
         >
           <Link class="size-3" />
-          <span>{{ controller.pinnedObjectHandle ? 'Edit DXF Link' : '+ Link DXF Tag' }}</span>
+          <span>{{ controller.pinnedObjectHandle ? t('clients.card.editLink') : t('clients.card.addLink') }}</span>
         </Button>
         <Button
           v-if="controller.pinnedObjectHandle && !pinReadOnlyReason"
@@ -425,10 +432,10 @@ const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC
           size="sm"
           @click="emit('unpin-dxf', controller)"
           class="h-8 rounded-lg bg-card hover:bg-rose-500/10 border-border text-muted-foreground hover:text-rose-600 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-          title="Remove the floor-plan tag (station bindings are kept)"
+          :title="t('clients.card.unpinTitle')"
         >
           <PinOff class="size-3" />
-          <span>Unpin</span>
+          <span>{{ t('clients.card.unpin') }}</span>
         </Button>
       </div>
     </div>
@@ -439,14 +446,14 @@ const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC
         <div class="flex items-center gap-2">
           <Pin class="w-3.5 h-3.5 text-primary" />
           <span class="text-xs font-semibold text-foreground">
-            Pinned Quick Metrics ({{ pinnedProperties.length }})
+            {{ t('clients.card.pinnedMetrics', { count: pinnedProperties.length }) }}
           </span>
         </div>
-        <span class="text-xs text-muted-foreground">Click the pin icon on any property below to watch here</span>
+        <span class="text-xs text-muted-foreground">{{ t('clients.card.pinnedHint') }}</span>
       </div>
 
       <div v-if="pinnedProperties.length === 0" class="p-6 bg-muted/20 border border-dashed border-border rounded-lg text-center">
-        <p class="text-xs text-muted-foreground">No properties pinned yet. Browse categories below and click <Pin class="w-3 h-3 inline mx-1 text-muted-foreground" /> to pin key metrics here.</p>
+        <p class="text-xs text-muted-foreground">{{ t('clients.card.noPinnedBefore') }} <Pin class="w-3 h-3 inline mx-1 text-muted-foreground" /> {{ t('clients.card.noPinnedAfter') }}</p>
       </div>
 
       <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -461,7 +468,7 @@ const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC
               type="button"
               @click="togglePin(prop.id)"
               class="text-primary hover:text-destructive transition-colors p-1 rounded hover:bg-accent cursor-pointer"
-              title="Unpin property"
+              :title="t('clients.card.unpinProperty')"
             >
               <Pin class="w-3 h-3 fill-primary" />
             </button>
@@ -474,7 +481,7 @@ const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC
           </div>
 
           <div class="flex items-center justify-between pt-1 border-t border-border/60">
-            <span class="text-xs text-muted-foreground">{{ prop.category }}</span>
+            <span class="text-xs text-muted-foreground">{{ categoryLabel(prop.category) }}</span>
             <Badge v-if="prop.badge" variant="outline" class="text-xs font-mono font-medium px-1.5 py-0.5 rounded-md" :class="getStatusColor(prop.status)">
               {{ prop.badge }}
             </Badge>
@@ -519,7 +526,7 @@ const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC
             class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border cursor-pointer"
             :class="selectedCategory === cat ? 'bg-primary text-primary-foreground border-primary' : 'bg-card border-border text-muted-foreground hover:text-foreground hover:bg-accent'"
           >
-            {{ cat }}
+            {{ categoryLabel(cat) }}
           </button>
         </div>
 
@@ -528,7 +535,7 @@ const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC
           <Search class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input
             v-model="propertySearchQuery"
-            placeholder="Search properties (e.g. MES, TwinCAT)..."
+            :placeholder="t('clients.card.searchProperties')"
             class="pl-9 pr-4 h-9 bg-background border-border rounded-lg text-xs text-foreground placeholder:text-muted-foreground focus-visible:ring-primary"
           />
         </div>
@@ -538,7 +545,7 @@ const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC
       <div class="bg-card border border-border rounded-lg overflow-hidden divide-y divide-border">
         <template v-if="filteredProperties.length === 0">
           <div class="p-12 text-center text-muted-foreground">
-            <p class="text-xs font-medium">No properties match your filter</p>
+            <p class="text-xs font-medium">{{ t('clients.card.noMatch') }}</p>
           </div>
         </template>
 
@@ -566,7 +573,7 @@ const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC
               <div class="text-xs font-mono font-medium text-foreground group-hover:text-primary transition-colors break-words">
                 {{ prop.value }}
               </div>
-              <span class="text-xs font-mono text-muted-foreground block mt-0.5">{{ prop.category }}</span>
+              <span class="text-xs font-mono text-muted-foreground block mt-0.5">{{ categoryLabel(prop.category) }}</span>
             </div>
 
             <!-- Action Buttons: Copy & Pin -->
@@ -576,7 +583,7 @@ const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC
                 type="button"
                 @click="copyValue(prop.id, prop.value)"
                 class="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
-                :title="copiedPropertyId === prop.id ? 'Copied!' : 'Copy value'"
+                :title="copiedPropertyId === prop.id ? t('clients.card.copied') : t('clients.card.copyValue')"
               >
                 <Check v-if="copiedPropertyId === prop.id" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <Copy v-else class="w-3.5 h-3.5" />
@@ -590,10 +597,10 @@ const pinReadOnlyReason = computed(() => rowRefusal(props.controller, 'client PC
                 :class="isPinned(prop.id)
                   ? 'bg-primary/15 border-primary/30 text-primary hover:bg-primary/25'
                   : 'bg-card border-border text-muted-foreground hover:text-foreground hover:bg-accent'"
-                :title="isPinned(prop.id) ? 'Unpin from quick metrics' : 'Pin to quick metrics'"
+                :title="isPinned(prop.id) ? t('clients.card.unpinMetric') : t('clients.card.pinMetric')"
               >
                 <Pin class="w-3 h-3" :class="{ 'fill-primary text-primary': isPinned(prop.id) }" />
-                <span>{{ isPinned(prop.id) ? 'Pinned' : 'Pin' }}</span>
+                <span>{{ isPinned(prop.id) ? t('clients.card.pinnedState') : t('clients.card.pin') }}</span>
               </button>
             </div>
           </div>

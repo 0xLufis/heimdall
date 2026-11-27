@@ -18,6 +18,7 @@ import enTasks from './en/tasks.json'
 import enAuth from './en/auth.json'
 import enGroups from './en/groups.json'
 import enMap from './en/map.json'
+import enClients from './en/clients.json'
 import huCommon from './hu/common.json'
 import huNav from './hu/nav.json'
 import huTickets from './hu/tickets.json'
@@ -29,6 +30,7 @@ import huTasks from './hu/tasks.json'
 import huAuth from './hu/auth.json'
 import huGroups from './hu/groups.json'
 import huMap from './hu/map.json'
+import huClients from './hu/clients.json'
 
 export const en = {
   common: enCommon,
@@ -41,7 +43,8 @@ export const en = {
   tasks: enTasks,
   auth: enAuth,
   groups: enGroups,
-  map: enMap
+  map: enMap,
+  clients: enClients
 }
 
 export type Messages = typeof en
@@ -63,7 +66,8 @@ export const hu: MessageTree = {
   tasks: huTasks,
   auth: huAuth,
   groups: huGroups,
-  map: huMap
+  map: huMap,
+  clients: huClients
 }
 
 /** Every key of the English messages, `area.group.name`; a plural message is one key (its forms are not). */
