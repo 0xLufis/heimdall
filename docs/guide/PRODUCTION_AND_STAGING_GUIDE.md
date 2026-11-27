@@ -290,6 +290,8 @@ redirected to localhost.
 | `WEB_PORT` / `PORT` | `3000` | Nuxt 4 web application port. Reverse proxy terminates SSL and forwards here. |
 | `BACKEND_HTTP_PORT` | `5099` (staging), `5001` (`docker-compose.prod.yml`) | ASP.NET Core REST API & SignalR hub port. |
 | `BACKEND_ALT_PORT` | `5001` (staging only) | Secondary cleartext HTTP port (same REST API; there is no gRPC). |
+| `WEB_BIND` | `127.0.0.1` | Host address the web port is published on. The default suits a reverse proxy on the host. Without one, `0.0.0.0` publishes it on every interface (read the warning below). |
+| `BACKEND_HTTP_BIND` | `127.0.0.1` | Host address the backend's HTTP ports are published on. `0.0.0.0` only when agents post crash reports and recipe events to the backend directly instead of through the reverse proxy (their `BackendUrl`, `docs/guide/EDGE_AGENT_GUIDE.md`). |
 | `MQTT_PORT` | `1883` | MQTT 5 broker embedded in the backend, plain TCP: agents that still authenticate with the shared agent key. Not proxied by the HTTP reverse proxy: expose it to the agent VLAN only, and close it at the firewall once `MQTT_DEVICE_AUTHENTICATION=CertificateOnly` (the backend's own client uses loopback inside the container). |
 | `MQTT_TLS_PUBLISHED_PORT` | `8883` | The broker's TLS listener (mutual TLS with device certificates). Expose it directly to the agent VLAN; do not terminate TLS in a proxy, the broker must see the client certificate. |
 | `MQTT_DEVICE_AUTHENTICATION` | `CertificateOrSharedKey` | `CertificateOnly` once every agent connects with its device certificate (section 4.5). |
@@ -310,12 +312,22 @@ tokens and certificate header, `ALLOWED_ORIGINS`, `BETTER_AUTH_TRUSTED_ORIGINS`,
 Identity Studio, single sign-on) from `.env` to the frontend container. A variable that is in `.env` but not in the
 service's `environment` list does not reach the container.
 
+**Published ports and the gateway address.** The compose files publish the web port and the backend's HTTP ports on
+the host's loopback only (`WEB_BIND`, `BACKEND_HTTP_BIND`); the broker ports (1883, 8883) stay on every interface,
+because agents on other machines connect to them. Docker relays some connections to a published port (from the host
+itself, and over IPv6) so that they arrive from the compose network's gateway, the same address a reverse proxy on the
+host is trusted under. Do not list the gateway in `HEIMDALL_TRUSTED_PROXIES` or `HEIMDALL_REVERSE_PROXY_ADDRESS` while
+the web or backend port is published on all interfaces (`WEB_BIND=0.0.0.0`, `BACKEND_HTTP_BIND=0.0.0.0`): any client
+could then set its own `X-Client-Cert` (posing as a kiosk), `X-Forwarded-For` and `X-Forwarded-Host`. Ports Docker
+publishes are opened in its own firewall rules, past host firewalls such as ufw: restrict the broker ports with
+`DOCKER-USER` rules or a network firewall.
+
 **Direct browser calls to `/api/v1` and `/hubs` (what the backend enforces itself).** The web app calls the backend's
 `/api/v1/*` on its own origin for everything the BFF does not own (docs/architecture/FRONTEND_AND_PWA.md, "What Nitro
 still serves"). The backend authenticates the session cookie, applies module gating and the cross-site request (CSRF)
 guard on its own (API reference 1.1). There are two ways the request gets there, and they behave the same:
 
-- **Without a reverse proxy** (the compose files publish only the frontend's port): Nitro passes `/api/v1/**` and
+- **Without a reverse proxy** (only the web port published on the network, `WEB_BIND=0.0.0.0`): Nitro passes `/api/v1/**` and
   `/hubs/**` through unchanged (`server/utils/backendPassThrough.ts`). It forwards the method, the streamed body (up to
   the largest backend limit, 50 MiB plus overhead; each endpoint enforces its own), the cookie and the browser headers
   (`Origin`, `Referer`, `Sec-Fetch-*`), adds no credential of its own (no bearer token, service key or
@@ -343,8 +355,10 @@ For a deployment that routes them to the backend through a proxy, set:
   `HEIMDALL_MODULE_TICKETING|INVENTORY|TELEMETRY`) once, in `.env`: the compose files pass them to the backend and the
   frontend. Before this release the backend did not read them, so a disabled module's `/api/v1` endpoints were open to
   anyone who could reach `/api/v1` or the published backend port; they now answer 503.
-- Do not publish the backend port (`BACKEND_HTTP_PORT`, 5001) beyond the proxy host if nothing else needs it: the
-  guards hold there too, but the proxy is where TLS and client certificates are checked.
+- The backend's HTTP port (`BACKEND_HTTP_PORT`, 5001) is published on the host's loopback only. Point the agents'
+  `BackendUrl` at the reverse proxy's origin, which routes `/api/v1/` to the backend. Set `BACKEND_HTTP_BIND=0.0.0.0`
+  only if agents must reach the port directly: the guards hold there too, but the proxy is where TLS and client
+  certificates are checked.
 
 #### Recommended Nginx Reverse Proxy Snippet
 

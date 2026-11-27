@@ -85,6 +85,37 @@ public class DeploymentSecretsTests
         if (file == "docker-compose.prod.yml") Assert.Empty(passed.Intersect(FrontendVariablesNotPassed));
     }
 
+    /// <summary>
+    /// Audit 2026-11: with the web and backend HTTP ports published on every interface, a connection Docker relays
+    /// arrives from the network gateway, the address a reverse proxy on the host is trusted under, and can forge
+    /// X-Client-Cert / X-Forwarded-*. They default to loopback; only the broker ports stay on every interface.
+    /// </summary>
+    [Theory]
+    [InlineData("docker-compose.prod.yml", "frontend", 1)]
+    [InlineData("docker-compose.prod.yml", "backend", 1)]
+    [InlineData("docker-compose.staging.yml", "frontend", 1)]
+    [InlineData("docker-compose.staging.yml", "backend", 2)]
+    public void TheHttpPorts_ArePublishedOnLoopbackByDefault(string file, string service, int httpPorts)
+    {
+        var published = Regex.Matches(Service(Read(file), service), @"^      - ""([^""]+)""", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToList();
+        var http = published.Where(p => !p.EndsWith(":1883", StringComparison.Ordinal) && !p.EndsWith(":8883", StringComparison.Ordinal)).ToList();
+        Assert.Equal(httpPorts, http.Count);
+        string bind = service == "frontend" ? "${WEB_BIND:-127.0.0.1}:" : "${BACKEND_HTTP_BIND:-127.0.0.1}:";
+        Assert.All(http, p => Assert.StartsWith(bind, p, StringComparison.Ordinal));
+    }
+
+    /// <summary>The dev database (public default role passwords) and the dev web app are not published on the network.</summary>
+    [Theory]
+    [InlineData("docker-compose.yml", "postgres", "127.0.0.1:")]
+    [InlineData("infra/database/docker-compose.yml", "postgres", "127.0.0.1:")]
+    [InlineData("docker-compose.yml", "frontend", "${WEB_BIND:-127.0.0.1}:")]
+    public void TheDevDatabaseAndWebApp_BindToLoopback(string file, string service, string prefix)
+    {
+        var published = Regex.Matches(Service(Read(file), service), @"^      - ""([^""]+)""", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToList();
+        Assert.NotEmpty(published);
+        Assert.All(published, p => Assert.StartsWith(prefix, p, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void TheOptInOperationsPorts_BindToLoopbackOnly()
     {

@@ -5,7 +5,8 @@ services:
     container_name: heimdall_postgres
     hostname: postgres
     ports:
-      - "5432:5432"
+      # Loopback only: the application roles keep the public default passwords of infra/database/init.
+      - "127.0.0.1:5432:5432"
     environment:
       PGDATA: /var/lib/postgresql/data
       POSTGRES_USER_FILE: /run/secrets/pg_user
@@ -134,9 +135,13 @@ services:
     container_name: heimdall_frontend
     hostname: frontend
     ports:
-      - "3000:3000"
+      # Loopback by default: the dev web app creates an administrator with a published password. WEB_BIND=0.0.0.0
+      # for the Windows test VM (docs/WINDOWS_AGENT_TESTING.md, section 7).
+      - "${WEB_BIND:-127.0.0.1}:3000:3000"
     environment:
       - NODE_ENV=development
+      # Dev features are on only when asked for explicitly.
+      - HEIMDALL_ENABLE_DEV=true
       - PORT=3000
       - HOST=0.0.0.0
       - DATABASE_URL=postgresql://dotnet_backend:your_backend_pw@postgres:5432/heimdall_dev_db

@@ -233,6 +233,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File C:\Heimdall\Start-HeimdallTe
 .\Start-HeimdallTerminal.ps1 -MachineId OP10-LOAD -Kiosk
 ```
 
+`http://backend:3000` is the web app on the Linux host. The frontend `just dev` starts listens on every interface,
+so the VM reaches it. The all-in-Docker frontend of `docker-compose.yml` publishes port 3000 on the host's loopback
+only (it creates an administrator with a published password); for the VM to reach it, start that stack with
+`WEB_BIND=0.0.0.0`.
+
 With `HEIMDALL_STATION_ID` (and optionally `HEIMDALL_WEB_URL` / `HEIMDALL_TERMINAL_TOKEN`) set for
 the logged-on user, the tray icon (`HeimdallTrayRunner.ps1`) offers **Open Station Terminal**, which
 runs the launcher from the same folder. The launcher needs Windows PowerShell 5.1+

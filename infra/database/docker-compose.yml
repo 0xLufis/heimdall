@@ -26,7 +26,8 @@ services:
     container_name: postgres_heimdall
     hostname: postgres
     ports:
-      - "5432:5432"
+      # Loopback only: the application roles keep the public default passwords of init/01-init-roles.sh.
+      - "127.0.0.1:5432:5432"
     environment:
       PGDATA: /var/lib/postgresql/data
       POSTGRES_USER_FILE: /run/secrets/pg_user

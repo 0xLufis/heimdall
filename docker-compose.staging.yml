@@ -79,8 +79,12 @@ services:
     container_name: heimdall_staging_backend
     hostname: backend
     ports:
-      - "${BACKEND_HTTP_PORT:-5099}:5099"
-      - "${BACKEND_ALT_PORT:-5001}:5001"
+      # Loopback by default (BACKEND_HTTP_BIND): Docker relays some connections to a published port (from the host
+      # itself, over IPv6) so that they arrive from the network gateway, the address a reverse proxy on the host is
+      # trusted under. BACKEND_HTTP_BIND=0.0.0.0 publishes it on every interface, for agents that post to it directly.
+      - "${BACKEND_HTTP_BIND:-127.0.0.1}:${BACKEND_HTTP_PORT:-5099}:5099"
+      - "${BACKEND_HTTP_BIND:-127.0.0.1}:${BACKEND_ALT_PORT:-5001}:5001"
+      # The broker stays on every interface: agents on other machines connect to it.
       - "${MQTT_PORT:-1883}:1883"
       # TLS listener for agents with a device certificate (MQTT_DEVICE_AUTHENTICATION, docs/guide/DEPLOYMENT_GUIDE.md).
       - "${MQTT_TLS_PUBLISHED_PORT:-8883}:8883"
@@ -146,7 +150,9 @@ services:
     container_name: heimdall_staging_frontend
     hostname: frontend
     ports:
-      - "${WEB_PORT:-3000}:3000"
+      # Loopback by default (WEB_BIND), for a reverse proxy on the host. Without one, WEB_BIND=0.0.0.0 publishes it on
+      # every interface; then the network gateway must not be a trusted proxy (see HEIMDALL_TRUSTED_PROXIES below).
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
     environment:
       - NODE_ENV=production
       - PORT=3000
@@ -186,7 +192,7 @@ services:
       # Client addresses and kiosks (docs/guide/CONFIGURATION_REFERENCE.md, section 3). A reverse proxy in front of
       # the BFF must be listed in HEIMDALL_TRUSTED_PROXIES by the address the BFF sees it under, or every user shares
       # the proxy's address in the sign-in limits. Never list the network gateway while the web port is published on
-      # all interfaces: connections Docker relays arrive from the gateway too.
+      # all interfaces (WEB_BIND=0.0.0.0): connections Docker relays arrive from the gateway too.
       - HEIMDALL_TRUSTED_PROXIES=${HEIMDALL_TRUSTED_PROXIES:-}
       - HEIMDALL_TRUST_CLIENT_CERT_HEADER=${HEIMDALL_TRUST_CLIENT_CERT_HEADER:-}
       - HEIMDALL_CLIENT_CERT_HEADER=${HEIMDALL_CLIENT_CERT_HEADER:-}
