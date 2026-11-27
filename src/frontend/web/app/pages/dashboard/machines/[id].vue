@@ -60,6 +60,7 @@ import type { TableSort } from '~/utils/dataTable'
 import type { MaintenanceTicket, MaintenanceEvent } from '~/types/maintenance'
 import { formatMinutes, handoverLabel, localizedTargetLabel, type TicketEscalationState } from '~/utils/escalationMatrix'
 import { useAppI18n } from '~/composables/useAppI18n'
+import { ticketTitleText } from '~/utils/ticketGeneratedText'
 
 // i18n: every user-visible text goes through t()
 const { t, tEnum } = useAppI18n()
@@ -525,7 +526,7 @@ onUnmounted(() => {
             >
               <template #cell-ticketNumber="{ row }"><span class="font-mono text-xs text-muted-foreground">{{ row.ticketNumber }}</span></template>
               <template #cell-title="{ row }">
-                <NuxtLink :to="ticketTo(row)" class="font-medium hover:underline">{{ row.title }}</NuxtLink>
+                <NuxtLink :to="ticketTo(row)" class="font-medium hover:underline">{{ ticketTitleText(row) }}</NuxtLink>
                 <span v-if="row.isLineStop" class="ml-2 text-xs font-medium text-rose-700 dark:text-rose-300">{{ t('machines.page.tickets.lineStop') }}</span>
               </template>
               <template #cell-status="{ row }"><StatusBadge plain :tone="ticketStatus(row.status).tone" :label="ticketStatus(row.status).label" /></template>
@@ -577,7 +578,7 @@ onUnmounted(() => {
             >
               <template #cell-ticketNumber="{ row }"><span class="font-mono text-xs text-muted-foreground">{{ row.ticketNumber }}</span></template>
               <template #cell-title="{ row }">
-                <NuxtLink :to="ticketTo(row)" class="font-medium hover:underline">{{ row.title }}</NuxtLink>
+                <NuxtLink :to="ticketTo(row)" class="font-medium hover:underline">{{ ticketTitleText(row) }}</NuxtLink>
                 <span v-if="row.isLineStop" class="ml-2 text-xs font-medium text-rose-700 dark:text-rose-300">{{ t('machines.page.tickets.lineStop') }}</span>
               </template>
               <template #cell-status="{ row }"><StatusBadge plain :tone="ticketStatus(row.status).tone" :label="ticketStatus(row.status).label" /></template>
