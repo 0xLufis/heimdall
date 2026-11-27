@@ -28,6 +28,10 @@ import type {
 } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import { asFetchError } from '~/utils/fetchError'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -93,29 +97,29 @@ const initForm = () => {
   activeTab.value = 'basic'
 
   if (props.mode === 'edit' && props.template) {
-    const t = props.template
-    formName.value = t.name
-    formTopLevelCategory.value = t.topLevelCategory
-    formExtendsTemplateId.value = t.extendsTemplateId || ''
-    formIdentifierPattern.value = t.identifierPattern || 'AST-{number}'
-    formSequentialCounter.value = t.sequentialCounter || 100
-    formDescription.value = t.description || ''
-    formIcon.value = t.icon || (t.topLevelCategory === 'Software' ? 'Code' : 'Cpu')
-    formTags.value = (t.tags || []).join(', ')
+    const tpl = props.template
+    formName.value = tpl.name
+    formTopLevelCategory.value = tpl.topLevelCategory
+    formExtendsTemplateId.value = tpl.extendsTemplateId || ''
+    formIdentifierPattern.value = tpl.identifierPattern || 'AST-{number}'
+    formSequentialCounter.value = tpl.sequentialCounter || 100
+    formDescription.value = tpl.description || ''
+    formIcon.value = tpl.icon || (tpl.topLevelCategory === 'Software' ? 'Code' : 'Cpu')
+    formTags.value = (tpl.tags || []).join(', ')
 
-    formManufacturer.value = t.fixedFields?.manufacturer || ''
-    formSupplier.value = t.fixedFields?.supplier || ''
-    formCategory.value = t.fixedFields?.category || ''
-    formBasePriceEur.value = t.fixedFields?.basePriceEur || 0
-    formDefaultOwnerType.value = t.fixedFields?.defaultOwner?.type || 'organization'
-    formDefaultOwnerName.value = t.fixedFields?.defaultOwner?.name || 'Heimdall Manufacturing Org'
+    formManufacturer.value = tpl.fixedFields?.manufacturer || ''
+    formSupplier.value = tpl.fixedFields?.supplier || ''
+    formCategory.value = tpl.fixedFields?.category || ''
+    formBasePriceEur.value = tpl.fixedFields?.basePriceEur || 0
+    formDefaultOwnerType.value = tpl.fixedFields?.defaultOwner?.type || 'organization'
+    formDefaultOwnerName.value = tpl.fixedFields?.defaultOwner?.name || 'Heimdall Manufacturing Org'
 
-    dynamicSpecs.value = Object.entries(t.fixedFields?.specs || {}).map(([key, value]) => ({
+    dynamicSpecs.value = Object.entries(tpl.fixedFields?.specs || {}).map(([key, value]) => ({
       key,
       value: String(value)
     }))
 
-    schemaFields.value = (t.instanceSpecificFieldsSchema || []).map(f => ({
+    schemaFields.value = (tpl.instanceSpecificFieldsSchema || []).map(f => ({
       key: f.key,
       label: f.label,
       type: f.type,
@@ -196,7 +200,7 @@ const onInheritChange = () => {
 const handleSave = async () => {
   errorMessage.value = null
   if (!formName.value.trim()) {
-    errorMessage.value = 'Template name is mandatory.'
+    errorMessage.value = t('inventory.templates.form.nameRequired')
     activeTab.value = 'basic'
     return
   }
@@ -267,12 +271,12 @@ const handleSave = async () => {
     } else {
       result = await createTemplate(payload)
     }
-    toast.success(props.mode === 'edit' ? `Template "${result.name}" updated successfully.` : `Template "${result.name}" created successfully.`)
+    toast.success(props.mode === 'edit' ? t('inventory.templates.form.updated', { name: result.name }) : t('inventory.templates.form.created', { name: result.name }))
     emit('saved', result)
     emit('update:open', false)
   } catch (caught) {
     const err = asFetchError(caught)
-    const message: string = err.message || 'Failed to save template.'
+    const message: string = err.message || t('inventory.templates.form.saveFailed')
     errorMessage.value = message
     toast.error(message)
   } finally {
@@ -294,15 +298,16 @@ const handleSave = async () => {
           <FolderTree class="size-5 shrink-0 text-muted-foreground" />
           <div>
             <h3 class="text-base font-bold text-foreground">
-              {{ mode === "edit" ? `Edit Template: ${template?.name}` : "Create Asset Template" }}
+              {{ mode === 'edit' ? t('inventory.templates.form.editTitle', { name: template?.name ?? '' }) : t('inventory.templates.form.createTitle') }}
             </h3>
             <p class="text-xs text-muted-foreground mt-0.5">
-              Define reusable asset blueprints with OOP inheritance, fixed OEM specs, and instance schema
+              {{ t('inventory.templates.form.subtitle') }}
             </p>
           </div>
         </div>
         <button
           type="button"
+          :aria-label="t('common.actions.close')"
           @click="$emit('update:open', false)"
           class="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
         >
@@ -318,7 +323,7 @@ const handleSave = async () => {
           class="px-3 py-1 rounded-md font-semibold transition-colors cursor-pointer"
           :class="activeTab === 'basic' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
         >
-          1. Identity & Scheme
+          {{ t('inventory.templates.form.tabBasic') }}
         </button>
         <button
           type="button"
@@ -326,7 +331,7 @@ const handleSave = async () => {
           class="px-3 py-1 rounded-md font-semibold transition-colors cursor-pointer"
           :class="activeTab === 'fixed' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
         >
-          2. OEM & Fixed Specs
+          {{ t('inventory.templates.form.tabFixed') }}
         </button>
         <button
           type="button"
@@ -334,7 +339,7 @@ const handleSave = async () => {
           class="px-3 py-1 rounded-md font-semibold transition-colors cursor-pointer"
           :class="activeTab === 'schema' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
         >
-          3. Instance Schema ({{ schemaFields.length }})
+          {{ t('inventory.templates.form.tabSchema', { count: schemaFields.length }) }}
         </button>
       </div>
     </div>
@@ -353,16 +358,16 @@ const handleSave = async () => {
       <div v-show="activeTab === 'basic'" class="space-y-4">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">Template Name *</Label>
+            <Label class="text-xs font-semibold text-foreground">{{ t('inventory.templates.form.name') }}</Label>
             <Input
               v-model="formName"
-              placeholder="e.g. Beckhoff CX5140 Modular Controller IPC"
+              :placeholder="t('inventory.templates.form.namePlaceholder')"
               class="text-xs"
             />
           </div>
 
           <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">Top-Level Category</Label>
+            <Label class="text-xs font-semibold text-foreground">{{ t('inventory.templates.form.topCategory') }}</Label>
             <div class="flex items-center gap-2">
               <Button
                 type="button"
@@ -373,7 +378,7 @@ const handleSave = async () => {
                 :class="formTopLevelCategory === 'Hardware' ? 'border-primary bg-primary/10 text-primary font-bold' : ''"
               >
                 <Cpu class="size-3.5" />
-                <span>Hardware</span>
+                <span>{{ tEnum('inventory.category', 'Hardware') }}</span>
               </Button>
               <Button
                 type="button"
@@ -384,7 +389,7 @@ const handleSave = async () => {
                 :class="formTopLevelCategory === 'Software' ? 'border-primary bg-primary/10 text-primary font-bold' : ''"
               >
                 <Code class="size-3.5" />
-                <span>Software</span>
+                <span>{{ tEnum('inventory.category', 'Software') }}</span>
               </Button>
             </div>
           </div>
@@ -394,39 +399,39 @@ const handleSave = async () => {
         <div class="space-y-1.5 p-3 rounded-lg bg-muted/20 border border-border">
           <div class="flex items-center gap-1.5 text-xs font-semibold text-foreground">
             <GitBranch class="size-3.5 text-muted-foreground" />
-            <span>OOP Inheritance (Extends Parent Template)</span>
+            <span>{{ t('inventory.templates.form.inheritance') }}</span>
           </div>
           <SearchableSelect
             v-model="formExtendsTemplateId"
             @change="onInheritChange"
-            aria-label="Inherits from"
+            :aria-label="t('inventory.templates.form.inheritsFrom')"
             :options="availableParents.map(parent => ({ id: parent.id, label: `${parent.name} (${parent.identifierPattern})` }))"
-            placeholder="None (Root Template - Standalone)"
+            :placeholder="t('inventory.templates.form.noParent')"
             clearable
             empty-value=""
             size="sm"
           />
           <p class="text-2xs text-muted-foreground">
-            Child templates inherit root attributes, default configurations, and can extend instance fields.
+            {{ t('inventory.templates.form.inheritanceHint') }}
           </p>
         </div>
 
         <!-- Identifier Pattern & Counter -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">Identifier Pattern</Label>
+            <Label class="text-xs font-semibold text-foreground">{{ t('inventory.templates.form.pattern') }}</Label>
             <Input
               v-model="formIdentifierPattern"
-              placeholder="e.g. IPC-{number}, CAM-{number}"
+              :placeholder="t('inventory.templates.form.patternPlaceholder')"
               class="text-xs font-mono"
             />
             <p class="text-2xs text-muted-foreground">
-              Replaces <code class="font-mono">{number}</code> with sequential counter
+              {{ t('inventory.templates.form.patternHintBefore') }} <code class="font-mono">{{ '{number}' }}</code> {{ t('inventory.templates.form.patternHintAfter') }}
             </p>
           </div>
 
           <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">Next Sequential Counter</Label>
+            <Label class="text-xs font-semibold text-foreground">{{ t('inventory.templates.form.counter') }}</Label>
             <Input
               v-model.number="formSequentialCounter"
               type="number"
@@ -438,20 +443,20 @@ const handleSave = async () => {
 
         <!-- Description & Tags -->
         <div class="space-y-1.5">
-          <Label class="text-xs font-semibold text-foreground">Description & Technical Role</Label>
+          <Label class="text-xs font-semibold text-foreground">{{ t('inventory.templates.form.description') }}</Label>
           <textarea
             v-model="formDescription"
             rows="3"
-            placeholder="Describe operating envelope, intended plant location, or system integration details..."
+            :placeholder="t('inventory.templates.form.descriptionPlaceholder')"
             class="w-full p-2.5 bg-background border border-border rounded-md text-xs text-foreground focus:outline-hidden focus:border-primary"
           />
         </div>
 
         <div class="space-y-1.5">
-          <Label class="text-xs font-semibold text-foreground">Search Tags (Comma-separated)</Label>
+          <Label class="text-xs font-semibold text-foreground">{{ t('inventory.templates.form.tags') }}</Label>
           <Input
             v-model="formTags"
-            placeholder="Beckhoff, IPC, PLC, Realtime, EtherCAT"
+            :placeholder="'Beckhoff, IPC, PLC, Realtime, EtherCAT'"
             class="text-xs"
           />
         </div>
@@ -461,34 +466,34 @@ const handleSave = async () => {
       <div v-show="activeTab === 'fixed'" class="space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">OEM Manufacturer</Label>
+            <Label class="text-xs font-semibold text-foreground">{{ t('inventory.templates.form.manufacturer') }}</Label>
             <Input
               v-model="formManufacturer"
-              placeholder="e.g. Beckhoff Automation, Festo, Siemens"
+              :placeholder="t('inventory.templates.form.manufacturerPlaceholder')"
               class="text-xs"
             />
           </div>
 
           <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">Authorized Supplier</Label>
+            <Label class="text-xs font-semibold text-foreground">{{ t('inventory.templates.form.supplier') }}</Label>
             <Input
               v-model="formSupplier"
-              placeholder="e.g. Beckhoff Direct Germany, RS Components"
+              :placeholder="t('inventory.templates.form.supplierPlaceholder')"
               class="text-xs"
             />
           </div>
 
           <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">Sub-Category</Label>
+            <Label class="text-xs font-semibold text-foreground">{{ t('inventory.templates.form.subCategory') }}</Label>
             <Input
               v-model="formCategory"
-              placeholder="e.g. Controller, Vision System, Valve Terminal"
+              :placeholder="t('inventory.templates.form.subCategoryPlaceholder')"
               class="text-xs"
             />
           </div>
 
           <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">Base List Price (EUR €)</Label>
+            <Label class="text-xs font-semibold text-foreground">{{ t('inventory.templates.form.basePrice') }}</Label>
             <Input
               v-model.number="formBasePriceEur"
               type="number"
@@ -501,22 +506,22 @@ const handleSave = async () => {
 
         <!-- Default Owner -->
         <div class="p-3 rounded-lg bg-muted/20 border border-border space-y-2">
-          <div class="text-xs font-semibold text-foreground">Default Asset Ownership</div>
+          <div class="text-xs font-semibold text-foreground">{{ t('inventory.templates.form.ownership') }}</div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label class="text-2xs text-muted-foreground">Owner Entity Type</Label>
+              <Label class="text-2xs text-muted-foreground">{{ t('inventory.templates.form.ownerType') }}</Label>
               <SegmentedControl
                 v-model="formDefaultOwnerType"
-                aria-label="Owner Entity Type"
-                :options="[{ value: 'organization', label: 'Plant Organization' }, { value: 'user', label: 'Individual Custodian' }]"
+                :aria-label="t('inventory.templates.form.ownerType')"
+                :options="[{ value: 'organization', label: t('inventory.templates.form.ownerOrganization') }, { value: 'user', label: t('inventory.templates.form.ownerUser') }]"
                 block
               />
             </div>
             <div>
-              <Label class="text-2xs text-muted-foreground">Owner Entity Name</Label>
+              <Label class="text-2xs text-muted-foreground">{{ t('inventory.templates.form.ownerName') }}</Label>
               <Input
                 v-model="formDefaultOwnerName"
-                placeholder="Heimdall Manufacturing Org"
+                :placeholder="'Heimdall Manufacturing Org'"
                 class="text-xs"
               />
             </div>
@@ -527,7 +532,7 @@ const handleSave = async () => {
         <div class="space-y-2">
           <div class="flex items-center justify-between">
             <div class="text-xs font-semibold text-foreground">
-              Fixed Specifications (Shared across all instances)
+              {{ t('inventory.templates.form.fixedSpecs') }}
             </div>
             <Button
               type="button"
@@ -537,7 +542,7 @@ const handleSave = async () => {
               class="h-7 text-xs gap-1 cursor-pointer"
             >
               <Plus class="size-3" />
-              <span>Add Spec</span>
+              <span>{{ t('inventory.templates.form.addSpec') }}</span>
             </Button>
           </div>
 
@@ -549,18 +554,19 @@ const handleSave = async () => {
             >
               <Input
                 v-model="spec.key"
-                placeholder="Key (e.g. ipRating, powerSupply)"
+                :placeholder="t('inventory.templates.form.specKey')"
                 class="flex-1 text-xs font-mono"
               />
               <Input
                 v-model="spec.value"
-                placeholder="Value (e.g. IP65, 24V DC)"
+                :placeholder="t('inventory.templates.form.specValue')"
                 class="flex-1 text-xs"
               />
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
+                :aria-label="t('inventory.templates.form.removeSpec')"
                 @click="removeSpecRow(idx)"
                 class="h-8 w-8 p-0 text-muted-foreground hover:text-destructive cursor-pointer"
               >
@@ -568,7 +574,7 @@ const handleSave = async () => {
               </Button>
             </div>
             <div v-if="dynamicSpecs.length === 0" class="text-xs text-muted-foreground italic py-2 text-center">
-              No custom specs configured yet. Click "Add Spec" above.
+              {{ t('inventory.templates.form.noSpecs') }}
             </div>
           </div>
         </div>
@@ -579,10 +585,10 @@ const handleSave = async () => {
         <div class="flex items-center justify-between">
           <div>
             <div class="text-xs font-semibold text-foreground">
-              Instance-Specific Field Schema
+              {{ t('inventory.templates.form.schemaTitle') }}
             </div>
             <p class="text-2xs text-muted-foreground">
-              Fields collected whenever an individual serialized unit is logged into stock
+              {{ t('inventory.templates.form.schemaHint') }}
             </p>
           </div>
           <Button
@@ -593,7 +599,7 @@ const handleSave = async () => {
             class="h-7 text-xs gap-1 cursor-pointer"
           >
             <Plus class="size-3" />
-            <span>Add Field</span>
+            <span>{{ t('inventory.templates.form.addField') }}</span>
           </Button>
         </div>
 
@@ -604,7 +610,7 @@ const handleSave = async () => {
             class="p-3.5 rounded-lg border border-border bg-card space-y-2.5"
           >
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-bold text-primary font-mono">Field #{{ idx + 1 }}</span>
+              <span class="text-xs font-bold text-primary font-mono">{{ t('inventory.templates.form.fieldNumber', { number: idx + 1 }) }}</span>
               <Button
                 type="button"
                 variant="ghost"
@@ -613,58 +619,58 @@ const handleSave = async () => {
                 class="h-6 px-2 text-xs text-muted-foreground hover:text-destructive cursor-pointer"
               >
                 <Trash2 class="size-3 mr-1" />
-                <span>Remove</span>
+                <span>{{ t('common.actions.remove') }}</span>
               </Button>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
-                <Label class="text-2xs text-muted-foreground">Field Key (JSON property)</Label>
+                <Label class="text-2xs text-muted-foreground">{{ t('inventory.templates.form.fieldKey') }}</Label>
                 <Input
                   v-model="field.key"
-                  placeholder="e.g. firmwareVersion"
+                  :placeholder="t('inventory.templates.form.fieldKeyPlaceholder')"
                   class="text-xs font-mono"
                 />
               </div>
               <div>
-                <Label class="text-2xs text-muted-foreground">Display Label</Label>
+                <Label class="text-2xs text-muted-foreground">{{ t('inventory.templates.form.fieldLabel') }}</Label>
                 <Input
                   v-model="field.label"
-                  placeholder="e.g. Firmware Build"
+                  :placeholder="t('inventory.templates.form.fieldLabelPlaceholder')"
                   class="text-xs"
                 />
               </div>
               <div>
-                <Label class="text-2xs text-muted-foreground">Data Type</Label>
+                <Label class="text-2xs text-muted-foreground">{{ t('inventory.templates.form.dataType') }}</Label>
                 <NativeSelect
                   v-model="field.type"
-                  aria-label="Field type"
+                  :aria-label="t('inventory.templates.form.fieldType')"
                   size="sm"
                   block
                 >
-                  <option value="string">String / Text</option>
-                  <option value="number">Number</option>
-                  <option value="boolean">Boolean (Yes/No)</option>
-                  <option value="date">Date</option>
-                  <option value="select">Dropdown Select</option>
+                  <option value="string">{{ t('inventory.templates.form.typeString') }}</option>
+                  <option value="number">{{ t('inventory.templates.form.typeNumber') }}</option>
+                  <option value="boolean">{{ t('inventory.templates.form.typeBoolean') }}</option>
+                  <option value="date">{{ t('inventory.templates.form.typeDate') }}</option>
+                  <option value="select">{{ t('inventory.templates.form.typeSelect') }}</option>
                 </NativeSelect>
               </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
               <div>
-                <Label class="text-2xs text-muted-foreground">Default Value (Optional)</Label>
+                <Label class="text-2xs text-muted-foreground">{{ t('inventory.templates.form.defaultValue') }}</Label>
                 <Input
                   v-model="field.defaultValue"
-                  placeholder="e.g. Cabinet-1 / v1.0.0"
+                  :placeholder="t('inventory.templates.form.defaultValuePlaceholder')"
                   class="text-xs"
                 />
               </div>
               <div v-if="field.type === 'select'">
-                <Label class="text-2xs text-muted-foreground">Options (Comma-separated)</Label>
+                <Label class="text-2xs text-muted-foreground">{{ t('inventory.templates.form.options') }}</Label>
                 <Input
                   v-model="field.options"
-                  placeholder="Option A, Option B, Option C"
+                  :placeholder="t('inventory.templates.form.optionsPlaceholder')"
                   class="text-xs"
                 />
               </div>
@@ -676,14 +682,14 @@ const handleSave = async () => {
                   class="rounded border-border text-primary focus:ring-primary size-4"
                 />
                 <Label :for="`req_${idx}`" class="text-xs text-foreground cursor-pointer select-none">
-                  Mandatory field during intake
+                  {{ t('inventory.templates.form.mandatory') }}
                 </Label>
               </div>
             </div>
           </div>
 
           <div v-if="schemaFields.length === 0" class="text-xs text-muted-foreground italic py-6 text-center border border-dashed border-border rounded-lg">
-            No instance-specific fields defined yet. Click "Add Field" to define properties.
+            {{ t('inventory.templates.form.noFields') }}
           </div>
         </div>
       </div>
@@ -693,7 +699,7 @@ const handleSave = async () => {
     <div class="p-4 border-t border-border bg-muted/20 flex items-center justify-between">
       <div class="text-2xs text-muted-foreground flex items-center gap-1.5">
         <Info class="size-3.5 text-primary" />
-        <span>Templates are synchronized across all connected plant terminals</span>
+        <span>{{ t('inventory.templates.form.syncNote') }}</span>
       </div>
 
       <div class="flex items-center gap-2">
@@ -704,7 +710,7 @@ const handleSave = async () => {
           @click="$emit('update:open', false)"
           class="text-xs cursor-pointer"
         >
-          Cancel
+          {{ t('common.actions.cancel') }}
         </Button>
 
         <Button
@@ -715,7 +721,7 @@ const handleSave = async () => {
           class="text-xs gap-1.5 cursor-pointer bg-primary text-primary-foreground font-semibold"
         >
           <Check class="size-3.5" />
-          <span>{{ mode === 'edit' ? 'Save Changes' : 'Create Template' }}</span>
+          <span>{{ mode === 'edit' ? t('inventory.templates.form.saveChanges') : t('inventory.templates.form.createTemplate') }}</span>
         </Button>
       </div>
     </div>
