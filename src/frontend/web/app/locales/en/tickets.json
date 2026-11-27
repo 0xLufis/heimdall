@@ -210,7 +210,15 @@
       "chooseGroup": "Choose a group",
       "chooseUser": "Choose a user",
       "chooseRole": "Choose a role",
-      "externalContact": "External contact"
+      "externalContact": "External contact",
+      "responsibleEngineerNoStation": "Responsible engineer (no station on the ticket)",
+      "responsibleEngineerNoDedication": "Responsible engineer (no dedication for the station)",
+      "responsibleEngineerNamed": "Responsible engineer: {name}",
+      "responsibleTeamNamed": "Responsible team: {name}"
+    },
+    "systemActor": {
+      "EscalationMatrix": "Escalation matrix",
+      "AutoCollisionRule": "Auto collision rule"
     }
   },
   "links": {

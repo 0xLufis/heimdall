@@ -89,7 +89,7 @@ export function sourceLabel(source: string | null | undefined): string {
 export function escalationActorLabel(actor: string | null | undefined): string {
   const value = (actor ?? '').trim()
   const system = /^System:(.+)$/i.exec(value)
-  return system ? tr('tickets.escalation.automaticActor', { source: enumLabel(system[1]) }) : value
+  return system ? tr('tickets.escalation.automaticActor', { source: mapped('tickets.escalation.systemActor', system[1], enumLabel(system[1])) }) : value
 }
 
 export const HANDOVER_HINTS: Record<HandoverMode, string> = {
@@ -384,6 +384,10 @@ export function localizedTargetLabel(kind: string | null | undefined, value: str
   if (kind === 'DedicatedEngineer' && (!text || /^responsible engineer( \(dedications\))?$/i.test(text))) {
     return tr('tickets.escalation.target.responsibleEngineer')
   }
+  if (/^responsible engineer \(no station on the ticket\)$/i.test(text)) return tr('tickets.escalation.target.responsibleEngineerNoStation')
+  if (/^responsible engineer \(no dedication for the station\)$/i.test(text)) return tr('tickets.escalation.target.responsibleEngineerNoDedication')
+  const named = /^responsible (engineer|team): (.+)$/i.exec(text)
+  if (named) return tr(named[1]!.toLowerCase() === 'team' ? 'tickets.escalation.target.responsibleTeamNamed' : 'tickets.escalation.target.responsibleEngineerNamed', { name: named[2]! })
   if (kind === 'Role') {
     const code = normalizeRole(value)
     if (isKnownRole(code) && (!text || isDefaultRoleLabel(code, text))) return localizedRoleLabel(code)
@@ -404,7 +408,7 @@ export function localizedStoredTargetLabel(text: string | null | undefined): str
   const value = text?.trim() ?? ''
   if (!value) return ''
   if (/^responsible engineer( \(dedications\))?$/i.test(value)) return tr('tickets.escalation.target.responsibleEngineer')
-  return localizedTargetLabel('Role', null, value) || value
+  return localizedTargetLabel(/^responsible engineer/i.test(value) ? 'DedicatedEngineer' : 'Role', null, value) || value
 }
 
 // ─── Structure ─────────────────────────────────────────────────────────────────

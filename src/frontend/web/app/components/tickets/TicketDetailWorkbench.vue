@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { assigneeName } from '~/utils/ticketAssignee'
 import { formatTime } from '~/utils/dateFormat'
 import { ChipGroup } from '~/components/ui/chip'
 import { ref, computed } from 'vue'
@@ -26,7 +27,7 @@ import { ANDON_STYLES, getAndonColorForStatus, getAndonPriorityStyle } from '~/u
 import type { MaintenanceTicket, PendingReason } from '~/types/maintenance'
 import TicketEscalateDialog from '~/components/escalations/TicketEscalateDialog.vue'
 import TicketResolveDialog from '~/components/tickets/TicketResolveDialog.vue'
-import { handoverLabel, levelBadge, localizedStoredTargetLabel, type TicketEscalationState } from '~/utils/escalationMatrix'
+import { escalationActorLabel, handoverLabel, levelBadge, localizedStoredTargetLabel, type TicketEscalationState } from '~/utils/escalationMatrix'
 import { shortId } from '~/utils/entityLinks'
 import TicketLinkedTasksPanel from '~/components/tickets/TicketLinkedTasksPanel.vue'
 import { statusChangeErrorMessage } from '~/utils/taskTracking'
@@ -322,7 +323,7 @@ async function onSubmitComment() {
             <p class="text-xs font-medium text-foreground truncate mt-0.5">
               {{ t('tickets.workbench.reason', { reason: ticket.escalationReason || t('tickets.workbench.defaultReason') }) }}
               <span v-if="ticket.escalatedBy" class="text-muted-foreground ml-1">
-                {{ t('tickets.workbench.by', { name: ticket.escalatedBy }) }}
+                {{ t('tickets.workbench.by', { name: escalationActorLabel(ticket.escalatedBy) }) }}
               </span>
             </p>
           </div>
@@ -373,6 +374,9 @@ async function onSubmitComment() {
             v-if="ticket.status === 'InProgress'"
             size="sm"
             variant="outline"
+            :aria-label="t('tickets.workbench.hold')"
+            :title="t('tickets.workbench.hold')"
+            data-testid="workbench-hold"
             @click="showPendingInput = !showPendingInput"
             class="border-amber-500/40 text-amber-800 dark:text-amber-400 hover:bg-amber-500/10 text-xs h-7 px-3 rounded-lg gap-1 cursor-pointer"
           >
@@ -495,11 +499,11 @@ async function onSubmitComment() {
       <div class="p-3 bg-muted/20 border border-border rounded-lg flex items-center justify-between">
         <div class="flex items-center gap-2 min-w-0">
           <div class="size-7 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-bold flex items-center justify-center shrink-0">
-            {{ ticket.assignedTechnicianName ? ticket.assignedTechnicianName.charAt(0).toUpperCase() : '?' }}
+            {{ assigneeName(ticket.assignedTechnicianName) ? assigneeName(ticket.assignedTechnicianName).charAt(0).toUpperCase() : '?' }}
           </div>
           <div class="min-w-0">
             <div class="font-bold text-foreground truncate">
-              {{ ticket.assignedTechnicianName || t('tickets.page.assignee.unassigned') }}
+              {{ assigneeName(ticket.assignedTechnicianName) || t('tickets.page.assignee.unassigned') }}
             </div>
             <div class="text-2xs text-muted-foreground">
               {{ ticket.responsibleDepartment || t('tickets.page.operationsFloor') }}

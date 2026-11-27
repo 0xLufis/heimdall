@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { assigneeName } from '~/utils/ticketAssignee'
 import { useAppI18n } from '~/composables/useAppI18n'
 import { formatDate, formatTime } from '~/utils/dateFormat'
 import { handoverLabel } from '~/utils/escalationMatrix'
@@ -792,13 +793,13 @@ const showMoreTickets = () => usesServer.value ? serverPages.loadMore() : localS
               <TableCell v-if="isColVisible('worker')" class="py-3 px-3 text-xs">
                 <div class="flex items-center gap-1.5">
                   <div class="w-5 h-5 rounded-full bg-muted text-foreground flex items-center justify-center text-2xs font-bold shrink-0">
-                    {{ (tkt.assignedTechnicianName || tkt.reservedBy || '?').charAt(0) }}
+                    {{ (assigneeName(tkt.assignedTechnicianName) || tkt.reservedBy || '?').charAt(0) }}
                   </div>
                   <div class="truncate max-w-[100px]">
                     <span class="text-foreground font-medium text-xs block truncate">
-                      {{ tkt.assignedTechnicianName || tkt.reservedBy || t('tickets.table.unassigned') }}
+                      {{ assigneeName(tkt.assignedTechnicianName) || tkt.reservedBy || t('tickets.table.unassigned') }}
                     </span>
-                    <span v-if="tkt.reservedBy && !tkt.assignedTechnicianName" class="text-2xs text-amber-600 dark:text-amber-400 font-bold block">
+                    <span v-if="tkt.reservedBy && !assigneeName(tkt.assignedTechnicianName)" class="text-2xs text-amber-600 dark:text-amber-400 font-bold block">
                       {{ t('tickets.table.reserved') }}
                     </span>
                   </div>

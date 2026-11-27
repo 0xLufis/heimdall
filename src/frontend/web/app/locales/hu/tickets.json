@@ -210,7 +210,15 @@
       "chooseGroup": "Válassz csoportot",
       "chooseUser": "Válassz felhasználót",
       "chooseRole": "Válassz szerepkört",
-      "externalContact": "Külső kapcsolattartó"
+      "externalContact": "Külső kapcsolattartó",
+      "responsibleEngineerNoStation": "Felelős mérnök (a hibajegyen nincs állomás)",
+      "responsibleEngineerNoDedication": "Felelős mérnök (az állomáshoz nincs kijelölés)",
+      "responsibleEngineerNamed": "Felelős mérnök: {name}",
+      "responsibleTeamNamed": "Felelős csapat: {name}"
+    },
+    "systemActor": {
+      "EscalationMatrix": "eszkalációs mátrix",
+      "AutoCollisionRule": "automatikus ütközési szabály"
     }
   },
   "links": {

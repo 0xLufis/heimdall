@@ -56,6 +56,7 @@ import { useRowWriteAccess } from '~/composables/useRowWriteAccess'
 import { candidatePickerItems } from '~/utils/technicianCandidates'
 import SearchableTargetCombobox, { type TargetItem } from '~/components/common/SearchableTargetCombobox.vue'
 import { useAppI18n } from '~/composables/useAppI18n'
+import { assigneeName } from '~/utils/ticketAssignee'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -1062,11 +1063,11 @@ async function handleAddComment() {
             <CardContent class="space-y-3.5 text-xs">
               <div class="flex items-center gap-3 p-3 rounded-lg bg-muted/30 border border-border">
                 <div class="size-10 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center justify-center font-bold text-sm shrink-0">
-                  {{ localTicket.assignedTechnicianName ? localTicket.assignedTechnicianName.charAt(0).toUpperCase() : '?' }}
+                  {{ assigneeName(localTicket.assignedTechnicianName) ? assigneeName(localTicket.assignedTechnicianName).charAt(0).toUpperCase() : '?' }}
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="font-bold text-foreground truncate">
-                    {{ localTicket.assignedTechnicianName || t('tickets.page.assignee.unassigned') }}
+                    {{ assigneeName(localTicket.assignedTechnicianName) || t('tickets.page.assignee.unassigned') }}
                   </div>
                   <div class="text-2xs text-muted-foreground">
                     {{ localTicket.responsibleDepartment || t('tickets.page.operationsFloor') }}

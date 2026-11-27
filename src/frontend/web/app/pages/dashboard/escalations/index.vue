@@ -9,7 +9,7 @@ import { useInitialLoad } from '~/composables/useInitialLoad'
 import { asFetchError, backendErrorMessage } from '~/utils/fetchError'
 import { timeZoneLabel } from '~/utils/timeZones'
 import {
-  countdown, durationSince, formatMinutes, handoverLabel, irregularDayHours, isAutomaticSource, levelTone, sourceLabel,
+  countdown, durationSince, formatMinutes, handoverLabel, irregularDayHours, isAutomaticSource, levelTone, localizedStoredTargetLabel, sourceLabel,
   type EscalationOverview, type TicketEscalationState
 } from '~/utils/escalationMatrix'
 import { useAppI18n } from '~/composables/useAppI18n'
@@ -162,7 +162,7 @@ const timelineMax = computed(() => Math.max(1, ...(overview.value?.timeline ?? [
                     <span v-else class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-semibold">{{ tEnum('tickets.priority', ticket.priority) }}</span>
                   </div>
                   <p v-if="ticket.stationName" class="text-xs text-muted-foreground truncate">{{ ticket.stationName }}</p>
-                  <p class="text-xs"><span class="text-muted-foreground">{{ t('escalations.overview.lanes.to') }}</span> {{ ticket.target || '—' }} · {{ handoverLabel(ticket.handover) }}</p>
+                  <p class="text-xs"><span class="text-muted-foreground">{{ t('escalations.overview.lanes.to') }}</span> {{ localizedStoredTargetLabel(ticket.target) || '—' }} · {{ handoverLabel(ticket.handover) }}</p>
                   <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted-foreground">
                     <span class="inline-flex items-center gap-1" :title="sourceLabel(ticket.source || 'Manual')">
                       <component :is="isAutomaticSource(ticket.source) ? Bot : User" class="size-3" aria-hidden="true" />{{ isAutomaticSource(ticket.source) ? t('escalations.overview.lanes.auto') : t('escalations.overview.lanes.manual') }}

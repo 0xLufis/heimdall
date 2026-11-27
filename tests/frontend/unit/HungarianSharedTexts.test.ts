@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { useAppI18n } from '~/composables/useAppI18n'
 import { HEIMDALL_ROLES, roleLabel } from '~/utils/roles'
 import { localizedRoleLabel } from '~/utils/roleDisplay'
-import { localizedStoredTargetLabel, localizedTargetLabel, targetLabel } from '~/utils/escalationMatrix'
+import { escalationActorLabel, localizedStoredTargetLabel, localizedTargetLabel, targetLabel } from '~/utils/escalationMatrix'
+import { assigneeName } from '~/utils/ticketAssignee'
 import en from '~/locales/en/common.json'
 import { mount } from '@vue/test-utils'
 import PageState from '~/components/common/PageState.vue'
@@ -131,5 +132,22 @@ describe('backend error codes follow the language', () => {
 
   it('English keeps the server sentence', () => {
     expect(fetchErrorMessage(failure(400, { code: 2013, codeName: 'ClosingNoteRequired', message: 'Required field: Issue.' }), 'x')).toBe('Required field: Issue.')
+  })
+})
+
+describe('labels the server or the mappers compose from fixed words', () => {
+  it('in Hungarian', () => {
+    useAppI18n().setLocale('hu')
+    expect(localizedTargetLabel('DedicatedEngineer', null, 'Responsible engineer: Ada Ampere (Demo)')).toBe('Felelős mérnök: Ada Ampere (Demo)')
+    expect(localizedStoredTargetLabel('Responsible engineer (no station on the ticket)')).toBe('Felelős mérnök (a hibajegyen nincs állomás)')
+    expect(localizedStoredTargetLabel('Responsible team: Laser crew')).toBe('Felelős csapat: Laser crew')
+    expect(escalationActorLabel('System:EscalationMatrix')).toBe('automatikus, eszkalációs mátrix')
+    expect(escalationActorLabel('Hugo Hertz (Demo)')).toBe('Hugo Hertz (Demo)')
+  })
+
+  it('the mappers\' "Unassigned" is no person', () => {
+    expect(assigneeName('Unassigned')).toBe('')
+    expect(assigneeName(' Ada Ampere ')).toBe('Ada Ampere')
+    expect(assigneeName(null)).toBe('')
   })
 })

@@ -18,7 +18,7 @@ import { useConfirmDialog } from '~/composables/useConfirmDialog'
 import { asFetchError, backendErrorMessage } from '~/utils/fetchError'
 import {
   MAX_CHANGE_NOTE_LENGTH, MAX_LEVELS,
-  addLevel, cloneMatrix, diffMatrices, formatMinutes, handoverLabel, levelTone, matricesEqual, normalizeMatrix, rowLabel, validateMatrix,
+  addLevel, cloneMatrix, diffMatrices, formatMinutes, handoverLabel, levelTone, localizedStoredTargetLabel, localizedTargetLabel, matricesEqual, normalizeMatrix, rowLabel, validateMatrix,
   type EscalationDirectory, type EscalationMatrix, type MatrixIssue, type MatrixResponse, type TicketEscalationState
 } from '~/utils/escalationMatrix'
 import { useAppI18n } from '~/composables/useAppI18n'
@@ -302,7 +302,7 @@ const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? formatTime(doc.v
             {{ t('escalations.matrix.preview.row') }} <strong>{{ rowLabel(preview.rowKey) }}</strong>:
             <template v-if="preview.level > 0">{{ t('escalations.matrix.preview.nowAt') }} <strong>L{{ preview.level }} {{ preview.levelName }}</strong></template>
             <template v-else>{{ t('escalations.matrix.preview.notEscalated') }}</template>
-            <template v-if="preview.nextLevel"> · {{ t('escalations.matrix.preview.next') }} <strong>L{{ preview.nextLevel }}</strong> {{ t('escalations.matrix.preview.afterTo', { duration: formatMinutes(preview.ladder[preview.nextLevel - 1]?.thresholdMinutes ?? 0), target: preview.nextTarget }) }}</template>
+            <template v-if="preview.nextLevel"> · {{ t('escalations.matrix.preview.next') }} <strong>L{{ preview.nextLevel }}</strong> {{ t('escalations.matrix.preview.afterTo', { duration: formatMinutes(preview.ladder[preview.nextLevel - 1]?.thresholdMinutes ?? 0), target: localizedStoredTargetLabel(preview.nextTarget) }) }}</template>
             <template v-else-if="preview.level > 0"> · {{ t('escalations.matrix.preview.topOfRow') }}</template>
           </p>
           <EscalationLadder :steps="previewSteps" :created-at="previewCreatedAt" :now="previewNow" :label="t('escalations.matrix.preview.ladder')" />
@@ -310,7 +310,7 @@ const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? formatTime(doc.v
             <li v-for="s in preview.ladder.filter(x => x.enabled)" :key="s.levelId" class="rounded-lg border border-border p-2 text-xs" :class="s.current ? 'outline-2 outline-foreground' : ''">
               <span class="flex items-center gap-1.5 font-semibold"><span class="rounded-full border px-1.5 text-xs" :class="levelTone(s.level)">L{{ s.level }}</span>{{ s.name }}</span>
               <span class="block text-muted-foreground">{{ t('escalations.matrix.preview.stepAfter', { duration: formatMinutes(s.thresholdMinutes), handover: handoverLabel(s.handover) }) }}</span>
-              <span class="block truncate">{{ s.targetLabel }}</span>
+              <span class="block truncate">{{ localizedTargetLabel(s.targetKind, s.targetValue, s.targetLabel) }}</span>
               <span v-if="s.recipients.length" class="block truncate text-muted-foreground">{{ s.recipients.map(r => r.name).join(', ') }}</span>
             </li>
           </ul>

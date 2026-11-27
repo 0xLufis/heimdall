@@ -10,6 +10,7 @@
 
 import { ticketStatus } from './stationStatus'
 import { currentAppLocale, enumText, hasMessage, translate, type MessageKey } from '~/composables/useAppI18n'
+import { escalationActorLabel } from './escalationMatrix'
 
 /** A message in the current language. */
 const tr = (key: MessageKey, params?: Record<string, string | number>) => translate(currentAppLocale(), key, params)
@@ -121,7 +122,7 @@ export interface TimelineTicket<C extends TimelineComment = TimelineComment> {
 export function ticketTimeline<C extends TimelineComment>(ticket: TimelineTicket<C>): Array<TicketTimelineEntry<C>> {
   const entries: Array<TicketTimelineEntry<C>> = []
   const event = (id: string, at: string | null | undefined, title: string, by?: string | null, detail?: string | null) => {
-    if (at && Number.isFinite(Date.parse(at))) entries.push({ kind: 'event', id, at, title, by: by || null, detail: detail || null })
+    if (at && Number.isFinite(Date.parse(at))) entries.push({ kind: 'event', id, at, title, by: by ? escalationActorLabel(by) : null, detail: detail || null })
   }
   event('created', ticket.createdAt, tr('tickets.history.reported'), ticket.reportedByUserName)
   event('started', ticket.startedAt, tr('tickets.history.workStarted'))

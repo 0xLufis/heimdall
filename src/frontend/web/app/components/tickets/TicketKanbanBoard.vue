@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { assigneeName } from '~/utils/ticketAssignee'
 import { useAppI18n } from '~/composables/useAppI18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useTicketPages } from '~/composables/useTicketPages'
@@ -645,9 +646,9 @@ function confirmDeescalate() {
             <div class="p-3.5 pt-2 border-t border-border/80 flex items-center justify-between gap-2 bg-muted/10">
               <div class="flex items-center gap-1.5 text-2xs text-muted-foreground truncate">
                 <div class="size-4 rounded-full bg-muted flex items-center justify-center text-xs font-bold text-foreground shrink-0">
-                  {{ ticket.assignedTechnicianName ? ticket.assignedTechnicianName.charAt(0) : '?' }}
+                  {{ assigneeName(ticket.assignedTechnicianName) ? assigneeName(ticket.assignedTechnicianName).charAt(0) : '?' }}
                 </div>
-                <span class="truncate font-medium">{{ ticket.assignedTechnicianName || t('tickets.kanban.unassigned') }}</span>
+                <span class="truncate font-medium">{{ assigneeName(ticket.assignedTechnicianName) || t('tickets.kanban.unassigned') }}</span>
               </div>
 
               <div v-if="!cardReadOnly(ticket)" class="flex items-center gap-1" data-testid="kanban-card-actions">
