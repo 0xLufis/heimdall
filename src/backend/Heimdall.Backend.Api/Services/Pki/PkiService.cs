@@ -36,8 +36,8 @@ public class PkiService
     /// <summary>
     /// Host names of the platform (the MQTT broker agents connect to, the backend, the web app), comma-separated. A tenant
     /// cannot get a computer certificate for them (review sweep-08: agents accept a Heimdall-issued certificate for the
-    /// broker's host name as the broker). The host of <see cref="PublicUrlConfigKey"/> and a non-loopback
-    /// <c>MQTT_BROKER_HOST</c> are reserved as well.
+    /// broker's host name as the broker). The host of <see cref="PublicUrlConfigKey"/>, a non-loopback
+    /// <c>MQTT_BROKER_HOST</c> and the broker's TLS host names (<c>MQTT_TLS_HOSTNAMES</c>) are reserved as well.
     /// </summary>
     public const string PlatformHostnamesConfigKey = "HEIMDALL_PLATFORM_HOSTNAMES";
 
@@ -64,6 +64,12 @@ public class PkiService
         var names = new List<string>();
         names.AddRange((configuration?[PlatformHostnamesConfigKey] ?? string.Empty).Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         if (Uri.TryCreate(configuration?[PublicUrlConfigKey], UriKind.Absolute, out var publicUrl)) names.Add(publicUrl.Host);
+        // The names in the embedded broker's TLS certificate (MQTT_TLS_HOSTNAMES / Mqtt:TlsHostNames): agents accept a Heimdall
+        // CA certificate for them as their broker.
+        foreach (var key in new[] { "MQTT_TLS_HOSTNAMES", "Mqtt:TlsHostNames" })
+        {
+            names.AddRange((configuration?[key] ?? string.Empty).Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
         foreach (var key in new[] { "MQTT_BROKER_HOST", "Mqtt:BrokerHost" })
         {
             string? host = configuration?[key]?.Trim();
@@ -646,6 +652,102 @@ public class PkiService
         var row = await db2.ClientCertificates.AsNoTracking().FirstAsync(c => c.Id == issued.Record.Id);
         return X509Certificate2.CreateFromPem(row.RawPem!, row.PrivateKeyPem!);
     }
+
+    /// <summary>Profile name of the embedded MQTT broker's TLS server certificate.</summary>
+    public const string MqttBrokerProfile = "Heimdall-Mqtt-Broker";
+
+    /// <summary>A broker certificate is replaced this long before it expires.</summary>
+    public static readonly TimeSpan MqttBrokerRenewBefore = TimeSpan.FromDays(30);
+
+    private const int MqttBrokerValidityDays = 365;
+
+    /// <summary>
+    /// The embedded MQTT broker's TLS server certificate (with key) for <paramref name="hostNames"/>: serverAuth only, issued
+    /// by the active Heimdall CA, kept in <c>client_certificates</c> under <see cref="MqttBrokerProfile"/> with its key
+    /// encrypted at rest, reissued when the host names change, the issuing CA is no longer the active one, or it expires
+    /// within <see cref="MqttBrokerRenewBefore"/>. Never creates a CA: without an active Heimdall CA it throws
+    /// <see cref="InvalidOperationException"/> (create or complete one under PKI first). Agents accept it because their trust
+    /// bundle marks the Heimdall CA; the host names must be reserved platform host names, so no tenant gets a certificate
+    /// for them (<see cref="PlatformHostnames"/>).
+    /// </summary>
+    public async Task<X509Certificate2> GetOrCreateMqttBrokerCertificateAsync(IReadOnlyCollection<string> hostNames)
+    {
+        var names = hostNames.Select(NormalizeHostname).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        if (names.Count == 0) throw new ArgumentException("The broker certificate needs at least one host name.");
+        var invalid = names.FirstOrDefault(n => !HostNames.IsDnsName(n) && !IpAddressLiteral.IsValid(n));
+        if (invalid != null) throw new ArgumentException($"'{invalid}' is not a host name or IP address.");
+
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var caRow = await ActiveHeimdallCaRow(db)
+            ?? throw new InvalidOperationException("No active Heimdall CA: create or complete one under PKI before agents can connect over TLS.");
+        var renewAfter = DateTimeOffset.UtcNow.Add(MqttBrokerRenewBefore);
+        var candidates = await db.ClientCertificates.AsNoTracking().IgnoreQueryFilters()
+            .Where(c => c.ProfileName == MqttBrokerProfile && c.OrganizationId == null && c.ClientPcId == null
+                && c.Status == "Active" && c.PrivateKeyPem != null && c.RawPem != null && c.ValidTo > renewAfter)
+            .OrderByDescending(c => c.CreatedAt)
+            .ToListAsync();
+        using (var activeCa = X509Certificate2.CreateFromPem(caRow.RawPem!))
+        {
+            foreach (var candidate in candidates)
+            {
+                var existing = X509Certificate2.CreateFromPem(candidate.RawPem!, candidate.PrivateKeyPem!);
+                var existingNames = CertificateIdentity.FromCertificate(existing).DnsNames.Select(NormalizeHostname)
+                    .Concat(IpSans(existing)).Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal);
+                if (existingNames.SequenceEqual(names, StringComparer.Ordinal) && existing.IssuerName.RawData.AsSpan().SequenceEqual(activeCa.SubjectName.RawData))
+                    return existing;
+                existing.Dispose();
+            }
+        }
+
+        using var issuer = LoadWithKey(caRow);
+        using var key = RSA.Create(2048);
+        var request = new CertificateRequest(new X500DistinguishedName("CN=" + names[0]), key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var san = new SubjectAlternativeNameBuilder();
+        foreach (var name in names)
+        {
+            if (System.Net.IPAddress.TryParse(name, out var address)) san.AddIpAddress(address);
+            else san.AddDnsName(name);
+        }
+        request.CertificateExtensions.Add(san.Build());
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, true));
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") }, false)); // serverAuth
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+        request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(issuer, true, false));
+        foreach (var extension in CertificateRevocationService.DistributionExtensions(_publicBaseUrl, issuer.Thumbprint))
+        {
+            request.CertificateExtensions.Add(extension);
+        }
+
+        var notAfter = DateTimeOffset.UtcNow.AddDays(MqttBrokerValidityDays);
+        var issuerNotAfter = new DateTimeOffset(issuer.NotAfter.ToUniversalTime());
+        if (notAfter > issuerNotAfter) notAfter = issuerNotAfter;
+        var serial = RandomNumberGenerator.GetBytes(16);
+        serial[0] &= 0x7F;
+        using var cert = request.Create(issuer, DateTimeOffset.UtcNow.AddMinutes(-5), notAfter, serial);
+        db.ClientCertificates.Add(new ClientCertificateRecord
+        {
+            Id = Guid.NewGuid(),
+            CommonName = names[0],
+            Thumbprint = cert.Thumbprint,
+            ValidFrom = cert.NotBefore.ToUniversalTime(),
+            ValidTo = cert.NotAfter.ToUniversalTime(),
+            Status = "Active",
+            Issuer = cert.Issuer,
+            SerialNumber = cert.SerialNumber,
+            KeyAlgorithm = "RSA-2048",
+            ProfileName = MqttBrokerProfile,
+            RawPem = cert.ExportCertificatePem(),
+            PrivateKeyPem = key.ExportPkcs8PrivateKeyPem(),
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+        _logger.LogInformation("Issued the MQTT broker certificate for {HostNames} ({Thumbprint}) from {Issuer}", string.Join(", ", names), cert.Thumbprint, issuer.Subject);
+        return cert.CopyWithPrivateKey(key);
+    }
+
+    private static IEnumerable<string> IpSans(X509Certificate2 certificate) =>
+        certificate.Extensions.OfType<X509SubjectAlternativeNameExtension>().SelectMany(e => e.EnumerateIPAddresses()).Select(a => a.ToString());
 
     /// <summary>Certificates of the chain from <paramref name="leaf"/> up to its trust anchor, as PEM (leaf first).</summary>
     public async Task<string> BuildChainPemAsync(X509Certificate2 leaf)

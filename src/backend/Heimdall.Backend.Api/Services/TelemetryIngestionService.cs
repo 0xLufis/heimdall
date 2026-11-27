@@ -42,6 +42,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     private readonly UnassignedClientPcGate _autoRegistration;
     private readonly ClientPcMetrics.IClientPcMetricsSink? _clientPcMetrics;
     private readonly StationSourceRegistry _sourceRegistry;
+    private readonly Mqtt.IMqttBrokerService? _broker;
 
     public TelemetryIngestionService(
         ILogger<TelemetryIngestionService> logger,
@@ -56,8 +57,10 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         IEnumerable<IStationTelemetrySink>? stationSinks = null,
         UnassignedClientPcGate? autoRegistration = null,
         ClientPcMetrics.IClientPcMetricsSink? clientPcMetrics = null,
-        StationSourceRegistry? sourceRegistry = null)
+        StationSourceRegistry? sourceRegistry = null,
+        Mqtt.IMqttBrokerService? broker = null)
     {
+        _broker = broker;
         _clientPcMetrics = clientPcMetrics;
         _sourceRegistry = sourceRegistry ?? StationSourceRegistry.Shared;
         _logger = logger;
@@ -74,11 +77,22 @@ public class TelemetryIngestionService : ITelemetryIngestionService
             Microsoft.Extensions.Logging.Abstractions.NullLogger<UnassignedClientPcGate>.Instance);
     }
 
+    /// <summary>
+    /// Whether the caller of an ingestion call is an authenticated agent: it presented the shared agent key, or the message
+    /// arrived through the embedded broker, which authenticated the publishing connection itself (device certificate or
+    /// shared key) and vouches with its per-process secret (<see cref="Mqtt.IMqttBrokerService.InternalClientPassword"/>). An
+    /// agent with a device certificate need not hold the shared key.
+    /// </summary>
     public bool ValidateCallerAuthentication(string? callerAuthKey)
-        => Heimdall.Backend.Api.Security.AgentKeyPolicy.IsAccepted(
+        => IsEmbeddedBrokerAttestation(callerAuthKey) || Heimdall.Backend.Api.Security.AgentKeyPolicy.IsAccepted(
             _configuration[Heimdall.Contracts.Security.AgentCredentials.KeyEnvironmentVariable],
             callerAuthKey,
             Heimdall.Backend.Api.Security.HostEnvironmentSecurityExtensions.IsDevelopmentOrTest(_environment));
+
+    private bool IsEmbeddedBrokerAttestation(string? callerAuthKey) =>
+        !string.IsNullOrEmpty(callerAuthKey) && _broker?.InternalClientPassword is { Length: > 0 } attestation
+        && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+            System.Text.Encoding.UTF8.GetBytes(callerAuthKey), System.Text.Encoding.UTF8.GetBytes(attestation));
 
     public async Task<SystemInfoResponse> ProcessSystemInfoAsync(SystemInfoRequest request, string? callerAuthKey = null, DateTimeOffset? receivedAt = null,
         Func<SystemInfoResponse, Task<bool>>? deliverCommands = null, CancellationToken cancellationToken = default)

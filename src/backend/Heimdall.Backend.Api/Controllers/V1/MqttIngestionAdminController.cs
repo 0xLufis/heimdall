@@ -19,17 +19,30 @@ public class MqttIngestionAdminController : ControllerBase
 {
     private readonly IMqttIngestionService _ingestion;
     private readonly Heimdall.Backend.Api.Security.RateLimiting.RateLimitMonitor? _rateLimits;
+    private readonly IMqttBrokerService? _broker;
+    private readonly IMqttDeviceAuthenticator? _deviceAuthenticator;
 
-    public MqttIngestionAdminController(IMqttIngestionService ingestion, Heimdall.Backend.Api.Security.RateLimiting.RateLimitMonitor? rateLimits = null)
+    public MqttIngestionAdminController(IMqttIngestionService ingestion, Heimdall.Backend.Api.Security.RateLimiting.RateLimitMonitor? rateLimits = null,
+        IMqttBrokerService? broker = null, IMqttDeviceAuthenticator? deviceAuthenticator = null)
     {
         _ingestion = ingestion;
         _rateLimits = rateLimits;
+        _broker = broker;
+        _deviceAuthenticator = deviceAuthenticator;
     }
 
+    /// <summary>Ingestion state, plus the broker's device authentication (fleet migration from the shared agent key to device certificates).</summary>
     [HttpGet]
-    public ActionResult Get()
+    public async Task<ActionResult> Get(CancellationToken cancellationToken)
     {
         var stats = _ingestion.GetIngestionStats();
+        var auth = _broker?.IsRunning == true ? _broker.DeviceAuthenticationStatus : null;
+        MqttDevicePinCounts? pins = null;
+        if (auth != null && _deviceAuthenticator != null)
+        {
+            try { pins = await _deviceAuthenticator.CountAsync(cancellationToken); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { pins = null; }
+        }
         return Ok(new
         {
             connected = _ingestion.IsConnected,
@@ -48,6 +61,22 @@ public class MqttIngestionAdminController : ControllerBase
             pendingBytes = stats?.PendingBytes,
             lastQueueDelayMs = stats?.LastQueueDelay.TotalMilliseconds,
             maxQueueDelayMs = stats?.MaxQueueDelay.TotalMilliseconds,
+            // Null with an external broker. sharedKeyDevicesRecent: client PCs online in the last recentDays days that never
+            // connected with a device certificate; switch to CertificateOnly once it is 0.
+            deviceAuthentication = auth == null ? null : new
+            {
+                mode = auth.Mode.ToString(),
+                tlsListening = auth.TlsListening,
+                tlsPort = auth.TlsPort,
+                certificateSessions = auth.CertificateSessions,
+                sharedKeySessions = auth.SharedKeySessions,
+                sharedKeyDevicesSinceStart = auth.SharedKeyDevicesSinceStart,
+                pinnedDevices = pins?.PinnedDevices,
+                sharedKeyDevicesRecent = pins?.UnpinnedRecentDevices,
+                recentDays = pins?.RecentDays,
+                refusedConnections = auth.RefusedConnections,
+                failedTlsHandshakes = auth.FailedTlsHandshakes,
+            },
         });
     }
 }

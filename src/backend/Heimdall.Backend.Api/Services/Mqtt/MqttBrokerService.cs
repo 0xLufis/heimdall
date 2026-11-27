@@ -1,7 +1,11 @@
 namespace Heimdall.Backend.Api.Services.Mqtt;
 
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,15 +27,28 @@ public class MqttBrokerService : IMqttBrokerService
     private readonly MqttOptions _options;
     private readonly IConfiguration _configuration;
     private readonly IHostEnvironment _environment;
+    private readonly IMqttDeviceAuthenticator? _deviceAuthenticator;
+    private readonly MqttDeviceAuthenticationSettings _deviceAuthentication;
 
     private MqttServer? _server;
     private PacketSizeLimitedTcpServerAdapter? _tcpAdapter;
+    private PacketSizeLimitedTcpServerAdapter? _tlsAdapter;
+
+    /// <summary>How long a client has for the TLS handshake on the TLS listener.</summary>
+    public static readonly TimeSpan TlsHandshakeTimeout = TimeSpan.FromSeconds(10);
+
+    // Credential of every admitted agent session (by client id), for the migration status.
+    private readonly ConcurrentDictionary<string, (MqttDeviceCredential Credential, string Device)> _sessionCredentials = new(StringComparer.Ordinal);
+    // Devices that connected with the shared key since start (bounded: the status reports the count, not the list).
+    private readonly ConcurrentDictionary<string, byte> _sharedKeyDevices = new(StringComparer.Ordinal);
+    private const int MaxTrackedSharedKeyDevices = 100_000;
+    private long _refusedConnections;
 
     /// <summary>Packet limit of the backend's own client: the MQTT protocol maximum (256 MiB).</summary>
     public const int BackendMaxPacketSize = 268_435_455;
 
     /// <summary>Connections closed since start because a packet exceeded <see cref="MqttOptions.MaxPacketSizeBytes"/>.</summary>
-    public long OversizedPackets => _tcpAdapter?.OversizedPackets ?? 0;
+    public long OversizedPackets => (_tcpAdapter?.OversizedPackets ?? 0) + (_tlsAdapter?.OversizedPackets ?? 0);
     private int _connectedClients;
     private long _refusedPublishes;
     private long _refusedSubscriptions;
@@ -55,16 +72,23 @@ public class MqttBrokerService : IMqttBrokerService
     public int Port => _options.EmbeddedBrokerPort;
     public int ConnectedClientsCount => _connectedClients;
 
+    /// <param name="deviceAuthenticator">
+    /// PKI and pin store of the device authentication; without it (tests of other broker features) the TLS listener stays
+    /// off and no device counts as pinned.
+    /// </param>
     public MqttBrokerService(
         ILogger<MqttBrokerService> logger,
         IOptions<MqttOptions> options,
         IConfiguration configuration,
-        IHostEnvironment environment)
+        IHostEnvironment environment,
+        IMqttDeviceAuthenticator? deviceAuthenticator = null)
     {
         _logger = logger;
         _options = options.Value;
         _configuration = configuration;
         _environment = environment;
+        _deviceAuthenticator = deviceAuthenticator;
+        _deviceAuthentication = MqttDeviceAuthenticationSettings.Resolve(_options, configuration);
 
         // Allow environment variable overrides
         if (!string.IsNullOrEmpty(_configuration["MQTT_EMBEDDED_BROKER"]))
@@ -117,7 +141,20 @@ public class MqttBrokerService : IMqttBrokerService
 
             // MQTTnet's server has no maximum packet size: the adapter enforces it on the read side.
             _tcpAdapter = new PacketSizeLimitedTcpServerAdapter(_options.MaxPacketSizeBytes, _logger);
-            _server = serverFactory.CreateMqttServer(serverOptions, new IMqttServerAdapter[] { _tcpAdapter });
+            var adapters = new List<IMqttServerAdapter> { _tcpAdapter };
+            if (_deviceAuthenticator is { } authenticator && _deviceAuthentication.TlsPort > 0)
+            {
+                // The server certificate is fetched per handshake (cached, renewed); a missing Heimdall CA fails handshakes, not the start.
+                _tlsAdapter = new PacketSizeLimitedTcpServerAdapter(_options.MaxPacketSizeBytes, _logger, new MqttTlsListenerOptions(
+                    _deviceAuthentication.TlsPort,
+                    authenticator.GetServerCertificateAsync,
+                    authenticator.RefreshTrustAsync,
+                    ValidateClientCertificate,
+                    TlsHandshakeTimeout));
+                adapters.Add(_tlsAdapter);
+                await authenticator.LoadPinsAsync(cancellationToken);
+            }
+            _server = serverFactory.CreateMqttServer(serverOptions, adapters);
 
             _server.ClientConnectedAsync += OnClientConnectedAsync;
             _server.ClientDisconnectedAsync += OnClientDisconnectedAsync;
@@ -140,6 +177,7 @@ public class MqttBrokerService : IMqttBrokerService
             await _server.StartAsync();
             _logger.LogInformation("Heimdall Embedded MQTT Broker started on port {Port} (TCP, packets up to {MaxPacket} bytes)",
                 _options.EmbeddedBrokerPort, _options.MaxPacketSizeBytes);
+            LogDeviceAuthenticationAtStart();
         }
         catch (Exception ex)
         {
@@ -158,14 +196,17 @@ public class MqttBrokerService : IMqttBrokerService
     private Task OnClientDisconnectedAsync(ClientDisconnectedEventArgs args)
     {
         Interlocked.Decrement(ref _connectedClients);
+        _sessionCredentials.TryRemove(args.ClientId, out _);
         _logger.LogInformation("MQTT Client disconnected: {ClientId} (Type: {Type})", args.ClientId, args.DisconnectType);
         return Task.CompletedTask;
     }
 
-    private Task OnValidatingConnectionAsync(ValidatingConnectionEventArgs args)
+    private async Task OnValidatingConnectionAsync(ValidatingConnectionEventArgs args)
     {
-        // The backend's ingestion client: only with the per-process secret, never with the agent key.
-        if (string.Equals(args.UserName, MqttUserNames.BackendUserName, StringComparison.Ordinal))
+        var listener = _tlsAdapter?.Owns(args.ChannelAdapter) == true ? MqttListenerKind.Tls : MqttListenerKind.Plain;
+
+        // The backend's ingestion client: only on the plain listener with the per-process secret, never with the agent key.
+        if (string.Equals(args.UserName, MqttUserNames.BackendUserName, StringComparison.Ordinal) && listener == MqttListenerKind.Plain)
         {
             if (!string.IsNullOrEmpty(args.Password) && FixedTimeEquals(args.Password, _internalClientPassword))
             {
@@ -179,48 +220,164 @@ public class MqttBrokerService : IMqttBrokerService
                 _logger.LogWarning("Rejecting MQTT connection from ClientId={ClientId}: '{User}' is reserved for the backend's own client.",
                     args.ClientId, MqttUserNames.BackendUserName);
                 args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.BadUserNameOrPassword;
+                Interlocked.Increment(ref _refusedConnections);
             }
-            return Task.CompletedTask;
+            return;
         }
 
-        var decision = AgentKeyPolicy.Decide(
-            _configuration[AgentCredentials.KeyEnvironmentVariable], args.Password, _environment.IsDevelopmentOrTest());
-
-        switch (decision)
+        MqttDeviceAuthenticationDecision decision;
+        string? thumbprint = null;
+        try
         {
-            case AgentKeyDecision.Accepted:
-            case AgentKeyDecision.AcceptedDevelopmentBypass:
-                break;
-            case AgentKeyDecision.RejectedNoKeyConfigured:
-                _logger.LogWarning("Rejecting MQTT connection from ClientId={ClientId}: HEIMDALL_AGENT_KEY is not configured.", args.ClientId);
-                args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.NotAuthorized;
-                return Task.CompletedTask;
-            default:
-                _logger.LogWarning("Rejecting unauthorized MQTT connection from ClientId={ClientId}", args.ClientId);
-                args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.BadUserNameOrPassword;
-                return Task.CompletedTask;
-        }
+            MqttDeviceCertificateCheck? certificate = null;
+            var keyDecision = AgentKeyDecision.RejectedBadCredentials;
+            var pinned = false;
+            if (listener == MqttListenerKind.Tls)
+            {
+                using var clientCertificate = args.ClientCertificate is { } presented ? X509CertificateLoader.LoadCertificate(presented.RawData) : null;
+                thumbprint = clientCertificate?.Thumbprint;
+                certificate = clientCertificate == null || _deviceAuthenticator == null
+                    ? null
+                    : await _deviceAuthenticator.CheckCertificateAsync(clientCertificate);
+            }
+            else
+            {
+                keyDecision = AgentKeyPolicy.Decide(_configuration[AgentCredentials.KeyEnvironmentVariable], args.Password, _environment.IsDevelopmentOrTest());
+                if (_deviceAuthentication.Mode == MqttDeviceAuthenticationMode.CertificateOrSharedKey && _deviceAuthenticator != null
+                    && MqttUserNames.TryParseAgentUserName(args.UserName, out var named) && keyDecision is AgentKeyDecision.Accepted or AgentKeyDecision.AcceptedDevelopmentBypass)
+                {
+                    pinned = await _deviceAuthenticator.IsPinnedAsync(named);
+                }
+            }
 
-        // Bind the connection to the device it names; the topic ACL holds it to that device's topics.
-        if (MqttUserNames.TryParseAgentUserName(args.UserName, out var machineIdentifier))
+            decision = MqttDeviceAuthenticationPolicy.Decide(new MqttDeviceAuthenticationRequest(
+                _deviceAuthentication.Mode, listener, args.UserName, keyDecision, certificate, pinned, _options.RequireAgentIdentity));
+            if (decision.Admitted && decision.Credential == MqttDeviceCredential.Certificate && thumbprint != null)
+            {
+                await _deviceAuthenticator!.PinAsync(decision.Identity!.MachineTopicId!, thumbprint);
+                await DisconnectSharedKeySessionsAsync(decision.Identity!.MachineTopicId!);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            args.SessionItems[MqttClientIdentity.SessionItemKey] = MqttClientIdentity.ForAgent(machineIdentifier);
-            args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.Success;
-            return Task.CompletedTask;
+            // The certificate registry or the pins could not be read: refuse (fail closed); the agent retries.
+            _logger.LogError(ex, "Rejecting MQTT connection from ClientId={ClientId}: device authentication is unavailable", args.ClientId);
+            args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.ServerUnavailable;
+            Interlocked.Increment(ref _refusedConnections);
+            return;
         }
 
-        if (!_options.RequireAgentIdentity)
+        if (!decision.Admitted)
         {
-            args.SessionItems[MqttClientIdentity.SessionItemKey] = MqttClientIdentity.Legacy;
-            args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.Success;
-            return Task.CompletedTask;
+            _logger.LogWarning("Rejecting MQTT connection from ClientId={ClientId} on the {Listener} listener: {Reason}",
+                args.ClientId, listener, decision.Reason);
+            args.ReasonCode = decision.ReasonCode;
+            Interlocked.Increment(ref _refusedConnections);
+            return;
         }
 
-        _logger.LogWarning("Rejecting MQTT connection from ClientId={ClientId}: the user name must be '{Prefix}<machineIdentifier>' " +
-                           "(agent older than the topic ACL: upgrade it, or set MQTT_REQUIRE_AGENT_IDENTITY=false for the upgrade window)",
-            args.ClientId, MqttUserNames.AgentUserNamePrefix);
-        args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.NotAuthorized;
-        return Task.CompletedTask;
+        args.SessionItems[MqttClientIdentity.SessionItemKey] = decision.Identity!;
+        args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.Success;
+        if (decision.Credential is { } credential) _sessionCredentials[args.ClientId] = (credential, decision.Identity!.MachineTopicId!);
+        if (decision.Credential == MqttDeviceCredential.SharedKey)
+        {
+            if (_sharedKeyDevices.Count < MaxTrackedSharedKeyDevices) _sharedKeyDevices.TryAdd(decision.Identity!.MachineTopicId!, 0);
+            _logger.LogWarning("MQTT ClientId={ClientId}: {Warning}", args.ClientId, decision.Reason);
+        }
+        else if (decision.Identity!.Kind == MqttClientKind.LegacyAgent)
+        {
+            _logger.LogWarning("MQTT ClientId={ClientId}: {Warning}", args.ClientId, decision.Reason);
+        }
+    }
+
+    /// <summary>
+    /// Ends the shared-key sessions of a device that has just connected with its certificate: whoever held one is not
+    /// necessarily the device, and the pin refuses them from now on.
+    /// </summary>
+    private async Task DisconnectSharedKeySessionsAsync(string machineTopicId)
+    {
+        var stale = _sessionCredentials.Where(s => s.Value.Credential == MqttDeviceCredential.SharedKey && string.Equals(s.Value.Device, machineTopicId, StringComparison.Ordinal))
+            .Select(s => s.Key).ToHashSet(StringComparer.Ordinal);
+        if (stale.Count == 0 || _server == null) return;
+        foreach (var client in await _server.GetClientsAsync())
+        {
+            if (!stale.Contains(client.Id)) continue;
+            _logger.LogWarning("MQTT: closing shared-key session {ClientId} of device {Device}, which now connects with its device certificate", client.Id, machineTopicId);
+            await client.DisconnectAsync(new MqttServerClientDisconnectOptions { ReasonCode = MQTTnet.Protocol.MqttDisconnectReasonCode.NotAuthorized });
+        }
+    }
+
+    /// <summary>The TLS handshake's check of a client certificate (cached trust store); the full check follows at CONNECT.</summary>
+    private bool ValidateClientCertificate(X509Certificate2 certificate, IReadOnlyList<X509Certificate2> intermediates)
+    {
+        if (_deviceAuthenticator == null) return false;
+        if (_deviceAuthenticator.IsTrustedClientCertificate(certificate, intermediates, out var reason)) return true;
+        _logger.LogWarning("MQTT TLS client certificate {Subject} ({Thumbprint}) refused: {Reason}", certificate.Subject, certificate.Thumbprint, reason);
+        return false;
+    }
+
+    /// <summary>The device-authentication state for the admin status endpoint.</summary>
+    public MqttDeviceAuthenticationStatus DeviceAuthenticationStatus => new(
+        _deviceAuthentication.Mode,
+        _tlsAdapter != null && IsRunning,
+        _tlsAdapter?.Port ?? _deviceAuthentication.TlsPort,
+        _sessionCredentials.Values.Count(c => c.Credential == MqttDeviceCredential.Certificate),
+        _sessionCredentials.Values.Count(c => c.Credential == MqttDeviceCredential.SharedKey),
+        _sharedKeyDevices.Count,
+        Interlocked.Read(ref _refusedConnections),
+        _tlsAdapter?.FailedHandshakes ?? 0);
+
+    /// <summary>The port the TLS listener is bound to (after start), or 0 when it is off.</summary>
+    public int TlsPort => _tlsAdapter?.Port ?? 0;
+
+    private void LogDeviceAuthenticationAtStart()
+    {
+        if (_tlsAdapter != null)
+        {
+            _logger.LogInformation("MQTT TLS listener on port {Port}: device certificates of the Heimdall CA (host names {HostNames}{Source})",
+                _deviceAuthentication.TlsPort, string.Join(", ", _deviceAuthentication.TlsHostNames),
+                _deviceAuthentication.TlsCertificatePath != null ? $", server certificate from {_deviceAuthentication.TlsCertificatePath}" : string.Empty);
+            if (_deviceAuthentication.TlsCertificatePath == null && !_deviceAuthentication.TlsHostNamesConfigured && !_environment.IsDevelopmentOrTest())
+            {
+                _logger.LogWarning("MQTT_TLS_HOSTNAMES is not set: the broker certificate names only {HostNames}; agents that dial another host name refuse it. Set MQTT_TLS_HOSTNAMES to the names agents use.",
+                    string.Join(", ", _deviceAuthentication.TlsHostNames));
+            }
+        }
+        else if (_deviceAuthentication.Mode == MqttDeviceAuthenticationMode.CertificateOnly)
+        {
+            _logger.LogError("MQTT_DEVICE_AUTHENTICATION=CertificateOnly without a TLS listener (MQTT_TLS_PORT=0): no agent can connect.");
+        }
+
+        if (_deviceAuthentication.Mode == MqttDeviceAuthenticationMode.CertificateOnly)
+        {
+            _logger.LogInformation("MQTT device authentication: CertificateOnly; port {Port} admits only the backend's own client.", _options.EmbeddedBrokerPort);
+        }
+
+        if (_deviceAuthenticator is not { } authenticator) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var counts = await authenticator.CountAsync();
+                if (_deviceAuthentication.Mode == MqttDeviceAuthenticationMode.CertificateOrSharedKey)
+                {
+                    _logger.LogWarning("MQTT device authentication: CertificateOrSharedKey (migration). {Pinned} device(s) connect with a device certificate; " +
+                                       "{Unpinned} client PC(s) seen in the last {Days} days have never done so and rely on the shared agent key. " +
+                                       "Switch to MQTT_DEVICE_AUTHENTICATION=CertificateOnly once that count is 0.",
+                        counts.PinnedDevices, counts.UnpinnedRecentDevices, counts.RecentDays);
+                }
+                else
+                {
+                    _logger.LogInformation("MQTT device authentication: CertificateOnly. {Pinned} device(s) have connected with a device certificate; " +
+                                           "{Unpinned} client PC(s) seen in the last {Days} days never have and cannot connect until they get one.",
+                        counts.PinnedDevices, counts.UnpinnedRecentDevices, counts.RecentDays);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "MQTT device authentication: could not count the devices still on the shared agent key");
+            }
+        }, CancellationToken.None);
     }
 
     private static MqttClientIdentity? IdentityOf(System.Collections.IDictionary? sessionItems) =>
@@ -241,7 +398,7 @@ public class MqttBrokerService : IMqttBrokerService
         // without a limit and replay it to the ingestion client on each (re)subscription. No agent publish or will needs
         // retain; the backend's own client is exempt.
         var retainedByAgent = args.ApplicationMessage?.Retain == true && identity?.Kind != MqttClientKind.Backend;
-        if (!retainedByAgent && MqttTopicAuthorization.MayPublish(identity, args.ApplicationMessage?.Topic)) return Task.CompletedTask;
+        if (!retainedByAgent && MqttTopicAuthorization.MayPublish(identity, args.ApplicationMessage?.Topic, IsPinned)) return Task.CompletedTask;
 
         args.ProcessPublish = false;
         args.CloseConnection = true;
@@ -256,7 +413,7 @@ public class MqttBrokerService : IMqttBrokerService
     private Task OnInterceptingSubscriptionAsync(InterceptingSubscriptionEventArgs args)
     {
         var identity = IdentityOf(args.SessionItems);
-        if (MqttTopicAuthorization.MaySubscribe(identity, args.TopicFilter?.Topic)) return Task.CompletedTask;
+        if (MqttTopicAuthorization.MaySubscribe(identity, args.TopicFilter?.Topic, IsPinned)) return Task.CompletedTask;
 
         args.ProcessSubscription = false;
         args.Response.ReasonCode = MQTTnet.Protocol.MqttSubscribeReasonCode.NotAuthorized;
@@ -265,6 +422,9 @@ public class MqttBrokerService : IMqttBrokerService
             args.ClientId, identity?.MachineTopicId ?? identity?.Kind.ToString() ?? "unknown", args.TopicFilter?.Topic);
         return Task.CompletedTask;
     }
+
+    /// <summary>A legacy session (no device binding) may not use the topics of a device pinned to its certificate.</summary>
+    private bool IsPinned(string machineTopicId) => _deviceAuthenticator?.IsPinnedCached(machineTopicId) == true;
 
     private static bool FixedTimeEquals(string a, string b)
         => CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(a), Encoding.UTF8.GetBytes(b));

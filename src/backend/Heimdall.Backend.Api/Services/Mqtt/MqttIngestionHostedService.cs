@@ -305,9 +305,15 @@ public sealed class MqttIngestionHostedService : BackgroundService, IMqttIngesti
         // Copy out of the client's buffer: processing happens after this handler returns.
         byte[] payload = args.ApplicationMessage.Payload.ToArray();
 
-        // Extract authentication key from MQTT 5.0 UserProperties if present
+        // Through the embedded broker every message comes from a connection the broker authenticated (device certificate or
+        // shared key) and bound to the topic's device: the broker's per-process secret vouches for it, so an agent with a device
+        // certificate needs no shared key. On an external broker the message carries the agent key (x-agent-key).
         string? callerAuthKey = null;
-        if (args.ApplicationMessage.UserProperties != null)
+        if (_brokerService.IsRunning && _brokerService.InternalClientPassword is { } attestation)
+        {
+            callerAuthKey = attestation;
+        }
+        else if (args.ApplicationMessage.UserProperties != null)
         {
             callerAuthKey = args.ApplicationMessage.UserProperties
                 .FirstOrDefault(p => string.Equals(p.Name, "x-agent-key", StringComparison.OrdinalIgnoreCase))?.ReadValueAsString();

@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public static class DevelopmentPortWait
 {
-    /// <summary>The ports a Development backend binds: 5099, 5001 and the embedded broker's port when enabled.</summary>
+    /// <summary>The ports a Development backend binds: 5099, 5001 and the embedded broker's ports (plain and TLS) when enabled.</summary>
     public static IReadOnlyList<int> BackendPorts(IConfiguration configuration)
     {
         var ports = new List<int> { 5099, 5001 };
@@ -24,6 +24,9 @@ public static class DevelopmentPortWait
         var enabled = bool.TryParse(configuration["MQTT_EMBEDDED_BROKER"], out var embedded) ? embedded : mqtt.EmbeddedBrokerEnabled;
         var brokerPort = int.TryParse(configuration["MQTT_EMBEDDED_PORT"], out var port) ? port : mqtt.EmbeddedBrokerPort;
         if (enabled && !ports.Contains(brokerPort)) ports.Add(brokerPort);
+        // The TLS listener for device certificates (MQTT_TLS_PORT, 8883 by default; 0 = off).
+        var tlsPort = int.TryParse(configuration[Heimdall.Backend.Api.Services.Mqtt.MqttDeviceAuthenticationSettings.TlsPortVariable], out var tls) ? tls : mqtt.TlsPort;
+        if (enabled && tlsPort is > 0 and <= 65535 && !ports.Contains(tlsPort)) ports.Add(tlsPort);
         return ports;
     }
 

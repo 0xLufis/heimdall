@@ -44,24 +44,38 @@ public static class MqttTopicAuthorization
     };
 
     /// <summary>Whether <paramref name="identity"/> may publish (or leave as its last will) a message on <paramref name="topic"/>.</summary>
-    public static bool MayPublish(MqttClientIdentity? identity, string? topic)
+    /// <param name="identity">The session's identity.</param>
+    /// <param name="topic">The topic.</param>
+    /// <param name="isPinned">
+    /// Devices pinned to their certificate: a legacy session (no device binding) may not use their topics, since the shared
+    /// key no longer admits them.
+    /// </param>
+    public static bool MayPublish(MqttClientIdentity? identity, string? topic, Func<string, bool>? isPinned = null)
     {
         if (identity == null || string.IsNullOrEmpty(topic)) return false;
         if (identity.Kind == MqttClientKind.Backend) return true;
         if (!TrySplitDeviceTopic(topic, out var device, out var channel)) return false;
         if (Array.IndexOf(AgentPublishChannels, channel) < 0) return false;
-        return identity.Kind == MqttClientKind.LegacyAgent || string.Equals(device, identity.MachineTopicId, StringComparison.Ordinal);
+        return OwnsDevice(identity, device, isPinned);
     }
 
     /// <summary>Whether <paramref name="identity"/> may subscribe to <paramref name="topicFilter"/> (wildcards are refused to agents).</summary>
-    public static bool MaySubscribe(MqttClientIdentity? identity, string? topicFilter)
+    /// <param name="identity">The session's identity.</param>
+    /// <param name="topicFilter">The topic filter.</param>
+    /// <param name="isPinned">Devices pinned to their certificate (see <see cref="MayPublish"/>).</param>
+    public static bool MaySubscribe(MqttClientIdentity? identity, string? topicFilter, Func<string, bool>? isPinned = null)
     {
         if (identity == null || string.IsNullOrEmpty(topicFilter)) return false;
         if (identity.Kind == MqttClientKind.Backend) return true;
         if (!TrySplitDeviceTopic(topicFilter, out var device, out var channel)) return false;
         if (channel != MqttTopics.CommandsChannel) return false;
-        return identity.Kind == MqttClientKind.LegacyAgent || string.Equals(device, identity.MachineTopicId, StringComparison.Ordinal);
+        return OwnsDevice(identity, device, isPinned);
     }
+
+    private static bool OwnsDevice(MqttClientIdentity identity, string device, Func<string, bool>? isPinned) =>
+        identity.Kind == MqttClientKind.LegacyAgent
+            ? isPinned?.Invoke(device) != true
+            : string.Equals(device, identity.MachineTopicId, StringComparison.Ordinal);
 
     /// <summary>
     /// Splits <c>heimdall/devices/{device}/{channel}</c> (exactly four levels, no wildcard anywhere, no

@@ -75,14 +75,17 @@ public sealed class DevelopmentPortWaitTests
     }
 
     [Theory]
-    [InlineData(null, null, new[] { 5099, 5001, 1883 })]
-    [InlineData("false", null, new[] { 5099, 5001 })]
-    [InlineData(null, "1999", new[] { 5099, 5001, 1999 })]
-    public void BackendPorts_FollowTheEmbeddedBrokerSettings(string? embedded, string? port, int[] expected)
+    [InlineData(null, null, null, new[] { 5099, 5001, 1883, 8883 })]
+    [InlineData("false", null, null, new[] { 5099, 5001 })]
+    [InlineData(null, "1999", null, new[] { 5099, 5001, 1999, 8883 })]
+    [InlineData(null, null, "0", new[] { 5099, 5001, 1883 })]
+    [InlineData(null, null, "18883", new[] { 5099, 5001, 1883, 18883 })]
+    public void BackendPorts_FollowTheEmbeddedBrokerSettings(string? embedded, string? port, string? tlsPort, int[] expected)
     {
         var values = new Dictionary<string, string?>();
         if (embedded != null) values["MQTT_EMBEDDED_BROKER"] = embedded;
         if (port != null) values["MQTT_EMBEDDED_PORT"] = port;
+        if (tlsPort != null) values["MQTT_TLS_PORT"] = tlsPort;
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
         Assert.Equal(expected, DevelopmentPortWait.BackendPorts(configuration));
