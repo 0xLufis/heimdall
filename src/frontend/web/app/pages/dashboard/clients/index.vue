@@ -39,10 +39,14 @@ import InteractiveMapCanvas from '~/components/map/InteractiveMapCanvas.vue'
 import MapPinningDialog from '~/components/dashboard/MapPinningDialog.vue'
 import type { IndustrialController } from '~/types/domain'
 import { queryText, clientsRedirect } from '~/utils/deepLinkQueries'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 definePageMeta({
   layout: 'shadcn-dashboard'
 })
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const { controllers, isLoading, fetchControllers, updateControllerPin } = useControllers()
 // Skeleton grid in the server render and until the first fleet load settles (none when cached).
@@ -112,9 +116,9 @@ const filteredControllers = computed(() => {
 const stateOptions = computed(() => {
   const online = controllers.value.filter(c => controllerOnline(c.lastOnline)).length
   return [
-    { value: 'all', label: 'All', count: controllers.value.length },
-    { value: 'online', label: 'Online', count: online },
-    { value: 'offline', label: 'Offline', count: controllers.value.length - online }
+    { value: 'all', label: t('clients.page.all'), count: controllers.value.length },
+    { value: 'online', label: t('clients.page.online'), count: online },
+    { value: 'offline', label: t('clients.page.offline'), count: controllers.value.length - online }
   ]
 })
 
@@ -234,7 +238,7 @@ const handlePinUpdate = async (type: 'machine' | 'client' | 'lateral', targetId:
     activeMapPin.value = handleToUse
   } catch (e) {
     // The server's reason: a shared station or client PC is read-only for organisation users (403).
-    toast.error(fetchErrorMessage(e, 'The floor-plan pin could not be saved.'))
+    toast.error(fetchErrorMessage(e, t('clients.page.pinSaveFailed')))
   }
 }
 
@@ -244,7 +248,7 @@ const handleUnpinPc = async (controller: IndustrialController) => {
     await updateControllerPin(controller.id, '')
     await fetchControllers(true)
   } catch (e) {
-    toast.error(fetchErrorMessage(e, 'The client PC could not be unpinned.'))
+    toast.error(fetchErrorMessage(e, t('clients.page.unpinFailed')))
   }
 }
 
@@ -257,9 +261,15 @@ const handleUnpinFromDialog = async (type: 'machine' | 'client', targetId: strin
     }
     await Promise.all([fetchControllers(true), fetchStations()])
   } catch (e) {
-    toast.error(fetchErrorMessage(e, 'The pin could not be removed.'))
+    toast.error(fetchErrorMessage(e, t('clients.page.pinRemoveFailed')))
   }
 }
+
+const viewOptions = computed(() => [
+  { value: 'table', label: t('clients.page.viewTable'), icon: Rows3, testId: 'clients-view-table' },
+  { value: 'grid', label: t('clients.page.viewCards'), icon: Grid, testId: 'clients-view-grid' },
+  { value: 'map', label: t('clients.page.viewMap'), icon: MapIcon, testId: 'clients-view-map' }
+])
 
 const handleQueueCommand = (pc: IndustrialController) => {
   commandTargetController.value = pc
@@ -310,7 +320,7 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
 
 <template>
   <div class="space-y-6 pb-12">
-    <PageHeader title="Client PCs" subtitle="Edge controllers with their agent, telemetry and signed commands." :icon="Monitor">
+    <PageHeader :title="t('clients.page.title')" :subtitle="t('clients.page.subtitle')" :icon="Monitor">
       <template #actions>
         <Button
           variant="outline"
@@ -320,7 +330,7 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
           class="h-8 text-xs gap-1.5 cursor-pointer"
         >
           <RefreshCw :class="{ 'animate-spin': isLoading }" class="w-3.5 h-3.5" />
-          <span>Refresh</span>
+          <span>{{ t('clients.page.refresh') }}</span>
         </Button>
       </template>
     </PageHeader>
@@ -333,20 +343,20 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
           <input
             v-model="searchQuery"
             type="search"
-            aria-label="Filter controllers"
-            placeholder="Filter by hostname, MAC, IP, station or pin"
+            :aria-label="t('clients.page.filterLabel')"
+            :placeholder="t('clients.page.filterPlaceholder')"
             class="w-full h-9 rounded-md border border-border bg-background pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
             data-testid="controllers-filter"
           />
         </div>
-        <ChipGroup v-model="stateFilter" :options="stateOptions" size="sm" aria-label="Connection state" />
+        <ChipGroup v-model="stateFilter" :options="stateOptions" size="sm" :aria-label="t('clients.page.connectionState')" />
       </div>
       <div class="flex items-center gap-3">
-        <span class="text-xs text-muted-foreground tabular-nums">{{ filteredControllers.length }} of {{ controllers.length }}</span>
+        <span class="text-xs text-muted-foreground tabular-nums">{{ t('clients.page.shownOf', { shown: filteredControllers.length, total: controllers.length }) }}</span>
         <SegmentedControl
           v-model="activeViewMode"
-          aria-label="View"
-          :options="[{ value: 'table', label: 'Table', icon: Rows3, testId: 'clients-view-table' }, { value: 'grid', label: 'Cards', icon: Grid, testId: 'clients-view-grid' }, { value: 'map', label: 'Map', icon: MapIcon, testId: 'clients-view-map' }]"
+          :aria-label="t('clients.page.view')"
+          :options="viewOptions"
         />
       </div>
     </div>
@@ -384,10 +394,10 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
         <div v-if="selectedController" class="space-y-2" data-testid="controller-peek">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <NuxtLink :to="controllerPath(selectedController.id)" class="inline-flex items-center gap-1.5 text-sm font-medium text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground" data-testid="controller-peek-open">
-              Open {{ selectedController.hostname }}'s page
+              {{ t('clients.page.openPage', { hostname: selectedController.hostname }) }}
             </NuxtLink>
             <button type="button" class="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground cursor-pointer" @click="handleCloseTelemetry">
-              <X class="w-3.5 h-3.5" /><span>Close</span>
+              <X class="w-3.5 h-3.5" /><span>{{ t('clients.page.close') }}</span>
             </button>
           </div>
           <ControllerTelemetryCard
@@ -405,7 +415,7 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
           <div class="flex items-center gap-3">
             <Layers class="size-4 shrink-0 text-muted-foreground" />
             <div>
-              <span class="text-xs text-muted-foreground block">Active Plant CAD Layout</span>
+              <span class="text-xs text-muted-foreground block">{{ t('clients.page.activeLayout') }}</span>
               <h4 class="text-sm font-semibold text-foreground">{{ currentPlan.name }}</h4>
             </div>
           </div>
@@ -422,7 +432,7 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
               </PopoverTrigger>
               <PopoverContent align="end" class="w-80 p-2 bg-popover border-border shadow-xl text-foreground max-h-96 overflow-y-auto custom-scrollbar">
                 <div class="px-3 py-1.5 text-xs font-semibold text-muted-foreground border-b border-border mb-1">
-                  Select Plant CAD Drawing
+                  {{ t('clients.page.selectDrawing') }}
                 </div>
                 <div
                   v-for="plan in availableFloorPlans"
@@ -443,11 +453,11 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
             <!-- Manual Pin Button -->
             <Button
               size="sm"
-              @click="handleMapObjectDblClick('', 'Custom CAD Coordinate')"
+              @click="handleMapObjectDblClick('', t('clients.page.customCoordinate'))"
               class="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg h-8 px-3 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
             >
               <MapPin class="size-3.5" />
-              <span>Pin Controller</span>
+              <span>{{ t('clients.page.pinController') }}</span>
             </Button>
           </div>
         </div>
@@ -464,7 +474,7 @@ watch(() => [queryText(route.query.selected), queryText(route.query.hostname)].j
 
           <!-- Map Usage Helper Overlay Pill -->
           <div class="absolute bottom-4 left-4 pointer-events-none bg-card/90 border border-border px-3 py-1.5 rounded-lg flex items-center gap-2 text-xs text-foreground">
-            <span>Click a pinned controller to peek at it; double-click a block to pin a controller there.</span>
+            <span>{{ t('clients.page.mapHint') }}</span>
           </div>
         </div>
       </div>

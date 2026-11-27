@@ -14,6 +14,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{ (e: 'activate'): void }>()
 
+// i18n: every user-visible text goes through t() (the pin's label comes from describeStationPin)
+
 const tone = computed(() => props.state?.tone ?? 'unknown')
 const color = computed(() => STATION_PIN_TONES[tone.value].color)
 const label = computed(() => describeStationPin(props.handle, props.state))

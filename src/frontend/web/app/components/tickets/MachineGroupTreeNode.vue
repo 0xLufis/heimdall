@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { enumLabel } from '~/utils/enumLabels'
+import { useAppI18n } from '~/composables/useAppI18n'
 import { computed } from 'vue'
 import { Plus, Edit3, Trash2 } from 'lucide-vue-next'
 import { Badge } from '~/components/ui/badge'
@@ -27,11 +28,14 @@ const emit = defineEmits<{
   (e: 'delete', group: MachineGroup): void
 }>()
 
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
+
 /** Right-click menu of the row: the same actions as its buttons. */
-const contextData = computed(() => listItemContext('Machine group', { id: props.group.id, name: props.group.name }, [
-  { id: 'add-sub-group', label: 'Add Sub-group', icon: 'add', run: () => emit('add', props.group.id) },
-  { id: 'edit', label: 'Edit Group', icon: 'edit', run: () => emit('edit', props.group) },
-  { id: 'delete', label: 'Delete Group...', icon: 'delete', danger: true, run: () => emit('delete', props.group) }
+const contextData = computed(() => listItemContext(t('groups.words.machineGroup'), { id: props.group.id, name: props.group.name }, [
+  { id: 'add-sub-group', label: t('groups.tree.addSubGroup'), icon: 'add', run: () => emit('add', props.group.id) },
+  { id: 'edit', label: t('groups.tree.editGroup'), icon: 'edit', run: () => emit('edit', props.group) },
+  { id: 'delete', label: t('groups.tree.deleteGroup'), icon: 'delete', danger: true, run: () => emit('delete', props.group) }
 ]))
 
 const lineage = computed(() => new Set([...(props.ancestors ?? []), props.group.id]))
@@ -63,21 +67,21 @@ const dotClass = computed(() => LEVEL_DOT[props.depth % LEVEL_DOT.length])
         <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="dotClass" aria-hidden="true"></span>
         <span class="text-xs text-foreground truncate" :class="depth === 0 ? 'font-bold text-sm' : 'font-semibold'">{{ group.name }}</span>
         <Badge v-if="group.groupType" variant="outline" class="text-xs font-bold py-0 px-1.5 shrink-0">
-          {{ enumLabel(group.groupType) }}
+          {{ tEnum('groups.type', group.groupType) }}
         </Badge>
         <Badge v-if="group.machineIds?.length" variant="outline" class="text-xs py-0 px-1.5 shrink-0" data-testid="group-machine-count">
-          {{ group.machineIds.length }} {{ group.machineIds.length === 1 ? 'machine' : 'machines' }}
+          {{ t('groups.tree.machines', { count: group.machineIds.length }) }}
         </Badge>
         <Badge v-if="group.leadEngineerName" variant="outline" class="text-xs border-primary/30 text-primary py-0 px-1.5 bg-primary/10 shrink-0 hidden sm:inline-flex">
-          Lead: {{ group.leadEngineerName }}
+          {{ t('groups.tree.lead', { name: group.leadEngineerName }) }}
         </Badge>
       </div>
       <div class="flex items-center gap-0.5 shrink-0">
         <button
           type="button"
           class="p-1 rounded text-muted-foreground hover:text-primary hover:bg-muted transition cursor-pointer"
-          :aria-label="`Add sub-group to ${group.name}`"
-          title="Add sub-group"
+          :aria-label="t('groups.tree.addSubGroupTo', { name: group.name })"
+          :title="t('groups.tree.addSubGroupTitle')"
           @click="emit('add', group.id)"
         >
           <Plus class="h-3.5 w-3.5" />
@@ -85,8 +89,8 @@ const dotClass = computed(() => LEVEL_DOT[props.depth % LEVEL_DOT.length])
         <button
           type="button"
           class="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer"
-          :aria-label="`Edit ${group.name}`"
-          title="Edit group"
+          :aria-label="t('groups.tree.editName', { name: group.name })"
+          :title="t('groups.tree.editTitle')"
           @click="emit('edit', group)"
         >
           <Edit3 class="h-3.5 w-3.5" />
@@ -94,8 +98,8 @@ const dotClass = computed(() => LEVEL_DOT[props.depth % LEVEL_DOT.length])
         <button
           type="button"
           class="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition cursor-pointer"
-          :aria-label="`Delete ${group.name}`"
-          title="Delete group"
+          :aria-label="t('groups.tree.deleteName', { name: group.name })"
+          :title="t('groups.tree.deleteTitle')"
           @click="emit('delete', group)"
         >
           <Trash2 class="h-3.5 w-3.5" />

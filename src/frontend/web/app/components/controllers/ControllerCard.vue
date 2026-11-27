@@ -9,6 +9,7 @@ import { Badge } from '~/components/ui/badge'
 import RbacTooltip from '~/components/common/RbacTooltip.vue'
 import AgentClockWarning from '~/components/controllers/AgentClockWarning.vue'
 import { RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 /**
  * One controller of the fleet grid. A component of its own so that a telemetry report re-renders
@@ -21,6 +22,10 @@ const props = defineProps<{
   canManageEndpoints?: boolean
   canExecuteRemote?: boolean
 }>()
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: CPU, RAM, MAC, DXF, GB
+const { t } = useAppI18n()
 
 // The command dialog queues configuration updates (endpoint configuration) and file checks (remote execution).
 const canQueueCommand = computed(() => canOpenCommandDialog(props))
@@ -39,7 +44,7 @@ const emit = defineEmits<{
   <div
     role="button"
     tabindex="0"
-    :aria-label="`Select controller ${pc.hostname || pc.name}`"
+    :aria-label="t('clients.gridCard.select', { name: pc.hostname || pc.name })"
     @click="emit('select', pc)"
     @keydown.enter.self="emit('select', pc)"
     @keydown.space.self.prevent="emit('select', pc)"
@@ -60,7 +65,7 @@ const emit = defineEmits<{
                 :class="pc.telemetry?.isOnline ? 'bg-emerald-500' : 'bg-muted-foreground/40'"
               ></span>
             </h4>
-            <p class="text-xs font-mono text-muted-foreground">{{ pc.macAddress || 'No MAC' }}</p>
+            <p class="text-xs font-mono text-muted-foreground">{{ pc.macAddress || t('clients.gridCard.noMac') }}</p>
             <AgentClockWarning compact :offset-seconds="pc.agentClockOffsetSeconds" class="mt-0.5" />
           </div>
         </div>
@@ -97,10 +102,10 @@ const emit = defineEmits<{
 
         <div class="text-center">
           <div class="text-xs font-medium text-muted-foreground flex items-center justify-center gap-1">
-            <HardDrive class="w-3 h-3 text-muted-foreground" /> Free
+            <HardDrive class="w-3 h-3 text-muted-foreground" /> {{ t('clients.gridCard.free') }}
           </div>
           <div class="text-xs font-mono font-semibold text-foreground mt-0.5">
-            {{ pc.freeDiskSpace?.totalFreeGB ? Math.round(pc.freeDiskSpace.totalFreeGB) + 'GB' : 'N/A' }}
+            {{ pc.freeDiskSpace?.totalFreeGB ? Math.round(pc.freeDiskSpace.totalFreeGB) + 'GB' : t('clients.gridCard.notAvailable') }}
           </div>
         </div>
       </div>
@@ -110,12 +115,12 @@ const emit = defineEmits<{
         <div class="flex items-center gap-2 truncate">
           <MapPin class="size-3.5 text-muted-foreground shrink-0" />
           <div class="truncate">
-            <span class="text-xs text-muted-foreground block">CAD Tag</span>
+            <span class="text-xs text-muted-foreground block">{{ t('clients.gridCard.cadTag') }}</span>
             <span v-if="pc.pinnedObjectHandle" class="text-xs font-mono font-medium text-foreground truncate block">
               {{ pc.pinnedObjectHandle }}
             </span>
             <span v-else class="text-xs font-mono text-muted-foreground/70 block">
-              Unpinned
+              {{ t('clients.gridCard.unpinned') }}
             </span>
           </div>
         </div>
@@ -126,9 +131,9 @@ const emit = defineEmits<{
             type="button"
             @click.stop="emit('locate-dxf', pc.pinnedObjectHandle)"
             class="px-2.5 py-1 rounded-md bg-card hover:bg-zinc-700 hover:bg-accent border border-border text-xs font-medium text-foreground transition-colors cursor-pointer"
-            title="Locate on CAD Map"
+            :title="t('clients.gridCard.locateTitle')"
           >
-            View Map
+            {{ t('clients.gridCard.viewMap') }}
           </button>
 
           <RbacTooltip :disabled="!canManageEndpoints" :tooltip="RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT">
@@ -139,7 +144,7 @@ const emit = defineEmits<{
               class="px-2.5 py-1 rounded-md bg-card hover:bg-accent border border-border text-xs font-medium text-foreground transition-colors disabled:opacity-50 disabled:pointer-events-none flex items-center gap-1 cursor-pointer"
             >
               <Lock v-if="!canManageEndpoints" class="w-3 h-3 text-amber-500" />
-              <span>{{ pc.pinnedObjectHandle ? 'Edit DXF' : '+ Link DXF' }}</span>
+              <span>{{ pc.pinnedObjectHandle ? t('clients.gridCard.editDxf') : t('clients.gridCard.linkDxf') }}</span>
             </button>
           </RbacTooltip>
         </div>
@@ -147,20 +152,20 @@ const emit = defineEmits<{
 
       <!-- Controlled Stations Tags -->
       <div class="space-y-1 mb-4">
-        <span class="text-xs text-muted-foreground block">Controlled Stations</span>
+        <span class="text-xs text-muted-foreground block">{{ t('clients.gridCard.controlledStations') }}</span>
         <div v-if="pc.controlledMachines && pc.controlledMachines.length > 0" class="flex flex-wrap gap-1">
           <NuxtLink
             v-for="st in pc.controlledMachines"
             :key="st.id"
             :to="machinePath(st.id)"
             class="px-2 py-0.5 bg-muted text-foreground border border-border rounded-md text-xs font-mono font-medium hover:border-primary/50 hover:text-primary transition-colors"
-            :title="`Open station ${st.customIdentifier || st.name}`"
+            :title="t('clients.gridCard.openStation', { station: st.customIdentifier || st.name })"
             @click.stop
           >
             {{ st.customIdentifier || st.name }}
           </NuxtLink>
         </div>
-        <div v-else class="text-xs text-muted-foreground">Standalone Edge Node</div>
+        <div v-else class="text-xs text-muted-foreground">{{ t('clients.gridCard.standalone') }}</div>
       </div>
     </div>
 
@@ -177,7 +182,7 @@ const emit = defineEmits<{
           >
             <Lock v-if="!canQueueCommand" class="w-3.5 h-3.5 text-amber-500" />
             <Terminal v-else class="w-3.5 h-3.5 text-muted-foreground" />
-            <span>Queue Command</span>
+            <span>{{ t('clients.gridCard.queueCommand') }}</span>
           </button>
         </RbacTooltip>
 
@@ -187,10 +192,10 @@ const emit = defineEmits<{
             :disabled="!canExecuteRemote"
             @click.stop="canExecuteRemote && emit('quick-view', pc)"
             class="px-2.5 py-1.5 rounded-lg bg-card hover:bg-zinc-800 hover:bg-accent border border-border text-xs font-medium text-foreground transition-colors disabled:opacity-50 disabled:pointer-events-none flex items-center gap-1.5 cursor-pointer"
-            title="Remote Quick View"
+            :title="t('clients.gridCard.remoteTitle')"
           >
             <Eye class="w-3.5 h-3.5 text-muted-foreground" />
-            <span>Remote</span>
+            <span>{{ t('clients.gridCard.remote') }}</span>
           </button>
         </RbacTooltip>
       </div>
@@ -200,7 +205,7 @@ const emit = defineEmits<{
         @click.stop="emit('select', pc)"
         class="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold transition-colors flex items-center gap-1.5 group/btn cursor-pointer"
       >
-        <span>Telemetry</span>
+        <span>{{ t('clients.gridCard.telemetry') }}</span>
         <ChevronRight class="w-3.5 h-3.5 transition-transform duration-150" />
       </button>
     </div>

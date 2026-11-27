@@ -3,6 +3,11 @@ import { formatTime } from '~/utils/dateFormat'
 import { computed, useId } from 'vue'
 import { CheckCircle2, X, Plus, ArrowUpRight, Clock, Cpu, Radio } from 'lucide-vue-next'
 import { useStationTelemetry, type StationTelemetryKpi, type StationSlaSummary, type StationOscillationData } from '~/composables/useStationTelemetry'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: OEE, RPM, mm, kW
+const { t, tEnum } = useAppI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -198,7 +203,7 @@ const statusBadgeClass = computed(() => {
             <div class="flex items-center gap-1.5">
               <span class="text-xs font-bold text-white font-mono">{{ handle }}</span>
               <span :class="statusBadgeClass" class="text-2xs px-1.5 py-0.2 rounded font-semibold border">
-                {{ kpi ? kpi.operationalStatus : 'NO DATA' }}
+                {{ kpi ? tEnum('kiosk.telemetry.state', kpi.operationalStatus) : t('map.bubble.noData') }}
               </span>
             </div>
             <p class="text-2xs text-slate-400 truncate max-w-[170px]" :title="kpi?.name || name || handle">
@@ -210,8 +215,8 @@ const statusBadgeClass = computed(() => {
         <button
           @click.stop="emit('toggle-expand')"
           class="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition-colors"
-          title="Close station card"
-          aria-label="Close station card"
+          :title="t('map.bubble.close')"
+          :aria-label="t('map.bubble.close')"
         >
           <X class="size-3.5" />
         </button>
@@ -222,7 +227,7 @@ const statusBadgeClass = computed(() => {
         v-if="!kpi"
         class="no-telemetry p-2 bg-slate-900/80 rounded-lg border border-slate-800/80 text-2xs text-slate-400"
       >
-        No production telemetry has been reported for this station yet.
+        {{ t('map.bubble.noTelemetry') }}
       </div>
       <div v-else class="grid grid-cols-3 gap-2 p-2 bg-slate-900/80 rounded-lg border border-slate-800/80">
         <!-- OEE Metric Column -->
@@ -241,7 +246,7 @@ const statusBadgeClass = computed(() => {
 
         <!-- YIELD Metric Column -->
         <div class="flex flex-col border-l border-slate-800 pl-2">
-          <span class="text-2xs font-semibold text-slate-400">Yield</span>
+          <span class="text-2xs font-semibold text-slate-400">{{ t('map.bubble.yield') }}</span>
           <span class="text-sm font-semibold font-mono text-cyan-400 mt-0.5">
             {{ fmt(kpi.yield) }}%
           </span>
@@ -249,13 +254,13 @@ const statusBadgeClass = computed(() => {
             <div class="bg-cyan-500 h-full rounded-full motion-safe:transition-[width] duration-500" :style="{ width: `${pct(kpi.yield)}%` }"></div>
           </div>
           <span class="text-2xs text-slate-400 mt-1 font-mono">
-            Scrap: {{ fmt(kpi.scrapParts) }} pcs
+            {{ t('map.bubble.scrap', { count: fmt(kpi.scrapParts) }) }}
           </span>
         </div>
 
         <!-- PARTS/HOUR Metric Column -->
         <div class="flex flex-col border-l border-slate-800 pl-2">
-          <span class="text-2xs font-semibold text-slate-400">Parts / h</span>
+          <span class="text-2xs font-semibold text-slate-400">{{ t('map.bubble.partsPerHour') }}</span>
           <span class="text-sm font-semibold font-mono text-indigo-400 mt-0.5">
             {{ fmt(kpi.partsPerHour) }}
           </span>
@@ -263,7 +268,7 @@ const statusBadgeClass = computed(() => {
             <div class="bg-indigo-500 h-full rounded-full motion-safe:transition-[width] duration-500" :style="{ width: `${partsRatePct}%` }"></div>
           </div>
           <span class="text-2xs text-slate-400 mt-1 font-mono">
-            Tact: {{ fmt(kpi.cycleTimeSeconds) }}s
+            {{ t('map.bubble.tact', { seconds: fmt(kpi.cycleTimeSeconds) }) }}
           </span>
         </div>
       </div>
@@ -273,13 +278,13 @@ const statusBadgeClass = computed(() => {
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-1.5">
             <Radio class="size-3 text-cyan-400" />
-            <span class="text-2xs font-bold text-slate-300">Live Machine Dynamics</span>
+            <span class="text-2xs font-bold text-slate-300">{{ t('map.bubble.dynamics') }}</span>
           </div>
 
           <div
             v-if="lastSampleText"
             class="flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-2xs font-mono text-emerald-400 font-semibold"
-            :title="'Timestamp of the last sample received from the backend'"
+            :title="t('map.bubble.lastSample')"
           >
             <span>{{ lastSampleText }}</span>
           </div>
@@ -303,19 +308,19 @@ const statusBadgeClass = computed(() => {
         <!-- Dynamic Metrics Grid -->
         <div class="grid grid-cols-3 gap-1.5 text-center">
           <div class="bg-slate-950/70 p-1 rounded border border-slate-800/70">
-            <div class="text-2xs text-slate-400 font-medium">Vibration</div>
+            <div class="text-2xs text-slate-400 font-medium">{{ t('map.bubble.vibration') }}</div>
             <div class="text-2xs font-mono font-bold text-cyan-300">
               {{ fmt(activeOscillation.vibrationMmS, 2) }} <span class="text-2xs font-normal text-slate-400">mm/s</span>
             </div>
           </div>
           <div class="bg-slate-950/70 p-1 rounded border border-slate-800/70">
-            <div class="text-2xs text-slate-400 font-medium">Spindle</div>
+            <div class="text-2xs text-slate-400 font-medium">{{ t('map.bubble.spindle') }}</div>
             <div class="text-2xs font-mono font-bold text-indigo-300">
               {{ fmt(activeOscillation.spindleRpm, 0) }} <span class="text-2xs font-normal text-slate-400">RPM</span>
             </div>
           </div>
           <div class="bg-slate-950/70 p-1 rounded border border-slate-800/70">
-            <div class="text-2xs text-slate-400 font-medium">Power</div>
+            <div class="text-2xs text-slate-400 font-medium">{{ t('map.bubble.power') }}</div>
             <div class="text-2xs font-mono font-bold text-amber-300">
               {{ fmt(activeOscillation.powerKw, 1) }} <span class="text-2xs font-normal text-slate-400">kW</span>
             </div>
@@ -328,39 +333,39 @@ const statusBadgeClass = computed(() => {
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-1.5">
             <Clock class="size-3 text-slate-400" />
-            <span class="text-2xs font-bold text-slate-300">SLA Tickets</span>
+            <span class="text-2xs font-bold text-slate-300">{{ t('map.bubble.slaTickets') }}</span>
           </div>
 
           <span
             :class="slaBadgeClass"
             class="text-2xs px-1.5 py-0.2 rounded font-mono font-bold border"
           >
-            {{ sla?.earliestDueText || (sla?.openTickets ? `${sla.openTickets} Active` : 'SLA Compliant') }}
+            {{ sla?.earliestDueText || (sla?.openTickets ? t('map.sla.active', { count: sla.openTickets }) : t('map.sla.compliant')) }}
           </span>
         </div>
 
         <!-- Active Tickets List -->
         <div v-if="sla && sla.tickets && sla.tickets.length > 0" class="flex flex-col gap-1 max-h-24 overflow-y-auto pr-1">
           <div
-            v-for="t in sla.tickets.slice(0, 3)"
-            :key="t.id"
-            @click="emit('view-ticket', t.id)"
+            v-for="ticket in sla.tickets.slice(0, 3)"
+            :key="ticket.id"
+            @click="emit('view-ticket', ticket.id)"
             class="p-1.5 rounded bg-slate-950 hover:bg-slate-800 border border-slate-800/90 cursor-pointer flex items-center justify-between text-2xs transition-colors group"
           >
             <div class="flex items-center gap-1.5 truncate mr-2">
               <span
                 :class="{
-                  'bg-rose-500/20 text-rose-400 border-rose-500/40': t.priority === 'Critical',
-                  'bg-orange-500/20 text-orange-400 border-orange-500/40': t.priority === 'High',
-                  'bg-amber-500/20 text-amber-400 border-amber-500/40': t.priority === 'Medium',
-                  'bg-slate-500/20 text-slate-400 border-slate-500/40': t.priority === 'Low'
+                  'bg-rose-500/20 text-rose-400 border-rose-500/40': ticket.priority === 'Critical',
+                  'bg-orange-500/20 text-orange-400 border-orange-500/40': ticket.priority === 'High',
+                  'bg-amber-500/20 text-amber-400 border-amber-500/40': ticket.priority === 'Medium',
+                  'bg-slate-500/20 text-slate-400 border-slate-500/40': ticket.priority === 'Low'
                 }"
                 class="text-2xs font-mono px-1 py-0.2 rounded border font-bold shrink-0"
               >
-                {{ t.priority }}
+                {{ tEnum('tickets.priority', ticket.priority) }}
               </span>
               <span class="truncate text-slate-200 group-hover:text-indigo-300 transition-colors">
-                {{ t.title }}
+                {{ ticket.title }}
               </span>
             </div>
 
@@ -370,7 +375,7 @@ const statusBadgeClass = computed(() => {
 
         <div v-else class="text-2xs text-slate-400 py-1 flex items-center gap-1.5">
           <CheckCircle2 class="size-3 text-emerald-400 shrink-0" />
-          <span>Zero active maintenance tickets on this station.</span>
+          <span>{{ t('map.bubble.noTickets') }}</span>
         </div>
       </div>
 
@@ -382,16 +387,16 @@ const statusBadgeClass = computed(() => {
           class="flex-1 py-1 px-2 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-2xs font-semibold text-slate-200 transition-colors text-center"
           data-testid="bubble-open-station"
         >
-          Open station
+          {{ t('map.bubble.openStation') }}
         </NuxtLink>
         <button
           type="button"
           @click="emit('select-station', handle)"
           class="py-1 px-2 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-2xs font-semibold text-slate-200 transition-colors text-center"
           :class="stationPath ? '' : 'flex-1'"
-          title="Highlight this pin in the side list"
+          :title="t('map.bubble.showInListTitle')"
         >
-          Show in list
+          {{ t('map.bubble.showInList') }}
         </button>
 
         <button
@@ -400,7 +405,7 @@ const statusBadgeClass = computed(() => {
           class="py-1 px-2 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-2xs font-semibold flex items-center gap-1 transition-colors"
         >
           <Plus class="size-2.5" />
-          <span>Ticket</span>
+          <span>{{ t('map.bubble.ticket') }}</span>
         </button>
       </div>
     </div>

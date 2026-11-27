@@ -7,6 +7,10 @@ import type { PinStation } from '~/utils/mapPinStations'
 import MapStationOverlays from '~/components/map/MapStationOverlays.vue'
 import { ZoomIn, ZoomOut, Maximize2, AlertCircle } from 'lucide-vue-next'
 import { Skeleton } from '~/components/ui/skeleton'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -130,21 +134,21 @@ const handleEntityClick = (entity: any, e: MouseEvent) => {
   e.stopPropagation()
   if (hasMoved) return
   const handle = entity.handle || entity.block || entity.name || 'UNKNOWN_HANDLE'
-  const name = entity.name || entity.block || entity.text || 'Station Block'
+  const name = entity.name || entity.block || entity.text || t('map.canvas.stationBlock')
   emit('object-clicked', handle, name)
 }
 
 const handleEntityDblClick = (entity: any, e: MouseEvent) => {
   e.stopPropagation()
   const handle = entity.handle || entity.block || entity.name || 'UNKNOWN_HANDLE'
-  const name = entity.name || entity.block || entity.text || 'Station Block'
+  const name = entity.name || entity.block || entity.text || t('map.canvas.stationBlock')
   emit('object-dblclicked', handle, name)
 }
 
 const handleEntityContextMenu = (entity: any, e: MouseEvent) => {
   e.stopPropagation()
   const handle = entity.handle || entity.block || entity.name || 'UNKNOWN_HANDLE'
-  const name = entity.name || entity.block || entity.text || 'Station Block'
+  const name = entity.name || entity.block || entity.text || t('map.canvas.stationBlock')
   emit('object-contextmenu', handle, name, e)
 }
 
@@ -216,7 +220,7 @@ watch(() => props.dxfUrl, (newUrl) => {
   >
     <!-- Loading State: a canvas-sized skeleton (server render, first load, floor plan switch) -->
     <div v-if="isLoading" class="absolute inset-0" role="status" aria-busy="true" data-skeleton-part="canvas">
-      <span class="sr-only">Rendering plant layout...</span>
+      <span class="sr-only">{{ t('map.canvas.rendering') }}</span>
       <Skeleton class="size-full rounded-none" />
     </div>
 
@@ -225,7 +229,7 @@ watch(() => props.dxfUrl, (newUrl) => {
       <AlertCircle class="w-8 h-8" />
       <span class="text-xs font-bold">{{ error }}</span>
       <button @click="resetView" class="px-4 py-2 bg-muted hover:bg-muted/80 border border-border rounded-lg text-xs font-bold text-foreground transition-colors">
-        Retry
+        {{ t('map.canvas.retry') }}
       </button>
     </div>
 
@@ -472,7 +476,7 @@ watch(() => props.dxfUrl, (newUrl) => {
       :show-sla="showSla"
       :show-oscillation="showOscillation"
       @toggle-expand="toggleExpand"
-      @select-station="(handle: string, name: string) => emit('object-clicked', handle, name || 'Station')"
+      @select-station="(handle: string, name: string) => emit('object-clicked', handle, name || t('map.canvas.station'))"
       @create-ticket="(handle: string) => emit('create-ticket', handle)"
       @view-ticket="(id: string) => emit('view-ticket', id)"
     />
@@ -483,7 +487,7 @@ watch(() => props.dxfUrl, (newUrl) => {
         type="button"
         @click="zoom(0.85)"
         class="p-2.5 bg-card/90 hover:bg-muted text-foreground rounded-lg border border-border transition-colors"
-        title="Zoom In"
+        :title="t('map.canvas.zoomIn')" :aria-label="t('map.canvas.zoomIn')"
       >
         <ZoomIn class="w-4 h-4" />
       </button>
@@ -492,7 +496,7 @@ watch(() => props.dxfUrl, (newUrl) => {
         type="button"
         @click="zoom(1.15)"
         class="p-2.5 bg-card/90 hover:bg-muted text-foreground rounded-lg border border-border transition-colors"
-        title="Zoom Out"
+        :title="t('map.canvas.zoomOut')" :aria-label="t('map.canvas.zoomOut')"
       >
         <ZoomOut class="w-4 h-4" />
       </button>
@@ -501,7 +505,7 @@ watch(() => props.dxfUrl, (newUrl) => {
         type="button"
         @click="resetView"
         class="p-2.5 bg-card/90 hover:bg-muted text-foreground rounded-lg border border-border transition-colors"
-        title="Reset Bounds"
+        :title="t('map.canvas.resetBounds')" :aria-label="t('map.canvas.resetBounds')"
       >
         <Maximize2 class="w-4 h-4" />
       </button>

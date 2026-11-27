@@ -7,7 +7,7 @@
  * Props: controllers, canManageEndpoints, canExecuteRemote.
  * Emits: quick-view (remote view), queue-command, context-menu.
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useIntervalFn } from '@vueuse/core'
 import { Eye, Send } from 'lucide-vue-next'
 import DataTable, { type DataTableColumn } from '~/components/common/DataTable.vue'
@@ -16,9 +16,10 @@ import AgentClockWarning from '~/components/controllers/AgentClockWarning.vue'
 import ClientPcOrganizationClaim from '~/components/controllers/ClientPcOrganizationClaim.vue'
 import type { IndustrialController } from '~/types/domain'
 import { controllerPath, machinePath } from '~/utils/entityLinks'
-import { controllerState } from '~/utils/stationStatus'
+import { controllerOnline, controllerState } from '~/utils/stationStatus'
 import { relativeTimeLabel } from '~/utils/dateFormat'
 import type { TableSort } from '~/utils/dataTable'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 withDefaults(defineProps<{
   controllers: IndustrialController[]
@@ -31,6 +32,9 @@ defineEmits<{
   'queue-command': [controller: IndustrialController]
   'context-menu': [controller: IndustrialController, event: MouseEvent]
 }>()
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const now = ref(Date.now())
 useIntervalFn(() => { now.value = Date.now() }, 15_000)
@@ -45,18 +49,22 @@ const percent = (v: number | null | undefined) => (typeof v === 'number' && Numb
 const loadClass = (v: number | null | undefined, warn: number, bad: number) =>
   typeof v !== 'number' ? 'text-muted-foreground' : v > bad ? 'text-rose-700 dark:text-rose-300 font-medium' : v > warn ? 'text-amber-800 dark:text-amber-300 font-medium' : ''
 
-const columns: DataTableColumn<IndustrialController>[] = [
-  { key: 'hostname', label: 'Hostname', sortable: true, class: 'min-w-44' },
-  { key: 'state', label: 'State', sortable: true, sortValue: c => (c.lastOnline ? Date.parse(c.lastOnline) : null) },
-  { key: 'lastOnline', label: 'Last seen', sortable: true, sortValue: c => (c.lastOnline ? Date.parse(c.lastOnline) : null), class: 'whitespace-nowrap' },
-  { key: 'ipAddress', label: 'IP address', sortable: true, class: 'font-mono text-xs' },
+/** The controller's state word in the current language (the tone comes from controllerState). */
+const stateLabel = (lastOnline: string | null | undefined) =>
+  !lastOnline ? t('clients.table.neverReported') : controllerOnline(lastOnline, now.value) ? t('clients.page.online') : t('clients.page.offline')
+
+const columns = computed<DataTableColumn<IndustrialController>[]>(() => [
+  { key: 'hostname', label: t('clients.table.hostname'), sortable: true, class: 'min-w-44' },
+  { key: 'state', label: t('clients.table.state'), sortable: true, sortValue: c => (c.lastOnline ? Date.parse(c.lastOnline) : null) },
+  { key: 'lastOnline', label: t('clients.table.lastSeen'), sortable: true, sortValue: c => (c.lastOnline ? Date.parse(c.lastOnline) : null), class: 'whitespace-nowrap' },
+  { key: 'ipAddress', label: t('clients.table.ipAddress'), sortable: true, class: 'font-mono text-xs' },
   { key: 'macAddress', label: 'MAC', sortable: true, class: 'font-mono text-xs', hideBelow: '2xl' },
-  { key: 'stations', label: 'Stations', sortable: true, sortValue: c => c.controlledMachines?.length ?? 0 },
+  { key: 'stations', label: t('clients.table.stations'), sortable: true, sortValue: c => c.controlledMachines?.length ?? 0 },
   { key: 'cpu', label: 'CPU', sortable: true, sortValue: c => c.telemetry?.cpuUsagePercent, align: 'right' },
-  { key: 'ram', label: 'Memory', sortable: true, sortValue: c => c.telemetry?.ramUsagePercent, align: 'right' },
-  { key: 'disk', label: 'OS disk free', sortable: true, sortValue: osFree, align: 'right', hideBelow: 'lg' },
+  { key: 'ram', label: t('clients.table.memory'), sortable: true, sortValue: c => c.telemetry?.ramUsagePercent, align: 'right' },
+  { key: 'disk', label: t('clients.table.osDiskFree'), sortable: true, sortValue: osFree, align: 'right', hideBelow: 'lg' },
   { key: 'actions', label: '', align: 'right', class: 'whitespace-nowrap' }
-]
+])
 </script>
 
 <template>
@@ -66,11 +74,11 @@ const columns: DataTableColumn<IndustrialController>[] = [
       :columns="columns"
       :rows="controllers"
       :row-to="(c: IndustrialController) => controllerPath(c.id)"
-      caption="Client PCs"
-      empty="No controller matches the current filters."
+      :caption="t('clients.table.caption')"
+      :empty="t('clients.table.empty')"
       dense
     >
-      <template #head-actions><span class="sr-only">Actions</span></template>
+      <template #head-actions><span class="sr-only">{{ t('clients.table.actions') }}</span></template>
       <template #cell-hostname="{ row }">
         <span :data-controller="row.id" @contextmenu="$emit('context-menu', row, $event)">
           <NuxtLink :to="controllerPath(row.id)" class="font-mono text-[13px] font-medium text-foreground hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
@@ -80,7 +88,7 @@ const columns: DataTableColumn<IndustrialController>[] = [
         </span>
       </template>
       <template #cell-state="{ row }">
-        <StatusBadge plain :tone="controllerState(row.lastOnline, now).tone" :label="controllerState(row.lastOnline, now).label" />
+        <StatusBadge plain :tone="controllerState(row.lastOnline, now).tone" :label="stateLabel(row.lastOnline)" />
         <div class="whitespace-nowrap"><AgentClockWarning compact :offset-seconds="row.agentClockOffsetSeconds" /></div>
       </template>
       <template #cell-lastOnline="{ row }"><span class="text-muted-foreground">{{ relativeTimeLabel(row.lastOnline, now) }}</span></template>
@@ -109,16 +117,16 @@ const columns: DataTableColumn<IndustrialController>[] = [
             type="button"
             class="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-ring"
             :disabled="!canExecuteRemote"
-            :aria-label="`Remote view of ${row.hostname}`"
-            title="Remote view"
+            :aria-label="t('clients.table.remoteViewOf', { hostname: row.hostname })"
+            :title="t('clients.table.remoteView')"
             @click="$emit('quick-view', row)"
           ><Eye class="size-4" /></button>
           <button
             type="button"
             class="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-ring"
             :disabled="!canManageEndpoints"
-            :aria-label="`Send a command to ${row.hostname}`"
-            title="Send command"
+            :aria-label="t('clients.table.sendCommandTo', { hostname: row.hostname })"
+            :title="t('clients.table.sendCommand')"
             @click="$emit('queue-command', row)"
           ><Send class="size-4" /></button>
         </span>

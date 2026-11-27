@@ -3,18 +3,30 @@
  * Picks which readings the plant map's telemetry bubbles show: built-in presets, the user's own
  * saved presets (stored per user by the BFF) and per-reading toggles.
  */
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { SlidersHorizontal, Trash2 } from 'lucide-vue-next'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { useTelemetryBubblePresets } from '~/composables/useTelemetryBubblePresets'
-import { BUBBLE_FIELD_KEYS, BUBBLE_FIELD_LABELS, MAX_PRESET_NAME_LENGTH, type BubbleFields } from '~/utils/telemetryBubblePresets'
+import { BUBBLE_FIELD_KEYS, BUBBLE_FIELD_LABELS, MAX_PRESET_NAME_LENGTH, type BubbleFields, type BubblePreset } from '~/utils/telemetryBubblePresets'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 const props = defineProps<{ fields: BubbleFields }>()
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
+/** A built-in preset's name in the current language; a user's own preset keeps the name they gave it. */
+const presetName = (p: BubblePreset) => (p.builtIn ? tEnum('map.presets.builtin', p.id) : p.name)
+/** OEE and SLA are abbreviations and read the same in every language. */
+const fieldLabel = (key: keyof BubbleFields) => (key === 'oee' || key === 'sla' ? BUBBLE_FIELD_LABELS[key] : t(`map.presets.field.${key}`))
 const emit = defineEmits<{ (e: 'update:fields', fields: BubbleFields): void }>()
 
 const { fields, presets, activePresetId, canSaveMore, error, saving, load, applyPreset, toggleField, saveCurrentAs, deletePreset } =
   useTelemetryBubblePresets(props.fields)
 const newName = ref('')
+const activePresetLabel = computed(() => {
+  const active = presets.value.find(p => p.id === activePresetId.value)
+  return active ? presetName(active) : t('map.presets.custom')
+})
 
 watch(fields, f => emit('update:fields', { ...f }), { deep: true })
 watch(() => props.fields, (f) => {
@@ -34,15 +46,15 @@ async function save() {
         type="button"
         class="px-2 py-1 rounded-lg text-2xs font-medium transition-colors flex items-center gap-1 text-slate-400 hover:text-slate-200"
         data-testid="bubble-preset-trigger"
-        title="Choose which readings the station bubbles show"
+        :title="t('map.presets.trigger')"
       >
         <SlidersHorizontal class="size-3" />
-        <span>{{ presets.find(p => p.id === activePresetId)?.name || 'Custom' }}</span>
+        <span>{{ activePresetLabel }}</span>
       </button>
     </PopoverTrigger>
     <PopoverContent class="w-72 p-3 space-y-3 text-xs" align="start">
-      <div class="space-y-1" role="radiogroup" aria-label="Bubble presets">
-        <div class="text-2xs font-semibold text-muted-foreground">Presets</div>
+      <div class="space-y-1" role="radiogroup" :aria-label="t('map.presets.groupLabel')">
+        <div class="text-2xs font-semibold text-muted-foreground">{{ t('map.presets.presets') }}</div>
         <div v-for="p in presets" :key="p.id" class="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -52,13 +64,13 @@ async function save() {
             :class="activePresetId === p.id ? 'bg-muted font-semibold text-foreground' : 'text-muted-foreground'"
             @click="applyPreset(p.id)"
           >
-            {{ p.name }}
+            {{ presetName(p) }}
           </button>
           <button
             v-if="!p.builtIn"
             type="button"
             class="p-1 rounded text-muted-foreground hover:text-destructive"
-            :title="`Delete preset ${p.name}`"
+            :title="t('map.presets.deletePreset', { name: p.name })"
             :disabled="saving"
             @click="deletePreset(p.id)"
           >
@@ -68,7 +80,7 @@ async function save() {
       </div>
 
       <div class="space-y-1">
-        <div class="text-2xs font-semibold text-muted-foreground">Readings</div>
+        <div class="text-2xs font-semibold text-muted-foreground">{{ t('map.presets.readings') }}</div>
         <div class="flex flex-wrap gap-1.5">
           <button
             v-for="key in BUBBLE_FIELD_KEYS"
@@ -79,7 +91,7 @@ async function save() {
             :class="fields[key] ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground'"
             @click="toggleField(key)"
           >
-            {{ BUBBLE_FIELD_LABELS[key] }}
+            {{ fieldLabel(key) }}
           </button>
         </div>
       </div>
@@ -89,15 +101,15 @@ async function save() {
           v-model="newName"
           :maxlength="MAX_PRESET_NAME_LENGTH"
           :disabled="!canSaveMore || saving"
-          placeholder="Save current as…"
-          aria-label="Preset name"
+          :placeholder="t('map.presets.saveAs')"
+          :aria-label="t('map.presets.presetName')"
           class="flex-1 min-w-0 bg-background border border-input rounded-md px-2 py-1 text-xs"
         />
         <button type="submit" class="px-2 py-1 rounded-md bg-primary text-primary-foreground text-2xs disabled:opacity-50" :disabled="!newName.trim() || !canSaveMore || saving">
-          Save
+          {{ t('map.presets.save') }}
         </button>
       </form>
-      <p v-if="!canSaveMore" class="text-2xs text-muted-foreground">Preset limit reached: delete one to save another.</p>
+      <p v-if="!canSaveMore" class="text-2xs text-muted-foreground">{{ t('map.presets.limitReached') }}</p>
       <p v-if="error" class="text-2xs text-destructive" role="alert">{{ error }}</p>
     </PopoverContent>
   </Popover>
