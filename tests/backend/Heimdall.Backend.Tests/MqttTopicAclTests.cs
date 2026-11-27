@@ -127,6 +127,29 @@ public class MqttTopicAclTests
         Assert.False(MqttTopicAuthorization.MayPublish(null, topic));
     }
 
+    [Fact]
+    public void CertificateRenewal_OnlyACertificateSessionOfTheDevice_OnItsOwnTopic_AndNoOneSubscribes()
+    {
+        var own = MqttTopics.CertificateRenewal("HW-A");
+        Assert.Equal("heimdall/devices/HW-A/certificate_renewal", own);
+        Assert.True(MqttTopicAuthorization.IsCertificateRenewalTopic(own));
+        Assert.False(MqttTopicAuthorization.IsCertificateRenewalTopic(MqttTopics.SystemInfo("HW-A")));
+
+        Assert.True(MqttTopicAuthorization.MayRequestCertificateRenewal(MqttClientIdentity.ForAgent("HW-A"), MqttDeviceCredential.Certificate, own));
+        // The shared key proves no device: it never renews a certificate.
+        Assert.False(MqttTopicAuthorization.MayRequestCertificateRenewal(MqttClientIdentity.ForAgent("HW-A"), MqttDeviceCredential.SharedKey, own));
+        Assert.False(MqttTopicAuthorization.MayRequestCertificateRenewal(MqttClientIdentity.ForAgent("HW-A"), null, own));
+        Assert.False(MqttTopicAuthorization.MayRequestCertificateRenewal(MqttClientIdentity.ForAgent("HW-A"), MqttDeviceCredential.Certificate, MqttTopics.CertificateRenewal("HW-B")));
+        Assert.False(MqttTopicAuthorization.MayRequestCertificateRenewal(MqttClientIdentity.Legacy, MqttDeviceCredential.Certificate, own));
+        Assert.False(MqttTopicAuthorization.MayRequestCertificateRenewal(MqttClientIdentity.Backend, MqttDeviceCredential.Certificate, own));
+        Assert.False(MqttTopicAuthorization.MayRequestCertificateRenewal(MqttClientIdentity.ForAgent("HW-A"), MqttDeviceCredential.Certificate, own + "/x"));
+
+        // Not an ordinary report channel, and no agent may subscribe to it (the broker never forwards it anyway).
+        Assert.False(MqttTopicAuthorization.MayPublish(MqttClientIdentity.ForAgent("HW-A"), own));
+        Assert.False(MqttTopicAuthorization.MayPublish(MqttClientIdentity.Legacy, own));
+        Assert.False(MqttTopicAuthorization.MaySubscribe(MqttClientIdentity.ForAgent("HW-A"), own));
+    }
+
     [Theory]
     [InlineData("heimdall/devices/HW-A/commands", true)]
     [InlineData("heimdall/devices/HW-B/commands", false)]

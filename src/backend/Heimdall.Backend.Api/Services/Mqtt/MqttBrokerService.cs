@@ -1,6 +1,7 @@
 namespace Heimdall.Backend.Api.Services.Mqtt;
 
 using System;
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -29,6 +30,13 @@ public class MqttBrokerService : IMqttBrokerService
     private readonly IHostEnvironment _environment;
     private readonly IMqttDeviceAuthenticator? _deviceAuthenticator;
     private readonly MqttDeviceAuthenticationSettings _deviceAuthentication;
+    private readonly IMqttDeviceCertificateRenewal? _certificateRenewal;
+
+    /// <summary>Session item: how the agent session authenticated (<see cref="MqttDeviceCredential"/>).</summary>
+    public const string CredentialSessionItemKey = "heimdall.mqtt.credential";
+
+    /// <summary>Session item: the client certificate (DER) a certificate session authenticated with.</summary>
+    public const string CertificateSessionItemKey = "heimdall.mqtt.certificate";
 
     private MqttServer? _server;
     private PacketSizeLimitedTcpServerAdapter? _tcpAdapter;
@@ -76,13 +84,16 @@ public class MqttBrokerService : IMqttBrokerService
     /// PKI and pin store of the device authentication; without it (tests of other broker features) the TLS listener stays
     /// off and no device counts as pinned.
     /// </param>
+    /// <param name="certificateRenewal">Renews device certificates on the devices' own request; without it renewal requests are refused.</param>
     public MqttBrokerService(
         ILogger<MqttBrokerService> logger,
         IOptions<MqttOptions> options,
         IConfiguration configuration,
         IHostEnvironment environment,
-        IMqttDeviceAuthenticator? deviceAuthenticator = null)
+        IMqttDeviceAuthenticator? deviceAuthenticator = null,
+        IMqttDeviceCertificateRenewal? certificateRenewal = null)
     {
+        _certificateRenewal = certificateRenewal;
         _logger = logger;
         _options = options.Value;
         _configuration = configuration;
@@ -230,6 +241,7 @@ public class MqttBrokerService : IMqttBrokerService
 
         MqttDeviceAuthenticationDecision decision;
         string? thumbprint = null;
+        byte[]? certificateDer = null;
         try
         {
             MqttDeviceCertificateCheck? certificate = null;
@@ -239,6 +251,7 @@ public class MqttBrokerService : IMqttBrokerService
             {
                 using var clientCertificate = args.ClientCertificate is { } presented ? X509CertificateLoader.LoadCertificate(presented.RawData) : null;
                 thumbprint = clientCertificate?.Thumbprint;
+                certificateDer = clientCertificate?.RawData;
                 certificate = clientCertificate == null || _deviceAuthenticator == null
                     ? null
                     : await _deviceAuthenticator.CheckCertificateAsync(clientCertificate);
@@ -292,6 +305,8 @@ public class MqttBrokerService : IMqttBrokerService
         }
 
         args.SessionItems[MqttClientIdentity.SessionItemKey] = decision.Identity!;
+        if (decision.Credential is { } sessionCredential) args.SessionItems[CredentialSessionItemKey] = sessionCredential;
+        if (decision.Credential == MqttDeviceCredential.Certificate && certificateDer != null) args.SessionItems[CertificateSessionItemKey] = certificateDer;
         args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.Success;
         if (decision.Credential == MqttDeviceCredential.SharedKey)
         {
@@ -406,17 +421,24 @@ public class MqttBrokerService : IMqttBrokerService
     /// interceptor with the session of the client that left it). A refused publish is dropped and the
     /// client disconnected.
     /// </summary>
-    private Task OnInterceptingPublishAsync(InterceptingPublishEventArgs args)
+    private async Task OnInterceptingPublishAsync(InterceptingPublishEventArgs args)
     {
         // Messages the server injects itself carry no client.
-        if (string.IsNullOrEmpty(args.ClientId)) return Task.CompletedTask;
+        if (string.IsNullOrEmpty(args.ClientId)) return;
 
         var identity = IdentityOf(args.SessionItems);
         // Agents never leave retained messages (security review r10 C-2): the broker would keep every one in memory
         // without a limit and replay it to the ingestion client on each (re)subscription. No agent publish or will needs
         // retain; the backend's own client is exempt.
         var retainedByAgent = args.ApplicationMessage?.Retain == true && identity?.Kind != MqttClientKind.Backend;
-        if (!retainedByAgent && MqttTopicAuthorization.MayPublish(identity, args.ApplicationMessage?.Topic, IsPinned)) return Task.CompletedTask;
+        if (!retainedByAgent && MqttTopicAuthorization.IsCertificateRenewalTopic(args.ApplicationMessage?.Topic)
+            && MqttTopicAuthorization.MayRequestCertificateRenewal(identity, args.SessionItems?[CredentialSessionItemKey] as MqttDeviceCredential?, args.ApplicationMessage?.Topic)
+            && args.SessionItems?[CertificateSessionItemKey] is byte[] sessionCertificate)
+        {
+            await HandleCertificateRenewalAsync(args, identity!, sessionCertificate);
+            return;
+        }
+        if (!retainedByAgent && MqttTopicAuthorization.MayPublish(identity, args.ApplicationMessage?.Topic, IsPinned)) return;
 
         args.ProcessPublish = false;
         args.CloseConnection = true;
@@ -424,7 +446,45 @@ public class MqttBrokerService : IMqttBrokerService
         Interlocked.Increment(ref _refusedPublishes);
         _logger.LogWarning("MQTT publish refused: client {ClientId} (device {Device}) may not publish {Retained}on {Topic}; disconnecting it",
             args.ClientId, identity?.MachineTopicId ?? identity?.Kind.ToString() ?? "unknown", retainedByAgent ? "a retained message " : string.Empty, args.ApplicationMessage?.Topic);
-        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// A certificate session's renewal request: handled here and never forwarded (no subscriber reads a request). The
+    /// PUBACK carries the outcome for MQTT 5 clients; the certificate itself travels as a signed configuration update with
+    /// the device's next command delivery.
+    /// </summary>
+    private async Task HandleCertificateRenewalAsync(InterceptingPublishEventArgs args, MqttClientIdentity identity, byte[] sessionCertificate)
+    {
+        args.ProcessPublish = false;
+        if (_certificateRenewal == null)
+        {
+            args.Response.ReasonCode = MQTTnet.Protocol.MqttPubAckReasonCode.ImplementationSpecificError;
+            _logger.LogWarning("MQTT device {Device} asked to renew its certificate, but renewal is not available in this backend", identity.MachineTopicId);
+            return;
+        }
+
+        MqttDeviceCertificateRenewalResult result;
+        try
+        {
+            result = await _certificateRenewal.RenewAsync(identity.MachineTopicId!, sessionCertificate, args.ApplicationMessage!.Payload.ToArray(), args.CancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "MQTT device {Device}: certificate renewal failed", identity.MachineTopicId);
+            result = MqttDeviceCertificateRenewalResult.Refused(MqttDeviceCertificateRenewalStatus.Unavailable, ex.Message);
+        }
+
+        args.Response.ReasonCode = result.Status switch
+        {
+            MqttDeviceCertificateRenewalStatus.Issued => MQTTnet.Protocol.MqttPubAckReasonCode.Success,
+            MqttDeviceCertificateRenewalStatus.RateLimited => MQTTnet.Protocol.MqttPubAckReasonCode.QuotaExceeded,
+            MqttDeviceCertificateRenewalStatus.NotAuthorized => MQTTnet.Protocol.MqttPubAckReasonCode.NotAuthorized,
+            MqttDeviceCertificateRenewalStatus.InvalidRequest => MQTTnet.Protocol.MqttPubAckReasonCode.PayloadFormatInvalid,
+            _ => MQTTnet.Protocol.MqttPubAckReasonCode.ImplementationSpecificError
+        };
+        if (result.Reason != null) args.Response.ReasonString = result.Reason;
+        // A session whose certificate was revoked or expired since it connected does not go on either.
+        if (result.Status == MqttDeviceCertificateRenewalStatus.NotAuthorized) args.CloseConnection = true;
     }
 
     /// <summary>Topic ACL for subscriptions: an agent subscribes only to its own command topic.</summary>

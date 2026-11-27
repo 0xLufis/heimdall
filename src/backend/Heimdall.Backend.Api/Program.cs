@@ -371,6 +371,7 @@ builder.Services.AddControllers(options => options.Filters.Add<Heimdall.Backend.
 builder.Services.Configure<MqttOptions>(builder.Configuration.GetSection(MqttOptions.SectionName));
 // Device certificates on the broker's TLS listener and the devices pinned to them (security review r10 C-1).
 builder.Services.AddSingleton<IMqttDeviceAuthenticator, MqttDeviceAuthenticator>();
+builder.Services.AddSingleton<IMqttDeviceCertificateRenewal, MqttDeviceCertificateRenewalService>();
 builder.Services.AddSingleton<IMqttBrokerService, MqttBrokerService>();
 builder.Services.AddScoped<ITelemetryIngestionService, TelemetryIngestionService>();
 // Bounds the client PCs created automatically for unknown devices (rate and unassigned count).

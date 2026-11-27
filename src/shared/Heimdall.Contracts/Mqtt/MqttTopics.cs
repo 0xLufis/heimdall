@@ -17,6 +17,14 @@ public static class MqttTopics
     public const string RecipeRequestChannel = "recipes/request";
     public const string RecipeResponseChannel = "recipes/response";
 
+    /// <summary>
+    /// An agent's request to renew its MQTT device certificate (payload: a PKCS#10 request, PEM). Only a session the
+    /// embedded broker authenticated with that device's certificate may publish it; the broker handles it itself and
+    /// never forwards it to subscribers. The new certificate comes back like the first one, as
+    /// <c>MqttClientCertificatePem</c> in a signed configuration update on the device's commands topic.
+    /// </summary>
+    public const string CertificateRenewalChannel = "certificate_renewal";
+
     // Topic formatters for specific machine identifiers
     public static string SystemInfo(string machineIdentifier) => $"{RootPrefix}/{Sanitize(machineIdentifier)}/{SystemInfoChannel}";
     public static string PlcMemory(string machineIdentifier) => $"{RootPrefix}/{Sanitize(machineIdentifier)}/{PlcMemoryChannel}";
@@ -25,6 +33,7 @@ public static class MqttTopics
     public static string Commands(string machineIdentifier) => $"{RootPrefix}/{Sanitize(machineIdentifier)}/{CommandsChannel}";
     public static string RecipeRequest(string machineIdentifier) => $"{RootPrefix}/{Sanitize(machineIdentifier)}/{RecipeRequestChannel}";
     public static string RecipeResponse(string machineIdentifier) => $"{RootPrefix}/{Sanitize(machineIdentifier)}/{RecipeResponseChannel}";
+    public static string CertificateRenewal(string machineIdentifier) => $"{RootPrefix}/{Sanitize(machineIdentifier)}/{CertificateRenewalChannel}";
 
     // Wildcard subscription patterns for backend ingestion
     public const string AllDevicesWildcard = "heimdall/devices/#";

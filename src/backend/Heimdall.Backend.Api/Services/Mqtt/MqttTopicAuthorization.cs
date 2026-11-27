@@ -72,6 +72,25 @@ public static class MqttTopicAuthorization
         return OwnsDevice(identity, device, isPinned);
     }
 
+    /// <summary>Whether <paramref name="topic"/> is a device's certificate renewal topic (<see cref="MqttTopics.CertificateRenewalChannel"/>).</summary>
+    public static bool IsCertificateRenewalTopic(string? topic) =>
+        !string.IsNullOrEmpty(topic) && TrySplitDeviceTopic(topic, out _, out var channel) && channel == MqttTopics.CertificateRenewalChannel;
+
+    /// <summary>
+    /// Whether a session may request a renewal of its device certificate on <paramref name="topic"/>: only an agent bound to
+    /// one device that proved itself with that device's certificate (never the shared key, never a legacy session), only on
+    /// its own device's renewal topic. The request is never forwarded, so nobody else reads it.
+    /// </summary>
+    /// <param name="identity">The session's identity.</param>
+    /// <param name="credential">How the session authenticated (null: legacy or backend).</param>
+    /// <param name="topic">The topic.</param>
+    public static bool MayRequestCertificateRenewal(MqttClientIdentity? identity, MqttDeviceCredential? credential, string? topic)
+    {
+        if (identity is not { Kind: MqttClientKind.Agent } || credential != MqttDeviceCredential.Certificate || string.IsNullOrEmpty(topic)) return false;
+        if (!TrySplitDeviceTopic(topic, out var device, out var channel) || channel != MqttTopics.CertificateRenewalChannel) return false;
+        return string.Equals(device, identity.MachineTopicId, StringComparison.Ordinal);
+    }
+
     private static bool OwnsDevice(MqttClientIdentity identity, string device, Func<string, bool>? isPinned) =>
         identity.Kind == MqttClientKind.LegacyAgent
             ? isPinned?.Invoke(device) != true
