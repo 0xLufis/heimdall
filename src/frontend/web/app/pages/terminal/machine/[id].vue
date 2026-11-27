@@ -626,9 +626,10 @@ onUnmounted(() => {
     data-testid="terminal-overlay"
     class="h-screen bg-slate-950 text-slate-100 flex flex-col select-none font-sans antialiased overflow-hidden"
   >
-    <header class="shrink-0 flex items-center gap-3 px-3 py-2 bg-slate-900 border-b border-slate-800">
+    <!-- The controls wrap below the station name in a narrow window (420 px): the name and id stay readable. -->
+    <header class="shrink-0 flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 bg-slate-900 border-b border-slate-800">
       <span class="w-3 h-3 rounded-full shrink-0" :class="stationDotClass" />
-      <div class="min-w-0 flex-1">
+      <div class="min-w-56 flex-1">
         <div class="text-base font-semibold text-white truncate leading-tight">{{ stationTitle }}</div>
         <div class="text-2xs font-mono text-slate-400 truncate">
           {{ machineData?.customIdentifier || machineId }} &bull; <span data-testid="terminal-station-status">{{ stationStatusLabel }}</span>
@@ -640,31 +641,33 @@ onUnmounted(() => {
           :title="t('kiosk.header.devBypassTitle')"
         >{{ t('kiosk.header.devBypass') }}</span>
       </div>
-      <div class="shrink-0 text-lg font-semibold font-mono tabular-nums text-cyan-400">{{ currentTime || '00:00:00' }}</div>
-      <button
-        v-if="isAuthenticated && machineData"
-        type="button"
-        data-testid="terminal-station-qr"
-        class="shrink-0 w-12 h-12 rounded-lg border flex items-center justify-center cursor-pointer"
-        :class="showStationQr ? 'bg-cyan-500/20 border-cyan-400 text-cyan-100' : 'bg-slate-800 border-slate-700 text-slate-100'"
-        :aria-pressed="showStationQr"
-        :aria-label="t('kiosk.header.showQrLabel')"
-        :title="t('kiosk.header.showQrLabel')"
-        @click="toggleStationQr"
-      >
-        <QrCode class="w-6 h-6" />
-      </button>
-      <LanguageSwitcher variant="kiosk" />
-      <button
-        type="button"
-        data-testid="terminal-expand"
-        class="shrink-0 w-12 h-12 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 flex items-center justify-center cursor-pointer"
-        :aria-label="t('kiosk.header.expand')"
-        :title="t('kiosk.header.expand')"
-        @click="expandToFullView"
-      >
-        <Maximize2 class="w-6 h-6" />
-      </button>
+      <div class="shrink-0 ml-auto flex items-center gap-3">
+        <div class="shrink-0 text-lg font-semibold font-mono tabular-nums text-cyan-400">{{ currentTime || '00:00:00' }}</div>
+        <button
+          v-if="isAuthenticated && machineData"
+          type="button"
+          data-testid="terminal-station-qr"
+          class="shrink-0 w-12 h-12 rounded-lg border flex items-center justify-center cursor-pointer"
+          :class="showStationQr ? 'bg-cyan-500/20 border-cyan-400 text-cyan-100' : 'bg-slate-800 border-slate-700 text-slate-100'"
+          :aria-pressed="showStationQr"
+          :aria-label="t('kiosk.header.showQrLabel')"
+          :title="t('kiosk.header.showQrLabel')"
+          @click="toggleStationQr"
+        >
+          <QrCode class="w-6 h-6" />
+        </button>
+        <LanguageSwitcher variant="kiosk" />
+        <button
+          type="button"
+          data-testid="terminal-expand"
+          class="shrink-0 w-12 h-12 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 flex items-center justify-center cursor-pointer"
+          :aria-label="t('kiosk.header.expand')"
+          :title="t('kiosk.header.expand')"
+          @click="expandToFullView"
+        >
+          <Maximize2 class="w-6 h-6" />
+        </button>
+      </div>
     </header>
 
     <!-- Pairing (not authenticated) -->
