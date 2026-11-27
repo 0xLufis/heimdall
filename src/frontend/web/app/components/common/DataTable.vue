@@ -36,9 +36,6 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-vue-next'
 import { compareValues, groupRows, sortRows, type TableSort } from '~/utils/dataTable'
 import { useAppI18n } from '~/composables/useAppI18n'
 
-// i18n: every user-visible text goes through t()
-const { t } = useAppI18n()
-
 export interface DataTableColumn<R = any> {
   key: string
   label: string
@@ -68,6 +65,9 @@ const props = withDefaults(defineProps<{
   rowKey: 'id', rowTo: null, sort: null, groupBy: null, groupOrder: null,
   narrow: 'stack', caption: '', empty: '', dense: false, selectedKey: null
 })
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const emit = defineEmits<{
   'update:sort': [sort: TableSort | null]
