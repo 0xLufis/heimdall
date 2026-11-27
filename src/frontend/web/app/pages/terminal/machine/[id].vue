@@ -750,7 +750,8 @@ onUnmounted(() => {
           data-testid="terminal-telemetry-freshness"
           class="text-xs font-mono text-amber-300"
         >{{ telemetryFreshness.text }}</div>
-        <div class="grid grid-cols-4 gap-2" :class="{ 'opacity-60': telemetryFreshness.stale }">
+        <!-- Two columns on a phone: four tiles cut "Nincs adat" / "KARBANTARTÁS" to a few letters at 420 px. -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" data-testid="terminal-telemetry-tiles" :class="{ 'opacity-60': telemetryFreshness.stale }">
           <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-2 min-w-0">
             <div class="text-2xs font-bold text-slate-400">{{ t('kiosk.telemetry.plc') }}</div>
             <div class="text-sm font-semibold font-mono truncate" :class="telemetryStateClass" data-testid="terminal-telemetry-state">{{ telemetryState.label }}</div>
