@@ -132,6 +132,6 @@ describe('new ticket and task pages (source guards)', () => {
 
   it('task page: the organisation by name (organizationLabel), not the stored id', () => {
     const src = web('pages/dashboard/tasks/[id].vue')
-    expect(src).toContain("label: 'Organisation', value: organizationLabel(t.organizationId)")
+    expect(src).toContain("label: t('tasks.page.organisation'), value: organizationLabel(current.organizationId)")
   })
 })

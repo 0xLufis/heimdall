@@ -26,6 +26,7 @@ import {
   statusCategoryLabel, taskBoardApi, taskLinksApi,
   type LinkedTicketRef, type TaskBoardTask, type TaskRef
 } from '~/utils/taskTracking'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 export type TaskLinkSection = 'tickets' | 'blockedBy' | 'blocks'
 
@@ -41,6 +42,9 @@ const props = withDefaults(defineProps<{
   readOnlyReason: null
 })
 const emit = defineEmits<{ updated: [task: TaskBoardTask] }>()
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 const busy = ref(false)
 const shows = (section: TaskLinkSection) => props.sections.includes(section)
@@ -93,8 +97,8 @@ async function linkTicket() {
   if (!ticket) return
   await change(
     () => taskLinksApi.add(ticket.id, { keyOrUrl: props.task.taskKey ?? props.task.id, provider: 'heimdall', blocksClosure: blocksClosure.value }),
-    'The ticket could not be linked.',
-    `Linked to ${ticket.label}.`
+    t('tasks.links.linkFailed'),
+    t('tasks.links.linkedTo', { ticket: ticket.label })
   )
   pickedTicket.value = null
   ticketQuery.value = ''
@@ -105,31 +109,31 @@ async function linkTicket() {
 async function linkOf(ticket: LinkedTicketRef) {
   const { links } = await taskLinksApi.list(ticket.ticketId)
   const link = links.find(l => l.provider === 'heimdall' && (l.externalId === props.task.id || l.externalKey === props.task.taskKey))
-  if (!link) throw new Error('The link no longer exists; reload the board.')
+  if (!link) throw new Error(t('tasks.links.gone'))
   return link
 }
 
 const unlinkTicket = (ticket: LinkedTicketRef) => change(
   async () => taskLinksApi.remove(ticket.ticketId, (await linkOf(ticket)).id),
-  'The ticket could not be unlinked.'
+  t('tasks.links.unlinkFailed')
 )
 
 const toggleBlocking = (ticket: LinkedTicketRef) => change(
   async () => taskLinksApi.setBlocking(ticket.ticketId, (await linkOf(ticket)).id, !ticket.blocksClosure),
-  'The link could not be changed.'
+  t('tasks.links.changeFailed')
 )
 
 // ---------------------------------------------------------------- tasks
 
 const candidates = computed(() => blockerCandidates(props.task, props.tasks)
-  .map(t => ({ id: t.id, label: `${t.taskKey ?? 'Task'} · ${t.title}`, sublabel: `${statusCategoryLabel(t.status)}${t.assignee ? ` · ${t.assignee}` : ''}` })))
+  .map(c => ({ id: c.id, label: `${c.taskKey ?? t('tasks.words.task')} · ${c.title}`, sublabel: `${statusCategoryLabel(c.status)}${c.assignee ? ` · ${c.assignee}` : ''}` })))
 const pickedBlocker = ref<string | null>(null)
 const pickedBlocked = ref<string | null>(null)
 
 async function addBlocker() {
   const id = pickedBlocker.value
   if (!id) return
-  await change(() => taskBoardApi.addBlocker(props.task.id, id), 'The blocker could not be added.')
+  await change(() => taskBoardApi.addBlocker(props.task.id, id), t('tasks.links.blockerAddFailed'))
   pickedBlocker.value = null
 }
 
@@ -137,12 +141,12 @@ async function addBlocker() {
 async function addBlocked() {
   const id = pickedBlocked.value
   if (!id) return
-  await change(() => taskBoardApi.addBlocker(id, props.task.id), 'The dependency could not be added.')
+  await change(() => taskBoardApi.addBlocker(id, props.task.id), t('tasks.links.dependencyAddFailed'))
   pickedBlocked.value = null
 }
 
-const removeBlocker = (blocker: TaskRef) => change(() => taskBoardApi.removeBlocker(props.task.id, blocker.id), 'The blocker could not be removed.')
-const removeBlocked = (blocked: TaskRef) => change(() => taskBoardApi.removeBlocker(blocked.id, props.task.id), 'The dependency could not be removed.')
+const removeBlocker = (blocker: TaskRef) => change(() => taskBoardApi.removeBlocker(props.task.id, blocker.id), t('tasks.links.blockerRemoveFailed'))
+const removeBlocked = (blocked: TaskRef) => change(() => taskBoardApi.removeBlocker(blocked.id, props.task.id), t('tasks.links.dependencyRemoveFailed'))
 </script>
 
 <template>
@@ -151,12 +155,12 @@ const removeBlocked = (blocked: TaskRef) => change(() => taskBoardApi.removeBloc
       <Lock class="size-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>{{ readOnlyReason }}</span>
     </p>
     <section v-if="shows('tickets')" class="space-y-1.5" data-testid="task-links-tickets">
-      <h3 v-if="headings" class="font-semibold text-muted-foreground">Linked tickets</h3>
+      <h3 v-if="headings" class="font-semibold text-muted-foreground">{{ t('tasks.page.linkedTicketsTitle') }}</h3>
       <ul v-if="task.linkedTickets.length" class="space-y-1">
         <li v-for="ticket in task.linkedTickets" :key="ticket.ticketId" class="flex items-center gap-1.5 min-w-0" :data-testid="`task-link-ticket-${ticket.ticketNumber ?? ticket.ticketId}`">
           <NuxtLink :to="ticketPath(ticket)" class="min-w-0 flex-1 truncate hover:underline" :title="ticket.title">
-            <span class="font-mono text-muted-foreground">{{ ticket.ticketNumber ?? 'Ticket' }}</span> {{ ticket.title }}
-            <span class="text-muted-foreground">({{ ticket.status }})</span>
+            <span class="font-mono text-muted-foreground">{{ ticket.ticketNumber ?? t('tasks.words.ticket') }}</span> {{ ticket.title }}
+            <span class="text-muted-foreground">({{ tEnum('tickets.status', ticket.status) }})</span>
           </NuxtLink>
           <button
             type="button"
@@ -164,25 +168,25 @@ const removeBlocked = (blocked: TaskRef) => change(() => taskBoardApi.removeBloc
             :class="ticket.blocksClosure ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300' : 'border-border text-muted-foreground hover:bg-muted'"
             :disabled="busy"
             :aria-pressed="ticket.blocksClosure"
-            :title="ticket.blocksClosure ? 'The ticket cannot be closed before this task is done (click to stop blocking)' : 'Does not block closing the ticket (click to block)'"
+            :title="ticket.blocksClosure ? t('tasks.links.blockingTitle') : t('tasks.links.notBlockingTitle')"
             :data-testid="`task-link-ticket-blocking-${ticket.ticketNumber ?? ticket.ticketId}`"
             @click="toggleBlocking(ticket)"
-          ><Lock class="size-3" aria-hidden="true" />{{ ticket.blocksClosure ? 'Blocks closure' : 'Not blocking' }}</button>
+          ><Lock class="size-3" aria-hidden="true" />{{ ticket.blocksClosure ? t('tasks.links.blocksClosure') : t('tasks.links.notBlocking') }}</button>
           <Button
             variant="ghost" size="sm" class="h-6 w-6 p-0 shrink-0" :disabled="busy"
-            :aria-label="`Unlink ${ticket.ticketNumber ?? ticket.title}`" :title="`Unlink ${ticket.ticketNumber ?? ticket.title}`"
+            :aria-label="t('tasks.links.unlink', { name: ticket.ticketNumber ?? ticket.title })" :title="t('tasks.links.unlink', { name: ticket.ticketNumber ?? ticket.title })"
             :data-testid="`task-link-ticket-remove-${ticket.ticketNumber ?? ticket.ticketId}`"
             @click="unlinkTicket(ticket)"
           ><X class="size-3.5" /></Button>
         </li>
       </ul>
-      <p v-else class="text-muted-foreground">Not linked to a ticket.</p>
+      <p v-else class="text-muted-foreground">{{ t('tasks.links.notLinked') }}</p>
       <div class="flex flex-wrap items-center gap-2" data-testid="task-link-ticket-add">
         <div class="basis-full">
           <SearchableTargetCombobox
             :model-value="ticketQuery"
-            placeholder="Link a ticket: number or title…"
-            category-label="Tickets"
+            :placeholder="t('tasks.links.ticketPicker')"
+            :category-label="t('tasks.words.tickets')"
             :allow-custom="false"
             :query-fn="searchTickets"
             :disabled="busy"
@@ -192,16 +196,16 @@ const removeBlocked = (blocked: TaskRef) => change(() => taskBoardApi.removeBloc
             @clear="pickedTicket = null"
           />
         </div>
-        <label class="inline-flex items-center gap-1.5 text-muted-foreground" title="The ticket cannot be closed before this task is done">
+        <label class="inline-flex items-center gap-1.5 text-muted-foreground" :title="t('tasks.links.blocksClosureTitle')">
           <input v-model="blocksClosure" type="checkbox" class="size-3.5" data-testid="task-link-ticket-blocks">
-          Blocks closure
+          {{ t('tasks.links.blocksClosure') }}
         </label>
-        <Button size="sm" class="h-8 gap-1 text-xs" :disabled="!pickedTicket || busy" data-testid="task-link-ticket-submit" @click="linkTicket"><Link2 class="size-3.5" />Link</Button>
+        <Button size="sm" class="h-8 gap-1 text-xs" :disabled="!pickedTicket || busy" data-testid="task-link-ticket-submit" @click="linkTicket"><Link2 class="size-3.5" />{{ t('tasks.links.link') }}</Button>
       </div>
     </section>
 
     <section v-if="shows('blockedBy')" class="space-y-1.5" data-testid="task-links-blocked-by">
-      <h3 v-if="headings" class="font-semibold text-muted-foreground">Blocked by <span class="font-normal">(has to be done first)</span></h3>
+      <h3 v-if="headings" class="font-semibold text-muted-foreground">{{ t('tasks.links.blockedBy') }} <span class="font-normal">{{ t('tasks.links.blockedByHint') }}</span></h3>
       <ul v-if="task.blockedBy.length" class="space-y-1">
         <li v-for="b in task.blockedBy" :key="b.id" class="flex items-center gap-1.5 min-w-0">
           <NuxtLink :to="taskRef(b)" class="min-w-0 flex-1 truncate hover:underline" :class="b.status === 'Done' ? 'text-muted-foreground line-through' : ''" :title="b.title">
@@ -210,25 +214,25 @@ const removeBlocked = (blocked: TaskRef) => change(() => taskBoardApi.removeBloc
           <Button
             v-if="!readOnlyReason"
             variant="ghost" size="sm" class="h-6 w-6 p-0 shrink-0" :disabled="busy"
-            :aria-label="`Remove blocker ${b.key ?? b.title}`" :title="`Remove blocker ${b.key ?? b.title}`"
+            :aria-label="t('tasks.links.removeBlocker', { name: b.key ?? b.title })" :title="t('tasks.links.removeBlocker', { name: b.key ?? b.title })"
             :data-testid="`task-link-blocker-remove-${b.key}`"
             @click="removeBlocker(b)"
           ><X class="size-3.5" /></Button>
         </li>
       </ul>
-      <p v-else-if="readOnlyReason" class="text-muted-foreground">Nothing blocks this task.</p>
+      <p v-else-if="readOnlyReason" class="text-muted-foreground">{{ t('tasks.links.nothingBlocks') }}</p>
       <div v-if="!readOnlyReason" class="flex items-center gap-2">
         <SearchableSelect
           v-model="pickedBlocker" :options="candidates" size="sm" clearable class="min-w-0 flex-1"
-          placeholder="Add a blocker…" search-placeholder="Key or title" empty-message="No other task of this organisation"
-          aria-label="Task that has to be done first" data-testid="task-link-blocker-picker"
+          :placeholder="t('tasks.links.addBlocker')" :search-placeholder="t('tasks.words.keyOrTitle')" :empty-message="t('tasks.links.noOtherTask')"
+          :aria-label="t('tasks.create.blockerLabel')" data-testid="task-link-blocker-picker"
         />
-        <Button size="sm" class="h-8 gap-1 text-xs shrink-0" :disabled="!pickedBlocker || busy" data-testid="task-link-blocker-submit" @click="addBlocker"><Plus class="size-3.5" />Add</Button>
+        <Button size="sm" class="h-8 gap-1 text-xs shrink-0" :disabled="!pickedBlocker || busy" data-testid="task-link-blocker-submit" @click="addBlocker"><Plus class="size-3.5" />{{ t('tasks.links.add') }}</Button>
       </div>
     </section>
 
     <section v-if="shows('blocks')" class="space-y-1.5" data-testid="task-links-blocks">
-      <h3 v-if="headings" class="font-semibold text-muted-foreground">Blocks <span class="font-normal">(waits for this task)</span></h3>
+      <h3 v-if="headings" class="font-semibold text-muted-foreground">{{ t('tasks.links.blocks') }} <span class="font-normal">{{ t('tasks.links.blocksHint') }}</span></h3>
       <ul v-if="task.blocks.length" class="space-y-1">
         <li v-for="b in task.blocks" :key="b.id" class="flex items-center gap-1.5 min-w-0">
           <NuxtLink :to="taskRef(b)" class="min-w-0 flex-1 truncate hover:underline" :title="b.title">
@@ -237,20 +241,20 @@ const removeBlocked = (blocked: TaskRef) => change(() => taskBoardApi.removeBloc
           <Button
             v-if="!readOnlyReason"
             variant="ghost" size="sm" class="h-6 w-6 p-0 shrink-0" :disabled="busy"
-            :aria-label="`${b.key ?? b.title} no longer waits for this task`" :title="`${b.key ?? b.title} no longer waits for this task`"
+            :aria-label="t('tasks.links.noLongerWaits', { name: b.key ?? b.title })" :title="t('tasks.links.noLongerWaits', { name: b.key ?? b.title })"
             :data-testid="`task-link-blocked-remove-${b.key}`"
             @click="removeBlocked(b)"
           ><X class="size-3.5" /></Button>
         </li>
       </ul>
-      <p v-else-if="readOnlyReason" class="text-muted-foreground">No task waits for this one.</p>
+      <p v-else-if="readOnlyReason" class="text-muted-foreground">{{ t('tasks.links.noneWaits') }}</p>
       <div v-if="!readOnlyReason" class="flex items-center gap-2">
         <SearchableSelect
           v-model="pickedBlocked" :options="candidates" size="sm" clearable class="min-w-0 flex-1"
-          placeholder="Add a task that waits for this one…" search-placeholder="Key or title" empty-message="No other task of this organisation"
-          aria-label="Task that waits for this one" data-testid="task-link-blocked-picker"
+          :placeholder="t('tasks.links.addWaiting')" :search-placeholder="t('tasks.words.keyOrTitle')" :empty-message="t('tasks.links.noOtherTask')"
+          :aria-label="t('tasks.links.waitingLabel')" data-testid="task-link-blocked-picker"
         />
-        <Button size="sm" class="h-8 gap-1 text-xs shrink-0" :disabled="!pickedBlocked || busy" data-testid="task-link-blocked-submit" @click="addBlocked"><Plus class="size-3.5" />Add</Button>
+        <Button size="sm" class="h-8 gap-1 text-xs shrink-0" :disabled="!pickedBlocked || busy" data-testid="task-link-blocked-submit" @click="addBlocked"><Plus class="size-3.5" />{{ t('tasks.links.add') }}</Button>
       </div>
     </section>
   </div>

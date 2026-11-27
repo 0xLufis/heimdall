@@ -17,5 +17,9 @@
 
   "kiosk": [
     "telemetry.plc"
+  ],
+
+  "tasks": [
+    "board.ticketTitle"
   ]
 }

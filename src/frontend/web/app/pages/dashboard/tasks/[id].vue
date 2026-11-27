@@ -27,7 +27,7 @@ import SkeletonPage from '~/components/skeletons/SkeletonPage.vue'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import { usePageBreadcrumb } from '~/composables/usePageBreadcrumb'
 import { priorityOptions, severityOptions } from '~/utils/levelOptions'
-import { SEVERITY_HINTS, isOverdue } from '~/utils/taskBoardView'
+import { isOverdue } from '~/utils/taskBoardView'
 import TaskLinksEditor from '~/components/tasks/TaskLinksEditor.vue'
 import TaskBlockersPanel from '~/components/tasks/TaskBlockersPanel.vue'
 import MentionText from '~/components/tasks/MentionText.vue'
@@ -42,12 +42,16 @@ import { useAuthSession } from '~/composables/useAuthSession'
 import { hasPlantWideAccess } from '~/utils/roles'
 import { LIVE_RELOAD_THRESHOLD, type TaskBoardChangeBatch } from '~/utils/taskBoardLive'
 import { assigneeChange, assigneeValue } from '~/utils/taskAssignee'
-import { TASK_BOARD_COLUMNS, blockerList, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage, taskReadOnlyReason, type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity } from '~/utils/taskTracking'
+import { TASK_BOARD_COLUMNS, blockerList, statusCategoryLabel, doneRefusalReason, openBlockers, taskBoardApi, taskMoveErrorMessage, taskReadOnlyReason, type TaskBoardStatus, type TaskBoardTask, type TaskPriority, type TaskSeverity } from '~/utils/taskTracking'
 import { formatDateTime } from '~/utils/dateFormat'
 import { useOrganizationNames } from '~/composables/useOrganizationNames'
 import { asFetchError, fetchErrorMessage, fetchErrorStatus } from '~/utils/fetchError'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 definePageMeta({ layout: 'shadcn-dashboard' })
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 const route = useRoute()
 const router = useRouter()
@@ -67,8 +71,8 @@ const { userRole } = useAuthSession()
 /** Why the viewer may not edit, move or delete this task (a shared task for an organisation user), or null. */
 const readOnly = computed(() => taskReadOnlyReason(task.value, hasPlantWideAccess(userRole.value)))
 
-usePageBreadcrumb(() => task.value?.taskKey ?? (task.value ? 'Task' : ''), {
-  title: () => (task.value ? `${task.value.taskKey ?? 'Task'} ${task.value.title} · Task Board` : 'Task Board')
+usePageBreadcrumb(() => task.value?.taskKey ?? (task.value ? t('tasks.words.task') : ''), {
+  title: () => (task.value ? `${task.value.taskKey ?? t('tasks.words.task')} ${task.value.title} · ${t('nav.items.taskBoard')}` : t('nav.items.taskBoard'))
 })
 
 async function load() {
@@ -79,15 +83,16 @@ async function load() {
     const status = asFetchError(caught)?.statusCode
     loadError.value = status === 401 || status === 403
       ? { kind: 'forbidden', message: '' }
-      : { kind: 'error', message: fetchErrorMessage(caught, 'The task board could not be loaded.') }
+      : { kind: 'error', message: fetchErrorMessage(caught, t('tasks.board.loadFailed')) }
   }
 }
 
-const PRIORITY_OPTIONS = priorityOptions<TaskPriority>()
-const SEVERITY_OPTIONS = severityOptions<TaskSeverity>()
-const STATUS_OPTIONS = TASK_BOARD_COLUMNS.map(c => ({ value: c.id, label: c.label }))
+const PRIORITY_OPTIONS = computed(() => priorityOptions<TaskPriority>(undefined, v => tEnum('tickets.priority', v)))
+const SEVERITY_OPTIONS = computed(() => severityOptions<TaskSeverity>()
+  .map(o => ({ ...o, label: tEnum('tickets.taskSeverity', o.value), title: tEnum('tickets.taskSeverityHint', o.value) })))
+const STATUS_OPTIONS = computed(() => TASK_BOARD_COLUMNS.map(c => ({ value: c.id, label: statusCategoryLabel(c.id) })))
 const STATUS_TONE: Record<TaskBoardStatus, StatusTone> = { ToDo: 'neutral', InProgress: 'info', Done: 'ok' }
-const statusLabel = (status: TaskBoardStatus) => TASK_BOARD_COLUMNS.find(c => c.id === status)?.label ?? status
+const statusLabel = (status: TaskBoardStatus) => statusCategoryLabel(status)
 
 const edit = ref({ title: '', description: '', assignee: '', dueAt: '', priority: 'Medium' as TaskPriority, severity: 'Moderate' as TaskSeverity })
 /** The description shows with its mentions as links until "Edit" turns it into the editor. */
@@ -147,14 +152,14 @@ function onBlockersChanged(updated: TaskBoardTask) {
 
 const saving = ref(false)
 async function save() {
-  const t = task.value
-  if (!t || readOnly.value || !edit.value.title.trim()) return
+  const current = task.value
+  if (!current || readOnly.value || !edit.value.title.trim()) return
   saving.value = true
   try {
-    const updated = await taskBoardApi.update(t.id, {
+    const updated = await taskBoardApi.update(current.id, {
       title: edit.value.title.trim(),
       description: edit.value.description,
-      ...(assigneeChange(edit.value.assignee, t, userIds.value) ?? {}),
+      ...(assigneeChange(edit.value.assignee, current, userIds.value) ?? {}),
       dueAt: edit.value.dueAt ? new Date(`${edit.value.dueAt}T12:00:00Z`).toISOString() : undefined,
       clearDueAt: !edit.value.dueAt,
       priority: edit.value.priority,
@@ -162,46 +167,46 @@ async function save() {
     })
     replace(updated)
     fill(updated)
-    toast.success('Task saved.')
+    toast.success(t('tasks.toast.saved'))
   } catch (err) {
-    toast.error(fetchErrorMessage(err, 'The task could not be saved.'))
+    toast.error(fetchErrorMessage(err, t('tasks.toast.saveFailed')))
   } finally {
     saving.value = false
   }
 }
 
 async function move(status: TaskBoardStatus) {
-  const t = task.value
-  if (!t || t.status === status || readOnly.value) return
+  const current = task.value
+  if (!current || current.status === status || readOnly.value) return
   // A blocked task cannot be done: say why before asking (the server's 409 stays the authority).
-  const refusal = status === 'Done' ? doneRefusalReason(t) : null
+  const refusal = status === 'Done' ? doneRefusalReason(current) : null
   if (refusal) {
     toast.error(refusal)
     return
   }
-  const before = t
-  replace({ ...t, status })
+  const before = current
+  replace({ ...current, status })
   try {
-    const updated = await taskBoardApi.move(t.id, status)
+    const updated = await taskBoardApi.move(current.id, status)
     replace(updated)
     const closed = updated.linkedTickets.filter(l => l.status === 'Closed' && before.linkedTickets.find(b => b.ticketId === l.ticketId)?.status !== 'Closed')
-    if (closed.length) toast.success(`Closed ${closed.map(c => c.ticketNumber ?? c.title).join(', ')}: all blocking tasks done.`)
+    if (closed.length) toast.success(t('tasks.toast.closedTickets', { tickets: closed.map(c => c.ticketNumber ?? c.title).join(', ') }))
   } catch (err) {
     replace(before)
-    toast.error(taskMoveErrorMessage(err, 'The task could not be moved.'))
+    toast.error(taskMoveErrorMessage(err, t('tasks.toast.moveFailed')))
   }
 }
 
 const confirmDelete = ref(false)
 async function remove() {
-  const t = task.value
-  if (!t) return
+  const current = task.value
+  if (!current) return
   try {
-    await taskBoardApi.remove(t.id)
-    toast.success(`${t.taskKey ?? 'Task'} deleted.`)
+    await taskBoardApi.remove(current.id)
+    toast.success(t('tasks.toast.deleted', { key: current.taskKey ?? t('tasks.words.task') }))
     router.push('/dashboard/tasks')
   } catch (err) {
-    toast.error(fetchErrorMessage(err, 'The task could not be deleted.'))
+    toast.error(fetchErrorMessage(err, t('tasks.toast.deleteFailed')))
   } finally {
     confirmDelete.value = false
   }
@@ -211,15 +216,15 @@ async function remove() {
 const { organizationLabel } = useOrganizationNames()
 const overdue = computed(() => (task.value ? isOverdue(task.value) : false))
 const facts = computed<PropertyItem[]>(() => {
-  const t = task.value
-  if (!t) return []
+  const current = task.value
+  if (!current) return []
   return [
-    { key: 'key', label: 'Key', value: t.taskKey, mono: true },
-    { key: 'created', label: 'Created', value: formatDateTime(t.createdAt), hint: t.createdBy },
-    { key: 'updated', label: 'Updated', value: formatDateTime(t.updatedAt) },
-    { key: 'completed', label: 'Completed', value: t.completedAt ? formatDateTime(t.completedAt) : '', hidden: !t.completedAt },
-    { key: 'organisation', label: 'Organisation', value: organizationLabel(t.organizationId) },
-    { key: 'id', label: 'Record id', value: t.id, mono: true }
+    { key: 'key', label: t('tasks.words.key'), value: current.taskKey, mono: true },
+    { key: 'created', label: t('tasks.page.created'), value: formatDateTime(current.createdAt), hint: current.createdBy },
+    { key: 'updated', label: t('tasks.page.updated'), value: formatDateTime(current.updatedAt) },
+    { key: 'completed', label: t('tasks.page.completed'), value: current.completedAt ? formatDateTime(current.completedAt) : '', hidden: !current.completedAt },
+    { key: 'organisation', label: t('tasks.page.organisation'), value: organizationLabel(current.organizationId) },
+    { key: 'id', label: t('tasks.page.recordId'), value: current.id, mono: true }
   ]
 })
 
@@ -259,24 +264,24 @@ onMounted(() => { void track(load()) })
 
 <template>
   <div class="pb-12" data-testid="task-page">
-    <SkeletonPage v-if="showSkeleton" variant="detail" label="Loading the task…" />
-    <PageState v-else-if="loadError && !task" :kind="loadError.kind" entity="task" :message="loadError.message" back-to="/dashboard/tasks" back-label="Task Board" @retry="refresh" />
-    <PageState v-else-if="!task" kind="not-found" entity="task" :reference="taskRef" back-to="/dashboard/tasks" back-label="Task Board" />
+    <SkeletonPage v-if="showSkeleton" variant="detail" :label="t('tasks.page.loading')" />
+    <PageState v-else-if="loadError && !task" :kind="loadError.kind" :entity="t('tasks.page.entity')" :message="loadError.message" back-to="/dashboard/tasks" :back-label="t('nav.items.taskBoard')" @retry="refresh" />
+    <PageState v-else-if="!task" kind="not-found" :entity="t('tasks.page.entity')" :reference="taskRef" back-to="/dashboard/tasks" :back-label="t('nav.items.taskBoard')" />
 
     <div v-else class="space-y-6">
-      <PageHeader :title="task.title" :icon="ListTodo" back-to="/dashboard/tasks" back-label="Task Board" test-id="task-title">
+      <PageHeader :title="task.title" :icon="ListTodo" back-to="/dashboard/tasks" :back-label="t('nav.items.taskBoard')" test-id="task-title">
         <template #status>
           <StatusBadge :tone="STATUS_TONE[task.status]" :label="statusLabel(task.status)" data-testid="task-status" />
-          <StatusBadge v-if="overdue" tone="bad" label="Overdue" />
-          <StatusBadge v-if="task.isBlocked" tone="warn" label="Blocked" :title="`Waiting for ${blockerList(openBlockers(task))}`" data-testid="task-blocked" />
+          <StatusBadge v-if="overdue" tone="bad" :label="t('tasks.page.overdue')" />
+          <StatusBadge v-if="task.isBlocked" tone="warn" :label="t('tasks.words.blocked')" :title="t('tasks.page.waitingFor', { blockers: blockerList(openBlockers(task)) })" data-testid="task-blocked" />
         </template>
         <template #meta>
           <span class="font-mono text-[13px]">{{ task.taskKey }}</span>
           <span class="inline-flex items-center gap-1" data-testid="task-assignee">
             <TaskAssigneeAvatar v-if="task.assigneeUserId && task.assignee" :name="task.assignee" />
-            {{ task.assignee || 'Unassigned' }}
+            {{ task.assignee || t('tasks.words.unassigned') }}
           </span>
-          <span v-if="task.linkedTickets.length">{{ task.linkedTickets.length }} linked ticket{{ task.linkedTickets.length === 1 ? '' : 's' }}</span>
+          <span v-if="task.linkedTickets.length">{{ t('tasks.page.linkedTickets', { count: task.linkedTickets.length }) }}</span>
         </template>
         <template #actions>
           <SegmentedControl
@@ -285,7 +290,7 @@ onMounted(() => { void track(load()) })
             size="sm"
             :disabled="!!readOnly"
             :title="readOnly ?? undefined"
-            aria-label="Status"
+            :aria-label="t('tasks.words.status')"
             data-testid="task-move"
             @update:model-value="move($event as TaskBoardStatus)"
           />
@@ -293,18 +298,18 @@ onMounted(() => { void track(load()) })
             v-if="!readOnly"
             size="sm" variant="outline" class="h-8 gap-1.5 text-rose-700 dark:text-rose-300 cursor-pointer"
             :disabled="task.linkedTickets.length > 0"
-            :title="task.linkedTickets.length ? 'Unlink the task from its tickets first' : undefined"
+            :title="task.linkedTickets.length ? t('tasks.board.unlinkFirst') : undefined"
             data-testid="task-delete"
             @click="confirmDelete = true"
-          ><Trash2 class="size-3.5" />Delete</Button>
-          <Button size="sm" variant="ghost" class="h-8 gap-1.5 cursor-pointer" :disabled="refreshing" aria-label="Refresh" @click="refresh">
+          ><Trash2 class="size-3.5" />{{ t('common.actions.delete') }}</Button>
+          <Button size="sm" variant="ghost" class="h-8 gap-1.5 cursor-pointer" :disabled="refreshing" :aria-label="t('common.actions.refresh')" @click="refresh">
             <RefreshCw class="size-3.5" :class="{ 'animate-spin': refreshing }" />
           </Button>
         </template>
       </PageHeader>
 
       <DetailLayout>
-        <PageSection title="Task">
+        <PageSection :title="t('tasks.words.task')">
           <form data-testid="task-form" @submit.prevent="save">
             <!-- A shared task the viewer may not change: every control below is disabled at once. -->
             <fieldset :disabled="!!readOnly" class="min-w-0 space-y-4">
@@ -312,14 +317,14 @@ onMounted(() => { void track(load()) })
                 <Lock class="size-3.5 mt-0.5 shrink-0" aria-hidden="true" /><span>{{ readOnly }}</span>
               </p>
               <div class="space-y-1.5">
-                <Label for="task-title" class="text-xs text-muted-foreground">Title</Label>
+                <Label for="task-title" class="text-xs text-muted-foreground">{{ t('tasks.words.title') }}</Label>
                 <Input id="task-title" v-model="edit.title" class="h-9 text-sm bg-background" />
               </div>
               <div class="space-y-1.5">
                 <div class="flex items-center justify-between gap-2">
-                  <Label for="task-description" class="text-xs text-muted-foreground">Description</Label>
+                  <Label for="task-description" class="text-xs text-muted-foreground">{{ t('tasks.words.description') }}</Label>
                   <Button v-if="!editingDescription && !readOnly" type="button" size="sm" variant="ghost" class="h-7 gap-1 text-xs" data-testid="task-description-edit" @click="editingDescription = true">
-                    <Pencil class="size-3" />Edit
+                    <Pencil class="size-3" />{{ t('common.actions.edit') }}
                   </Button>
                 </div>
                 <MentionTextarea
@@ -327,43 +332,43 @@ onMounted(() => { void track(load()) })
                   id="task-description"
                   v-model="edit.description"
                   :rows="7"
-                  placeholder="What has to be done? Type @ to mention a person, ticket, station, part, task, controller or group."
+                  :placeholder="t('tasks.page.descriptionPlaceholder')"
                   data-testid="task-description-input"
                   @submit="save"
                 />
                 <div v-else class="rounded-md border border-border bg-background px-3 py-2 text-sm min-h-16" data-testid="task-description">
-                  <MentionText :text="edit.description" :mentions="task.mentions" empty="No description." />
+                  <MentionText :text="edit.description" :mentions="task.mentions" :empty="t('tasks.page.noDescription')" />
                 </div>
                 <p v-if="!editingDescription && unresolvedSummary(task.unresolvedMentions)" class="text-xs text-muted-foreground" data-testid="task-unresolved-mentions">{{ unresolvedSummary(task.unresolvedMentions) }}</p>
               </div>
               <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div class="space-y-1.5 min-w-0">
-                  <Label class="text-xs text-muted-foreground">Priority</Label>
-                  <div class="overflow-x-auto"><SegmentedControl v-model="edit.priority" :options="PRIORITY_OPTIONS" aria-label="Priority" data-testid="task-priority" /></div>
+                  <Label class="text-xs text-muted-foreground">{{ t('tasks.words.priority') }}</Label>
+                  <div class="overflow-x-auto"><SegmentedControl v-model="edit.priority" :options="PRIORITY_OPTIONS" :aria-label="t('tasks.words.priority')" data-testid="task-priority" /></div>
                 </div>
                 <div class="space-y-1.5 min-w-0">
-                  <Label class="text-xs text-muted-foreground">Severity</Label>
-                  <div class="overflow-x-auto"><SegmentedControl v-model="edit.severity" :options="SEVERITY_OPTIONS" aria-label="Severity" data-testid="task-severity" /></div>
-                  <p class="text-xs text-muted-foreground">{{ SEVERITY_HINTS[edit.severity] }}.</p>
+                  <Label class="text-xs text-muted-foreground">{{ t('tasks.words.severity') }}</Label>
+                  <div class="overflow-x-auto"><SegmentedControl v-model="edit.severity" :options="SEVERITY_OPTIONS" :aria-label="t('tasks.words.severity')" data-testid="task-severity" /></div>
+                  <p class="text-xs text-muted-foreground">{{ tEnum('tickets.taskSeverityHint', edit.severity) }}.</p>
                 </div>
                 <div class="space-y-1.5">
-                  <Label for="task-assignee" class="text-xs text-muted-foreground">Assignee</Label>
+                  <Label for="task-assignee" class="text-xs text-muted-foreground">{{ t('tasks.words.assignee') }}</Label>
                   <TaskAssigneeSelect id="task-assignee" v-model="edit.assignee" :organization-id="task.organizationId" :current="task" data-testid="task-assignee-select" />
                 </div>
                 <div class="space-y-1.5">
-                  <Label for="task-due" class="text-xs text-muted-foreground">Due date</Label>
-                  <DatePicker id="task-due" v-model="edit.dueAt" placeholder="No due date" />
+                  <Label for="task-due" class="text-xs text-muted-foreground">{{ t('tasks.words.dueDate') }}</Label>
+                  <DatePicker id="task-due" v-model="edit.dueAt" :placeholder="t('tasks.page.noDueDate')" />
                 </div>
               </div>
-              <div class="flex items-center gap-2">
-                <Button type="submit" size="sm" class="h-9" :disabled="saving || !dirty || !edit.title.trim()" data-testid="task-save">{{ saving ? 'Saving…' : 'Save changes' }}</Button>
-                <Button v-if="dirty" type="button" size="sm" variant="ghost" class="h-9" @click="fill(task)">Discard</Button>
+              <div class="flex flex-wrap items-center gap-2">
+                <Button type="submit" size="sm" class="h-9" :disabled="saving || !dirty || !edit.title.trim()" data-testid="task-save">{{ saving ? t('common.state.saving') : t('tasks.page.saveChanges') }}</Button>
+                <Button v-if="dirty" type="button" size="sm" variant="ghost" class="h-9" @click="fill(task)">{{ t('tasks.page.discard') }}</Button>
               </div>
             </fieldset>
           </form>
         </PageSection>
 
-        <PageSection title="Linked tickets" :count="task.linkedTickets.length" description="A blocking task has to be done before its ticket can be closed.">
+        <PageSection :title="t('tasks.page.linkedTicketsTitle')" :count="task.linkedTickets.length" :description="t('tasks.page.linkedTicketsHint')">
           <div class="p-4" data-testid="task-tickets">
             <TaskLinksEditor :task="task" :tasks="tasks" :sections="['tickets']" @updated="replace" />
           </div>
@@ -374,7 +379,7 @@ onMounted(() => { void track(load()) })
         <TaskComments ref="commentsPanel" :task-id="task.id" @count="onCommentCount" />
 
         <template #rail>
-          <PageSection title="Details" plain :level="3">
+          <PageSection :title="t('common.words.details')" plain :level="3">
             <PropertyList :items="facts" hide-empty dense data-testid="task-facts" />
           </PageSection>
         </template>
@@ -382,8 +387,9 @@ onMounted(() => { void track(load()) })
 
       <ConfirmActionDialog
         :open="confirmDelete"
-        title="Delete task"
-        :description="`${task.taskKey ?? 'This task'} is removed from the board. This cannot be undone.`"
+        :title="t('tasks.page.deleteTitle')"
+        :description="t('tasks.page.deleteText', { name: task.taskKey ?? t('tasks.words.thisTask') })"
+        :confirm-label="t('common.actions.delete')"
         @update:open="confirmDelete = $event"
         @confirm="remove"
       />
