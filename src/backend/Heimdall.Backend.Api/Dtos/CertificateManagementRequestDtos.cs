@@ -113,3 +113,23 @@ public class TrustBundlePushRequest
     /// <summary>Every organization's agents (platform administrators only).</summary>
     public bool AllOrganizations { get; set; }
 }
+
+/// <summary>Body of <c>POST certificatemanagement/mqtt-device</c>: an agent's signing request for its MQTT device certificate.</summary>
+public class MqttDeviceCertificateRequest
+{
+    /// <summary>The client PC the agent runs on (it must have a machine identifier).</summary>
+    public Guid ClientPcId { get; set; }
+
+    /// <summary>The PKCS#10 request from the agent host (<c>&lt;state&gt;/mqtt/device.csr</c>); only its public key is used.</summary>
+    public string CsrPem { get; set; } = string.Empty;
+
+    /// <summary>Validity in days (default 365, at most the CA's).</summary>
+    public int? ValidityDays { get; set; }
+}
+
+/// <summary>Answer of <c>POST certificatemanagement/mqtt-device</c>.</summary>
+/// <param name="Certificate">The issued certificate (registry entry).</param>
+/// <param name="CertificatePem">The certificate followed by its issuer, as sent to the agent.</param>
+/// <param name="PublicKeySha256">SHA-256 of the certificate's public key, to compare with the fingerprint the agent logged.</param>
+/// <param name="CommandQueued">Whether the signed configuration update that delivers it to the agent was queued.</param>
+public sealed record MqttDeviceCertificateResponse(Heimdall.Shared.Entities.ClientCertificateRecord Certificate, string CertificatePem, string PublicKeySha256, bool CommandQueued);

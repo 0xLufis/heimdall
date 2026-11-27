@@ -43,10 +43,12 @@ public class CertificateManagementController : ControllerBase
     /// <param name="pki">PKI service (trust store, issuance, validation); built from the factory when not injected.</param>
     private readonly CertificateRevocationService _revocation;
     private readonly ITrustBundleDistributor? _distributor;
+    private readonly Heimdall.Infrastructure.Security.ICommandSigner? _signer;
 
     public CertificateManagementController(IDbContextFactory<AppDbContext> dbContextFactory, ILogger<CertificateManagementController> logger, PkiService? pki = null,
-        CertificateRevocationService? revocation = null, ITrustBundleDistributor? distributor = null)
+        CertificateRevocationService? revocation = null, ITrustBundleDistributor? distributor = null, Heimdall.Infrastructure.Security.ICommandSigner? signer = null)
     {
+        _signer = signer;
         _distributor = distributor;
         _dbContextFactory = dbContextFactory;
         _logger = logger;
@@ -453,6 +455,75 @@ public class CertificateManagementController : ControllerBase
         {
             return BadRequest(new { Message = ex.Message });
         }
+    }
+
+    /// <summary>Configuration key of the agent's MQTT device certificate (<c>AgentConfig.MqttClientCertificatePem</c>).</summary>
+    public const string MqttClientCertificateConfigKey = "MqttClientCertificatePem";
+
+    /// <summary>
+    /// Issues an agent's MQTT device certificate from the signing request its host generated (security review r10 C-1; the
+    /// key never leaves the host) and sends it to the agent as <c>MqttClientCertificatePem</c> in a signed
+    /// <c>SET_MASTER_POLICY</c>. The certificate names the client PC's machine identifier (and host name when it is a DNS
+    /// name), whatever the request asks for; a tenant issues only for its own client PCs. Compare
+    /// <see cref="MqttDeviceCertificateResponse.PublicKeySha256"/> with the fingerprint the agent logged before trusting
+    /// the device: a shared-key holder could have submitted a request in the device's name.
+    /// </summary>
+    [HttpPost("mqtt-device")]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
+    public async Task<IActionResult> IssueMqttDeviceCertificate([FromBody] MqttDeviceCertificateRequest request)
+    {
+        if (request == null || string.IsNullOrWhiteSpace(request.CsrPem)) return BadRequest(new { Message = "clientPcId and csrPem are required." });
+        if (HasNoOrganization) return Forbidden("Select an active organization to issue certificates.");
+        if (!await IsVisibleClientPcAsync(request.ClientPcId)) return NotFound(new { Message = $"Client PC {request.ClientPcId} was not found." });
+
+        await using var db = await _dbContextFactory.CreateTenantScopedDbContextAsync(HttpContext);
+        var pc = await db.ClientPcs.AsNoTracking().FirstAsync(p => p.Id == request.ClientPcId);
+        if (string.IsNullOrWhiteSpace(pc.MachineIdentifier))
+            return BadRequest(new { Message = "The client PC has no machine identifier yet: its agent has not reported." });
+
+        IssuedCertificate issued;
+        try
+        {
+            issued = await _pki.IssueAsync(new IssueCertificateRequest
+            {
+                Kind = "computer",
+                ClientPcId = pc.Id,
+                MachineIdentifier = pc.MachineIdentifier,
+                Hostname = Heimdall.Contracts.Sanitization.HostNames.NormalizeOrNull(pc.Hostname),
+                CommonName = pc.MachineIdentifier,
+                CsrPem = request.CsrPem,
+                ValidityDays = request.ValidityDays,
+            }, CurrentUser, Scope);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { Message = ex.Message });
+        }
+
+        using var leaf = X509Certificate2.CreateFromPem(issued.CertificatePem);
+        var fingerprint = Convert.ToHexString(SHA256.HashData(leaf.PublicKey.ExportSubjectPublicKeyInfo()));
+        var bundle = issued.CertificatePem.TrimEnd() + "\n" + issued.IssuerPem.TrimEnd() + "\n";
+
+        var queued = false;
+        if (_signer is { CanSign: true } signer)
+        {
+            await using var write = await _dbContextFactory.CreateDbContextAsync();
+            write.QueuedAgentCommands.Add(Heimdall.Infrastructure.Security.CommandSignerExtensions.Sign(signer, new QueuedAgentCommand
+            {
+                ClientPcId = pc.Id,
+                OrganizationId = pc.OrganizationId,
+                Type = TrustBundleDistributor.CommandType,
+                Payload = JsonSerializer.Serialize(new Dictionary<string, string> { [MqttClientCertificateConfigKey] = bundle }),
+                CreatedBy = Heimdall.Contracts.Sanitization.StringSanitizer.Truncate(CurrentUser, 255),
+                CreatedAt = DateTimeOffset.UtcNow
+            }, pc.MachineIdentifier));
+            await write.SaveChangesAsync();
+            queued = true;
+        }
+
+        _logger.LogInformation("{User} issued the MQTT device certificate {Thumbprint} (public key SHA-256 {Fingerprint}) for client PC {ClientPcId} ({MachineIdentifier}); delivery {Delivery}",
+            CurrentUser, leaf.Thumbprint, fingerprint, pc.Id, Heimdall.Contracts.Sanitization.StringSanitizer.StripCrlf(pc.MachineIdentifier), queued ? "queued" : "not queued (command signing unavailable)");
+        return Ok(new MqttDeviceCertificateResponse(issued.Record, bundle, fingerprint, queued));
     }
 
     /// <summary>Validates a certificate (chain, validity, revocation) and maps it to a ClientPc / user.</summary>
