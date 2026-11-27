@@ -19,6 +19,7 @@ import { useRbacPermission } from '~/composables/useRbacPermission'
 import { useRowWriteAccess } from '~/composables/useRowWriteAccess'
 import ReadOnlyNotice from '~/components/common/ReadOnlyNotice.vue'
 import type { StationTree } from '~/composables/useStationTopology'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 const props = withDefaults(defineProps<{
   machine?: any | null
@@ -27,6 +28,9 @@ const props = withDefaults(defineProps<{
 }>(), { machine: null, height: '560px' })
 
 defineEmits<{ 'model-saved': [url: string | null] }>()
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const { canManageEndpoints } = useRbacPermission()
 const { refusal } = useRowWriteAccess()
@@ -58,7 +62,7 @@ watch(() => props.tree?.stationId, () => { selectedSlot.value = null })
         <template #fallback>
           <div class="w-full rounded-lg border border-border bg-muted/30 flex flex-col items-center justify-center p-6 text-center" :style="{ height }">
             <Box class="size-6 text-muted-foreground mb-2" aria-hidden="true" />
-            <span class="text-sm text-muted-foreground">Loading the 3D view…</span>
+            <span class="text-sm text-muted-foreground">{{ t('machines.twin.loading') }}</span>
           </div>
         </template>
       </ClientOnly>
@@ -72,8 +76,8 @@ watch(() => props.tree?.stationId, () => { selectedSlot.value = null })
       <ComponentTelemetryBindingEditor v-if="canEdit" :station-id="machine.id" />
     </div>
 
-    <PageSection title="CAD slots" :count="boundParts.length" description="Pick a part to focus it in the model." flush>
-      <p v-if="boundParts.length === 0" class="px-4 py-6 text-sm text-muted-foreground text-center">No installed part is bound to a slot of the model.</p>
+    <PageSection :title="t('machines.twin.slotsTitle')" :count="boundParts.length" :description="t('machines.twin.slotsDescription')" flush>
+      <p v-if="boundParts.length === 0" class="px-4 py-6 text-sm text-muted-foreground text-center">{{ t('machines.twin.noSlots') }}</p>
       <ul v-else class="max-h-[28rem] overflow-y-auto divide-y divide-border">
         <li v-for="part in boundParts" :key="part.id || slotOf(part)">
           <button

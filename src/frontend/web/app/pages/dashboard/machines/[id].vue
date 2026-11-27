@@ -58,7 +58,11 @@ import { slaState } from '~/utils/dashboardFormat'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
 import type { TableSort } from '~/utils/dataTable'
 import type { MaintenanceTicket, MaintenanceEvent } from '~/types/maintenance'
-import type { TicketEscalationState } from '~/utils/escalationMatrix'
+import { formatMinutes, handoverLabel, localizedTargetLabel, type TicketEscalationState } from '~/utils/escalationMatrix'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 definePageMeta({ layout: 'shadcn-dashboard' })
 
@@ -111,15 +115,23 @@ async function loadExtra(id: string) {
 }
 
 const stationId = computed(() => String(machine.value?.id || ''))
-const title = computed(() => machine.value?.displayName || machine.value?.name || machine.value?.customIdentifier || 'Station')
+const title = computed(() => machine.value?.displayName || machine.value?.name || machine.value?.customIdentifier || t('machines.page.station'))
 const shortName = computed(() => machine.value?.name || machine.value?.customIdentifier || title.value)
 const status = computed(() => stationStatus(machine.value?.status))
 // A station without an organisation is read-only for organisation users: the backend answers 403 to its writes.
 const SHARED_STATION_READ_ONLY = sharedRowReadOnlyReason('station')
 const sharedReadOnly = computed(() => !!machine.value && rowChangeRefusal(machine.value, hasPlantWideAccess(userRole.value), 'station') !== null)
 const isRetired = computed(() => ['decommissioned', 'dismantled'].includes(String(machine.value?.status || '').toLowerCase()))
+/** "This station was decommissioned on <date>: <reason>." in the current language. */
+const retiredText = computed(() => {
+  const m = machine.value
+  if (!m) return ''
+  const params = { status: status.value.label.toLocaleLowerCase(), date: m.decommissionDate ? formatDate(m.decommissionDate) : '', reason: m.decommissionReason || '' }
+  if (m.decommissionDate) return t(m.decommissionReason ? 'machines.page.retiredOnReason' : 'machines.page.retiredOn', params)
+  return t(m.decommissionReason ? 'machines.page.retiredReason' : 'machines.page.retired', params)
+})
 
-usePageBreadcrumb(() => (machine.value ? shortName.value : ''), { title: () => (machine.value ? `${shortName.value} · Machines` : 'Machines') })
+usePageBreadcrumb(() => (machine.value ? shortName.value : ''), { title: () => (machine.value ? t('machines.page.breadcrumbTitle', { name: shortName.value }) : t('machines.page.machines')) })
 
 // ── Tabs ────────────────────────────────────────────────────────────────────
 const TAB_VALUES: readonly MachinePageTab[] = ['overview', 'tickets', 'hardware', 'twin', 'coverage', 'lifecycle']
@@ -133,15 +145,16 @@ const controllerCount = computed(() => (tree.value?.controllers?.length ?? machi
 // ── Tickets of this station ─────────────────────────────────────────────────
 const allTickets = ref<MaintenanceTicket[]>([])
 const ticketsLoaded = ref(false)
-const ticketsError = ref('')
+/** Null while the tickets loaded; else the server's message, or '' for the generic one (shown in the current language). */
+const ticketsError = ref<string | null>(null)
 
 async function loadTickets() {
   try {
     const res = await $fetch<{ tickets: MaintenanceTicket[] }>('/api/tickets')
     allTickets.value = Array.isArray(res?.tickets) ? res.tickets : []
-    ticketsError.value = ''
+    ticketsError.value = null
   } catch (caught) {
-    ticketsError.value = asFetchError(caught)?.message || 'Tickets could not be loaded.'
+    ticketsError.value = asFetchError(caught)?.message || ''
   } finally {
     ticketsLoaded.value = true
   }
@@ -160,9 +173,9 @@ const ticketSort = ref<TableSort | null>({ key: 'createdAt', dir: 'desc' })
 const shownTickets = computed(() => ticketFilter.value === 'all' ? tickets.value
   : ticketFilter.value === 'open' ? openTickets.value : tickets.value.filter(t => !ticketIsOpen(t.status)))
 const ticketFilterOptions = computed(() => [
-  { value: 'open', label: 'Open', count: openTickets.value.length },
-  { value: 'closed', label: 'Resolved / closed', count: tickets.value.length - openTickets.value.length },
-  { value: 'all', label: 'All', count: tickets.value.length }
+  { value: 'open', label: t('machines.page.tickets.filter.open'), count: openTickets.value.length },
+  { value: 'closed', label: t('machines.page.tickets.filter.closed'), count: tickets.value.length - openTickets.value.length },
+  { value: 'all', label: t('machines.page.tickets.filter.all'), count: tickets.value.length }
 ])
 
 const now = ref(Date.now())
@@ -174,16 +187,16 @@ const slaOf = (t: MaintenanceTicket) => {
   return slaState(new Date(due).getTime() - now.value)
 }
 
-const ticketColumns: DataTableColumn<MaintenanceTicket>[] = [
-  { key: 'ticketNumber', label: 'Ticket', sortable: true, class: 'whitespace-nowrap' },
-  { key: 'title', label: 'Title', sortable: true, primary: true, class: 'min-w-48' },
-  { key: 'status', label: 'Status', sortable: true },
-  { key: 'priority', label: 'Priority', sortable: true, sortValue: t => PRIORITY_RANK[t.priority] ?? 9 },
-  { key: 'assignee', label: 'Assignee', sortable: true, sortValue: t => (t as any).assignedTechnicianName, hideBelow: 'lg' },
-  { key: 'createdAt', label: 'Opened', sortable: true, sortValue: t => Date.parse((t as any).createdAt) || null, class: 'whitespace-nowrap' },
+const ticketColumns = computed<DataTableColumn<MaintenanceTicket>[]>(() => [
+  { key: 'ticketNumber', label: t('machines.page.tickets.ticket'), sortable: true, class: 'whitespace-nowrap' },
+  { key: 'title', label: t('machines.page.tickets.title'), sortable: true, primary: true, class: 'min-w-48' },
+  { key: 'status', label: t('machines.page.tickets.status'), sortable: true },
+  { key: 'priority', label: t('machines.page.tickets.priority'), sortable: true, sortValue: t => PRIORITY_RANK[t.priority] ?? 9 },
+  { key: 'assignee', label: t('machines.page.tickets.assignee'), sortable: true, sortValue: t => (t as any).assignedTechnicianName, hideBelow: 'lg' },
+  { key: 'createdAt', label: t('machines.page.tickets.opened'), sortable: true, sortValue: t => Date.parse((t as any).createdAt) || null, class: 'whitespace-nowrap' },
   { key: 'sla', label: 'SLA', sortable: true, sortValue: t => Date.parse((t as any).slaDueAt) || null, class: 'whitespace-nowrap', hideBelow: 'md' }
-]
-const overviewTicketColumns = ticketColumns.filter(c => c.key !== 'assignee')
+])
+const overviewTicketColumns = computed(() => ticketColumns.value.filter(c => c.key !== 'assignee'))
 const ticketTo = (t: MaintenanceTicket) => `/dashboard/tickets/${encodeURIComponent(t.id)}`
 const newTicketTo = computed(() => ({ path: '/dashboard/tickets/new', query: { stationId: stationId.value } }))
 
@@ -208,13 +221,16 @@ async function loadServiceLogs() {
 }
 
 const words = (value: unknown) => enumLabel(value, '')
+const entryType = (value: unknown) => tEnum('tickets.serviceLog.entryType', value, '')
+/** What happened to the installed parts of a retired station, in the lifecycle form's words. */
+const dispositionLabel = (value: unknown) => tEnum('machines.lifecycle.parts', value, '')
 const history = computed<TimelineEntry[]>(() => serviceLogs.value.map(log => ({
   id: log.id,
   at: log.timestamp,
-  title: log.summary || words(log.entryType) || 'Entry',
+  title: log.summary || entryType(log.entryType) || t('machines.page.journal.entry'),
   detail: log.details,
   actor: log.author,
-  kind: words(log.entryType),
+  kind: entryType(log.entryType),
   tone: log.entryType === 'EmergencyRepair' ? 'bad' : log.entryType === 'Decommission' ? 'warn' : 'neutral',
   to: log.linkedTicketId ? `/dashboard/tickets/${log.linkedTicketId}` : null
 })))
@@ -234,7 +250,7 @@ const resolution = ref<Resolution | null>(null)
 const coverageLoadedFor = ref('')
 const escalationPriority = ref<'Critical' | 'High' | 'Medium' | 'Low'>('High')
 const escalation = ref<TicketEscalationState | null>(null)
-const escalationError = ref('')
+const escalationError = ref<'' | 'forbidden' | 'failed'>('')
 
 async function loadCoverage() {
   const id = stationId.value
@@ -260,34 +276,34 @@ async function loadEscalation() {
   } catch (caught) {
     escalation.value = null
     const err = asFetchError(caught)
-    escalationError.value = err?.statusCode === 403 ? 'Your role cannot read the escalation matrix.' : 'The escalation ladder could not be loaded.'
+    escalationError.value = err?.statusCode === 403 ? 'forbidden' : 'failed'
   }
 }
 
 const ladder = computed(() => (escalation.value?.ladder ?? []).filter(step => step.enabled))
-const minutes = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`)
 
 // ── Status change (maintenance, inactive, back into use) ────────────────────────────────────
 const statusBusy = ref(false)
-const statusError = ref('')
+/** Null without an error; else the server's message, or '' for the generic one. */
+const statusError = ref<string | null>(null)
 // The changes the viewer's role may make are enabled; the others stay visible, disabled with who may (backend rule
 // in `stationStatusActions`). Retiring is the lifecycle tab's decommission form.
 const statusActions = computed(() => (machine.value ? stationStatusActions(machine.value.status, userRole.value) : []))
 function statusActionTestId(action: StationStatusAction): string {
-  if (action.label === 'Return to service') return 'machine-return-to-service'
-  if (action.status === 'inactive') return 'machine-set-inactive'
-  if (action.label === 'Reactivate') return 'machine-reactivate'
+  if (action.kind === 'return-to-service') return 'machine-return-to-service'
+  if (action.kind === 'set-inactive') return 'machine-set-inactive'
+  if (action.kind === 'reactivate') return 'machine-reactivate'
   return 'machine-toggle-maintenance'
 }
 async function setStatus(next: StationStatusAction['status']) {
   if (!stationId.value) return
   statusBusy.value = true
-  statusError.value = ''
+  statusError.value = null
   try {
     await apiV1(`machine/${encodeURIComponent(stationId.value)}/status`, { method: 'PUT', body: { status: next } })
     await refresh()
   } catch (caught) {
-    statusError.value = fetchErrorMessage(caught, 'The status could not be changed.')
+    statusError.value = fetchErrorMessage(caught, '')
   } finally {
     statusBusy.value = false
   }
@@ -300,49 +316,49 @@ const identity = computed<PropertyItem[]>(() => {
   const m = machine.value || {}
   const x = extra.value || {}
   return [
-    { key: 'identifier', label: 'Identifier', value: m.customIdentifier, mono: true },
-    { key: 'name', label: 'Name', value: m.name, hidden: !m.name || m.name === title.value },
-    { key: 'type', label: 'Type', value: words(m.machineType) },
-    { key: 'cell', label: 'Cell type', value: m.cellType, hidden: !m.cellType },
-    { key: 'criticality', label: 'Criticality', value: x.criticality ? String(x.criticality).replace(/_/g, ' ') : '', hidden: !x.criticality },
-    { key: 'technologies', label: 'Technologies', value: Array.isArray(x.technologies) ? x.technologies.join(', ') : '', hidden: !x.technologies?.length },
-    { key: 'barcode', label: 'Barcode', value: x.barcode, mono: true, hidden: !x.barcode },
-    { key: 'handle', label: 'Floor-plan pin', value: m.pinnedObjectHandle, mono: true },
-    { key: 'organisation', label: 'Organisation', value: organizationLabel(m.organizationId) },
-    { key: 'id', label: 'Record id', value: m.id, mono: true }
+    { key: 'identifier', label: t('machines.page.rail.identifier'), value: m.customIdentifier, mono: true },
+    { key: 'name', label: t('machines.page.rail.name'), value: m.name, hidden: !m.name || m.name === title.value },
+    { key: 'type', label: t('machines.page.rail.type'), value: words(m.machineType) },
+    { key: 'cell', label: t('machines.page.rail.cellType'), value: m.cellType, hidden: !m.cellType },
+    { key: 'criticality', label: t('machines.page.rail.criticality'), value: x.criticality ? String(x.criticality).replace(/_/g, ' ') : '', hidden: !x.criticality },
+    { key: 'technologies', label: t('machines.page.rail.technologies'), value: Array.isArray(x.technologies) ? x.technologies.join(', ') : '', hidden: !x.technologies?.length },
+    { key: 'barcode', label: t('machines.page.rail.barcode'), value: x.barcode, mono: true, hidden: !x.barcode },
+    { key: 'handle', label: t('machines.page.rail.floorPlanPin'), value: m.pinnedObjectHandle, mono: true },
+    { key: 'organisation', label: t('machines.page.rail.organisation'), value: organizationLabel(m.organizationId) },
+    { key: 'id', label: t('machines.page.rail.recordId'), value: m.id, mono: true }
   ]
 })
 
 const hierarchy = computed<PropertyItem[]>(() => {
   const m = machine.value || {}
   return [
-    { key: 'bu', label: 'Business unit', value: m.businessUnitGroupName, to: groupLink(m.businessUnitGroupId) },
-    { key: 'project', label: 'Project', value: m.projectGroupName, to: groupLink(m.projectGroupId) },
-    { key: 'line', label: 'Line', value: m.lineGroupName || m.groupId, to: groupLink(m.lineGroupId) },
-    { key: 'subline', label: 'Sub-line', value: m.subLineGroupName, to: groupLink(m.subLineGroupId), hidden: !m.subLineGroupName },
-    { key: 'parent', label: 'Part of', value: m.parentMachineName, to: m.parentMachineId ? machinePath(m.parentMachineId) : null, hidden: !m.parentMachineId }
+    { key: 'bu', label: t('machines.page.rail.businessUnit'), value: m.businessUnitGroupName, to: groupLink(m.businessUnitGroupId) },
+    { key: 'project', label: t('machines.page.rail.project'), value: m.projectGroupName, to: groupLink(m.projectGroupId) },
+    { key: 'line', label: t('machines.page.rail.line'), value: m.lineGroupName || m.groupId, to: groupLink(m.lineGroupId) },
+    { key: 'subline', label: t('machines.page.rail.subLine'), value: m.subLineGroupName, to: groupLink(m.subLineGroupId), hidden: !m.subLineGroupName },
+    { key: 'parent', label: t('machines.page.rail.partOf'), value: m.parentMachineName, to: m.parentMachineId ? machinePath(m.parentMachineId) : null, hidden: !m.parentMachineId }
   ]
 })
 
 const ownership = computed<PropertyItem[]>(() => {
   const m = machine.value || {}
   return [
-    { key: 'owner', label: 'Owner', value: m.owner, to: m.ownerUserId ? `/dashboard/users/${encodeURIComponent(m.ownerUserId)}` : null },
-    { key: 'spoc', label: 'Contact (SPOC)', value: m.spoc, to: m.spocUserId ? `/dashboard/users/${encodeURIComponent(m.spocUserId)}` : null },
+    { key: 'owner', label: t('machines.page.rail.owner'), value: m.owner, to: m.ownerUserId ? `/dashboard/users/${encodeURIComponent(m.ownerUserId)}` : null },
+    { key: 'spoc', label: t('machines.page.rail.spoc'), value: m.spoc, to: m.spocUserId ? `/dashboard/users/${encodeURIComponent(m.spocUserId)}` : null },
     {
-      key: 'technician', label: 'Preferred technician', value: m.preferredTechnicianName,
+      key: 'technician', label: t('machines.page.rail.preferredTechnician'), value: m.preferredTechnicianName,
       to: m.preferredTechnicianId ? `/dashboard/users/${encodeURIComponent(m.preferredTechnicianId)}` : null
     }
   ]
 })
 
 const tabs = computed<PageTab<MachinePageTab>[]>(() => [
-  { value: 'overview', label: 'Overview' },
-  { value: 'tickets', label: 'Tickets', count: ticketsLoaded.value ? openTickets.value.length : null },
-  { value: 'hardware', label: 'Hardware', count: tree.value ? partCount.value + controllerCount.value : null },
-  { value: 'twin', label: '3D & schematic' },
-  { value: 'coverage', label: 'Coverage' },
-  { value: 'lifecycle', label: 'Lifecycle & history' }
+  { value: 'overview', label: t('machines.page.tabs.overview') },
+  { value: 'tickets', label: t('machines.page.tabs.tickets'), count: ticketsLoaded.value ? openTickets.value.length : null },
+  { value: 'hardware', label: t('machines.page.tabs.hardware'), count: tree.value ? partCount.value + controllerCount.value : null },
+  { value: 'twin', label: t('machines.page.tabs.twin') },
+  { value: 'coverage', label: t('machines.page.tabs.coverage') },
+  { value: 'lifecycle', label: t('machines.page.tabs.lifecycle') }
 ])
 
 // ── Loading and live updates ────────────────────────────────────────────────
@@ -408,32 +424,32 @@ onUnmounted(() => {
 
 <template>
   <div class="pb-12" data-testid="machine-page">
-    <SkeletonPage v-if="showSkeleton" variant="detail" label="Loading the station…" />
+    <SkeletonPage v-if="showSkeleton" variant="detail" :label="t('machines.page.loading')" />
 
     <PageState
       v-else-if="loadError && !machine"
       :kind="loadError.kind"
-      entity="station"
+      :entity="t('machines.page.entity')"
       :message="loadError.message"
       back-to="/dashboard/machines"
-      back-label="All machines"
+      :back-label="t('machines.page.allMachines')"
       @retry="refresh"
     />
 
     <PageState
       v-else-if="!machine"
       kind="not-found"
-      entity="station"
+      :entity="t('machines.page.entity')"
       :reference="stationRef"
       back-to="/dashboard/machines"
-      back-label="All machines"
+      :back-label="t('machines.page.allMachines')"
     />
 
     <div v-else class="space-y-6">
-      <PageHeader :title="title" :icon="Factory" back-to="/dashboard/machines" back-label="Machines" test-id="machine-title">
+      <PageHeader :title="title" :icon="Factory" back-to="/dashboard/machines" :back-label="t('machines.page.machines')" test-id="machine-title">
         <template #status>
           <StatusBadge :tone="status.tone" :label="status.label" data-testid="machine-status" />
-          <StatusBadge v-if="openTickets.length" tone="bad" :label="`${openTickets.length} open ticket${openTickets.length === 1 ? '' : 's'}`" />
+          <StatusBadge v-if="openTickets.length" tone="bad" :label="t('machines.page.openTicketCount', { count: openTickets.length })" />
         </template>
         <template #meta>
           <span v-if="machine.customIdentifier" class="font-mono text-[13px]">{{ machine.customIdentifier }}</span>
@@ -443,14 +459,14 @@ onUnmounted(() => {
         </template>
         <template #actions>
           <Button as-child size="sm" class="h-8 gap-1.5">
-            <NuxtLink :to="newTicketTo" data-testid="machine-new-ticket"><Plus class="size-3.5" />New ticket</NuxtLink>
+            <NuxtLink :to="newTicketTo" data-testid="machine-new-ticket"><Plus class="size-3.5" />{{ t('machines.page.newTicket') }}</NuxtLink>
           </Button>
           <Button v-if="machine.pinnedObjectHandle" as-child size="sm" variant="outline" class="h-8 gap-1.5">
-            <NuxtLink :to="{ path: '/dashboard/map', query: { stationId: machine.pinnedObjectHandle } }"><MapPin class="size-3.5" />Show on map</NuxtLink>
+            <NuxtLink :to="{ path: '/dashboard/map', query: { stationId: machine.pinnedObjectHandle } }"><MapPin class="size-3.5" />{{ t('machines.page.showOnMap') }}</NuxtLink>
           </Button>
           <RbacTooltip
             v-for="action in statusActions"
-            :key="action.label"
+            :key="action.kind"
             :disabled="sharedReadOnly || !!action.refusal"
             :tooltip="sharedReadOnly ? SHARED_STATION_READ_ONLY : (action.refusal || '')"
           >
@@ -466,20 +482,20 @@ onUnmounted(() => {
               {{ action.label }}
             </Button>
           </RbacTooltip>
-          <Button size="sm" variant="ghost" class="h-8 gap-1.5 cursor-pointer" :disabled="refreshing" aria-label="Refresh" @click="refresh">
+          <Button size="sm" variant="ghost" class="h-8 gap-1.5 cursor-pointer" :disabled="refreshing" :aria-label="t('common.actions.refresh')" @click="refresh">
             <RefreshCw class="size-3.5" :class="{ 'animate-spin': refreshing }" />
-            <span class="max-sm:hidden">Refresh</span>
+            <span class="max-sm:hidden">{{ t('common.actions.refresh') }}</span>
           </Button>
         </template>
         <template #tabs>
-          <PageTabs v-model="tab" :tabs="tabs" aria-label="Station sections" id-prefix="machine" />
+          <PageTabs v-model="tab" :tabs="tabs" :aria-label="t('machines.page.sections')" id-prefix="machine" />
         </template>
       </PageHeader>
 
-      <p v-if="statusError" role="alert" class="text-sm rounded-md border border-rose-600/40 bg-rose-500/10 text-rose-800 dark:text-rose-300 px-3 py-2">{{ statusError }}</p>
+      <p v-if="statusError !== null" role="alert" class="text-sm rounded-md border border-rose-600/40 bg-rose-500/10 text-rose-800 dark:text-rose-300 px-3 py-2">{{ statusError || t('machines.page.statusFailed') }}</p>
 
       <p v-if="isRetired" class="text-sm rounded-md border border-border bg-muted/40 px-3 py-2" data-testid="machine-retired">
-        This station was {{ status.label.toLowerCase() }}<template v-if="machine.decommissionDate"> on {{ formatDate(machine.decommissionDate) }}</template><template v-if="machine.decommissionReason">: {{ machine.decommissionReason }}</template>.
+        {{ retiredText }}
       </p>
 
       <DynamicUiExtensions zone="MachineDetails" :context="{ machine_id: machine.id || machine.customIdentifier }" :station="machine" />
@@ -489,14 +505,14 @@ onUnmounted(() => {
         <div v-if="tab === 'overview'" id="machine-panel-overview" role="tabpanel" aria-labelledby="machine-tab-overview" class="space-y-6">
           <StationLivePanel :station-id="stationId" :handle="machine.pinnedObjectHandle || machine.customIdentifier" :line-id="machine.lineGroupId" />
 
-          <PageSection title="Open tickets" :count="ticketsLoaded ? openTickets.length : null" flush>
+          <PageSection :title="t('machines.page.tickets.openTitle')" :count="ticketsLoaded ? openTickets.length : null" flush>
             <template #actions>
-              <NuxtLink :to="machinePath(stationRef, 'tickets')" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground" @click.prevent="tab = 'tickets'">All tickets of this station</NuxtLink>
+              <NuxtLink :to="machinePath(stationRef, 'tickets')" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground" @click.prevent="tab = 'tickets'">{{ t('machines.page.tickets.allOfStation') }}</NuxtLink>
             </template>
-            <p v-if="!ticketsLoaded" class="px-4 py-6 text-sm text-muted-foreground" role="status">Loading tickets…</p>
-            <p v-else-if="ticketsError" class="px-4 py-6 text-sm text-muted-foreground">{{ ticketsError }}</p>
-            <EmptyState v-else-if="openTickets.length === 0" compact title="No open ticket for this station.">
-              <Button as-child size="sm" variant="outline" class="h-8"><NuxtLink :to="newTicketTo">New ticket for this station</NuxtLink></Button>
+            <p v-if="!ticketsLoaded" class="px-4 py-6 text-sm text-muted-foreground" role="status">{{ t('machines.page.tickets.loading') }}</p>
+            <p v-else-if="ticketsError !== null" class="px-4 py-6 text-sm text-muted-foreground">{{ ticketsError || t('machines.page.tickets.loadFailed') }}</p>
+            <EmptyState v-else-if="openTickets.length === 0" compact :title="t('machines.page.tickets.noneOpen')">
+              <Button as-child size="sm" variant="outline" class="h-8"><NuxtLink :to="newTicketTo">{{ t('machines.page.tickets.newForStation') }}</NuxtLink></Button>
             </EmptyState>
             <DataTable
               v-else
@@ -504,29 +520,29 @@ onUnmounted(() => {
               :columns="overviewTicketColumns"
               :rows="openTickets.slice(0, 8)"
               :row-to="ticketTo"
-              caption="Open tickets of this station"
+              :caption="t('machines.page.tickets.openCaption')"
               dense
             >
               <template #cell-ticketNumber="{ row }"><span class="font-mono text-xs text-muted-foreground">{{ row.ticketNumber }}</span></template>
               <template #cell-title="{ row }">
                 <NuxtLink :to="ticketTo(row)" class="font-medium hover:underline">{{ row.title }}</NuxtLink>
-                <span v-if="row.isLineStop" class="ml-2 text-xs font-medium text-rose-700 dark:text-rose-300">Line stop</span>
+                <span v-if="row.isLineStop" class="ml-2 text-xs font-medium text-rose-700 dark:text-rose-300">{{ t('machines.page.tickets.lineStop') }}</span>
               </template>
               <template #cell-status="{ row }"><StatusBadge plain :tone="ticketStatus(row.status).tone" :label="ticketStatus(row.status).label" /></template>
-              <template #cell-priority="{ row }"><StatusBadge plain :tone="ticketPriorityTone(row.priority)" :label="row.priority" /></template>
+              <template #cell-priority="{ row }"><StatusBadge plain :tone="ticketPriorityTone(row.priority)" :label="tEnum('tickets.priority', row.priority)" /></template>
               <template #cell-createdAt="{ row }"><span :title="formatDateTime((row as any).createdAt)">{{ relativeTimeLabel((row as any).createdAt, now) }}</span></template>
               <template #cell-sla="{ row }">
                 <span :class="slaOf(row).tone === 'breached' ? 'text-rose-700 dark:text-rose-300 font-medium' : slaOf(row).tone === 'due-soon' ? 'text-amber-800 dark:text-amber-300' : 'text-muted-foreground'">{{ slaOf(row).label }}</span>
               </template>
             </DataTable>
             <template v-if="openTickets.length > 8" #footer>
-              <button type="button" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground cursor-pointer" @click="tab = 'tickets'">Show all {{ openTickets.length }} open tickets</button>
+              <button type="button" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground cursor-pointer" @click="tab = 'tickets'">{{ t('machines.page.tickets.showAll', { count: openTickets.length }) }}</button>
             </template>
           </PageSection>
 
           <StationControllersPanel :machine="machine" :tree="tree" />
 
-          <PageSection v-if="machine.subMachines?.length" title="Sub-stations" :count="machine.subMachines.length" flush>
+          <PageSection v-if="machine.subMachines?.length" :title="t('machines.page.subStations')" :count="machine.subMachines.length" flush>
             <ul class="divide-y divide-border">
               <li v-for="sub in machine.subMachines" :key="sub.id" class="px-4 py-2 flex flex-wrap items-center justify-between gap-3 text-sm">
                 <EntityLink kind="machine" :id="sub.id" :label="sub.displayName || sub.name || sub.customIdentifier" plain class="font-medium" />
@@ -541,31 +557,31 @@ onUnmounted(() => {
 
         <!-- Tickets -->
         <div v-else-if="tab === 'tickets'" id="machine-panel-tickets" role="tabpanel" aria-labelledby="machine-tab-tickets" class="space-y-6">
-          <PageSection title="Tickets" :count="shownTickets.length" flush>
+          <PageSection :title="t('machines.page.tickets.sectionTitle')" :count="shownTickets.length" flush>
             <template #actions>
-              <ChipGroup v-model="ticketFilter" :options="ticketFilterOptions" size="sm" aria-label="Ticket state" />
+              <ChipGroup v-model="ticketFilter" :options="ticketFilterOptions" size="sm" :aria-label="t('machines.page.tickets.filterLabel')" />
               <Button as-child size="sm" variant="outline" class="h-8 gap-1.5">
-                <NuxtLink :to="newTicketTo"><Plus class="size-3.5" />New ticket</NuxtLink>
+                <NuxtLink :to="newTicketTo"><Plus class="size-3.5" />{{ t('machines.page.newTicket') }}</NuxtLink>
               </Button>
             </template>
-            <p v-if="!ticketsLoaded" class="px-4 py-6 text-sm text-muted-foreground" role="status">Loading tickets…</p>
+            <p v-if="!ticketsLoaded" class="px-4 py-6 text-sm text-muted-foreground" role="status">{{ t('machines.page.tickets.loading') }}</p>
             <DataTable
               v-else
               v-model:sort="ticketSort"
               :columns="ticketColumns"
               :rows="shownTickets"
               :row-to="ticketTo"
-              caption="Tickets of this station"
-              :empty="ticketsError || (ticketFilter === 'open' ? 'No open ticket for this station.' : 'No ticket in this view.')"
+              :caption="t('machines.page.tickets.caption')"
+              :empty="ticketsError !== null ? (ticketsError || t('machines.page.tickets.loadFailed')) : (ticketFilter === 'open' ? t('machines.page.tickets.noneOpen') : t('machines.page.tickets.noneInView'))"
               data-testid="machine-tickets"
             >
               <template #cell-ticketNumber="{ row }"><span class="font-mono text-xs text-muted-foreground">{{ row.ticketNumber }}</span></template>
               <template #cell-title="{ row }">
                 <NuxtLink :to="ticketTo(row)" class="font-medium hover:underline">{{ row.title }}</NuxtLink>
-                <span v-if="row.isLineStop" class="ml-2 text-xs font-medium text-rose-700 dark:text-rose-300">Line stop</span>
+                <span v-if="row.isLineStop" class="ml-2 text-xs font-medium text-rose-700 dark:text-rose-300">{{ t('machines.page.tickets.lineStop') }}</span>
               </template>
               <template #cell-status="{ row }"><StatusBadge plain :tone="ticketStatus(row.status).tone" :label="ticketStatus(row.status).label" /></template>
-              <template #cell-priority="{ row }"><StatusBadge plain :tone="ticketPriorityTone(row.priority)" :label="row.priority" /></template>
+              <template #cell-priority="{ row }"><StatusBadge plain :tone="ticketPriorityTone(row.priority)" :label="tEnum('tickets.priority', row.priority)" /></template>
               <template #cell-assignee="{ row }">{{ (row as any).assignedTechnicianName || '—' }}</template>
               <template #cell-createdAt="{ row }"><span :title="formatDateTime((row as any).createdAt)">{{ relativeTimeLabel((row as any).createdAt, now) }}</span></template>
               <template #cell-sla="{ row }">
@@ -573,7 +589,7 @@ onUnmounted(() => {
               </template>
             </DataTable>
             <template #footer>
-              <NuxtLink :to="{ path: '/dashboard/tickets', query: { stationId } }" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">Open in the ticket board</NuxtLink>
+              <NuxtLink :to="{ path: '/dashboard/tickets', query: { stationId } }" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">{{ t('machines.page.tickets.openBoard') }}</NuxtLink>
             </template>
           </PageSection>
 
@@ -584,16 +600,16 @@ onUnmounted(() => {
         <div v-else-if="tab === 'hardware'" id="machine-panel-hardware" role="tabpanel" aria-labelledby="machine-tab-hardware" class="space-y-4">
           <StationHardwareTree :machine="machine" :tree="tree" :loading="treeLoading" />
           <p class="text-xs text-muted-foreground">
-            Spare stock for this station is kept in the
-            <NuxtLink :to="{ path: '/dashboard/inventory', query: { query: machine.customIdentifier || machine.name } }" class="text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">inventory</NuxtLink>.
-            To install a part here, open it in the inventory and choose <span class="font-medium text-foreground">Install on a station</span> (a serialized part) or <span class="font-medium text-foreground">Dispatch / Use Part</span> with this station (stock).
+            {{ t('machines.page.hardware.spareBefore') }}
+            <NuxtLink :to="{ path: '/dashboard/inventory', query: { query: machine.customIdentifier || machine.name } }" class="text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">{{ t('machines.page.hardware.inventory') }}</NuxtLink>{{ t('machines.page.hardware.spareAfter') }}
+            {{ t('machines.page.hardware.installBefore') }} <span class="font-medium text-foreground">{{ t('inventory.item.install') }}</span> {{ t('machines.page.hardware.installMiddle') }} <span class="font-medium text-foreground">{{ t('inventory.item.use') }}</span> {{ t('machines.page.hardware.installAfter') }}
           </p>
         </div>
 
         <!-- 3D twin and schematic -->
         <div v-else-if="tab === 'twin'" id="machine-panel-twin" role="tabpanel" aria-labelledby="machine-tab-twin" class="space-y-6">
           <StationTwinPanel :machine="machine" :tree="tree" height="520px" @model-saved="applyModelUrl" />
-          <PageSection title="Schematic" description="Kinematic, pneumatic and fieldbus topology of the station." flush>
+          <PageSection :title="t('machines.page.schematic.title')" :description="t('machines.page.schematic.description')" flush>
             <div class="p-2">
               <StationPhysicalView :station-id="stationId" :station-name="title" />
             </div>
@@ -602,52 +618,52 @@ onUnmounted(() => {
 
         <!-- Coverage -->
         <div v-else-if="tab === 'coverage'" id="machine-panel-coverage" role="tabpanel" aria-labelledby="machine-tab-coverage" class="space-y-6">
-          <PageSection title="Ticket routing" description="Who a new ticket for this station goes to right now.">
+          <PageSection :title="t('machines.page.coverage.routingTitle')" :description="t('machines.page.coverage.routingDescription')">
             <PropertyList
               v-if="resolution"
               :items="[
-                { key: 'assignee', label: 'Assignee', value: resolution.effectiveAssigneeName, to: resolution.effectiveAssigneeId ? `/dashboard/users/${encodeURIComponent(resolution.effectiveAssigneeId)}` : null },
-                { key: 'group', label: 'Team', value: resolution.effectiveGroupName, to: resolution.effectiveGroupId ? `/dashboard/personnel-groups/${encodeURIComponent(resolution.effectiveGroupId)}` : null },
-                { key: 'recipe', label: 'Dispatch rule', value: resolution.recipeName, hint: resolution.technology },
-                { key: 'fallback', label: 'On-call fallback', value: resolution.isOnCallFallback ? 'Yes' : 'No' },
-                { key: 'reason', label: 'Why', value: resolution.resolutionReason }
+                { key: 'assignee', label: t('machines.page.coverage.assignee'), value: resolution.effectiveAssigneeName, to: resolution.effectiveAssigneeId ? `/dashboard/users/${encodeURIComponent(resolution.effectiveAssigneeId)}` : null },
+                { key: 'group', label: t('machines.page.coverage.team'), value: resolution.effectiveGroupName, to: resolution.effectiveGroupId ? `/dashboard/personnel-groups/${encodeURIComponent(resolution.effectiveGroupId)}` : null },
+                { key: 'recipe', label: t('machines.page.coverage.dispatchRule'), value: resolution.recipeName, hint: resolution.technology },
+                { key: 'fallback', label: t('machines.page.coverage.onCallFallback'), value: resolution.isOnCallFallback ? t('common.words.yes') : t('common.words.no') },
+                { key: 'reason', label: t('machines.page.coverage.why'), value: resolution.resolutionReason }
               ]"
             />
-            <p v-else class="text-sm text-muted-foreground">No routing could be resolved for this station.</p>
+            <p v-else class="text-sm text-muted-foreground">{{ t('machines.page.coverage.noRouting') }}</p>
           </PageSection>
 
-          <PageSection title="Escalation ladder" description="Who is notified when a ticket for this station stays open." flush>
+          <PageSection :title="t('machines.page.coverage.ladderTitle')" :description="t('machines.page.coverage.ladderDescription')" flush>
             <template #actions>
               <SegmentedControl
                 v-model="escalationPriority"
                 size="sm"
-                aria-label="Ticket priority"
-                :options="[{ value: 'Critical', label: 'Critical' }, { value: 'High', label: 'High' }, { value: 'Medium', label: 'Medium' }, { value: 'Low', label: 'Low' }]"
+                :aria-label="t('machines.page.coverage.priority')"
+                :options="(['Critical', 'High', 'Medium', 'Low'] as const).map(value => ({ value, label: tEnum('tickets.priority', value) }))"
               />
             </template>
-            <p v-if="escalationError" class="px-4 py-6 text-sm text-muted-foreground">{{ escalationError }}</p>
-            <p v-else-if="!escalation" class="px-4 py-6 text-sm text-muted-foreground" role="status">Loading the ladder…</p>
-            <p v-else-if="ladder.length === 0" class="px-4 py-6 text-sm text-muted-foreground">No escalation level applies to {{ escalationPriority.toLowerCase() }} tickets.</p>
+            <p v-if="escalationError" class="px-4 py-6 text-sm text-muted-foreground">{{ escalationError === 'forbidden' ? t('machines.page.coverage.ladderForbidden') : t('machines.page.coverage.ladderFailed') }}</p>
+            <p v-else-if="!escalation" class="px-4 py-6 text-sm text-muted-foreground" role="status">{{ t('machines.page.coverage.loadingLadder') }}</p>
+            <p v-else-if="ladder.length === 0" class="px-4 py-6 text-sm text-muted-foreground">{{ t('machines.page.coverage.noLevel', { priority: tEnum('tickets.priority', escalationPriority).toLocaleLowerCase() }) }}</p>
             <ol v-else class="divide-y divide-border" data-testid="machine-escalation-ladder">
               <li v-for="step in ladder" :key="step.levelId || step.level" class="px-4 py-2.5 grid grid-cols-[2rem_minmax(0,1fr)] sm:grid-cols-[2rem_7rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-sm">
                 <span class="tabular-nums text-muted-foreground">L{{ step.level }}</span>
-                <span class="tabular-nums max-sm:col-start-2">after {{ minutes(step.thresholdMinutes) }}</span>
+                <span class="tabular-nums max-sm:col-start-2">{{ t('machines.page.coverage.after', { duration: formatMinutes(step.thresholdMinutes) }) }}</span>
                 <div class="min-w-0 max-sm:col-start-2">
-                  <p class="font-medium">{{ step.name }} <span class="font-normal text-muted-foreground">· {{ step.targetLabel }}</span></p>
+                  <p class="font-medium">{{ step.name }} <span class="font-normal text-muted-foreground">· {{ localizedTargetLabel(step.targetKind, step.targetValue, step.targetLabel) }}</span></p>
                   <p class="text-xs text-muted-foreground">
                     <template v-if="step.recipients?.length">
                       <template v-for="(person, i) in step.recipients" :key="person.id">
                         <span v-if="i">, </span><EntityLink kind="user" :id="person.id" :label="person.name" plain />
                       </template>
                     </template>
-                    <template v-else>Nobody resolves to this target at the moment.</template>
-                    <span> · {{ words(step.handover) }}</span>
+                    <template v-else>{{ t('machines.page.coverage.nobody') }}</template>
+                    <span> · {{ handoverLabel(step.handover) }}</span>
                   </p>
                 </div>
               </li>
             </ol>
             <template #footer>
-              <NuxtLink to="/dashboard/escalations/matrix" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">Escalation matrix</NuxtLink>
+              <NuxtLink to="/dashboard/escalations/matrix" class="text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">{{ t('machines.page.coverage.matrix') }}</NuxtLink>
             </template>
           </PageSection>
 
@@ -656,48 +672,48 @@ onUnmounted(() => {
 
         <!-- Lifecycle and history -->
         <div v-else id="machine-panel-lifecycle" role="tabpanel" aria-labelledby="machine-tab-lifecycle" class="space-y-6">
-          <PageSection title="Service journal" :count="serviceLogsLoaded ? history.length : null" description="Repairs, machine-raised incidents and lifecycle changes, newest first." flush>
-            <p v-if="!serviceLogsLoaded" class="px-4 py-6 text-sm text-muted-foreground" role="status">Loading the journal…</p>
-            <Timeline v-else :entries="history" empty="Nothing has been logged for this station yet." class="py-1" />
+          <PageSection :title="t('machines.page.journal.title')" :count="serviceLogsLoaded ? history.length : null" :description="t('machines.page.journal.description')" flush>
+            <p v-if="!serviceLogsLoaded" class="px-4 py-6 text-sm text-muted-foreground" role="status">{{ t('machines.page.journal.loading') }}</p>
+            <Timeline v-else :entries="history" :empty="t('machines.page.journal.empty')" class="py-1" />
           </PageSection>
 
-          <PageSection v-if="isRetired" title="Disposition">
+          <PageSection v-if="isRetired" :title="t('machines.page.disposition.title')">
             <PropertyList
               :items="[
-                { label: 'Status', value: status.label },
-                { label: 'Effective', value: formatDate(machine.decommissionDate) },
-                { label: 'Reason', value: machine.decommissionReason },
-                { label: 'Parts', value: words(machine.decommissionDisposition) }
+                { label: t('machines.page.disposition.status'), value: status.label },
+                { label: t('machines.page.disposition.effective'), value: formatDate(machine.decommissionDate) },
+                { label: t('machines.page.disposition.reason'), value: machine.decommissionReason },
+                { label: t('machines.page.disposition.parts'), value: dispositionLabel(machine.decommissionDisposition) }
               ]"
             />
           </PageSection>
-          <RbacTooltip v-else-if="!canManageEndpoints" :disabled="true" :tooltip="RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT || 'Requires endpoint management rights.'">
-            <p class="text-sm text-muted-foreground">Decommissioning a station requires endpoint management rights.</p>
+          <RbacTooltip v-else-if="!canManageEndpoints" :disabled="true" :tooltip="RBAC_TOOLTIPS.ENDPOINT_MANAGEMENT || t('machines.page.decommissionRights')">
+            <p class="text-sm text-muted-foreground">{{ t('machines.page.decommissionRequires') }}</p>
           </RbacTooltip>
           <p v-else-if="sharedReadOnly" class="text-sm text-muted-foreground" data-testid="machine-shared-read-only">{{ SHARED_STATION_READ_ONLY }}</p>
           <StationLifecyclePanel v-else :machine="machine" @refresh="refresh" />
         </div>
 
         <template #rail>
-          <PageSection title="Station" plain :level="3">
+          <PageSection :title="t('machines.page.rail.station')" plain :level="3">
             <PropertyList :items="identity" hide-empty dense data-testid="machine-identity" />
           </PageSection>
-          <PageSection title="Belongs to" plain :level="3">
+          <PageSection :title="t('machines.page.rail.belongsTo')" plain :level="3">
             <PropertyList :items="hierarchy" hide-empty dense data-testid="machine-hierarchy" />
           </PageSection>
-          <PageSection title="Responsible" plain :level="3">
+          <PageSection :title="t('machines.page.rail.responsible')" plain :level="3">
             <PropertyList :items="ownership" dense />
             <div v-if="machine.responsibleTeams?.length" class="mt-2 text-sm">
-              <p class="text-xs text-muted-foreground mb-1">Teams</p>
+              <p class="text-xs text-muted-foreground mb-1">{{ t('machines.page.rail.teams') }}</p>
               <ul class="space-y-0.5">
                 <li v-for="team in machine.responsibleTeams" :key="team.id">
                   <NuxtLink :to="`/dashboard/personnel-groups/${encodeURIComponent(team.id)}`" class="text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground">{{ team.name }}</NuxtLink>
                 </li>
               </ul>
             </div>
-            <button type="button" class="mt-2 text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground cursor-pointer" @click="tab = 'coverage'">Coverage and escalation</button>
+            <button type="button" class="mt-2 text-xs text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground cursor-pointer" @click="tab = 'coverage'">{{ t('machines.page.rail.coverageLink') }}</button>
           </PageSection>
-          <PageSection title="Controllers" plain :level="3">
+          <PageSection :title="t('machines.page.rail.controllers')" plain :level="3">
             <ul v-if="machine.controllers?.length" class="space-y-1 text-sm">
               <li v-for="c in machine.controllers" :key="c.id">
                 <NuxtLink :to="controllerPath(c.id)" class="font-mono text-[13px] text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground inline-flex items-center gap-1.5">
@@ -705,7 +721,7 @@ onUnmounted(() => {
                 </NuxtLink>
               </li>
             </ul>
-            <p v-else class="text-sm text-muted-foreground">None bound.</p>
+            <p v-else class="text-sm text-muted-foreground">{{ t('machines.page.rail.noneBound') }}</p>
           </PageSection>
         </template>
       </DetailLayout>

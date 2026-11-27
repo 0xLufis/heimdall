@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { Search, RotateCcw, Factory, Layers, Cpu, Activity, Sliders, X, Check, Rows3 } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { SegmentedControl, type ChoiceOption } from '~/components/ui/segmented-control'
 import { ChipGroup } from '~/components/ui/chip'
 import { Input } from '~/components/ui/input'
 import { useOrganizationMachineTypes } from '~/composables/useOrganizationMachineTypes'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 /** `table` (default): sortable rows grouped by line; `machines`: the card grid. */
 export type MachineView = 'table' | 'machines' | 'lines' | 'technologies' | 'schematic'
@@ -24,6 +25,9 @@ const emit = defineEmits<{
   'reset': []
 }>()
 
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
+
 const {
   allCategories,
   fetchOrganizationTypes,
@@ -37,20 +41,20 @@ onMounted(() => {
   fetchOrganizationTypes()
 })
 
-const viewOptions: ChoiceOption<MachineView>[] = [
-  { value: 'table', label: 'Table', icon: Rows3 },
-  { value: 'machines', label: 'Cards', icon: Factory },
-  { value: 'lines', label: 'Lines', icon: Layers },
-  { value: 'technologies', label: 'Technologies', icon: Cpu },
-  { value: 'schematic', label: 'Schematic', icon: Activity }
-]
+const viewOptions = computed<ChoiceOption<MachineView>[]>(() => [
+  { value: 'table', label: t('machines.toolbar.views.table'), icon: Rows3 },
+  { value: 'machines', label: t('machines.toolbar.views.machines'), icon: Factory },
+  { value: 'lines', label: t('machines.toolbar.views.lines'), icon: Layers },
+  { value: 'technologies', label: t('machines.toolbar.views.technologies'), icon: Cpu },
+  { value: 'schematic', label: t('machines.toolbar.views.schematic'), icon: Activity }
+])
 
-const filterOptions: ChoiceOption<string>[] = [
-  { value: 'active_floor', label: 'Active Floor' },
-  { value: 'all', label: 'All Stations' },
-  { value: 'maintenance', label: 'In Maintenance' },
-  { value: 'decommissioned', label: 'Decommissioned' }
-]
+const filterOptions = computed<ChoiceOption<string>[]>(() => [
+  { value: 'active_floor', label: t('machines.toolbar.filter.active_floor') },
+  { value: 'all', label: t('machines.toolbar.filter.all') },
+  { value: 'maintenance', label: t('machines.toolbar.filter.maintenance') },
+  { value: 'decommissioned', label: t('machines.toolbar.filter.decommissioned') }
+])
 </script>
 
 <template>
@@ -63,8 +67,8 @@ const filterOptions: ChoiceOption<string>[] = [
         <Input
           :model-value="searchQuery"
           @update:model-value="emit('update:searchQuery', $event as string)"
-          placeholder="Filter by station, identifier, line or controller"
-          aria-label="Filter machines"
+          :placeholder="t('machines.toolbar.searchPlaceholder')"
+          :aria-label="t('machines.toolbar.searchLabel')"
           class="pl-9 text-sm h-9 bg-card border-border"
         />
       </div>
@@ -76,7 +80,7 @@ const filterOptions: ChoiceOption<string>[] = [
           <SegmentedControl
             :model-value="activeView"
             :options="viewOptions"
-            aria-label="View"
+            :aria-label="t('machines.toolbar.view')"
             compact-on-phone
             class="w-max"
             @update:model-value="emit('update:activeView', $event)"
@@ -88,10 +92,10 @@ const filterOptions: ChoiceOption<string>[] = [
           size="sm"
           @click="showTypeFilterModal = true"
           class="h-9 px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer flex items-center gap-1"
-          title="Configure In-Use Machine Types & Technologies"
+          :title="t('machines.toolbar.inUseTypesTitle')"
         >
           <Sliders class="w-3.5 h-3.5" />
-          <span class="hidden md:inline">In-Use Types</span>
+          <span class="hidden md:inline">{{ t('machines.toolbar.inUseTypes') }}</span>
         </Button>
 
         <Button
@@ -99,7 +103,8 @@ const filterOptions: ChoiceOption<string>[] = [
           size="sm"
           @click="emit('reset')"
           class="h-9 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-          title="Reset filters"
+          :title="t('machines.toolbar.resetFilters')"
+          :aria-label="t('machines.toolbar.resetFilters')"
         >
           <RotateCcw class="w-3.5 h-3.5" />
         </Button>
@@ -111,11 +116,11 @@ const filterOptions: ChoiceOption<string>[] = [
       <ChipGroup
         :model-value="statusFilter"
         :options="filterOptions"
-        aria-label="Lifecycle filter"
+        :aria-label="t('machines.toolbar.lifecycleFilter')"
         @update:model-value="emit('update:statusFilter', $event)"
       />
 
-      <span class="text-xs text-muted-foreground tabular-nums shrink-0">{{ totalCount }} {{ totalCount === 1 ? 'station' : 'stations' }}</span>
+      <span class="text-xs text-muted-foreground tabular-nums shrink-0">{{ t('machines.toolbar.stationCount', { count: totalCount }) }}</span>
     </div>
 
     <!-- Modal: Configure In-Use Machine Types & Technologies -->
@@ -127,15 +132,15 @@ const filterOptions: ChoiceOption<string>[] = [
         <div class="flex items-center justify-between pb-2 border-b">
           <div class="flex items-center gap-2">
             <Sliders class="w-4 h-4 text-primary" />
-            <h3 class="text-sm font-bold">Plant Floor Machine Types</h3>
+            <h3 class="text-sm font-bold">{{ t('machines.toolbar.typesTitle') }}</h3>
           </div>
-          <button @click="showTypeFilterModal = false" class="text-muted-foreground hover:text-foreground cursor-pointer">
+          <button type="button" :aria-label="t('common.actions.close')" @click="showTypeFilterModal = false" class="text-muted-foreground hover:text-foreground cursor-pointer">
             <X class="w-4 h-4" />
           </button>
         </div>
 
         <p class="text-xs text-muted-foreground">
-          Toggle machine types and technologies active on your manufacturing floor. Disabled types will be hidden from technology hierarchies and filter menus.
+          {{ t('machines.toolbar.typesHint') }}
         </p>
 
         <div class="grid grid-cols-2 gap-2 pt-1 max-h-60 overflow-y-auto">
@@ -160,7 +165,7 @@ const filterOptions: ChoiceOption<string>[] = [
         </div>
 
         <div class="flex justify-end pt-2 border-t">
-          <Button size="sm" @click="showTypeFilterModal = false">Done</Button>
+          <Button size="sm" @click="showTypeFilterModal = false">{{ t('machines.toolbar.done') }}</Button>
         </div>
       </div>
     </div>

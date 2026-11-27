@@ -4,6 +4,7 @@ import { Badge } from '~/components/ui/badge'
 import { Layers, Cpu } from 'lucide-vue-next'
 import MachineCardGrid from './MachineCardGrid.vue'
 import { useOrganizationMachineTypes } from '~/composables/useOrganizationMachineTypes'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 const props = defineProps<{
   machines: any[]
@@ -20,6 +21,10 @@ const emit = defineEmits<{
   'contextMenu': [machine: any, event: MouseEvent]
 }>()
 
+// i18n: every user-visible text goes through t()
+// i18n-allow: OEE
+const { t } = useAppI18n()
+
 const { isMachineTypeVisible } = useOrganizationMachineTypes()
 
 const byName = (a: any, b: any) =>
@@ -32,8 +37,8 @@ const groups = computed(() => {
       continue
     }
     const key = props.mode === 'lines'
-      ? (m.lineGroupName || m.groupId || 'Unassigned Line')
-      : (m.machineType || 'General Industrial')
+      ? (m.lineGroupName || m.groupId || t('machines.hierarchy.unassignedLine'))
+      : (m.machineType || t('machines.hierarchy.generalIndustrial'))
     // The key is a machine type, not a category: a type the organization did not disable (checked
     // above) stays visible. Testing it against the category list hid every real machine type.
     if (!map.has(key)) map.set(key, [])
@@ -60,7 +65,7 @@ const groups = computed(() => {
 <template>
   <div class="space-y-6">
     <div v-if="groups.length === 0" class="text-center py-12 border border-dashed border-border rounded-lg">
-      <p class="text-xs text-muted-foreground font-mono">No machine stations match the current filter criteria.</p>
+      <p class="text-xs text-muted-foreground font-mono">{{ t('machines.card.empty') }}</p>
     </div>
     <div
       v-for="grp in groups"
@@ -76,17 +81,17 @@ const groups = computed(() => {
           <div>
             <h3 class="text-sm font-bold text-foreground">{{ grp.name }}</h3>
             <span class="text-2xs font-mono text-muted-foreground">
-              {{ grp.activeCount }} of {{ grp.totalCount }} stations active
+              {{ t('machines.hierarchy.activeOf', { active: grp.activeCount, total: grp.totalCount }) }}
             </span>
           </div>
         </div>
 
         <div class="flex items-center gap-2">
-          <Badge v-if="grp.kpi?.oee != null" variant="outline" class="text-2xs font-mono" title="Mean OEE of the line's stations that report it">
+          <Badge v-if="grp.kpi?.oee != null" variant="outline" class="text-2xs font-mono" :title="t('machines.hierarchy.meanOeeTitle')">
             OEE ⌀ {{ grp.kpi.oee }}%
           </Badge>
           <Badge variant="outline" class="text-2xs font-mono">
-            {{ grp.totalCount }} Machines
+            {{ t('machines.hierarchy.machineCount', { count: grp.totalCount }) }}
           </Badge>
         </div>
       </div>

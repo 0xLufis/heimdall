@@ -14,6 +14,9 @@ import {
   Ticket
 } from 'lucide-vue-next'
 import { useStationTelemetry, type StationTelemetryKpi } from '~/composables/useStationTelemetry'
+import { useAppI18n } from '~/composables/useAppI18n'
+import { operationalState } from '~/utils/stationStatus'
+import { relativeTimeLabel } from '~/utils/dateFormat'
 
 /**
  * One station of the machines grid. A component of its own so that a live KPI commit (every
@@ -37,30 +40,35 @@ const emit = defineEmits<{
   'contextMenu': [machine: any, event: MouseEvent]
 }>()
 
+// i18n: every user-visible text goes through t()
+// i18n-allow: BOM, OEE
+const { t } = useAppI18n()
+
 const { getStationKpi } = useStationTelemetry()
 
 const getStatusBadge = (status: string) => {
   switch (status) {
     case 'active':
-      return { label: 'Operational', class: 'border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10' }
+      return { label: t('machines.card.status.active'), class: 'border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10' }
     case 'maintenance':
-      return { label: 'In Maintenance', class: 'border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10' }
+      return { label: t('machines.card.status.maintenance'), class: 'border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10' }
     case 'inactive':
-      return { label: 'Inactive / Standby', class: 'border-border text-muted-foreground bg-muted/40' }
+      return { label: t('machines.card.status.inactive'), class: 'border-border text-muted-foreground bg-muted/40' }
     case 'decommissioned':
     case 'dismantled':
-      return { label: 'Decommissioned', class: 'border-rose-500/30 text-rose-500 bg-rose-500/10' }
+      return { label: t('machines.card.status.decommissioned'), class: 'border-rose-500/30 text-rose-500 bg-rose-500/10' }
     default:
-      return { label: status || 'Unknown', class: 'border-border text-muted-foreground' }
+      return { label: status || t('machines.card.status.unknown'), class: 'border-border text-muted-foreground' }
   }
 }
 
-const LIVE_STATE: Record<string, { label: string; dot: string }> = {
-  RUNNING: { label: 'Running', dot: 'bg-emerald-500' },
-  IDLE: { label: 'Idle', dot: 'bg-sky-500' },
-  WARNING: { label: 'Warning', dot: 'bg-amber-500' },
-  FAULTED: { label: 'Faulted', dot: 'bg-rose-500' },
-  MAINTENANCE: { label: 'Maintenance', dot: 'bg-primary' }
+/** Dot colour of each reported PLC state; the words are `operationalState`'s. */
+const LIVE_STATE_DOT: Record<string, string> = {
+  RUNNING: 'bg-emerald-500',
+  IDLE: 'bg-sky-500',
+  WARNING: 'bg-amber-500',
+  FAULTED: 'bg-rose-500',
+  MAINTENANCE: 'bg-primary'
 }
 
 /** Live telemetry of a station, looked up by machine id, floor-plan handle, then identifier. */
@@ -70,16 +78,14 @@ const kpiFor = (m: any): StationTelemetryKpi | null =>
   (m?.customIdentifier && getStationKpi(m.customIdentifier)) ||
   null
 
-const liveState = (kpi: StationTelemetryKpi | null) => (kpi ? LIVE_STATE[kpi.operationalStatus] ?? null : null)
+const liveState = (kpi: StationTelemetryKpi | null) => {
+  const dot = kpi ? LIVE_STATE_DOT[kpi.operationalStatus] : undefined
+  return dot ? { label: operationalState(kpi!.operationalStatus).label, dot } : null
+}
 
 const lastSample = (kpi: StationTelemetryKpi | null) => {
-  if (!kpi?.lastTelemetryAt) return null
-  const ms = props.now - Date.parse(kpi.lastTelemetryAt)
-  if (!Number.isFinite(ms)) return null
-  if (ms < 60_000) return 'just now'
-  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)} min ago`
-  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)} h ago`
-  return `${Math.floor(ms / 86_400_000)} d ago`
+  if (!kpi?.lastTelemetryAt || !Number.isFinite(Date.parse(kpi.lastTelemetryAt))) return null
+  return relativeTimeLabel(kpi.lastTelemetryAt, props.now)
 }
 
 const lineLabel = (m: any) => m.lineGroupName || m.groupId || null
@@ -96,7 +102,7 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
   <Card
     role="button"
     tabindex="0"
-    :aria-label="`Open station ${m.displayName || m.name}`"
+    :aria-label="t('machines.card.open', { name: m.displayName || m.name })"
     class="border border-border bg-card hover:border-primary/50 transition-colors flex flex-col justify-between group cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/50"
     @click="emit('open', m)"
     @keydown.enter="onCardKey(m, $event)"
@@ -118,8 +124,8 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
             {{ m.displayName || m.name }}
           </CardTitle>
           <div class="text-2xs text-muted-foreground mt-0.5 truncate">
-            {{ m.machineType || 'Type not set' }}
-            <span v-if="m.subMachines?.length"> · {{ m.subMachines.length }} sub-machine{{ m.subMachines.length === 1 ? '' : 's' }}</span>
+            {{ m.machineType || t('machines.card.typeNotSet') }}
+            <span v-if="m.subMachines?.length"> · {{ t('machines.card.subMachines', { count: m.subMachines.length }) }}</span>
           </div>
         </div>
 
@@ -133,13 +139,13 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
       <!-- Live telemetry summary (only what the station's PLC reported) -->
       <div class="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-muted/30 border border-border/60 text-center">
         <div>
-          <div class="text-xs font-medium text-muted-foreground">State</div>
+          <div class="text-xs font-medium text-muted-foreground">{{ t('machines.card.state') }}</div>
           <div class="text-2xs font-semibold text-foreground mt-0.5 flex items-center justify-center gap-1">
             <template v-if="liveState(kpiFor(m))">
               <span class="size-2 rounded-full" :class="liveState(kpiFor(m))!.dot" />
               <span>{{ liveState(kpiFor(m))!.label }}</span>
             </template>
-            <span v-else class="text-muted-foreground font-normal">No telemetry</span>
+            <span v-else class="text-muted-foreground font-normal">{{ t('machines.card.noTelemetry') }}</span>
           </div>
         </div>
         <div class="border-x border-border/60">
@@ -149,7 +155,7 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
           </div>
         </div>
         <div>
-          <div class="text-xs font-medium text-muted-foreground">Last sample</div>
+          <div class="text-xs font-medium text-muted-foreground">{{ t('machines.card.lastSample') }}</div>
           <div class="text-2xs font-mono font-semibold text-foreground mt-0.5">{{ lastSample(kpiFor(m)) || '—' }}</div>
         </div>
       </div>
@@ -164,9 +170,9 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
       >
         <Ticket class="w-3.5 h-3.5" />
         <span>
-          {{ kpiFor(m)!.activeTicketCount }} open ticket{{ kpiFor(m)!.activeTicketCount === 1 ? '' : 's' }}
-          <template v-if="kpiFor(m)!.hasSlaBreach"> · SLA breached</template>
-          <template v-else-if="kpiFor(m)!.criticalTicketCount > 0"> · {{ kpiFor(m)!.criticalTicketCount }} critical</template>
+          {{ t('machines.card.openTickets', { count: kpiFor(m)!.activeTicketCount }) }}
+          <template v-if="kpiFor(m)!.hasSlaBreach"> · {{ t('machines.card.slaBreached') }}</template>
+          <template v-else-if="kpiFor(m)!.criticalTicketCount > 0"> · {{ t('machines.card.critical', { count: kpiFor(m)!.criticalTicketCount }) }}</template>
         </span>
       </NuxtLink>
 
@@ -178,7 +184,7 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
           v-ctx="{ entityType: 'controller', entityId: c.id, entityName: c.hostname || c.name, machineId: m.id, machineName: m.name }"
           type="button"
           class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted/40 border border-border/60 text-2xs font-mono text-foreground hover:border-primary/50 hover:text-primary transition-colors cursor-pointer max-w-full"
-          :title="`Inspect controller ${c.hostname || c.name}`"
+          :title="t('machines.card.inspectController', { name: c.hostname || c.name })"
           @click.stop="emit('openQuickView', c, m)"
         >
           <Monitor class="w-3.5 h-3.5 text-muted-foreground shrink-0" />
@@ -186,7 +192,7 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
         </button>
       </div>
       <div v-else class="text-2xs text-muted-foreground/80 italic">
-        No controller bound to this station
+        {{ t('machines.card.noController') }}
       </div>
 
       <div v-if="m.spoc || m.owner || m.preferredTechnicianName" class="text-2xs text-muted-foreground flex items-center gap-1 truncate">
@@ -201,7 +207,7 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
             variant="ghost"
             size="sm"
             class="h-7 px-2 text-2xs text-muted-foreground hover:text-foreground gap-1 cursor-pointer"
-            title="Explore hardware topology and BOM"
+            :title="t('machines.card.bomTitle')"
             @click.stop="emit('openTree', m.id)"
           >
             <FolderTree class="w-3 h-3 text-cyan-500" />
@@ -212,7 +218,7 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
             variant="ghost"
             size="sm"
             class="h-7 px-2 text-2xs text-muted-foreground hover:text-foreground gap-1 cursor-pointer"
-            title="Open the station's 3D digital twin"
+            :title="t('machines.card.twinTitle')"
             @click.stop="emit('open3d', m)"
           >
             <Box class="w-3 h-3 text-cyan-500" />
@@ -222,22 +228,22 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
           <NuxtLink
             :to="{ path: '/dashboard/telemetry', query: { station: m.id } }"
             class="inline-flex items-center h-7 px-2 rounded-md text-2xs text-muted-foreground hover:text-foreground hover:bg-accent gap-1"
-            title="Open live telemetry for this station"
+            :title="t('machines.card.liveTitle')"
             @click.stop
           >
             <Activity class="w-3 h-3 text-emerald-500" />
-            <span>Live</span>
+            <span>{{ t('machines.card.live') }}</span>
           </NuxtLink>
 
           <NuxtLink
             :to="`/terminal/machine/${m.id}`"
             target="_blank"
             class="inline-flex items-center h-7 px-2 rounded-md text-2xs text-muted-foreground hover:text-foreground hover:bg-accent gap-1"
-            title="Open touch kiosk terminal in a new tab"
+            :title="t('machines.card.kioskTitle')"
             @click.stop
           >
             <Wrench class="w-3 h-3 text-amber-500" />
-            <span>Kiosk</span>
+            <span>{{ t('machines.card.kiosk') }}</span>
           </NuxtLink>
         </div>
 
@@ -246,8 +252,8 @@ const onCardKey = (m: any, e: KeyboardEvent) => {
           variant="ghost"
           size="sm"
           class="h-7 px-2 text-2xs text-muted-foreground hover:text-rose-500 cursor-pointer"
-          title="Decommission machine"
-          aria-label="Decommission machine"
+          :title="t('machines.card.decommission')"
+          :aria-label="t('machines.card.decommission')"
           @click.stop="emit('openDecommission', m)"
         >
           <Archive class="w-3 h-3" />

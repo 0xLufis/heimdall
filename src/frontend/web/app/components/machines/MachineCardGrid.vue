@@ -3,6 +3,10 @@ import { ref } from 'vue'
 import { useIntervalFn } from '@vueuse/core'
 import MachineCard from '~/components/machines/MachineCard.vue'
 import SkeletonCardGrid from '~/components/skeletons/SkeletonCardGrid.vue'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 defineProps<{
   machines: any[]
@@ -33,7 +37,7 @@ useIntervalFn(() => { now.value = Date.now() }, 15_000)
 
     <!-- Empty state -->
     <div v-else-if="machines.length === 0" class="text-center py-12 border border-dashed border-border rounded-lg">
-      <p class="text-xs text-muted-foreground font-mono">No machine stations match the current filter criteria.</p>
+      <p class="text-xs text-muted-foreground font-mono">{{ t('machines.card.empty') }}</p>
     </div>
 
     <!-- Card Grid -->

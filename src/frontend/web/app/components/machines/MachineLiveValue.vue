@@ -11,12 +11,16 @@ import StatusBadge from '~/components/common/StatusBadge.vue'
 import { useStationTelemetry, type StationTelemetryKpi } from '~/composables/useStationTelemetry'
 import { formatReading, operationalState } from '~/utils/stationStatus'
 import { relativeTimeLabel } from '~/utils/dateFormat'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 const props = withDefaults(defineProps<{
   machine: { id?: string | null; pinnedObjectHandle?: string | null; customIdentifier?: string | null }
   field: 'state' | 'oee' | 'partsPerHour' | 'tickets' | 'lastSample'
   now?: number
 }>(), { now: () => Date.now() })
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const { getStationKpi } = useStationTelemetry()
 
@@ -37,7 +41,7 @@ const state = computed(() => operationalState(kpi.value?.operationalStatus))
     {{ formatReading(kpi?.partsPerHour, 0) }}<span v-if="kpi?.targetPartsPerHour != null" class="text-muted-foreground"> / {{ formatReading(kpi.targetPartsPerHour, 0) }}</span>
   </span>
   <span v-else-if="field === 'tickets'" class="tabular-nums" :class="kpi?.criticalTicketCount ? 'text-rose-700 dark:text-rose-300 font-medium' : kpi?.activeTicketCount ? 'text-foreground' : 'text-muted-foreground'">
-    {{ kpi ? kpi.activeTicketCount : '—' }}<span v-if="kpi?.criticalTicketCount" class="ml-1 text-xs font-normal">({{ kpi.criticalTicketCount }} critical)</span>
+    {{ kpi ? kpi.activeTicketCount : '—' }}<span v-if="kpi?.criticalTicketCount" class="ml-1 text-xs font-normal">{{ t('machines.table.critical', { count: kpi.criticalTicketCount }) }}</span>
   </span>
   <span v-else class="text-muted-foreground whitespace-nowrap">{{ kpi?.lastTelemetryAt ? relativeTimeLabel(kpi.lastTelemetryAt, now) : '—' }}</span>
 </template>

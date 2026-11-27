@@ -12,6 +12,10 @@ import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { normalizeComponentTelemetryBindings, type ComponentTelemetryBinding } from '~/utils/componentTelemetry'
 import { asFetchError } from '~/utils/fetchError'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const props = defineProps<{ stationId: string }>()
 const emit = defineEmits<{ (e: 'saved', bindings: ComponentTelemetryBinding[]): void }>()
@@ -25,7 +29,8 @@ const components = ref<StationComponentOption[]>([])
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
-const message = ref('')
+/** Bindings saved by the last save (null: no message); the text is built in the template, in the current language. */
+const savedCount = ref<number | null>(null)
 
 async function load() {
   loading.value = true
@@ -41,7 +46,7 @@ async function load() {
       .sort((a, b) => a.label.localeCompare(b.label))
   } catch (caught) {
     const err = asFetchError(caught)
-    error.value = err?.data?.message || err?.statusMessage || 'Bindings could not be loaded.'
+    error.value = err?.data?.message || err?.statusMessage || t('machines.bindings.loadFailed')
   } finally {
     loading.value = false
   }
@@ -53,10 +58,10 @@ function addRow() {
 
 async function save() {
   error.value = ''
-  message.value = ''
+  savedCount.value = null
   const check = normalizeComponentTelemetryBindings(rows.value)
   if (!check.ok) {
-    error.value = check.error
+    error.value = t(`machines.bindings.invalid.${check.code}`, check.params)
     return
   }
   saving.value = true
@@ -65,11 +70,11 @@ async function save() {
       method: 'PUT',
       body: { bindings: check.bindings }
     })
-    message.value = `${check.bindings.length} binding${check.bindings.length === 1 ? '' : 's'} saved.`
+    savedCount.value = check.bindings.length
     emit('saved', saved ?? check.bindings)
   } catch (caught) {
     const err = asFetchError(caught)
-    error.value = err?.data?.message || err?.statusMessage || 'Bindings could not be saved.'
+    error.value = err?.data?.message || err?.statusMessage || t('machines.bindings.saveFailed')
   } finally {
     saving.value = false
   }
@@ -84,36 +89,36 @@ watch(() => props.stationId, load)
     <div class="flex items-center justify-between gap-2">
       <span class="text-xs font-semibold text-foreground flex items-center gap-1.5">
         <Activity class="w-3.5 h-3.5 text-muted-foreground" />
-        Component telemetry
+        {{ t('machines.bindings.title') }}
       </span>
       <Button type="button" size="sm" variant="outline" class="h-7 text-xs gap-1" :disabled="loading || saving" @click="addRow">
-        <Plus class="w-3 h-3" /> Add metric
+        <Plus class="w-3 h-3" /> {{ t('machines.bindings.addMetric') }}
       </Button>
     </div>
-    <p class="text-2xs text-muted-foreground">Show a station metric on a component's 3D node (by its CAD handle, slot or device tag).</p>
-    <div v-if="loading" class="text-2xs text-muted-foreground">Loading…</div>
-    <div v-else-if="rows.length === 0" class="text-2xs text-muted-foreground italic">No metrics bound to components.</div>
+    <p class="text-2xs text-muted-foreground">{{ t('machines.bindings.hint') }}</p>
+    <div v-if="loading" class="text-2xs text-muted-foreground">{{ t('machines.bindings.loading') }}</div>
+    <div v-else-if="rows.length === 0" class="text-2xs text-muted-foreground italic">{{ t('machines.bindings.empty') }}</div>
     <div v-for="(row, i) in rows" :key="i" class="flex flex-wrap items-center gap-1.5" data-testid="component-telemetry-row">
       <NativeSelect
         v-model="row.componentId"
-        aria-label="Component"
+        :aria-label="t('machines.bindings.component')"
         size="sm"
         wrapper-class="max-w-48"
       >
-        <option value="" disabled>Component…</option>
+        <option value="" disabled>{{ t('machines.bindings.componentPlaceholder') }}</option>
         <option v-for="c in components" :key="c.id" :value="c.id">{{ c.label }}</option>
         <option v-if="row.componentId && !components.some(c => c.id === row.componentId)" :value="row.componentId">{{ row.componentId }}</option>
       </NativeSelect>
-      <Input v-model="row.metric" placeholder="metric (temperature_c)" class="h-8 text-xs font-mono w-40" aria-label="Metric" />
-      <Input v-model="row.label" placeholder="label" class="h-8 text-xs w-28" aria-label="Label" />
-      <Input v-model="row.unit" placeholder="unit" class="h-8 text-xs w-16" aria-label="Unit" />
-      <Button type="button" size="sm" variant="ghost" class="h-8 px-2 text-destructive" :aria-label="`Remove ${row.metric || 'row'}`" @click="rows.splice(i, 1)">
+      <Input v-model="row.metric" :placeholder="t('machines.bindings.metricPlaceholder')" class="h-8 text-xs font-mono w-40" :aria-label="t('machines.bindings.metric')" />
+      <Input v-model="row.label" :placeholder="t('machines.bindings.labelPlaceholder')" class="h-8 text-xs w-28" :aria-label="t('machines.bindings.label')" />
+      <Input v-model="row.unit" :placeholder="t('machines.bindings.unitPlaceholder')" class="h-8 text-xs w-16" :aria-label="t('machines.bindings.unit')" />
+      <Button type="button" size="sm" variant="ghost" class="h-8 px-2 text-destructive" :aria-label="t('machines.bindings.remove', { name: row.metric || t('machines.bindings.row') })" @click="rows.splice(i, 1)">
         <Trash2 class="w-3.5 h-3.5" />
       </Button>
     </div>
     <div class="flex items-center gap-2">
-      <Button type="submit" size="sm" class="h-8 text-xs" :disabled="loading || saving">{{ saving ? 'Saving…' : 'Save bindings' }}</Button>
-      <span v-if="message" class="text-2xs text-muted-foreground">{{ message }}</span>
+      <Button type="submit" size="sm" class="h-8 text-xs" :disabled="loading || saving">{{ saving ? t('machines.bindings.saving') : t('machines.bindings.save') }}</Button>
+      <span v-if="savedCount !== null" class="text-2xs text-muted-foreground">{{ t('machines.bindings.saved', { count: savedCount }) }}</span>
     </div>
     <p v-if="error" class="text-2xs text-destructive" role="alert">{{ error }}</p>
   </form>

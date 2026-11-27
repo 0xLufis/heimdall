@@ -18,6 +18,10 @@ import {
 import { asFetchError } from '~/utils/fetchError'
 import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
 import { useConfirmDialog } from '~/composables/useConfirmDialog'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const props = defineProps<{ stationId: string; modelUrl: string | null }>()
 const emit = defineEmits<{ (e: 'saved', model3dUrl: string | null): void }>()
@@ -34,7 +38,7 @@ async function save(clear = false) {
   error.value = ''
   const check = validateStationModelUrl(clear ? '' : draft.value, typeof window !== 'undefined' ? window.location.origin : undefined)
   if (!check.ok) {
-    error.value = check.error
+    error.value = t(`machines.modelLink.invalid.${check.code}`)
     return
   }
   saving.value = true
@@ -44,7 +48,7 @@ async function save(clear = false) {
     emit('saved', check.value)
   } catch (caught) {
     const err = asFetchError(caught)
-    error.value = err?.data?.message || err?.statusMessage || 'The model link could not be saved.'
+    error.value = err?.data?.message || err?.statusMessage || t('machines.modelLink.saveFailed')
   } finally {
     saving.value = false
   }
@@ -57,11 +61,11 @@ async function upload(event: Event) {
   if (!file) return
   error.value = ''
   if (!/\.(glb|gltf)$/i.test(file.name)) {
-    error.value = 'The viewer shows glTF models: upload a .glb or .gltf file.'
+    error.value = t('machines.modelLink.wrongType')
     return
   }
   if (file.size > MAX_STATION_MODEL_BYTES) {
-    error.value = 'Station models are limited to 50 MB.'
+    error.value = t('machines.modelLink.tooLarge')
     return
   }
   const body = new FormData()
@@ -75,7 +79,7 @@ async function upload(event: Event) {
     emit('saved', link)
   } catch (caught) {
     const err = asFetchError(caught)
-    error.value = err?.data?.message || err?.statusMessage || 'The model could not be uploaded.'
+    error.value = err?.data?.message || err?.statusMessage || t('machines.modelLink.uploadFailed')
   } finally {
     saving.value = false
   }
@@ -84,7 +88,7 @@ async function upload(event: Event) {
 const confirmDialog = useConfirmDialog()
 
 async function removeStored() {
-  if (!(await confirmDialog.ask({ title: 'Delete the uploaded 3D model of this station?', description: 'The station shows no model until one is uploaded or linked again.', confirmLabel: 'Delete model' }))) return
+  if (!(await confirmDialog.ask({ title: t('machines.modelLink.deleteTitle'), description: t('machines.modelLink.deleteDescription'), confirmLabel: t('machines.modelLink.deleteConfirm') }))) return
   error.value = ''
   saving.value = true
   try {
@@ -93,7 +97,7 @@ async function removeStored() {
     emit('saved', null)
   } catch (caught) {
     const err = asFetchError(caught)
-    error.value = err?.data?.message || err?.statusMessage || 'The model could not be deleted.'
+    error.value = err?.data?.message || err?.statusMessage || t('machines.modelLink.deleteFailed')
   } finally {
     saving.value = false
   }
@@ -104,12 +108,12 @@ async function removeStored() {
   <form class="mt-3 p-3 rounded-lg border border-border bg-card space-y-2" data-testid="station-model-link" @submit.prevent="save()">
     <label :for="`model-url-${stationId}`" class="text-xs font-semibold text-foreground flex items-center gap-1.5">
       <Link2 class="w-3.5 h-3.5 text-muted-foreground" />
-      3D model
+      {{ t('machines.modelLink.label') }}
     </label>
     <div class="flex flex-wrap items-center gap-2">
-      <Input :id="`model-url-${stationId}`" v-model="draft" placeholder="/models/station.glb" class="h-8 text-xs font-mono flex-1 min-w-[12rem]" />
-      <Button type="submit" size="sm" class="h-8 text-xs" :disabled="saving">Save link</Button>
-      <Button v-if="modelUrl && !isStoredModel" type="button" size="sm" variant="outline" class="h-8 text-xs" :disabled="saving" @click="save(true)">Unlink</Button>
+      <Input :id="`model-url-${stationId}`" v-model="draft" :placeholder="'/models/station.glb'" class="h-8 text-xs font-mono flex-1 min-w-[12rem]" />
+      <Button type="submit" size="sm" class="h-8 text-xs" :disabled="saving">{{ t('machines.modelLink.saveLink') }}</Button>
+      <Button v-if="modelUrl && !isStoredModel" type="button" size="sm" variant="outline" class="h-8 text-xs" :disabled="saving" @click="save(true)">{{ t('machines.modelLink.unlink') }}</Button>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <input
@@ -122,14 +126,14 @@ async function removeStored() {
       />
       <Button type="button" size="sm" variant="outline" class="h-8 text-xs gap-1.5" :disabled="saving" data-testid="station-model-upload" @click="fileInput?.click()">
         <Upload class="w-3.5 h-3.5" />
-        Upload model
+        {{ t('machines.modelLink.upload') }}
       </Button>
       <Button v-if="isStoredModel" type="button" size="sm" variant="outline" class="h-8 text-xs gap-1.5 text-destructive" :disabled="saving" data-testid="station-model-delete" @click="removeStored">
         <Trash2 class="w-3.5 h-3.5" />
-        Delete uploaded model
+        {{ t('machines.modelLink.deleteUploaded') }}
       </Button>
     </div>
-    <p class="text-2xs text-muted-foreground">Upload a glTF file (.glb / .gltf, up to 50 MB; stored by Heimdall) or link one served by this web UI.</p>
+    <p class="text-2xs text-muted-foreground">{{ t('machines.modelLink.hint') }}</p>
     <p v-if="error" class="text-2xs text-destructive" role="alert">{{ error }}</p>
     <ConfirmActionDialog v-bind="confirmDialog.props.value" @confirm="confirmDialog.confirm" @update:open="confirmDialog.setOpen" />
   </form>

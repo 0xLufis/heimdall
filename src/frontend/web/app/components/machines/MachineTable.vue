@@ -9,7 +9,7 @@
  * the table; sorting by a live column uses the values at the moment the sort is chosen.
  */
 import { enumLabel } from '~/utils/enumLabels'
-import { ref, toRaw } from 'vue'
+import { computed, ref, toRaw } from 'vue'
 import { useIntervalFn } from '@vueuse/core'
 import { PanelRightOpen } from 'lucide-vue-next'
 import DataTable, { type DataTableColumn } from '~/components/common/DataTable.vue'
@@ -19,6 +19,7 @@ import { useStationTelemetry } from '~/composables/useStationTelemetry'
 import { controllerPath, machinePath } from '~/utils/entityLinks'
 import { stationStatus } from '~/utils/stationStatus'
 import type { TableSort } from '~/utils/dataTable'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 const props = withDefaults(defineProps<{
   machines: any[]
@@ -29,6 +30,9 @@ defineEmits<{
   'quick-view': [machine: any]
   'context-menu': [machine: any, event: MouseEvent]
 }>()
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const { stationKpis } = useStationTelemetry()
 const now = ref(Date.now())
@@ -45,18 +49,18 @@ const snapshot = (m: any) => {
 const STATE_ORDER: Record<string, number> = { FAULTED: 0, WARNING: 1, MAINTENANCE: 2, IDLE: 3, RUNNING: 4 }
 const words = (value: unknown) => enumLabel(value, '')
 
-const columns: DataTableColumn[] = [
-  { key: 'name', label: 'Station', sortable: true, sortValue: m => m.name || m.customIdentifier || m.displayName, class: 'min-w-48' },
-  { key: 'machineType', label: 'Type', sortable: true, hideBelow: 'lg', class: 'whitespace-nowrap' },
-  { key: 'status', label: 'Status', sortable: true },
-  { key: 'state', label: 'Live state', sortable: true, sortValue: m => STATE_ORDER[snapshot(m)?.operationalStatus] ?? null },
+const columns = computed<DataTableColumn[]>(() => [
+  { key: 'name', label: t('machines.table.station'), sortable: true, sortValue: m => m.name || m.customIdentifier || m.displayName, class: 'min-w-48' },
+  { key: 'machineType', label: t('machines.table.type'), sortable: true, hideBelow: 'lg', class: 'whitespace-nowrap' },
+  { key: 'status', label: t('machines.table.status'), sortable: true },
+  { key: 'state', label: t('machines.table.liveState'), sortable: true, sortValue: m => STATE_ORDER[snapshot(m)?.operationalStatus] ?? null },
   { key: 'oee', label: 'OEE', sortable: true, sortValue: m => snapshot(m)?.oee, align: 'right' },
-  { key: 'partsPerHour', label: 'Parts / h', sortable: true, sortValue: m => snapshot(m)?.partsPerHour, align: 'right', hideBelow: 'md' },
-  { key: 'tickets', label: 'Open tickets', sortable: true, sortValue: m => snapshot(m)?.activeTicketCount, align: 'right' },
-  { key: 'controllers', label: 'Controllers', hideBelow: '2xl' },
-  { key: 'lastSample', label: 'Last sample', hideBelow: '2xl' },
+  { key: 'partsPerHour', label: t('machines.table.partsPerHour'), sortable: true, sortValue: m => snapshot(m)?.partsPerHour, align: 'right', hideBelow: 'md' },
+  { key: 'tickets', label: t('machines.table.openTickets'), sortable: true, sortValue: m => snapshot(m)?.activeTicketCount, align: 'right' },
+  { key: 'controllers', label: t('machines.table.controllers'), hideBelow: '2xl' },
+  { key: 'lastSample', label: t('machines.table.lastSample'), hideBelow: '2xl' },
   { key: 'actions', label: '', align: 'right', class: 'w-10 max-sm:hidden' }
-]
+])
 
 const groupOf = (m: any) => props.groupBy === 'type' ? words(m.machineType) : (m.lineGroupName || m.groupId)
 </script>
@@ -69,11 +73,11 @@ const groupOf = (m: any) => props.groupBy === 'type' ? words(m.machineType) : (m
       :rows="machines"
       :row-to="(m: any) => machinePath(m.id)"
       :group-by="groupBy === 'none' ? null : groupOf"
-      caption="Machines"
-      empty="No station matches the current filters."
+      :caption="t('machines.table.caption')"
+      :empty="t('machines.table.empty')"
       dense
     >
-      <template #head-actions><span class="sr-only">Actions</span></template>
+      <template #head-actions><span class="sr-only">{{ t('common.words.actions') }}</span></template>
       <template #cell-name="{ row }">
         <div class="min-w-0" :data-machine="row.id" @contextmenu="$emit('context-menu', row, $event)">
           <NuxtLink :to="machinePath(row.id)" class="font-medium text-foreground hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
@@ -102,8 +106,8 @@ const groupOf = (m: any) => props.groupBy === 'type' ? words(m.machineType) : (m
         <button
           type="button"
           class="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer focus-visible:outline-2 focus-visible:outline-ring"
-          :aria-label="`Quick view of ${row.name || row.customIdentifier}`"
-          title="Quick view"
+          :aria-label="t('machines.table.quickViewOf', { name: row.name || row.customIdentifier })"
+          :title="t('machines.table.quickView')"
           data-testid="machine-quick-view"
           @click="$emit('quick-view', row)"
         >
