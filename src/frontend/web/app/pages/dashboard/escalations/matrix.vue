@@ -17,10 +17,11 @@ import ConfirmActionDialog from '~/components/common/ConfirmActionDialog.vue'
 import { useConfirmDialog } from '~/composables/useConfirmDialog'
 import { asFetchError, backendErrorMessage } from '~/utils/fetchError'
 import {
-  MAX_CHANGE_NOTE_LENGTH, MAX_LEVELS, ROW_LABELS,
-  addLevel, cloneMatrix, diffMatrices, formatMinutes, levelTone, matricesEqual, normalizeMatrix, validateMatrix,
-  type EscalationDirectory, type EscalationMatrix, type MatrixIssue, type MatrixResponse, type RowKey, type TicketEscalationState
+  MAX_CHANGE_NOTE_LENGTH, MAX_LEVELS,
+  addLevel, cloneMatrix, diffMatrices, formatMinutes, handoverLabel, levelTone, matricesEqual, normalizeMatrix, rowLabel, validateMatrix,
+  type EscalationDirectory, type EscalationMatrix, type MatrixIssue, type MatrixResponse, type TicketEscalationState
 } from '~/utils/escalationMatrix'
+import { useAppI18n } from '~/composables/useAppI18n'
 
 definePageMeta({ layout: 'shadcn-dashboard' })
 
@@ -30,6 +31,8 @@ definePageMeta({ layout: 'shadcn-dashboard' })
  * administrators edit it (`EscalationMatrixManagement`). Saves are versioned with a change note; the history
  * shows each version's differences and restores one as a new version.
  */
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 const route = useRoute()
 const organizationQuery = computed<Record<string, string>>((): Record<string, string> =>
   typeof route.query.organizationId === 'string' && route.query.organizationId ? { organizationId: route.query.organizationId } : {})
@@ -57,7 +60,7 @@ async function load() {
     applyResponse(matrix)
     directory.value = dir
   } catch (caught) {
-    loadError.value = backendErrorMessage(asFetchError(caught)?.data, 'The escalation matrix could not be loaded.')
+    loadError.value = backendErrorMessage(asFetchError(caught)?.data, t('escalations.matrix.loadFailed'))
   }
 }
 
@@ -104,15 +107,15 @@ async function save() {
     applyResponse(result)
     saveOpen.value = false
     changeNote.value = ''
-    toast.success(`Escalation matrix saved as version ${result.matrix.version}`)
+    toast.success(t('escalations.matrix.savedToast', { version: result.matrix.version }))
   } catch (caught) {
     const err = asFetchError(caught)
     const data = err?.data as { errors?: MatrixIssue[]; data?: { errors?: MatrixIssue[] } } | undefined
     serverIssues.value = data?.errors ?? data?.data?.errors ?? []
     const status = err?.statusCode ?? err?.response?.status
     saveError.value = status === 409
-      ? 'Someone saved a newer version meanwhile. Open the history to see it, then reload and apply your changes again.'
-      : backendErrorMessage(err?.data, 'The matrix could not be saved.')
+      ? t('escalations.matrix.conflict')
+      : backendErrorMessage(err?.data, t('escalations.matrix.saveFailed'))
   } finally {
     saving.value = false
   }
@@ -123,7 +126,7 @@ const confirmDialog = useConfirmDialog()
 
 async function restore(version: number) {
   if (!doc.value) return
-  if (dirty.value && !(await confirmDialog.ask({ title: 'Restore and discard your unsaved changes?', description: 'The changes you made since the last save are lost.', confirmLabel: 'Discard and restore' }))) return
+  if (dirty.value && !(await confirmDialog.ask({ title: t('escalations.matrix.restoreConfirm.title'), description: t('escalations.matrix.restoreConfirm.description'), confirmLabel: t('escalations.matrix.restoreConfirm.confirm') }))) return
   try {
     const result = await apiV1<MatrixResponse>(`/api/v1/escalations/matrix/versions/${version}/restore`, {
       method: 'POST',
@@ -132,9 +135,11 @@ async function restore(version: number) {
     })
     applyResponse(result)
     historyOpen.value = false
-    toast.success(`Restored ${version === 0 ? 'the built-in default' : `version ${version}`} as version ${result.matrix.version}`)
+    toast.success(version === 0
+      ? t('escalations.matrix.restoredDefault', { version: result.matrix.version })
+      : t('escalations.matrix.restoredVersion', { from: version, version: result.matrix.version }))
   } catch (caught) {
-    toast.error(backendErrorMessage(asFetchError(caught)?.data, 'The version could not be restored.'))
+    toast.error(backendErrorMessage(asFetchError(caught)?.data, t('escalations.matrix.restoreFailed')))
   }
 }
 
@@ -143,7 +148,7 @@ const historyOpen = ref(false)
 // ─── Unsaved-changes guard ──────────────────────────────────────────────────
 onBeforeRouteLeave(async () => {
   if (!dirty.value) return true
-  return confirmDialog.ask({ title: 'Leave without saving?', description: 'The escalation matrix has unsaved changes. They are lost when you leave.', confirmLabel: 'Leave without saving' })
+  return confirmDialog.ask({ title: t('escalations.matrix.leaveConfirm.title'), description: t('escalations.matrix.leaveConfirm.description'), confirmLabel: t('escalations.matrix.leaveConfirm.confirm') })
 })
 function beforeUnload(e: BeforeUnloadEvent) {
   if (dirty.value) {
@@ -166,7 +171,7 @@ let previewTimer: ReturnType<typeof setTimeout> | null = null
 async function runPreview() {
   if (!draft.value || validation.value.errors.length > 0) {
     preview.value = null
-    previewError.value = validation.value.errors.length ? 'Fix the errors to preview.' : ''
+    previewError.value = validation.value.errors.length ? t('escalations.matrix.preview.fixErrors') : ''
     return
   }
   try {
@@ -178,7 +183,7 @@ async function runPreview() {
     })
     previewError.value = ''
   } catch (caught) {
-    previewError.value = backendErrorMessage(asFetchError(caught)?.data, 'The preview could not be computed.')
+    previewError.value = backendErrorMessage(asFetchError(caught)?.data, t('escalations.matrix.preview.failed'))
   }
 }
 
@@ -194,6 +199,7 @@ const previewSteps = computed(() => (preview.value?.ladder ?? []).filter(s => s.
 const previewCreatedAt = computed(() => previewNow.value ? new Date(previewNow.value - previewElapsed.value * 60_000).toISOString() : null)
 
 const updatedLabel = computed(() => doc.value?.updatedAt ? formatDateTime(doc.value.updatedAt) : '')
+const previewPriorityOptions = computed(() => priorityOptions(['Critical', 'High', 'Medium', 'Low'] as const, v => tEnum('tickets.priority', v)))
 const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? formatTime(doc.value.runnerLastRunAt) : null)
 </script>
 
@@ -202,33 +208,33 @@ const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? formatTime(doc.v
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0">
         <NuxtLink to="/dashboard/escalations" class="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-          <ArrowLeft class="size-3.5" /> Escalations
+          <ArrowLeft class="size-3.5" /> {{ t('nav.items.escalations') }}
         </NuxtLink>
-        <h1 class="text-2xl font-bold tracking-tight text-foreground">Escalation matrix</h1>
+        <h1 class="text-2xl font-bold tracking-tight text-foreground">{{ t('escalations.common.matrix') }}</h1>
         <p class="text-sm text-muted-foreground">
-          When an unresolved ticket escalates, to whom, and how. The clock runs from the moment the ticket was created.
+          {{ t('escalations.matrix.subtitle') }}
         </p>
       </div>
       <div v-if="draft" class="flex flex-wrap items-center gap-2">
         <button type="button" class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-border text-xs hover:bg-muted/50 cursor-pointer" data-testid="open-history" @click="historyOpen = true">
-          <History class="size-3.5" /> History
+          <History class="size-3.5" /> {{ t('escalations.matrix.history') }}
         </button>
         <template v-if="canEdit">
           <button type="button" class="hidden md:inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-border text-xs hover:bg-muted/50 cursor-pointer disabled:opacity-40" :disabled="draft.levels.length >= MAX_LEVELS" data-testid="add-level" @click="addLevelClicked">
-            <Plus class="size-3.5" /> Add level
+            <Plus class="size-3.5" /> {{ t('escalations.matrix.addLevel') }}
           </button>
           <button type="button" class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-border text-xs hover:bg-muted/50 cursor-pointer disabled:opacity-40" :disabled="!dirty" data-testid="discard" @click="discard">
-            <RotateCcw class="size-3.5" /> Discard
+            <RotateCcw class="size-3.5" /> {{ t('escalations.matrix.discard') }}
           </button>
           <button
             type="button"
             class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-medium cursor-pointer disabled:opacity-40"
             :disabled="!dirty || validation.errors.length > 0"
-            :title="validation.errors.length ? 'Fix the errors first' : dirty ? 'Save as a new version' : 'No changes'"
+            :title="validation.errors.length ? t('escalations.matrix.fixErrorsFirst') : dirty ? t('escalations.matrix.saveAsNewVersion') : t('escalations.matrix.noChanges')"
             data-testid="save-matrix"
             @click="openSave"
           >
-            <Save class="size-3.5" /> Save{{ dirty ? ` (${changes.length})` : '' }}
+            <Save class="size-3.5" /> {{ t('common.actions.save') }}{{ dirty ? ` (${changes.length})` : '' }}
           </button>
         </template>
       </div>
@@ -239,8 +245,8 @@ const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? formatTime(doc.v
     </template>
 
     <div v-else-if="!draft" class="rounded-lg border border-border p-8 text-center text-sm text-muted-foreground" role="alert">
-      {{ loadError || 'The escalation matrix could not be loaded.' }}
-      <button type="button" class="ml-2 text-primary hover:underline cursor-pointer" @click="track(load())">Try again</button>
+      {{ loadError || t('escalations.matrix.loadFailed') }}
+      <button type="button" class="ml-2 text-primary hover:underline cursor-pointer" @click="track(load())">{{ t('common.actions.retry') }}</button>
     </div>
 
     <template v-else>
@@ -248,17 +254,17 @@ const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? formatTime(doc.v
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-card px-4 py-2.5 text-xs">
         <span class="inline-flex items-center gap-1.5 font-medium">
           <ShieldCheck class="size-3.5 text-muted-foreground" aria-hidden="true" />
-          {{ doc?.version ? `Version ${doc.version}` : 'Built-in default' }}
-          <template v-if="doc?.inherited"> · inherited from the {{ doc.inheritedFrom === 'platform' ? 'platform default' : 'built-in default' }}</template>
+          {{ doc?.version ? t('escalations.common.version', { version: doc.version }) : t('escalations.common.builtInDefault') }}
+          <template v-if="doc?.inherited"> · {{ doc.inheritedFrom === 'platform' ? t('escalations.matrix.inheritedPlatform') : t('escalations.matrix.inheritedBuiltIn') }}</template>
         </span>
-        <span v-if="updatedLabel" class="text-muted-foreground">Saved {{ updatedLabel }} by {{ doc?.updatedBy }}<template v-if="doc?.changeNote"> · “{{ doc.changeNote }}”</template></span>
-        <span class="text-muted-foreground">{{ runnerLabel ? `Automatic escalation last ran ${runnerLabel}` : 'Automatic escalation has not run yet' }}</span>
+        <span v-if="updatedLabel" class="text-muted-foreground">{{ t('escalations.matrix.savedBy', { time: updatedLabel, name: doc?.updatedBy }) }}<template v-if="doc?.changeNote"> · “{{ doc.changeNote }}”</template></span>
+        <span class="text-muted-foreground">{{ runnerLabel ? t('escalations.matrix.runnerLastRan', { time: runnerLabel }) : t('escalations.matrix.runnerNever') }}</span>
         <label class="ml-auto inline-flex items-center gap-2 cursor-pointer select-none">
           <input v-model="draft.suspendWhilePending" type="checkbox" class="size-4 accent-orange-600" :disabled="!canEdit" data-testid="suspend-pending">
-          Hold escalation while a ticket is Pending
+          {{ t('escalations.matrix.holdWhilePending') }}
         </label>
-        <span v-if="!canEdit" class="inline-flex items-center gap-1 text-muted-foreground"><Lock class="size-3.5" /> Read-only: managers and administrators edit the matrix</span>
-        <span v-if="dirty" class="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400" role="status">● Unsaved changes</span>
+        <span v-if="!canEdit" class="inline-flex items-center gap-1 text-muted-foreground"><Lock class="size-3.5" /> {{ t('escalations.matrix.readOnly') }}</span>
+        <span v-if="dirty" class="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400" role="status">● {{ t('escalations.matrix.unsaved') }}</span>
       </div>
 
       <!-- validation summary -->
@@ -272,38 +278,38 @@ const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? formatTime(doc.v
       <!-- preview -->
       <section class="rounded-lg border border-border bg-card p-4 space-y-3" aria-labelledby="preview-heading" data-testid="matrix-preview">
         <div class="flex flex-wrap items-end gap-3">
-          <h2 id="preview-heading" class="mr-auto text-sm font-semibold flex items-center gap-1.5"><Eye class="size-4" /> What happens to a ticket{{ dirty ? ' (with your changes)' : '' }}</h2>
+          <h2 id="preview-heading" class="mr-auto text-sm font-semibold flex items-center gap-1.5"><Eye class="size-4" /> {{ t('escalations.matrix.preview.title') }}{{ dirty ? ` ${t('escalations.matrix.preview.withChanges')}` : '' }}</h2>
           <div class="text-xs space-y-1">
-            <span class="block text-muted-foreground">Priority</span>
+            <span class="block text-muted-foreground">{{ t('escalations.matrix.preview.priority') }}</span>
             <SegmentedControl
               v-model="previewPriority"
               data-testid="preview-priority"
-              aria-label="Priority"
-              :options="priorityOptions(['Critical', 'High', 'Medium', 'Low'])"
+              :aria-label="t('escalations.matrix.preview.priority')"
+              :options="previewPriorityOptions"
             />
           </div>
           <label class="text-xs inline-flex items-center gap-1.5 h-8">
-            <input v-model="previewLineStop" type="checkbox" class="size-4 accent-orange-600"> Line stop
+            <input v-model="previewLineStop" type="checkbox" class="size-4 accent-orange-600"> {{ t('tickets.escalation.row.LineStop') }}
           </label>
           <label class="text-xs space-y-1 w-full sm:w-64">
-            <span class="block text-muted-foreground">Open for {{ formatMinutes(previewElapsed) }}</span>
-            <input v-model.number="previewElapsed" type="range" min="0" max="2880" step="5" class="w-full accent-orange-600" aria-label="Minutes the ticket has been open">
+            <span class="block text-muted-foreground">{{ t('escalations.matrix.preview.openFor', { duration: formatMinutes(previewElapsed) }) }}</span>
+            <input v-model.number="previewElapsed" type="range" min="0" max="2880" step="5" class="w-full accent-orange-600" :aria-label="t('escalations.matrix.preview.elapsedLabel')">
           </label>
         </div>
         <p v-if="previewError" class="text-xs text-muted-foreground">{{ previewError }}</p>
         <template v-else-if="preview">
           <p class="text-sm">
-            Row <strong>{{ ROW_LABELS[preview.rowKey as RowKey] ?? preview.rowKey }}</strong>:
-            <template v-if="preview.level > 0">now at <strong>L{{ preview.level }} {{ preview.levelName }}</strong></template>
-            <template v-else>not escalated yet</template>
-            <template v-if="preview.nextLevel"> · next <strong>L{{ preview.nextLevel }}</strong> after {{ formatMinutes(preview.ladder[preview.nextLevel - 1]?.thresholdMinutes ?? 0) }} → {{ preview.nextTarget }}</template>
-            <template v-else-if="preview.level > 0"> · top of this row</template>
+            {{ t('escalations.matrix.preview.row') }} <strong>{{ rowLabel(preview.rowKey) }}</strong>:
+            <template v-if="preview.level > 0">{{ t('escalations.matrix.preview.nowAt') }} <strong>L{{ preview.level }} {{ preview.levelName }}</strong></template>
+            <template v-else>{{ t('escalations.matrix.preview.notEscalated') }}</template>
+            <template v-if="preview.nextLevel"> · {{ t('escalations.matrix.preview.next') }} <strong>L{{ preview.nextLevel }}</strong> {{ t('escalations.matrix.preview.afterTo', { duration: formatMinutes(preview.ladder[preview.nextLevel - 1]?.thresholdMinutes ?? 0), target: preview.nextTarget }) }}</template>
+            <template v-else-if="preview.level > 0"> · {{ t('escalations.matrix.preview.topOfRow') }}</template>
           </p>
-          <EscalationLadder :steps="previewSteps" :created-at="previewCreatedAt" :now="previewNow" label="Preview ladder" />
+          <EscalationLadder :steps="previewSteps" :created-at="previewCreatedAt" :now="previewNow" :label="t('escalations.matrix.preview.ladder')" />
           <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <li v-for="s in preview.ladder.filter(x => x.enabled)" :key="s.levelId" class="rounded-lg border border-border p-2 text-xs" :class="s.current ? 'outline-2 outline-foreground' : ''">
               <span class="flex items-center gap-1.5 font-semibold"><span class="rounded-full border px-1.5 text-xs" :class="levelTone(s.level)">L{{ s.level }}</span>{{ s.name }}</span>
-              <span class="block text-muted-foreground">after {{ formatMinutes(s.thresholdMinutes) }} · {{ s.handover }}</span>
+              <span class="block text-muted-foreground">{{ t('escalations.matrix.preview.stepAfter', { duration: formatMinutes(s.thresholdMinutes), handover: handoverLabel(s.handover) }) }}</span>
               <span class="block truncate">{{ s.targetLabel }}</span>
               <span v-if="s.recipients.length" class="block truncate text-muted-foreground">{{ s.recipients.map(r => r.name).join(', ') }}</span>
             </li>
@@ -316,16 +322,16 @@ const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? formatTime(doc.v
     <Dialog v-model:open="saveOpen">
       <DialogContent class="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Save the escalation matrix</DialogTitle>
-          <DialogDescription>Saved as version {{ (doc?.ownVersion ?? 0) + 1 }}. Open tickets follow it from the next escalation round.</DialogDescription>
+          <DialogTitle>{{ t('escalations.matrix.save.title') }}</DialogTitle>
+          <DialogDescription>{{ t('escalations.matrix.save.description', { version: (doc?.ownVersion ?? 0) + 1 }) }}</DialogDescription>
         </DialogHeader>
         <div class="space-y-3">
           <ul class="max-h-48 overflow-y-auto space-y-1 rounded-md border border-border p-2 text-xs" data-testid="save-changes">
             <li v-for="(c, i) in changes" :key="i">{{ c.text }}</li>
           </ul>
           <label class="block space-y-1 text-sm">
-            <span class="font-medium">Change note <span class="text-destructive">*</span></span>
-            <textarea v-model="changeNote" rows="3" :maxlength="MAX_CHANGE_NOTE_LENGTH" class="w-full rounded-md border border-input bg-background p-2 text-sm" placeholder="Why the matrix changes (e.g. new OEM support contract for the press lines)" data-testid="change-note" />
+            <span class="font-medium">{{ t('escalations.matrix.save.changeNote') }} <span class="text-destructive">*</span></span>
+            <textarea v-model="changeNote" rows="3" :maxlength="MAX_CHANGE_NOTE_LENGTH" class="w-full rounded-md border border-input bg-background p-2 text-sm" :placeholder="t('escalations.matrix.save.changeNotePlaceholder')" data-testid="change-note" />
           </label>
           <div v-if="saveError" class="text-xs text-destructive space-y-1" role="alert">
             <p>{{ saveError }}</p>
@@ -333,9 +339,9 @@ const runnerLabel = computed(() => doc.value?.runnerLastRunAt ? formatTime(doc.v
           </div>
         </div>
         <DialogFooter>
-          <button type="button" class="h-9 px-3 rounded-md border border-border text-sm cursor-pointer" @click="saveOpen = false">Cancel</button>
+          <button type="button" class="h-9 px-3 rounded-md border border-border text-sm cursor-pointer" @click="saveOpen = false">{{ t('common.actions.cancel') }}</button>
           <button type="button" class="h-9 px-3 rounded-md bg-primary text-primary-foreground text-sm font-medium cursor-pointer disabled:opacity-40" :disabled="saving || !changeNote.trim()" data-testid="confirm-save" @click="save">
-            {{ saving ? 'Saving…' : 'Save version' }}
+            {{ saving ? t('common.state.saving') : t('escalations.matrix.save.saveVersion') }}
           </button>
         </DialogFooter>
       </DialogContent>

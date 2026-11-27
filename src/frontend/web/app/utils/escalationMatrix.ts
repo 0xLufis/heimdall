@@ -67,6 +67,11 @@ export function handoverHint(mode: string | null | undefined): string {
   return mapped('tickets.escalation.handoverHint', mode, HANDOVER_HINTS[mode as HandoverMode] ?? '')
 }
 
+/** Hint under a matrix row's label (`escalations.rowHint`) in the current language. */
+export function rowHint(key: string | null | undefined): string {
+  return mapped('escalations.rowHint', key, ROW_HINTS[key as RowKey] ?? '')
+}
+
 /** Label of a matrix row (`LineStop` → "Line stop" / "Sorleállás") in the current language. */
 export function rowLabel(key: string | null | undefined): string {
   return mapped('tickets.escalation.row', key, ROW_LABELS[key as RowKey] ?? key ?? '')
@@ -519,45 +524,45 @@ const LEVEL_ID = /^[A-Za-z0-9_-]+$/
 export function validateMatrix(matrix: EscalationMatrix | null | undefined): MatrixValidation {
   const errors: MatrixIssue[] = []
   const warnings: MatrixIssue[] = []
-  if (!matrix) return { errors: [{ path: 'matrix', message: 'The matrix is missing or not readable.' }], warnings }
+  if (!matrix) return { errors: [{ path: 'matrix', message: tr('escalations.validation.missing') }], warnings }
 
-  if (matrix.levels.length < MIN_LEVELS) errors.push({ path: 'levels', message: 'Define at least one level.' })
-  if (matrix.levels.length > MAX_LEVELS) errors.push({ path: 'levels', message: `At most ${MAX_LEVELS} levels are allowed.` })
+  if (matrix.levels.length < MIN_LEVELS) errors.push({ path: 'levels', message: tr('escalations.validation.atLeastOneLevel') })
+  if (matrix.levels.length > MAX_LEVELS) errors.push({ path: 'levels', message: tr('escalations.validation.atMostLevels', { max: MAX_LEVELS }) })
 
   const ids = new Set<string>()
   const names = new Set<string>()
   matrix.levels.forEach((level, i) => {
     const path = `levels[${i}]`
     if (!level.id || level.id.length > 32 || !LEVEL_ID.test(level.id)) {
-      errors.push({ path: `${path}.id`, message: `L${i + 1} needs an id of letters, digits, '-' or '_' (at most 32).`, levelId: level.id })
+      errors.push({ path: `${path}.id`, message: tr('escalations.validation.levelId', { level: i + 1 }), levelId: level.id })
     } else if (ids.has(level.id)) {
-      errors.push({ path: `${path}.id`, message: `L${i + 1} repeats the id '${level.id}'.`, levelId: level.id })
+      errors.push({ path: `${path}.id`, message: tr('escalations.validation.levelIdRepeated', { level: i + 1, id: level.id }), levelId: level.id })
     } else {
       ids.add(level.id)
     }
     const name = (level.name ?? '').trim()
-    if (!name) errors.push({ path: `${path}.name`, message: `L${i + 1} needs a name.`, levelId: level.id })
-    else if (name.length > MAX_LEVEL_NAME_LENGTH) errors.push({ path: `${path}.name`, message: `L${i + 1}: the name is longer than ${MAX_LEVEL_NAME_LENGTH} characters.`, levelId: level.id })
-    else if (names.has(name.toLowerCase())) errors.push({ path: `${path}.name`, message: `L${i + 1}: another level is already called '${name}'.`, levelId: level.id })
+    if (!name) errors.push({ path: `${path}.name`, message: tr('escalations.validation.levelName', { level: i + 1 }), levelId: level.id })
+    else if (name.length > MAX_LEVEL_NAME_LENGTH) errors.push({ path: `${path}.name`, message: tr('escalations.validation.levelNameLong', { level: i + 1, max: MAX_LEVEL_NAME_LENGTH }), levelId: level.id })
+    else if (names.has(name.toLowerCase())) errors.push({ path: `${path}.name`, message: tr('escalations.validation.levelNameTaken', { level: i + 1, name }), levelId: level.id })
     else names.add(name.toLowerCase())
   })
 
   const seen = new Set<string>()
   for (const row of matrix.rows) {
     const rowPath = `rows.${row.key}`
-    const label = ROW_LABELS[row.key as RowKey] ?? row.key
+    const label = rowLabel(row.key)
     if (!(ROW_KEYS as readonly string[]).includes(row.key)) {
-      errors.push({ path: rowPath, message: `Unknown row '${row.key}'; rows are ${ROW_KEYS.join(', ')}.`, rowKey: row.key })
+      errors.push({ path: rowPath, message: tr('escalations.validation.unknownRow', { row: row.key, rows: ROW_KEYS.join(', ') }), rowKey: row.key })
       continue
     }
     if (seen.has(row.key)) {
-      errors.push({ path: rowPath, message: `The row '${label}' appears twice.`, rowKey: row.key })
+      errors.push({ path: rowPath, message: tr('escalations.validation.rowTwice', { row: label }), rowKey: row.key })
       continue
     }
     seen.add(row.key)
 
     for (const cell of row.cells.filter(c => !ids.has(c.levelId))) {
-      errors.push({ path: `${rowPath}.cells.${cell.levelId}`, message: `${label}: a cell refers to the unknown level '${cell.levelId}'.`, rowKey: row.key, levelId: cell.levelId })
+      errors.push({ path: `${rowPath}.cells.${cell.levelId}`, message: tr('escalations.validation.unknownLevel', { row: label, level: cell.levelId }), rowKey: row.key, levelId: cell.levelId })
     }
 
     let previous: number | null = null
@@ -571,33 +576,33 @@ export function validateMatrix(matrix: EscalationMatrix | null | undefined): Mat
       const where = `${label} L${i + 1}`
       const t = cell.thresholdMinutes
       if (!Number.isFinite(t) || !Number.isInteger(t) || t < 0 || t > MAX_THRESHOLD_MINUTES) {
-        errors.push({ path: `${cellPath}.thresholdMinutes`, message: `${where}: the threshold must be between 0 minutes and 30 days.`, rowKey: row.key, levelId: level.id })
+        errors.push({ path: `${cellPath}.thresholdMinutes`, message: tr('escalations.validation.thresholdRange', { where }), rowKey: row.key, levelId: level.id })
       } else if (previous !== null && t <= previous) {
-        errors.push({ path: `${cellPath}.thresholdMinutes`, message: `${where}: ${t} min must be later than ${previousName} (${previous} min); thresholds increase along a row.`, rowKey: row.key, levelId: level.id })
+        errors.push({ path: `${cellPath}.thresholdMinutes`, message: tr('escalations.validation.thresholdOrder', { where, minutes: t, previous: previousName, previousMinutes: previous }), rowKey: row.key, levelId: level.id })
       }
       if (Number.isFinite(t)) previous = Math.max(previous ?? Number.MIN_SAFE_INTEGER, t)
       previousName = `L${i + 1}`
 
       const target = cell.target ?? { kind: 'DedicatedEngineer' }
       if (!(TARGET_KINDS as readonly string[]).includes(target.kind)) {
-        errors.push({ path: `${cellPath}.target.kind`, message: `${where}: unknown target kind '${target.kind}'.`, rowKey: row.key, levelId: level.id })
+        errors.push({ path: `${cellPath}.target.kind`, message: tr('escalations.validation.unknownKind', { where, kind: target.kind }), rowKey: row.key, levelId: level.id })
       } else if (target.kind !== 'DedicatedEngineer') {
         const value = (target.value ?? '').trim()
-        const noun = target.kind === 'PersonnelGroup' ? 'personnel group' : target.kind === 'User' ? 'user' : target.kind === 'Role' ? 'role' : 'contact'
-        if (!value) errors.push({ path: `${cellPath}.target.value`, message: `${where}: choose a ${noun}.`, rowKey: row.key, levelId: level.id })
-        else if (value.length > MAX_TARGET_VALUE_LENGTH) errors.push({ path: `${cellPath}.target.value`, message: `${where}: the target is longer than ${MAX_TARGET_VALUE_LENGTH} characters.`, rowKey: row.key, levelId: level.id })
-        else if (target.kind === 'Role' && !(KNOWN_ROLES as readonly string[]).includes(value)) errors.push({ path: `${cellPath}.target.value`, message: `${where}: '${value}' is not a Heimdall role.`, rowKey: row.key, levelId: level.id })
+        const choose: MessageKey = target.kind === 'PersonnelGroup' ? 'escalations.validation.chooseGroup' : target.kind === 'User' ? 'escalations.validation.chooseUser' : target.kind === 'Role' ? 'escalations.validation.chooseRole' : 'escalations.validation.chooseContact'
+        if (!value) errors.push({ path: `${cellPath}.target.value`, message: tr(choose, { where }), rowKey: row.key, levelId: level.id })
+        else if (value.length > MAX_TARGET_VALUE_LENGTH) errors.push({ path: `${cellPath}.target.value`, message: tr('escalations.validation.targetLong', { where, max: MAX_TARGET_VALUE_LENGTH }), rowKey: row.key, levelId: level.id })
+        else if (target.kind === 'Role' && !(KNOWN_ROLES as readonly string[]).includes(value)) errors.push({ path: `${cellPath}.target.value`, message: tr('escalations.validation.notARole', { where, value }), rowKey: row.key, levelId: level.id })
       }
       if (!(HANDOVER_MODES as readonly string[]).includes(cell.handover)) {
-        errors.push({ path: `${cellPath}.handover`, message: `${where}: handover must be Notification, HandOff or ParallelWork.`, rowKey: row.key, levelId: level.id })
+        errors.push({ path: `${cellPath}.handover`, message: tr('escalations.validation.handover', { where }), rowKey: row.key, levelId: level.id })
       }
     })
     if (row.enabled && enabledCells === 0) {
-      warnings.push({ path: rowPath, message: `${label}: no level is enabled, so these tickets never escalate automatically.`, rowKey: row.key })
+      warnings.push({ path: rowPath, message: tr('escalations.validation.rowNoLevel', { row: label }), rowKey: row.key })
     }
   }
   for (const key of ROW_KEYS.filter(k => !seen.has(k))) {
-    errors.push({ path: `rows.${key}`, message: `The row '${ROW_LABELS[key]}' is missing.`, rowKey: key })
+    errors.push({ path: `rows.${key}`, message: tr('escalations.validation.rowMissing', { row: rowLabel(key) }), rowKey: key })
   }
 
   const lineStop = matrix.rows.find(r => r.key === 'LineStop')
@@ -607,13 +612,13 @@ export function validateMatrix(matrix: EscalationMatrix | null | undefined): Mat
       const a = lineStop.cells.find(c => c.levelId === level.id)
       const b = critical.cells.find(c => c.levelId === level.id)
       if (a?.enabled && b?.enabled && a.thresholdMinutes > b.thresholdMinutes) {
-        warnings.push({ path: `rows.LineStop.cells.${level.id}.thresholdMinutes`, message: `Line stop L${i + 1} (${a.thresholdMinutes} min) escalates later than Critical L${i + 1} (${b.thresholdMinutes} min).`, rowKey: 'LineStop', levelId: level.id })
+        warnings.push({ path: `rows.LineStop.cells.${level.id}.thresholdMinutes`, message: tr('escalations.validation.lineStopLater', { level: i + 1, lineStop: a.thresholdMinutes, critical: b.thresholdMinutes }), rowKey: 'LineStop', levelId: level.id })
       }
     })
   }
   matrix.levels.forEach((level, i) => {
     if (!matrix.rows.some(r => r.enabled && r.cells.some(c => c.levelId === level.id && c.enabled))) {
-      warnings.push({ path: `levels[${i}]`, message: `L${i + 1} (${level.name}) is not used by any row.`, levelId: level.id })
+      warnings.push({ path: `levels[${i}]`, message: tr('escalations.validation.levelUnused', { level: i + 1, name: level.name }), levelId: level.id })
     }
   })
   return { errors, warnings }
@@ -682,8 +687,8 @@ export function elapsedPercent(createdAt: string, end: number, now: number = Dat
 export interface MatrixChange { kind: 'level' | 'row' | 'cell' | 'setting'; text: string }
 
 function describeCell(cell: EscalationCell | undefined): string {
-  if (!cell || !cell.enabled) return 'off'
-  return `${formatMinutes(cell.thresholdMinutes)} → ${targetLabel(cell.target)} (${HANDOVER_LABELS[cell.handover as HandoverMode] ?? cell.handover})`
+  if (!cell || !cell.enabled) return tr('escalations.common.off')
+  return `${formatMinutes(cell.thresholdMinutes)} → ${targetLabel(cell.target)} (${handoverLabel(cell.handover)})`
 }
 
 /** What changed from `before` to `after`, readable ("Critical L2: 30 min → … became 20 min → …"). */
@@ -695,27 +700,27 @@ export function diffMatrices(before: EscalationMatrix, after: EscalationMatrix):
   const afterIds = b.levels.map(l => l.id)
   for (const level of b.levels) {
     const old = a.levels.find(l => l.id === level.id)
-    if (!old) changes.push({ kind: 'level', text: `Added level L${afterIds.indexOf(level.id) + 1} "${level.name}"` })
-    else if (old.name !== level.name) changes.push({ kind: 'level', text: `Renamed L${afterIds.indexOf(level.id) + 1} "${old.name}" → "${level.name}"` })
+    if (!old) changes.push({ kind: 'level', text: tr('escalations.diff.addedLevel', { level: afterIds.indexOf(level.id) + 1, name: level.name }) })
+    else if (old.name !== level.name) changes.push({ kind: 'level', text: tr('escalations.diff.renamedLevel', { level: afterIds.indexOf(level.id) + 1, from: old.name, to: level.name }) })
   }
   for (const level of a.levels.filter(l => !afterIds.includes(l.id))) {
-    changes.push({ kind: 'level', text: `Removed level L${beforeIds.indexOf(level.id) + 1} "${level.name}"` })
+    changes.push({ kind: 'level', text: tr('escalations.diff.removedLevel', { level: beforeIds.indexOf(level.id) + 1, name: level.name }) })
   }
   const kept = afterIds.filter(id => beforeIds.includes(id))
   const keptBefore = beforeIds.filter(id => afterIds.includes(id))
-  if (kept.join() !== keptBefore.join()) changes.push({ kind: 'level', text: `Reordered levels: ${b.levels.map(l => l.name).join(' → ')}` })
+  if (kept.join() !== keptBefore.join()) changes.push({ kind: 'level', text: tr('escalations.diff.reordered', { levels: b.levels.map(l => l.name).join(' → ') }) })
   if (a.suspendWhilePending !== b.suspendWhilePending) {
-    changes.push({ kind: 'setting', text: b.suspendWhilePending ? 'Pending tickets no longer escalate' : 'Pending tickets escalate too' })
+    changes.push({ kind: 'setting', text: b.suspendWhilePending ? tr('escalations.diff.pendingNoLonger') : tr('escalations.diff.pendingToo') })
   }
   for (const key of ROW_KEYS) {
     const ra = a.rows.find(r => r.key === key)!
     const rb = b.rows.find(r => r.key === key)!
-    if (ra.enabled !== rb.enabled) changes.push({ kind: 'row', text: `${ROW_LABELS[key]} row ${rb.enabled ? 'enabled' : 'disabled'}` })
+    if (ra.enabled !== rb.enabled) changes.push({ kind: 'row', text: tr(rb.enabled ? 'escalations.diff.rowEnabled' : 'escalations.diff.rowDisabled', { row: rowLabel(key) }) })
     b.levels.forEach((level, i) => {
       if (!beforeIds.includes(level.id)) return
       const from = describeCell(ra.cells.find(c => c.levelId === level.id))
       const to = describeCell(rb.cells.find(c => c.levelId === level.id))
-      if (from !== to) changes.push({ kind: 'cell', text: `${ROW_LABELS[key]} L${i + 1}: ${from} ⇒ ${to}` })
+      if (from !== to) changes.push({ kind: 'cell', text: tr('escalations.diff.cell', { row: rowLabel(key), level: i + 1, from, to }) })
     })
   }
   return changes

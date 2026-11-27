@@ -19,5 +19,7 @@
     "telemetry.plc"
   ],
 
-  "dashboard": []
+  "dashboard": [],
+
+  "escalations": []
 }

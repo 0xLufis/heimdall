@@ -1,0 +1,201 @@
+{
+  "rowHint": {
+    "LineStop": "Bármely prioritás, amíg a sor áll (felülírja a prioritássorokat)",
+    "Critical": "Kritikus prioritás",
+    "High": "Magas prioritás",
+    "Medium": "Közepes prioritás (és az ismeretlen prioritások)",
+    "Low": "Alacsony prioritás"
+  },
+  "common": {
+    "staleData": "Az utolsó adatok láthatók: {error}",
+    "off": "ki",
+    "matrix": "Eszkalációs mátrix",
+    "builtInDefault": "Beépített alapértelmezés",
+    "version": "{version}. verzió"
+  },
+  "overview": {
+    "subtitle": "Eszkalált hibajegyek szintenként, a következő szintig hátralévő idővel.",
+    "runnerLastRan": "Az automatikus eszkaláció {duration} ezelőtt futott utoljára.",
+    "loadFailed": "Az eszkalációk betöltése nem sikerült.",
+    "kpi": {
+      "escalatedNow": "Most eszkalálva",
+      "automaticManual": "{automatic} automatikus · {manual} kézi",
+      "nextLevelSoon": "Következő szint 1 órán belül",
+      "actBeforeClimb": "Intézkedj, mielőtt feljebb lépnek",
+      "nothingClimbing": "Egyik sem lép hamarosan feljebb",
+      "levelsReached": "Elért szintek · {days} nap",
+      "closed": {
+        "other": "{count} eszkaláció lezárva"
+      },
+      "meanTimeToDeescalate": "Átlagos idő a visszavonásig",
+      "fromFirstLevel": "Az első szinttől a lezárásig"
+    },
+    "lanes": {
+      "title": "Most eszkalálva",
+      "ticketCount": {
+        "other": "{count} hibajegy"
+      },
+      "empty": "Ezen a szinten nincs hibajegy",
+      "to": "Címzett:",
+      "auto": "automatikus",
+      "manual": "kézi",
+      "atLevel": "{duration} ezen a szinten",
+      "topLevel": "a sor legfelső szintje"
+    },
+    "timeline": {
+      "title": "Elért szintek naponta · utolsó {count} nap",
+      "zone": "Napok: {zone}. Sötétebb cella: több eszkaláció.",
+      "day": "Nap",
+      "automaticManual": "Automatikus / kézi",
+      "dstChange": "Óraátállítás: ez a nap nem 24 órás",
+      "hours": "{count} ó",
+      "legendAutomatic": "automatikus (mátrix, szabályok, szkriptek)",
+      "legendManual": "kézi"
+    }
+  },
+  "matrix": {
+    "subtitle": "Mikor, kinek és hogyan eszkalálódik egy megoldatlan hibajegy. Az óra a hibajegy létrehozásától indul.",
+    "history": "Előzmények",
+    "addLevel": "Szint hozzáadása",
+    "discard": "Elvetés",
+    "fixErrorsFirst": "Előbb javítsd a hibákat",
+    "saveAsNewVersion": "Mentés új verzióként",
+    "noChanges": "Nincs változás",
+    "loadFailed": "Az eszkalációs mátrix betöltése nem sikerült.",
+    "inheritedPlatform": "a platform alapértelmezéséből örökölve",
+    "inheritedBuiltIn": "a beépített alapértelmezésből örökölve",
+    "savedBy": "Mentve: {time}, {name}",
+    "runnerLastRan": "Az automatikus eszkaláció utoljára futott: {time}",
+    "runnerNever": "Az automatikus eszkaláció még nem futott",
+    "holdWhilePending": "Várakozó hibajegynél az eszkaláció szünetel",
+    "readOnly": "Csak olvasható: a mátrixot vezetők és rendszergazdák szerkesztik",
+    "unsaved": "Nem mentett változások",
+    "savedToast": "Eszkalációs mátrix mentve, {version}. verzió",
+    "conflict": "Közben valaki újabb verziót mentett. Nyisd meg az előzményeket, majd töltsd újra az oldalt, és vezesd át újra a változtatásaidat.",
+    "saveFailed": "A mátrix mentése nem sikerült.",
+    "restoreConfirm": {
+      "title": "Visszaállítás a nem mentett változások elvetésével?",
+      "description": "Az utolsó mentés óta végzett változtatások elvesznek.",
+      "confirm": "Elvetés és visszaállítás"
+    },
+    "restoredDefault": "A beépített alapértelmezés visszaállítva {version}. verzióként",
+    "restoredVersion": "A(z) {from}. verzió visszaállítva {version}. verzióként",
+    "restoreFailed": "A verzió visszaállítása nem sikerült.",
+    "leaveConfirm": {
+      "title": "Kilépés mentés nélkül?",
+      "description": "Az eszkalációs mátrixnak nem mentett változásai vannak. Kilépéskor elvesznek.",
+      "confirm": "Kilépés mentés nélkül"
+    },
+    "preview": {
+      "title": "Mi történik egy hibajeggyel",
+      "withChanges": "(a változtatásaiddal)",
+      "fixErrors": "Az előnézethez javítsd a hibákat.",
+      "failed": "Az előnézet kiszámítása nem sikerült.",
+      "priority": "Prioritás",
+      "openFor": "Nyitva: {duration}",
+      "elapsedLabel": "Hány perce nyitott a hibajegy",
+      "row": "Sor",
+      "nowAt": "most",
+      "notEscalated": "még nincs eszkalálva",
+      "next": "következő",
+      "afterTo": "{duration} után → {target}",
+      "topOfRow": "a sor teteje",
+      "ladder": "Előnézeti lépcsők",
+      "stepAfter": "{duration} után · {handover}"
+    },
+    "save": {
+      "title": "Az eszkalációs mátrix mentése",
+      "description": "Mentés {version}. verzióként. A nyitott hibajegyek a következő eszkalációs körtől követik.",
+      "changeNote": "Változás indoka",
+      "changeNotePlaceholder": "Miért változik a mátrix (pl. új gyártói támogatási szerződés a préssorokra)",
+      "saveVersion": "Verzió mentése"
+    }
+  },
+  "grid": {
+    "header": "Hibajegy-osztály · szint",
+    "levelNameLabel": "A(z) {level}. szint neve",
+    "moveLeft": "{name} mozgatása balra",
+    "moveRight": "{name} mozgatása jobbra",
+    "moveUp": "{name} mozgatása feljebb",
+    "remove": "{name} eltávolítása",
+    "rowEnabledTitle": "A sor automatikusan eszkalál",
+    "rowDisabledTitle": "A sor ki van kapcsolva",
+    "rowEnabledLabel": "{row} sor bekapcsolva",
+    "on": "be",
+    "offCell": "— ki —",
+    "cellAfter": "{duration} után → {target}",
+    "hasErrorsSuffix": ", hibás",
+    "hasErrors": "hibás",
+    "timeline": "Idővonal",
+    "ladder": "{row}: lépcsők",
+    "levels": "Szintek"
+  },
+  "cell": {
+    "enabled": "Bekapcsolva",
+    "threshold": "Eszkalálás ennyi idő után (a hibajegy létrehozásától)",
+    "thresholdPlaceholder": "pl. 30, 2h, 1d 4h",
+    "notADuration": "nem időtartam",
+    "escalateTo": "Eszkalálás címzettje",
+    "engineerHint": "Az állomás felelős mérnöke a hozzárendelések alapján, az eszkaláció pillanatában meghatározva.",
+    "externalPlaceholder": "pl. gyártói forródrót +49 …"
+  },
+  "history": {
+    "title": "A mátrix előzményei",
+    "description": "Minden mentés megmarad. A visszaállítás a régi mátrixot új verzióként menti.",
+    "loadFailed": "A verzióelőzmények betöltése nem sikerült.",
+    "versionLoadFailed": "A(z) {version}. verzió betöltése nem sikerült.",
+    "empty": "Még nincs mentés: az érvényes mátrix az örökölt vagy a beépített alapértelmezés.",
+    "compareDefault": "Összevetés a beépített alapértelmezéssel",
+    "inForce": "érvényes",
+    "restoredFrom": "visszaállítva: v{version}",
+    "against": "{name} a(z) {version}. verzióhoz (érvényes) képest",
+    "whatChanges": "Mit változtatna a visszaállítás (érvényes ⇒ visszaállított):",
+    "identical": "Megegyezik az érvényes mátrixszal.",
+    "restoreDefault": "Alapértelmezés visszaállítása",
+    "restoreVersion": "A(z) {version}. verzió visszaállítása",
+    "kind": {
+      "level": "szint",
+      "row": "sor",
+      "cell": "cella",
+      "setting": "beállítás"
+    }
+  },
+  "diff": {
+    "addedLevel": "Új szint: L{level} „{name}”",
+    "renamedLevel": "L{level} átnevezve: „{from}” → „{to}”",
+    "removedLevel": "Szint eltávolítva: L{level} „{name}”",
+    "reordered": "Szintek új sorrendje: {levels}",
+    "pendingNoLonger": "A várakozó hibajegyek már nem eszkalálódnak",
+    "pendingToo": "A várakozó hibajegyek is eszkalálódnak",
+    "rowEnabled": "{row} sor bekapcsolva",
+    "rowDisabled": "{row} sor kikapcsolva",
+    "cell": "{row}, L{level}: {from} ⇒ {to}"
+  },
+  "validation": {
+    "missing": "A mátrix hiányzik vagy nem olvasható.",
+    "atLeastOneLevel": "Legalább egy szintet adj meg.",
+    "atMostLevels": "Legfeljebb {max} szint engedélyezett.",
+    "levelId": "L{level}: az azonosító betűkből, számjegyekből, '-' vagy '_' jelekből álljon (legfeljebb 32).",
+    "levelIdRepeated": "L{level}: a(z) '{id}' azonosító ismétlődik.",
+    "levelName": "L{level}: a név megadása kötelező.",
+    "levelNameLong": "L{level}: a név hosszabb {max} karakternél.",
+    "levelNameTaken": "L{level}: már van '{name}' nevű szint.",
+    "unknownRow": "Ismeretlen sor: '{row}'; a sorok: {rows}.",
+    "rowTwice": "A(z) '{row}' sor kétszer szerepel.",
+    "unknownLevel": "{row}: egy cella ismeretlen szintre hivatkozik ('{level}').",
+    "thresholdRange": "{where}: a küszöb 0 perc és 30 nap között legyen.",
+    "thresholdOrder": "{where}: {minutes} perc legyen később, mint {previous} ({previousMinutes} perc); a küszöbök soron belül növekednek.",
+    "unknownKind": "{where}: ismeretlen címzetttípus: '{kind}'.",
+    "chooseGroup": "{where}: válassz munkacsoportot.",
+    "chooseUser": "{where}: válassz felhasználót.",
+    "chooseRole": "{where}: válassz szerepkört.",
+    "chooseContact": "{where}: add meg a kapcsolattartót.",
+    "targetLong": "{where}: a címzett hosszabb {max} karakternél.",
+    "notARole": "{where}: a(z) '{value}' nem Heimdall-szerepkör.",
+    "handover": "{where}: az átadás módja Notification, HandOff vagy ParallelWork lehet.",
+    "rowNoLevel": "{row}: nincs bekapcsolt szint, így ezek a hibajegyek soha nem eszkalálódnak automatikusan.",
+    "rowMissing": "A(z) '{row}' sor hiányzik.",
+    "lineStopLater": "Sorleállás L{level} ({lineStop} perc) később eszkalál, mint Kritikus L{level} ({critical} perc).",
+    "levelUnused": "L{level} ({name}) egyik sorban sincs használva."
+  }
+}
