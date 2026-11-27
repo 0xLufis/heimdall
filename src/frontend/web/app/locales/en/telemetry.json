@@ -1,0 +1,150 @@
+{
+  "page": {
+    "title": "Telemetry",
+    "subtitle": "Live station values and production KPIs reported by the PLCs",
+    "kpisRefreshed": "KPIs refreshed {time}",
+    "simulator": "Simulator",
+    "simulatorTitle": "Control the development fleet simulator",
+    "refresh": "Refresh",
+    "retry": "Retry"
+  },
+  "tabs": {
+    "live": "Live Telemetry",
+    "templates": "Layout Templates",
+    "catalog": "Data Point Catalog",
+    "alerts": "Alert Rules"
+  },
+  "live": {
+    "loadFailed": "Station telemetry could not be loaded: {error}",
+    "reporting": "Reporting",
+    "reportingHint": "stations with a sample in the last 5 min",
+    "running": "Running",
+    "runningHint": "stations in production state",
+    "attention": "Needs Attention",
+    "attentionHint": "faulted, warning, critical ticket or SLA breach",
+    "meanOee": "Mean station OEE",
+    "meanOeeHint": {
+      "one": "unweighted mean of the latest OEE of {count} reporting station",
+      "other": "unweighted mean of the latest OEE of {count} reporting stations"
+    },
+    "noOee": "no reporting station has an OEE",
+    "openTickets": "Open Tickets",
+    "openTicketsHint": "on monitored stations · open board",
+    "emptyNoun": "stations",
+    "emptyNextStep": "Live values appear once the organisation has stations whose controllers report: add stations first.",
+    "openMachines": "Open machines",
+    "filterPlaceholder": "Filter stations or lines…",
+    "filterLabel": "Filter stations",
+    "statusFilterLabel": "Station status filter",
+    "filter": {
+      "all": "All",
+      "reporting": "Reporting",
+      "attention": "Attention",
+      "silent": "Silent"
+    },
+    "noMatch": "No station matches this filter.",
+    "noLine": "Unassigned",
+    "dotReporting": "{state} · reporting",
+    "dotNoSample": "{state} · no recent sample",
+    "noTelemetry": "no telemetry",
+    "tickets": {
+      "one": "{count} ticket",
+      "other": "{count} tickets"
+    },
+    "selectStation": "Select a station to see its live telemetry.",
+    "slaBreached": "SLA breached",
+    "critical": "{count} critical",
+    "openTicketCount": {
+      "one": "{count} open ticket",
+      "other": "{count} open tickets"
+    },
+    "machine": "Machine",
+    "plantMap": "Plant Map",
+    "ticketsLink": "Tickets",
+    "reportIssue": "Report issue",
+    "waiting": "No telemetry has been received from this station.",
+    "waitingRecently": "No telemetry has been received from this station recently.",
+    "waitingHint": "Values appear as soon as its controller publishes a PLC telemetry block.",
+    "simulatorBefore": "In a development environment start the fleet simulator (",
+    "simulatorMiddle": ") or open the",
+    "simulatorLink": "simulator controls",
+    "oeeTitle": "Overall Equipment Effectiveness",
+    "availability": "Availability",
+    "performance": "Performance",
+    "quality": "Quality",
+    "notReported": "not reported",
+    "oeeFormula": "OEE = availability × performance × quality, as last reported by the station's PLC.",
+    "production": "Production",
+    "throughput": "Throughput",
+    "partsPerHour": "/ {target} parts/h",
+    "throughputMeter": "Throughput against target",
+    "ofTarget": "{pct} % of target",
+    "ofTargetOver": "{pct} % of target (bar is full at 100 %)",
+    "noThroughput": "No throughput or no target reported",
+    "cycleTime": "Cycle time",
+    "yield": "First-pass yield",
+    "partsProduced": "Parts produced",
+    "scrap": "Scrap",
+    "controllers": "Controllers",
+    "noController": "No controller is bound to this station, so nothing can publish telemetry for it.",
+    "noAddress": "no address",
+    "online": "online",
+    "offline": "offline"
+  },
+  "templates": {
+    "active": "Active",
+    "dataPoints": "Data Points: {count}",
+    "platform": "Platform: {platform}",
+    "applied": "Currently Applied",
+    "apply": "Apply Layout Template"
+  },
+  "catalog": {
+    "searchPlaceholder": "Search PLC symbols or telemetry keys...",
+    "registered": "{count} Signals Registered",
+    "raw": "raw",
+    "symbol": "Symbol: {symbol}",
+    "frequency": "Freq: {ms}ms"
+  },
+  "stream": {
+    "noStation": "No station selected",
+    "noStateReported": "NO STATE REPORTED",
+    "samples": {
+      "one": "{count} sample",
+      "other": "{count} samples"
+    },
+    "ageNow": "now",
+    "ageSeconds": "{count} s ago",
+    "ageMinutes": "{count} min ago",
+    "ageHours": "{count} h ago",
+    "live": "LIVE · {age}",
+    "stale": "STALE · last sample {age}",
+    "waiting": "WAITING FOR FIRST SAMPLE",
+    "noStationSelected": "NO STATION SELECTED"
+  },
+  "state": {
+    "RUNNING": "RUNNING",
+    "IDLE": "IDLE",
+    "WARNING": "WARNING",
+    "FAULTED": "FAULTED",
+    "MAINTENANCE": "MAINTENANCE",
+    "UNKNOWN": "UNKNOWN"
+  },
+  "metric": {
+    "cycleTimeMs": "Cycle Time",
+    "vibrationMmS": "Vibration RMS",
+    "spindleTempC": "Temperature",
+    "spindleRpm": "Spindle Speed",
+    "powerKw": "Active Power",
+    "frequencyHz": "Line Frequency",
+    "pin": "Pin {metric} to the overview",
+    "unpin": "Unpin {metric} from the overview",
+    "critical": "Critical: at or above {value} {unit}",
+    "warning": "Warning: at or above {value} {unit}",
+    "notReported": "Not reported by this station",
+    "stats": "min {min} · avg {avg} · max {max}",
+    "statsSpan": "min {min} · avg {avg} · max {max} · last {span}",
+    "collecting": "Collecting trend…",
+    "vsTarget": "{delta}% vs target",
+    "target": "Target: {value} {unit}"
+  }
+}

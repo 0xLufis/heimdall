@@ -1,0 +1,62 @@
+{
+  "title": "Súgó",
+  "subtitle": "Kezelési útmutatók és eljárások.",
+  "telemetryStudio": "Telemetriastúdió",
+  "incidentLog": "Hibanapló",
+  "search": {
+    "title": "Heimdall-keresés és globális navigáció",
+    "description": "Gyors, egységes keresés a flotta minden csomópontjában, gépállomásában és munkalapjában",
+    "intro": "A Heimdall-keresés azonnali, hibatűrő keresést ad az alkalmazás minden részén. Operátorok és automatizálási mérnökök ezredmásodpercek alatt megtalálhatnak bármilyen üzemi eszközt fizikai hardverazonosító, hálózati jellemzők vagy Active Directory szervezeti egységek alapján.",
+    "shortcut": "Globális billentyűparancs",
+    "shortcutHint": "Bármelyik nézetből vagy terminálmunkamenetből megnyitja a globális keresőablakot.",
+    "mac": "Gépnév és MAC-cím",
+    "macBefore": "Ipari PC-k szűrése MAC-cím-részlet vagy gépnév-előtag alapján (pl.",
+    "ou": "OU- és címkeszűrők",
+    "ouBefore": "Írj be OU-mintát vagy eszközcímkét (",
+    "ouAfter": ") a csoportok leválogatásához."
+  },
+  "protocols": {
+    "title": "OT-telemetria és ipari terepbusz-protokollok",
+    "description": "Protokollleírások, változáskiértékelés és a helyi puffer titkosítása",
+    "highFrequency": "Nagy frekvenciás",
+    "ads": "Közvetlen, szimbólumalapú memória-hozzáférés a TwinCAT ADS protokollal. A PLC ciklusváltozóit ezredmásodperc alatti holtsáv-szűréssel kérdezi le.",
+    "defaultPort": "Alapértelmezett port: {port} (TCP)",
+    "opcClient": "OPC UA kliens / átjáró",
+    "standardized": "Szabványos",
+    "opc": "IEC 62541-nek megfelelő peremkommunikáció kölcsönös tanúsítványcserével (mTLS) és bináris csomópont-előfizetésekkel.",
+    "modbusTitle": "Modbus TCP és buszcsatolók",
+    "legacy": "Régi eszközök támogatása",
+    "modbus": "Tartóregiszterek és digitális bemenetek lekérdezése régi terepbusz-csatolókból és távoli I/O-blokkokból.",
+    "tamperTitle": "Kriptográfiai manipulációvédelem:",
+    "tamper": "A telemetriacsomagokat AES-256-GCM hardverkötés zárja le, és xxHash64 változáskiértékelés ellenőrzi.",
+    "configurePolicy": "Szabályzat beállítása"
+  },
+  "incidents": {
+    "title": "Hibakezelés és sorleállási szabványos eljárás (SOP)",
+    "description": "Négyszintű súlyossági mátrix, automatikus eszkaláció és a karbantartók kiküldésének folyamata",
+    "critical": "Kritikus",
+    "high": "Magas",
+    "medium": "Közepes",
+    "low": "Alacsony",
+    "sla15m": "SLA: 15 perc",
+    "sla1h": "SLA: 1 óra",
+    "sla4h": "SLA: 4 óra",
+    "sla24h": "SLA: 24 óra",
+    "criticalTitle": "Azonnali sorleállás",
+    "criticalText": "Orsóbeszorulás, vészleállítás, biztonsági ajtó reteszhibája. Automatikus értesítést küld a műszaknak.",
+    "highTitle": "Csökkent teljesítmény",
+    "highText": "Robotszervó hőfigyelmeztetése, 20%-nál nagyobb ciklusidő-eltérés, ismétlődő kisebb elakadások.",
+    "mediumTitle": "Megelőző karbantartás",
+    "mediumText": "Esedékes szűrőcsere, alacsony kenőanyagszint, kameraobjektív kalibrálása szükséges.",
+    "lowTitle": "Általános ellenőrzés",
+    "lowText": "Kisebb esztétikai karc a készüléken, nem akadályozó elmosódott címkenyomat, kábelrendezés."
+  },
+  "security": {
+    "title": "Biztonsági irányítás, mTLS és Active Directory-felépítés",
+    "description": "Zero-trust identitás, hardveres lezárás és címtárhatárok betartatása",
+    "adTitle": "Active Directory- és Entra ID-átvétel",
+    "ad": "Az ipari vezérlők Active Directory szervezeti egységük (OU) alapján automatikusan biztonsági zónákba kerülnek. Az olvasási/írási hozzáféréshez kettős jóváhagyás és kijelölt műszaki felelős kell.",
+    "signTitle": "Ed25519-tel aláírt kiküldés",
+    "sign": "A központi platformról küldött minden telemetriarecept-frissítést és távoli diagnosztikai parancsot Ed25519 digitális aláírás véd, így az OT-hálózaton nem lehet visszajátszásos vagy közbeékelődéses támadást végrehajtani."
+  }
+}

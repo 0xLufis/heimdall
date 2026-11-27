@@ -14,6 +14,10 @@ import {
   CheckCircle2Icon
 } from 'lucide-vue-next'
 import { asFetchError } from '~/utils/fetchError'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const { user, userRole } = useAuthSession()
 
@@ -57,10 +61,10 @@ async function handleSaveProfile() {
     if (user.value) {
       Object.assign(user.value, { name: profileName.value, ...(profileAvatar.value ? { image: profileAvatar.value } : {}) })
     }
-    profileSuccess.value = 'Profile information saved successfully.'
+    profileSuccess.value = t('settings.profile.saved')
   } catch (caught) {
     const err = asFetchError(caught)
-    profileError.value = err.message || 'Failed to update profile.'
+    profileError.value = err.message || t('settings.profile.saveFailed')
   } finally {
     savingProfile.value = false
   }
@@ -68,15 +72,15 @@ async function handleSaveProfile() {
 
 async function handleChangePassword() {
   if (!currentPassword.value || !newPassword.value) {
-    passwordError.value = 'Please provide both current and new passwords.'
+    passwordError.value = t('settings.profile.passwordsRequired')
     return
   }
   if (newPassword.value !== confirmPassword.value) {
-    passwordError.value = 'New password and confirmation do not match.'
+    passwordError.value = t('settings.profile.passwordsMismatch')
     return
   }
   if (newPassword.value.length < 8) {
-    passwordError.value = 'Password must be at least 8 characters in length.'
+    passwordError.value = t('settings.profile.passwordTooShort')
     return
   }
 
@@ -92,17 +96,17 @@ async function handleChangePassword() {
         revokeOtherSessions: true
       })
       if (changeErr) {
-        passwordError.value = changeErr.message || 'Failed to update password.'
+        passwordError.value = changeErr.message || t('settings.profile.passwordFailed')
         return
       }
     }
-    passwordSuccess.value = 'Password successfully updated and other sessions revoked.'
+    passwordSuccess.value = t('settings.profile.passwordChanged')
     currentPassword.value = ''
     newPassword.value = ''
     confirmPassword.value = ''
   } catch (caught) {
     const err = asFetchError(caught)
-    passwordError.value = err.message || 'Failed to update password.'
+    passwordError.value = err.message || t('settings.profile.passwordFailed')
   } finally {
     changingPassword.value = false
   }
@@ -114,9 +118,9 @@ async function handleChangePassword() {
     <!-- Personal Identity -->
     <Card class="border-border/80">
       <CardHeader>
-        <CardTitle class="text-lg">Personal Identity &amp; Profile</CardTitle>
+        <CardTitle class="text-lg">{{ t('settings.profile.title') }}</CardTitle>
         <CardDescription>
-          Your public display information across Heimdall, ticket comments, and audit logs.
+          {{ t('settings.profile.description') }}
         </CardDescription>
       </CardHeader>
       <CardContent class="space-y-6">
@@ -137,7 +141,7 @@ async function handleChangePassword() {
             </AvatarFallback>
           </Avatar>
           <div class="space-y-1 text-center sm:text-left">
-            <div class="text-lg font-bold">{{ profileName || 'Unnamed User' }}</div>
+            <div class="text-lg font-bold">{{ profileName || t('settings.profile.unnamed') }}</div>
             <div class="text-xs text-muted-foreground font-mono">{{ profileEmail }}</div>
             <div class="pt-2 flex flex-wrap gap-2 justify-center sm:justify-start">
               <RoleBadge :role="userRole" />
@@ -147,17 +151,17 @@ async function handleChangePassword() {
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-muted-foreground">Full Name</label>
-            <Input v-model="profileName" placeholder="e.g. Technician Name" />
+            <label class="text-xs font-semibold text-muted-foreground">{{ t('settings.profile.fullName') }}</label>
+            <Input v-model="profileName" :placeholder="t('settings.profile.fullNamePlaceholder')" />
           </div>
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-muted-foreground">Email Address</label>
-            <Input v-model="profileEmail" placeholder="user@heimdall.dev" :disabled="true" class="bg-muted/50 font-mono text-xs" />
-            <p class="text-2xs text-muted-foreground">Contact IT Administrator to change verified email.</p>
+            <label class="text-xs font-semibold text-muted-foreground">{{ t('settings.profile.email') }}</label>
+            <Input v-model="profileEmail" :placeholder="'user@heimdall.dev'" :disabled="true" class="bg-muted/50 font-mono text-xs" />
+            <p class="text-2xs text-muted-foreground">{{ t('settings.profile.emailHint') }}</p>
           </div>
           <div class="space-y-1.5 md:col-span-2">
-            <label class="text-xs font-semibold text-muted-foreground">Avatar Image URL</label>
-            <Input v-model="profileAvatar" placeholder="https://example.com/avatar.png" />
+            <label class="text-xs font-semibold text-muted-foreground">{{ t('settings.profile.avatar') }}</label>
+            <Input v-model="profileAvatar" :placeholder="'https://example.com/avatar.png'" />
           </div>
         </div>
       </CardContent>
@@ -165,7 +169,7 @@ async function handleChangePassword() {
         <Button size="sm" @click="handleSaveProfile" :disabled="savingProfile">
           <RefreshCwIcon v-if="savingProfile" class="h-3.5 w-3.5 mr-2 animate-spin" />
           <CheckIcon v-else class="h-3.5 w-3.5 mr-2" />
-          Save Profile Changes
+          {{ t('settings.profile.save') }}
         </Button>
       </CardFooter>
     </Card>
@@ -173,9 +177,9 @@ async function handleChangePassword() {
     <!-- Password Management -->
     <Card class="border-border/80">
       <CardHeader>
-        <CardTitle class="text-lg">Security &amp; Password</CardTitle>
+        <CardTitle class="text-lg">{{ t('settings.profile.passwordTitle') }}</CardTitle>
         <CardDescription>
-          Update your local authentication password. Requires current password verification.
+          {{ t('settings.profile.passwordDescription') }}
         </CardDescription>
       </CardHeader>
       <CardContent class="space-y-4">
@@ -190,15 +194,15 @@ async function handleChangePassword() {
 
         <div class="space-y-3 max-w-md">
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-muted-foreground">Current Password</label>
+            <label class="text-xs font-semibold text-muted-foreground">{{ t('settings.profile.currentPassword') }}</label>
             <Input v-model="currentPassword" type="password" placeholder="••••••••••••" />
           </div>
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-muted-foreground">New Password</label>
+            <label class="text-xs font-semibold text-muted-foreground">{{ t('settings.profile.newPassword') }}</label>
             <Input v-model="newPassword" type="password" placeholder="••••••••••••" />
           </div>
           <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-muted-foreground">Confirm New Password</label>
+            <label class="text-xs font-semibold text-muted-foreground">{{ t('settings.profile.confirmPassword') }}</label>
             <Input v-model="confirmPassword" type="password" placeholder="••••••••••••" />
           </div>
         </div>
@@ -206,7 +210,7 @@ async function handleChangePassword() {
       <CardFooter class="flex justify-end border-t border-border/50 pt-4">
         <Button size="sm" @click="handleChangePassword" :disabled="changingPassword">
           <RefreshCwIcon v-if="changingPassword" class="h-3.5 w-3.5 mr-2 animate-spin" />
-          Change Password
+          {{ t('settings.profile.changePassword') }}
         </Button>
       </CardFooter>
     </Card>

@@ -1,0 +1,62 @@
+{
+  "title": "Help",
+  "subtitle": "Operator guides and procedures.",
+  "telemetryStudio": "Telemetry Studio",
+  "incidentLog": "Incident Log",
+  "search": {
+    "title": "Heimdall Search & Global Navigation",
+    "description": "High-throughput universal indexing across all fleet nodes, machine stations, and work orders",
+    "intro": "Heimdall Search provides an instant fuzzy-search indexing engine accessible throughout the application. Operators and automation engineers can locate any plant asset in milliseconds using either physical hardware IDs, network attributes, or Active Directory organizational units.",
+    "shortcut": "Global Shortcut",
+    "shortcutHint": "Opens the global modal search palette from any dashboard view or terminal session.",
+    "mac": "Host & MAC Syntax",
+    "macBefore": "Filter industrial IPCs by partial MAC address or hostname prefix (e.g.,",
+    "ou": "OU Tag Filters",
+    "ouBefore": "Type OU patterns or asset tags (",
+    "ouAfter": ") to isolate clusters."
+  },
+  "protocols": {
+    "title": "OT Telemetry & Industrial Fieldbus Protocols",
+    "description": "Protocol specifications, delta evaluation algorithms, and local spool encryption",
+    "highFrequency": "High-Frequency",
+    "ads": "Direct symbol-based memory access using TwinCAT ADS protocol. Polls PLC cycle variables with sub-millisecond deadband filtering.",
+    "defaultPort": "Default Port: {port} (TCP)",
+    "opcClient": "OPC UA Client / Gateway",
+    "standardized": "Standardized",
+    "opc": "IEC 62541 compliant edge communication with mutual certificate exchange (mTLS) and binary node subscriptions.",
+    "modbusTitle": "Modbus TCP & Couplers",
+    "legacy": "Legacy Support",
+    "modbus": "Polling of holding registers and digital inputs from legacy fieldbus bus couplers and remote I/O blocks.",
+    "tamperTitle": "Cryptographic Tamper Protection:",
+    "tamper": "Telemetry packets are sealed with AES-256-GCM hardware binding and verified with xxHash64 delta evaluation.",
+    "configurePolicy": "Configure Policy"
+  },
+  "incidents": {
+    "title": "Incident Management & Line Stop Standard Operating Procedure (SOP)",
+    "description": "4-tier severity matrix, automated escalation triggers, and technician dispatch workflow",
+    "critical": "Critical",
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low",
+    "sla15m": "SLA: 15 min",
+    "sla1h": "SLA: 1 hour",
+    "sla4h": "SLA: 4 hours",
+    "sla24h": "SLA: 24 hours",
+    "criticalTitle": "Immediate Line Halt",
+    "criticalText": "Spindle seizure, E-stop trip, safety gate interlock failure. Triggers automated shift broadcast.",
+    "highTitle": "Degraded Output",
+    "highText": "Robot servo thermal warning, cycle time divergence > 20%, continuous minor jams.",
+    "mediumTitle": "Preventative Maintenance",
+    "mediumText": "Filter replacement due, lubrication level low, camera lens calibration required.",
+    "lowTitle": "General Inspection",
+    "lowText": "Minor cosmetic fixture scratch, non-blocking label print smudge, cable dressing."
+  },
+  "security": {
+    "title": "Security Governance, mTLS & Active Directory Architecture",
+    "description": "Zero-trust identity, hardware sealing, and directory boundary enforcement",
+    "adTitle": "Active Directory & Entra ID Ingestion",
+    "ad": "Industrial controllers are automatically mapped to security zones based on their Active Directory Organizational Unit (OU). Read/write access requires dual-approval and an assigned technical owner.",
+    "signTitle": "Cryptographic Ed25519 Dispatch",
+    "sign": "All telemetry recipe updates and remote diagnostic commands dispatched from the central platform are signed using Ed25519 digital signatures, preventing replay and man-in-the-middle attacks on the OT floor."
+  }
+}

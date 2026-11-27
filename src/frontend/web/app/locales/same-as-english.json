@@ -29,5 +29,8 @@
 
   "auth": [],
 
-  "machines": []
+  "machines": [],
+  "telemetry": [
+    "templates.platform"
+  ]
 }

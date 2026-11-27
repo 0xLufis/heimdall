@@ -17,6 +17,10 @@ import enEscalations from './en/escalations.json'
 import enTasks from './en/tasks.json'
 import enAuth from './en/auth.json'
 import enMachines from './en/machines.json'
+import enTelemetry from './en/telemetry.json'
+import enPeople from './en/people.json'
+import enSettings from './en/settings.json'
+import enHelp from './en/help.json'
 import huCommon from './hu/common.json'
 import huNav from './hu/nav.json'
 import huTickets from './hu/tickets.json'
@@ -27,6 +31,10 @@ import huEscalations from './hu/escalations.json'
 import huTasks from './hu/tasks.json'
 import huAuth from './hu/auth.json'
 import huMachines from './hu/machines.json'
+import huTelemetry from './hu/telemetry.json'
+import huPeople from './hu/people.json'
+import huSettings from './hu/settings.json'
+import huHelp from './hu/help.json'
 
 export const en = {
   common: enCommon,
@@ -38,7 +46,11 @@ export const en = {
   escalations: enEscalations,
   tasks: enTasks,
   auth: enAuth,
-  machines: enMachines
+  machines: enMachines,
+  telemetry: enTelemetry,
+  people: enPeople,
+  settings: enSettings,
+  help: enHelp
 }
 
 export type Messages = typeof en
@@ -59,7 +71,11 @@ export const hu: MessageTree = {
   escalations: huEscalations,
   tasks: huTasks,
   auth: huAuth,
-  machines: huMachines
+  machines: huMachines,
+  telemetry: huTelemetry,
+  people: huPeople,
+  settings: huSettings,
+  help: huHelp
 }
 
 /** Every key of the English messages, `area.group.name`; a plural message is one key (its forms are not). */

@@ -36,6 +36,11 @@ import { useInitialLoad } from '~/composables/useInitialLoad'
 import SkeletonStatTiles from '~/components/skeletons/SkeletonStatTiles.vue'
 import { useFeatureFlags } from '~/composables/useFeatureFlags'
 import DynamicUiExtensions from '~/components/lua/DynamicUiExtensions.vue'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: CPU, RAM
+const { t, tEnum } = useAppI18n()
 
 // Dev builds only (`__HEIMDALL_DEV__`): a production build drops the simulator panel and its chunk.
 const SimulatorControlModal = __HEIMDALL_DEV__
@@ -130,7 +135,7 @@ const filteredStations = computed(() => {
 const stationGroups = computed(() => {
   const groups = new Map<string, StationTelemetryKpi[]>()
   for (const s of filteredStations.value) {
-    const line = s.lineName || 'Unassigned'
+    const line = s.lineName || t('telemetry.live.noLine')
     if (!groups.has(line)) groups.set(line, [])
     groups.get(line)!.push(s)
   }
@@ -227,9 +232,9 @@ const STATUS_DOT: Record<string, string> = {
 }
 
 const oeeFactors = computed(() => [
-  { label: 'Availability', value: selectedStation.value?.availability ?? null },
-  { label: 'Performance', value: selectedStation.value?.performance ?? null },
-  { label: 'Quality', value: selectedStation.value?.quality ?? null }
+  { label: t('telemetry.live.availability'), value: selectedStation.value?.availability ?? null },
+  { label: t('telemetry.live.performance'), value: selectedStation.value?.performance ?? null },
+  { label: t('telemetry.live.quality'), value: selectedStation.value?.quality ?? null }
 ])
 const pct = (value: number | null) => (typeof value === 'number' ? Math.max(0, Math.min(100, value)) : 0)
 const throughputPct = computed(() => {
@@ -258,11 +263,11 @@ const filteredCatalog = computed(() => {
       <div>
         <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2">
           <Activity class="w-6 h-6 text-primary" />
-          <span>Telemetry</span>
+          <span>{{ t('telemetry.page.title') }}</span>
         </h1>
         <p class="text-xs text-muted-foreground mt-1">
-          Live station values and production KPIs reported by the PLCs
-          <span v-if="lastUpdated"> · KPIs refreshed {{ relativeTime(lastUpdated.toISOString()) }}</span>
+          {{ t('telemetry.page.subtitle') }}
+          <span v-if="lastUpdated"> · {{ t('telemetry.page.kpisRefreshed', { time: relativeTime(lastUpdated.toISOString()) }) }}</span>
         </p>
       </div>
 
@@ -272,11 +277,11 @@ const filteredCatalog = computed(() => {
           variant="outline"
           size="sm"
           class="h-8 text-xs gap-1.5 cursor-pointer"
-          title="Control the development fleet simulator"
+          :title="t('telemetry.page.simulatorTitle')"
           @click="isSimulatorOpen = true"
         >
           <FlaskConical class="w-3.5 h-3.5 text-amber-500" />
-          <span>Simulator</span>
+          <span>{{ t('telemetry.page.simulator') }}</span>
         </Button>
         <Button
           variant="outline"
@@ -286,7 +291,7 @@ const filteredCatalog = computed(() => {
           @click="refresh"
         >
           <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': stationsLoading || controllersLoading }" />
-          <span>Refresh</span>
+          <span>{{ t('telemetry.page.refresh') }}</span>
         </Button>
       </div>
     </div>
@@ -303,7 +308,7 @@ const filteredCatalog = computed(() => {
         :class="activeTab === 'live' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <Activity class="w-3.5 h-3.5" />
-        <span>Live Telemetry</span>
+        <span>{{ t('telemetry.tabs.live') }}</span>
       </button>
 
       <button
@@ -313,7 +318,7 @@ const filteredCatalog = computed(() => {
         :class="activeTab === 'templates' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <Layers class="w-3.5 h-3.5" />
-        <span>Layout Templates</span>
+        <span>{{ t('telemetry.tabs.templates') }}</span>
         <Badge variant="outline" class="text-xs px-1 py-0 font-mono">{{ templates?.length || 0 }}</Badge>
       </button>
 
@@ -324,7 +329,7 @@ const filteredCatalog = computed(() => {
         :class="activeTab === 'configurations' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <SlidersHorizontal class="w-3.5 h-3.5" />
-        <span>Data Point Catalog</span>
+        <span>{{ t('telemetry.tabs.catalog') }}</span>
       </button>
 
       <button
@@ -334,7 +339,7 @@ const filteredCatalog = computed(() => {
         :class="activeTab === 'alerts' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <Bell class="w-3.5 h-3.5" />
-        <span>Alert Rules</span>
+        <span>{{ t('telemetry.tabs.alerts') }}</span>
       </button>
     </div>
 
@@ -346,8 +351,8 @@ const filteredCatalog = computed(() => {
         class="flex items-center gap-3 p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-700 dark:text-rose-300"
       >
         <AlertTriangle class="w-4 h-4 shrink-0" />
-        <span class="flex-1">Station telemetry could not be loaded: {{ stationKpisError }}</span>
-        <Button variant="outline" size="sm" class="h-7 text-xs cursor-pointer" @click="refresh">Retry</Button>
+        <span class="flex-1">{{ t('telemetry.live.loadFailed', { error: stationKpisError }) }}</span>
+        <Button variant="outline" size="sm" class="h-7 text-xs cursor-pointer" @click="refresh">{{ t('telemetry.page.retry') }}</Button>
       </div>
 
       <!-- Fleet summary (each tile filters the station directory) -->
@@ -360,17 +365,17 @@ const filteredCatalog = computed(() => {
           :aria-pressed="statusFilter === 'reporting'"
           @click="statusFilter = statusFilter === 'reporting' ? 'all' : 'reporting'"
         >
-          <div class="text-xs font-medium text-muted-foreground">Reporting</div>
+          <div class="text-xs font-medium text-muted-foreground">{{ t('telemetry.live.reporting') }}</div>
           <div class="text-2xl font-semibold font-mono tabular-nums text-foreground mt-1">
             {{ fleet.reporting }}<span class="text-sm text-muted-foreground font-medium"> / {{ fleet.total }}</span>
           </div>
-          <div class="text-2xs text-muted-foreground mt-0.5">stations with a sample in the last 5 min</div>
+          <div class="text-2xs text-muted-foreground mt-0.5">{{ t('telemetry.live.reportingHint') }}</div>
         </button>
 
         <div class="p-3.5 rounded-lg border border-border bg-card">
-          <div class="text-xs font-medium text-muted-foreground">Running</div>
+          <div class="text-xs font-medium text-muted-foreground">{{ t('telemetry.live.running') }}</div>
           <div class="text-2xl font-semibold font-mono tabular-nums text-foreground mt-1">{{ fleet.running }}</div>
-          <div class="text-2xs text-muted-foreground mt-0.5">stations in production state</div>
+          <div class="text-2xs text-muted-foreground mt-0.5">{{ t('telemetry.live.runningHint') }}</div>
         </div>
 
         <button
@@ -380,42 +385,42 @@ const filteredCatalog = computed(() => {
           :aria-pressed="statusFilter === 'attention'"
           @click="statusFilter = statusFilter === 'attention' ? 'all' : 'attention'"
         >
-          <div class="text-xs font-medium text-muted-foreground">Needs Attention</div>
+          <div class="text-xs font-medium text-muted-foreground">{{ t('telemetry.live.attention') }}</div>
           <div
             class="text-2xl font-semibold font-mono tabular-nums mt-1"
             :class="fleet.attention > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'"
           >
             {{ fleet.attention }}
           </div>
-          <div class="text-2xs text-muted-foreground mt-0.5">faulted, warning, critical ticket or SLA breach</div>
+          <div class="text-2xs text-muted-foreground mt-0.5">{{ t('telemetry.live.attentionHint') }}</div>
         </button>
 
         <div class="p-3.5 rounded-lg border border-border bg-card">
-          <div class="text-xs font-medium text-muted-foreground">Mean station OEE</div>
+          <div class="text-xs font-medium text-muted-foreground">{{ t('telemetry.live.meanOee') }}</div>
           <div class="text-2xl font-semibold font-mono tabular-nums text-foreground mt-1">
             {{ fmt(fleet.avgOee) }}<span v-if="fleet.avgOee !== null" class="text-sm text-muted-foreground font-medium"> %</span>
           </div>
-          <div class="text-2xs text-muted-foreground mt-0.5">{{ fleet.oeeCount > 0 ? `unweighted mean of the latest OEE of ${fleet.oeeCount} reporting station${fleet.oeeCount === 1 ? '' : 's'}` : 'no reporting station has an OEE' }}</div>
+          <div class="text-2xs text-muted-foreground mt-0.5">{{ fleet.oeeCount > 0 ? t('telemetry.live.meanOeeHint', { count: fleet.oeeCount }) : t('telemetry.live.noOee') }}</div>
         </div>
 
         <NuxtLink
           to="/dashboard/tickets"
           class="block p-3.5 rounded-lg border border-border bg-card transition-colors hover:border-primary/50 col-span-2 lg:col-span-1"
         >
-          <div class="text-xs font-medium text-muted-foreground">Open Tickets</div>
+          <div class="text-xs font-medium text-muted-foreground">{{ t('telemetry.live.openTickets') }}</div>
           <div class="text-2xl font-semibold font-mono tabular-nums text-foreground mt-1">{{ fleet.openTickets }}</div>
-          <div class="text-2xs text-muted-foreground mt-0.5">on monitored stations · open board</div>
+          <div class="text-2xs text-muted-foreground mt-0.5">{{ t('telemetry.live.openTicketsHint') }}</div>
         </NuxtLink>
       </div>
 
       <!-- No stations at all -->
       <ListEmptyState
         v-if="!stationsLoading && !stationsFirstLoad && stations.length === 0 && !stationKpisError"
-        noun="stations"
+        :noun="t('telemetry.live.emptyNoun')"
         :icon="Factory"
-        next-step="Live values appear once the organisation has stations whose controllers report: add stations first."
+        :next-step="t('telemetry.live.emptyNextStep')"
       >
-        <Button as-child size="sm" variant="outline" class="h-8 text-xs"><NuxtLink to="/dashboard/machines">Open machines</NuxtLink></Button>
+        <Button as-child size="sm" variant="outline" class="h-8 text-xs"><NuxtLink to="/dashboard/machines">{{ t('telemetry.live.openMachines') }}</NuxtLink></Button>
       </ListEmptyState>
 
       <div v-else class="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -426,22 +431,22 @@ const filteredCatalog = computed(() => {
               <Search class="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-muted-foreground" />
               <Input
                 v-model="stationSearch"
-                placeholder="Filter stations or lines…"
-                aria-label="Filter stations"
+                :placeholder="t('telemetry.live.filterPlaceholder')"
+                :aria-label="t('telemetry.live.filterLabel')"
                 class="pl-8 text-xs h-8 bg-background border-border"
               />
             </div>
-            <div class="flex items-center gap-1 text-xs" role="group" aria-label="Station status filter">
+            <div class="flex items-center gap-1 text-xs" role="group" :aria-label="t('telemetry.live.statusFilterLabel')">
               <button
-                v-for="opt in ([['all', 'All'], ['reporting', 'Reporting'], ['attention', 'Attention'], ['silent', 'Silent']] as const)"
-                :key="opt[0]"
+                v-for="opt in (['all', 'reporting', 'attention', 'silent'] as const)"
+                :key="opt"
                 type="button"
                 class="px-2 py-1 rounded-md font-medium transition-colors cursor-pointer"
-                :class="statusFilter === opt[0] ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
-                :aria-pressed="statusFilter === opt[0]"
-                @click="statusFilter = opt[0]"
+                :class="statusFilter === opt ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
+                :aria-pressed="statusFilter === opt"
+                @click="statusFilter = opt"
               >
-                {{ opt[1] }}
+                {{ t(`telemetry.live.filter.${opt}`) }}
               </button>
             </div>
           </CardHeader>
@@ -450,7 +455,7 @@ const filteredCatalog = computed(() => {
               <div v-for="i in 6" :key="i" class="h-11 rounded-lg bg-muted/50 animate-pulse" />
             </div>
             <p v-else-if="filteredStations.length === 0" class="text-xs text-muted-foreground text-center py-8">
-              No station matches this filter.
+              {{ t('telemetry.live.noMatch') }}
             </p>
             <div v-for="group in stationGroups" :key="group.line" class="mb-2">
               <div class="px-2 py-1 text-xs font-medium text-muted-foreground flex items-center justify-between">
@@ -470,12 +475,12 @@ const filteredCatalog = computed(() => {
                 <span
                   class="size-2.5 rounded-full shrink-0"
                   :class="[STATUS_DOT[s.operationalStatus] || STATUS_DOT.UNKNOWN, isReporting(s) ? 'ring-2 ring-emerald-500/25' : '']"
-                  :title="`${s.operationalStatus}${isReporting(s) ? ' · reporting' : ' · no recent sample'}`"
+                  :title="t(isReporting(s) ? 'telemetry.live.dotReporting' : 'telemetry.live.dotNoSample', { state: tEnum('telemetry.state', s.operationalStatus) })"
                 />
                 <span class="min-w-0 flex-1">
                   <span class="block text-xs font-semibold text-foreground truncate">{{ s.name }}</span>
                   <span class="block text-2xs font-mono text-muted-foreground truncate">
-                    {{ s.handle }} · {{ s.lastTelemetryAt ? relativeTime(s.lastTelemetryAt) : 'no telemetry' }}
+                    {{ s.handle }} · {{ s.lastTelemetryAt ? relativeTime(s.lastTelemetryAt) : t('telemetry.live.noTelemetry') }}
                   </span>
                 </span>
                 <span class="text-right shrink-0">
@@ -485,7 +490,7 @@ const filteredCatalog = computed(() => {
                     class="block text-xs font-mono"
                     :class="s.hasSlaBreach || s.criticalTicketCount > 0 ? 'text-rose-500' : 'text-amber-500'"
                   >
-                    {{ s.activeTicketCount }} ticket{{ s.activeTicketCount === 1 ? '' : 's' }}
+                    {{ t('telemetry.live.tickets', { count: s.activeTicketCount }) }}
                   </span>
                 </span>
               </button>
@@ -496,7 +501,7 @@ const filteredCatalog = computed(() => {
         <!-- Selected station -->
         <div class="lg:col-span-8 xl:col-span-9 space-y-5">
           <div v-if="!selectedStation" class="p-10 rounded-lg border border-dashed border-border text-center text-xs text-muted-foreground">
-            Select a station to see its live telemetry.
+            {{ t('telemetry.live.selectStation') }}
           </div>
 
           <template v-else>
@@ -514,17 +519,17 @@ const filteredCatalog = computed(() => {
                     variant="outline"
                     class="text-xs border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10"
                   >
-                    SLA breached
+                    {{ t('telemetry.live.slaBreached') }}
                   </Badge>
                   <Badge
                     v-if="selectedStation.criticalTicketCount > 0"
                     variant="outline"
                     class="text-xs border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-500/10"
                   >
-                    {{ selectedStation.criticalTicketCount }} critical
+                    {{ t('telemetry.live.critical', { count: selectedStation.criticalTicketCount }) }}
                   </Badge>
                   <span class="text-2xs text-muted-foreground">
-                    {{ selectedStation.activeTicketCount }} open ticket{{ selectedStation.activeTicketCount === 1 ? '' : 's' }}
+                    {{ t('telemetry.live.openTicketCount', { count: selectedStation.activeTicketCount }) }}
                   </span>
                 </div>
               </div>
@@ -535,27 +540,27 @@ const filteredCatalog = computed(() => {
                   class="inline-flex items-center h-8 px-3 rounded-md border border-border text-xs font-medium text-foreground hover:bg-muted gap-1.5"
                 >
                   <Factory class="w-3.5 h-3.5" />
-                  <span>Machine</span>
+                  <span>{{ t('telemetry.live.machine') }}</span>
                 </NuxtLink>
                 <NuxtLink
                   :to="{ path: '/dashboard/map', query: { stationId: selectedStation.handle } }"
                   class="inline-flex items-center h-8 px-3 rounded-md border border-border text-xs font-medium text-foreground hover:bg-muted gap-1.5"
                 >
                   <MapPin class="w-3.5 h-3.5" />
-                  <span>Plant Map</span>
+                  <span>{{ t('telemetry.live.plantMap') }}</span>
                 </NuxtLink>
                 <NuxtLink
                   :to="{ path: '/dashboard/tickets', query: { stationId: selectedStation.stationId, handle: selectedStation.handle } }"
                   class="inline-flex items-center h-8 px-3 rounded-md border border-border text-xs font-medium text-foreground hover:bg-muted gap-1.5"
                 >
                   <Ticket class="w-3.5 h-3.5" />
-                  <span>Tickets</span>
+                  <span>{{ t('telemetry.live.ticketsLink') }}</span>
                 </NuxtLink>
                 <NuxtLink
                   :to="{ path: '/dashboard/tickets/new', query: { stationId: selectedStation.stationId, stationName: selectedStation.name } }"
                   class="inline-flex items-center h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 gap-1.5"
                 >
-                  <span>Report issue</span>
+                  <span>{{ t('telemetry.live.reportIssue') }}</span>
                 </NuxtLink>
               </div>
             </div>
@@ -574,11 +579,11 @@ const filteredCatalog = computed(() => {
             >
               <Radio class="w-4 h-4 shrink-0 mt-0.5" />
               <span>
-                No telemetry has been received from this station{{ selectedStation.lastTelemetryAt ? ' recently' : '' }}.
-                Values appear as soon as its controller publishes a PLC telemetry block.
+                {{ t(selectedStation.lastTelemetryAt ? 'telemetry.live.waitingRecently' : 'telemetry.live.waiting') }}
+                {{ t('telemetry.live.waitingHint') }}
                 <template v-if="enableSimulation">
-                  In a development environment start the fleet simulator (<code class="font-mono text-foreground">just start simulator</code>)
-                  or open the <button type="button" class="text-primary hover:underline cursor-pointer" @click="isSimulatorOpen = true">simulator controls</button>.
+                  {{ t('telemetry.live.simulatorBefore') }}<code class="font-mono text-foreground">{{ 'just start simulator' }}</code>{{ t('telemetry.live.simulatorMiddle') }}
+                  <button type="button" class="text-primary hover:underline cursor-pointer" @click="isSimulatorOpen = true">{{ t('telemetry.live.simulatorLink') }}</button>.
                 </template>
               </span>
             </div>
@@ -589,7 +594,7 @@ const filteredCatalog = computed(() => {
                 <CardHeader class="p-4 pb-2">
                   <CardTitle class="text-xs font-bold text-muted-foreground flex items-center gap-2">
                     <Gauge class="w-4 h-4 text-primary" />
-                    <span>Overall Equipment Effectiveness</span>
+                    <span>{{ t('telemetry.live.oeeTitle') }}</span>
                   </CardTitle>
                 </CardHeader>
                 <CardContent class="p-4 pt-0 space-y-3">
@@ -601,7 +606,7 @@ const filteredCatalog = computed(() => {
                   <div v-for="row in oeeFactors" :key="row.label" class="space-y-1">
                     <div class="flex items-center justify-between text-xs">
                       <span class="text-muted-foreground">{{ row.label }}</span>
-                      <span class="font-semibold text-foreground tabular-nums">{{ row.value !== null ? `${fmt(row.value)} %` : 'not reported' }}</span>
+                      <span class="font-semibold text-foreground tabular-nums">{{ row.value !== null ? `${fmt(row.value)} %` : t('telemetry.live.notReported') }}</span>
                     </div>
                     <div
                       class="h-1.5 rounded-full overflow-hidden"
@@ -611,7 +616,7 @@ const filteredCatalog = computed(() => {
                       <div v-if="row.value !== null" class="h-full rounded-full motion-safe:transition-[width] duration-500" :style="{ width: `${pct(row.value)}%`, background: 'var(--viz-series-1)' }" />
                     </div>
                   </div>
-                  <p class="text-2xs text-muted-foreground">OEE = availability × performance × quality, as last reported by the station's PLC.</p>
+                  <p class="text-2xs text-muted-foreground">{{ t('telemetry.live.oeeFormula') }}</p>
                 </CardContent>
               </Card>
 
@@ -619,48 +624,48 @@ const filteredCatalog = computed(() => {
                 <CardHeader class="p-4 pb-2">
                   <CardTitle class="text-xs font-bold text-muted-foreground flex items-center gap-2">
                     <Factory class="w-4 h-4 text-primary" />
-                    <span>Production</span>
+                    <span>{{ t('telemetry.live.production') }}</span>
                   </CardTitle>
                 </CardHeader>
                 <CardContent class="p-4 pt-0 space-y-3">
                   <div class="space-y-1">
                     <div class="flex items-center justify-between text-xs">
-                      <span class="text-muted-foreground">Throughput</span>
+                      <span class="text-muted-foreground">{{ t('telemetry.live.throughput') }}</span>
                       <span class="font-mono font-semibold text-foreground">
                         {{ fmtInt(selectedStation.partsPerHour) }}
-                        <span class="text-muted-foreground font-normal">/ {{ fmtInt(selectedStation.targetPartsPerHour) }} parts/h</span>
+                        <span class="text-muted-foreground font-normal">{{ t('telemetry.live.partsPerHour', { target: fmtInt(selectedStation.targetPartsPerHour) }) }}</span>
                       </span>
                     </div>
                     <div
                       class="h-1.5 rounded-full overflow-hidden"
                       :style="{ background: throughputPct !== null ? 'var(--viz-track)' : 'var(--muted)' }"
-                      role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="throughputPct !== null ? pct(throughputPct) : undefined" aria-label="Throughput against target"
+                      role="meter" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="throughputPct !== null ? pct(throughputPct) : undefined" :aria-label="t('telemetry.live.throughputMeter')"
                     >
                       <div v-if="throughputPct !== null" class="h-full rounded-full motion-safe:transition-[width] duration-500" :style="{ width: `${pct(throughputPct)}%`, background: 'var(--viz-series-1)' }" />
                     </div>
                     <div class="text-2xs text-muted-foreground" data-testid="throughput-share">
-                      {{ throughputPct !== null ? `${fmt(throughputPct, 0)} % of target${throughputPct > 100 ? ' (bar is full at 100 %)' : ''}` : 'No throughput or no target reported' }}
+                      {{ throughputPct !== null ? t(throughputPct > 100 ? 'telemetry.live.ofTargetOver' : 'telemetry.live.ofTarget', { pct: fmt(throughputPct, 0) }) : t('telemetry.live.noThroughput') }}
                     </div>
                   </div>
 
                   <div class="grid grid-cols-2 gap-2.5 pt-1">
                     <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-                      <div class="text-xs font-medium text-muted-foreground">Cycle time</div>
+                      <div class="text-xs font-medium text-muted-foreground">{{ t('telemetry.live.cycleTime') }}</div>
                       <div class="text-sm font-mono font-bold text-foreground mt-0.5">
                         {{ fmt(selectedStation.cycleTimeSeconds, 1) }} s
                         <span class="text-2xs text-muted-foreground font-normal">/ {{ fmt(selectedStation.targetCycleTimeSeconds, 1) }} s</span>
                       </div>
                     </div>
                     <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-                      <div class="text-xs font-medium text-muted-foreground">First-pass yield</div>
+                      <div class="text-xs font-medium text-muted-foreground">{{ t('telemetry.live.yield') }}</div>
                       <div class="text-sm font-mono font-bold text-foreground mt-0.5">{{ fmt(selectedStation.yield, 2) }} %</div>
                     </div>
                     <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-                      <div class="text-xs font-medium text-muted-foreground">Parts produced</div>
+                      <div class="text-xs font-medium text-muted-foreground">{{ t('telemetry.live.partsProduced') }}</div>
                       <div class="text-sm font-mono font-bold text-foreground mt-0.5">{{ fmtInt(selectedStation.totalPartsProduced) }}</div>
                     </div>
                     <div class="p-2.5 rounded-lg bg-muted/40 border border-border">
-                      <div class="text-xs font-medium text-muted-foreground">Scrap</div>
+                      <div class="text-xs font-medium text-muted-foreground">{{ t('telemetry.live.scrap') }}</div>
                       <div class="text-sm font-mono font-bold text-foreground mt-0.5">{{ fmtInt(selectedStation.scrapParts) }}</div>
                     </div>
                   </div>
@@ -673,13 +678,13 @@ const filteredCatalog = computed(() => {
               <CardHeader class="p-4 pb-2">
                 <CardTitle class="text-xs font-bold text-muted-foreground flex items-center gap-2">
                   <Monitor class="w-4 h-4 text-primary" />
-                  <span>Controllers</span>
+                  <span>{{ t('telemetry.live.controllers') }}</span>
                   <Badge variant="outline" class="text-xs font-mono">{{ stationControllers.length }}</Badge>
                 </CardTitle>
               </CardHeader>
               <CardContent class="p-4 pt-0">
                 <p v-if="stationControllers.length === 0" class="text-xs text-muted-foreground">
-                  No controller is bound to this station, so nothing can publish telemetry for it.
+                  {{ t('telemetry.live.noController') }}
                 </p>
                 <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   <NuxtLink
@@ -693,7 +698,7 @@ const filteredCatalog = computed(() => {
                     <span class="min-w-0 flex-1">
                       <span class="block text-xs font-semibold font-mono text-foreground truncate">{{ c.hostname || c.name }}</span>
                       <span class="block text-2xs font-mono text-muted-foreground truncate">
-                        {{ c.ipAddress || 'no address' }} · {{ c.telemetry?.isOnline ? 'online' : 'offline' }}
+                        {{ c.ipAddress || t('telemetry.live.noAddress') }} · {{ c.telemetry?.isOnline ? t('telemetry.live.online') : t('telemetry.live.offline') }}
                       </span>
                     </span>
                     <span class="text-right text-2xs font-mono text-muted-foreground shrink-0">
@@ -728,14 +733,14 @@ const filteredCatalog = computed(() => {
               </CardDescription>
             </div>
             <Badge v-if="(activeTemplate?.recipeId || (activeTemplate as any)?.id) === (tmpl.recipeId || (tmpl as any).id)" variant="default" class="text-xs px-2 py-0.5">
-              Active
+              {{ t('telemetry.templates.active') }}
             </Badge>
           </div>
         </CardHeader>
         <CardContent class="pt-0 space-y-3">
           <div class="text-2xs text-muted-foreground font-mono flex items-center justify-between">
-            <span>Data Points: {{ tmpl.dataPoints?.length || (tmpl as any).widgets?.length || 4 }}</span>
-            <span>Platform: {{ tmpl.targetSelector?.osPlatform || (tmpl as any).layoutType || 'Windows IPC' }}</span>
+            <span>{{ t('telemetry.templates.dataPoints', { count: tmpl.dataPoints?.length || (tmpl as any).widgets?.length || 4 }) }}</span>
+            <span>{{ t('telemetry.templates.platform', { platform: tmpl.targetSelector?.osPlatform || (tmpl as any).layoutType || 'Windows IPC' }) }}</span>
           </div>
           <Button
             variant="outline"
@@ -743,7 +748,7 @@ const filteredCatalog = computed(() => {
             @click="setActiveTemplate(tmpl)"
             class="w-full text-xs cursor-pointer"
           >
-            {{ (activeTemplate?.recipeId || (activeTemplate as any)?.id) === (tmpl.recipeId || (tmpl as any).id) ? 'Currently Applied' : 'Apply Layout Template' }}
+            {{ (activeTemplate?.recipeId || (activeTemplate as any)?.id) === (tmpl.recipeId || (tmpl as any).id) ? t('telemetry.templates.applied') : t('telemetry.templates.apply') }}
           </Button>
         </CardContent>
       </Card>
@@ -756,12 +761,12 @@ const filteredCatalog = computed(() => {
           <Search class="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-muted-foreground" />
           <Input
             v-model="catalogSearch"
-            placeholder="Search PLC symbols or telemetry keys..."
+            :placeholder="t('telemetry.catalog.searchPlaceholder')"
             class="pl-8 text-xs h-8 bg-background border-border"
           />
         </div>
         <Badge variant="outline" class="text-xs font-mono">
-          {{ filteredCatalog.length }} Signals Registered
+          {{ t('telemetry.catalog.registered', { count: filteredCatalog.length }) }}
         </Badge>
       </div>
 
@@ -773,12 +778,12 @@ const filteredCatalog = computed(() => {
                 <span class="text-xs font-mono text-cyan-500">{{ item.category }}</span>
                 <CardTitle class="text-xs font-bold text-foreground mt-0.5">{{ item.name }}</CardTitle>
               </div>
-              <Badge variant="outline" class="text-xs font-mono">{{ item.unit || 'raw' }}</Badge>
+              <Badge variant="outline" class="text-xs font-mono">{{ item.unit || t('telemetry.catalog.raw') }}</Badge>
             </div>
           </CardHeader>
           <CardContent class="text-xs space-y-1 font-mono text-muted-foreground">
-            <div class="truncate text-xs">Symbol: {{ item.pathOrSymbol }}</div>
-            <div class="text-xs">Freq: {{ item.updateFrequencyMs || 100 }}ms</div>
+            <div class="truncate text-xs">{{ t('telemetry.catalog.symbol', { symbol: item.pathOrSymbol }) }}</div>
+            <div class="text-xs">{{ t('telemetry.catalog.frequency', { ms: item.updateFrequencyMs || 100 }) }}</div>
           </CardContent>
         </Card>
       </div>

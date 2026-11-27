@@ -5,9 +5,13 @@
  * A value the station does not report is null ("No data"), never 0 and never the value it had when it was pinned.
  */
 import type { StationOscillationData, StationTelemetryKpi } from '~/composables/useStationTelemetry'
+import type { MessageKey } from '~/locales'
 
 export interface PinnableMetric {
+  /** English name, stored with a pin (`metricName`) so a pin stays readable without the catalogue. */
   label: string
+  /** The translated name shown on the telemetry page and the overview. */
+  labelKey: MessageKey
   unit: string
   digits: number
   /** The field in the station snapshot and the live sample. */
@@ -16,12 +20,12 @@ export interface PinnableMetric {
 
 /** The live metrics of the telemetry page that can be pinned, by stream key. */
 export const PINNABLE_METRICS: Record<string, PinnableMetric> = {
-  cycleTimeMs: { label: 'Cycle Time', unit: 'ms', digits: 0, quantity: 'cycleTimeMs' },
-  vibrationMmS: { label: 'Vibration RMS', unit: 'mm/s', digits: 2, quantity: 'vibrationMmS' },
-  spindleTempC: { label: 'Temperature', unit: '°C', digits: 1, quantity: 'temperatureC' },
-  spindleRpm: { label: 'Spindle Speed', unit: 'RPM', digits: 0, quantity: 'spindleRpm' },
-  powerKw: { label: 'Active Power', unit: 'kW', digits: 2, quantity: 'powerKw' },
-  frequencyHz: { label: 'Line Frequency', unit: 'Hz', digits: 2, quantity: 'frequencyHz' }
+  cycleTimeMs: { labelKey: 'telemetry.metric.cycleTimeMs', label: 'Cycle Time', unit: 'ms', digits: 0, quantity: 'cycleTimeMs' },
+  vibrationMmS: { labelKey: 'telemetry.metric.vibrationMmS', label: 'Vibration RMS', unit: 'mm/s', digits: 2, quantity: 'vibrationMmS' },
+  spindleTempC: { labelKey: 'telemetry.metric.spindleTempC', label: 'Temperature', unit: '°C', digits: 1, quantity: 'temperatureC' },
+  spindleRpm: { labelKey: 'telemetry.metric.spindleRpm', label: 'Spindle Speed', unit: 'RPM', digits: 0, quantity: 'spindleRpm' },
+  powerKw: { labelKey: 'telemetry.metric.powerKw', label: 'Active Power', unit: 'kW', digits: 2, quantity: 'powerKw' },
+  frequencyHz: { labelKey: 'telemetry.metric.frequencyHz', label: 'Line Frequency', unit: 'Hz', digits: 2, quantity: 'frequencyHz' }
 }
 
 export interface PinnedReading {
