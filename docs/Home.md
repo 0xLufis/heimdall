@@ -90,6 +90,7 @@ Welcome to the Heimdall technical documentation suite. The documentation is orga
   * Automated test execution: xUnit backend tests, Vitest frontend unit suites, Playwright browser tests.
 
 * [User & Operator Guide](guide/USER_GUIDE.md)
+* [Translating the web app](guide/TRANSLATION.md) and the [English–Hungarian glossary](guide/TRANSLATION_GLOSSARY.md)
 * [Production & Staging Guide](guide/PRODUCTION_AND_STAGING_GUIDE.md)
 * [Configuration Reference](guide/CONFIGURATION_REFERENCE.md): every environment variable and setting, per component
 * [Administrator Guide](guide/ADMIN_GUIDE.md): roles, organisations, MFA, directory integration, PKI, kiosks, agents, monitoring
