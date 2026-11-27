@@ -12,10 +12,10 @@ import setupHandler from '~~/server/api/user/mfa/setup.post'
 import stateHandler from '~~/server/api/user/mfa/index.get'
 import disableHandler from '~~/server/api/user/mfa/disable.post'
 import backupCodesHandler from '~~/server/api/user/mfa/backup-codes.post'
-import { disableUserMfa, getUserMfaState } from '~~/server/utils/userMfaStore'
+import { disableUserMfa, getUserMfaState, MfaError } from '~~/server/utils/userMfaStore'
 import { generateTotpCode } from '~~/server/utils/totp'
 import { useDb } from '~~/server/utils/db'
-import { resetMfaAttemptLimits, MFA_MAX_FAILURES_PER_USER } from '~~/server/utils/mfaAttemptGuard'
+import { resetMfaAttemptLimits, withMfaAttemptLimit, MFA_MAX_FAILURES_PER_IP, MFA_MAX_FAILURES_PER_USER } from '~~/server/utils/mfaAttemptGuard'
 import { SlidingWindowAttemptRateLimiter } from '~~/server/utils/attemptRateLimiter'
 import * as hbSchema from '~~/server/database/drizzle/schema'
 import { openTestDatabase, TEST_DATABASE_STARTUP_TIMEOUT_MS } from '~~/vitest.database'
@@ -179,6 +179,21 @@ describe('/api/user/mfa/*: failed-attempt limits', () => {
     expect(((await challengeHandler(signedInAs('mfa-alice'))) as any).success).toBe(true)
     state.body = { code: wrongCode(secret) }
     await expect(challengeHandler(signedInAs('mfa-alice'))).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('counts per client behind a trusted proxy, not per proxy address', async () => {
+    process.env.HEIMDALL_TRUSTED_PROXIES = '10.0.0.1'
+    const viaProxy = (client: string) => {
+      const headers = { 'x-forwarded-for': client }
+      return { context: {}, headers: new Headers(headers), node: { req: { headers, socket: { remoteAddress: '10.0.0.1' } }, res: { setHeader: () => {} } } } as any
+    }
+    const wrong = async () => { throw new MfaError('Invalid code') }
+    for (let i = 0; i < MFA_MAX_FAILURES_PER_IP; i++) {
+      await expect(withMfaAttemptLimit(viaProxy('198.51.100.1'), `user-${i}`, wrong)).rejects.toBeInstanceOf(MfaError)
+    }
+    await expect(withMfaAttemptLimit(viaProxy('198.51.100.1'), 'user-fresh', async () => 'ok')).rejects.toMatchObject({ statusCode: 429 })
+    // Another user behind the same proxy keeps their own budget.
+    expect(await withMfaAttemptLimit(viaProxy('198.51.100.2'), 'user-other', async () => 'ok')).toBe('ok')
   })
 
   it('the sliding window reopens once the oldest failure expires', () => {
