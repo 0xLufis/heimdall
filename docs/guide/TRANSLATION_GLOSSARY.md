@@ -4,7 +4,8 @@ The terms the Hungarian interface uses, so that every page says the same thing f
 before using it in more than one place; change a term here first, then in `src/frontend/web/app/locales/hu/`. How
 strings are added: [TRANSLATION.md](TRANSLATION.md).
 
-Status: first version (2026-11-27), written for the tickets, inventory and kiosk screens. Terms marked **review** were
+Status: first version (2026-11-27), written for the tickets, inventory and kiosk screens; extended the same day for
+the dashboard home page, escalations, the task board, the sign-in pages and the shared page parts. Terms marked **review** were
 chosen with an alternative in mind; the owner decides.
 
 ## Style
@@ -157,3 +158,78 @@ chosen with an alternative in mind; the owner decides.
 | dashboard | irányítópult | |
 | settings | beállítások | |
 | organisation | szervezet | |
+
+### Roles
+
+The role catalogue's names (`common.roles.*`); the stored role codes never change.
+
+| English | Hungarian | Notes |
+| --- | --- | --- |
+| System Administrator | Rendszergazda | |
+| Platform Administrator | platformadminisztrátor | *Heimdall platformadminisztrátor*, *(régi)* for the legacy role |
+| Plant Director | Üzemigazgató | |
+| Plant Operations Manager | Üzemvezető | **review** |
+| Plant Engineering Manager | Üzemi mérnökségvezető | **review** |
+| Senior Engineering Manager | Vezető mérnökségvezető | **review** |
+| Engineering Group Leader | Mérnöki csoportvezető | |
+| Shift Leader | Műszakvezető | |
+| Lead Engineer / Controls Engineer / Engineer | Vezető mérnök / Irányítástechnikai mérnök / Mérnök | |
+| Maintenance Technician | Karbantartó | as *technician* above |
+| Operative Line Planner | Operatív gyártástervező | **review** |
+| IT Infrastructure / IT Site / Engineering Administrator | IT-infrastruktúra- / Telephelyi IT- / Mérnöki adminisztrátor | |
+| User | Felhasználó | |
+| responsible engineer (escalation target) | felelős mérnök | |
+
+### Tasks, dashboard and sign-in
+
+| English | Hungarian | Notes |
+| --- | --- | --- |
+| blocker, blocked, blocked by | akadályozó feladat, Akadályozva, Akadályozó feladatok | *Akadályok* for the panel; **review** |
+| dependency | függőség | |
+| severity | súlyosság | |
+| unassigned | Nincs felelős | *Nincs hozzárendelve* for an escalation target |
+| due soon / overdue {date} | Hamarosan esedékes / Lejárt: {dátum} | |
+| To do | Teendő | task status category |
+| mention | említés | *Feladatokban említve* |
+| scope (task overview) | kör | **review**: *hatókör* |
+| board / list / overview | Tábla / Lista / Áttekintés | |
+| sign in | bejelentkezés | the same word as the station check-in; the context tells them apart; **review** |
+| invitation | meghívó | |
+| reset password | jelszó visszaállítása | |
+| offline / reconnected | Nincs kapcsolat / Újra kapcsolódva | |
+| controller (client PC) | vezérlő | **review**; *kliens PC* stays for the link |
+| mean time to resolve / to react | átlagos megoldási idő / átlagos reakcióidő | |
+| pinned telemetry, unpin | kitűzött telemetria, levétel | **review** |
+| duration in days | *{d} n* | with *ó* and *p*; **review** |
+| needs attention / awaiting close | figyelmet igényel / lezárásra vár | |
+
+### Escalation matrix and templates
+
+| English | Hungarian | Notes |
+| --- | --- | --- |
+| threshold | küszöb | |
+| ticket class (matrix row) | hibajegy-osztály | **review** |
+| change note | változás indoka | **review** |
+| built-in default / in force / inherited | beépített alapértelmezés / érvényes / örökölve | |
+| version N | N. verzió | |
+| incident monitor | Hibamonitor | **review**: *Hibajegymonitor* |
+| catalogue revision | katalógusrevízió | |
+| retired / migrated (template definition) | Kivezetve / Átemelve | **review** |
+| error group / error word | hibacsoport / hibaszó | *hibaszó* **review** |
+| function block | funkcióblokk | |
+| asset template, instance | tételsablon, példány | |
+| identifier pattern | azonosítóminta | |
+| dry run | próbafuttatás | |
+| tracking type | nyilvántartás módja | **review** |
+| In service (operational state) | Javítás alatt | **review** |
+| Production Certified Mode | Éles üzemmód | **review** |
+
+### Messages
+
+| English | Hungarian | Notes |
+| --- | --- | --- |
+| read only | Csak olvasható | |
+| shared (no organisation) | közös (nincs szervezete) | |
+| not found / no access / could not load | Nem található ilyen … / Nincs hozzáférésed ehhez: … / Nem sikerült betölteni: … | the noun stays singular nominative |
+| No … yet / to show / match the filters | Még nincs … / Nincs megjeleníthető … / Nincs a szűrőknek megfelelő … | |
+| someone else changed it | Valaki más módosította, mióta betöltötted | concurrency conflict |

@@ -5,19 +5,34 @@ and on the station terminal (kiosk); the choice is kept in the browser (`localSt
 Hungarian browser without a stored choice starts in Hungarian, and `<html lang>` follows the choice. Switching
 changes the page in place, without a reload.
 
-Translated so far: the frame (sidebar, breadcrumb, tab titles), tickets, inventory and the kiosk. Other pages are
-still English. Terms: [TRANSLATION_GLOSSARY.md](TRANSLATION_GLOSSARY.md).
+Translated so far: the frame (sidebar, breadcrumb, tab titles), tickets (with templates and the monitor), inventory
+(with templates, document import and intake), the kiosk, the dashboard home page, escalations, the task board, the
+sign-in pages, the landing page and the offline banner, plus the shared page parts they use (page and empty states,
+tables, confirm dialogs, role names, backend error messages). Machines, telemetry and the admin pages are still
+English. Terms: [TRANSLATION_GLOSSARY.md](TRANSLATION_GLOSSARY.md).
 
 ## How it works
 
 * Messages live in `app/locales/<language>/<area>.json`: `common` (buttons, states, time words), `nav` (sidebar and
   breadcrumb), `tickets`, `inventory`, `kiosk`. The file name is the first part of the key: `tickets.json` holds
-  `tickets.*`. `app/locales/index.ts` lists the files.
+  `tickets.*`. Further areas: `dashboard`, `escalations`, `tasks`, `auth`. `app/locales/index.ts` lists the files.
 * English is the source language. Every key exists in English, and keys are typed against it: a misspelt key fails
   `vue-tsc`.
 * `useAppI18n()` (`app/composables/useAppI18n.ts`) is the helper. There is no vue-i18n and no `@nuxtjs/i18n`.
 * A key Hungarian lacks shows the English text (a console warning in dev builds).
-* Server-provided text (ticket titles, comments, names, most error messages) is shown as the server sends it.
+* Server-provided text (ticket titles, comments, names) is shown as the server sends it. Where the server sends a
+  code or a fixed sentence, the UI shows it in the current language instead:
+  * **Error messages**: `translatedApiErrorMessage()` in `utils/fetchError.ts` maps the backend's `ErrorCode`
+    (`codeName` of the `ApiError` body) to `common.apiError.*`; `fetchErrorMessage` and `backendErrorMessage` use
+    it. A code whose server message is often specific is translated only when the server sent its default text, and
+    an unknown code keeps the server message. English always shows the server's sentence.
+  * **Role names**: `localizedRoleLabel(role)` (`utils/roleDisplay.ts`, `common.roles.*`). `roleLabel` stays the
+    English catalogue name for the BFF and policy texts.
+  * **Escalation targets**: `localizedTargetLabel()` / `localizedStoredTargetLabel()` (`utils/escalationMatrix.ts`)
+    replace a role target's default English label ("Shift leader") with the translated role; level names and custom
+    labels are stored names and stay.
+  * **Ticket history**: fixed backend notes ("Resolved with closing note", "Handed over", the acknowledgement title)
+    are mapped by field and exact text in `utils/ticketHistory.ts`; notes with run-time parts stay as stored.
 
 ## Adding a string
 
@@ -54,6 +69,9 @@ Rules:
   translated). Numbers and currency: `formatNumber`, `formatCurrency` of the composable.
 * **Same text in both languages** (an abbreviation, a product name): list the key in
   `app/locales/same-as-english.json`, or the guard test fails.
+* **Nouns passed into shared sentences** (`PageState` `entity`, `ListEmptyState` `noun`) are translated by the
+  caller. English wants the form its sentence needs (a plural for `noun`); the Hungarian sentences are written so the
+  noun stays singular nominative (*Még nincs alkatrész.*, *Nem található ilyen beszállító*).
 * **Length**: Hungarian is often longer. Check buttons, chips and table headers at the narrowest width the page
   supports (420 px for the kiosk and phone pages).
 
@@ -65,9 +83,11 @@ Rules:
 * a Hungarian text equals the English one without being listed in `same-as-english.json`;
 * the code names a key (`t('…')`) that does not exist;
 * a converted component has a literal word left in its template (text or a `placeholder`, `title`, `label`,
-  `aria-label`, `alt`, `tooltip` attribute) or a literal toast text in its script. A component counts as converted
+  `aria-label`, `alt`, `tooltip`, `description`, `caption`, `empty`, `entity`, `noun`, `next-step`, `back-label`,
+  `subtitle`, `hint`, `confirm-label`, `cancel-label` attribute) or a literal toast text in its script. A component counts as converted
   once it carries the comment `// i18n: every user-visible text goes through t()`. Abbreviations allowed everywhere
-  are listed in the test; a file may allow more with `// i18n-allow: Word, Other`.
+  are listed in the test; a file may allow more with `// i18n-allow: Word, Other`;
+* a page or component of a translated area (listed in the test, `TRANSLATED_AREA_FILES`) lost its marker.
 
 Tests run in English (the default locale), so existing tests that assert English text keep working.
 
