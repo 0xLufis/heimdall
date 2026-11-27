@@ -46,6 +46,41 @@ public class MqttOptions
     public bool RequireAgentIdentity { get; set; } = true;
 
     /// <summary>
+    /// Embedded broker: how agents prove which device they are (security review r10 C-1).
+    /// <see cref="MqttDeviceAuthenticationMode.CertificateOrSharedKey"/> (default during the fleet migration) admits
+    /// device certificates on the TLS listener and the shared agent key on the plain listener, with a warning per
+    /// shared-key connection, and refuses the shared key for a device that has once connected with its certificate.
+    /// <see cref="MqttDeviceAuthenticationMode.CertificateOnly"/> admits agents only with a device certificate.
+    /// <c>MQTT_DEVICE_AUTHENTICATION</c> overrides it.
+    /// </summary>
+    public MqttDeviceAuthenticationMode DeviceAuthentication { get; set; } = MqttDeviceAuthenticationMode.CertificateOrSharedKey;
+
+    /// <summary>
+    /// Embedded broker: port of the TLS listener that requires a device certificate issued by the Heimdall CA.
+    /// Defaults to 8883; 0 turns the listener off. <c>MQTT_TLS_PORT</c> overrides it.
+    /// </summary>
+    public int TlsPort { get; set; } = 8883;
+
+    /// <summary>
+    /// Embedded broker: the TLS listener's server certificate as a PKCS#12 file (an enterprise or public CA's
+    /// certificate for the broker's host name). Unset (default): the backend issues one from the Heimdall CA for
+    /// <see cref="TlsHostNames"/>, which agents accept because the trust bundle marks the Heimdall CA.
+    /// <c>MQTT_TLS_CERTIFICATE_PATH</c> overrides it.
+    /// </summary>
+    public string? TlsCertificatePath { get; set; }
+
+    /// <summary>Password of <see cref="TlsCertificatePath"/> (<c>MQTT_TLS_CERTIFICATE_PASSWORD</c>).</summary>
+    public string? TlsCertificatePassword { get; set; }
+
+    /// <summary>
+    /// Embedded broker: host names (comma-separated) agents dial the broker by, written into the server certificate the
+    /// backend issues from the Heimdall CA. They become reserved platform host names, which no tenant can get a
+    /// certificate for. Unset: <c>HEIMDALL_PLATFORM_HOSTNAMES</c>, else the machine name and <c>localhost</c>.
+    /// <c>MQTT_TLS_HOSTNAMES</c> overrides it.
+    /// </summary>
+    public string? TlsHostNames { get; set; }
+
+    /// <summary>
     /// Shared agent authentication key (validated against HEIMDALL_AGENT_KEY or MQTT 5 user properties).
     /// </summary>
     public string? AgentKey { get; set; }
