@@ -40,7 +40,7 @@ chosen with an alternative in mind; the owner decides.
 | Pending (waiting) | Várakozik | **review**: *Függőben* |
 | Resolved | Megoldva | |
 | Closed | Lezárva | |
-| resolve (action) | megoldás; button *Megoldás* | the resolve dialog: *Hibajegy megoldása* |
+| resolve (action) | megoldás; button *Megoldás* | dialog title *{szám} megoldása*, confirm *Megoldás rögzítése*; **review** |
 | close (a ticket) | lezárás; button *Lezárás* | *Bezárás* is for closing a dialog or panel |
 | reopen | újranyitás | |
 | priority | prioritás | |
@@ -52,8 +52,10 @@ chosen with an alternative in mind; the owner decides.
 | reserve (a ticket) | lefoglalás | *Lefoglalva* as a state |
 | start work | munka megkezdése | button *Munka indítása* |
 | take over | átvétel | |
-| pick up (via QR) | elvállalás | button *Elvállalom* on the phone page |
-| hand over | átadás | |
+| pick up, claim | elvállalás | button *Elvállalom*; **review** |
+| check in (QR, at the station) | bejelentkezés | *Bejelentkezés az állomásnál* |
+| hand over | átadás | *Átadás neki* for hand over to a person |
+| hold, put on hold | várakoztatás | the chip then reads *Várakozik* |
 | due, deadline | határidő | |
 | overdue | lejárt | |
 | downtime | állásidő | |
@@ -65,7 +67,9 @@ chosen with an alternative in mind; the owner decides.
 | change history | változásnapló | |
 | linked task | kapcsolódó feladat | |
 | tag | címke | |
-| kanban board | tábla | *Kanban-tábla* where the word board alone is unclear |
+| kanban board | tábla | *Kanban-tábla* where the word board alone is unclear; **review** |
+| SLA duration | *2 ó 15 p* | hours *ó*, minutes *p*; **review** |
+| task severity | Kisebb / Mérsékelt / Jelentős / Kritikus | **review** |
 | list | lista | |
 
 ### Closing note
@@ -78,6 +82,7 @@ chosen with an alternative in mind; the owner decides.
 | immediate action | azonnali intézkedés | |
 | long-term action | hosszú távú intézkedés | |
 | technician's note | karbantartói megjegyzés | |
+| required field | *Kötelező mező: {mező}.* | |
 | original note | eredeti jegyzet | legacy and script notes |
 
 ### Escalation
@@ -89,6 +94,7 @@ chosen with an alternative in mind; the owner decides.
 | escalation level | eszkalációs szint | *1. szint* |
 | acknowledge | nyugtázás; button *Nyugtázás* | |
 | acknowledged | nyugtázva | *Nyugtázta: X, 5 perce* |
+| de-escalate | visszavonás | *Eszkaláció visszavonva*; **review** |
 | escalation matrix | eszkalációs mátrix | |
 
 ### Inventory
@@ -106,6 +112,18 @@ chosen with an alternative in mind; the owner decides.
 | reorder point | újrarendelési szint | |
 | minimum stock | minimális készlet | |
 | adjust stock | készletkorrekció | |
+| add to stock / take out of stock | bevételezés / kivételezés | |
+| dispatch (provisioning) | kiadás | the *Provisioning* tab is *Kiadás*; **review** |
+| bulk (not serialized) | mennyiségi | **review**: *ömlesztett* |
+| serialized | sorozatszámos | |
+| cost centre | költséghely | |
+| blueprint template | tételsablon | |
+| donor (part kept for parts) | bontásra | **review** |
+| obsolete | elavult | |
+| decommission | kivonás | |
+| operational state | üzemállapot | Működik / Korlátozott / Meghibásodott |
+| coverage | fedezett / többlet / hiány / kritikus | |
+| subsystems (schematic) | Vezérlő, Mozgatás, Pneumatika, Kamerarendszer, Biztonság | **review**: *Mozgatás* (kinematics), *Kamerarendszer* (vision) |
 | use (a part on a ticket) | felhasználás | |
 | install on a station | beépítés | *Beépítés állomásra* |
 | remove from a station | kiszerelés | |
@@ -116,7 +134,8 @@ chosen with an alternative in mind; the owner decides.
 | supplier | beszállító | |
 | lead time | szállítási idő | |
 | unit cost | egységár | |
-| audit log | naplózás, eseménynapló | |
+| audit log | eseménynapló, napló | |
+| lifecycle transition | életciklus-váltás | |
 
 ### Plant and people
 
@@ -129,7 +148,11 @@ chosen with an alternative in mind; the owner decides.
 | shift | műszak | |
 | operator | operátor | **review**: *gépkezelő* |
 | technician | karbantartó | **review**: *technikus* |
-| kiosk, terminal | terminál | the shop-floor screen at a station; *kioszk* in technical texts only |
+| kiosk, terminal | terminál | the shop-floor screen at a station (*Állomásterminál*); *kioszk* in technical texts only |
+| PLC states | ÜZEMEL / VÁRAKOZIK / FIGYELEM / KARBANTARTÁS / HIBA / ELAVULT / NINCS JEL | upper case as on the terminal; **review** |
+| workstation token | munkaállomás-token | |
+| personnel group | munkacsoport | **review**: *személyzeti csoport* |
+| Process Engineering / Product Owner | Folyamatmérnökség / Termékgazda | **review** |
 | client PC | kliens PC | |
 | dashboard | irányítópult | |
 | settings | beállítások | |
