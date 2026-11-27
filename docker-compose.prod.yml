@@ -140,6 +140,34 @@ services:
       - HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST=${HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST:-}
       - HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES=${HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES:-}
       - HEIMDALL_REMOTE_DESKTOP_IDLE_MINUTES=${HEIMDALL_REMOTE_DESKTOP_IDLE_MINUTES:-}
+      # Client addresses and kiosks (docs/guide/CONFIGURATION_REFERENCE.md, section 3). A reverse proxy in front of
+      # the BFF must be listed in HEIMDALL_TRUSTED_PROXIES by the address the BFF sees it under, or every user shares
+      # the proxy's address in the sign-in limits. Never list the network gateway while the web port is published on
+      # all interfaces: connections Docker relays arrive from the gateway too.
+      - HEIMDALL_TRUSTED_PROXIES=${HEIMDALL_TRUSTED_PROXIES:-}
+      - HEIMDALL_TRUST_CLIENT_CERT_HEADER=${HEIMDALL_TRUST_CLIENT_CERT_HEADER:-}
+      - HEIMDALL_CLIENT_CERT_HEADER=${HEIMDALL_CLIENT_CERT_HEADER:-}
+      - HEIMDALL_TERMINAL_TOKENS=${HEIMDALL_TERMINAL_TOKENS:-}
+      # Origins besides BETTER_AUTH_URL: unsafe cookie requests to the BFF (the backend's variable) and Better-Auth.
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
+      - BETTER_AUTH_TRUSTED_ORIGINS=${BETTER_AUTH_TRUSTED_ORIGINS:-}
+      - HEIMDALL_ALLOW_HTTP_ORIGIN=${HEIMDALL_ALLOW_HTTP_ORIGIN:-}
+      # Identity Studio.
+      - STUDIO_BASE_PATH=${STUDIO_BASE_PATH:-}
+      - STUDIO_ALLOWED_IPS=${STUDIO_ALLOWED_IPS:-}
+      # Single sign-on (optional). Entra ID under its AZURE_AD_* or MICROSOFT_ENTRA_ID_* names; the bare AZURE_*
+      # aliases are not passed (the Azure SDKs read those names for their own credentials).
+      - AZURE_AD_CLIENT_ID=${AZURE_AD_CLIENT_ID:-}
+      - AZURE_AD_CLIENT_SECRET=${AZURE_AD_CLIENT_SECRET:-}
+      - AZURE_AD_TENANT_ID=${AZURE_AD_TENANT_ID:-}
+      - MICROSOFT_ENTRA_ID_CLIENT_ID=${MICROSOFT_ENTRA_ID_CLIENT_ID:-}
+      - MICROSOFT_ENTRA_ID_CLIENT_SECRET=${MICROSOFT_ENTRA_ID_CLIENT_SECRET:-}
+      - MICROSOFT_ENTRA_ID_TENANT_ID=${MICROSOFT_ENTRA_ID_TENANT_ID:-}
+      - HEIMDALL_DIRECTORY_MAPPING_API_KEY=${HEIMDALL_DIRECTORY_MAPPING_API_KEY:-}
+      - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID:-}
+      - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET:-}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
     depends_on:
       - backend
       - postgres

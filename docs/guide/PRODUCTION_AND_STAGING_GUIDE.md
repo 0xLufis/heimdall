@@ -300,6 +300,16 @@ redirected to localhost.
 
 **Kiosk terminal authentication**: the proxy verifies the computer certificate (`ssl_verify_client`) and forwards it in `X-Client-Cert`. The Nuxt BFF only trusts that header when `HEIMDALL_TRUST_CLIENT_CERT_HEADER=true` and the peer address is listed in `HEIMDALL_TRUSTED_PROXIES`. Telemetry agents use device certificates directly with the broker's TLS listener (section 4.5), not through this proxy.
 
+**Client addresses behind a reverse proxy (frontend).** With a reverse proxy in front of the web app, set
+`HEIMDALL_TRUSTED_PROXIES` to the proxy's address as the BFF sees it (a proxy on the docker host: the compose network's
+gateway, `172.30.241.1` in production, `172.30.242.1` in staging). Without it the BFF sees the proxy's address for
+every user: Better-Auth's sign-in limit (3 requests per 10 s per address) and the BFF's per-address limit on wrong
+passwords then apply to the whole plant at once, and the kiosk certificate header is never believed. Both compose
+files pass this variable and the other frontend settings of `docs/guide/CONFIGURATION_REFERENCE.md` section 3 (kiosk
+tokens and certificate header, `ALLOWED_ORIGINS`, `BETTER_AUTH_TRUSTED_ORIGINS`, `HEIMDALL_ALLOW_HTTP_ORIGIN`,
+Identity Studio, single sign-on) from `.env` to the frontend container. A variable that is in `.env` but not in the
+service's `environment` list does not reach the container.
+
 **Direct browser calls to `/api/v1` and `/hubs` (what the backend enforces itself).** The web app calls the backend's
 `/api/v1/*` on its own origin for everything the BFF does not own (docs/architecture/FRONTEND_AND_PWA.md, "What Nitro
 still serves"). The backend authenticates the session cookie, applies module gating and the cross-site request (CSRF)

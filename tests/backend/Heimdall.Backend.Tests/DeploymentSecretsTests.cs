@@ -49,6 +49,42 @@ public class DeploymentSecretsTests
         Assert.DoesNotMatch(new Regex(@"^    ports:", RegexOptions.Multiline), block);
     }
 
+    /// <summary>
+    /// Settings the web server reads that the release compose files leave out on purpose: dev and test switches that
+    /// must never be set in production, debug switches a release build ignores, and the bare AZURE_* aliases (the
+    /// Azure SDKs read those names for their own credentials).
+    /// </summary>
+    private static readonly string[] FrontendVariablesNotPassed =
+    {
+        "HEIMDALL_ENABLE_DEV", "HEIMDALL_ENABLE_SIMULATION", "HEIMDALL_TERMINAL_DEV_BYPASS", "SIMULATOR_HOST",
+        "HEIMDALL_ENABLE_DEBUG", "HEIMDALL_DEBUG", "TEST_DATABASE_URL", "VITEST",
+        "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "AZURE_TENANT_ID"
+    };
+
+    /// <summary>
+    /// The frontend service gets a fixed variable list, so a setting that is only in .env never reaches the container
+    /// (audit 2026-11: HEIMDALL_TRUSTED_PROXIES, the kiosk and SSO settings were missing). Every name the server code
+    /// reads as <c>env.NAME</c> is passed, or deliberately left out above.
+    /// </summary>
+    [Theory]
+    [InlineData("docker-compose.prod.yml")]
+    [InlineData("docker-compose.staging.yml")]
+    public void TheFrontendService_GetsEveryVariableTheWebServerReads(string file)
+    {
+        string web = TestRepository.PathOf("src", "frontend", "web");
+        var sources = Directory.EnumerateFiles(Path.Combine(web, "server"), "*.ts", SearchOption.AllDirectories)
+            .Append(Path.Combine(web, "nuxt.config.ts")).Append(Path.Combine(web, "studio.config.ts"));
+        var read = sources.SelectMany(f => Regex.Matches(File.ReadAllText(f), @"\benv\??\.([A-Z][A-Z0-9_]+)").Select(m => m.Groups[1].Value))
+            .ToHashSet();
+        Assert.Contains("HEIMDALL_TRUSTED_PROXIES", read);
+
+        var passed = Regex.Matches(Service(Read(file), "frontend"), @"^      - ([A-Z][A-Z0-9_]*)=", RegexOptions.Multiline)
+            .Select(m => m.Groups[1].Value).ToHashSet();
+        var missing = read.Except(passed).Except(FrontendVariablesNotPassed).Order().ToList();
+        Assert.True(missing.Count == 0, $"{file}: the frontend service does not pass {string.Join(", ", missing)}");
+        if (file == "docker-compose.prod.yml") Assert.Empty(passed.Intersect(FrontendVariablesNotPassed));
+    }
+
     [Fact]
     public void TheOptInOperationsPorts_BindToLoopbackOnly()
     {

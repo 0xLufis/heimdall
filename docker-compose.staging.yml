@@ -101,6 +101,9 @@ services:
       # Host names agents dial the broker by (in its TLS certificate from the Heimdall CA; reserved for the platform).
       - MQTT_TLS_HOSTNAMES=${MQTT_TLS_HOSTNAMES:-}
       - HEIMDALL_AGENT_KEY=${HEIMDALL_AGENT_KEY:?set HEIMDALL_AGENT_KEY in .env.staging.local}
+      # Shared with the frontend (32+ characters). Unset: the kiosk endpoints (workstation identity, terminal
+      # tickets / stations) answer 503, so certificate and token kiosks do not work.
+      - HEIMDALL_BFF_SERVICE_KEY=${HEIMDALL_BFF_SERVICE_KEY:-}
       # Rate limiting: the BFF (the frontend container, fixed address below) is the one trusted proxy, so the
       # backend counts what it relays by the client address in X-Forwarded-For. It also passes the browser's /api/v1 and
       # /hubs calls through when no reverse proxy is in front; its X-Forwarded-Host / -Proto are then the origin the
@@ -170,6 +173,8 @@ services:
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env.staging.local (openssl rand -hex 32)}
       # Encrypts MFA secrets / backup-code digests in the auth schema (same variable as the backend).
       - HEIMDALL_ENCRYPTION_KEY=${HEIMDALL_ENCRYPTION_KEY:?set HEIMDALL_ENCRYPTION_KEY in .env.staging.local (32+ characters)}
+      # Same value as the backend's (kiosk endpoints).
+      - HEIMDALL_BFF_SERVICE_KEY=${HEIMDALL_BFF_SERVICE_KEY:-}
       - DATABASE_URL=postgresql://dotnet_backend:${DOTNET_BACKEND_PASSWORD:?set DOTNET_BACKEND_PASSWORD in .env.staging.local}@postgres:5432/${POSTGRES_DB:-heimdall_staging_db}
       # Remote-desktop gateway (docs/guide/CONFIGURATION_REFERENCE.md): read at run time by the BFF, which also
       # tells the browser whether to use it. Off unless set in .env.
@@ -178,6 +183,34 @@ services:
       - HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST=${HEIMDALL_REMOTE_DESKTOP_DEFAULT_HOST:-}
       - HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES=${HEIMDALL_REMOTE_DESKTOP_MAX_SESSION_MINUTES:-}
       - HEIMDALL_REMOTE_DESKTOP_IDLE_MINUTES=${HEIMDALL_REMOTE_DESKTOP_IDLE_MINUTES:-}
+      # Client addresses and kiosks (docs/guide/CONFIGURATION_REFERENCE.md, section 3). A reverse proxy in front of
+      # the BFF must be listed in HEIMDALL_TRUSTED_PROXIES by the address the BFF sees it under, or every user shares
+      # the proxy's address in the sign-in limits. Never list the network gateway while the web port is published on
+      # all interfaces: connections Docker relays arrive from the gateway too.
+      - HEIMDALL_TRUSTED_PROXIES=${HEIMDALL_TRUSTED_PROXIES:-}
+      - HEIMDALL_TRUST_CLIENT_CERT_HEADER=${HEIMDALL_TRUST_CLIENT_CERT_HEADER:-}
+      - HEIMDALL_CLIENT_CERT_HEADER=${HEIMDALL_CLIENT_CERT_HEADER:-}
+      - HEIMDALL_TERMINAL_TOKENS=${HEIMDALL_TERMINAL_TOKENS:-}
+      # Origins besides BETTER_AUTH_URL: unsafe cookie requests to the BFF (the backend's variable) and Better-Auth.
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-}
+      - BETTER_AUTH_TRUSTED_ORIGINS=${BETTER_AUTH_TRUSTED_ORIGINS:-}
+      - HEIMDALL_ALLOW_HTTP_ORIGIN=${HEIMDALL_ALLOW_HTTP_ORIGIN:-}
+      # Identity Studio.
+      - STUDIO_BASE_PATH=${STUDIO_BASE_PATH:-}
+      - STUDIO_ALLOWED_IPS=${STUDIO_ALLOWED_IPS:-}
+      # Single sign-on (optional). Entra ID under its AZURE_AD_* or MICROSOFT_ENTRA_ID_* names; the bare AZURE_*
+      # aliases are not passed (the Azure SDKs read those names for their own credentials).
+      - AZURE_AD_CLIENT_ID=${AZURE_AD_CLIENT_ID:-}
+      - AZURE_AD_CLIENT_SECRET=${AZURE_AD_CLIENT_SECRET:-}
+      - AZURE_AD_TENANT_ID=${AZURE_AD_TENANT_ID:-}
+      - MICROSOFT_ENTRA_ID_CLIENT_ID=${MICROSOFT_ENTRA_ID_CLIENT_ID:-}
+      - MICROSOFT_ENTRA_ID_CLIENT_SECRET=${MICROSOFT_ENTRA_ID_CLIENT_SECRET:-}
+      - MICROSOFT_ENTRA_ID_TENANT_ID=${MICROSOFT_ENTRA_ID_TENANT_ID:-}
+      - HEIMDALL_DIRECTORY_MAPPING_API_KEY=${HEIMDALL_DIRECTORY_MAPPING_API_KEY:-}
+      - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID:-}
+      - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET:-}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
     depends_on:
       - backend
       - postgres
