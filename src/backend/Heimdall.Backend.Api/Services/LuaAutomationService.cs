@@ -40,7 +40,12 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<LuaAutomationService> _logger;
     private readonly LuaSandboxOptions _options;
-    private readonly ConcurrentDictionary<string, (LuaUiExtension Extension, Guid ScriptId, string? OrganizationId)> _uiRegistry = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// Registered UI extensions per owner (null = global) and extension id (lower case: ids compare case-insensitively).
+    /// Each organisation has its own ids; a caller resolves an id to its organisation's extension first, then the global
+    /// one (<see cref="ResolveUiExtension"/>).
+    /// </summary>
+    private readonly ConcurrentDictionary<(string? OrganizationId, string ExtensionId), (LuaUiExtension Extension, Guid ScriptId, string? OrganizationId)> _uiRegistry = new();
     private readonly SemaphoreSlim _uiInitLock = new(1, 1);
     private volatile bool _uiInitialized;
 
@@ -573,9 +578,11 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
     {
         await EnsureUiRegistryInitializedAsync(cancellationToken);
         var tenant = RequestTenant;
-        return _uiRegistry.Values
-            .Where(v => Visible(tenant, v.OrganizationId))
-            .Select(v => v.Extension)
+        // What the caller lists is what it would invoke: one extension per id, resolved as for an invocation.
+        return _uiRegistry.Keys.Select(k => k.ExtensionId).Distinct()
+            .Select(id => ResolveUiExtension(tenant, id))
+            .Where(v => v != null)
+            .Select(v => v!.Value.Extension)
             .Where(e => !zone.HasValue || e.TargetZone == zone.Value)
             .OrderBy(e => e.Title, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -584,8 +591,8 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
     public async Task<LuaExecutionResult?> InvokeUiActionAsync(string extensionId, Dictionary<string, object?>? context = null, CancellationToken cancellationToken = default)
     {
         await EnsureUiRegistryInitializedAsync(cancellationToken);
-        if (string.IsNullOrWhiteSpace(extensionId) || !_uiRegistry.TryGetValue(extensionId, out var entry) ||
-            entry.Extension.ExtensionType != LuaUiExtensionType.ActionButton || !Visible(RequestTenant, entry.OrganizationId))
+        var resolved = string.IsNullOrWhiteSpace(extensionId) ? null : ResolveUiExtension(RequestTenant, extensionId);
+        if (resolved is not { } entry || entry.Extension.ExtensionType != LuaUiExtensionType.ActionButton)
         {
             return null;
         }
@@ -611,6 +618,21 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
         var result = await CreateEngine(scope.ServiceProvider, provider)
             .InvokeUiActionAsync(script, extensionId, context, cancellationToken, beforeHandler: provider.ApplyWrites);
         return WithAccessNotes(result, scope.ServiceProvider);
+    }
+
+    /// <summary>
+    /// The extension a caller with <paramref name="tenant"/> scope reaches under <paramref name="extensionId"/>: its own
+    /// organisation's, else the global one. A platform administrator (no tenant) reaches the global one, else the one
+    /// organisation's extension with that id; when several organisations use the id and there is no global one, none.
+    /// </summary>
+    private (LuaUiExtension Extension, Guid ScriptId, string? OrganizationId)? ResolveUiExtension(string? tenant, string extensionId)
+    {
+        var id = extensionId.ToLowerInvariant();
+        if (tenant != null && _uiRegistry.TryGetValue((tenant, id), out var own)) return own;
+        if (_uiRegistry.TryGetValue((null, id), out var global)) return global;
+        if (tenant != null) return null;
+        var owned = _uiRegistry.Where(kv => kv.Key.ExtensionId == id).Take(2).ToList();
+        return owned.Count == 1 ? owned[0].Value : null;
     }
 
     public async Task<IReadOnlyList<LuaExecutionResult>> EvaluateTelemetryChangeAsync(string machineId, string metric, double value, CancellationToken cancellationToken = default)
@@ -890,8 +912,10 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
             await using (var scope = _scopeFactory.CreateAsyncScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                // Oldest save first, so that within one organisation the last saved script keeps a shared id, as at runtime.
                 uiScripts = await db.LuaScripts.AsNoTracking().IgnoreQueryFilters()
                     .Where(s => s.IsActive && s.TriggerType == LuaScriptTriggerType.UiExtension)
+                    .OrderBy(s => s.UpdatedAt)
                     .ToListAsync(cancellationToken);
             }
 
@@ -931,13 +955,8 @@ public class LuaAutomationService : ILuaAutomationService, ILuaScriptOwnerRunner
 
         foreach (var ext in result.UiExtensions)
         {
-            // Extension ids are global: an organisation cannot take over an id another owner registered.
-            if (_uiRegistry.TryGetValue(ext.Id, out var taken) && taken.ScriptId != script.Id && taken.OrganizationId != script.OrganizationId)
-            {
-                _logger.LogWarning("UI extension id '{ExtensionId}' of script {Id} is already registered by another organisation's script; ignored", ext.Id, script.Id);
-                continue;
-            }
-            _uiRegistry[ext.Id] = (ext, script.Id, script.OrganizationId);
+            // Ids are per owner: another organisation's (or a global) extension with the same id is a separate entry.
+            _uiRegistry[(script.OrganizationId, ext.Id.ToLowerInvariant())] = (ext, script.Id, script.OrganizationId);
         }
     }
 

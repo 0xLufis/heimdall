@@ -208,6 +208,41 @@ public class LuaScriptTenantScopeTests
     }
 
     [Fact]
+    public async Task UiExtensionIds_ArePerOrganisation_AndATenantIdOnlyShadowsTheGlobalOneForThatTenant()
+    {
+        await using var host = NewHost();
+        static string Ui(string id, string answer) =>
+            $"ui.register_action({{ id = '{id}', title = '{answer}', target = 'machine', handler = function() return '{answer}' end }})\n";
+        host.As(null);
+        await host.Service.CreateScriptAsync(Script("global-ui", LuaScriptTriggerType.UiExtension, Ui("reset", "global")));
+        host.As("org-a");
+        await host.Service.CreateScriptAsync(Script("a-ui", LuaScriptTriggerType.UiExtension, Ui("snapshot", "a") + Ui("Reset", "a-own")));
+        host.As("org-b");
+        await host.Service.CreateScriptAsync(Script("b-ui", LuaScriptTriggerType.UiExtension, Ui("snapshot", "b")));
+
+        async Task AssertResolves(LuaAutomationService service, string? caller, string id, string expected)
+        {
+            host.As(caller);
+            Assert.Equal(expected, (await service.InvokeUiActionAsync(id))?.ReturnValue);
+            Assert.Contains(await service.GetUiExtensionsAsync(), e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase) && e.Title == expected);
+        }
+
+        // Two organisations with the same id each keep their own; a tenant id equal to a global one shadows it only for
+        // that tenant. The same after a restart, when the registry is rebuilt from the database.
+        await using var restarted = new LuaAutomationService(host.Provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<LuaAutomationService>.Instance, httpContextAccessor: host.Http);
+        foreach (var service in new[] { host.Service, restarted })
+        {
+            await AssertResolves(service, "org-a", "snapshot", "a");
+            await AssertResolves(service, "org-b", "snapshot", "b");
+            await AssertResolves(service, "org-a", "reset", "a-own");
+            await AssertResolves(service, "org-b", "reset", "global");
+            await AssertResolves(service, null, "reset", "global");
+            host.As("org-b");
+            Assert.Equal(2, (await service.GetUiExtensionsAsync()).Count);
+        }
+    }
+
+    [Fact]
     public void WriteScope_RefusesRowsOfAnotherOrganisation()
     {
         var factory = TestSupport.NewFactory("write-scope");

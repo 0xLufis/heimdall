@@ -577,7 +577,9 @@ events.trigger('overheat', { station = 'L01-CNC-01', value = 82.5 })
 UI extensions add action buttons, badges and banners to the web app without changing it ("UI is extended, never
 replaced"). A script with the trigger `UiExtension` declares them; the backend runs it **dry** to collect the
 declarations when it is saved and when the registry is first built after a start, and keeps them in memory (extension
-ids are global: an id another organisation's script registered is ignored). Clicking an action button runs
+ids are per organisation, compared without case: two organisations may use the same id, and a caller reaches its own
+organisation's extension under an id first, then the global one; a platform administrator reaches the global one, or
+the single organisation's extension when no global one has the id). Clicking an action button runs
 `POST /api/v1/lua/ui-extensions/{id}/invoke` (`MaintenanceOperations`): the backend runs the whole owning script again
 as its run-as user to rebuild the handler, with the **top level's writes recorded and dropped** (as when the script is
 registered), and then calls the handler with the request's context; only the **handler's writes are applied**. Keep
