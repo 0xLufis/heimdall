@@ -1190,5 +1190,60 @@
       "tickets": "Tickets",
       "ticketsWithCode": "Tickets with this error code"
     }
+  },
+  "monitor": {
+    "title": "Incident monitor",
+    "subtitle": "Live shopfloor display",
+    "lineStopsBadge": {
+      "one": "{count} LINE STOP",
+      "other": "{count} LINE STOPS"
+    },
+    "view": {
+      "stoppages": "Line Stops",
+      "queue": "Incident Queue",
+      "analytics": "Analytics"
+    },
+    "pause": "Pause view rotation",
+    "resume": "Resume view rotation",
+    "seconds": "{seconds}s",
+    "fullscreen": "Full screen",
+    "leaveFullscreen": "Leave full screen",
+    "activeLineStops": "Active Line Stoppages",
+    "criticalHigh": "Critical & High Priority",
+    "totalOpen": "Total Open Incidents",
+    "allClearTitle": "All Production Lines Operating Smoothly",
+    "allClearHint": "No active line stop incidents reported across manufacturing cells.",
+    "lineStop": "LINE STOP",
+    "lineAsset": "Line Asset",
+    "assignedTechnician": "Assigned Technician",
+    "unassignedFloor": "Unassigned / Floor Response",
+    "duration": "Duration: {minutes} minutes",
+    "queueTitle": "Active Incident Response Queue",
+    "activeIssues": {
+      "one": "{count} active issue",
+      "other": "{count} active issues"
+    },
+    "noDetails": "No additional details provided.",
+    "general": "General",
+    "unknownMachine": "Unknown Machine",
+    "unassigned": "Unassigned",
+    "worstMachines": "Top Downtime Production Machines (Week)",
+    "incidentsLogged": {
+      "one": "{count} total incident logged",
+      "other": "{count} total incidents logged"
+    },
+    "minutes": "{minutes} min",
+    "stoppage": "Stoppage",
+    "departments": "Department Stoppage Share",
+    "incidents": {
+      "one": "{count} incident",
+      "other": "{count} incidents"
+    },
+    "totalDowntime": "Total downtime",
+    "edge": "HEIMDALL TELEMETRY EDGE",
+    "connected": "REALTIME SIGNALR CONNECTED",
+    "rotation": "AUTO-ROTATION: {state} ({view})",
+    "on": "ON",
+    "off": "OFF"
   }
 }

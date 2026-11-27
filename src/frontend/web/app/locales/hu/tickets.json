@@ -1182,5 +1182,56 @@
       "tickets": "Hibajegyek",
       "ticketsWithCode": "Hibajegyek ezzel a hibakóddal"
     }
+  },
+  "monitor": {
+    "title": "Hibamonitor",
+    "subtitle": "Élő üzemi kijelző",
+    "lineStopsBadge": {
+      "other": "{count} SORLEÁLLÁS"
+    },
+    "view": {
+      "stoppages": "Sorleállások",
+      "queue": "Hibajegysor",
+      "analytics": "Elemzés"
+    },
+    "pause": "Nézetváltás szüneteltetése",
+    "resume": "Nézetváltás folytatása",
+    "seconds": "{seconds} mp",
+    "fullscreen": "Teljes képernyő",
+    "leaveFullscreen": "Kilépés a teljes képernyőből",
+    "activeLineStops": "Aktív sorleállások",
+    "criticalHigh": "Kritikus és magas prioritás",
+    "totalOpen": "Összes nyitott hibajegy",
+    "allClearTitle": "Minden gyártósor zavartalanul működik",
+    "allClearHint": "Egyik gyártócellában sincs bejelentett aktív sorleállás.",
+    "lineStop": "SORLEÁLLÁS",
+    "lineAsset": "Gyártósori eszköz",
+    "assignedTechnician": "Felelős karbantartó",
+    "unassignedFloor": "Nincs felelős / üzemi reagálás",
+    "duration": "Időtartam: {minutes} perc",
+    "queueTitle": "Aktív hibajegyek sora",
+    "activeIssues": {
+      "other": "{count} aktív hibajegy"
+    },
+    "noDetails": "Nincs további részlet megadva.",
+    "general": "Általános",
+    "unknownMachine": "Ismeretlen gép",
+    "unassigned": "Nincs felelős",
+    "worstMachines": "Legtöbb állásidejű gépek (hét)",
+    "incidentsLogged": {
+      "other": "összesen {count} rögzített hibajegy"
+    },
+    "minutes": "{minutes} perc",
+    "stoppage": "Leállás",
+    "departments": "Leállások részlegenként",
+    "incidents": {
+      "other": "{count} hibajegy"
+    },
+    "totalDowntime": "Összes állásidő",
+    "edge": "HEIMDALL TELEMETRIA-EDGE",
+    "connected": "VALÓS IDEJŰ SIGNALR KAPCSOLAT ÉL",
+    "rotation": "AUTOMATIKUS VÁLTÁS: {state} ({view})",
+    "on": "BE",
+    "off": "KI"
   }
 }
