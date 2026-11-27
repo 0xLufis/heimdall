@@ -453,8 +453,11 @@ public class TelemetryIngestionService : ITelemetryIngestionService
 
         // The persisted ClientPc metadata and the PlcMemoryReceived event only describe the block
         // (type, quality, size), not its values, so they follow the descriptor rather than the content.
+        // The periodic refresh is per device: SystemMetadata.AdsPlcMemory is one descriptor per PC, so a
+        // refresh per symbol rewrote the row once per symbol and interval, each time with another symbol.
         var metaChanged = previous == null || previous.MetaSignature != metaSignature;
-        var persistDue = metaChanged || now - previous!.PersistedAt >= PlcPersistInterval;
+        var devicePersistKey = PlcDevicePersistKey(machineIdentifier);
+        var persistDue = metaChanged || now - await ReadPlcDevicePersistedAtAsync(devicePersistKey) >= PlcPersistInterval;
 
         _logger.LogDebug("Processing ADS PLC memory block from {MachineId} [Symbol={Symbol}, Group=0x{Group:X}, Offset={Offset}]",
             machineIdentifier, memoryBlock.SymbolName, memoryBlock.IndexGroup, memoryBlock.IndexOffset);
@@ -523,7 +526,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 pc.SystemMetadata = JsonSerializer.Deserialize<JsonDocument>(metaObj.ToJsonString());
 
                 await db.SaveChangesAsync(cancellationToken);
-
+                await WritePlcDevicePersistedAtAsync(devicePersistKey, now);
             }
 
             // Broadcast real-time SignalR event (descriptor only, so only when the descriptor changed)
@@ -563,7 +566,6 @@ public class TelemetryIngestionService : ITelemetryIngestionService
                 ContentHash = contentHash,
                 MetaSignature = metaSignature,
                 ForwardedAt = now,
-                PersistedAt = persistDue ? now : previous!.PersistedAt,
                 StationId = stationId
             });
 
@@ -609,6 +611,37 @@ public class TelemetryIngestionService : ITelemetryIngestionService
         {
             _logger.LogWarning(ex, "Failed to read PLC memory change state; forwarding the block");
             return null;
+        }
+    }
+
+    /// <summary>Cache key of the time the PC's PLC metadata (<c>SystemMetadata.AdsPlcMemory</c>, LastOnline) was last written.</summary>
+    private static string PlcDevicePersistKey(string machineIdentifier) => "plc-memory-persisted:" + machineIdentifier;
+
+    /// <summary>When the device's PLC metadata was last written; <see cref="DateTimeOffset.MinValue"/> when unknown (write now).</summary>
+    private async Task<DateTimeOffset> ReadPlcDevicePersistedAtAsync(string key)
+    {
+        if (_cache == null) return DateTimeOffset.MinValue;
+        try
+        {
+            return await _cache.GetAsync<DateTimeOffset>(key);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to read the PLC metadata write time; writing it now");
+            return DateTimeOffset.MinValue;
+        }
+    }
+
+    private async Task WritePlcDevicePersistedAtAsync(string key, DateTimeOffset at)
+    {
+        if (_cache == null) return;
+        try
+        {
+            await _cache.SetAsync(key, at, PlcMemoryChangeGate.StateRetention);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to store the PLC metadata write time");
         }
     }
 
@@ -1070,7 +1103,7 @@ public class TelemetryIngestionService : ITelemetryIngestionService
     /// </summary>
     private static async Task<Machine?> ResolveStationAsync(AppDbContext db, ClientPc pc, AdsPlcMemoryBlock block)
     {
-        var machines = await db.Machines
+        var machines = await db.Machines.AsNoTracking()
             .Where(m => m.StationControllers.Any(sc => sc.ClientPcId == pc.Id))
             .ToListAsync();
         if (machines.Count == 0) return null;

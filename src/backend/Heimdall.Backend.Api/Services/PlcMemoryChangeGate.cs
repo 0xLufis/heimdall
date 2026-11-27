@@ -14,7 +14,6 @@ public sealed class PlcMemoryGateState
     public string ContentHash { get; set; } = string.Empty;
     public string MetaSignature { get; set; } = string.Empty;
     public DateTimeOffset ForwardedAt { get; set; }
-    public DateTimeOffset PersistedAt { get; set; }
     /// <summary>
     /// Station the block was attributed to when it was last forwarded; lets a dropped (unchanged)
     /// block still count as an arrival for that station without a DB lookup. Null when the block

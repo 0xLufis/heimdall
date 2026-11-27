@@ -431,6 +431,33 @@ public class StationTelemetryAndTenantRealtimeTests
     }
 
     [Fact]
+    public async Task PlcMetadata_IsRefreshedOncePerDevice_NotOncePerSymbol()
+    {
+        var (factory, _, pc) = await SeedStationAsync();
+        var cache = new FakeMemoryCacheService();
+        TelemetryIngestionService Create() => new(NullLogger<TelemetryIngestionService>.Instance,
+            new FakeControllerRepository(), factory, new TestHostEnvironment(), new ConfigurationBuilder().Build(), new TestHubContext(), cache, null, new RecordingFreshnessTracker());
+        static AdsPlcMemoryBlock Block(string symbol, int value) => new() { SymbolName = symbol, StructuredValue = new TelemetryValue { Int32Value = value } };
+        async Task<string?> StoredSymbol()
+        {
+            await using var db = factory.CreateDbContext();
+            var stored = await db.ClientPcs.AsNoTracking().SingleAsync(p => p.Id == pc.Id);
+            return stored.SystemMetadata!.RootElement.GetProperty("AdsPlcMemory").GetProperty("SymbolName").GetString();
+        }
+        var t0 = new DateTimeOffset(2026, 11, 9, 10, 0, 0, TimeSpan.Zero);
+
+        // A new descriptor is written at once.
+        Assert.True(await Create().ProcessPlcMemoryAsync("IPC-20", Block("MAIN.A", 1), receivedAt: t0));
+        Assert.True(await Create().ProcessPlcMemoryAsync("IPC-20", Block("MAIN.B", 1), receivedAt: t0.AddSeconds(1)));
+        Assert.Equal("MAIN.B", await StoredSymbol());
+
+        // After the 30 s interval both symbols send new values: the device's refresh is due once, not once per symbol.
+        Assert.True(await Create().ProcessPlcMemoryAsync("IPC-20", Block("MAIN.A", 2), receivedAt: t0.AddSeconds(32)));
+        Assert.True(await Create().ProcessPlcMemoryAsync("IPC-20", Block("MAIN.B", 2), receivedAt: t0.AddSeconds(33)));
+        Assert.Equal("MAIN.A", await StoredSymbol());
+    }
+
+    [Fact]
     public async Task BlockWithoutStationTelemetry_IsNotAttributedToAnyStation()
     {
         var (factory, _, _) = await SeedStationAsync();
