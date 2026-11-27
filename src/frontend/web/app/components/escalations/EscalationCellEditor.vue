@@ -9,6 +9,7 @@ import {
   type EscalationCell, type EscalationDirectory, type HandoverMode, type MatrixIssue, type TargetKind
 } from '~/utils/escalationMatrix'
 import { useAppI18n } from '~/composables/useAppI18n'
+import { localizedRoleLabel } from '~/utils/roleDisplay'
 
 /**
  * Inline editor of one matrix cell (inside the grid's popover): enabled, threshold (minutes or "2h 30m"), target
@@ -53,6 +54,7 @@ function pick(list: { id: string; name: string }[] | undefined, id: string) {
   emit('update', { target: { kind: kind.value, value: id || null, label: entry?.name ?? null } })
 }
 
+/** The stored label stays the English role name (server data); the UI shows the role in the current language. */
 function setRole(role: string) {
   emit('update', { target: { kind: 'Role', value: role || null, label: role ? roleName(role) : null } })
 }
@@ -157,7 +159,7 @@ const inputClass = 'h-8 w-full rounded-md border border-input bg-background px-2
           :aria-label="t('tickets.escalation.dialog.role')"
           data-testid="cell-target-role"
           @update:model-value="setRole($event)"
-          :options="roles.map(r => ({ id: r, label: roleName(r) }))"
+          :options="roles.map(r => ({ id: r, label: localizedRoleLabel(r) }))"
           :placeholder="t('tickets.escalation.dialog.chooseRole')"
           clearable
           empty-value=""
