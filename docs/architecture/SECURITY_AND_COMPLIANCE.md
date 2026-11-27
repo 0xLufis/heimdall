@@ -1028,7 +1028,12 @@ read `banned`, so a banned user kept the app and `/api/v1` (security review r10 
   `/sign-in/username` answer 429 with `Retry-After` and one message, whether or not the account exists, until the
   oldest failure leaves the window. A successful sign-in clears the account's count. In memory per BFF instance.
   Someone who knows an address can keep that account's password sign-in locked for 15 minutes at a time; single
-  sign-on is not counted.
+  sign-on is not counted. The account is the field the route signs in with (`email` on `/sign-in/email`, `username`
+  on `/sign-in/username`), never another field of the body. Better-Auth also accepts form bodies, which the BFF does
+  not read the account from, so a password sign-in without a JSON `Content-Type` is answered 415 before Better-Auth
+  sees it; the app only sends JSON. Each limiter tracks at most 10,000 keys and drops the least recently failing one
+  beyond that, so a client that produces failures for 10,000 other keys within the window can clear one account's
+  count; the address limit makes that cost about 330 addresses per round.
 
 ### 13.6 No account enumeration before sign-in
 

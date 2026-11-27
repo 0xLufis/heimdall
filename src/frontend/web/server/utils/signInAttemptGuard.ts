@@ -35,17 +35,28 @@ function authPath(requestPath: string): string {
   return index >= 0 ? path.slice(index + '/api/auth'.length).replace(/\/+$/, '') : path
 }
 
+/**
+ * Whether a password sign-in carries a JSON body. Better-Auth also parses form bodies, which the account key cannot be
+ * read from, so a form sign-in would skip the per-account limit; the app sends JSON only, so anything else is refused.
+ */
+export function hasJsonBody(req: Request): boolean {
+  return /^application\/([a-z0-9.+-]*\+)?json/i.test(req.headers.get('content-type') || '')
+}
+
 export function isPasswordSignIn(method: string, requestPath: string): boolean {
   return method.toUpperCase() === 'POST' && PASSWORD_SIGN_IN_PATHS.includes(authPath(requestPath))
 }
 
-/** The account key of a sign-in body: the normalised e-mail or user name; `null` without one. */
-export function signInAccountKey(body: unknown): string | null {
+/**
+ * The account key of a sign-in body: the normalised value of the field the route signs in with (`email` or
+ * `username`); `null` without one. Only that field: Better-Auth ignores the other, so a client could otherwise put a
+ * new `email` beside the victim's `username` on every attempt and never reach the account's limit.
+ */
+export function signInAccountKey(body: unknown, field: 'email' | 'username'): string | null {
   const data = body && typeof body === 'object' ? body as Record<string, unknown> : {}
-  const email = typeof data.email === 'string' ? data.email.trim().toLowerCase() : ''
-  if (email) return `email:${email.slice(0, 320)}`
-  const username = typeof data.username === 'string' ? data.username.trim().toLowerCase() : ''
-  return username ? `username:${username.slice(0, 320)}` : null
+  const raw = data[field]
+  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+  return value ? `${field}:${value.slice(0, 320)}` : null
 }
 
 export interface SignInAttempt {
@@ -78,7 +89,8 @@ export function recordSignInOutcome(attempt: SignInAttempt, status: number): voi
 }
 
 export function signInAttemptOf(event: H3Event, body: unknown): SignInAttempt {
-  return { accountKey: signInAccountKey(body), addressKey: `address:${trustedClientAddress(event) ?? 'unknown'}` }
+  const field = authPath(event.path || '') === '/sign-in/username' ? 'username' : 'email'
+  return { accountKey: signInAccountKey(body, field), addressKey: `address:${trustedClientAddress(event) ?? 'unknown'}` }
 }
 
 /**

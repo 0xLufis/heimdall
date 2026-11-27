@@ -32,12 +32,11 @@ import { resetSignInAttemptLimits, SIGN_IN_MAX_FAILURES_PER_ACCOUNT } from '~~/s
 let server: Server
 let port = 0
 
-function signIn(email: string, password: string, forwardedFor?: string) {
+function post(path: string, contentType: string, payload: string, forwardedFor?: string) {
   return new Promise<{ status: number; retryAfter?: string }>((resolve, reject) => {
-    const payload = JSON.stringify({ email, password })
     const req = request({
-      host: '127.0.0.1', port, method: 'POST', path: '/api/auth/sign-in/email',
-      headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload), ...(forwardedFor ? { 'x-forwarded-for': forwardedFor } : {}) }
+      host: '127.0.0.1', port, method: 'POST', path,
+      headers: { 'content-type': contentType, 'content-length': Buffer.byteLength(payload), ...(forwardedFor ? { 'x-forwarded-for': forwardedFor } : {}) }
     }, (res) => {
       res.resume()
       res.on('end', () => resolve({ status: res.statusCode ?? 0, retryAfter: res.headers['retry-after'] as string | undefined }))
@@ -45,6 +44,10 @@ function signIn(email: string, password: string, forwardedFor?: string) {
     req.on('error', reject)
     req.end(payload)
   })
+}
+
+function signIn(email: string, password: string, forwardedFor?: string) {
+  return post('/api/auth/sign-in/email', 'application/json', JSON.stringify({ email, password }), forwardedFor)
 }
 
 beforeAll(async () => {
@@ -90,5 +93,21 @@ describe('password sign-in limits (security review r10 B-1)', () => {
     // The same answer for an account that does not exist once its budget is spent is given by the same counter;
     // another account is not affected.
     expect((await signIn('someone.else@factory.test', 'Right-Password-1')).status).toBe(200)
+  })
+
+  it('refuses a password sign-in whose body is not JSON, which the account limit could not read', async () => {
+    const form = new URLSearchParams({ email: 'victim@factory.test', password: 'guess' }).toString()
+    expect((await post('/api/auth/sign-in/email', 'application/x-www-form-urlencoded', form)).status).toBe(415)
+    expect((await post('/api/auth/sign-in/username', 'multipart/form-data; boundary=x', '--x--')).status).toBe(415)
+    expect(seen.forwardedFor).toEqual([])
+  })
+
+  it('counts a user name sign-in against the user name, whatever e-mail the body adds', async () => {
+    for (let i = 0; i < SIGN_IN_MAX_FAILURES_PER_ACCOUNT; i++) {
+      const body = JSON.stringify({ username: 'victim', email: `decoy-${i}@factory.test`, password: `guess-${i}` })
+      expect((await post('/api/auth/sign-in/username', 'application/json', body, `10.0.${i}.1`)).status).toBe(401)
+    }
+    const body = JSON.stringify({ username: 'Victim', password: 'Right-Password-1' })
+    expect((await post('/api/auth/sign-in/username', 'application/json', body)).status).toBe(429)
   })
 })

@@ -64,7 +64,7 @@ describe('/api/auth/get-session', () => {
 
   it('rethrows failures of other auth endpoints', async () => {
     state.handler.mockImplementation(async () => { throw new Error('boom') })
-    await expect(authCatchAll(event('/api/auth/sign-in/email', 'POST'))).rejects.toThrow('boom')
+    await expect(authCatchAll(event('/api/auth/update-user', 'POST'))).rejects.toThrow('boom')
   })
 
   it('reads a 401 of the active organisation as "no organisation"', async () => {

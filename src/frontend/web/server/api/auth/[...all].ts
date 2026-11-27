@@ -1,6 +1,6 @@
 import { auth } from '../../utils/auth'
 import { defineEventHandler, toWebRequest } from 'h3'
-import { isPasswordSignIn, pinForwardedFor, recordSignInOutcome, signInAttemptOf, signInRetryAfter, SIGN_IN_LIMIT_MESSAGE } from '../../utils/signInAttemptGuard'
+import { hasJsonBody, isPasswordSignIn, pinForwardedFor, recordSignInOutcome, signInAttemptOf, signInRetryAfter, SIGN_IN_LIMIT_MESSAGE } from '../../utils/signInAttemptGuard'
 import { withoutBannedSession } from '../../utils/banState'
 
 /**
@@ -46,6 +46,12 @@ export default defineEventHandler(async (event) => {
     pinForwardedFor(event)
     let req = toWebRequest(event)
     if (isPasswordSignIn(req.method, event.path || '')) {
+      if (!hasJsonBody(req)) {
+        return new Response(JSON.stringify({ code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Sign-in takes a JSON body.' }), {
+          status: 415,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      }
       const attempt = signInAttemptOf(event, await req.clone().json().catch(() => null))
       const wait = signInRetryAfter(attempt)
       if (wait > 0) {
