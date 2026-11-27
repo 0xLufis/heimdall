@@ -26,6 +26,14 @@ using Microsoft.Extensions.Logging;
 /// The certificate comes from <c>MqttClientCertificatePem</c> or from <c>device.crt</c> next to the key (copied by hand). It
 /// is used only when it matches the key, names this device and is time-valid; otherwise the agent says why and connects as
 /// before (shared agent key) when its configuration allows that.
+/// <para>
+/// Renewal (<see cref="CreateRenewalRequest"/>): a fresh key is generated in <c>renewal-key.pem</c> and its request sent over
+/// the certificate session; the old key stays in use. When the renewed certificate arrives it matches the renewal key and is
+/// used for the next connection; only after that connection worked (<see cref="ConnectionSucceeded"/>) does the renewal key
+/// replace <c>device-key.pem</c>. The certificate of the last connection that worked is kept in <c>connected.crt</c>: if
+/// the renewed certificate cannot connect (<see cref="ConnectionFailed"/>), or the pushed certificate is unusable, the agent
+/// goes on with that one and the old key until it expires.
+/// </para>
 /// </summary>
 public sealed class MqttDeviceCertificateStore
 {
@@ -35,6 +43,7 @@ public sealed class MqttDeviceCertificateStore
     private readonly object _gate = new();
     private string? _announcedRequest;
     private string? _lastProblem;
+    private readonly System.Collections.Generic.HashSet<string> _failed = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="stateDirectory">The agent's state directory (<see cref="AgentPaths.StateDirectory"/>).</param>
     /// <param name="machineIdentifier">This device's machine identifier.</param>
@@ -55,6 +64,15 @@ public sealed class MqttDeviceCertificateStore
     /// <summary>A certificate copied here by hand (alternative to <c>MqttClientCertificatePem</c>).</summary>
     public string CertificatePath => Path.Combine(_directory, "device.crt");
 
+    /// <summary>The key of a renewal in progress (its certificate has not connected yet).</summary>
+    public string RenewalKeyPath => Path.Combine(_directory, "renewal-key.pem");
+
+    /// <summary>The signing request of a renewal in progress (public data).</summary>
+    public string RenewalRequestPath => Path.Combine(_directory, "renewal.csr");
+
+    /// <summary>The certificate of the last connection that worked (fallback while a renewed one does not).</summary>
+    public string LastConnectedPath => Path.Combine(_directory, "connected.crt");
+
     /// <summary>
     /// Creates the key and the signing request when there is no key yet (idempotent), and logs once per process where the
     /// request is and the SHA-256 fingerprint of its public key, which the operator compares with the issued certificate.
@@ -68,12 +86,7 @@ public sealed class MqttDeviceCertificateStore
             {
                 using var key = LoadOrCreateKey();
                 var machineIdentifier = _machineIdentifier();
-                var request = new CertificateRequest(new X500DistinguishedName("CN=" + Escape(machineIdentifier)), key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-                var san = new SubjectAlternativeNameBuilder();
-                san.AddUri(new Uri(CertificateIdentity.MachineUri(machineIdentifier)));
-                request.CertificateExtensions.Add(san.Build());
-                request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid(MqttDeviceCertificate.ClientAuthenticationOid) }, false));
-                var pem = request.CreateSigningRequestPem();
+                var pem = BuildRequest(key, machineIdentifier).CreateSigningRequestPem();
                 if (!File.Exists(RequestPath) || File.ReadAllText(RequestPath) != pem)
                 {
                     AtomicFile.Write(RequestPath, Encoding.ASCII.GetBytes(pem), keepPreviousAsBackup: false);
@@ -100,7 +113,9 @@ public sealed class MqttDeviceCertificateStore
 
     /// <summary>
     /// The device certificate with its private key, or null and the reason when there is none that can be used:
-    /// no key or certificate yet, a certificate for another key or another device, outside its validity.
+    /// no key or certificate yet, a certificate for another key or another device, outside its validity. A renewed
+    /// certificate is paired with the renewal key; when the configured certificate cannot be used (or failed to connect),
+    /// the certificate of the last connection that worked is used with the current key while it is valid.
     /// </summary>
     /// <param name="certificatePem">The pushed <c>MqttClientCertificatePem</c> (leaf first, chain after it), or null.</param>
     /// <param name="now">The current time.</param>
@@ -114,50 +129,26 @@ public sealed class MqttDeviceCertificateStore
             {
                 var pem = !string.IsNullOrWhiteSpace(certificatePem) ? certificatePem
                     : File.Exists(CertificatePath) ? File.ReadAllText(CertificatePath) : null;
-                if (pem == null) return null;
-                if (!File.Exists(KeyPath))
+                var primary = pem == null ? null : TryLoadCandidate(pem, now, allowRenewalKey: true, out reason);
+                if (primary != null)
                 {
-                    reason = $"a device certificate is configured but its key {KeyPath} is missing (the certificate belongs to a key that never left another installation)";
-                    return Report(reason);
-                }
-
-                var leaf = CertificateChainValidator.ParsePemBundle(pem).FirstOrDefault();
-                if (leaf == null)
-                {
-                    reason = "the device certificate is not a PEM certificate";
-                    return Report(reason);
-                }
-
-                using (leaf)
-                {
-                    using var key = RSA.Create();
-                    key.ImportFromPem(File.ReadAllText(KeyPath));
-                    using var certificateKey = leaf.GetRSAPublicKey();
-                    if (certificateKey == null || !certificateKey.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(key.ExportSubjectPublicKeyInfo()))
-                    {
-                        reason = $"the device certificate {leaf.Thumbprint} was issued for another key than {KeyPath}";
-                        return Report(reason);
-                    }
-
-                    var named = MqttDeviceCertificate.TryReadMachineIdentifier(leaf, out var identityProblem);
-                    if (named == null || !string.Equals(named, _machineIdentifier(), StringComparison.Ordinal))
-                    {
-                        reason = named == null ? $"the device certificate {leaf.Thumbprint} is no device certificate: {identityProblem}"
-                            : $"the device certificate {leaf.Thumbprint} names device '{named}', not this one ('{_machineIdentifier()}')";
-                        return Report(reason);
-                    }
-
-                    if (now < leaf.NotBefore || now > leaf.NotAfter)
-                    {
-                        reason = $"the device certificate {leaf.Thumbprint} is valid from {leaf.NotBefore:u} to {leaf.NotAfter:u}";
-                        return Report(reason);
-                    }
-
-                    using var withKey = leaf.CopyWithPrivateKey(key);
                     _lastProblem = null;
-                    // Schannel (Windows) cannot use an ephemeral key for client authentication; a PKCS#12 round trip gives it one.
-                    return X509CertificateLoader.LoadPkcs12(withKey.Export(X509ContentType.Pkcs12), null);
+                    return primary;
                 }
+
+                if (File.Exists(LastConnectedPath))
+                {
+                    var fallback = TryLoadCandidate(File.ReadAllText(LastConnectedPath), now, allowRenewalKey: false, out var fallbackProblem);
+                    if (fallback != null)
+                    {
+                        if (reason != null) Report($"{reason}; the agent goes on with the certificate of its last connection ({fallback.Thumbprint})");
+                        reason = null;
+                        return fallback;
+                    }
+                    if (pem == null) reason = fallbackProblem;
+                }
+
+                return reason == null ? null : Report(reason);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or ArgumentException)
             {
@@ -165,6 +156,213 @@ public sealed class MqttDeviceCertificateStore
                 return Report(reason);
             }
         }
+    }
+
+    private X509Certificate2? TryLoadCandidate(string pem, DateTime now, bool allowRenewalKey, out string? reason)
+    {
+        reason = null;
+        if (!File.Exists(KeyPath) && !(allowRenewalKey && File.Exists(RenewalKeyPath)))
+        {
+            reason = $"a device certificate is configured but its key {KeyPath} is missing (the certificate belongs to a key that never left another installation)";
+            return null;
+        }
+
+        var leaf = CertificateChainValidator.ParsePemBundle(pem).FirstOrDefault();
+        if (leaf == null)
+        {
+            reason = "the device certificate is not a PEM certificate";
+            return null;
+        }
+
+        using (leaf)
+        {
+            if (_failed.Contains(leaf.Thumbprint))
+            {
+                reason = $"the renewed device certificate {leaf.Thumbprint} could not connect";
+                return null;
+            }
+
+            using var certificateKey = leaf.GetRSAPublicKey();
+            var publicKey = certificateKey?.ExportSubjectPublicKeyInfo();
+            RSA? key = null;
+            foreach (var path in allowRenewalKey ? new[] { RenewalKeyPath, KeyPath } : new[] { KeyPath })
+            {
+                if (publicKey == null || !File.Exists(path)) continue;
+                var candidate = RSA.Create();
+                candidate.ImportFromPem(File.ReadAllText(path));
+                if (candidate.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(publicKey))
+                {
+                    key = candidate;
+                    break;
+                }
+                candidate.Dispose();
+            }
+
+            using (key)
+            {
+                if (key == null)
+                {
+                    reason = $"the device certificate {leaf.Thumbprint} was issued for another key than {KeyPath}";
+                    return null;
+                }
+
+                var named = MqttDeviceCertificate.TryReadMachineIdentifier(leaf, out var identityProblem);
+                if (named == null || !string.Equals(named, _machineIdentifier(), StringComparison.Ordinal))
+                {
+                    reason = named == null ? $"the device certificate {leaf.Thumbprint} is no device certificate: {identityProblem}"
+                        : $"the device certificate {leaf.Thumbprint} names device '{named}', not this one ('{_machineIdentifier()}')";
+                    return null;
+                }
+
+                if (now < leaf.NotBefore || now > leaf.NotAfter)
+                {
+                    reason = $"the device certificate {leaf.Thumbprint} is valid from {leaf.NotBefore:u} to {leaf.NotAfter:u}";
+                    return null;
+                }
+
+                using var withKey = leaf.CopyWithPrivateKey(key);
+                // Schannel (Windows) cannot use an ephemeral key for client authentication; a PKCS#12 round trip gives it one.
+                return X509CertificateLoader.LoadPkcs12(withKey.Export(X509ContentType.Pkcs12), null);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The signing request of a renewal: a fresh key in <see cref="RenewalKeyPath"/> (created once per renewal, kept until
+    /// its certificate has connected) and a request naming this device. The current key stays in use meanwhile. Null when
+    /// it cannot be written (logged).
+    /// </summary>
+    public string? CreateRenewalRequest()
+    {
+        lock (_gate)
+        {
+            try
+            {
+                RSA? key = null;
+                if (File.Exists(RenewalKeyPath))
+                {
+                    key = RSA.Create();
+                    key.ImportFromPem(File.ReadAllText(RenewalKeyPath));
+                    // A promotion interrupted between writing the key and deleting the renewal key: start a fresh one.
+                    if (File.Exists(KeyPath) && SamePublicKey(key, File.ReadAllText(KeyPath)))
+                    {
+                        key.Dispose();
+                        key = null;
+                    }
+                }
+                if (key == null)
+                {
+                    key = RSA.Create(2048);
+                    Directory.CreateDirectory(_directory);
+                    RestrictedFile.Write(RenewalKeyPath, Encoding.ASCII.GetBytes(key.ExportPkcs8PrivateKeyPem()));
+                    _logger.LogInformation("MQTT device certificate renewal: new key generated in {Path} (public key SHA-256 {Fingerprint})", RenewalKeyPath, Fingerprint(key));
+                }
+
+                using (key)
+                {
+                    var pem = BuildRequest(key, _machineIdentifier()).CreateSigningRequestPem();
+                    AtomicFile.Write(RenewalRequestPath, Encoding.ASCII.GetBytes(pem), keepPreviousAsBackup: false);
+                    return pem;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+            {
+                _logger.LogWarning("Cannot prepare the MQTT device certificate renewal in {Directory}: {Error}", _directory, ex.Message);
+                return null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A connection with <paramref name="certificate"/> worked: it becomes the fallback (<see cref="LastConnectedPath"/>),
+    /// and when it is the renewed certificate its key replaces the old one, which is deleted.
+    /// </summary>
+    public void ConnectionSucceeded(X509Certificate2 certificate)
+    {
+        ArgumentNullException.ThrowIfNull(certificate);
+        lock (_gate)
+        {
+            try
+            {
+                var leafPem = certificate.ExportCertificatePem() + "\n";
+                if (!File.Exists(LastConnectedPath) || File.ReadAllText(LastConnectedPath) != leafPem)
+                {
+                    AtomicFile.Write(LastConnectedPath, Encoding.ASCII.GetBytes(leafPem), keepPreviousAsBackup: false);
+                }
+
+                if (File.Exists(RenewalKeyPath))
+                {
+                    var renewalKeyPem = File.ReadAllText(RenewalKeyPath);
+                    using var certificateKey = certificate.GetRSAPublicKey();
+                    using var renewalKey = RSA.Create();
+                    renewalKey.ImportFromPem(renewalKeyPem);
+                    if (certificateKey != null && certificateKey.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(renewalKey.ExportSubjectPublicKeyInfo()))
+                    {
+                        RestrictedFile.Write(KeyPath, Encoding.ASCII.GetBytes(renewalKeyPem));
+                        File.Delete(RenewalKeyPath);
+                        AtomicFile.TryDelete(RenewalRequestPath);
+                        _logger.LogInformation("MQTT device certificate renewed: connected with {Thumbprint} (valid until {NotAfter:u}); its key replaced the previous one in {KeyPath}",
+                            certificate.Thumbprint, certificate.NotAfter.ToUniversalTime(), KeyPath);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+            {
+                _logger.LogWarning("Cannot record the MQTT device certificate that connected in {Directory}: {Error}", _directory, ex.Message);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A connection with <paramref name="certificate"/> failed. A renewed certificate (paired with the renewal key) is not
+    /// tried again by this process: the next connection uses the last one that worked, and the next renewal request
+    /// brings another certificate. A failure of any other certificate changes nothing (the network may be down).
+    /// </summary>
+    public void ConnectionFailed(X509Certificate2 certificate)
+    {
+        ArgumentNullException.ThrowIfNull(certificate);
+        lock (_gate)
+        {
+            try
+            {
+                if (!File.Exists(RenewalKeyPath) || !SamePublicKey(certificate, File.ReadAllText(RenewalKeyPath))) return;
+                if (!File.Exists(LastConnectedPath)) return; // nothing to fall back to: keep trying the renewed one
+                if (_failed.Add(certificate.Thumbprint))
+                {
+                    _logger.LogWarning("The renewed MQTT device certificate {Thumbprint} could not connect; going on with the previous certificate", certificate.Thumbprint);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+            {
+                _logger.LogDebug(ex, "Could not compare the failed MQTT device certificate with the renewal key");
+            }
+        }
+    }
+
+    private static bool SamePublicKey(X509Certificate2 certificate, string keyPem)
+    {
+        using var certificateKey = certificate.GetRSAPublicKey();
+        if (certificateKey == null) return false;
+        using var key = RSA.Create();
+        key.ImportFromPem(keyPem);
+        return certificateKey.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(key.ExportSubjectPublicKeyInfo());
+    }
+
+    private static bool SamePublicKey(RSA key, string otherPem)
+    {
+        using var other = RSA.Create();
+        other.ImportFromPem(otherPem);
+        return key.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(other.ExportSubjectPublicKeyInfo());
+    }
+
+    private static CertificateRequest BuildRequest(RSA key, string machineIdentifier)
+    {
+        var request = new CertificateRequest(new X500DistinguishedName("CN=" + Escape(machineIdentifier)), key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var san = new SubjectAlternativeNameBuilder();
+        san.AddUri(new Uri(CertificateIdentity.MachineUri(machineIdentifier)));
+        request.CertificateExtensions.Add(san.Build());
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid(MqttDeviceCertificate.ClientAuthenticationOid) }, false));
+        return request;
     }
 
     private X509Certificate2? Report(string reason)

@@ -46,6 +46,15 @@ public class MqttAgentClient : IMqttAgentClient
     private readonly MqttDeviceCertificateStore? _deviceCertificates;
     private volatile bool _connectedWithCertificate;
     private string? _checkedCertificatePem;
+    private readonly TimeProvider _clock;
+    private string? _connectedThumbprint;
+    private DateTimeOffset _connectedNotBefore;
+    private DateTimeOffset _connectedNotAfter;
+    private DateTimeOffset _nextRenewalAttempt = DateTimeOffset.MinValue;
+    private int _renewalAttempts;
+
+    /// <summary>Environment variable (dev builds only) that makes the device certificate due for renewal at once.</summary>
+    public const string DevRenewNowVariable = "HEIMDALL_DEV_MQTT_RENEW_NOW";
 
     /// <summary>Whether the current connection authenticated with a client certificate (no shared key is sent then).</summary>
     public bool ConnectedWithCertificate => IsConnected && _connectedWithCertificate;
@@ -53,15 +62,18 @@ public class MqttAgentClient : IMqttAgentClient
     /// <param name="environment">Reads environment variables (tests pass their own; default: the process environment).</param>
     /// <param name="identity">The device identity the connection is bound to (user name <c>heimdall_agent:{machineIdentifier}</c>).</param>
     /// <param name="deviceCertificates">The agent's own MQTT device certificate (key generated on this host); null: none.</param>
+    /// <param name="clock">Time for the renewal schedule (tests pass their own).</param>
     public MqttAgentClient(
         ILogger<MqttAgentClient> logger,
         IConfigurationService configService,
         RepeatedFailureLog? connectFailures = null,
         Func<string, string?>? environment = null,
         Heimdall.Agent.Daemon.Infrastructure.Identity.IMachineIdentity? identity = null,
-        MqttDeviceCertificateStore? deviceCertificates = null)
+        MqttDeviceCertificateStore? deviceCertificates = null,
+        TimeProvider? clock = null)
     {
         _deviceCertificates = deviceCertificates;
+        _clock = clock ?? TimeProvider.System;
         _logger = logger;
         _configService = configService;
         _connectFailures = connectFailures ?? new RepeatedFailureLog();
@@ -145,9 +157,14 @@ public class MqttAgentClient : IMqttAgentClient
 
     public async Task<bool> EnsureConnectedAsync(CancellationToken cancellationToken = default)
     {
-        if (IsConnected && !await SwitchToCertificateIfAvailableAsync(cancellationToken)) return true;
+        if (IsConnected && !await SwitchToCertificateIfAvailableAsync(cancellationToken))
+        {
+            await RequestRenewalIfDueAsync(cancellationToken);
+            return true;
+        }
 
         await _connectionLock.WaitAsync(cancellationToken);
+        X509Certificate2? deviceCertificate = null;
         try
         {
             if (IsConnected) return true;
@@ -172,8 +189,8 @@ public class MqttAgentClient : IMqttAgentClient
             {
                 // The device certificate issued for this host's own key (security review r10 C-1). Without one the agent prepares
                 // its signing request and connects with the shared key, which its AuthType allows.
-                var device = _deviceCertificates.TryLoad(config.MqttClientCertificatePem, DateTime.Now, out _);
-                if (device != null) certificates.Add(device);
+                deviceCertificate = _deviceCertificates.TryLoad(config.MqttClientCertificatePem, DateTime.Now, out _);
+                if (deviceCertificate != null) certificates.Add(deviceCertificate);
                 else _deviceCertificates.EnsureRequest();
             }
 
@@ -231,6 +248,7 @@ public class MqttAgentClient : IMqttAgentClient
             if (connectResult.ResultCode == MqttClientConnectResultCode.Success)
             {
                 _connectedWithCertificate = withCertificate;
+                if (deviceCertificate != null) RecordCertificateConnection(deviceCertificate);
                 int failedAttempts = _connectFailures.Succeed(out var outage);
                 if (failedAttempts > 0)
                 {
@@ -252,11 +270,14 @@ public class MqttAgentClient : IMqttAgentClient
                 return true;
             }
 
+            if (deviceCertificate != null) _deviceCertificates!.ConnectionFailed(deviceCertificate);
             LogConnectFailure(host, port, $"broker refused the connection: {connectResult.ResultCode}", null);
             return false;
         }
         catch (Exception ex)
         {
+            if (deviceCertificate != null && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
+                _deviceCertificates!.ConnectionFailed(deviceCertificate);
             if (ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
             {
                 _logger.LogDebug("MQTT connection attempt cancelled.");
@@ -275,21 +296,91 @@ public class MqttAgentClient : IMqttAgentClient
 
     /// <summary>
     /// A shared-key connection gives way to the device certificate as soon as one arrives (pushed
-    /// <c>MqttClientCertificatePem</c>): the connection is closed so that the next connect uses the certificate, without a
-    /// restart. Checked when the pushed value changes. True when it disconnected.
+    /// <c>MqttClientCertificatePem</c>), and a certificate connection to a renewed certificate: the connection is closed so
+    /// that the next connect uses it, without a restart. Checked when the pushed value changes. True when it disconnected.
     /// </summary>
     private async Task<bool> SwitchToCertificateIfAvailableAsync(CancellationToken cancellationToken)
     {
-        if (_connectedWithCertificate || _deviceCertificates == null || MqttClientCertificate.IsRequired(_configService.Config)) return false;
+        if (_deviceCertificates == null || MqttClientCertificate.IsRequired(_configService.Config)) return false;
         var pushed = _configService.Config.MqttClientCertificatePem;
         if (string.IsNullOrWhiteSpace(pushed) || string.Equals(pushed, _checkedCertificatePem, StringComparison.Ordinal)) return false;
         _checkedCertificatePem = pushed;
         using var certificate = _deviceCertificates.TryLoad(pushed, DateTime.Now, out _);
         if (certificate == null) return false;
+        if (_connectedWithCertificate && string.Equals(certificate.Thumbprint, _connectedThumbprint, StringComparison.OrdinalIgnoreCase)) return false;
 
-        _logger.LogInformation("MQTT device certificate {Thumbprint} received: reconnecting with it instead of the shared agent key", certificate.Thumbprint);
+        if (_connectedWithCertificate)
+            _logger.LogInformation("Renewed MQTT device certificate {Thumbprint} received: reconnecting with it (was {Previous})", certificate.Thumbprint, _connectedThumbprint);
+        else
+            _logger.LogInformation("MQTT device certificate {Thumbprint} received: reconnecting with it instead of the shared agent key", certificate.Thumbprint);
         await DisconnectGracefullyAsync(cancellationToken);
         return true;
+    }
+
+    /// <summary>A connection with the device certificate worked: remember its validity for the renewal and tell the store.</summary>
+    private void RecordCertificateConnection(X509Certificate2 certificate)
+    {
+        if (!string.Equals(certificate.Thumbprint, _connectedThumbprint, StringComparison.OrdinalIgnoreCase))
+        {
+            _renewalAttempts = 0;
+            _nextRenewalAttempt = DateTimeOffset.MinValue;
+        }
+        _connectedThumbprint = certificate.Thumbprint;
+        _connectedNotBefore = new DateTimeOffset(certificate.NotBefore.ToUniversalTime());
+        _connectedNotAfter = new DateTimeOffset(certificate.NotAfter.ToUniversalTime());
+        _checkedCertificatePem = _configService.Config.MqttClientCertificatePem;
+        _deviceCertificates?.ConnectionSucceeded(certificate);
+    }
+
+    /// <summary>
+    /// Asks the backend to renew the device certificate once it is due (<see cref="MqttDeviceCertificateRenewalSchedule"/>):
+    /// a request for a fresh key, published on the device's renewal topic over the certificate session (never over the
+    /// shared key). The certificate comes back as a signed configuration update; the agent then reconnects with it.
+    /// </summary>
+    private async Task RequestRenewalIfDueAsync(CancellationToken cancellationToken)
+    {
+        if (_deviceCertificates == null || !_connectedWithCertificate || _connectedThumbprint == null || _client == null) return;
+        if (_identity is not { MachineIdentifier.Length: > 0 } identity) return;
+        var now = _clock.GetUtcNow();
+        if (now < _nextRenewalAttempt) return;
+
+        var due = MqttDeviceCertificateRenewalSchedule.DueAt(_connectedNotBefore, _connectedNotAfter, identity.MachineIdentifier);
+#if HEIMDALL_DEV
+        // Dev builds only (not shipped): exercise the renewal without waiting months.
+        var renewNow = _environment(DevRenewNowVariable)?.Trim();
+        if (renewNow is "1" || string.Equals(renewNow, "true", StringComparison.OrdinalIgnoreCase)) due = now;
+#endif
+        if (now < due)
+        {
+            _nextRenewalAttempt = due < now + TimeSpan.FromHours(1) ? due : now + TimeSpan.FromHours(1);
+            return;
+        }
+
+        _renewalAttempts++;
+        var retryIn = MqttDeviceCertificateRenewalSchedule.RetryDelay(_renewalAttempts);
+        _nextRenewalAttempt = now + retryIn;
+        var request = _deviceCertificates.CreateRenewalRequest();
+        if (request == null) return;
+
+        await _publishLock.WaitAsync(cancellationToken);
+        try
+        {
+            var result = await _client.PublishAsync(new MqttApplicationMessageBuilder()
+                .WithTopic(MqttTopics.CertificateRenewal(identity.MachineIdentifier))
+                .WithPayload(System.Text.Encoding.UTF8.GetBytes(request))
+                .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+                .Build(), cancellationToken);
+            _logger.LogInformation("MQTT device certificate {Thumbprint} (valid until {NotAfter:u}) is due for renewal: request {Attempt} sent ({Result}); asking again in {Minutes:0} min unless the renewed certificate arrives",
+                _connectedThumbprint, _connectedNotAfter, _renewalAttempts, result.ReasonCode, retryIn.TotalMinutes);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning("Could not send the MQTT device certificate renewal request ({Error}); asking again in {Minutes:0} min", ex.Message, retryIn.TotalMinutes);
+        }
+        finally
+        {
+            _publishLock.Release();
+        }
     }
 
     /// <summary>

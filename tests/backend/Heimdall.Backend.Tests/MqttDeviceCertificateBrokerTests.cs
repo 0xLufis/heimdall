@@ -484,6 +484,160 @@ public class MqttDeviceCertificateBrokerTests
         }
     }
 
+    private sealed class DebugLog<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        public ConcurrentQueue<string> Lines { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Enqueue($"{logLevel}: {formatter(state, exception)} {exception}");
+    }
+
+    private sealed class RenewingAgent : IAsyncDisposable
+    {
+        public required MqttAgentClient Client { get; init; }
+        public required MqttDeviceCertificateStore Store { get; init; }
+        public required ConfigurationService Config { get; init; }
+        public required ManualClock Clock { get; init; }
+        public required string State { get; init; }
+        public required string FirstThumbprint { get; init; }
+
+        public async ValueTask DisposeAsync()
+        {
+            await Client.DisposeAsync();
+            if (Directory.Exists(State)) Directory.Delete(State, recursive: true);
+        }
+    }
+
+    /// <summary>An agent with an enrolled device certificate (key from its own store), connected on the TLS listener.</summary>
+    private static async Task<RenewingAgent> EnrolledAgentAsync(Fixture fixture, string machineIdentifier, Guid clientPcId)
+    {
+        string state = Path.Combine(Path.GetTempPath(), "heimdall_mqtt_renew_" + Guid.NewGuid().ToString("N"));
+        var log = new DebugLog<MqttAgentClient>();
+        var store = new MqttDeviceCertificateStore(state, () => machineIdentifier, log);
+        var issued = await fixture.Pki.IssueAsync(new IssueCertificateRequest { Kind = "computer", MachineIdentifier = machineIdentifier, ClientPcId = clientPcId, CsrPem = store.EnsureRequest() }, "test");
+        var config = new ConfigurationService(NullLogger<ConfigurationService>.Instance, new AgentConfig
+        {
+            AuthType = "NoAuth",
+            TrustedCaCertificatesPem = await fixture.Pki.GetTrustBundlePemAsync(),
+            MqttClientCertificatePem = issued.CertificatePem.TrimEnd() + "\n" + issued.IssuerPem
+        });
+        var environment = new Dictionary<string, string?>
+        {
+            ["MQTT_BROKER_HOST"] = "localhost",
+            ["MQTT_BROKER_PORT"] = fixture.Broker.Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["MQTT_TLS_PORT"] = fixture.Broker.TlsPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+        using var leaf = X509Certificate2.CreateFromPem(issued.CertificatePem);
+        // Two days before expiry: inside the renewal window.
+        var clock = new ManualClock(new DateTimeOffset(leaf.NotAfter.ToUniversalTime()).AddDays(-2));
+        var client = new MqttAgentClient(log, config, environment: k => environment.GetValueOrDefault(k),
+            identity: new FixedIdentity(machineIdentifier), deviceCertificates: store, clock: clock);
+        Assert.True(await client.PublishRawAsync(MqttTopics.SystemInfo(machineIdentifier), [1]), string.Join("\n", log.Lines));
+        Assert.True(client.ConnectedWithCertificate);
+        return new RenewingAgent { Client = client, Store = store, Config = config, Clock = clock, State = state, FirstThumbprint = leaf.Thumbprint };
+    }
+
+    private static async Task<QueuedAgentCommand> RenewalCommandAsync(Fixture fixture, Guid clientPcId)
+    {
+        QueuedAgentCommand? command = null;
+        Assert.True(await EventuallyAsync(() =>
+        {
+            using var db = fixture.Db.CreateDbContext();
+            command = db.QueuedAgentCommands.FirstOrDefault(c => c.ClientPcId == clientPcId);
+            return command != null;
+        }, 10_000));
+        return command!;
+    }
+
+    private static string PublicKeyOf(string keyPath)
+    {
+        using var key = RSA.Create();
+        key.ImportFromPem(File.ReadAllText(keyPath));
+        return Convert.ToHexString(key.ExportSubjectPublicKeyInfo());
+    }
+
+    [Fact]
+    public async Task Agent_RenewsItsCertificate_WithAFreshKey_AndSwitchesToIt_KeepingTheOldKeyUntilTheNewConnectionWorked()
+    {
+        await using var fixture = await StartAsync();
+        var pc = await AddPcAsync(fixture, "HW-AGENT-RENEW");
+        await using var agent = await EnrolledAgentAsync(fixture, "HW-AGENT-RENEW", pc.Id);
+        var oldKey = PublicKeyOf(agent.Store.KeyPath);
+
+        // The next publish finds the certificate due and sends a request for a fresh key over the certificate session.
+        Assert.True(await agent.Client.PublishRawAsync(MqttTopics.SystemInfo("HW-AGENT-RENEW"), [1]));
+        var command = await RenewalCommandAsync(fixture, pc.Id);
+        Assert.True(File.Exists(agent.Store.RenewalKeyPath));
+        Assert.Equal(oldKey, PublicKeyOf(agent.Store.KeyPath));
+        Assert.NotEqual(oldKey, PublicKeyOf(agent.Store.RenewalKeyPath));
+
+        // The renewed certificate arrives as a signed configuration update; the next publish reconnects with it.
+        Assert.True(agent.Config.ApplyAuthenticatedConfigUpdate(command.Payload, out var problem), problem);
+        Assert.True(await agent.Client.PublishRawAsync(MqttTopics.SystemInfo("HW-AGENT-RENEW"), [1]));
+        Assert.True(agent.Client.ConnectedWithCertificate);
+
+        await using var db = fixture.Db.CreateDbContext();
+        var pin = await db.MqttDevicePins.SingleAsync(p => p.MachineIdentifier == "HW-AGENT-RENEW");
+        Assert.NotEqual(agent.FirstThumbprint, pin.CertificateThumbprint);
+        // Only now the renewal key replaced the old key; the old certificate stays valid until it expires.
+        Assert.False(File.Exists(agent.Store.RenewalKeyPath));
+        var renewed = X509Certificate2.CreateFromPem(await File.ReadAllTextAsync(agent.Store.LastConnectedPath));
+        using (renewed)
+        {
+            Assert.Equal(pin.CertificateThumbprint, renewed.Thumbprint);
+            using var renewedKey = renewed.GetRSAPublicKey()!;
+            Assert.Equal(Convert.ToHexString(renewedKey.ExportSubjectPublicKeyInfo()), PublicKeyOf(agent.Store.KeyPath));
+        }
+        Assert.Equal("Active", (await db.ClientCertificates.SingleAsync(c => c.Thumbprint == agent.FirstThumbprint)).Status);
+    }
+
+    [Fact]
+    public async Task Agent_GoesOnWithThePreviousCertificate_WhenTheRenewedOneCannotConnect()
+    {
+        await using var fixture = await StartAsync();
+        var pc = await AddPcAsync(fixture, "HW-AGENT-FALLBACK");
+        await using var agent = await EnrolledAgentAsync(fixture, "HW-AGENT-FALLBACK", pc.Id);
+        var oldKey = PublicKeyOf(agent.Store.KeyPath);
+
+        Assert.True(await agent.Client.PublishRawAsync(MqttTopics.SystemInfo("HW-AGENT-FALLBACK"), [1]));
+        var command = await RenewalCommandAsync(fixture, pc.Id);
+        await using (var db = fixture.Db.CreateDbContext())
+        {
+            // The renewed certificate is revoked before the agent uses it.
+            foreach (var row in await db.ClientCertificates.Where(c => c.ClientPcId == pc.Id && c.Thumbprint != agent.FirstThumbprint).ToListAsync()) row.Status = "Revoked";
+            await db.SaveChangesAsync();
+        }
+        Assert.True(agent.Config.ApplyAuthenticatedConfigUpdate(command.Payload, out var problem), problem);
+
+        // The switch to the renewed certificate is refused by the broker ...
+        Assert.False(await agent.Client.PublishRawAsync(MqttTopics.SystemInfo("HW-AGENT-FALLBACK"), [1]));
+        // ... and the next attempt goes on with the previous certificate and the old key.
+        Assert.True(await agent.Client.PublishRawAsync(MqttTopics.SystemInfo("HW-AGENT-FALLBACK"), [1]));
+        Assert.True(agent.Client.ConnectedWithCertificate);
+        await using var check = fixture.Db.CreateDbContext();
+        Assert.Equal(agent.FirstThumbprint, (await check.MqttDevicePins.SingleAsync(p => p.MachineIdentifier == "HW-AGENT-FALLBACK")).CertificateThumbprint);
+        Assert.Equal(oldKey, PublicKeyOf(agent.Store.KeyPath));
+        Assert.True(File.Exists(agent.Store.RenewalKeyPath));
+    }
+
+    [Fact]
+    public void RenewalSchedule_OpensAThirdOfTheLifetimeBeforeExpiry_AtMost30Days_SpreadPerDevice()
+    {
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var year = MqttDeviceCertificateRenewalSchedule.DueAt(start, start.AddDays(365), "HW-1");
+        Assert.InRange((start.AddDays(365) - year).TotalDays, 30, 33);
+        var month = MqttDeviceCertificateRenewalSchedule.DueAt(start, start.AddDays(30), "HW-1");
+        Assert.InRange((start.AddDays(30) - month).TotalDays, 10, 11);
+        Assert.Equal(year, MqttDeviceCertificateRenewalSchedule.DueAt(start, start.AddDays(365), "HW-1"));
+        Assert.NotEqual(year, MqttDeviceCertificateRenewalSchedule.DueAt(start, start.AddDays(365), "HW-2"));
+
+        Assert.Equal(TimeSpan.FromMinutes(15), MqttDeviceCertificateRenewalSchedule.RetryDelay(1, jitter: 0.5));
+        Assert.Equal(TimeSpan.FromMinutes(30), MqttDeviceCertificateRenewalSchedule.RetryDelay(2, jitter: 0.5));
+        Assert.Equal(TimeSpan.FromHours(12), MqttDeviceCertificateRenewalSchedule.RetryDelay(40, jitter: 0.5));
+        Assert.Equal(TimeSpan.FromMinutes(12), MqttDeviceCertificateRenewalSchedule.RetryDelay(1, jitter: 0));
+    }
+
     [Fact]
     public async Task AgentStore_RefusesACertificateForAnotherKeyOrDevice()
     {
