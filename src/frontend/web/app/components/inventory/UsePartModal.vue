@@ -23,6 +23,10 @@ import { Label } from '@/components/ui/label'
 import type { InventoryPart, PartUsageCostCenter } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import { asFetchError } from '~/utils/fetchError'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 const props = defineProps<{
   open: boolean
@@ -106,6 +110,9 @@ watch(
   { immediate: true }
 )
 
+const machineOptions = computed(() => indexedFields.value.machines.map(m => ({ id: m.id, label: m.name })))
+const lineOptions = computed(() => productionLines.value.map(line => ({ id: line, label: line })))
+
 const hasCostCenter = computed(() => {
   return Boolean(
     (form.value.prodLine && form.value.prodLine.trim().length > 0) ||
@@ -132,17 +139,17 @@ const handleSubmit = async () => {
   if (!props.part) return
 
   if (isSerializeOnUse.value && !hasMachineOrJustification.value) {
-    errorMessage.value = 'Mandatory linkage required: select an installed machine OR provide a documented text justification.'
+    errorMessage.value = t('inventory.usePart.errLinkage')
     return
   }
 
   if (!hasCostCenter.value) {
-    errorMessage.value = 'Mandatory cost center tagging required: provide at least one of Production Line, Project, or Department.'
+    errorMessage.value = t('inventory.usePart.errCostCenter')
     return
   }
 
   if (!isSerializeOnUse.value && props.part.trackingType === 'bulk' && form.value.quantity > props.part.quantity) {
-    errorMessage.value = `Cannot use ${form.value.quantity} items. Stock has only ${props.part.quantity} units available.`
+    errorMessage.value = t('inventory.usePart.errQuantity', { requested: form.value.quantity, count: props.part.quantity })
     return
   }
 
@@ -174,7 +181,7 @@ const handleSubmit = async () => {
     // with the input, so no success is shown here before the answer.
   } catch (caught) {
     const err = asFetchError(caught)
-    errorMessage.value = err.message || 'Failed to use part.'
+    errorMessage.value = err.message || t('inventory.usePart.failed')
   } finally {
     isSubmitting.value = false
   }
@@ -183,7 +190,7 @@ const handleSubmit = async () => {
 
 <template>
   <!-- A real dialog sheet (r9 A5): Escape and the overlay close it, focus stays inside and returns to the opener. -->
-  <Sheet :open="open" @update:open="(value: boolean) => emit('update:open', value)">
+  <Sheet :open="open" @update:open="emit('update:open', $event)">
     <SheetContent side="right" hide-close :aria-describedby="undefined" class="w-full sm:max-w-lg p-0 gap-0 bg-card flex flex-col" data-testid="UsePartModal-sheet">
       <!-- Header -->
       <div class="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/30">
@@ -191,15 +198,16 @@ const handleSubmit = async () => {
           <Send class="size-5 shrink-0 text-amber-500" />
           <div>
             <SheetTitle class="text-base font-semibold text-foreground">
-              {{ isSerializeOnUse ? 'Serialize on Use (Dynamic Conversion)' : 'Use Part / Consume from Stock' }}
+              {{ isSerializeOnUse ? t('inventory.usePart.titleSerialize') : t('inventory.usePart.title') }}
             </SheetTitle>
             <p class="text-xs text-muted-foreground mt-0.5">
-              Requires mandatory cost center tagging and machine linkage validation
+              {{ t('inventory.usePart.subtitle') }}
             </p>
           </div>
         </div>
         <button
           type="button"
+          :aria-label="t('common.actions.close')"
           @click="emit('update:open', false)"
           class="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
         >
@@ -216,9 +224,9 @@ const handleSubmit = async () => {
         <div class="flex items-center gap-2">
           <span class="px-2 py-0.5 rounded text-xs font-semibold"
                 :class="part.trackingType === 'serialized' ? 'bg-teal-500/15 text-teal-600 dark:text-teal-400' : 'bg-muted text-muted-foreground'">
-            {{ part.trackingType }}
+            {{ tEnum('inventory.tracking', part.trackingType) }}
           </span>
-          <span class="font-mono text-muted-foreground">Avail: {{ part.quantity }}</span>
+          <span class="font-mono text-muted-foreground">{{ t('inventory.usePart.avail', { count: part.quantity }) }}</span>
         </div>
       </div>
 
@@ -232,7 +240,7 @@ const handleSubmit = async () => {
 
         <div v-if="showSuccess" class="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-2">
           <CheckCircle2 class="size-4 shrink-0" />
-          <span>Part successfully allocated and cost center recorded!</span>
+          <span>{{ t('inventory.usePart.success') }}</span>
         </div>
 
         <!-- Mode Toggle for Bulk Items: Standard vs Serialize On Use -->
@@ -240,8 +248,8 @@ const handleSubmit = async () => {
           <div class="flex items-center gap-2.5">
             <Cpu class="size-4 text-primary" />
             <div>
-              <div class="text-xs font-semibold text-foreground">Serialize on Use</div>
-              <div class="text-2xs text-muted-foreground">Convert 1 bulk unit into a discrete machine-linked asset</div>
+              <div class="text-xs font-semibold text-foreground">{{ t('inventory.usePart.serializeOnUse') }}</div>
+              <div class="text-2xs text-muted-foreground">{{ t('inventory.usePart.serializeHint') }}</div>
             </div>
           </div>
           <button
@@ -250,7 +258,7 @@ const handleSubmit = async () => {
             class="px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer"
             :class="isSerializeOnUse ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground hover:bg-secondary/80'"
           >
-            {{ isSerializeOnUse ? 'Active' : 'Enable' }}
+            {{ isSerializeOnUse ? t('inventory.usePart.active') : t('inventory.usePart.enable') }}
           </button>
         </div>
 
@@ -259,28 +267,28 @@ const handleSubmit = async () => {
           <div class="flex items-center justify-between text-xs font-semibold" :class="isSerializeOnUse ? 'text-primary' : 'text-foreground'">
             <span class="flex items-center gap-1.5">
               <Cpu class="size-3.5" />
-              <span>Machine Linkage & Allocation</span>
+              <span>{{ t('inventory.usePart.linkage') }}</span>
             </span>
-            <span v-if="isSerializeOnUse" class="text-xs text-destructive font-bold">Mandatory Machine OR Reason</span>
+            <span v-if="isSerializeOnUse" class="text-xs text-destructive font-bold">{{ t('inventory.usePart.linkageRequired') }}</span>
           </div>
 
           <div class="space-y-1.5">
-            <Label class="text-xs text-foreground">Target Machine (from active registry)</Label>
+            <Label class="text-xs text-foreground">{{ t('inventory.usePart.machine') }}</Label>
             <SearchableSelect
               v-model="selectedMachineId"
-              aria-label="Target Machine (from active registry)"
-              :options="indexedFields.machines.map(m => ({ id: m.id, label: m.name }))"
-              placeholder="Select target machine (optional if justification given)..."
+              :aria-label="t('inventory.usePart.machine')"
+              :options="machineOptions"
+              :placeholder="t('inventory.usePart.machinePlaceholder')"
               clearable
               empty-value=""
             />
           </div>
 
           <div class="space-y-1.5">
-            <Label class="text-xs text-foreground">Non-Machine Allocation Justification</Label>
+            <Label class="text-xs text-foreground">{{ t('inventory.usePart.justification') }}</Label>
             <Input
               v-model="justification"
-              placeholder="e.g. Off-line test bench, training rig, or custom line fixture"
+              :placeholder="t('inventory.usePart.justificationPlaceholder')"
               class="h-9 text-xs"
             />
           </div>
@@ -289,11 +297,11 @@ const handleSubmit = async () => {
           <div v-if="isSerializeOnUse" class="space-y-1.5 pt-2 border-t border-border/50">
             <Label class="text-xs text-foreground flex items-center gap-1.5">
               <Barcode class="size-3.5 text-primary" />
-              <span>Assigned Serial Number / Barcode Scan</span>
+              <span>{{ t('inventory.usePart.serial') }}</span>
             </Label>
             <Input
               v-model="serialNumber"
-              placeholder="Scan or type the unit's serial number"
+              :placeholder="t('inventory.usePart.serialPlaceholder')"
               class="h-9 text-xs font-mono"
             />
           </div>
@@ -301,8 +309,8 @@ const handleSubmit = async () => {
 
         <!-- Cost Center Policy Banner -->
         <div class="p-2.5 rounded-lg bg-primary/5 border border-primary/20 text-primary text-xs">
-          <span class="font-semibold">Cost Center Accounting Policy:</span>
-          At least one cost center tagging field is strictly mandatory: Production Line, Project ID, or Department (OR relation).
+          <span class="font-semibold">{{ t('inventory.usePart.policyTitle') }}</span>
+          {{ t('inventory.usePart.policyText') }}
         </div>
 
         <!-- Production Line -->
@@ -310,15 +318,15 @@ const handleSubmit = async () => {
           <Label class="text-xs font-semibold flex items-center justify-between text-foreground">
             <span class="flex items-center gap-1.5">
               <Layers class="size-3.5 text-primary" />
-              <span>Production Line</span>
+              <span>{{ t('inventory.usePart.prodLine') }}</span>
             </span>
-            <span class="text-2xs text-muted-foreground font-normal">OR relation</span>
+            <span class="text-2xs text-muted-foreground font-normal">{{ t('inventory.usePart.orRelation') }}</span>
           </Label>
           <SearchableSelect
             v-model="form.prodLine"
-            aria-label="Production Line OR relation"
-            :options="productionLines.map(line => ({ id: line, label: line }))"
-            placeholder="Select target production line (optional)..."
+            :aria-label="t('inventory.usePart.prodLine')"
+            :options="lineOptions"
+            :placeholder="t('inventory.usePart.prodLinePlaceholder')"
             clearable
             empty-value=""
           />
@@ -329,13 +337,13 @@ const handleSubmit = async () => {
           <Label class="text-xs font-semibold flex items-center justify-between text-foreground">
             <span class="flex items-center gap-1.5">
               <Briefcase class="size-3.5 text-primary" />
-              <span>Project Identifier / Cost Code</span>
+              <span>{{ t('inventory.usePart.project') }}</span>
             </span>
-            <span class="text-2xs text-muted-foreground font-normal">OR relation</span>
+            <span class="text-2xs text-muted-foreground font-normal">{{ t('inventory.usePart.orRelation') }}</span>
           </Label>
           <Input
             v-model="form.project"
-            placeholder="e.g. PRJ-2026-NMC-STACKING or LINE1-UPGRADE"
+            :placeholder="t('inventory.usePart.projectPlaceholder')"
             class="h-9 text-xs font-mono"
           />
         </div>
@@ -345,14 +353,14 @@ const handleSubmit = async () => {
           <Label class="text-xs font-semibold flex items-center justify-between text-foreground">
             <span class="flex items-center gap-1.5">
               <Building class="size-3.5 text-primary" />
-              <span>Department</span>
+              <span>{{ t('inventory.usePart.department') }}</span>
             </span>
-            <span class="text-2xs text-muted-foreground font-normal">OR relation</span>
+            <span class="text-2xs text-muted-foreground font-normal">{{ t('inventory.usePart.orRelation') }}</span>
           </Label>
           <Input
             v-model="form.department"
-            aria-label="Department OR relation"
-            placeholder="e.g. Mechanical maintenance (optional)"
+            :aria-label="t('inventory.usePart.department')"
+            :placeholder="t('inventory.usePart.departmentPlaceholder')"
             class="h-9 text-xs"
           />
         </div>
@@ -361,11 +369,11 @@ const handleSubmit = async () => {
         <div class="space-y-1.5">
           <Label class="text-xs font-semibold flex items-center gap-1.5 text-foreground">
             <HelpCircle class="size-3.5 text-muted-foreground" />
-            <span>WBS Element (Optional Financial Audit)</span>
+            <span>{{ t('inventory.usePart.wbs') }}</span>
           </Label>
           <Input
             v-model="wbsElement"
-            placeholder="e.g. WBS-HU-2026-AUT-441"
+            :placeholder="t('inventory.usePart.wbsPlaceholder')"
             class="h-9 text-xs font-mono"
           />
         </div>
@@ -374,7 +382,7 @@ const handleSubmit = async () => {
         <div v-if="part?.trackingType === 'bulk' && !isSerializeOnUse" class="space-y-1.5">
           <Label class="text-xs font-semibold flex items-center gap-1.5 text-foreground">
             <Boxes class="size-3.5 text-primary" />
-            <span>Quantity to Consume <span class="text-destructive">*</span></span>
+            <span>{{ t('inventory.usePart.quantity') }} <span class="text-destructive">*</span></span>
           </Label>
           <Input
             v-model.number="form.quantity"
@@ -385,7 +393,7 @@ const handleSubmit = async () => {
             required
           />
           <p class="text-2xs text-muted-foreground">
-            Available in warehouse: {{ part?.quantity }} units
+            {{ t('inventory.usePart.available', { count: part?.quantity ?? 0 }) }}
           </p>
         </div>
 
@@ -393,11 +401,11 @@ const handleSubmit = async () => {
         <div class="space-y-1.5">
           <Label class="text-xs font-semibold flex items-center gap-1.5 text-foreground">
             <User class="size-3.5 text-muted-foreground" />
-            <span>Technician / Authorized Requester</span>
+            <span>{{ t('inventory.usePart.technician') }}</span>
           </Label>
           <Input
             v-model="form.technician"
-            placeholder="e.g. Elena Rostova or Gábor Varga"
+            :placeholder="t('inventory.usePart.technicianPlaceholder')"
             class="h-9 text-xs"
           />
         </div>
@@ -406,11 +414,11 @@ const handleSubmit = async () => {
         <div class="space-y-1.5">
           <Label class="text-xs font-semibold flex items-center gap-1.5 text-foreground">
             <FileText class="size-3.5 text-muted-foreground" />
-            <span>Maintenance Ticket / Reason</span>
+            <span>{{ t('inventory.usePart.notes') }}</span>
           </Label>
           <Input
             v-model="form.notes"
-            placeholder="e.g. Emergency spindle replacement for Ticket TCK-1092"
+            :placeholder="t('inventory.usePart.notesPlaceholder')"
             class="h-9 text-xs"
           />
         </div>
@@ -425,7 +433,7 @@ const handleSubmit = async () => {
           @click="emit('update:open', false)"
           class="text-xs h-8 cursor-pointer"
         >
-          Cancel
+          {{ t('common.actions.cancel') }}
         </Button>
         <Button
           type="button"
@@ -435,7 +443,7 @@ const handleSubmit = async () => {
           class="bg-amber-600 hover:bg-amber-700 text-white text-xs h-8 gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <Send class="size-3.5" />
-          <span>{{ isSerializeOnUse ? 'Serialize & Deploy' : 'Confirm Use Part' }}</span>
+          <span>{{ isSerializeOnUse ? t('inventory.usePart.submitSerialize') : t('inventory.usePart.submit') }}</span>
         </Button>
       </div>
     </SheetContent>

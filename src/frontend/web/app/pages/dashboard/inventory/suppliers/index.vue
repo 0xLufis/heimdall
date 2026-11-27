@@ -24,6 +24,10 @@ import { roleSatisfies } from '~/utils/roles'
 import { fetchErrorMessage } from '~/utils/fetchError'
 import { filterSuppliers, isSharedSupplier, type SupplierRow } from '~/utils/suppliers'
 import type { TableSort } from '~/utils/dataTable'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 definePageMeta({ layout: 'shadcn-dashboard' })
 
@@ -41,7 +45,7 @@ async function load() {
     suppliers.value = Array.isArray(rows) ? rows : []
     loadError.value = ''
   } catch (caught) {
-    loadError.value = fetchErrorMessage(caught, 'The suppliers could not be loaded.')
+    loadError.value = fetchErrorMessage(caught, t('inventory.suppliers.loadFailed'))
   }
 }
 async function refresh() {
@@ -53,12 +57,12 @@ onMounted(() => { void track(load()) })
 const search = ref('')
 const shown = computed(() => filterSuppliers(suppliers.value, search.value))
 const sort = ref<TableSort | null>({ key: 'name', dir: 'asc' })
-const columns: DataTableColumn<SupplierRow>[] = [
-  { key: 'name', label: 'Supplier', sortable: true, class: 'min-w-48' },
-  { key: 'contact', label: 'Contact', sortable: true, sortValue: s => s.contactPerson || s.email || '' },
-  { key: 'leadTimeDays', label: 'Lead time', sortable: true, sortValue: s => s.leadTimeDays ?? null, class: 'whitespace-nowrap', hideBelow: 'md' },
-  { key: 'scope', label: 'Owner', sortable: true, sortValue: s => (isSharedSupplier(s) ? 1 : 0), hideBelow: 'md' }
-]
+const columns = computed<DataTableColumn<SupplierRow>[]>(() => [
+  { key: 'name', label: t('inventory.suppliers.colSupplier'), sortable: true, class: 'min-w-48' },
+  { key: 'contact', label: t('inventory.suppliers.colContact'), sortable: true, sortValue: s => s.contactPerson || s.email || '' },
+  { key: 'leadTimeDays', label: t('inventory.suppliers.colLeadTime'), sortable: true, sortValue: s => s.leadTimeDays ?? null, class: 'whitespace-nowrap', hideBelow: 'md' },
+  { key: 'scope', label: t('inventory.suppliers.colOwner'), sortable: true, sortValue: s => (isSharedSupplier(s) ? 1 : 0), hideBelow: 'md' }
+])
 const supplierTo = (s: SupplierRow) => `/dashboard/inventory/suppliers/${encodeURIComponent(s.id)}`
 
 const creating = ref(false)
@@ -66,32 +70,32 @@ const creating = ref(false)
 
 <template>
   <div class="space-y-6 pb-12" data-testid="suppliers-page">
-    <PageHeader title="Suppliers" :icon="Truck" subtitle="Where spare parts come from: your organisation's suppliers and the shared ones." back-to="/dashboard/inventory" back-label="Inventory">
+    <PageHeader :title="t('nav.items.suppliers')" :icon="Truck" :subtitle="t('inventory.suppliers.subtitle')" back-to="/dashboard/inventory" :back-label="t('nav.items.inventory')">
       <template #actions>
-        <Button v-if="canManageComponents" size="sm" class="h-8 gap-1.5" data-testid="supplier-create" @click="creating = true"><Plus class="size-3.5" />New supplier</Button>
-        <Button size="sm" variant="ghost" class="h-8 gap-1.5 cursor-pointer" :disabled="refreshing" aria-label="Refresh" @click="refresh">
-          <RefreshCw class="size-3.5" :class="{ 'animate-spin': refreshing }" /><span class="max-sm:hidden">Refresh</span>
+        <Button v-if="canManageComponents" size="sm" class="h-8 gap-1.5" data-testid="supplier-create" @click="creating = true"><Plus class="size-3.5" />{{ t('inventory.suppliers.new') }}</Button>
+        <Button size="sm" variant="ghost" class="h-8 gap-1.5 cursor-pointer" :disabled="refreshing" :aria-label="t('common.actions.refresh')" @click="refresh">
+          <RefreshCw class="size-3.5" :class="{ 'animate-spin': refreshing }" /><span class="max-sm:hidden">{{ t('common.actions.refresh') }}</span>
         </Button>
       </template>
     </PageHeader>
 
     <SkeletonTable v-if="showSkeleton" />
-    <PageState v-else-if="loadError" kind="error" entity="suppliers" :message="loadError" back-to="/dashboard/inventory" back-label="Back to the inventory" @retry="refresh" />
+    <PageState v-else-if="loadError" kind="error" entity="suppliers" :message="loadError" back-to="/dashboard/inventory" :back-label="t('inventory.suppliers.backToInventory')" @retry="refresh" />
     <EmptyState
       v-else-if="!suppliers.length"
       :icon="Truck"
-      title="No supplier is recorded."
-      :description="canManageComponents ? 'Add the suppliers you order spare parts from: contact, lead time and notes.' : 'Suppliers are added by those who manage the parts catalogue.'"
+      :title="t('inventory.suppliers.emptyTitle')"
+      :description="canManageComponents ? t('inventory.suppliers.emptyManage') : t('inventory.suppliers.emptyRead')"
     >
-      <Button v-if="canManageComponents" size="sm" class="h-8" @click="creating = true">New supplier</Button>
+      <Button v-if="canManageComponents" size="sm" class="h-8" @click="creating = true">{{ t('inventory.suppliers.new') }}</Button>
     </EmptyState>
     <template v-else>
       <div class="relative max-w-sm">
         <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" aria-hidden="true" />
-        <Input v-model="search" type="search" placeholder="Search name, contact, e-mail, notes…" class="h-9 pl-8 text-sm bg-background" aria-label="Search suppliers" data-testid="supplier-search" />
+        <Input v-model="search" type="search" :placeholder="t('inventory.suppliers.searchPlaceholder')" class="h-9 pl-8 text-sm bg-background" :aria-label="t('inventory.suppliers.searchLabel')" data-testid="supplier-search" />
       </div>
       <div class="rounded-lg border border-border bg-card overflow-hidden" data-testid="suppliers-table">
-        <DataTable v-model:sort="sort" :columns="columns" :rows="shown" :row-to="supplierTo" caption="Suppliers" :empty="`No supplier matches “${search.trim()}”.`">
+        <DataTable v-model:sort="sort" :columns="columns" :rows="shown" :row-to="supplierTo" :caption="t('nav.items.suppliers')" :empty="t('inventory.suppliers.noMatch', { query: search.trim() })">
           <template #cell-name="{ row }">
             <span class="font-medium text-foreground">{{ row.name }}</span>
             <span v-if="row.website" class="block text-xs text-muted-foreground truncate max-w-64">{{ row.website }}</span>
@@ -100,9 +104,9 @@ const creating = ref(false)
             <span>{{ row.contactPerson || '—' }}</span>
             <span v-if="row.email || row.phoneNumber" class="block text-xs text-muted-foreground">{{ [row.email, row.phoneNumber].filter(Boolean).join(' · ') }}</span>
           </template>
-          <template #cell-leadTimeDays="{ row }"><span class="tabular-nums">{{ typeof row.leadTimeDays === 'number' ? `${row.leadTimeDays} d` : '—' }}</span></template>
+          <template #cell-leadTimeDays="{ row }"><span class="tabular-nums">{{ typeof row.leadTimeDays === 'number' ? t('inventory.suppliers.leadDaysShort', { count: row.leadTimeDays }) : '—' }}</span></template>
           <template #cell-scope="{ row }">
-            <StatusBadge plain :tone="isSharedSupplier(row) ? 'info' : 'neutral'" :label="isSharedSupplier(row) ? 'Shared' : 'Your organisation'" />
+            <StatusBadge plain :tone="isSharedSupplier(row) ? 'info' : 'neutral'" :label="isSharedSupplier(row) ? t('inventory.suppliers.shared') : t('inventory.suppliers.own')" />
           </template>
         </DataTable>
       </div>

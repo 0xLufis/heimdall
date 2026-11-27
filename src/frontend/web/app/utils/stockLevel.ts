@@ -5,7 +5,12 @@
  * the views used to compare it against a minimum forced to 1 and showed every serialized item "Low (1)"
  * while the Low Stock counter said 0.
  */
+import { currentAppLocale, translate } from '~/composables/useAppI18n'
+
 export type StockLevel = 'optimal' | 'low_stock' | 'out_of_stock'
+
+/** Labels in the app's current language (`inventory.stock`, `inventory.condition` messages). */
+const text = (key: string, params?: Record<string, number>) => translate(currentAppLocale(), `inventory.${key}`, params)
 
 export interface StockLevelSource {
   trackingType?: string
@@ -45,18 +50,18 @@ export const STOCK_LEVEL_CLASS: Record<StockLevel | 'serialized', string> = {
 
 /** Label and colour of the stock badge. */
 export function stockBadgeOf(part: StockLevelSource): { label: string; class: string } {
-  if (isSerializedItem(part)) return { label: 'Serialized', class: STOCK_LEVEL_CLASS.serialized }
+  if (isSerializedItem(part)) return { label: text('stock.serialized'), class: STOCK_LEVEL_CLASS.serialized }
   const quantity = stockQuantityOf(part)
   const level = stockLevelOf(part)
-  const label = level === 'out_of_stock' ? `Depleted (${quantity})` : level === 'low_stock' ? `Low (${quantity})` : `In Stock (${quantity})`
+  const label = text(level === 'out_of_stock' ? 'stock.depletedCount' : level === 'low_stock' ? 'stock.lowCount' : 'stock.inStockCount', { count: quantity })
   return { label, class: STOCK_LEVEL_CLASS[level] }
 }
 
 /** Short status word (inspector). */
 export function stockLevelLabel(part: StockLevelSource): string {
-  if (isSerializedItem(part)) return 'Serialized'
+  if (isSerializedItem(part)) return text('stock.serialized')
   const level = stockLevelOf(part)
-  return level === 'out_of_stock' ? 'Depleted' : level === 'low_stock' ? 'Low' : 'Optimal'
+  return text(level === 'out_of_stock' ? 'stock.depleted' : level === 'low_stock' ? 'stock.low' : 'stock.optimal')
 }
 
 export interface PartStateSource {
@@ -71,15 +76,15 @@ export interface PartStateSource {
 export function partStateBadge(part: PartStateSource | null | undefined): { label: string; tone: 'ok' | 'warn' | 'bad' } | null {
   if (!part) return null
   switch (String(part.condition || '').toLowerCase()) {
-    case 'scrap': return { label: 'Scrapped', tone: 'bad' }
-    case 'obsolete': return { label: 'Obsolete', tone: 'bad' }
-    case 'donor': return { label: 'Donor (parts source)', tone: 'warn' }
+    case 'scrap': return { label: text('condition.scrap'), tone: 'bad' }
+    case 'obsolete': return { label: text('condition.obsolete'), tone: 'bad' }
+    case 'donor': return { label: text('condition.donor'), tone: 'warn' }
   }
-  if (part.operationalState === 'broken') return { label: 'Broken / decommissioned', tone: 'bad' }
-  if (part.operationalState === 'in_service') return { label: 'Under repair', tone: 'warn' }
+  if (part.operationalState === 'broken') return { label: text('condition.broken'), tone: 'bad' }
+  if (part.operationalState === 'in_service') return { label: text('condition.underRepair'), tone: 'warn' }
   switch (String(part.condition || '').toLowerCase()) {
-    case 'new': return { label: 'New', tone: 'ok' }
-    case 'used': return { label: 'Used', tone: 'ok' }
+    case 'new': return { label: text('condition.new'), tone: 'ok' }
+    case 'used': return { label: text('condition.used'), tone: 'ok' }
   }
   return null
 }

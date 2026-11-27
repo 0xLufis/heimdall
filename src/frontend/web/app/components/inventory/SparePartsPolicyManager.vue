@@ -14,6 +14,11 @@ import type { MachineSparePartItem, SparePartsReportingSummary } from '~/types/i
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import { listItemContext } from '~/utils/contextMenuActions'
 import { asFetchError } from '~/utils/fetchError'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+// i18n-allow: HUF
+const { t, tEnum } = useAppI18n()
 
 defineProps<{
   spareParts: MachineSparePartItem[]
@@ -42,9 +47,14 @@ const startEdit = (item: MachineSparePartItem) => {
 
 /** Right-click menu of a policy row. */
 const policyContext = (item: MachineSparePartItem) =>
-  listItemContext('Spare-part policy', { id: item.id, name: item.partName, code: item.customIdentifier }, [
-    { id: 'edit', label: 'Edit Spares Policy', icon: 'edit', run: () => startEdit(item) }
+  listItemContext(t('inventory.policy.contextTitle'), { id: item.id, name: item.partName, code: item.customIdentifier }, [
+    { id: 'edit', label: t('inventory.policy.contextEdit'), icon: 'edit', run: () => startEdit(item) }
   ])
+
+const onHandClass = (sp: MachineSparePartItem) => {
+  if (sp.onHandSpares === null || sp.onHandSpares === undefined) return 'text-muted-foreground'
+  return sp.onHandSpares >= sp.requiredSparesCalculated ? 'text-emerald-600' : 'text-amber-600'
+}
 
 const cancelEdit = () => {
   editingPolicy.value = null
@@ -59,12 +69,12 @@ const savePolicy = async () => {
       upperBoundCostEur: editUpperBoundCost.value,
       activeMachinesInProduction: editActiveMachines.value
     })
-    toast.success(`Updated spares policy for ${editingPolicy.value.partName}`)
+    toast.success(t('inventory.policy.updated', { part: editingPolicy.value.partName }))
     editingPolicy.value = null
     emit('refresh')
   } catch (caught) {
     const err = asFetchError(caught)
-    toast.error(err?.message || 'Failed to update policy')
+    toast.error(err?.message || t('inventory.policy.updateFailed'))
   }
 }
 </script>
@@ -74,29 +84,29 @@ const savePolicy = async () => {
     <!-- Reporting KPI Overview -->
     <div v-if="reporting" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
       <div class="p-3.5 rounded-lg bg-card border border-border space-y-1">
-        <div class="text-xs text-muted-foreground font-medium">Total Spare Policies</div>
+        <div class="text-xs text-muted-foreground font-medium">{{ t('inventory.policy.kpiTotal') }}</div>
         <div class="text-xl font-bold font-mono text-foreground">{{ reporting.totalDefinedSpareParts }}</div>
-        <div class="text-2xs text-muted-foreground">Cross-referenced with warehouse</div>
+        <div class="text-2xs text-muted-foreground">{{ t('inventory.policy.kpiTotalHint') }}</div>
       </div>
 
       <div class="p-3.5 rounded-lg bg-card border border-border space-y-1">
-        <div class="text-xs text-muted-foreground font-medium">Coverage Rate</div>
+        <div class="text-xs text-muted-foreground font-medium">{{ t('inventory.policy.kpiCoverage') }}</div>
         <div class="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
           {{ Math.round((reporting.totalCovered / (reporting.totalDefinedSpareParts || 1)) * 100) }}%
         </div>
-        <div class="text-xs text-emerald-600/80">{{ reporting.totalCovered }} of {{ reporting.totalDefinedSpareParts }} covered</div>
+        <div class="text-xs text-emerald-600/80">{{ t('inventory.policy.kpiCovered', { covered: reporting.totalCovered, total: reporting.totalDefinedSpareParts }) }}</div>
       </div>
 
       <div class="p-3.5 rounded-lg bg-card border border-border space-y-1">
-        <div class="text-xs text-muted-foreground font-medium">Shortages</div>
-        <div class="text-xl font-bold font-mono" :class="reporting.totalShortages > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'">
+        <div class="text-xs text-muted-foreground font-medium">{{ t('inventory.policy.kpiShortages') }}</div>
+        <div class="text-xl font-bold font-mono" :class="reporting.totalShortages ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'">
           {{ reporting.totalShortages }}
         </div>
-        <div class="text-xs text-destructive font-medium">{{ reporting.criticalShortages }} critical empty</div>
+        <div class="text-xs text-destructive font-medium">{{ t('inventory.policy.kpiCritical', { count: reporting.criticalShortages }) }}</div>
       </div>
 
       <div class="p-3.5 rounded-lg bg-card border border-border space-y-1">
-        <div class="text-xs text-muted-foreground font-medium">Holding Valuation</div>
+        <div class="text-xs text-muted-foreground font-medium">{{ t('inventory.policy.kpiHolding') }}</div>
         <div class="text-xl font-bold font-mono text-foreground">
           €{{ formatCurrency(reporting.totalHoldingValuationEur, 'EUR') }}
         </div>
@@ -112,10 +122,10 @@ const savePolicy = async () => {
         <div>
           <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
             <Wrench class="size-4 text-primary" />
-            <span>Machine Spare Parts & Policy Requirements</span>
+            <span>{{ t('inventory.policy.heading') }}</span>
           </h3>
           <p class="text-xs text-muted-foreground mt-0.5">
-            Fractional minimums per active machine (e.g. 1 per 3) with upper-bound overrides and alternative parts
+            {{ t('inventory.policy.subtitle') }}
           </p>
         </div>
       </div>
@@ -124,16 +134,16 @@ const savePolicy = async () => {
         <table class="w-full text-xs text-left">
           <thead class="bg-muted/40 text-muted-foreground border-b border-border font-medium">
             <tr>
-              <th class="p-3">Target Machine & Part</th>
-              <th class="p-3 text-center">Active Lines</th>
-              <th class="p-3 text-center">Fractional Policy</th>
-              <th class="p-3 text-center">Upper Bounds</th>
-              <th class="p-3 text-center">Required Min</th>
-              <th class="p-3 text-center">On-Hand Stock</th>
-              <th class="p-3 text-center">Alternatives</th>
-              <th class="p-3 text-center">Coverage Status</th>
-              <th class="p-3 text-right">Holding Value</th>
-              <th class="p-3 text-right">Policy</th>
+              <th class="p-3">{{ t('inventory.policy.colPart') }}</th>
+              <th class="p-3 text-center">{{ t('inventory.policy.colActive') }}</th>
+              <th class="p-3 text-center">{{ t('inventory.policy.colFractional') }}</th>
+              <th class="p-3 text-center">{{ t('inventory.policy.colBounds') }}</th>
+              <th class="p-3 text-center">{{ t('inventory.policy.colRequired') }}</th>
+              <th class="p-3 text-center">{{ t('inventory.policy.colOnHand') }}</th>
+              <th class="p-3 text-center">{{ t('inventory.policy.colAlternatives') }}</th>
+              <th class="p-3 text-center">{{ t('inventory.policy.colCoverage') }}</th>
+              <th class="p-3 text-right">{{ t('inventory.policy.colHolding') }}</th>
+              <th class="p-3 text-right">{{ t('inventory.policy.colPolicy') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-border">
@@ -158,10 +168,10 @@ const savePolicy = async () => {
 
               <td class="p-3 text-center">
                 <div v-if="sp.upperBoundQuantity || sp.upperBoundCostEur" class="text-xs font-mono text-amber-600 dark:text-amber-400 font-medium">
-                  <span v-if="sp.upperBoundQuantity">Max {{ sp.upperBoundQuantity }} qty</span>
+                  <span v-if="sp.upperBoundQuantity">{{ t('inventory.policy.maxQty', { count: sp.upperBoundQuantity }) }}</span>
                   <span v-if="sp.upperBoundCostEur"> · €{{ sp.upperBoundCostEur }}</span>
                 </div>
-                <span v-else class="text-2xs text-muted-foreground">No cap</span>
+                <span v-else class="text-2xs text-muted-foreground">{{ t('inventory.policy.noCap') }}</span>
               </td>
 
               <td class="p-3 text-center">
@@ -170,15 +180,15 @@ const savePolicy = async () => {
                 </span>
               </td>
 
-              <td class="p-3 text-center font-mono font-bold" :class="sp.onHandSpares === null ? 'text-muted-foreground' : sp.onHandSpares >= sp.requiredSparesCalculated ? 'text-emerald-600' : 'text-amber-600'">
+              <td class="p-3 text-center font-mono font-bold" :class="onHandClass(sp)">
                 {{ sp.onHandSpares ?? '—' }}
               </td>
 
               <td class="p-3 text-center">
-                <span v-if="(sp.alternativeSparesAvailable ?? 0) > 0" class="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-teal-500/10 text-teal-600 dark:text-teal-400">
-                  +{{ sp.alternativeSparesAvailable }} avail
+                <span v-if="sp.alternativeSparesAvailable" class="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-teal-500/10 text-teal-600 dark:text-teal-400">
+                  {{ t('inventory.policy.altAvailable', { count: sp.alternativeSparesAvailable }) }}
                 </span>
-                <span v-else class="text-2xs text-muted-foreground">None</span>
+                <span v-else class="text-2xs text-muted-foreground">{{ t('common.words.none') }}</span>
               </td>
 
               <td class="p-3 text-center">
@@ -193,7 +203,7 @@ const savePolicy = async () => {
                 >
                   <ShieldCheck v-if="sp.coverageStatus === 'covered' || sp.coverageStatus === 'surplus'" class="size-3" />
                   <AlertTriangle v-else class="size-3" />
-                  <span>{{ sp.coverageStatus }}</span>
+                  <span>{{ tEnum('inventory.coverage', sp.coverageStatus) }}</span>
                 </span>
               </td>
 
@@ -209,7 +219,7 @@ const savePolicy = async () => {
                   class="h-7 text-2xs gap-1 cursor-pointer text-muted-foreground hover:text-foreground"
                 >
                   <Sliders class="size-3" />
-                  <span>Tune</span>
+                  <span>{{ t('inventory.policy.tune') }}</span>
                 </Button>
               </td>
             </tr>
@@ -225,49 +235,49 @@ const savePolicy = async () => {
     >
       <div class="flex items-center justify-between pb-3 border-b border-border">
         <div>
-          <h4 class="text-sm font-bold text-foreground">Tune Machine Spare Parts Policy</h4>
+          <h4 class="text-sm font-bold text-foreground">{{ t('inventory.policy.tuneTitle') }}</h4>
           <p class="text-xs text-muted-foreground mt-0.5">
             {{ editingPolicy.partName }} ({{ editingPolicy.machineName }})
           </p>
         </div>
-        <button type="button" @click="cancelEdit" class="p-1 rounded text-muted-foreground hover:text-foreground cursor-pointer">
+        <button type="button" :aria-label="t('common.actions.close')" @click="cancelEdit" class="p-1 rounded text-muted-foreground hover:text-foreground cursor-pointer">
           <X class="size-4" />
         </button>
       </div>
 
       <div class="space-y-3 text-xs">
         <div class="space-y-1">
-          <label class="font-semibold text-foreground">Active Machines in Production</label>
+          <label class="font-semibold text-foreground">{{ t('inventory.policy.activeMachines') }}</label>
           <Input v-model.number="editActiveMachines" type="number" min="1" class="h-9 text-xs font-mono" />
         </div>
 
         <div class="space-y-1">
           <label class="font-semibold text-foreground">
-            Fractional Minimum Ratio (e.g. 0.333 for 1 spare per 3 machines)
+            {{ t('inventory.policy.ratio') }}
           </label>
           <Input v-model.number="editFractionalRatio" type="number" step="0.05" min="0.05" max="2" class="h-9 text-xs font-mono" />
           <p class="text-2xs text-muted-foreground">
-            Formula: ceil({{ editActiveMachines }} × {{ editFractionalRatio }}) = {{ Math.ceil(editActiveMachines * editFractionalRatio) }} units
+            {{ t('inventory.policy.formula', { machines: editActiveMachines, ratio: editFractionalRatio, result: Math.ceil(editActiveMachines * editFractionalRatio) }) }}
           </p>
         </div>
 
         <div class="space-y-1">
-          <label class="font-semibold text-foreground">Hard Quantity Upper Bound (Override)</label>
-          <Input v-model.number="editUpperBoundQty" type="number" min="1" placeholder="Optional max quantity cap" class="h-9 text-xs font-mono" />
+          <label class="font-semibold text-foreground">{{ t('inventory.policy.upperQty') }}</label>
+          <Input v-model.number="editUpperBoundQty" type="number" min="1" :placeholder="t('inventory.policy.upperQtyPlaceholder')" class="h-9 text-xs font-mono" />
         </div>
 
         <div class="space-y-1">
-          <label class="font-semibold text-foreground">Cost Upper Bound Override in EUR</label>
-          <Input v-model.number="editUpperBoundCost" type="number" min="0" placeholder="Optional budget limit cap" class="h-9 text-xs font-mono" />
+          <label class="font-semibold text-foreground">{{ t('inventory.policy.upperCost') }}</label>
+          <Input v-model.number="editUpperBoundCost" type="number" min="0" :placeholder="t('inventory.policy.upperCostPlaceholder')" class="h-9 text-xs font-mono" />
         </div>
       </div>
 
       <div class="flex items-center justify-end gap-2 pt-3 border-t border-border">
         <Button variant="outline" size="sm" @click="cancelEdit" class="h-8 text-xs cursor-pointer">
-          Cancel
+          {{ t('common.actions.cancel') }}
         </Button>
         <Button size="sm" @click="savePolicy" class="h-8 text-xs bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer">
-          Apply Policy
+          {{ t('inventory.policy.apply') }}
         </Button>
       </div>
     </div>

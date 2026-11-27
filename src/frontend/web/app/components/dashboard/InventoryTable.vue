@@ -13,6 +13,10 @@ import { computed, ref, watch } from 'vue'
 import { Card, CardContent } from '~/components/ui/card'
 import { useVirtualRows } from '~/composables/useVirtualRows'
 import { stockBadgeOf } from '~/utils/stockLevel'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 const props = defineProps<{
   items: any[]
@@ -97,7 +101,7 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle font-semibold text-muted-for
 
       <!-- Empty State -->
       <div v-else-if="rowCount === 0" class="text-center py-12 text-xs font-mono text-muted-foreground">
-        No inventory items match the current criteria.
+        {{ t('inventory.table.empty') }}
       </div>
 
       <!-- Responsive Data Table (windowed: only the rows near the viewport are in the DOM) -->
@@ -105,17 +109,17 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle font-semibold text-muted-for
         <table class="w-full caption-bottom text-sm [overflow-anchor:none]">
           <thead class="bg-muted/40">
             <tr class="border-b border-border">
-              <th :class="HEAD" class="min-w-[220px]">Asset Identity & Class</th>
-              <th :class="HEAD" class="min-w-[140px]">Manufacturer</th>
-              <th :class="HEAD" class="min-w-[130px]">Location / Storage</th>
-              <th :class="HEAD" class="min-w-[110px]">Stock Level</th>
-              <th :class="HEAD" class="min-w-[100px] !text-right">Unit Value</th>
-              <th :class="HEAD" class="min-w-[130px] !text-right">Actions</th>
+              <th :class="HEAD" class="min-w-[220px]">{{ t('inventory.table.identity') }}</th>
+              <th :class="HEAD" class="min-w-[140px]">{{ t('inventory.table.manufacturer') }}</th>
+              <th :class="HEAD" class="min-w-[130px]">{{ t('inventory.table.location') }}</th>
+              <th :class="HEAD" class="min-w-[110px]">{{ t('inventory.table.stockLevel') }}</th>
+              <th :class="HEAD" class="min-w-[100px] !text-right">{{ t('inventory.table.unitValue') }}</th>
+              <th :class="HEAD" class="min-w-[130px] !text-right">{{ t('common.words.actions') }}</th>
             </tr>
           </thead>
 
           <tbody ref="tbodyRef">
-            <tr v-if="range.padTop > 0" aria-hidden="true" :style="{ height: `${range.padTop}px` }">
+            <tr v-if="range.padTop" aria-hidden="true" :style="{ height: `${range.padTop}px` }">
               <td colspan="6" class="p-0 border-0" />
             </tr>
             <tr
@@ -139,7 +143,7 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle font-semibold text-muted-for
                         {{ item.customIdentifier || item.id?.substring(0, 8) }}
                       </span>
                       <span :class="BADGE" class="text-2xs px-1 py-0 font-bold text-muted-foreground">
-                        {{ item.category || item.itemType || 'Hardware' }}
+                        {{ tEnum('inventory.category', item.category || item.itemType || 'Hardware') }}
                       </span>
                     </div>
                     <div class="font-semibold text-foreground mt-0.5 line-clamp-1 group-hover:text-primary transition-colors">
@@ -153,7 +157,7 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle font-semibold text-muted-for
               <td class="px-4 py-3 align-middle font-mono text-muted-foreground">
                 <div class="flex items-center gap-1.5 truncate max-w-[160px]">
                   <Building class="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                  <span class="truncate">{{ item.manufacturer?.name || item.manufacturer || 'OEM Standard' }}</span>
+                  <span class="truncate">{{ item.manufacturer?.name || item.manufacturer || t('inventory.table.defaultManufacturer') }}</span>
                 </div>
               </td>
 
@@ -161,7 +165,7 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle font-semibold text-muted-for
               <td class="px-4 py-3 align-middle font-mono text-muted-foreground">
                 <div class="flex items-center gap-1.5 truncate max-w-[150px]">
                   <MapPin class="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                  <span class="truncate">{{ item.location || item.storageLocation || 'Warehouse Central' }}</span>
+                  <span class="truncate">{{ item.location || item.storageLocation || t('inventory.table.defaultLocation') }}</span>
                 </div>
               </td>
 
@@ -188,7 +192,7 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle font-semibold text-muted-for
                     type="button"
                     :class="ICON_BUTTON"
                     class="hover:text-emerald-400"
-                    title="Dispatch part"
+                    :title="t('inventory.actions.dispatch')"
                     @click.stop="emit('use', item)"
                   >
                     <Send class="w-3.5 h-3.5" />
@@ -198,7 +202,7 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle font-semibold text-muted-for
                     type="button"
                     :class="ICON_BUTTON"
                     class="hover:text-cyan-400"
-                    title="Audit history"
+                    :title="t('inventory.actions.auditHistory')"
                     @click.stop="emit('audit', item)"
                   >
                     <History class="w-3.5 h-3.5" />
@@ -208,7 +212,7 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle font-semibold text-muted-for
                     type="button"
                     :class="ICON_BUTTON"
                     class="hover:text-foreground"
-                    title="Edit item"
+                    :title="t('inventory.actions.editItem')"
                     @click.stop="emit('edit', item)"
                   >
                     <Edit3 class="w-3.5 h-3.5" />
@@ -217,7 +221,7 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle font-semibold text-muted-for
                   <NuxtLink
                     :to="`/dashboard/inventory/${item.id}`"
                     class="inline-flex items-center justify-center h-7 w-7 text-muted-foreground hover:text-primary transition-colors"
-                    title="Inspect item"
+                    :title="t('inventory.actions.inspectItem')"
                     @click.stop
                   >
                     <ArrowUpRight class="w-3.5 h-3.5" />
@@ -236,7 +240,7 @@ const HEAD = 'h-12 px-4 py-3 text-left align-middle font-semibold text-muted-for
                 <div class="h-[33px] rounded-md bg-muted/40 animate-pulse" />
               </td>
             </tr>
-            <tr v-if="range.padBottom > 0" aria-hidden="true" :style="{ height: `${range.padBottom}px` }">
+            <tr v-if="range.padBottom" aria-hidden="true" :style="{ height: `${range.padBottom}px` }">
               <td colspan="6" class="p-0 border-0" />
             </tr>
           </tbody>

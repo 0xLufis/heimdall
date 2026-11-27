@@ -36,6 +36,10 @@ import RbacTooltip from '~/components/common/RbacTooltip.vue'
 import ReadOnlyNotice from '~/components/common/ReadOnlyNotice.vue'
 import { useRowWriteAccess } from '~/composables/useRowWriteAccess'
 import { useRbacPermission, RBAC_TOOLTIPS } from '~/composables/useRbacPermission'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -45,7 +49,7 @@ const route = useRoute()
 const id = route.params.id as string
 const loading = ref(true)
 const component = ref<any>(null)
-usePageBreadcrumb(() => component.value?.displayName || component.value?.name || '', { title: () => (component.value ? `${component.value.displayName || component.value.name} · Inventory` : 'Inventory') })
+usePageBreadcrumb(() => component.value?.displayName || component.value?.name || '', { title: () => (component.value ? `${component.value.displayName || component.value.name} · ${t('nav.items.inventory')}` : t('nav.items.inventory')) })
 
 // Remote view needs RemoteExecution, like on the controller and station pages.
 const { canExecuteRemote } = useRbacPermission()
@@ -73,6 +77,7 @@ const canInstall = computed(() => {
   return !['scrap', 'obsolete'].includes(String(c.condition || '')) && c.operationalState !== 'broken'
 })
 const stateBadge = computed(() => partStateBadge(component.value))
+const hasSpecs = computed(() => !!component.value?.data && Object.keys(component.value.data).length > 0)
 
 const { formatCurrency, usePart, serializeOnUse, fetchAuditLogs, auditLogs } = usePartsInventory()
 
@@ -130,7 +135,7 @@ const openRemoteForPc = (pc: any) => {
  * had already closed as if saved.
  */
 const handleSaveEdit = async () => {
-  toast.success('Asset updated successfully')
+  toast.success(t('inventory.item.updatedToast'))
   await fetchData()
 }
 
@@ -151,11 +156,11 @@ const handlePartUsed = async (data: any) => {
       await usePart(id, data.costCenter, data.quantity, data.machineId)
     }
     showUseModal.value = false
-    toast.success('Part dispatched successfully')
+    toast.success(t('inventory.item.dispatchedToast'))
     await fetchData()
   } catch (e) {
     console.error('Error dispatching part:', e)
-    toast.error(fetchErrorMessage(e, 'Failed to dispatch part'))
+    toast.error(fetchErrorMessage(e, t('inventory.inspector.dispatchFailed')))
   }
 }
 
@@ -179,7 +184,7 @@ onMounted(fetchData)
       <NuxtLink to="/dashboard/inventory">
         <Button variant="ghost" size="sm" class="text-muted-foreground hover:text-foreground -ml-2 text-xs font-medium gap-1.5 cursor-pointer">
           <ChevronLeft class="h-4 w-4" />
-          <span>Back to Inventory Registry</span>
+          <span>{{ t('inventory.item.back') }}</span>
         </Button>
       </NuxtLink>
 
@@ -191,7 +196,7 @@ onMounted(fetchData)
           class="h-8 text-xs gap-1.5 cursor-pointer"
         >
           <History class="h-3.5 w-3.5 text-cyan-400" />
-          <span>Audit History</span>
+          <span>{{ t('inventory.actions.auditHistory') }}</span>
         </Button>
 
         <Button
@@ -200,12 +205,12 @@ onMounted(fetchData)
           size="sm"
           :disabled="!component"
           data-testid="part-use"
-          :title="canAdjustStock ? 'Take units out of stock, for a station (installs them there) or a cost centre' : 'Use the part for a station or a cost centre'"
+          :title="canAdjustStock ? t('inventory.item.useTitleBulk') : t('inventory.item.useTitle')"
           @click="showUseModal = true"
           class="h-8 text-xs gap-1.5 text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/10 cursor-pointer disabled:opacity-50"
         >
           <Send class="h-3.5 w-3.5" />
-          <span>Dispatch / Use Part</span>
+          <span>{{ t('inventory.item.use') }}</span>
         </Button>
 
         <Button
@@ -217,7 +222,7 @@ onMounted(fetchData)
           data-testid="part-adjust-stock"
         >
           <Boxes class="h-3.5 w-3.5" />
-          <span>Adjust stock</span>
+          <span>{{ t('inventory.item.adjust') }}</span>
         </Button>
 
         <Button
@@ -229,7 +234,7 @@ onMounted(fetchData)
           data-testid="part-install"
         >
           <Factory class="h-3.5 w-3.5" />
-          <span>Install on a station</span>
+          <span>{{ t('inventory.item.install') }}</span>
         </Button>
 
         <Button
@@ -241,7 +246,7 @@ onMounted(fetchData)
           class="h-8 text-xs gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 font-semibold cursor-pointer disabled:opacity-50"
         >
           <Edit3 class="h-3.5 w-3.5" />
-          <span>Edit Asset</span>
+          <span>{{ t('inventory.item.edit') }}</span>
         </Button>
       </div>
     </div>
@@ -290,31 +295,31 @@ onMounted(fetchData)
           <CardContent class="p-6 pt-3">
             <div class="grid grid-cols-2 md:grid-cols-4 gap-4 pt-3 border-t border-border/50">
               <div class="space-y-1">
-                <span class="text-2xs font-mono text-muted-foreground">Manufacturer</span>
+                <span class="text-2xs font-mono text-muted-foreground">{{ t('inventory.table.manufacturer') }}</span>
                 <div class="text-xs font-bold text-foreground truncate" data-testid="part-manufacturer">
-                  {{ (component.manufacturer?.name && component.manufacturer.name !== 'Unknown') ? component.manufacturer.name : 'Not set' }}
+                  {{ (component.manufacturer?.name && component.manufacturer.name !== 'Unknown') ? component.manufacturer.name : t('inventory.item.notSet') }}
                 </div>
               </div>
 
               <div class="space-y-1">
-                <span class="text-2xs font-mono text-muted-foreground">Location</span>
+                <span class="text-2xs font-mono text-muted-foreground">{{ t('inventory.item.location') }}</span>
                 <div class="text-xs font-bold text-foreground truncate">
-                  {{ component.location || component.storageLocation || 'Not set' }}
+                  {{ component.location || component.storageLocation || t('inventory.item.notSet') }}
                 </div>
               </div>
 
               <div class="space-y-1">
-                <span class="text-2xs font-mono text-muted-foreground">Stock Quantity</span>
+                <span class="text-2xs font-mono text-muted-foreground">{{ t('inventory.item.stockQuantity') }}</span>
                 <div class="text-xs font-bold font-mono text-emerald-400" data-testid="part-quantity">
-                  {{ component.quantity ?? component.stockQuantity ?? '—' }} {{ (component.quantity ?? component.stockQuantity) === 1 ? 'Unit' : 'Units' }}
+                  {{ component.quantity ?? component.stockQuantity ?? '—' }} {{ t('inventory.item.units', { count: component.quantity ?? component.stockQuantity ?? 0 }) }}
                 </div>
               </div>
 
               <div class="space-y-1">
-                <span class="text-2xs font-mono text-muted-foreground">Condition</span>
+                <span class="text-2xs font-mono text-muted-foreground">{{ t('inventory.item.condition') }}</span>
                 <div class="flex items-center gap-1.5" data-testid="part-condition">
                   <span class="size-2 rounded-full" :class="stateBadge?.tone === 'bad' ? 'bg-rose-500' : stateBadge?.tone === 'warn' ? 'bg-amber-500' : 'bg-emerald-500'" />
-                  <span class="text-xs font-semibold">{{ stateBadge?.label || 'Not reported' }}</span>
+                  <span class="text-xs font-semibold">{{ stateBadge?.label || t('inventory.item.notReported') }}</span>
                 </div>
               </div>
             </div>
@@ -325,26 +330,26 @@ onMounted(fetchData)
         <Card class="border-border bg-card">
           <CardHeader class="p-6 pb-3">
             <CardTitle class="text-xs font-bold text-muted-foreground">
-              Valuation & Accounting
+              {{ t('inventory.item.valuation') }}
             </CardTitle>
           </CardHeader>
           <CardContent class="p-6 pt-0 space-y-4">
             <div class="flex justify-between items-baseline border-b border-border pb-3">
-              <span class="text-xs text-muted-foreground">Unit Asset Value</span>
+              <span class="text-xs text-muted-foreground">{{ t('inventory.item.unitValue') }}</span>
               <div class="text-xl font-semibold font-mono text-foreground">
                 <template v-if="component.priceEur">€{{ formatCurrency(component.priceEur, 'EUR') }}</template>
-                <span v-else class="text-sm text-muted-foreground">Not set</span>
+                <span v-else class="text-sm text-muted-foreground">{{ t('inventory.item.notSet') }}</span>
               </div>
             </div>
 
             <div class="space-y-2 text-xs font-mono">
               <div class="flex justify-between">
-                <span class="text-muted-foreground">Serial Number:</span>
-                <span class="text-cyan-400 font-semibold">{{ component.serialNumber || 'Unserialized' }}</span>
+                <span class="text-muted-foreground">{{ t('inventory.item.serial') }}</span>
+                <span class="text-cyan-400 font-semibold">{{ component.serialNumber || t('inventory.item.unserialized') }}</span>
               </div>
               <div class="flex justify-between">
-                <span class="text-muted-foreground">Supplier:</span>
-                <span class="text-foreground">{{ component.supplier?.name && component.supplier.name !== 'Unknown' ? component.supplier.name : 'Not set' }}</span>
+                <span class="text-muted-foreground">{{ t('inventory.item.supplier') }}</span>
+                <span class="text-foreground">{{ component.supplier?.name && component.supplier.name !== 'Unknown' ? component.supplier.name : t('inventory.item.notSet') }}</span>
               </div>
             </div>
           </CardContent>
@@ -359,12 +364,12 @@ onMounted(fetchData)
             <div class="flex items-center gap-2">
               <Tag class="w-4 h-4 text-cyan-400" />
               <CardTitle class="text-xs font-bold text-foreground">
-                Technical Specifications & Metadata
+                {{ t('inventory.item.specs') }}
               </CardTitle>
             </div>
           </CardHeader>
           <CardContent class="p-0">
-            <div v-if="component.data && Object.keys(component.data).length > 0" class="divide-y divide-border">
+            <div v-if="hasSpecs" class="divide-y divide-border">
               <div
                 v-for="(val, key) in component.data"
                 :key="key"
@@ -375,7 +380,7 @@ onMounted(fetchData)
               </div>
             </div>
             <div v-else class="p-6 text-center text-xs font-mono text-muted-foreground">
-              No custom extended specifications registered for this asset.
+              {{ t('inventory.item.noSpecs') }}
             </div>
           </CardContent>
         </Card>
@@ -386,13 +391,13 @@ onMounted(fetchData)
             <div class="flex items-center gap-2">
               <Box class="w-4 h-4 text-primary" />
               <CardTitle class="text-xs font-bold text-foreground">
-                Plant Topology Linkage
+                {{ t('inventory.item.linkage') }}
               </CardTitle>
             </div>
           </CardHeader>
           <CardContent class="p-5 space-y-4">
             <div v-if="component.parent" class="space-y-1">
-              <span class="text-2xs font-mono text-muted-foreground">Parent Assembly</span>
+              <span class="text-2xs font-mono text-muted-foreground">{{ t('inventory.item.parent') }}</span>
               <NuxtLink
                 :to="`/dashboard/inventory/${component.parent.id}`"
                 class="flex items-center gap-2 p-2.5 rounded-lg bg-muted/40 border border-border hover:border-primary/50 text-xs font-mono text-foreground"
@@ -403,22 +408,22 @@ onMounted(fetchData)
             </div>
 
             <div class="space-y-1">
-              <span class="text-2xs font-mono text-muted-foreground">Assigned Machine</span>
+              <span class="text-2xs font-mono text-muted-foreground">{{ t('inventory.item.machine') }}</span>
               <NuxtLink
                 v-if="component.machineId || component.linkedMachineId"
                 :to="machinePath(component.machineId || component.linkedMachineId, 'hardware')"
                 class="flex items-center gap-2 p-2.5 rounded-lg bg-muted/40 border border-border hover:border-primary/50 text-xs font-mono text-foreground"
-                title="Open the station this part is installed on"
+                :title="t('inventory.item.machineTitle')"
               >
                 <span class="truncate">{{ component.machineName || component.linkedMachineName || component.machineId || component.linkedMachineId }}</span>
               </NuxtLink>
               <div v-else class="p-2.5 rounded-lg bg-muted/20 border border-border text-xs font-mono text-muted-foreground">
-                Not installed on a machine
+                {{ t('inventory.item.notInstalled') }}
               </div>
             </div>
 
             <div v-if="hostController" class="space-y-1">
-              <span class="text-2xs font-mono text-muted-foreground">Host Controller</span>
+              <span class="text-2xs font-mono text-muted-foreground">{{ t('inventory.item.host') }}</span>
               <div class="flex items-center gap-2">
                 <NuxtLink
                   :to="controllerPath(hostController.id)"
@@ -431,12 +436,12 @@ onMounted(fetchData)
                   <button
                     type="button"
                     class="shrink-0 h-9 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
-                    title="Open this controller's remote view"
+                    :title="t('inventory.item.remoteTitle')"
                     :disabled="!canExecuteRemote"
                     data-testid="inventory-remote-view"
                     @click="openRemoteForPc(hostController)"
                   >
-                    Remote View
+                    {{ t('inventory.item.remote') }}
                   </button>
                 </RbacTooltip>
               </div>
@@ -450,15 +455,15 @@ onMounted(fetchData)
     <div v-else class="flex flex-col items-center justify-center py-20 px-4">
       <Card class="max-w-md w-full border-border bg-card text-center p-8">
         <AlertTriangle class="h-6 w-6 shrink-0 text-amber-500" />
-        <h2 class="text-lg font-bold text-foreground">Asset Not Found</h2>
+        <h2 class="text-lg font-bold text-foreground">{{ t('inventory.item.notFound') }}</h2>
         <p class="text-xs text-muted-foreground mt-2 leading-relaxed">
-          No inventory item or canonical part was found matching identifier <code class="font-mono text-primary font-semibold">{{ id }}</code>. It may have been decommissioned, consumed, or does not exist in the registry.
+          {{ t('inventory.item.notFoundText', { id }) }}
         </p>
         <div class="mt-6 flex justify-center">
           <NuxtLink to="/dashboard/inventory">
             <Button size="sm" class="gap-2 cursor-pointer">
               <ChevronLeft class="h-4 w-4" />
-              <span>Back to Inventory Registry</span>
+              <span>{{ t('inventory.item.back') }}</span>
             </Button>
           </NuxtLink>
         </div>
@@ -485,14 +490,14 @@ onMounted(fetchData)
       :open="showAdjustDialog"
       :part="component"
       @update:open="showAdjustDialog = $event"
-      @adjusted="afterStockChange('Stock adjusted')"
+      @adjusted="afterStockChange(t('inventory.item.adjustedToast'))"
     />
 
     <InstallOnStationDialog
       :open="showInstallDialog"
       :part="component"
       @update:open="showInstallDialog = $event"
-      @installed="afterStockChange('Part installed on the station')"
+      @installed="afterStockChange(t('inventory.item.installedToast'))"
     />
 
     <UsePartModal

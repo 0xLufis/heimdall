@@ -5,6 +5,10 @@
  * suppliers only by platform-wide roles (the backend answers 403 to everyone else).
  */
 import type { Supplier } from '~/types/inventory'
+import { currentAppLocale, translate } from '~/composables/useAppI18n'
+
+/** Validation messages in the app's current language (`inventory.suppliers.validation`). */
+const problem = (key: string, params?: Record<string, string | number>) => translate(currentAppLocale(), `inventory.suppliers.validation.${key}`, params)
 
 /** A supplier as the API answers it (the response adds the owner and timestamps). */
 export interface SupplierRow extends Supplier {
@@ -65,18 +69,18 @@ export function supplierBody(form: SupplierForm): { body: Omit<Supplier, 'id'> &
   const problems: string[] = []
   const text = (key: keyof SupplierForm): string | null => {
     const v = String(form[key] ?? '').trim()
-    if (v.length > MAX[key]) problems.push(`${key} is longer than ${MAX[key]} characters.`)
+    if (v.length > MAX[key]) problems.push(problem('tooLong', { field: key, max: MAX[key] }))
     return v || null
   }
   const name = text('name')
-  if (!name) problems.push('A name is required.')
+  if (!name) problems.push(problem('nameRequired'))
   const email = text('email')
-  if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) problems.push('The e-mail address is not valid.')
+  if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) problems.push(problem('emailInvalid'))
   const lead = String(form.leadTimeDays ?? '').trim()
   let leadTimeDays: number | null = null
   if (lead) {
     const n = Number(lead)
-    if (!Number.isInteger(n) || n < 0 || n > 3650) problems.push('The lead time is a whole number of days from 0 to 3650.')
+    if (!Number.isInteger(n) || n < 0 || n > 3650) problems.push(problem('leadTime'))
     else leadTimeDays = n
   }
   const body = {

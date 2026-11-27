@@ -24,6 +24,10 @@ import type { InventoryPart, InventoryAuditLog, PartAuditRecord, PartLifecycleCo
 import { ledgerRowToAuditLog } from '~/utils/inventoryLedger'
 import { asFetchError } from '~/utils/fetchError'
 import { isSerializedItem, stockLevelLabel, stockLevelOf } from '~/utils/stockLevel'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum, intlLocale } = useAppI18n()
 
 const INSPECTOR_LEVEL_CLASS = {
   out_of_stock: 'text-rose-400 font-bold',
@@ -54,7 +58,7 @@ const activeTab = ref<InspectorTab>('overview')
 const formatPrice = (val?: number) => {
   if (val === undefined || val === null || isNaN(val)) return '0 ' + props.currency
   const converted = val * (props.exchangeRate || 1.0)
-  return new Intl.NumberFormat('en-US', {
+  return new Intl.NumberFormat(intlLocale.value, {
     style: 'currency',
     currency: props.currency,
     maximumFractionDigits: props.currency === 'HUF' ? 0 : 2
@@ -65,7 +69,7 @@ const formatPrice = (val?: number) => {
 const dispatchQty = ref(1)
 const dispatchCostCenter = ref('')
 const dispatchMachineId = ref('')
-const dispatchReason = ref('Preventive Maintenance replacement')
+const dispatchReason = ref(t('inventory.inspector.defaultReason'))
 const dispatching = ref(false)
 const dispatchSuccess = ref(false)
 
@@ -73,6 +77,13 @@ const maxDispatchQty = computed(() => {
   if (!props.part) return 1
   return Math.max(1, props.part.quantity || 1)
 })
+
+const dispatchQtyValid = computed(() => dispatchQty.value >= 1 && dispatchQty.value <= maxDispatchQty.value)
+const machineOptions = computed(() => (props.machines ?? []).map(m => ({ id: m.id, label: `${m.name} (${m.id})` })))
+const operationalOptions = computed(() => (['working', 'degraded', 'failed'] as const)
+  .map(value => ({ value, label: tEnum('inventory.operationalState', value) })))
+const conditionOptions = computed(() => (['new', 'used', 'donor', 'obsolete', 'scrap'] as const)
+  .map(value => ({ value, label: tEnum('inventory.conditionGrade', value) })))
 
 const handleExecuteDispatch = async () => {
   if (!props.part) return
@@ -87,14 +98,14 @@ const handleExecuteDispatch = async () => {
       timestamp: new Date().toISOString()
     })
     dispatchSuccess.value = true
-    toast.success(`Dispatched ${dispatchQty.value}x ${props.part.displayName || props.part.name || props.part.customIdentifier} to ${dispatchCostCenter.value}`)
+    toast.success(t('inventory.inspector.dispatchedToast', { count: dispatchQty.value, part: props.part.displayName || props.part.name || props.part.customIdentifier, target: dispatchCostCenter.value }))
     setTimeout(() => {
       dispatchSuccess.value = false
       activeTab.value = 'overview'
     }, 1200)
   } catch (caught) {
     const err = asFetchError(caught)
-    toast.error(err?.message || 'Failed to dispatch part.')
+    toast.error(err?.message || t('inventory.inspector.dispatchFailed'))
   } finally {
     dispatching.value = false
   }
@@ -137,14 +148,14 @@ const handleSaveInlineEdit = async () => {
       updatedAt: new Date().toISOString()
     })
     editSaved.value = true
-    toast.success(`Updated settings for ${props.part.displayName || props.part.name || props.part.customIdentifier}`)
+    toast.success(t('inventory.inspector.updatedToast', { part: props.part.displayName || props.part.name || props.part.customIdentifier }))
     setTimeout(() => {
       editSaved.value = false
       activeTab.value = 'overview'
     }, 1000)
   } catch (caught) {
     const err = asFetchError(caught)
-    toast.error(err?.message || 'Failed to save component settings.')
+    toast.error(err?.message || t('inventory.inspector.saveFailed'))
   } finally {
     savingEdit.value = false
   }
@@ -163,7 +174,7 @@ const loadAuditLogs = async () => {
     localAuditLogs.value = (res?.auditLog || []).map(ledgerRowToAuditLog)
   } catch {
     localAuditLogs.value = []
-    toast.error('Unable to retrieve audit history for this item.')
+    toast.error(t('inventory.inspector.auditFailed'))
   } finally {
     loadingAudit.value = false
   }
@@ -203,10 +214,10 @@ watch(() => props.part, (newP) => {
                     : 'border-rose-500/40 text-rose-400 bg-rose-500/10'
               ]"
             >
-              {{ part.condition || 'new' }}
+              {{ tEnum('inventory.condition', part.condition || 'new') }}
             </Badge>
             <span v-if="part.trackingType === 'serialized'" class="text-2xs font-mono text-muted-foreground">
-              SN: {{ part.serialNumber || 'N/A' }}
+              {{ t('inventory.inspector.serial', { serial: part.serialNumber || '—' }) }}
             </span>
           </div>
 
@@ -214,7 +225,7 @@ watch(() => props.part, (newP) => {
             {{ part.displayName || part.name }}
           </h3>
           <p class="text-xs text-muted-foreground font-mono truncate">
-            {{ typeof part.manufacturer === 'object' ? part.manufacturer?.name : part.manufacturer || 'OEM Component' }}
+            {{ typeof part.manufacturer === 'object' ? part.manufacturer?.name : part.manufacturer || t('inventory.table.defaultManufacturer') }}
           </p>
         </div>
 
@@ -223,8 +234,8 @@ watch(() => props.part, (newP) => {
           <NuxtLink
             :to="`/dashboard/inventory/${part.id}`"
             class="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-            title="Open full asset record"
-            aria-label="Open full asset record"
+            :title="t('inventory.inspector.openRecord')"
+            :aria-label="t('inventory.inspector.openRecord')"
             data-testid="inspector-open-record"
           >
             <Maximize2 class="w-4 h-4" />
@@ -233,7 +244,7 @@ watch(() => props.part, (newP) => {
             type="button"
             @click="emit('close')"
             class="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-            title="Close inspector"
+            :title="t('inventory.inspector.close')"
           >
             <X class="w-4 h-4" />
           </button>
@@ -249,7 +260,7 @@ watch(() => props.part, (newP) => {
           :class="activeTab === 'overview' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
         >
           <Boxes class="w-3.5 h-3.5 text-primary" />
-          <span>Specs</span>
+          <span>{{ t('inventory.inspector.tabSpecs') }}</span>
         </button>
 
         <button
@@ -259,7 +270,7 @@ watch(() => props.part, (newP) => {
           :class="activeTab === 'dispatch' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
         >
           <Send class="w-3.5 h-3.5 text-emerald-400" />
-          <span>Dispatch</span>
+          <span>{{ t('inventory.grid.dispatch') }}</span>
         </button>
 
         <button
@@ -269,7 +280,7 @@ watch(() => props.part, (newP) => {
           :class="activeTab === 'edit' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
         >
           <Edit3 class="w-3.5 h-3.5 text-cyan-400" />
-          <span>Quick Edit</span>
+          <span>{{ t('inventory.inspector.tabEdit') }}</span>
         </button>
 
         <button
@@ -279,7 +290,7 @@ watch(() => props.part, (newP) => {
           :class="activeTab === 'audit' ? 'bg-background text-foreground font-bold' : 'text-muted-foreground hover:text-foreground'"
         >
           <History class="w-3.5 h-3.5 text-amber-400" />
-          <span>Audit Log</span>
+          <span>{{ t('inventory.inspector.tabAudit') }}</span>
         </button>
       </div>
     </div>
@@ -290,29 +301,29 @@ watch(() => props.part, (newP) => {
       <div class="grid grid-cols-2 gap-2.5">
         <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-1">
           <div class="text-2xs font-mono text-muted-foreground flex items-center justify-between">
-            <span>In-Stock Stock</span>
+            <span>{{ t('inventory.inspector.inStock') }}</span>
             <span :class="INSPECTOR_LEVEL_CLASS[isSerializedItem(part) ? 'serialized' : stockLevelOf(part)]">
               {{ stockLevelLabel(part) }}
             </span>
           </div>
           <div class="font-mono text-xl font-bold text-foreground">
-            {{ part.quantity ?? 1 }} <span class="text-xs text-muted-foreground font-normal">units</span>
+            {{ part.quantity ?? 1 }} <span class="text-xs text-muted-foreground font-normal">{{ t('inventory.inspector.units', { count: part.quantity ?? 1 }) }}</span>
           </div>
           <div class="text-2xs text-muted-foreground">
-            Threshold Min: {{ part.minQuantity ?? 1 }}
+            {{ t('inventory.inspector.thresholdMin', { count: part.minQuantity ?? 1 }) }}
           </div>
         </div>
 
         <div class="p-3 rounded-lg bg-muted/30 border border-border space-y-1">
           <div class="text-2xs font-mono text-muted-foreground flex items-center justify-between">
-            <span>Unit Valuation</span>
+            <span>{{ t('inventory.inspector.unitValuation') }}</span>
             <span class="text-primary font-mono">{{ currency }}</span>
           </div>
           <div class="font-mono text-xl font-bold text-foreground">
             {{ formatPrice(part.estimatedResellPriceEur ?? part.priceEur) }}
           </div>
           <div class="text-2xs text-muted-foreground">
-            Cost Basis: {{ formatPrice(part.priceEur) }}
+            {{ t('inventory.inspector.costBasis', { price: formatPrice(part.priceEur) }) }}
           </div>
         </div>
       </div>
@@ -321,16 +332,16 @@ watch(() => props.part, (newP) => {
       <div class="p-3 rounded-lg bg-muted/20 border border-border space-y-2">
         <h4 class="text-xs font-bold text-foreground uppercase tracking-wide flex items-center gap-1.5">
           <MapPin class="w-3.5 h-3.5 text-primary" />
-          <span>Physical Location & Cell Binding</span>
+          <span>{{ t('inventory.inspector.locationHeading') }}</span>
         </h4>
 
         <div class="grid grid-cols-2 gap-2 text-xs">
           <div>
-            <span class="text-muted-foreground text-2xs block">Warehouse Crib / Slot:</span>
-            <span class="font-mono font-medium text-foreground">{{ part.location || 'Storage Bay / Central Crib' }}</span>
+            <span class="text-muted-foreground text-2xs block">{{ t('inventory.inspector.slot') }}</span>
+            <span class="font-mono font-medium text-foreground">{{ part.location || t('inventory.table.defaultLocation') }}</span>
           </div>
           <div>
-            <span class="text-muted-foreground text-2xs block">Assigned Station Cell:</span>
+            <span class="text-muted-foreground text-2xs block">{{ t('inventory.inspector.station') }}</span>
             <button
               v-if="part.stationId"
               type="button"
@@ -339,7 +350,7 @@ watch(() => props.part, (newP) => {
             >
               {{ part.stationId }}
             </button>
-            <span v-else class="text-muted-foreground italic font-mono">Unassigned Spares Stock</span>
+            <span v-else class="text-muted-foreground italic font-mono">{{ t('inventory.inspector.unassigned') }}</span>
           </div>
         </div>
       </div>
@@ -348,31 +359,31 @@ watch(() => props.part, (newP) => {
       <div class="p-3 rounded-lg bg-muted/20 border border-border space-y-2 text-xs">
         <h4 class="text-xs font-bold text-foreground uppercase tracking-wide flex items-center gap-1.5">
           <Cpu class="w-3.5 h-3.5 text-cyan-400" />
-          <span>Hardware Architecture Specs</span>
+          <span>{{ t('inventory.inspector.specsHeading') }}</span>
         </h4>
 
         <dl class="divide-y divide-border/60">
           <div class="py-1.5 flex justify-between">
-            <dt class="text-muted-foreground">Classification</dt>
-            <dd class="font-mono font-semibold text-foreground">{{ part.category || 'Hardware' }}</dd>
+            <dt class="text-muted-foreground">{{ t('inventory.inspector.classification') }}</dt>
+            <dd class="font-mono font-semibold text-foreground">{{ tEnum('inventory.category', part.category || 'Hardware') }}</dd>
           </div>
           <div class="py-1.5 flex justify-between">
-            <dt class="text-muted-foreground">Tracking Paradigm</dt>
-            <dd class="font-mono text-foreground">{{ part.trackingType || 'serialized' }}</dd>
+            <dt class="text-muted-foreground">{{ t('inventory.inspector.tracking') }}</dt>
+            <dd class="font-mono text-foreground">{{ tEnum('inventory.tracking', part.trackingType || 'serialized') }}</dd>
           </div>
           <div class="py-1.5 flex justify-between">
-            <dt class="text-muted-foreground">Operational State</dt>
+            <dt class="text-muted-foreground">{{ t('inventory.inspector.operationalState') }}</dt>
             <dd class="font-mono font-semibold" :class="part.operationalState === 'working' ? 'text-emerald-400' : 'text-amber-400'">
-              {{ part.operationalState || 'working' }}
+              {{ tEnum('inventory.operationalState', part.operationalState || 'working') }}
             </dd>
           </div>
           <div class="py-1.5 flex justify-between">
-            <dt class="text-muted-foreground">Owner Department</dt>
-            <dd class="font-mono text-foreground">{{ typeof part.owner === 'object' ? part.owner?.name : 'Manufacturing Operations' }}</dd>
+            <dt class="text-muted-foreground">{{ t('inventory.inspector.owner') }}</dt>
+            <dd class="font-mono text-foreground">{{ typeof part.owner === 'object' ? part.owner?.name : t('inventory.inspector.defaultOwner') }}</dd>
           </div>
           <div class="py-1.5 flex justify-between">
-            <dt class="text-muted-foreground">Last Recorded Sync</dt>
-            <dd class="font-mono text-muted-foreground">{{ part.updatedAt ? formatDate(part.updatedAt) : 'Active' }}</dd>
+            <dt class="text-muted-foreground">{{ t('inventory.inspector.lastSync') }}</dt>
+            <dd class="font-mono text-muted-foreground">{{ part.updatedAt ? formatDate(part.updatedAt) : '—' }}</dd>
           </div>
         </dl>
       </div>
@@ -385,7 +396,7 @@ watch(() => props.part, (newP) => {
           class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs gap-1.5 cursor-pointer"
         >
           <Send class="w-3.5 h-3.5" />
-          <span>Dispatch Part</span>
+          <span>{{ t('inventory.actions.dispatch') }}</span>
         </Button>
         <Button
           size="sm"
@@ -394,7 +405,7 @@ watch(() => props.part, (newP) => {
           class="flex-1 text-xs gap-1.5 cursor-pointer"
         >
           <Edit3 class="w-3.5 h-3.5 text-cyan-400" />
-          <span>Modify Settings</span>
+          <span>{{ t('inventory.inspector.modify') }}</span>
         </Button>
       </div>
     </div>
@@ -404,9 +415,9 @@ watch(() => props.part, (newP) => {
       <div class="p-3 rounded-lg bg-emerald-950/20 border border-emerald-500/30 text-emerald-400 text-xs flex items-start gap-2">
         <ShieldCheck class="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
         <div>
-          <strong class="font-bold">Direct Shopfloor Dispatch</strong>
+          <strong class="font-bold">{{ t('inventory.inspector.dispatchHeading') }}</strong>
           <p class="text-xs text-emerald-300/80 mt-0.5">
-            Deduct quantity immediately from warehouse crib and assign to designated cell or work order.
+            {{ t('inventory.inspector.dispatchHint') }}
           </p>
         </div>
       </div>
@@ -414,7 +425,7 @@ watch(() => props.part, (newP) => {
       <div class="space-y-3 text-xs">
         <div>
           <label class="font-bold text-muted-foreground text-2xs block mb-1">
-            Dispatch Quantity (Max: {{ maxDispatchQty }})
+            {{ t('inventory.inspector.dispatchQty', { max: maxDispatchQty }) }}
           </label>
           <div class="flex items-center gap-2">
             <input
@@ -424,38 +435,38 @@ watch(() => props.part, (newP) => {
               :max="maxDispatchQty"
               class="w-24 bg-background border border-border rounded-lg px-3 py-2 font-mono font-bold text-foreground focus:outline-none focus:border-primary"
             />
-            <span class="text-muted-foreground">{{ dispatchQty === 1 ? 'unit' : 'units' }} to consume</span>
+            <span class="text-muted-foreground">{{ t('inventory.inspector.toConsume', { count: dispatchQty }) }}</span>
           </div>
         </div>
 
         <div>
           <label class="font-bold text-muted-foreground text-2xs block mb-1">
-            Target Cost Center / Accounting Unit
+            {{ t('inventory.inspector.costCenter') }}
           </label>
           <NativeSelect
             v-model="dispatchCostCenter"
-            aria-label="Target Cost Center / Accounting Unit"
+            :aria-label="t('inventory.inspector.costCenter')"
             size="sm"
             block
             wrapper-class="font-mono"
             class="font-mono"
           >
-            <option value="CC-PROD-LINE-01">Line 1 - Pre-Assembly Cell (CC-PROD-01)</option>
-            <option value="CC-PROD-LINE-02">Line 2 - Screwing & Fastening (CC-PROD-02)</option>
-            <option value="CC-MAINT-EMERGENCY">Emergency Line-Stop Maintenance (CC-MAINT-99)</option>
-            <option value="CC-TOOLING-RND">Engineering & Tooling Calibration (CC-TOOL-04)</option>
+            <option value="CC-PROD-LINE-01">{{ t('inventory.inspector.cc1') }}</option>
+            <option value="CC-PROD-LINE-02">{{ t('inventory.inspector.cc2') }}</option>
+            <option value="CC-MAINT-EMERGENCY">{{ t('inventory.inspector.cc3') }}</option>
+            <option value="CC-TOOLING-RND">{{ t('inventory.inspector.cc4') }}</option>
           </NativeSelect>
         </div>
 
         <div>
           <label class="font-bold text-muted-foreground text-2xs block mb-1">
-            Target Machine Station (Optional)
+            {{ t('inventory.inspector.targetStation') }}
           </label>
           <SearchableSelect
             v-model="dispatchMachineId"
-            aria-label="Target Machine Station (Optional)"
-            :options="(machines ?? []).map(m => ({ id: m.id, label: `${m.name} (${m.id})` }))"
-            placeholder="Generic Floor Spares Pool"
+            :aria-label="t('inventory.inspector.targetStation')"
+            :options="machineOptions"
+            :placeholder="t('inventory.inspector.genericPool')"
             clearable
             empty-value=""
             size="sm"
@@ -465,11 +476,11 @@ watch(() => props.part, (newP) => {
 
         <div>
           <label class="font-bold text-muted-foreground text-2xs block mb-1">
-            Justification / Work Order Note
+            {{ t('inventory.inspector.justification') }}
           </label>
           <Input
             v-model="dispatchReason"
-            placeholder="e.g. Broken spindle bearing replacement on shift 2"
+            :placeholder="t('inventory.inspector.justificationPlaceholder')"
             class="text-xs"
           />
         </div>
@@ -478,12 +489,12 @@ watch(() => props.part, (newP) => {
       <div class="pt-3">
         <Button
           @click="handleExecuteDispatch"
-          :disabled="dispatching || dispatchQty < 1 || dispatchQty > maxDispatchQty"
+          :disabled="dispatching || !dispatchQtyValid"
           class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs gap-2 cursor-pointer"
         >
           <CheckCircle2 v-if="dispatchSuccess" class="w-4 h-4 text-white" />
           <Send v-else class="w-4 h-4" />
-          <span>{{ dispatchSuccess ? 'Dispatched Successfully!' : (dispatching ? 'Processing...' : 'Confirm Dispatch Allocation') }}</span>
+          <span>{{ dispatchSuccess ? t('inventory.inspector.dispatched') : (dispatching ? t('common.state.saving') : t('inventory.inspector.confirmDispatch')) }}</span>
         </Button>
       </div>
     </div>
@@ -493,18 +504,18 @@ watch(() => props.part, (newP) => {
       <div class="space-y-3">
         <div>
           <label class="font-bold text-muted-foreground text-2xs block mb-1">
-            Storage Location Bin / Crib
+            {{ t('inventory.inspector.storageBin') }}
           </label>
           <Input
             v-model="editForm.location"
-            placeholder="e.g. Warehouse Central / Bin 4B"
+            :placeholder="t('inventory.inspector.storageBinPlaceholder')"
             class="text-xs font-mono"
           />
         </div>
 
         <div>
           <label class="font-bold text-muted-foreground text-2xs block mb-1">
-            Effective Minimum Stock Alert Threshold
+            {{ t('inventory.inspector.minThreshold') }}
           </label>
           <input
             v-model.number="editForm.minQuantity"
@@ -516,7 +527,7 @@ watch(() => props.part, (newP) => {
 
         <div>
           <label class="font-bold text-muted-foreground text-2xs block mb-1">
-            Estimated Resell / Fair Value Override (EUR)
+            {{ t('inventory.inspector.resellOverride') }}
           </label>
           <input
             v-model.number="editForm.resellPriceOverride"
@@ -530,12 +541,12 @@ watch(() => props.part, (newP) => {
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label class="font-bold text-muted-foreground text-2xs block mb-1">
-              Operational State
+              {{ t('inventory.inspector.operationalState') }}
             </label>
             <SegmentedControl
               v-model="editForm.operationalState"
-              aria-label="Operational State"
-              :options="[{ value: 'working', label: 'Working' }, { value: 'degraded', label: 'Degraded' }, { value: 'failed', label: 'Failed' }]"
+              :aria-label="t('inventory.inspector.operationalState')"
+              :options="operationalOptions"
               block
               class="font-mono"
             />
@@ -543,12 +554,12 @@ watch(() => props.part, (newP) => {
 
           <div>
             <label class="font-bold text-muted-foreground text-2xs block mb-1">
-              Condition Grade
+              {{ t('inventory.inspector.conditionGrade') }}
             </label>
             <SegmentedControl
               v-model="editForm.condition"
-              aria-label="Condition Grade"
-              :options="[{ value: 'new', label: 'New' }, { value: 'used', label: 'Used' }, { value: 'donor', label: 'Donor' }, { value: 'obsolete', label: 'Obsolete' }, { value: 'scrap', label: 'Scrap' }]"
+              :aria-label="t('inventory.inspector.conditionGrade')"
+              :options="conditionOptions"
               block
               class="font-mono"
             />
@@ -564,7 +575,7 @@ watch(() => props.part, (newP) => {
         >
           <CheckCircle2 v-if="editSaved" class="w-4 h-4 text-emerald-400" />
           <Edit3 v-else class="w-4 h-4" />
-          <span>{{ editSaved ? 'Changes Saved!' : (savingEdit ? 'Saving...' : 'Save Component Settings') }}</span>
+          <span>{{ editSaved ? t('common.state.saved') : (savingEdit ? t('common.state.saving') : t('common.actions.save')) }}</span>
         </Button>
       </div>
     </div>
@@ -572,12 +583,12 @@ watch(() => props.part, (newP) => {
     <!-- Tab 4: Audit History Log Stream (No Modal!) -->
     <div v-else-if="activeTab === 'audit'" class="flex-1 overflow-y-auto p-4 space-y-3">
       <div class="flex items-center justify-between text-xs text-muted-foreground font-mono">
-        <span>Recorded Lifecycle Transactions</span>
-        <span>{{ localAuditLogs.length }} events</span>
+        <span>{{ t('inventory.inspector.auditHeading') }}</span>
+        <span>{{ t('inventory.inspector.events', { count: localAuditLogs.length }) }}</span>
       </div>
 
       <div v-if="localAuditLogs.length === 0" class="text-center py-8 text-muted-foreground text-xs">
-        No transaction history logged for this component yet.
+        {{ t('inventory.inspector.auditEmpty') }}
       </div>
 
       <div v-else class="space-y-2">
@@ -588,7 +599,7 @@ watch(() => props.part, (newP) => {
         >
           <div class="flex items-center justify-between">
             <Badge variant="outline" class="text-xs font-mono px-1.5 py-0 border-primary/40 text-primary">
-              {{ log.action }}
+              {{ tEnum('inventory.auditAction', log.action) }}
             </Badge>
             <span class="text-2xs font-mono text-muted-foreground">
               {{ formatTime(log.timestamp, true) }}
@@ -596,11 +607,11 @@ watch(() => props.part, (newP) => {
           </div>
 
           <p class="text-foreground text-xs font-medium">
-            {{ log.details || `Quantity shifted from ${log.previousQuantity} to ${log.newQuantity}` }}
+            {{ log.details || t('inventory.inspector.quantityShift', { from: log.previousQuantity, to: log.newQuantity }) }}
           </p>
 
           <div class="flex items-center justify-between text-2xs text-muted-foreground font-mono pt-1 border-t border-border/40">
-            <span>By: {{ log.performedBy || 'Operator' }}</span>
+            <span>{{ t('inventory.inspector.by', { name: log.performedBy || t('inventory.inspector.operator') }) }}</span>
             <span v-if="log.costCenter" class="text-emerald-400">{{ log.costCenter }}</span>
           </div>
         </div>

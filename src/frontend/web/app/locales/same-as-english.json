@@ -10,7 +10,10 @@
 
   "tickets": [],
 
-  "inventory": [],
+  "inventory": [
+    "inspector.serial",
+    "suppliers.email"
+  ],
 
   "kiosk": [
     "telemetry.plc"

@@ -39,6 +39,10 @@ import { useInventoryLive } from '~/composables/useInventoryLive'
 import { useInventoryRegistry, REGISTRY_PAGE_SIZE, type RegistryFilters } from '~/composables/useInventoryRegistry'
 import { useInitialLoad } from '~/composables/useInitialLoad'
 import type { InventoryPart, MachineDocumentImportResult } from '~/types/inventory'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 definePageMeta({
   layout: 'shadcn-dashboard'
@@ -114,6 +118,11 @@ const initialPlacement = (): PlacementFilter => {
   return typeof route.query.query === 'string' && route.query.query ? 'all' : 'in_stock'
 }
 const placement = ref<PlacementFilter>(initialPlacement())
+const placementOptions = computed(() => [
+  ['in_stock', t('inventory.page.placementInStock')],
+  ['in_machine', t('inventory.page.placementInMachine')],
+  ['all', t('inventory.page.placementAll')]
+] as const)
 // Search is sent to the server: debounced so typing does not request a page per keystroke.
 const SEARCH_DEBOUNCE_MS = 250
 const debouncedSearch = ref(searchQuery.value)
@@ -207,8 +216,8 @@ const handleExecuteEditPart = async (updatedPart: any) => {
 /** Why the backend refused an intake: 403 for an account without an organisation, 400 for a bad field. */
 const reportIntakeRefusal = (caught: unknown) => {
   toast.error(fetchErrorStatus(caught) === 403
-    ? fetchErrorMessage(caught, 'Your account has no organisation; inventory items cannot be created for it.')
-    : fetchErrorMessage(caught, 'The part was not saved.'))
+    ? fetchErrorMessage(caught, t('inventory.page.noOrganisation'))
+    : fetchErrorMessage(caught, t('inventory.page.notSaved')))
 }
 
 const handleSinglePartLogged = async (newPart: any) => {
@@ -229,7 +238,12 @@ const handleSinglePartLogged = async (newPart: any) => {
 const showMachineImport = ref(false)
 const handleMachineImported = async (result: MachineDocumentImportResult) => {
   const machine = result.machines?.[0]
-  toast.success(`Imported into ${machine?.name || 'the machine'}: ${result.partsCreated} new, ${result.partsUpdated} updated, ${result.partsUnchanged} unchanged parts.`)
+  toast.success(t('inventory.page.imported', {
+    machine: machine?.name || t('inventory.page.theMachine'),
+    created: result.partsCreated,
+    updated: result.partsUpdated,
+    unchanged: result.partsUnchanged
+  }))
   await registry.reload()
 }
 
@@ -291,10 +305,10 @@ onInventoryUpdate((change) => {
       <div>
         <h1 class="text-2xl font-semibold tracking-tight text-foreground flex items-center gap-2">
           <Boxes class="w-6 h-6 text-primary" />
-          <span>Inventory</span>
+          <span>{{ t('nav.items.inventory') }}</span>
         </h1>
         <p class="text-xs text-muted-foreground mt-0.5">
-          Equipment, components and spare-part stock.
+          {{ t('inventory.page.subtitle') }}
         </p>
       </div>
 
@@ -317,7 +331,7 @@ onInventoryUpdate((change) => {
         <NuxtLink to="/dashboard/inventory/suppliers" data-testid="inventory-suppliers-link">
           <Button size="sm" variant="outline" class="h-8 text-xs gap-1.5 cursor-pointer border-border">
             <Truck class="w-3.5 h-3.5" />
-            <span>Suppliers</span>
+            <span>{{ t('nav.items.suppliers') }}</span>
           </Button>
         </NuxtLink>
 
@@ -328,7 +342,7 @@ onInventoryUpdate((change) => {
             class="h-8 text-xs gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 font-bold cursor-pointer"
           >
             <Plus class="w-3.5 h-3.5" />
-            <span>Ingest & Intake Asset</span>
+            <span>{{ t('inventory.page.intake') }}</span>
           </Button>
         </NuxtLink>
 
@@ -337,10 +351,10 @@ onInventoryUpdate((change) => {
           variant="outline"
           @click="showIntakeDrawer = true"
           class="h-8 text-xs gap-1.5 cursor-pointer border-border"
-          title="Open in-page quick intake drawer"
+          :title="t('inventory.page.quickDrawerTitle')"
         >
           <SlidersHorizontal class="w-3.5 h-3.5 text-primary" />
-          <span class="hidden sm:inline">Quick Drawer</span>
+          <span class="hidden sm:inline">{{ t('inventory.page.quickDrawer') }}</span>
         </Button>
 
         <Button
@@ -348,11 +362,11 @@ onInventoryUpdate((change) => {
           variant="outline"
           @click="showMachineImport = true"
           class="h-8 text-xs gap-1.5 cursor-pointer border-border"
-          title="Import a machine's parts from a ChatGPT / BOM document (preview first)"
+          :title="t('inventory.page.machineImportTitle')"
           data-testid="open-machine-import"
         >
           <Bot class="w-3.5 h-3.5 text-emerald-500" />
-          <span class="hidden sm:inline">Machine Import</span>
+          <span class="hidden sm:inline">{{ t('inventory.page.machineImport') }}</span>
         </Button>
       </div>
     </div>
@@ -365,7 +379,7 @@ onInventoryUpdate((change) => {
         class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
         :class="activeRollup === 'all' ? 'bg-background text-foreground font-bold border border-border' : 'text-muted-foreground hover:text-foreground'"
       >
-        <span>All Units</span>
+        <span>{{ t('inventory.rollup.all') }}</span>
         <Badge variant="outline" class="text-xs px-1 py-0 font-mono">{{ rollupCounts.all }}</Badge>
       </button>
 
@@ -376,7 +390,7 @@ onInventoryUpdate((change) => {
         :class="activeRollup === 'optimal' ? 'bg-emerald-950/40 text-emerald-400 border border-emerald-500/40 font-bold' : 'text-muted-foreground hover:text-emerald-400'"
       >
         <CheckCircle2 class="w-3.5 h-3.5 text-emerald-400" />
-        <span>Optimal Stock</span>
+        <span>{{ t('inventory.rollup.optimal') }}</span>
         <Badge variant="outline" class="text-xs px-1 py-0 font-mono border-emerald-500/30 text-emerald-400">{{ rollupCounts.optimal }}</Badge>
       </button>
 
@@ -387,7 +401,7 @@ onInventoryUpdate((change) => {
         :class="activeRollup === 'low' ? 'bg-amber-950/40 text-amber-400 border border-amber-500/40 font-bold' : 'text-muted-foreground hover:text-amber-400'"
       >
         <AlertTriangle class="w-3.5 h-3.5 text-amber-400" />
-        <span>Low Stock Alert</span>
+        <span>{{ t('inventory.rollup.low') }}</span>
         <Badge variant="outline" class="text-xs px-1 py-0 font-mono border-amber-500/30 text-amber-400">{{ rollupCounts.low }}</Badge>
       </button>
 
@@ -398,7 +412,7 @@ onInventoryUpdate((change) => {
         :class="activeRollup === 'depleted' ? 'bg-rose-950/40 text-rose-400 border border-rose-500/40 font-bold' : 'text-muted-foreground hover:text-rose-400'"
       >
         <ShieldAlert class="w-3.5 h-3.5 text-rose-400" />
-        <span>Critical Depleted</span>
+        <span>{{ t('inventory.rollup.depleted') }}</span>
         <Badge variant="outline" class="text-xs px-1 py-0 font-mono border-rose-500/30 text-rose-400">{{ rollupCounts.depleted }}</Badge>
       </button>
 
@@ -411,7 +425,7 @@ onInventoryUpdate((change) => {
         :class="activeRollup === 'serialized' ? 'bg-primary/20 text-primary border border-primary/40 font-bold' : 'text-muted-foreground hover:text-foreground'"
       >
         <Cpu class="w-3.5 h-3.5 text-primary" />
-        <span>Serialized Equipment</span>
+        <span>{{ t('inventory.rollup.serialized') }}</span>
         <Badge variant="outline" class="text-xs px-1 py-0 font-mono">{{ rollupCounts.serialized }}</Badge>
       </button>
 
@@ -422,7 +436,7 @@ onInventoryUpdate((change) => {
         :class="activeRollup === 'bulk' ? 'bg-cyan-950/40 text-cyan-400 border border-cyan-500/40 font-bold' : 'text-muted-foreground hover:text-cyan-400'"
       >
         <Layers class="w-3.5 h-3.5 text-cyan-400" />
-        <span>Bulk Consumables</span>
+        <span>{{ t('inventory.rollup.bulk') }}</span>
         <Badge variant="outline" class="text-xs px-1 py-0 font-mono">{{ rollupCounts.bulk }}</Badge>
       </button>
     </div>
@@ -436,7 +450,7 @@ onInventoryUpdate((change) => {
         :class="activeSection === 'registry' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <Boxes class="w-3.5 h-3.5" />
-        <span>Parts & Asset Registry</span>
+        <span>{{ t('inventory.tabs.registry') }}</span>
         <Badge variant="outline" class="text-xs px-1 py-0 font-mono" data-testid="registry-total">{{ registry.total.value }}</Badge>
       </button>
 
@@ -447,7 +461,7 @@ onInventoryUpdate((change) => {
         :class="activeSection === 'templates' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <Layers class="w-3.5 h-3.5" />
-        <span>Blueprint Templates</span>
+        <span>{{ t('inventory.tabs.templates') }}</span>
         <Badge variant="outline" class="text-xs px-1 py-0 font-mono">{{ templates?.length || 0 }}</Badge>
       </button>
 
@@ -458,7 +472,7 @@ onInventoryUpdate((change) => {
         :class="activeSection === 'provisioning' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <Send class="w-3.5 h-3.5" />
-        <span>Provisioning Station</span>
+        <span>{{ t('inventory.tabs.provisioning') }}</span>
       </button>
 
       <button
@@ -468,7 +482,7 @@ onInventoryUpdate((change) => {
         :class="activeSection === 'policy' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'"
       >
         <ShieldAlert class="w-3.5 h-3.5" />
-        <span>Spares Policy & SLA</span>
+        <span>{{ t('inventory.tabs.policy') }}</span>
       </button>
     </div>
 
@@ -481,16 +495,16 @@ onInventoryUpdate((change) => {
           <Search class="absolute left-3 top-2.5 w-3.5 h-3.5 text-muted-foreground" />
           <Input
             v-model="searchQuery"
-            placeholder="Search part ID, serial number, storage crib location..."
+            :placeholder="t('inventory.page.searchPlaceholder')"
             class="pl-9 text-xs h-8 bg-card border-border"
           />
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
           <!-- Placement Pill Filter: in stock (default) / installed in a machine / everything -->
-          <div class="flex items-center p-0.5 bg-muted/40 border border-border rounded-lg text-xs" role="group" aria-label="Placement" data-testid="placement-filter">
+          <div class="flex items-center p-0.5 bg-muted/40 border border-border rounded-lg text-xs" role="group" :aria-label="t('inventory.page.placement')" data-testid="placement-filter">
             <button
-              v-for="option in ([['in_stock', 'In Stock'], ['in_machine', 'In Machine'], ['all', 'All Locations']] as const)"
+              v-for="option in placementOptions"
               :key="option[0]"
               type="button"
               :data-placement="option[0]"
@@ -511,7 +525,7 @@ onInventoryUpdate((change) => {
               class="px-2.5 py-1 rounded-md transition-colors cursor-pointer"
               :class="classification === 'all' ? 'bg-background text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'"
             >
-              All Classes
+              {{ t('inventory.page.allClasses') }}
             </button>
             <button
               type="button"
@@ -519,7 +533,7 @@ onInventoryUpdate((change) => {
               class="px-2.5 py-1 rounded-md transition-colors cursor-pointer"
               :class="classification === 'hardware' ? 'bg-background text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'"
             >
-              Hardware
+              {{ t('inventory.category.Hardware') }}
             </button>
             <button
               type="button"
@@ -527,7 +541,7 @@ onInventoryUpdate((change) => {
               class="px-2.5 py-1 rounded-md transition-colors cursor-pointer"
               :class="classification === 'software' ? 'bg-background text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'"
             >
-              Software
+              {{ t('inventory.category.Software') }}
             </button>
           </div>
 
@@ -538,7 +552,7 @@ onInventoryUpdate((change) => {
               @click="layoutMode = 'table'"
               class="p-1.5 rounded-md transition-colors cursor-pointer"
               :class="layoutMode === 'table' ? 'bg-background text-foreground' : 'text-muted-foreground hover:text-foreground'"
-              title="Dense Table View"
+              :title="t('inventory.page.viewTable')"
             >
               <List class="w-3.5 h-3.5" />
             </button>
@@ -547,7 +561,7 @@ onInventoryUpdate((change) => {
               @click="layoutMode = 'grid'"
               class="p-1.5 rounded-md transition-colors cursor-pointer"
               :class="layoutMode === 'grid' ? 'bg-background text-foreground' : 'text-muted-foreground hover:text-foreground'"
-              title="Card Grid View"
+              :title="t('inventory.page.viewGrid')"
             >
               <LayoutGrid class="w-3.5 h-3.5" />
             </button>
@@ -556,7 +570,7 @@ onInventoryUpdate((change) => {
               @click="layoutMode = 'schematic'"
               class="p-1.5 rounded-md transition-colors cursor-pointer"
               :class="layoutMode === 'schematic' ? 'bg-background text-foreground text-primary' : 'text-muted-foreground hover:text-foreground'"
-              title="Physical Cell Schematic"
+              :title="t('inventory.page.viewSchematic')"
             >
               <Network class="w-3.5 h-3.5" />
             </button>
@@ -575,9 +589,9 @@ onInventoryUpdate((change) => {
           <ListEmptyState
             v-if="registryEmpty && layoutMode !== 'schematic'"
             noun="parts"
-            next-step="Take in the first part with Ingest & Intake Asset (spare parts, tools, controllers). Parts installed in stations are listed under the All placement."
+            :next-step="t('inventory.page.emptyNextStep')"
           >
-            <Button as-child size="sm" class="h-8 text-xs"><NuxtLink to="/dashboard/inventory/new">Ingest & Intake Asset</NuxtLink></Button>
+            <Button as-child size="sm" class="h-8 text-xs"><NuxtLink to="/dashboard/inventory/new">{{ t('inventory.page.intake') }}</NuxtLink></Button>
           </ListEmptyState>
 
           <!-- 1. Physical Cell Schematic Mode -->
@@ -618,7 +632,7 @@ onInventoryUpdate((change) => {
             />
             <div v-if="registry.hasMore.value" class="flex justify-center pt-3">
               <Button size="sm" variant="outline" class="h-8 text-xs" data-testid="registry-load-more" @click="loadMoreCards">
-                Show more ({{ registry.total.value - registryRows.length }} not shown)
+                {{ t('inventory.page.showMore', { count: registry.total.value - registryRows.length }) }}
               </Button>
             </div>
           </template>

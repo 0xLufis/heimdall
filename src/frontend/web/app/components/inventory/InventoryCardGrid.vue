@@ -16,6 +16,10 @@ import { Button } from '~/components/ui/button'
 import { useVirtualRows } from '~/composables/useVirtualRows'
 import { chunkRows } from '~/utils/virtualWindow'
 import { stockBadgeOf } from '~/utils/stockLevel'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 const props = defineProps<{
   items: any[]
@@ -35,17 +39,17 @@ const emit = defineEmits<{
 const getConditionBadge = (condition: string) => {
   switch (condition?.toLowerCase()) {
     case 'new':
-      return { label: 'NEW', class: 'border-emerald-500/40 text-emerald-400 bg-emerald-500/10' }
+      return { label: t('inventory.conditionShort.new'), class: 'border-emerald-500/40 text-emerald-400 bg-emerald-500/10' }
     case 'used':
-      return { label: 'USED', class: 'border-cyan-500/40 text-cyan-400 bg-cyan-500/10' }
+      return { label: t('inventory.conditionShort.used'), class: 'border-cyan-500/40 text-cyan-400 bg-cyan-500/10' }
     case 'donor':
-      return { label: 'DONOR', class: 'border-border text-muted-foreground bg-muted' }
+      return { label: t('inventory.conditionShort.donor'), class: 'border-border text-muted-foreground bg-muted' }
     case 'obsolete':
-      return { label: 'OBSOLETE', class: 'border-amber-500/40 text-amber-400 bg-amber-500/10' }
+      return { label: t('inventory.conditionShort.obsolete'), class: 'border-amber-500/40 text-amber-400 bg-amber-500/10' }
     case 'scrap':
-      return { label: 'SCRAP', class: 'border-rose-500/40 text-rose-500 bg-rose-500/10' }
+      return { label: t('inventory.conditionShort.scrap'), class: 'border-rose-500/40 text-rose-500 bg-rose-500/10' }
     default:
-      return { label: condition || 'UNKNOWN', class: 'border-border text-muted-foreground' }
+      return { label: condition || t('common.words.unknown'), class: 'border-border text-muted-foreground' }
   }
 }
 
@@ -99,13 +103,13 @@ const visibleRows = computed(() => cardRows.value.slice(range.value.start, range
     <!-- Empty State -->
     <div v-else-if="items.length === 0" class="text-center py-16 border border-dashed border-border rounded-lg">
       <Boxes class="w-10 h-10 text-muted-foreground/40 mx-auto mb-3" />
-      <h3 class="text-sm font-semibold text-foreground">No inventory items matched</h3>
-      <p class="text-xs text-muted-foreground mt-1">Try modifying the search term or adjusting filter tags.</p>
+      <h3 class="text-sm font-semibold text-foreground">{{ t('inventory.grid.emptyTitle') }}</h3>
+      <p class="text-xs text-muted-foreground mt-1">{{ t('inventory.grid.emptyHint') }}</p>
     </div>
 
     <!-- Card Grid (windowed by row; the spacers keep the full scroll height) -->
     <div v-else ref="gridRef" class="[overflow-anchor:none]">
-      <div v-if="range.padTop > 0" aria-hidden="true" :style="{ height: `${range.padTop}px` }" />
+      <div v-if="range.padTop" aria-hidden="true" :style="{ height: `${range.padTop}px` }" />
       <div
         v-for="(row, rowIndex) in visibleRows"
         :key="range.start + rowIndex"
@@ -129,7 +133,7 @@ const visibleRows = computed(() => cardRows.value.slice(range.value.start, range
                   </span>
                   <span class="text-2xs text-muted-foreground">•</span>
                   <span class="text-2xs font-mono text-muted-foreground">
-                    {{ item.category || item.itemType || 'Hardware' }}
+                    {{ tEnum('inventory.category', item.category || item.itemType || 'Hardware') }}
                   </span>
                 </div>
                 <CardTitle class="text-sm font-bold text-foreground mt-1 group-hover:text-primary transition-colors line-clamp-1">
@@ -153,7 +157,7 @@ const visibleRows = computed(() => cardRows.value.slice(range.value.start, range
               <div class="flex items-center justify-between">
                 <span class="flex items-center gap-1 text-xs truncate max-w-[140px]">
                   <Building class="w-3 h-3 text-muted-foreground shrink-0" />
-                  <span class="truncate">{{ item.manufacturer?.name || item.manufacturer || 'OEM Standard' }}</span>
+                  <span class="truncate">{{ item.manufacturer?.name || item.manufacturer || t('inventory.table.defaultManufacturer') }}</span>
                 </span>
                 <span class="text-foreground font-bold text-xs">
                   {{ formatPrice(item.priceEur ?? item.unitPrice ?? 0) }}
@@ -163,14 +167,14 @@ const visibleRows = computed(() => cardRows.value.slice(range.value.start, range
               <div class="flex items-center justify-between text-xs">
                 <span class="flex items-center gap-1 truncate max-w-[140px]">
                   <MapPin class="w-3 h-3 text-muted-foreground shrink-0" />
-                  <span class="truncate">{{ item.location || item.storageLocation || 'Warehouse Central' }}</span>
+                  <span class="truncate">{{ item.location || item.storageLocation || t('inventory.table.defaultLocation') }}</span>
                 </span>
                 <Badge
                   variant="outline"
                   :class="stockBadgeOf(item).class"
                   class="text-2xs px-1.5 py-0 font-mono"
                 >
-                  Qty: {{ item.quantity ?? item.stockQuantity ?? 1 }}
+                  {{ t('inventory.grid.qty', { count: item.quantity ?? item.stockQuantity ?? 1 }) }}
                 </Badge>
               </div>
             </div>
@@ -183,10 +187,10 @@ const visibleRows = computed(() => cardRows.value.slice(range.value.start, range
                   size="sm"
                   @click="emit('useItem', item)"
                   class="h-7 px-2 text-2xs text-muted-foreground hover:text-emerald-400 gap-1 cursor-pointer"
-                  title="Dispatch or use part on station"
+                  :title="t('inventory.grid.dispatchTitle')"
                 >
                   <Send class="w-3 h-3 text-emerald-400" />
-                  <span>Dispatch</span>
+                  <span>{{ t('inventory.grid.dispatch') }}</span>
                 </Button>
 
                 <Button
@@ -194,10 +198,10 @@ const visibleRows = computed(() => cardRows.value.slice(range.value.start, range
                   size="sm"
                   @click="emit('auditItem', item)"
                   class="h-7 px-2 text-2xs text-muted-foreground hover:text-cyan-400 gap-1 cursor-pointer"
-                  title="View movement audit history"
+                  :title="t('inventory.grid.historyTitle')"
                 >
                   <History class="w-3 h-3 text-cyan-400" />
-                  <span>History</span>
+                  <span>{{ t('inventory.grid.history') }}</span>
                 </Button>
               </div>
 
@@ -207,7 +211,7 @@ const visibleRows = computed(() => cardRows.value.slice(range.value.start, range
                   size="sm"
                   @click="emit('editItem', item)"
                   class="h-7 px-2 text-2xs text-muted-foreground hover:text-foreground cursor-pointer"
-                  title="Edit item attributes"
+                  :title="t('inventory.actions.editItem')"
                 >
                   <Edit3 class="w-3 h-3" />
                 </Button>
@@ -215,7 +219,7 @@ const visibleRows = computed(() => cardRows.value.slice(range.value.start, range
                 <NuxtLink
                   :to="`/dashboard/inventory/${item.id}`"
                   class="inline-flex items-center justify-center h-7 px-2 text-2xs text-muted-foreground hover:text-primary transition-colors"
-                  title="Open full asset inspector"
+                  :title="t('inventory.actions.inspectItem')"
                 >
                   <ExternalLink class="w-3 h-3" />
                 </NuxtLink>
@@ -224,7 +228,7 @@ const visibleRows = computed(() => cardRows.value.slice(range.value.start, range
           </CardContent>
         </Card>
       </div>
-      <div v-if="range.padBottom > 0" aria-hidden="true" :style="{ height: `${range.padBottom}px` }" />
+      <div v-if="range.padBottom" aria-hidden="true" :style="{ height: `${range.padBottom}px` }" />
     </div>
   </div>
 </template>

@@ -11,6 +11,10 @@ import {
 import { Button } from '@/components/ui/button'
 import type { PartAuditRecord } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -58,7 +62,7 @@ const formatDate = (iso: string) => formatDateTime(iso)
 
 <template>
   <!-- A real dialog sheet (r9 A5): Escape and the overlay close it, focus stays inside and returns to the opener. -->
-  <Sheet :open="open" @update:open="(value: boolean) => emit('update:open', value)">
+  <Sheet :open="open" @update:open="emit('update:open', $event)">
     <SheetContent side="right" hide-close :aria-describedby="undefined" class="w-full sm:max-w-xl p-0 gap-0 bg-card flex flex-col" data-testid="PartAuditLogDrawer-sheet">
       <!-- Drawer Header -->
       <div class="flex items-center justify-between p-4 border-b border-border bg-muted/30">
@@ -66,15 +70,16 @@ const formatDate = (iso: string) => formatDateTime(iso)
           <History class="size-5 shrink-0 text-muted-foreground" />
           <div>
             <SheetTitle class="text-sm font-bold text-foreground">
-              Parts & Consumption Audit Log
+              {{ t('inventory.auditDrawer.title') }}
             </SheetTitle>
             <p class="text-2xs text-muted-foreground">
-              Immutable ledger of part intake, consumption, scrap, and cost center allocations
+              {{ t('inventory.auditDrawer.subtitle') }}
             </p>
           </div>
         </div>
         <button
           type="button"
+          :aria-label="t('common.actions.close')"
           @click="emit('update:open', false)"
           class="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
         >
@@ -91,7 +96,7 @@ const formatDate = (iso: string) => formatDateTime(iso)
           :class="filterAction === 'all' ? 'bg-primary text-primary-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'"
           class="h-7 px-2.5 text-xs cursor-pointer"
         >
-          All ({{ effectiveLogs.length }})
+          {{ t('inventory.auditDrawer.all', { count: effectiveLogs.length }) }}
         </Button>
         <Button
           variant="ghost"
@@ -100,7 +105,7 @@ const formatDate = (iso: string) => formatDateTime(iso)
           :class="filterAction === 'use_part' ? 'bg-amber-600 text-white font-semibold' : 'text-muted-foreground hover:text-foreground'"
           class="h-7 px-2.5 text-xs cursor-pointer"
         >
-          Used Parts
+          {{ t('inventory.auditDrawer.used') }}
         </Button>
         <Button
           variant="ghost"
@@ -109,7 +114,7 @@ const formatDate = (iso: string) => formatDateTime(iso)
           :class="filterAction === 'log_part' ? 'bg-teal-600 text-white font-semibold' : 'text-muted-foreground hover:text-foreground'"
           class="h-7 px-2.5 text-xs cursor-pointer"
         >
-          Intake / Log
+          {{ t('inventory.auditDrawer.intake') }}
         </Button>
         <Button
           variant="ghost"
@@ -118,14 +123,14 @@ const formatDate = (iso: string) => formatDateTime(iso)
           :class="filterAction === 'scrap' ? 'bg-destructive text-destructive-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'"
           class="h-7 px-2.5 text-xs cursor-pointer"
         >
-          Scrapped
+          {{ t('inventory.auditDrawer.scrapped') }}
         </Button>
       </div>
 
       <!-- Timeline Records List -->
       <div class="p-4 space-y-3 overflow-y-auto flex-1 custom-scrollbar">
         <div v-if="filteredLogs.length === 0" class="p-8 text-center text-xs text-muted-foreground border border-dashed border-border rounded-lg">
-          No audit records found.
+          {{ t('inventory.auditDrawer.empty') }}
         </div>
 
         <div
@@ -146,7 +151,7 @@ const formatDate = (iso: string) => formatDateTime(iso)
                     'bg-blue-500/15 text-blue-600': record.action === 'resell_price_update' || record.action === 'condition_update'
                   }"
                 >
-                  {{ record.action.replace('_', ' ') }}
+                  {{ tEnum('inventory.auditAction', record.action) }}
                 </span>
                 <span class="font-mono font-bold text-primary">{{ record.partIdentifier }}</span>
               </div>
@@ -168,17 +173,17 @@ const formatDate = (iso: string) => formatDateTime(iso)
           <div v-if="record.costCenter" class="p-2.5 rounded-lg bg-amber-500/5 border border-amber-500/20 space-y-1">
             <div class="text-xs font-bold text-amber-600 flex items-center gap-1">
               <Layers class="size-3" />
-              <span>Mandatory Cost Center Attribution:</span>
+              <span>{{ t('inventory.auditDrawer.costCenter') }}</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-xs font-mono">
               <div class="text-foreground">
-                <span class="text-muted-foreground font-sans">Line:</span> {{ record.costCenter.prodLine }}
+                <span class="text-muted-foreground font-sans">{{ t('inventory.auditDrawer.line') }}</span> {{ record.costCenter.prodLine }}
               </div>
               <div class="text-foreground">
-                <span class="text-muted-foreground font-sans">Project:</span> {{ record.costCenter.project }}
+                <span class="text-muted-foreground font-sans">{{ t('inventory.auditDrawer.project') }}</span> {{ record.costCenter.project }}
               </div>
               <div class="text-foreground">
-                <span class="text-muted-foreground font-sans">Dept:</span> {{ record.costCenter.department }}
+                <span class="text-muted-foreground font-sans">{{ t('inventory.auditDrawer.dept') }}</span> {{ record.costCenter.department }}
               </div>
             </div>
           </div>
