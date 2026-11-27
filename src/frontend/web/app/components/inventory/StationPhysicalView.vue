@@ -18,6 +18,10 @@ import {
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { asFetchError, fetchErrorMessage } from '~/utils/fetchError'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t, tEnum } = useAppI18n()
 
 /**
  * Hardware schematic of ONE station, built from that station's own component tree
@@ -88,7 +92,7 @@ const loadStationOptions = async () => {
       pickedStationId.value = firstStation.id
     }
   } catch (caught) {
-    loadError.value = fetchErrorMessage(caught, 'Could not load the station list.')
+    loadError.value = fetchErrorMessage(caught, t('inventory.schematic.listFailed'))
   }
 }
 
@@ -107,8 +111,8 @@ const loadTree = async (stationId: string) => {
     const err = asFetchError(caught)
     if (mine !== request) return
     loadError.value = err?.statusCode === 404 || err?.response?.status === 404
-      ? 'This station is not registered in the machine directory.'
-      : (fetchErrorMessage(err, 'Could not load the station hardware.'))
+      ? t('inventory.schematic.notRegistered')
+      : (fetchErrorMessage(err, t('inventory.schematic.treeFailed')))
   } finally {
     if (mine === request) loading.value = false
   }
@@ -229,11 +233,13 @@ const iconFor = (subsystem: PhysicalNode['subsystem']) => {
   }
 }
 
+const pickerOptions = computed(() => stationOptions.value.map(s => ({ id: s.id, label: s.label })))
+
 const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; dot: string; label: string }> = {
-  normal: { bg: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40', text: 'text-emerald-400', dot: 'bg-emerald-400', label: 'In service' },
-  warning: { bg: 'bg-amber-500/20 text-amber-400 border-amber-500/40', text: 'text-amber-400', dot: 'bg-amber-400', label: 'Under repair' },
-  critical: { bg: 'bg-rose-500/20 text-rose-400 border-rose-500/40', text: 'text-rose-400', dot: 'bg-rose-500', label: 'Out of service' },
-  idle: { bg: 'bg-slate-500/20 text-slate-400 border-slate-500/40', text: 'text-slate-400', dot: 'bg-slate-500', label: 'No status' }
+  normal: { bg: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40', text: 'text-emerald-400', dot: 'bg-emerald-400', get label() { return t('inventory.schematic.statusNormal') } },
+  warning: { bg: 'bg-amber-500/20 text-amber-400 border-amber-500/40', text: 'text-amber-400', dot: 'bg-amber-400', get label() { return t('inventory.schematic.statusWarning') } },
+  critical: { bg: 'bg-rose-500/20 text-rose-400 border-rose-500/40', text: 'text-rose-400', dot: 'bg-rose-500', get label() { return t('inventory.schematic.statusCritical') } },
+  idle: { bg: 'bg-slate-500/20 text-slate-400 border-slate-500/40', text: 'text-slate-400', dot: 'bg-slate-500', get label() { return t('inventory.schematic.statusIdle') } }
 }
 </script>
 
@@ -244,14 +250,14 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
       <div class="min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
           <Badge variant="outline" class="text-xs font-mono px-2 py-0.5 border-primary/40 text-primary bg-primary/5">
-            Station Hardware Schematic
+            {{ t('inventory.schematic.badge') }}
           </Badge>
           <span v-if="tree?.customIdentifier || effectiveStationId" class="text-xs font-mono text-muted-foreground truncate">
             {{ tree?.customIdentifier || effectiveStationId }}
           </span>
         </div>
         <h3 class="text-base font-semibold text-foreground mt-0.5 truncate">
-          {{ title || (effectiveStationId ? 'Station' : 'No station selected') }}
+          {{ title || (effectiveStationId ? t('inventory.installDialog.station') : t('inventory.schematic.noStation')) }}
         </h3>
       </div>
 
@@ -259,20 +265,20 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
         <SearchableSelect
           v-if="needsPicker"
           v-model="pickedStationId"
-          aria-label="Station"
+          :aria-label="t('inventory.installDialog.station')"
           data-testid="physical-view-station"
-          :options="stationOptions.map(s => ({ id: s.id, label: s.label }))"
-          placeholder="No stations available"
+          :options="pickerOptions"
+          :placeholder="t('inventory.schematic.noStations')"
           size="sm"
           class="w-64"
         />
 
         <div class="flex items-center gap-1.5 text-xs font-mono">
-          <span class="text-muted-foreground">Components:</span>
+          <span class="text-muted-foreground">{{ t('inventory.schematic.components') }}</span>
           <Badge variant="outline" class="text-xs px-2 py-0.5 bg-muted/40 font-bold">{{ nodes.length }}</Badge>
         </div>
-        <div v-if="alertCount > 0" class="flex items-center gap-1.5 text-xs font-mono">
-          <span class="text-muted-foreground">Attention:</span>
+        <div v-if="alertCount" class="flex items-center gap-1.5 text-xs font-mono">
+          <span class="text-muted-foreground">{{ t('inventory.schematic.attention') }}</span>
           <Badge variant="outline" class="text-xs px-2 py-0.5 border-amber-500/40 text-amber-500 bg-amber-500/10 font-bold">{{ alertCount }}</Badge>
         </div>
       </div>
@@ -292,21 +298,21 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
       <!-- States -->
       <div v-if="loading" class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-400 z-10">
         <RefreshCw class="w-6 h-6 animate-spin" />
-        <span class="text-xs font-mono">Loading station hardware…</span>
+        <span class="text-xs font-mono">{{ t('inventory.schematic.loading') }}</span>
       </div>
       <div v-else-if="!effectiveStationId" class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-400 z-10 text-center p-6">
         <Factory class="w-7 h-7" />
-        <span class="text-sm font-semibold text-slate-200">Select a station</span>
-        <span class="text-xs">The schematic is built from the selected station's controllers and installed parts.</span>
+        <span class="text-sm font-semibold text-slate-200">{{ t('inventory.schematic.select') }}</span>
+        <span class="text-xs">{{ t('inventory.schematic.selectHint') }}</span>
       </div>
       <div v-else-if="loadError" class="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center p-6 z-10">
         <span class="text-sm font-semibold text-rose-400">{{ loadError }}</span>
-        <Button variant="outline" size="sm" class="h-7 text-xs cursor-pointer" @click="loadTree(effectiveStationId)">Retry</Button>
+        <Button variant="outline" size="sm" class="h-7 text-xs cursor-pointer" @click="loadTree(effectiveStationId)">{{ t('common.actions.retry') }}</Button>
       </div>
       <div v-else-if="nodes.length === 0" class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-slate-400 z-10 text-center p-6">
         <Boxes class="w-7 h-7" />
-        <span class="text-sm font-semibold text-slate-200">No hardware registered for this station</span>
-        <span class="text-xs">Bind a controller or install parts on the station to see them here.</span>
+        <span class="text-sm font-semibold text-slate-200">{{ t('inventory.schematic.noHardware') }}</span>
+        <span class="text-xs">{{ t('inventory.schematic.noHardwareHint') }}</span>
       </div>
 
       <!-- Component nodes -->
@@ -318,7 +324,7 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
           class="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-colors duration-200 text-left focus:outline-hidden"
           :style="{ left: `${node.x}%`, top: `${node.y}%` }"
           :aria-pressed="selectedNodeId === node.id"
-          :aria-label="`${node.subsystem}: ${node.name}`"
+          :aria-label="`${tEnum('inventory.subsystem', node.subsystem)}: ${node.name}`"
           @click="selectNode(node)"
         >
           <div
@@ -336,7 +342,7 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
                 <span class="font-mono text-xs font-bold text-slate-400 truncate">{{ node.code }}</span>
               </div>
               <div class="text-xs font-bold text-slate-100 truncate" :title="node.name">{{ node.name }}</div>
-              <div class="text-xs font-mono" :class="STATUS_STYLE[node.status].text">{{ node.subsystem }}</div>
+              <div class="text-xs font-mono" :class="STATUS_STYLE[node.status].text">{{ tEnum('inventory.subsystem', node.subsystem) }}</div>
             </div>
           </div>
         </button>
@@ -348,7 +354,7 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
             <span class="w-2 h-2 rounded-full" :class="style.dot" /> {{ style.label }}
           </span>
         </div>
-        <span>Select a component to inspect it</span>
+        <span>{{ t('inventory.schematic.inspectHint') }}</span>
       </div>
     </div>
 
@@ -361,7 +367,7 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
         <div class="space-y-1 min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="text-xs font-mono font-bold text-primary">{{ selectedNode.code }}</span>
-            <Badge variant="outline" class="text-xs font-mono px-1.5 py-0">{{ selectedNode.subsystem }}</Badge>
+            <Badge variant="outline" class="text-xs font-mono px-1.5 py-0">{{ tEnum('inventory.subsystem', selectedNode.subsystem) }}</Badge>
             <span class="text-xs font-mono" :class="STATUS_STYLE[selectedNode.status].text">
               {{ selectedNode.equipmentStatus || STATUS_STYLE[selectedNode.status].label }}
             </span>
@@ -384,7 +390,7 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
           class="inline-flex items-center h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 gap-1.5"
         >
           <Boxes class="w-3.5 h-3.5" />
-          <span>Open in Inventory</span>
+          <span>{{ t('inventory.schematic.openInventory') }}</span>
         </NuxtLink>
         <NuxtLink
           v-else-if="selectedNode.controllerId"
@@ -392,7 +398,7 @@ const STATUS_STYLE: Record<PhysicalNode['status'], { bg: string; text: string; d
           class="inline-flex items-center h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 gap-1.5"
         >
           <Server class="w-3.5 h-3.5" />
-          <span>Open Controller</span>
+          <span>{{ t('inventory.schematic.openController') }}</span>
         </NuxtLink>
       </div>
     </div>
