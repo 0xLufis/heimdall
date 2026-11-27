@@ -276,9 +276,20 @@ public class MqttBrokerService : IMqttBrokerService
             return;
         }
 
+        if (decision.Credential is { } credential) _sessionCredentials[args.ClientId] = (credential, decision.Identity!.MachineTopicId!);
+        // A certificate connection of the same device may have pinned it since the pin was read: it marks the pin in memory
+        // before it closes the device's shared-key sessions, so a session registered too late for that sees the pin here.
+        if (decision.Credential == MqttDeviceCredential.SharedKey && IsPinned(decision.Identity!.MachineTopicId!))
+        {
+            _sessionCredentials.TryRemove(args.ClientId, out _);
+            _logger.LogWarning("Rejecting MQTT connection from ClientId={ClientId}: device {Device} was pinned to its certificate meanwhile", args.ClientId, decision.Identity.MachineTopicId);
+            args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.NotAuthorized;
+            Interlocked.Increment(ref _refusedConnections);
+            return;
+        }
+
         args.SessionItems[MqttClientIdentity.SessionItemKey] = decision.Identity!;
         args.ReasonCode = MQTTnet.Protocol.MqttConnectReasonCode.Success;
-        if (decision.Credential is { } credential) _sessionCredentials[args.ClientId] = (credential, decision.Identity!.MachineTopicId!);
         if (decision.Credential == MqttDeviceCredential.SharedKey)
         {
             if (_sharedKeyDevices.Count < MaxTrackedSharedKeyDevices) _sharedKeyDevices.TryAdd(decision.Identity!.MachineTopicId!, 0);

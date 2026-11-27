@@ -484,6 +484,30 @@ public class MqttDeviceCertificateBrokerTests
         }
     }
 
+    [Fact]
+    public async Task Ingestion_AcceptsWhatTheRunningEmbeddedBrokerVouchesFor_WithoutTheSharedKey()
+    {
+        await using var fixture = await StartAsync();
+        var factory = TestSupport.NewFactory("broker-attestation");
+        await using var db = factory.CreateDbContext();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["HEIMDALL_AGENT_KEY"] = AgentKey }).Build();
+        var production = new HostingEnvironment { EnvironmentName = "Production" };
+        var ingestion = new Heimdall.Backend.Api.Services.TelemetryIngestionService(NullLogger<Heimdall.Backend.Api.Services.TelemetryIngestionService>.Instance,
+            new Heimdall.Infrastructure.Repositories.ControllerRepository(db), factory, production, configuration, broker: fixture.Broker);
+
+        Assert.True(ingestion.ValidateCallerAuthentication(fixture.Broker.InternalClientPassword));
+        Assert.True(ingestion.ValidateCallerAuthentication(AgentKey));
+        Assert.False(ingestion.ValidateCallerAuthentication(null));
+        Assert.False(ingestion.ValidateCallerAuthentication("guess"));
+
+        // A broker that does not run vouches for nothing.
+        var stopped = new MqttBrokerService(NullLogger<MqttBrokerService>.Instance, Options.Create(new MqttOptions { EmbeddedBrokerEnabled = false }),
+            configuration, production);
+        var withoutBroker = new Heimdall.Backend.Api.Services.TelemetryIngestionService(NullLogger<Heimdall.Backend.Api.Services.TelemetryIngestionService>.Instance,
+            new Heimdall.Infrastructure.Repositories.ControllerRepository(db), factory, production, configuration, broker: stopped);
+        Assert.False(withoutBroker.ValidateCallerAuthentication(fixture.Broker.InternalClientPassword));
+    }
+
     private sealed class PostgresFactory(Npgsql.NpgsqlDataSource dataSource) : IDbContextFactory<AppDbContext>
     {
         public AppDbContext CreateDbContext() => ScratchPostgresDatabase.Context(dataSource);
