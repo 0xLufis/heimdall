@@ -441,7 +441,7 @@ Transitions ticket into `Pending` status with typed sub-reasons (`Parts`, `Exter
 
 #### `POST /api/v1/tickets/{id}/reserve`
 
-Reserves a ticket for a technician before commencing physical work.
+Reserves a ticket for a technician before commencing physical work. The `technician` becomes the assignee, so it follows the assignee rule of create and update: an existing user (id, name or e-mail) who is a member of the ticket's organisation (any existing user for a ticket without one), else `400` (`InvalidInput`) and nothing changes; the current assignee is always accepted. A hand-over to another person is recorded in `changeHistory` (field `assignedTo`, note `Handed over`, the caller as author), as on `PUT`. `POST .../qr-pickup` applies the same rule to a non-empty `technician`. The BFF sends the signed-in user's name when the body names nobody.
 
 * **Request Body**:
 

@@ -373,6 +373,25 @@ public class MaintenanceTicketController : ControllerBase
         return await TicketAssignees.MayBeAssignedAsync(db, user, organizationId);
     }
 
+    /// <summary>
+    /// The assignee rule of create and update for reserve and QR pick-up: a technician who would become the new
+    /// assignee must be a known user of the ticket's organisation (400). Unknown and closed tickets are left to the
+    /// repository (404, 409).
+    /// </summary>
+    private async Task<IActionResult?> RefusedTechnicianAsync(Guid id, string? technician)
+    {
+        if (string.IsNullOrWhiteSpace(technician)) return null;
+        var current = await _repository.GetByIdAsync(id);
+        if (current == null || Heimdall.Infrastructure.Repositories.TicketClosureGate.IsClosed(current.Status)
+            || string.Equals(technician, current.AssignedTo, StringComparison.Ordinal)
+            || await MayBeAssignedAsync(technician, current.OrganizationId))
+        {
+            return null;
+        }
+        return BadRequest(new Heimdall.Contracts.Errors.ApiError(Heimdall.Contracts.Errors.ErrorCode.InvalidInput,
+            $"technician '{technician}' is not a known user of the ticket's organisation."));
+    }
+
     [HttpPut("{id}")]
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> UpdateTicket(Guid id, [FromBody] UpdateTicketRequest request)
@@ -581,6 +600,7 @@ public class MaintenanceTicketController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> ReserveTicket(Guid id, [FromBody] ReserveTicketRequest request)
     {
+        if (await RefusedTechnicianAsync(id, request.Technician) is { } refused) return refused;
         MaintenanceTicket? updated;
         try
         {
@@ -602,6 +622,7 @@ public class MaintenanceTicketController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MaintenanceOperations)]
     public async Task<IActionResult> QrPickupTicket(Guid id, [FromBody] QrPickupRequest request)
     {
+        if (await RefusedTechnicianAsync(id, request.Technician) is { } refused) return refused;
         MaintenanceTicket? updated;
         try
         {

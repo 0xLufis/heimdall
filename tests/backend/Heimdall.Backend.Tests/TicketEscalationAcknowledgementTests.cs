@@ -85,7 +85,8 @@ public class TicketEscalationAcknowledgementTests
     }
 
     private static MaintenanceTicketController Controller(Host host, AppDbContext db, System.Security.Claims.ClaimsPrincipal user) =>
-        new MaintenanceTicketController(new MaintenanceTicketRepository(db), host.Hub, new TestNoCache()).As(user);
+        new MaintenanceTicketController(new MaintenanceTicketRepository(db), host.Hub, new TestNoCache(),
+            new TestDbContextFactory(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(host.DbName).Options)).As(user);
 
     private static System.Security.Claims.ClaimsPrincipal Technician(string name = "Anna Kovacs", string? org = "org-a") =>
         TestSupport.Caller(org, name, HeimdallRoles.Technician);
@@ -251,6 +252,10 @@ public class TicketEscalationAcknowledgementTests
         var scanned = await host.AddTicketAsync(level: 3);
         await using (var db = host.Db())
         {
+            // The named technician is a member of the ticket's organisation (the assignee rule).
+            db.AuthUsers.Add(new AuthUser { Id = "u-else", Name = "Somebody Else", Email = "else@heimdall.local", Role = HeimdallRoles.Technician });
+            db.AuthMembers.Add(new AuthMember { Id = "m-else", OrganizationId = "org-a", UserId = "u-else", Role = "member" });
+            await db.SaveChangesAsync();
             var controller = Controller(host, db, Technician("Csilla Toth"));
             Assert.IsType<OkObjectResult>(await controller.ReserveTicket(reserved.Id, new ReserveTicketRequest("Somebody Else")));
             Assert.IsType<OkObjectResult>(await controller.QrPickupTicket(scanned.Id, new QrPickupRequest("Somebody Else")));

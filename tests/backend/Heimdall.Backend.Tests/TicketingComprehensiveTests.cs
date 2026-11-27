@@ -145,9 +145,16 @@ public class TicketingComprehensiveTests
         Assert.Equal("Gabor Varga", updated.EscalatedBy);
     }
 
+    private async Task AddUserAsync(string name)
+    {
+        _context.AuthUsers.Add(new AuthUser { Id = "usr-" + Guid.NewGuid().ToString("N")[..8], Name = name, Email = $"{Guid.NewGuid():N}@heimdall.local", Role = Heimdall.Contracts.Security.HeimdallRoles.Technician });
+        await _context.SaveChangesAsync();
+    }
+
     [Fact]
     public async Task ReserveTicket_AllowsTechnicianToReserveOpenTicket()
     {
+        await AddUserAsync("Zoltan Nemeth");
         var ticket = await _repository.CreateAsync(new MaintenanceTicket
         {
             Title = "Conveyor belt tension adjustment",
@@ -171,6 +178,7 @@ public class TicketingComprehensiveTests
     [Fact]
     public async Task AssignmentActions_OnAClosedTicket_AreRefused_UntilItIsReopened()
     {
+        await AddUserAsync("Zoltan Nemeth");
         var ticket = await _repository.CreateAsync(new MaintenanceTicket
         {
             Title = "Closed spindle fault",
@@ -201,6 +209,7 @@ public class TicketingComprehensiveTests
     [Fact]
     public async Task QrPickupTicket_SetsStartedAtAndCalculatesReactionTime()
     {
+        await AddUserAsync("Peter Kovacs");
         var ticket = await _repository.CreateAsync(new MaintenanceTicket
         {
             Title = "SMT Feeder jam on lane 4",
@@ -219,6 +228,31 @@ public class TicketingComprehensiveTests
         Assert.Equal("Peter Kovacs", updated.AssignedTo);
         Assert.NotNull(updated.ReactionTimeMinutes);
         Assert.True(updated.ReactionTimeMinutes >= 11.9);
+    }
+
+    /// <summary>
+    /// Reserve and QR pick-up apply the assignee rule of create and update (an unknown name is refused with 400 and
+    /// changes nothing) and record the hand-over in the history, as an update does.
+    /// </summary>
+    [Fact]
+    public async Task ReserveAndQrPickup_RefuseAnUnknownTechnician_AndRecordTheHandOver()
+    {
+        await AddUserAsync("Zoltan Nemeth");
+        await AddUserAsync("Peter Kovacs");
+        var ticket = await _repository.CreateAsync(new MaintenanceTicket { Title = "Hand-over", Status = "Open", AssignedTo = "Zoltan Nemeth" });
+
+        Assert.IsType<BadRequestObjectResult>(await _controller.ReserveTicket(ticket.Id, new ReserveTicketRequest("Mallory")));
+        Assert.IsType<BadRequestObjectResult>(await _controller.QrPickupTicket(ticket.Id, new QrPickupRequest("Mallory")));
+        var unchanged = await _context.MaintenanceTickets.AsNoTracking().SingleAsync(t => t.Id == ticket.Id);
+        Assert.Equal(("Open", "Zoltan Nemeth", null), (unchanged.Status, unchanged.AssignedTo, unchanged.ReservedBy));
+
+        Assert.IsType<OkObjectResult>(await _controller.ReserveTicket(ticket.Id, new ReserveTicketRequest("Peter Kovacs")));
+        Assert.IsType<OkObjectResult>(await _controller.QrPickupTicket(ticket.Id, new QrPickupRequest("Zoltan Nemeth")));
+        var stored = await _context.MaintenanceTickets.AsNoTracking().SingleAsync(t => t.Id == ticket.Id);
+        using var history = System.Text.Json.JsonDocument.Parse(stored.ChangeHistory!);
+        var handOvers = history.RootElement.EnumerateArray().Where(e => e.GetProperty("field").GetString() == "assignedTo")
+            .Select(e => (e.GetProperty("oldValue").GetString(), e.GetProperty("newValue").GetString(), e.GetProperty("note").GetString())).ToArray();
+        Assert.Equal(new (string?, string?, string?)[] { ("Zoltan Nemeth", "Peter Kovacs", "Handed over"), ("Peter Kovacs", "Zoltan Nemeth", "Handed over") }, handOvers);
     }
 
     /// <summary>

@@ -426,11 +426,12 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         // A closed ticket is history: it is reopened explicitly (status change) before anyone works on it again.
         if (TicketClosureGate.IsClosed(existing.Status)) throw new TicketAlreadyClosedException(existing.Id);
 
+        var now = DateTimeOffset.UtcNow;
         existing.ReservedBy = technician;
-        existing.AssignedTo = technician;
+        AssignTo(existing, technician, ActorOf(acknowledgedBy, technician), now);
         if (!string.IsNullOrWhiteSpace(acknowledgedBy))
         {
-            TicketEscalationAcknowledgement.Apply(existing, acknowledgedBy, DateTimeOffset.UtcNow, pickedUp: true);
+            TicketEscalationAcknowledgement.Apply(existing, acknowledgedBy, now, pickedUp: true);
         }
 
         await _context.SaveChangesAsync();
@@ -461,7 +462,7 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
         existing.ReactionTimeMinutes ??= (existing.StartedAt.Value - existing.CreatedAt).TotalMinutes;
         if (!string.IsNullOrWhiteSpace(technician))
         {
-            existing.AssignedTo = technician;
+            AssignTo(existing, technician, ActorOf(acknowledgedBy, technician), now);
             existing.ReservedBy = technician;
         }
         if (!string.IsNullOrWhiteSpace(acknowledgedBy))
@@ -593,6 +594,17 @@ public class MaintenanceTicketRepository : IMaintenanceTicketRepository
 
         await _context.SaveChangesAsync();
         return await WithCommentsAsync(existing);
+    }
+
+    /// <summary>Sets the assignee and records a hand-over to another person, as <see cref="UpdateAsync"/> does.</summary>
+    private static void AssignTo(MaintenanceTicket ticket, string? assignee, string actor, DateTimeOffset now)
+    {
+        if (!string.Equals(ticket.AssignedTo ?? string.Empty, assignee ?? string.Empty, StringComparison.Ordinal))
+        {
+            TicketAuditTrail.AppendChange(ticket, actor, "assignedTo", ticket.AssignedTo, assignee,
+                string.IsNullOrWhiteSpace(assignee) ? "Unassigned" : "Handed over", now);
+        }
+        ticket.AssignedTo = assignee;
     }
 
     /// <summary>The author of a reserve or QR pick-up entry: the person acting, else the named technician.</summary>
