@@ -14,6 +14,10 @@ import { apiV1 } from '~/utils/apiV1'
 import { fetchErrorMessage } from '~/utils/fetchError'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import type { InventoryPart } from '~/types/inventory'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const props = defineProps<{ open: boolean; part: InventoryPart | null }>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'adjusted'): void }>()
@@ -36,12 +40,17 @@ watch(() => props.open, (open) => {
   error.value = ''
 }, { immediate: true })
 
+const directionOptions = computed(() => [
+  { value: 'add', label: t('inventory.adjust.add') },
+  { value: 'remove', label: t('inventory.adjust.remove') }
+])
+
 const problem = computed(() => {
   const q = Number(quantity.value)
-  if (!Number.isInteger(q) || q < 1) return 'Enter a whole number of units (1 or more).'
-  if (direction.value === 'remove' && props.part && q > props.part.quantity) return `Only ${props.part.quantity} units are in stock.`
-  if (!reason.value.trim()) return 'Give the reason (it is kept in the part\'s history).'
-  if (direction.value === 'remove' && !bookedTo.value.trim()) return 'Name the department or project the units are booked to.'
+  if (!Number.isInteger(q) || q < 1) return t('inventory.adjust.errWhole')
+  if (direction.value === 'remove' && props.part && q > props.part.quantity) return t('inventory.adjust.errOnly', { count: props.part.quantity })
+  if (!reason.value.trim()) return t('inventory.adjust.errReason')
+  if (direction.value === 'remove' && !bookedTo.value.trim()) return t('inventory.adjust.errBooked')
   return ''
 })
 
@@ -62,7 +71,7 @@ async function submit() {
     emit('adjusted')
     emit('update:open', false)
   } catch (caught) {
-    error.value = fetchErrorMessage(caught, 'The stock was not changed.')
+    error.value = fetchErrorMessage(caught, t('inventory.adjust.notChanged'))
   } finally {
     busy.value = false
   }
@@ -70,38 +79,38 @@ async function submit() {
 </script>
 
 <template>
-  <Dialog :open="open" @update:open="(value: boolean) => emit('update:open', value)">
+  <Dialog :open="open" @update:open="emit('update:open', $event)">
     <DialogContent class="sm:max-w-md" data-testid="adjust-stock-dialog">
       <DialogHeader>
-        <DialogTitle>Adjust stock</DialogTitle>
+        <DialogTitle>{{ t('inventory.item.adjust') }}</DialogTitle>
         <DialogDescription>
-          {{ part?.displayName || part?.name }}: {{ part?.quantity ?? 0 }} units in stock. Every change is kept in the part's history with its reason.
+          {{ t('inventory.adjust.description', { part: part?.displayName || part?.name, count: part?.quantity ?? 0 }) }}
         </DialogDescription>
       </DialogHeader>
       <form class="space-y-3" @submit.prevent="submit">
         <SegmentedControl
           v-model="direction"
-          aria-label="Direction"
-          :options="[{ value: 'add', label: 'Add units' }, { value: 'remove', label: 'Take units out' }]"
+          :aria-label="t('inventory.adjust.direction')"
+          :options="directionOptions"
           block
         />
         <div class="space-y-1.5">
-          <Label for="adjust-quantity" class="text-xs">Units</Label>
-          <Input id="adjust-quantity" v-model.number="quantity" type="number" min="1" step="1" placeholder="e.g. 5" data-testid="adjust-quantity" />
+          <Label for="adjust-quantity" class="text-xs">{{ t('inventory.adjust.units') }}</Label>
+          <Input id="adjust-quantity" v-model.number="quantity" type="number" min="1" step="1" :placeholder="t('inventory.adjust.unitsPlaceholder')" data-testid="adjust-quantity" />
         </div>
         <div v-if="direction === 'remove'" class="space-y-1.5">
-          <Label for="adjust-booked-to" class="text-xs">Booked to (department or project)</Label>
-          <Input id="adjust-booked-to" v-model="bookedTo" placeholder="e.g. Mechanical maintenance" data-testid="adjust-booked-to" />
+          <Label for="adjust-booked-to" class="text-xs">{{ t('inventory.adjust.bookedTo') }}</Label>
+          <Input id="adjust-booked-to" v-model="bookedTo" :placeholder="t('inventory.adjust.bookedToPlaceholder')" data-testid="adjust-booked-to" />
         </div>
         <div class="space-y-1.5">
-          <Label for="adjust-reason" class="text-xs">Reason</Label>
-          <Input id="adjust-reason" v-model="reason" placeholder="e.g. Delivery PO 4711, stock count correction" data-testid="adjust-reason" />
+          <Label for="adjust-reason" class="text-xs">{{ t('inventory.adjust.reason') }}</Label>
+          <Input id="adjust-reason" v-model="reason" :placeholder="t('inventory.adjust.reasonPlaceholder')" data-testid="adjust-reason" />
         </div>
         <p v-if="error" role="alert" class="text-xs text-destructive" data-testid="adjust-error">{{ error }}</p>
         <DialogFooter class="gap-2">
-          <Button type="button" variant="outline" size="sm" :disabled="busy" @click="emit('update:open', false)">Cancel</Button>
+          <Button type="button" variant="outline" size="sm" :disabled="busy" @click="emit('update:open', false)">{{ t('common.actions.cancel') }}</Button>
           <Button type="submit" size="sm" :disabled="busy" data-testid="adjust-submit">
-            {{ busy ? 'Saving…' : direction === 'add' ? 'Add to stock' : 'Take out of stock' }}
+            {{ busy ? t('common.state.saving') : direction === 'add' ? t('inventory.adjust.submitAdd') : t('inventory.adjust.submitRemove') }}
           </Button>
         </DialogFooter>
       </form>

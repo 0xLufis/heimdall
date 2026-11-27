@@ -13,6 +13,10 @@ import { SearchableSelect } from '~/components/ui/searchable-select'
 import { fetchErrorMessage } from '~/utils/fetchError'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import type { InventoryPart } from '~/types/inventory'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const props = defineProps<{ open: boolean; part: InventoryPart | null }>()
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'installed'): void }>()
@@ -39,7 +43,7 @@ const stationOptions = computed(() => indexedFields.value.machines
 async function submit() {
   if (!props.part) return
   if (!machineId.value) {
-    error.value = 'Choose the station the part is installed on.'
+    error.value = t('inventory.installDialog.errStation')
     return
   }
   busy.value = true
@@ -50,7 +54,7 @@ async function submit() {
     emit('installed')
     emit('update:open', false)
   } catch (caught) {
-    error.value = fetchErrorMessage(caught, 'The part was not installed.')
+    error.value = fetchErrorMessage(caught, t('inventory.installDialog.notInstalled'))
   } finally {
     busy.value = false
   }
@@ -58,34 +62,34 @@ async function submit() {
 </script>
 
 <template>
-  <Dialog :open="open" @update:open="(value: boolean) => emit('update:open', value)">
+  <Dialog :open="open" @update:open="emit('update:open', $event)">
     <DialogContent class="sm:max-w-md" data-testid="install-dialog">
       <DialogHeader>
-        <DialogTitle>Install on a station</DialogTitle>
+        <DialogTitle>{{ t('inventory.item.install') }}</DialogTitle>
         <DialogDescription>
-          {{ part?.displayName || part?.name }} becomes part of the station's hardware; the move is kept in the part's history.
+          {{ t('inventory.installDialog.description', { part: part?.displayName || part?.name }) }}
         </DialogDescription>
       </DialogHeader>
       <form class="space-y-3" @submit.prevent="submit">
         <div class="space-y-1.5">
-          <Label class="text-xs">Station</Label>
+          <Label class="text-xs">{{ t('inventory.installDialog.station') }}</Label>
           <SearchableSelect
             v-model="machineId"
-            aria-label="Station"
+            :aria-label="t('inventory.installDialog.station')"
             :options="stationOptions"
-            placeholder="Choose a station…"
+            :placeholder="t('inventory.installDialog.stationPlaceholder')"
             empty-value=""
             data-testid="install-station"
           />
         </div>
         <div class="space-y-1.5">
-          <Label for="install-notes" class="text-xs">Note (optional)</Label>
-          <Input id="install-notes" v-model="notes" placeholder="e.g. Replaced the worn nozzle" />
+          <Label for="install-notes" class="text-xs">{{ t('inventory.installDialog.note') }}</Label>
+          <Input id="install-notes" v-model="notes" :placeholder="t('inventory.installDialog.notePlaceholder')" />
         </div>
         <p v-if="error" role="alert" class="text-xs text-destructive" data-testid="install-error">{{ error }}</p>
         <DialogFooter class="gap-2">
-          <Button type="button" variant="outline" size="sm" :disabled="busy" @click="emit('update:open', false)">Cancel</Button>
-          <Button type="submit" size="sm" :disabled="busy" data-testid="install-submit">{{ busy ? 'Installing…' : 'Install' }}</Button>
+          <Button type="button" variant="outline" size="sm" :disabled="busy" @click="emit('update:open', false)">{{ t('common.actions.cancel') }}</Button>
+          <Button type="submit" size="sm" :disabled="busy" data-testid="install-submit">{{ busy ? t('inventory.installDialog.installing') : t('inventory.installDialog.submit') }}</Button>
         </DialogFooter>
       </form>
     </DialogContent>

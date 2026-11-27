@@ -18,6 +18,10 @@ import type { InventoryPart } from '~/types/inventory'
 import { usePartsInventory } from '~/composables/usePartsInventory'
 import { partStateBadge } from '~/utils/stockLevel'
 import { fetchErrorMessage } from '~/utils/fetchError'
+import { useAppI18n } from '~/composables/useAppI18n'
+
+// i18n: every user-visible text goes through t()
+const { t } = useAppI18n()
 
 const props = defineProps<{
   open: boolean
@@ -55,8 +59,9 @@ const successMessage = ref('')
  * scalar and tags as editable fields that the save never stored (review r10: "Scrap" answered "Asset updated" and
  * the part stayed "New"). Those controls are gone; the condition changes through the transition below.
  */
-const currentCondition = computed(() => partStateBadge(props.part)?.label ?? 'Not reported')
+const currentCondition = computed(() => partStateBadge(props.part)?.label ?? t('inventory.item.notReported'))
 const isStock = computed(() => props.part?.trackingType === 'bulk')
+const stationOptions = computed(() => indexedFields.value.machines.map(m => ({ id: m.id, label: m.name || m.id })))
 
 watch(
   () => props.open,
@@ -91,7 +96,7 @@ const handleSubmit = async () => {
 
   // Installing needs the station: the server refuses it without one, so say so before sending anything.
   if (selectedLifecycleAction.value === 'in_machine' && !targetMachineId.value) {
-    errorMessage.value = 'Choose the station to install the part on.'
+    errorMessage.value = t('inventory.installDialog.errStation')
     isSubmitting.value = false
     return
   }
@@ -121,14 +126,14 @@ const handleSubmit = async () => {
       serialNumber: props.part.trackingType === 'serialized' ? serialNumber.value.trim() : undefined
     })
 
-    successMessage.value = 'Part saved.'
+    successMessage.value = t('inventory.editPart.saved')
     emit('updated', updated)
     emit('edited', updated)
     setTimeout(() => {
       emit('update:open', false)
     }, 700)
   } catch (caught) {
-    errorMessage.value = fetchErrorMessage(caught, 'Failed to update part.')
+    errorMessage.value = fetchErrorMessage(caught, t('inventory.editPart.saveFailed'))
   } finally {
     isSubmitting.value = false
   }
@@ -137,7 +142,7 @@ const handleSubmit = async () => {
 
 <template>
   <!-- A real dialog sheet (r9 A5): Escape and the overlay close it, focus stays inside and returns to the opener. -->
-  <Sheet :open="open" @update:open="(value: boolean) => emit('update:open', value)">
+  <Sheet :open="open" @update:open="emit('update:open', $event)">
     <SheetContent side="right" hide-close :aria-describedby="undefined" class="w-full sm:max-w-xl p-0 gap-0 bg-card flex flex-col" data-testid="EditPartModal-sheet">
       <!-- Header -->
       <div class="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/30">
@@ -145,18 +150,19 @@ const handleSubmit = async () => {
           <Edit3 class="size-5 shrink-0 text-muted-foreground" />
           <div>
             <SheetTitle class="text-base font-semibold text-foreground flex items-center gap-2">
-              <span>Edit Part Post-Intake</span>
+              <span>{{ t('inventory.editPart.title') }}</span>
               <span class="font-mono text-xs text-primary px-2 py-0.5 rounded bg-primary/10 border border-primary/20">
                 {{ part?.customIdentifier }}
               </span>
             </SheetTitle>
             <p class="text-xs text-muted-foreground mt-0.5">
-              Name, location, minimum stock and lifecycle transitions
+              {{ t('inventory.editPart.subtitle') }}
             </p>
           </div>
         </div>
         <button
           type="button"
+          :aria-label="t('common.actions.close')"
           @click="emit('update:open', false)"
           class="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
         >
@@ -185,13 +191,13 @@ const handleSubmit = async () => {
         <!-- Part Identification -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">Part Name</Label>
+            <Label class="text-xs font-semibold text-foreground">{{ t('inventory.editPart.name') }}</Label>
             <Input v-model="name" required class="h-9 text-xs" />
           </div>
 
           <div class="space-y-1.5">
-            <Label class="text-xs font-semibold text-foreground">Display Name Override</Label>
-            <Input v-model="displayName" placeholder="Optional human-readable label" class="h-9 text-xs" />
+            <Label class="text-xs font-semibold text-foreground">{{ t('inventory.editPart.displayName') }}</Label>
+            <Input v-model="displayName" :placeholder="t('inventory.editPart.displayNamePlaceholder')" class="h-9 text-xs" />
           </div>
         </div>
 
@@ -199,12 +205,12 @@ const handleSubmit = async () => {
         <div class="space-y-1.5">
           <Label class="text-xs font-semibold text-foreground flex items-center gap-1.5">
             <MapPin class="size-3.5 text-primary" />
-            <span>Storage Location / Cabinet</span>
+            <span>{{ t('inventory.editPart.location') }}</span>
           </Label>
           <Input
             v-model="location"
             list="edit-locations-datalist"
-            placeholder="Type or select warehouse shelf / bin..."
+            :placeholder="t('inventory.editPart.locationPlaceholder')"
             class="h-9 text-xs"
             required
           />
@@ -212,21 +218,21 @@ const handleSubmit = async () => {
 
         <!-- Condition: shown here, changed through a lifecycle transition (below) -->
         <div class="pt-2 border-t border-border space-y-1" data-testid="edit-part-condition">
-          <div class="text-xs font-semibold text-foreground">Condition: <span data-testid="edit-part-condition-value">{{ currentCondition }}</span></div>
+          <div class="text-xs font-semibold text-foreground">{{ t('inventory.editPart.condition') }} <span data-testid="edit-part-condition-value">{{ currentCondition }}</span></div>
           <p class="text-xs text-muted-foreground">
-            To change it, choose a lifecycle transition below: Convert to donor, Decommission (obsolete) or Mark as scrap.
+            {{ t('inventory.editPart.conditionHint') }}
           </p>
         </div>
 
         <!-- Minimum stock (stock items only) -->
         <div v-if="isStock" class="space-y-1.5">
-          <Label for="edit-part-min-quantity" class="text-xs font-semibold text-foreground">Minimum stock (units)</Label>
+          <Label for="edit-part-min-quantity" class="text-xs font-semibold text-foreground">{{ t('inventory.editPart.minStock') }}</Label>
           <Input id="edit-part-min-quantity" v-model.number="minQuantity" type="number" min="0" class="h-9 text-xs font-mono" />
         </div>
 
         <!-- Serial Number (if serialized) -->
         <div v-if="part?.trackingType === 'serialized'" class="space-y-1.5">
-          <Label class="text-xs font-semibold text-foreground">Serial Number / Hardware ID</Label>
+          <Label class="text-xs font-semibold text-foreground">{{ t('inventory.editPart.serial') }}</Label>
           <Input v-model="serialNumber" class="h-9 text-xs font-mono" />
         </div>
 
@@ -234,34 +240,34 @@ const handleSubmit = async () => {
         <div class="p-3.5 rounded-lg bg-primary/5 border border-primary/20 space-y-3">
           <div class="text-xs font-semibold text-primary flex items-center gap-1.5">
             <RefreshCw class="size-3.5" />
-            <span>Lifecycle transition</span>
+            <span>{{ t('inventory.editPart.transition') }}</span>
           </div>
 
           <div class="space-y-1.5">
             <NativeSelect
               v-model="selectedLifecycleAction"
-              aria-label="Lifecycle transition"
+              :aria-label="t('inventory.editPart.transition')"
               size="md"
               block
             >
-              <option value="none">No lifecycle transition (metadata edits only)</option>
-              <option value="in_machine">Install to Machine (In-Machine)</option>
-              <option value="removed_from_machine">Remove from Machine (Staging Bay)</option>
-              <option value="decommissioned">Decommission (Buffer Area)</option>
-              <option value="donor">Convert to Donor Asset (Harvest Cabinet)</option>
-              <option value="scrap">Mark as Scrap / Recycle</option>
+              <option value="none">{{ t('inventory.editPart.tNone') }}</option>
+              <option value="in_machine">{{ t('inventory.editPart.tInMachine') }}</option>
+              <option value="removed_from_machine">{{ t('inventory.editPart.tRemoved') }}</option>
+              <option value="decommissioned">{{ t('inventory.editPart.tDecommissioned') }}</option>
+              <option value="donor">{{ t('inventory.editPart.tDonor') }}</option>
+              <option value="scrap">{{ t('inventory.editPart.tScrap') }}</option>
             </NativeSelect>
           </div>
 
           <!-- Machine selection if in_machine -->
           <div v-if="selectedLifecycleAction === 'in_machine'" class="space-y-2 pt-2 border-t border-primary/20">
             <div class="space-y-1">
-              <Label class="text-xs font-semibold text-foreground">Station</Label>
+              <Label class="text-xs font-semibold text-foreground">{{ t('inventory.installDialog.station') }}</Label>
               <SearchableSelect
                 v-model="targetMachineId"
-                aria-label="Station"
-                :options="indexedFields.machines.map(m => ({ id: m.id, label: m.name || m.id }))"
-                placeholder="Select the station…"
+                :aria-label="t('inventory.installDialog.station')"
+                :options="stationOptions"
+                :placeholder="t('inventory.installDialog.stationPlaceholder')"
                 clearable
                 empty-value=""
                 size="sm"
@@ -269,11 +275,11 @@ const handleSubmit = async () => {
             </div>
 
             <div class="space-y-1">
-              <Label class="text-xs font-semibold text-foreground">Note (optional)</Label>
+              <Label class="text-xs font-semibold text-foreground">{{ t('inventory.installDialog.note') }}</Label>
               <Input
                 v-model="lifecycleJustification"
-                aria-label="Installation note"
-                placeholder="e.g. replaced the worn nozzle"
+                :aria-label="t('inventory.editPart.installNote')"
+                :placeholder="t('inventory.installDialog.notePlaceholder')"
                 class="h-8 text-xs"
               />
             </div>
@@ -290,7 +296,7 @@ const handleSubmit = async () => {
           @click="emit('update:open', false)"
           class="text-xs h-8 cursor-pointer"
         >
-          Cancel
+          {{ t('common.actions.cancel') }}
         </Button>
         <Button
           type="button"
@@ -300,7 +306,7 @@ const handleSubmit = async () => {
           class="bg-primary text-primary-foreground hover:bg-primary/90 text-xs h-8 gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <CheckCircle2 class="size-3.5" />
-          <span>Save Changes</span>
+          <span>{{ t('common.actions.save') }}</span>
         </Button>
       </div>
     </SheetContent>

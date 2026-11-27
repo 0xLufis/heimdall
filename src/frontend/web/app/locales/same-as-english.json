@@ -11,7 +11,8 @@
   "tickets": [],
 
   "inventory": [
-    "inspector.serial"
+    "inspector.serial",
+    "suppliers.email"
   ],
 
   "kiosk": []
