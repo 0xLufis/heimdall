@@ -528,6 +528,7 @@ public sealed class AdsPlcDriverTests
         TcpListener? blocker = new(IPAddress.Any, 48898);
         try
         {
+            blocker.ExclusiveAddressUse = true;
             blocker.Start();
         }
         catch (SocketException)
